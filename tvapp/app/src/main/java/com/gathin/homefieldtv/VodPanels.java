@@ -33,7 +33,9 @@ import java.util.List;
  *   Speed          0.75×, Normal, 1.25×, 1.5×, 1.75×, 2×
  *   Picture        Fit, Fill, Zoom, Zoom - 2.35:1, Reduced, 16:9, 4:3, 2.35:1 (the live player's Display mode; one for
  *                  every film)
- *   Info           the title's year, length, rating, age and kind, its story, its cast and director; an episode's own
+ *   Info           the title's year, length, rating, age and kind; Playing now (what really plays, from its tracks:
+ *                  the codec, decoded size, frame rate and bitrate, the HDR, the sound, its language and where it goes);
+ *                  its story, its cast and director; an episode's own
  * </pre>
  *
  * OK on a choice makes it and closes the picker (the offsets' buttons and the look's choices stay); Back goes back a page
@@ -244,6 +246,7 @@ final class VodPanels implements PickerCard.Host {
         Catalog.Episode e = a.episode();
         if (t == null) return;
         out.add(RowList.Row.note(facts(t, d)));
+        playing(a.playing(), out);
         String plot = d != null && !d.plot.isEmpty() ? d.plot : t.plot;
         if (e != null) {
             out.add(RowList.Row.header("This episode"));
@@ -263,6 +266,19 @@ final class VodPanels implements PickerCard.Host {
             out.add(RowList.Row.header(t.series ? "Made by" : "Director"));
             out.add(RowList.Row.note(d.director));
         }
+    }
+
+    /**
+     * Info's "Playing now": what really plays, from its tracks (TrackFormats): the picture (codec, decoded size, frame
+     * rate, bitrate), its HDR (and what this TV makes of it), the sound (its kind, channels and language) and where it
+     * goes (passed through, or decoded on the TV). Nothing while its tracks aren't known.
+     */
+    static void playing(TrackFormats.Shown s, List<RowList.Row> out) {
+        if (s == null || !s.known()) return;
+        out.add(RowList.Row.header("Playing now"));
+        if (!s.picture.isEmpty()) out.add(RowList.Row.note(s.picture));
+        if (!s.colour.isEmpty()) out.add(RowList.Row.note(s.colour));
+        if (!s.sound.isEmpty()) out.add(RowList.Row.note(s.sound + (s.soundOut.isEmpty() ? "" : "  ·  " + s.soundOut)));
     }
 
     /** Pure: a title's facts in a line: "2024  ·  2h 5m  ·  ★ 7.8  ·  15  ·  Drama, Thriller". */

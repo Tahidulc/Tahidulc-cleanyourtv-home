@@ -193,6 +193,12 @@ final class LiveTv {
     private final PlayDiag diag = new PlayDiag(this::note);
     /** Just put back to live from behind an HLS stream's window: the buffering that follows isn't the connection's stall. */
     private boolean catchingUp;
+    /**
+     * What really plays (TrackFormats: quality, HDR, sound from the tracks chosen), for the card's chips and the tag at the
+     * top right; a new channel's first known counted (formatsStarted), Adaptive's steps between versions not.
+     */
+    private final FormatWatch formats;
+    private int formatsStarted;
 
     private final Runnable retry = this::prepare;
     /** Played steadily for STEADY_MS: the tries start from the first again. */
@@ -238,6 +244,20 @@ final class LiveTv {
         note.setVisibility(View.GONE);
         layer.addView(note, new FrameLayout.LayoutParams(1, 1));
         subs = new LiveSubs(c, layer);
+        formats = new FormatWatch(app, (now, tag) -> {
+            if (tag) formatsStarted++;
+            tell();
+        });
+    }
+
+    /** What really plays on the channel now, from its tracks (TrackFormats.Shown.NONE until they are known). */
+    TrackFormats.Shown formats() {
+        return formats.shown();
+    }
+
+    /** How many channels' tracks have become known since the app started: one more is a channel just started. */
+    int formatsStarted() {
+        return formatsStarted;
     }
 
     void addListener(Listener l) {
@@ -564,6 +584,7 @@ final class LiveTv {
         if (!same) {
             subs.channelChanged();
             diag.channel();
+            formats.fresh(c.name, 0);
         }
         cur = c;
         PlayerPrefs.useDelay(app, c.key);
@@ -578,6 +599,9 @@ final class LiveTv {
             picture.setVisibility(View.VISIBLE);
         }
         if (Exec.inline) {
+            // Previews: the still's size and the stand-in sound as the tracks.
+            if (!same) formats.tracks(new Format.Builder().setSampleMimeType(androidx.media3.common.MimeTypes.VIDEO_H264)
+                    .setWidth(previewWidth).setHeight(previewHeight).build(), audioFormat());
             set(PLAYING);
             return;
         }
@@ -643,6 +667,7 @@ final class LiveTv {
         if (player != null) {
             player.removeListener(listener);
             player.removeAnalyticsListener(diag);
+            formats.detach();
             player.release();
             player = null;
             // A live connection still waiting on a read is closed now, so nothing lingers on the provider's one
@@ -806,6 +831,7 @@ final class LiveTv {
             cur = c;
             ladder = null;
             retries = 0;
+            formats.fresh(c.name, 0);
             tunedTo(c);
             PlayerPrefs.useDelay(app, c.key);
         }
@@ -865,6 +891,7 @@ final class LiveTv {
         player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
         player.addListener(listener);
+        formats.attach(player);
         // The play log hears the player's own events (stalls, failed loads, errors, dropped frames).
         ExoPlayer p = player;
         diag.attach(new PlayDiag.Now() {

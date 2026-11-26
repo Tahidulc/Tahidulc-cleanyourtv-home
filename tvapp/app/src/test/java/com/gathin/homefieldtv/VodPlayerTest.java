@@ -175,17 +175,21 @@ public class VodPlayerTest {
         assertEquals(-1, itemOf(v.buttons(), VodActivity.B_EPISODES));
         press(v, KeyEvent.KEYCODE_DPAD_UP);
         assertEquals(VodActivity.ROW_TRANSPORT, v.focusRow());
-        // Up to the seek line: Right moves the spot, which waits for OK.
+        // Up to the seek line: Right moves the spot, which goes there by itself once the remote rests (no OK).
         press(v, KeyEvent.KEYCODE_DPAD_UP);
         assertEquals(VodActivity.ROW_SEEK, v.focusRow());
         pos = VodActivity.previewPos;
         press(v, KeyEvent.KEYCODE_DPAD_RIGHT);
         press(v, KeyEvent.KEYCODE_DPAD_RIGHT);
-        wait(2000);
         assertEquals(pos + 20_000, v.seekTarget());
         assertEquals(pos, VodActivity.previewPos);
-        press(v, KeyEvent.KEYCODE_DPAD_CENTER);
+        wait(700);
         assertEquals(pos + 20_000, VodActivity.previewPos);
+        assertEquals(-1, v.seekTarget());
+        // OK jumps at once.
+        press(v, KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(v, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(pos + 30_000, VodActivity.previewPos);
         assertEquals(-1, v.seekTarget());
         // Back leaves a spot not jumped to, then closes the overlay, then stops.
         press(v, KeyEvent.KEYCODE_DPAD_LEFT);

@@ -20,14 +20,18 @@ import com.gathin.homefieldtv.engine.Exec;
  * <pre>
  *   the overlay (OK)   at the top, over a shade, the title (46 px bold) and under it "S1 E3 · The Lighthouse" for an
  *                      episode (a film: its year, length and kind), the clock at the right; across the foot, over the
- *                      scrim, where it plays from (TorBox's or the playlist's mark, chips for its picture, HDR and sound,
- *                      "1 of 3 sources"), the seek line (80 to 1840: the accent up to where it is, light grey on to what
+ *                      scrim, where it plays from (TorBox's or the playlist's mark, chips for what really plays, from
+ *                      its tracks (TrackFormats: "4K UHD", "DOLBY VISION", "DOLBY ATMOS 7.1"; its name's while they aren't
+ *                      known), "1 of 3 sources"), the seek line (80 to 1840: the accent up to where it is, light grey on to what
  *                      is loaded, the white knob), "52:17 / 2:25:00" at the left and "ends 22:41" at the right; the
  *                      transport in the middle (◀◀ ⏯ ▶▶, a series |◀ and ▶| either side), and under it the row of
  *                      buttons, each an icon over its name and what it is set to: Sources, Subtitles, Audio, Episodes
  *                      (a series), Speed, Picture, Info. The remote's item is white with dark ink.
- *   the scrubber       Left and Right on the plain picture: the foot's seek line alone, its knob lifted and a white
- *                      bubble over it with where it will go ("1:12:05") and how far ("+2:30")
+ *   the scrubber       Left and Right on the plain picture (or on the overlay's seek line): the foot's seek line alone,
+ *                      its knob lifted and a white bubble over it with where it will go ("1:12:05") and how far
+ *                      ("+2:30"), and over that the picture at the spot (320 x 180, rounded: ScrubFrames), or the
+ *                      title's backdrop dimmed with the time over it when there is none; it goes there by itself once
+ *                      the remote rests (VodActivity.SEEK_REST_MS)
  *   Up next            an episode's end: a card at the right with the next one's picture, "UP NEXT · 8", its number and
  *                      name, "OK plays it now · Back cancels" and the countdown along its foot
  *   a note             a short word at the top (a copy that stopped and the next one playing), gone after a while
@@ -43,6 +47,10 @@ final class VodOverlay extends View {
             SOURCE_Y = 700f, BAR_Y = 930f, BAR_PITCH = 172f, FOOT_SCRIM = 520f, TOP_SCRIM = 300f;
     /** Where the overlay's words begin: subtitles stay above this while it is up. */
     static final float TOP = 660f;
+    /** The title's second line's room while the tag (FormatTag) shows under the clock. */
+    static final float TOP_TAG_ROOM = 1120f;
+    /** The scrubber's picture over its bubble: its size, the gap under it, and its top (subtitles stay above it). */
+    static final float PREVIEW_W = 320f, PREVIEW_H = 180f, PREVIEW_GAP = 14f, PREVIEW_TOP = SEEK_Y - 36f - 78f - PREVIEW_GAP - PREVIEW_H;
     /** Up next's card. */
     static final float NEXT_X = 1232f, NEXT_W = 640f, NEXT_H = 214f, NEXT_FOOT = 1032f, NEXT_PIC_W = 228f;
 
@@ -59,6 +67,9 @@ final class VodOverlay extends View {
     private final TextPaint nextSub = Type.paint(20f, Type.REGULAR, Look07.L2), hintP = Type.paint(19f, Type.MEDIUM, Look07.L3);
     private final TextPaint noteP = Type.paint(22f, Type.MEDIUM, Look07.L1), errorP = Type.paint(32f, Type.MEDIUM, Look07.L1);
     private final Frost card = new Frost(Look07.MAT_DARK);
+    private final Shaders previews = new Shaders();
+    private final Paint previewFill = new Paint(Paint.ANTI_ALIAS_FLAG), previewRing = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint previewTimeP = Type.clock(34f, Type.BOLD, Look07.L1);
     private final SourcePicker.Mark mark = new SourcePicker.Mark();
     private final RectF r = new RectF();
     private final Path tip = new Path();
@@ -74,8 +85,10 @@ final class VodOverlay extends View {
         super(c);
         this.a = a;
         ring.setStyle(Paint.Style.STROKE);
-        for (TextPaint p : new TextPaint[]{titleP, subP, clockP, timeP, totalP, endsP, errorP}) p.setShadowLayer(Ui.f(3), 0, 0, 0x99000000);
+        previewRing.setStyle(Paint.Style.STROKE);
+        for (TextPaint p : new TextPaint[]{titleP, subP, clockP, timeP, totalP, endsP, errorP, previewTimeP}) p.setShadowLayer(Ui.f(3), 0, 0, 0x99000000);
         Shadows.prepare(Look07.SH_BUTTON, 44f);
+        Shadows.prepare(Look07.SH_CARD, Look07.R_TILE);
         Shadows.prepare(Look07.SH_PANEL, Look07.R_PANEL);
         Pills.prepare();
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -140,7 +153,8 @@ final class VodOverlay extends View {
         }
         c.drawRect(0, 0, w, Ui.f(TOP_SCRIM), top);
         c.drawText(a.headWords(titleP, Ui.f(1400)), Ui.f(90), Ui.f(104), titleP);
-        String sub = a.subWords(subP, Ui.f(1400));
+        // Clear of the tag under the clock while it shows (TOP_TAG_ROOM).
+        String sub = a.subWords(subP, Ui.f(a.tagShowing() ? TOP_TAG_ROOM : 1400));
         if (!sub.isEmpty()) c.drawText(sub, Ui.f(90), Ui.f(150), subP);
         long minute = System.currentTimeMillis() / 60_000L;
         if (minute != clockFor) {
@@ -150,7 +164,7 @@ final class VodOverlay extends View {
         if (!clockW.isEmpty()) c.drawText(clockW, w - Ui.f(90) - clockP.measureText(clockW), Ui.f(100), clockP);
     }
 
-    /** Where it plays from: the copy's mark, chips for what its name says, and which of how many. */
+    /** Where it plays from: the copy's mark, chips for what really plays (its name's until known), and which of how many. */
     private void drawSource(Canvas c) {
         Catalog.Play p = a.source();
         if (p == null) return;
@@ -207,10 +221,12 @@ final class VodOverlay extends View {
         if (sec != bubbleFor) {
             bubbleFor = sec;
             bubbleW = clock(at);
-            bubbleBy = moving ? by(at - pos) : "OK to jump";
+            bubbleBy = moving ? by(at - pos) : "◀ ▶ to move";
         }
         float tw = Math.max(bubbleT.measureText(bubbleW), bubbleS.measureText(bubbleBy)) + Ui.f(40f);
         float bh = Ui.f(78f), by = y - Ui.f(36f) - bh;
+        // Moving: the picture at the spot above the bubble (the time under it, in the bubble).
+        if (moving) preview(c, kx, by - Ui.f(PREVIEW_GAP), at);
         float bx = Math.max(x0 - Ui.f(20f), Math.min(x1 + Ui.f(20f) - tw, kx - tw / 2f));
         r.set(bx, by, bx + tw, by + bh);
         Shadows.draw(c, r, Ui.f(18f), Look07.SH_BUTTON, 1f);
@@ -223,6 +239,44 @@ final class VodOverlay extends View {
         c.drawPath(tip, fill);
         c.drawText(bubbleW, r.centerX() - bubbleT.measureText(bubbleW) / 2f, by + Ui.f(38f), bubbleT);
         c.drawText(bubbleBy, r.centerX() - bubbleS.measureText(bubbleBy) / 2f, by + Ui.f(64f), bubbleS);
+    }
+
+    /**
+     * The scrubber's picture, its foot at bottom over the knob at kx: 320 x 180 rounded in the 07 look (its frame, a
+     * hairline, the card's shadow), the frame at the spot (ScrubFrames); with none of it, the title's backdrop dimmed with
+     * the time over it.
+     */
+    private void preview(Canvas c, float kx, float bottom, long at) {
+        float w = Ui.f(PREVIEW_W), hh = Ui.f(PREVIEW_H), rad = Ui.f(Look07.R_TILE);
+        float x = Math.max(Ui.f(SEEK_X0 - 20f), Math.min(Ui.f(SEEK_X1 + 20f) - w, kx - w / 2f)), top = bottom - hh;
+        r.set(x, top, x + w, bottom);
+        Shadows.draw(c, r, rad, Look07.SH_CARD, 1f);
+        previewFill.setColor(Look07.CARD_FRAME);
+        c.drawRoundRect(r, rad, rad, previewFill);
+        Bitmap frame = a.scrubFrame(at);
+        boolean exact = frame != null;
+        if (frame == null) {
+            String url = a.scrubBackdrop();
+            frame = url.isEmpty() ? null : Pics.get(url, Math.round(w), Math.round(hh), Pics.CROP, redraw);
+        }
+        if (frame != null) {
+            Paint p = previews.paint(frame, w, hh, 0f);
+            c.save();
+            c.translate(x, top);
+            c.drawRoundRect(0, 0, w, hh, rad, rad, p);
+            c.restore();
+        }
+        if (!exact) {
+            // No picture of the spot: the backdrop dimmed, the time over it.
+            previewFill.setColor(0x99000000);
+            c.drawRoundRect(r, rad, rad, previewFill);
+            String t = bubbleW;
+            c.drawText(t, r.centerX() - previewTimeP.measureText(t) / 2f, Type.centred(previewTimeP, r.centerY()), previewTimeP);
+        }
+        previewRing.setColor(Look07.EDGE);
+        float sw = Math.max(1f, Ui.f(1f));
+        previewRing.setStrokeWidth(sw);
+        c.drawRoundRect(r.left + sw / 2f, r.top + sw / 2f, r.right - sw / 2f, r.bottom - sw / 2f, rad, rad, previewRing);
     }
 
     /** The transport's middles (design px) for n buttons, centred on the screen. */

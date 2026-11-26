@@ -53,10 +53,13 @@ import java.util.Locale;
  *                      the time gone, the length and when it ends ("ends 22:41"), the transport (◀◀ ⏯ ▶▶; a series'
  *                      |◀ and ▶| either side) with the remote on play, and the row of buttons under it: Sources,
  *                      Subtitles, Audio, Episodes (a series), Speed, Picture, Info. Up from the transport goes to the
- *                      seek line (Left and Right move the spot, OK jumps there), Down to the buttons. It goes after a
- *                      few seconds untouched while playing; Back closes it
- *   Left and Right     on the plain picture: back and on at once, with the scrubber and its bubble (Settings › VOD ›
- *                      Skip steps a press, further the longer the key is held), the jump made once the key is let go
+ *                      seek line (Left and Right move the spot as on the plain picture), Down to the buttons. It goes
+ *                      after a few seconds untouched while playing; Back closes it
+ *   Left and Right     on the plain picture: back and on at once, with the scrubber, its bubble and the picture at the
+ *                      spot over it (ScrubFrames; Settings › VOD › Skip steps a press, then 30 s, a minute and five
+ *                      minutes the longer the key is held); the picture plays on where it was until the remote rests,
+ *                      then jumps there by itself (SEEK_REST_MS after the last press, never while the key is held: the
+ *                      family's "I don't want to press ok"); OK jumps at once, Back stays where the picture is
  *   media keys         play/pause, play, pause, rewind and fast forward (as Left and Right), next and previous episode,
  *                      stop; CC opens Subtitles, the audio key Audio, INFO the title's Info; MENU the overlay's buttons
  *   Up / Down          on the plain picture: the sources (when there are several) / the overlay's buttons
@@ -87,13 +90,19 @@ import java.util.Locale;
  * card with a countdown (Settings › Other › VOD › Autoplay next episode; without it, OK starts it), OK plays it now,
  * Back cancels; the next starts from its best copy and skips the credits.
  *
+ * <p>What really plays, from the tracks the player chose (FormatWatch, TrackFormats: "4K UHD · Dolby Vision · Dolby Atmos
+ * 7.1", and what this TV makes of it): the overlay's chips, Info's Playing now, and a tag at the top right (FormatTag) for a
+ * few seconds as it starts and when its source or its sound track changes.
+ *
  * The address is made from the login here and never kept or logged. Nothing is made a frame: the overlay's words are
  * kept until what they say changes; subtitles are read and network asked off the main thread, with their timeouts.
  */
 @OptIn(markerClass = UnstableApi.class)
 public final class VodActivity extends Activity implements VodSubs.Listener, EpisodesPanel.Host {
     static final String TITLE = "title", EPISODE = "episode", START = "start", CHOOSE = "choose";
-    static final long OVERLAY_MS = 6000, NOTE_MS = 4500, COUNTDOWN_MS = 10_000, APPLY_MS = 450;
+    static final long OVERLAY_MS = 6000, NOTE_MS = 4500, COUNTDOWN_MS = 10_000;
+    /** The spot moved jumps once the remote has rested this long; a key taken as let go after this long without word. */
+    static final long SEEK_REST_MS = 600, HELD_LOST_MS = 1500;
     /** The overlay's rows, and the items in them. */
     static final int ROW_SEEK = 0, ROW_TRANSPORT = 1, ROW_BUTTONS = 2;
     static final int T_PREVIOUS = 0, T_BACK = 1, T_PLAY = 2, T_FORWARD = 3, T_NEXT = 4;
@@ -145,6 +154,11 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
     private int seekSteps;
     /** The spot moved on the plain picture (or with rewind and fast forward) goes by itself once the key is let go. */
     private boolean seekGoes;
+    /** A seek key down and not yet let go, and when the last word came from it (uptime). */
+    private boolean seekHeld;
+    private long seekKeyAt;
+    /** The scrubber's picture over its knob (ScrubFrames). */
+    private ScrubFrames scrub;
     private int row = ROW_TRANSPORT, item;
     private float speed = 1f;
     private String error = "", note = "";
@@ -164,6 +178,9 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
     private float nextTitleFor = -1f, nextSubFor = -1f;
     /** How far each episode of the series was watched (Resume: the one watched last and those before it). */
     private final java.util.Map<String, Float> watched = new java.util.HashMap<>();
+    /** What really plays (the tracks chosen: TrackFormats), for the foot's chips, Info and the tag at the top right. */
+    private FormatWatch formats;
+    private FormatTag tag;
 
     private final Runnable hideOverlay = () -> {
         if (seekTo >= 0 || !playingNow()) return;
@@ -174,6 +191,8 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
             if (player != null && player.isPlaying()) {
                 lastPos = player.getCurrentPosition();
                 if (SystemClock.elapsedRealtime() - lastSave > 15_000) save();
+                // The picture playing copied every ten seconds for the scrubber (not while it is being moved).
+                if (seekTo < 0) scrub().capture(surface, lastPos);
             }
             checkUpNext();
             // A picker that went by itself: the subtitles back in their place.
@@ -181,7 +200,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
             h.postDelayed(this, upNext == NEXT_COUNTING ? 250 : 500);
         }
     };
-    private final Runnable applySeek = this::applySeek;
+    private final Runnable applySeek = this::applySeek, restSeek = this::restSeek;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -570,7 +589,9 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
 
     private void prepare(boolean fresh) {
         copyChanged();
+        if (fresh) freshFormats();
         if (Exec.inline) {
+            if (fresh && !plays.isEmpty()) scrubFrom(current(), current().url);
             ready = true;
             setOverlay(true);
             return;
@@ -598,12 +619,15 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
             player.setHandleAudioBecomingNoisy(true);
             player.setVideoSurfaceView(surface);
             player.addListener(listener);
+            formats().attach(player);
             subs.attach(player);
             // Its clock again (a player let go after it failed took it with it).
             h.removeCallbacks(tick);
             h.post(tick);
         }
         if (fresh) asHls = Streams.looksHls(url);
+        // The scrubber's pictures from this copy: TorBox's read by a second reader, a playlist's never (its one connection).
+        if (fresh) scrubFrom(p, url);
         // The TV's refresh rate matched to this film (Settings → Player), read afresh for each one.
         if (probe != null) player.clearVideoFrameMetadataListener(probe);
         probe = PlayerPrefs.matchFrameRate(this) ? new Afr.Probe(this) : null;
@@ -616,7 +640,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         setOverlay(true);
     }
 
-    /** The copy playing changed: what the overlay says of it. */
+    /** The copy playing changed: what the overlay says of it (its name's marks until its tracks say what really plays). */
     private void copyChanged() {
         chips.clear();
         if (plays.isEmpty()) return;
@@ -625,6 +649,81 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         copies = plays.size() > 1 ? (at + 1) + " of " + plays.size() + " sources" : "";
         subs.quality(Catalog.pictureName(p.picture));
         refreshValues();
+    }
+
+    private FormatWatch formats() {
+        if (formats == null) formats = new FormatWatch(this, this::formatsChanged);
+        return formats;
+    }
+
+    /** A start or another copy: what plays read afresh from its tracks (its name adding HDR10+ and Atmos), the tag once known. */
+    private void freshFormats() {
+        if (plays.isEmpty()) return;
+        Catalog.Play c = current();
+        formats().fresh(c.name + " " + c.hdr + " " + c.sound, c.size);
+    }
+
+    /** The tag at the top right, made the first time it shows (over everything but the cover, which has gone by then). */
+    private FormatTag tag() {
+        if (tag == null) {
+            tag = new FormatTag(this);
+            ((ViewGroup) surface.getParent()).addView(tag, FormatTag.params());
+            tag.place(overlayOn ? FormatTag.UNDER_CLOCK : FormatTag.TOP);
+        }
+        return tag;
+    }
+
+    /**
+     * What really plays, from its tracks: the foot's chips ("4K UHD", "DOLBY VISION", "DOLBY ATMOS 7.1"; the name's marks
+     * while they aren't known), Info's details, and the tag at the top right for a few seconds as it starts or its sound
+     * track changes.
+     */
+    private void formatsChanged(TrackFormats.Shown now, boolean showTag) {
+        if (now.known()) {
+            chips.clear();
+            for (String w : now.words()) chips.add(TrackFormats.chipCase(w));
+        } else if (!plays.isEmpty()) {
+            chips.clear();
+            for (String m : SourcePicker.marks(current())) chips.add(m.toUpperCase(Locale.UK));
+        }
+        if (showTag) tag().show(now.words());
+        else if (tag != null && !now.known()) tag.hide(false);
+        else if (tag != null) tag.update(now.words());
+        if (panels.kind() == VodPanels.INFO) panels.refresh();
+        overlay.invalidate();
+    }
+
+    /** What really plays (TrackFormats.Shown.NONE until its tracks are known). */
+    TrackFormats.Shown playing() {
+        return formats == null ? TrackFormats.Shown.NONE : formats.shown();
+    }
+
+    /** A picker or the episodes over the picture's right: the tag goes (back at the very top for next time). */
+    private void panelOver() {
+        if (tag == null) return;
+        tag.hide(true);
+        tag.place(FormatTag.TOP);
+    }
+
+    /** The tag at the top right is up (the overlay's second line keeps clear of it). */
+    boolean tagShowing() {
+        return tag != null && tag.showing();
+    }
+
+    /** Tests and previews: the tracks as if the player had chosen them, the picture at its decoded size. */
+    void previewTracks(androidx.media3.common.Format video, androidx.media3.common.Format audio, int w, int h) {
+        formats().tracks(video, audio);
+        if (w > 0 && h > 0) formats().size(w, h);
+    }
+
+    /** Tests: the TV as the mapper is to take it. */
+    TrackFormats.Tv previewTv() {
+        return formats().tv();
+    }
+
+    /** Tests and previews: the tag (null before it first showed). */
+    FormatTag formatTag() {
+        return tag;
     }
 
     @Override protected void onResume() {
@@ -661,6 +760,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         probe = null;
         Afr.reset(this);
         subs.detach();
+        if (scrub != null) scrub.release();
         if (player != null) {
             player.removeListener(listener);
             player.release();
@@ -918,6 +1018,8 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
 
     private void setOverlay(boolean on) {
         overlayOn = on;
+        // The tag under the overlay's clock while that is up, at the very top over the plain picture.
+        if (tag != null) tag.place(on ? FormatTag.UNDER_CLOCK : FormatTag.TOP);
         if (!on && seekTo >= 0 && !seekGoes) seekTo = -1;
         if (on) {
             // Up next stays on its own card, out of the overlay's way.
@@ -952,7 +1054,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
 
     /** The subtitles' foot kept above whatever is over the picture's foot, and left of a picker open at the right. */
     private void placeSubs() {
-        float above = overlayOn ? VodOverlay.TOP : seekTo >= 0 ? VodOverlay.SEEK_Y - 90f
+        float above = seekTo >= 0 ? VodOverlay.PREVIEW_TOP - 10f : overlayOn ? VodOverlay.TOP
                 : upNextShowing() ? VodOverlay.NEXT_FOOT - VodOverlay.NEXT_H - 10f : 0f;
         subs.keepAbove(above);
         boolean wide = episodes.isOpen() || picker != null && picker.isOpen();
@@ -990,11 +1092,9 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         if (panels.open()) return panels.key(e) || super.dispatchKeyEvent(e);
         if (e.getAction() == KeyEvent.ACTION_UP) {
             if (isSeekKey(code)) {
-                // The spot moved on the plain picture (or by rewind and fast forward) goes once the key is let go.
-                if (seekGoes) {
-                    h.removeCallbacks(applySeek);
-                    h.postDelayed(applySeek, APPLY_MS);
-                }
+                // The spot moved (the plain picture's scrubber, the seek line, rewind and fast forward) goes once the
+                // key is let go and the remote rests.
+                seekKeyUp();
                 return true;
             }
             return isBack(code) || isOk(code) || super.dispatchKeyEvent(e);
@@ -1158,7 +1258,8 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
             case KeyEvent.KEYCODE_DPAD_RIGHT: {
                 int dir = code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1;
                 if (row == ROW_SEEK) {
-                    seekGoes = false;
+                    // The family's: no OK needed, it goes there by itself once the remote rests (OK still jumps at once).
+                    seekGoes = true;
                     seek(dir, repeat);
                     return true;
                 }
@@ -1253,6 +1354,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         if (upNext == NEXT_COUNTING || upNext == NEXT_WAITING) upNext = NEXT_CANCELLED;
         cancelSeek();
         overlayOn = false;
+        panelOver();
         panels.show(kind);
         placeSubs();
         overlay.invalidate();
@@ -1263,6 +1365,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         if (plays.isEmpty()) return;
         cancelSeek();
         overlayOn = false;
+        panelOver();
         picker().open(plays, at, this::switchTo);
         placeSubs();
         overlay.invalidate();
@@ -1273,6 +1376,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         if (details == null || details.seasons.isEmpty()) return;
         cancelSeek();
         overlayOn = false;
+        panelOver();
         episodes.open(details, episode, details.backdrop.isEmpty() ? title.backdrop : details.backdrop);
         placeSubs();
         overlay.invalidate();
@@ -1317,6 +1421,8 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         error = "";
         ready = true;
         copyChanged();
+        freshFormats();
+        scrubFrom(current(), current().url);
         if (list) openPicker();
         else showOverlayOnPlay();
     }
@@ -1366,7 +1472,10 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         return steps < 6 ? first : steps < 16 ? Math.max(first, 30_000) : steps < 30 ? Math.max(first, 60_000) : 300_000;
     }
 
-    /** Back or on: a step a press, more the longer it is held; the jump made once the key is let go (or on OK). */
+    /**
+     * Back or on: a step a press, more the longer it is held; the picture plays on where it was meanwhile, and jumps once
+     * the remote rests (SEEK_REST_MS after the last press, never while the key is held), or at once on OK.
+     */
     private void seek(int dir, int repeat) {
         if (player == null && !Exec.inline) return;
         long dur = duration();
@@ -1377,16 +1486,46 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         if (to < 0) to = 0;
         if (dur > 0 && to > dur - 2000) to = dur - 2000;
         seekTo = Math.max(0, to);
-        h.removeCallbacks(applySeek);
-        if (seekGoes) h.postDelayed(applySeek, 1200);
+        seekHeld = true;
+        seekKeyAt = SystemClock.uptimeMillis();
+        h.removeCallbacks(restSeek);
+        if (seekGoes) h.postDelayed(restSeek, SEEK_REST_MS);
         placeSubs();
         poke();
         overlay.invalidate();
     }
 
-    /** The spot jumped to. */
+    /** The seek key let go: the jump SEEK_REST_MS after it, unless another press comes first. */
+    private void seekKeyUp() {
+        seekHeld = false;
+        seekKeyAt = SystemClock.uptimeMillis();
+        h.removeCallbacks(restSeek);
+        if (seekGoes && seekTo >= 0) h.postDelayed(restSeek, SEEK_REST_MS);
+    }
+
+    /** The remote may have come to rest: the jump, or a while longer while the key is still held. */
+    private void restSeek() {
+        long quiet = SystemClock.uptimeMillis() - seekKeyAt;
+        if (seekTo < 0) return;
+        if (!rests(seekHeld, quiet)) {
+            h.postDelayed(restSeek, Math.max(50L, (seekHeld ? HELD_LOST_MS : SEEK_REST_MS) - quiet));
+            return;
+        }
+        applySeek();
+    }
+
+    /**
+     * Pure: the spot moved jumps now: the remote quiet for SEEK_REST_MS with the key let go (a key still held only when
+     * nothing has come from it for HELD_LOST_MS: its letting go was missed).
+     */
+    static boolean rests(boolean held, long quietMs) {
+        return quietMs >= SEEK_REST_MS && (!held || quietMs >= HELD_LOST_MS);
+    }
+
+    /** The spot jumped to (the picture there at once where it is already loaded). */
     private void applySeek() {
         h.removeCallbacks(applySeek);
+        h.removeCallbacks(restSeek);
         if (seekTo >= 0) {
             if (player != null) player.seekTo(seekTo);
             if (Exec.inline) previewPos = seekTo;
@@ -1394,18 +1533,57 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         seekTo = -1;
         seekSteps = 0;
         seekGoes = false;
+        seekHeld = false;
+        scrub().rest();
         placeSubs();
         poke();
         overlay.invalidate();
     }
 
+    /** The spot moved let go of (Back): the picture stays where it is. */
     private void cancelSeek() {
         h.removeCallbacks(applySeek);
+        h.removeCallbacks(restSeek);
         seekTo = -1;
         seekSteps = 0;
         seekGoes = false;
+        seekHeld = false;
+        scrub().rest();
         placeSubs();
         overlay.invalidate();
+    }
+
+    // ---- the scrubber's picture ---------------------------------------------------------------------------------------
+
+    private ScrubFrames scrub() {
+        if (scrub == null) scrub = new ScrubFrames(this, overlay::invalidate);
+        return scrub;
+    }
+
+    /**
+     * The picture over the knob at the spot being moved to (ScrubFrames: TorBox's file read by a second reader; a
+     * playlist's copies of the picture that played), or null (the overlay draws the backdrop dimmed with the time over it).
+     */
+    android.graphics.Bitmap scrubFrame(long at) {
+        return scrub().frame(at, duration());
+    }
+
+    /** The title's backdrop for the scrubber's picture when it has none of the spot ("" for none). */
+    String scrubBackdrop() {
+        if (episode != null && !episode.still.isEmpty()) return episode.still;
+        if (details != null && !details.backdrop.isEmpty()) return details.backdrop;
+        return title == null ? "" : title.backdrop;
+    }
+
+    /** Tests and previews: the scrubber's pictures. */
+    ScrubFrames scrubFrames() {
+        return scrub();
+    }
+
+    /** The copy that starts: the scrubber's pictures from it (its address for the reader where it allows one). */
+    private void scrubFrom(Catalog.Play p, String url) {
+        if (title == null) return;
+        scrub().use(p, url, title.key + "|" + episodeId());
     }
 
     /** The transport's skip back or on (ms), at once. */

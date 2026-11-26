@@ -33,10 +33,13 @@ import java.util.Map;
 /**
  * A channel full screen, as the family's TiviMate plays one, in Homefield's own channels and settings.
  *
- * <p>Plain playback shows the picture alone. Its keys, as TiviMate's remote has them (Settings → Remote control):
+ * <p>Plain playback shows the picture alone; a channel just started whose info card isn't up has what really plays at
+ * the top right for a few seconds (FormatTag: "1080p · SDR · AAC Stereo", from its tracks), only while nothing covers the
+ * picture (the scoreboard's rule). Its keys, as TiviMate's remote has them (Settings → Remote control):
  * <pre>
  *   INFO               the info card at the foot (InfoCard: the channel, its programme, the date and clock, the
- *                      picture's and sound's chips, what's next), for the panels' 10 seconds
+ *                      chips for what really plays (TrackFormats: quality, frames a second, HDR, sound), what's next),
+ *                      for the panels' 10 seconds
  *   CH+ / CH−          the card for the next / previous channel, without changing channel (OK then changes to it)
  *   Up / Down          the next / previous channel in the list (the card comes up on it; Settings → Remote can make
  *                      them open the live screen's rows of channels instead, as Homefield TV came)
@@ -92,6 +95,13 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     private BrowseRows rows;
     /** The scoreboard over a match (BoardLayer): it takes the remote first while its menu or its card is up. */
     private BoardLayer board;
+    /**
+     * What really plays, at the top right for a few seconds as a channel starts (FormatTag), only on the plain full-screen
+     * picture (the board's rule, BoardGate and InChannel); not when the info card is up with the same chips. tagFor: the
+     * channel start (LiveTv.formatsStarted) it was shown or passed over for.
+     */
+    private FormatTag tag;
+    private int tagFor = -1;
     /** The live screen's rows (the playlist's groups) and where the remote is in them. */
     private final List<Row> groups = new ArrayList<>();
     private final Map<String, Integer> rowOf = new HashMap<>();
@@ -236,6 +246,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         dialog = new DialogCard(tv);
         dialog.setHost(this);
         root.addView(board, new FrameLayout.LayoutParams(-1, -1));
+        tag = new FormatTag(tv);
+        root.addView(tag, FormatTag.params());
         root.addView(browse, new FrameLayout.LayoutParams(-1, -1));
         // The panels (the card and the overlay's scrim) under the recent channels and the settings' pills.
         root.addView(panels, new FrameLayout.LayoutParams(-1, -1));
@@ -280,6 +292,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         Guard.watching(false);
         bar.close();
         board.stop();
+        tag.hide(false);
         if (tv.live.subs.asker == asker) tv.live.subs.asker = null;
         tv.live.removeListener(this);
         h.removeCallbacks(hide);
@@ -307,6 +320,41 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
 
     @Override public void liveChanged() {
         panels.invalidate();
+        formatTag();
+    }
+
+    /**
+     * The tag at the top right: shown once for a channel just started (its tracks known), only on the plain full-screen
+     * picture and not while the info card shows the same chips for it (the start counted as seen then: no tag after the
+     * card goes); its words kept up to date while it shows; gone as soon as anything covers the picture.
+     */
+    private void formatTag() {
+        if (tag == null) return;
+        TrackFormats.Shown now = tv.live.formats();
+        int started = tv.live.formatsStarted();
+        if (started != tagFor && now.known()) {
+            tagFor = started;
+            if (!cardShowsChips() && plain()) tag.show(now.words());
+        } else if (tag.showing()) {
+            tag.update(now.words());
+        }
+        if (tag.showing() && !plain()) tag.hide(true);
+    }
+
+    /** Something came over the picture or went from it: the scoreboard told, and the tag gone if it is covered. */
+    private void covered() {
+        board.coverChanged();
+        formatTag();
+    }
+
+    /** The info card is up with the channel playing's chips (the foot's, or the OK overlay's). */
+    private boolean cardShowsChips() {
+        return mode == BANNER && peek == null || mode == OVERLAY || mode == BAR && !pickerAlone;
+    }
+
+    /** Tests: the tag at the top right. */
+    FormatTag formatTagView() {
+        return tag;
     }
 
     @Override void tick() {
@@ -391,7 +439,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         float above = m == BANNER ? InfoCard.FOOT_Y - 16f : stack ? InfoCard.STACK_Y - 16f : -1f;
         tv.live.subs.room(m != LIST && m != BROWSE, above);
         panels.invalidate();
-        board.coverChanged();
+        covered();
     }
 
     /** The panels' wait starts again (a key in them). */
@@ -522,11 +570,11 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         answers.add(RowList.Row.item("no", "Not now", null));
         h.removeCallbacks(hide);
         dialog.show("Automatic subtitles", LiveSubs.askLine(), answers, 0);
-        board.coverChanged();
+        covered();
     }
 
     @Override public void answered(DialogCard d, RowList.Row answer) {
-        d.hide(board::coverChanged);
+        d.hide(this::covered);
         if ("get".equals(answer.tag)) tv.live.subs.fetch();
         if (mode != NONE) poke();
     }
@@ -536,7 +584,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         String d = digits;
         digits = "";
         panels.invalidate();
-        board.coverChanged();
+        covered();
         if (mode == NONE) Fade.show(panels, false, 110);
         if (d.isEmpty()) return;
         // Settings → Remote → The channel before: 0 on its own, if chosen.
@@ -619,7 +667,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
             else h.postDelayed(digitsDone, RemoteKeys.waitMs(tv));
             Fade.show(panels, true, 110);
             panels.invalidate();
-            board.coverChanged();
+            covered();
             return true;
         }
         boolean reversed = RemoteKeys.reversed(tv);
@@ -801,7 +849,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
 
     @Override boolean back() {
         if (dialog.showing()) {
-            dialog.hide(board::coverChanged);
+            dialog.hide(this::covered);
             return true;
         }
         if (mode == BAR) {
@@ -957,9 +1005,22 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         return chipsKept;
     }
 
-    /** The chips for the channel playing: the picture's quality, its frames a second, the sound (FHD, 50 FPS, STEREO). */
+    /**
+     * The chips for the channel playing: what really plays, from its tracks (TrackFormats, as the film player's and the
+     * tag's): its quality, its frames a second, its HDR and its sound ("1080p", "50 FPS", "SDR", "AAC STEREO"); before the
+     * tracks are known, the player's badge, frames a second and channels as before (FHD, 50 FPS, STEREO).
+     */
     static List<String> chips(LiveTv live) {
-        List<String> out = new ArrayList<>(3);
+        List<String> out = new ArrayList<>(4);
+        TrackFormats.Shown now = live.formats();
+        if (now.known()) {
+            if (!now.quality.isEmpty()) out.add(TrackFormats.chipCase(now.quality));
+            String fps = live.format()[2];
+            if (!fps.isEmpty()) out.add(fps.toUpperCase(Locale.ROOT));
+            if (!now.hdr.isEmpty()) out.add(TrackFormats.chipCase(now.hdr));
+            if (!now.audio.isEmpty()) out.add(TrackFormats.chipCase(now.audio));
+            return out;
+        }
         String[] f = live.format();
         if (!f[0].isEmpty()) out.add(f[0]);
         if (f.length > 2 && !f[2].isEmpty()) out.add(f[2].toUpperCase(Locale.ROOT));
