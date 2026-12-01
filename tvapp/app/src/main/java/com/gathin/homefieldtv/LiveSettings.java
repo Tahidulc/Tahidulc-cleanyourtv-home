@@ -1,5 +1,6 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.homefieldtv.captions.CaptionPrefs;
 import com.gathin.homefieldtv.captions.VoskModel;
 
 import java.util.List;
@@ -27,6 +28,9 @@ final class LiveSettings {
         out.add(RowList.Row.header("Look"));
         out.add(MoreSettings.pick("subs.look", "Look", LiveSubs.LOOKS[LiveSubs.look(tv)]));
         out.add(MoreSettings.pick("subs.size", "Size", LiveSubs.SIZES[LiveSubs.size(tv)]));
+        out.add(MoreSettings.tog("subs.colours", "Speaker colours", "Each speaker in their own colour, a dash where it changes",
+                CaptionPrefs.speakerColours(tv)));
+        out.add(MoreSettings.pick("subs.timing", "Caption timing", CaptionPrefs.timingWords(CaptionPrefs.timingMs(tv))));
         LiveSubs subs = tv.live.subs;
         if (subs.usesModel()) {
             int f = subs.fetching();

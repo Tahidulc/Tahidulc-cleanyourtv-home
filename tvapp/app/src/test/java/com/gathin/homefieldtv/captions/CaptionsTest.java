@@ -66,25 +66,56 @@ public class CaptionsTest {
         assertEquals(0xFF, le[3] & 0xFF);
     }
 
-    @Test public void theWordsStayReadableAndRollOn() {
-        CaptionText t = new CaptionText();
-        t.partial("and i think   he's");
-        assertEquals("And I think he's", t.shown());
-        t.line("and i think he's through on goal");
-        t.partial("i'm sure");
-        assertEquals("And I think he's through on goal I'm sure", t.shown());
-        t.line("");
-        assertEquals("And I think he's through on goal", t.shown());
-        for (int i = 0; i < 40; i++) t.line("the ball goes out for a throw in number " + i);
-        String s = t.shown();
-        assertTrue(s.length() <= CaptionText.KEEP);
-        assertTrue(s, s.endsWith("number 39"));
-        assertFalse(s, s.startsWith(" "));
-        t.clear();
-        assertEquals("", t.shown());
+    @Test public void theWordsAreMadeReadable() {
+        assertEquals("And I think he's through on goal.", CaptionText.finish("and i think   he's through on goal"));
+        assertEquals("What time is it?", CaptionText.finish("what time is it"));
+        assertEquals("Yes", CaptionText.finish("yes"));
+        assertEquals("Already marked, so left.", CaptionText.finish("already marked, so left."));
+        assertEquals("See you on Monday evening everyone.", CaptionText.finish("see you on monday evening everyone"));
+        assertEquals("It's cold out, isn't it?", CaptionText.finish("it's cold out, isn't it"));
+        assertEquals("He scores. And I'm sure of it now.", CaptionText.finish("he scores. and i'm sure of it now"));
+        assertEquals("", CaptionText.finish("   "));
+        assertFalse(CaptionText.worthShowing("the"));
+        assertFalse(CaptionText.worthShowing(" huh "));
+        assertTrue(CaptionText.worthShowing("the goal"));
+    }
+
+    @Test public void voskTimesAreReadFromItsWordList() {
+        String json = "{\"result\":[{\"conf\":0.9,\"end\":1.2,\"start\":0.8,\"word\":\"hello\"},"
+                + "{\"conf\":0.7,\"end\":2.1,\"start\":1.5,\"word\":\"there\"}],\"text\":\"hello there\"}";
+        double[] w = VoskEngine.timing(json);
+        assertEquals(0.8, w[0], 1e-9);
+        assertEquals(2.1, w[1], 1e-9);
+        assertEquals(0.8, w[2], 1e-9);
+        assertEquals(null, VoskEngine.timing("{\"text\":\"\"}"));
+        assertEquals(null, VoskEngine.timing("nonsense"));
         assertEquals("hello there", VoskEngine.field("{\"text\" : \"hello there\"}", "text"));
         assertEquals("", VoskEngine.field("{\"partial\" : \"\"}", "partial"));
         assertEquals("", VoskEngine.field("nonsense", "text"));
+    }
+
+    @Test public void quietTalkIsLiftedAndRumbleCut() {
+        AudioClean c = new AudioClean(null);
+        short[] s = new short[Pcm.CHUNK];
+        for (int round = 0; round < 40; round++) {
+            for (int i = 0; i < s.length; i++) {
+                // A voice at about 400 (quiet) over a 30 Hz rumble far louder.
+                s[i] = (short) Math.round(560 * Math.sin(2 * Math.PI * 300 * i / 16_000.0)
+                        + 6_000 * Math.sin(2 * Math.PI * 30 * (i + round * s.length) / 16_000.0));
+            }
+            c.process(s, s.length);
+        }
+        double sum = 0;
+        for (short v : s) sum += (double) v * v;
+        double rms = Math.sqrt(sum / s.length);
+        assertTrue("rms " + rms, rms > 1_200 && rms < 6_000);
+        assertTrue(c.gain() > 1.5f && c.gain() <= AudioClean.MAX_GAIN);
+        // Silence is not lifted.
+        AudioClean q = new AudioClean(null);
+        short[] hiss = new short[Pcm.CHUNK];
+        for (int i = 0; i < hiss.length; i++) hiss[i] = (short) (i % 2 == 0 ? 20 : -20);
+        for (int k = 0; k < 20; k++) q.process(hiss, hiss.length);
+        assertEquals(1f, q.gain(), 0.01f);
     }
 
     @Test public void theModelUnpacksIntoItsFolderOnly() throws IOException {

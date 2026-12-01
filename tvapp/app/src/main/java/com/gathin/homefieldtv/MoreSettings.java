@@ -1,6 +1,7 @@
 package com.gathin.homefieldtv;
 
 import com.gathin.homefieldtv.backups.BackupStore;
+import com.gathin.homefieldtv.captions.CaptionPrefs;
 import com.gathin.homefieldtv.engine.Library;
 import com.gathin.homefieldtv.engine.Resume;
 import com.gathin.homefieldtv.prefs.General;
@@ -109,7 +110,7 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "rows": case "csort": case "editor": case "gstyle": return "appearance.guide";
             case "clock": case "banner": case "infostay": case "tiles": return "appearance.player";
             case "logos": case "lpriority": return "appearance.logos";
-            case "subs.look": case "subs.size": return "playback.subtitles";
+            case "subs.look": case "subs.size": case "subs.timing": return "playback.subtitles";
             case "updown": case "direction": case "ok": case "oklong": case "wait": case "previous": return "remote.player";
             case "rec.before": case "rec.after": return "other.recording";
             case "ai.model": return "other.askai";
@@ -421,6 +422,7 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "autonext": OtherPrefs.setAutoplayNext(tv, !OtherPrefs.autoplayNext(tv)); break;
             case "skipintros": OtherPrefs.setSkipIntros(tv, !OtherPrefs.skipIntros(tv)); break;
             case "skiprecaps": OtherPrefs.setSkipRecaps(tv, !OtherPrefs.skipRecaps(tv)); break;
+            case "subs.colours": CaptionPrefs.setSpeakerColours(tv, !CaptionPrefs.speakerColours(tv)); break;
             default: break;
         }
     }
@@ -534,6 +536,16 @@ final class MoreSettings implements SettingsScreen.Pages {
                     PlayerPrefs.indexOf(PlayerPrefs.RETRY_COUNTS, PlayerPrefs.retries(tv)), "Connected again 1, 2, 4, 8, then 10 seconds apart.");
             case "subs.look": return new SettingsScreen.Picker("Look", LiveSubs.LOOKS, LiveSubs.look(tv), null);
             case "subs.size": return new SettingsScreen.Picker("Size", LiveSubs.SIZES, LiveSubs.size(tv), null);
+            case "subs.timing": {
+                String[] n = new String[CaptionPrefs.TIMINGS.length];
+                int chosen = -1, now = CaptionPrefs.timingMs(tv);
+                for (int i = 0; i < n.length; i++) {
+                    n[i] = CaptionPrefs.timingWords(CaptionPrefs.TIMINGS[i]);
+                    if (CaptionPrefs.TIMINGS[i] == now) chosen = i;
+                }
+                return new SettingsScreen.Picker("Caption timing", n, chosen,
+                        "Automatic subtitles a little earlier or later against the picture, up to a second.");
+            }
             case "updown": return new SettingsScreen.Picker("Up / Down", RemoteKeys.UPDOWN_NAMES, RemoteKeys.upDown(tv), null);
             case "direction": return new SettingsScreen.Picker("Channel up and down", RemoteKeys.DIRECTION_NAMES,
                     RemoteKeys.reversed(tv) ? 1 : 0, null);
@@ -601,6 +613,7 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "retries": PlayerPrefs.setRetries(tv, PlayerPrefs.RETRY_COUNTS[i]); break;
             case "subs.look": tv.live.subs.setLook(i); break;
             case "subs.size": tv.live.subs.setSize(i); break;
+            case "subs.timing": CaptionPrefs.setTimingMs(tv, CaptionPrefs.TIMINGS[i]); break;
             case "updown": RemoteKeys.setUpDown(tv, i); break;
             case "direction": RemoteKeys.setReversed(tv, i == 1); break;
             case "ok": RemoteKeys.setOk(tv, RemoteKeys.OK_ACTIONS[i]); break;

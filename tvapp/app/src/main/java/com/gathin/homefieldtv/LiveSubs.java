@@ -373,8 +373,16 @@ final class LiveSubs implements Captioner.Screen {
 
     // ---- what the captioner says ------------------------------------------------------------------------------
 
-    @Override public void words(String text) {
+    @Override public void words(CharSequence text) {
         words.setText(text);
+    }
+
+    @Override public int lineChars() {
+        return words.fitChars();
+    }
+
+    @Override public boolean yellow() {
+        return look(app) == CaptionView.LOOK_YELLOW;
     }
 
     @Override public void notice(String said) {
