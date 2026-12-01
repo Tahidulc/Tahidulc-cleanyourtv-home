@@ -34,6 +34,39 @@ final class EnhanceControl implements AnalyticsListener {
     private final BooleanSupplier lite;
     private Enhance.Guard guard = new Enhance.Guard(SystemClock.elapsedRealtime());
     private Enhance.Plan applied;
+    /** Whether effects have ever been handed to this player (Media3 then keeps its effects path for it). */
+    private boolean effectsSet;
+    /** Asked for a new player when Enhance goes off after being on (null: none asked for). */
+    private Runnable fresh;
+
+    /** What the player is told: nothing, the effects, or none any more (and a new player wanted). */
+    static final int LEAVE = 0, SET = 1, CLEAR = 2;
+
+    /**
+     * Pure: what to tell the player for a plan that is now on or off, given whether effects were ever set on it. Media3
+     * sends every frame through OpenGL once any list of effects has been set, an empty one too (its video sink is made
+     * whenever the effects are not null), which a 4K picture on a TV's chip can't keep up with: so the effects are only
+     * ever set when Enhance is on, and cleared only after they were set.
+     */
+    static int effectsCall(boolean on, boolean everSet) {
+        if (on) return SET;
+        return everSet ? CLEAR : LEAVE;
+    }
+
+    /** Held off on this channel (it was given a new player for going off: adaptive streams change size, never again). */
+    private boolean heldOff;
+
+    /** Held off (or let be) on the channel playing now. */
+    void holdOff(boolean on) {
+        if (heldOff == on) return;
+        heldOff = on;
+        evaluate();
+    }
+
+    /** Run when Enhance goes off after being on: the host's chance to play on with a new player, straight to the screen. */
+    void onFreshPlayer(Runnable r) {
+        fresh = r;
+    }
 
     EnhanceControl(Context c, ExoPlayer player, BooleanSupplier lite) {
         this.app = c.getApplicationContext();
@@ -76,6 +109,10 @@ final class EnhanceControl implements AnalyticsListener {
 
     /** Decides from the picture and the TV as they are, and changes the player's effects only if the decision changed. */
     void evaluate() {
+        if (heldOff) {
+            why = "Enhance stays off on this channel (its picture changes size)";
+            return;
+        }
         Format f = player.getVideoFormat();
         int w = f == null ? 0 : f.width, h = f == null ? 0 : f.height;
         boolean hdr = f != null && (androidx.media3.common.ColorInfo.isTransferHdr(f.colorInfo)
@@ -89,7 +126,19 @@ final class EnhanceControl implements AnalyticsListener {
         why = p.why;
         if (p.equals(applied)) return;
         applied = p;
-        player.setVideoEffects(p.on ? EnhanceGl.effects(p) : Collections.emptyList());
+        switch (effectsCall(p.on, effectsSet)) {
+            case SET:
+                player.setVideoEffects(EnhanceGl.effects(p));
+                effectsSet = true;
+                break;
+            case CLEAR:
+                player.setVideoEffects(Collections.emptyList());
+                if (fresh != null) fresh.run();
+                break;
+            default:
+                // Never on for this player: no effects at all, so the picture goes straight to the screen.
+                break;
+        }
     }
 
     /** The screen's pixels {width, height}, as the TV's output is set (3840 by 2160 on a 4K TV). */

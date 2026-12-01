@@ -31,6 +31,29 @@ final class EnhanceControl implements AnalyticsListener {
     private final Supplier<int[]> screen;
     private Enhance.Guard guard = new Enhance.Guard(SystemClock.elapsedRealtime());
     private Enhance.Plan applied;
+    /** Whether effects have ever been handed to this player (Media3 then keeps its effects path for it). */
+    private boolean effectsSet;
+    /** Asked for a new player when Enhance goes off after being on (null: none asked for). */
+    private Runnable fresh;
+
+    /** What the player is told: nothing, the effects, or none any more (and a new player wanted). */
+    static final int LEAVE = 0, SET = 1, CLEAR = 2;
+
+    /**
+     * Pure: what to tell the player for a plan that is now on or off, given whether effects were ever set on it. Media3
+     * sends every frame through OpenGL once any list of effects has been set, an empty one too (its video sink is made
+     * whenever the effects are not null), which a 4K picture on a TV's chip can't keep up with: so the effects are only
+     * ever set when Enhance is on, and cleared only after they were set.
+     */
+    static int effectsCall(boolean on, boolean everSet) {
+        if (on) return SET;
+        return everSet ? CLEAR : LEAVE;
+    }
+
+    /** Run when Enhance goes off after being on: the host's chance to play on with a new player, straight to the screen. */
+    void onFreshPlayer(Runnable r) {
+        fresh = r;
+    }
 
     /** screen: the picture's room in pixels {width, height} (the player view's), or null for the phone's screen. */
     EnhanceControl(Context c, ExoPlayer player, Supplier<int[]> screen) {
@@ -98,6 +121,18 @@ final class EnhanceControl implements AnalyticsListener {
         why = p.why;
         if (p.equals(applied)) return;
         applied = p;
-        player.setVideoEffects(p.on ? EnhanceGl.effects(p) : Collections.emptyList());
+        switch (effectsCall(p.on, effectsSet)) {
+            case SET:
+                player.setVideoEffects(EnhanceGl.effects(p));
+                effectsSet = true;
+                break;
+            case CLEAR:
+                player.setVideoEffects(Collections.emptyList());
+                if (fresh != null) fresh.run();
+                break;
+            default:
+                // Never on for this player: no effects at all, so the picture goes straight to the screen.
+                break;
+        }
     }
 }

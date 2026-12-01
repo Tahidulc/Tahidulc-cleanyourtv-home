@@ -1025,6 +1025,10 @@ final class LiveTv {
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
         player.addListener(listener);
         enhance = new EnhanceControl(app, player, Motion::lite);
+        // Enhance off after being on (a 4K channel after an HD one): the channel again on a new player, straight to the
+        // screen, as Media3 keeps its effects path for the player that had them.
+        enhance.onFreshPlayer(() -> h.post(this::freshPlayer));
+        if (cur != null && cur.key.equals(enhanceHeld)) enhance.holdOff(true);
         formats.attach(player);
         // The play log hears the player's own events (stalls, failed loads, errors, dropped frames).
         ExoPlayer p = player;
@@ -1044,8 +1048,28 @@ final class LiveTv {
         subs.attach(player);
     }
 
+    /** The channel playing again on a new player (EnhanceControl.onFreshPlayer). */
+    private void freshPlayer() {
+        if (player == null || cur == null) return;
+        // Once for the channel: Enhance stays off on it until another channel plays.
+        enhanceHeld = cur.key;
+        if (enhance != null) enhance.detach();
+        enhance = null;
+        player.removeListener(listener);
+        player.removeAnalyticsListener(diag);
+        formats.detach();
+        player.release();
+        player = null;
+        ensure();
+        prepare();
+    }
+
+    /** The channel Enhance is held off on (it was given a new player for going off), or null. */
+    private String enhanceHeld;
+
     private void prepare() {
         if (player == null || cur == null) return;
+        if (enhance != null) enhance.holdOff(cur.key.equals(enhanceHeld));
         h.removeCallbacks(stallCheck);
         h.removeCallbacks(retry);
         everReady = false;
