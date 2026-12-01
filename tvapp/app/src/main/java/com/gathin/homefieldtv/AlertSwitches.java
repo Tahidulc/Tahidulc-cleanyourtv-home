@@ -78,6 +78,11 @@ final class AlertSwitches {
         return BoardAlert.allowed(last, kind);
     }
 
+    /** The launcher's switches as last read (null: none answered: the family's defaults). */
+    static Map<String, Boolean> switches() {
+        return last;
+    }
+
     /** Whether the launcher answered last time (the tests; the log). */
     static boolean fromLauncher() {
         return last != null;

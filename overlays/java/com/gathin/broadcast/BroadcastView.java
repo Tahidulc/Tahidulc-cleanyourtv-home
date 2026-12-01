@@ -81,13 +81,14 @@ public final class BroadcastView extends FrameLayout {
             case "strap": return 20_000L;
             case "reveal": return 60_000L;   // a competition's intro (20 s), or a family's own video and the tail
             case "match": return 75_000L;    // the match intro (48 s, or the Champions League's 38), drawn live
+            case "fulltime": return 45_000L; // the full-time table and stats (FullTime: about 26 s)
             default: return 25_000L;
         }
     }
 
     private static String pageOf(String page) {
         return "lineups".equals(page) || "strap".equals(page) || "stadium".equals(page) || "studio".equals(page) || "reveal".equals(page)
-                || "match".equals(page) ? page : "kickoff";
+                || "match".equals(page) || "fulltime".equals(page) ? page : "kickoff";
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());

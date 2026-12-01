@@ -136,6 +136,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private com.gathin.broadcast.BoardSpec shownCustom;
     private BroadcastView popup;
     private String popupKind = "";
+    /** The full-time lower thirds (table, then stats) playing over the picture, and the run due for the game that just ended. */
+    private BroadcastView ftView;
+    private FtDue ftDue;
     private boolean started, popupMaking, lineupsMaking;
 
     // ---- the channel and its game ----------------------------------------------------------------------------------------
@@ -330,6 +333,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 v.stop();
                 removeView(v);
             }
+            // The lower thirds going up are let go with the rest (not shown again from the start); one still due waits.
+            if (ftView != null) endFullTime();
             // What was out beside the board goes with it (the launcher's over TiviMate as its menu opens); what waits its
             // turn waits for the picture (stale ones let go then).
             if (drop.isOut()) {
@@ -397,6 +402,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         stoppedAt = System.currentTimeMillis();
         tv.live.removeListener(this);
         h.removeCallbacksAndMessages(null);
+        endFullTime();
         if (popup != null) popup.stop();
         menu.close();
         editor.close();
@@ -466,6 +472,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             if (want != shownCustom) restyle(want);
         }
         show(now, playing);
+        fullTimeStep(now);
         varTick(now);
         // The family's alert switches for this game, from the launcher (AlertSwitches), now and then while there is one.
         if (game != null) AlertSwitches.refresh(getContext(), game.id, game.slug);
@@ -479,6 +486,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private void channelChanged(Channel c, long now) {
         chKey = c == null ? "" : c.key;
         place = null;
+        endFullTime();
         letGo();
         nextFind = now;
         card.away();
@@ -1138,6 +1146,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         String kind = was == null || ph.isEmpty() ? null : Moments.moment(was, ph);
         // Seen only now after the live screen was away too long (BoardGate): not popped up stale.
         boolean stale = staleSinceStop(now) || !pop;
+        // The full-time graphics: the standings noted while the game is on (the table then knows whether ESPN has the result
+        // in it), and the run due as full time reaches the picture, the scoreboard on or off (never one seen only now, stale).
+        if (!ph.isEmpty() && !"ft".equals(ph)) com.gathin.broadcast.FullTimeFeed.watch(g.id, g.slug, g.homeId, g.awayId);
+        if (com.gathin.broadcast.FullTime.due(kind, !staleSinceStop(now))) fullTimeDue(g, r == null ? new int[]{g.homeScore, g.awayScore} : new int[]{r.home, r.away}, now);
         if (!stale) {
             if (kind != null) lastChange = now;
             String[] out = momentOut(was, ph, kind, BoardPrefs.popupOn(c));
@@ -1162,6 +1174,86 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             else if ("ft".equals(now) && pop == null) chip = "FULL TIME";
         }
         return new String[]{pop, chip};
+    }
+
+    // ---- the full-time table and stats: lower thirds from the bottom of the picture, the scoreboard on or off ------------------
+
+    /** The run due for a game: its clubs as they were at the whistle, the final score, the page's settings once made. */
+    private static final class FtDue {
+        Game g;
+        com.gathin.broadcast.BroadcastData.Match m;
+        int[] score;
+        long at;
+        boolean making;
+        org.json.JSONObject cfg;
+        boolean failed;
+    }
+
+    /** Whether the family wants them: their switch in the board's menu, and the launcher's full-time switch where it gave one. */
+    private boolean fullTimeWanted() {
+        return com.gathin.broadcast.FullTime.wanted(BoardPrefs.fullTimeOn(getContext()), AlertSwitches.switches());
+    }
+
+    /** Full time reached the picture: the table and stats made ready now, shown once the picture is clear and the pop-up has gone. */
+    private void fullTimeDue(Game g, int[] score, long now) {
+        if (ftDue != null || ftView != null || !fullTimeWanted()) return;
+        FtDue d = new FtDue();
+        d.g = g;
+        d.m = match(g);
+        d.score = score;
+        d.at = now;
+        d.making = true;
+        ftDue = d;
+        // The launcher's own full time and table for this game are let go while these are due or up (BoardInbox).
+        BoardInbox.hold(g.id);
+        Exec.io(() -> {
+            org.json.JSONObject cfg = null;
+            try {
+                cfg = com.gathin.broadcast.FullTimeFeed.build(d.m, d.g.id, d.score, FotMob.detailsFor(d.g));
+            } catch (RuntimeException | OutOfMemoryError ignored) {
+                // none, then
+            }
+            org.json.JSONObject got = cfg;
+            Exec.main(() -> {
+                d.making = false;
+                d.cfg = got;
+                d.failed = got == null;
+            });
+        });
+    }
+
+    /** Each second: a run made ready goes up when the picture is plain and clear and no pop-up is on; let go when stale or unwanted. */
+    private void fullTimeStep(long now) {
+        FtDue d = ftDue;
+        if (d == null || ftView != null) return;
+        if (d.failed || !com.gathin.broadcast.FullTime.fresh(d.at, now) || !fullTimeWanted()) {
+            endFullTime();
+            BoardInbox.hold(null);
+            return;
+        }
+        if (d.making || d.cfg == null || !started || !clear() || popupShowing()) return;
+        ftDue = null;
+        ftView = BroadcastView.page(getContext(), "fulltime", d.cfg, this::fullTimeGone);
+        addView(ftView, indexOfChild(card), new LayoutParams(-1, -1));
+    }
+
+    private void fullTimeGone(BroadcastView v) {
+        if (v != ftView) return;
+        endFullTime();
+    }
+
+    /** The run over, let go or covered: the view away, nothing due, and the launcher's alerts for the game as before (a little later). */
+    private void endFullTime() {
+        BroadcastView v = ftView;
+        ftView = null;
+        ftDue = null;
+        if (v != null) {
+            v.stop();
+            removeView(v);
+        }
+        // The launcher's own may arrive a moment after: held a little longer.
+        final String was = BoardInbox.holding();
+        if (was != null) h.postDelayed(() -> { if (ftDue == null && ftView == null) BoardInbox.hold(null); }, 20_000L);
     }
 
     /** A goal on the screen: its moment on the board, its sound, and what it brings (the pop-up after it, or its scorer). */
@@ -2363,6 +2455,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.sound = Sfx.goalName(BoardPrefs.goalSound(c));
             m.goalLook = com.gathin.broadcast.GoalLooks.name(BoardPrefs.goalLook(c));
             m.swish = BoardPrefs.swishOn(c);
+            m.fullTime = BoardPrefs.fullTimeOn(c);
             m.every = resetEvery;
             m.live = game != null && logo.live;
             m.channel = ch == null ? "" : ChannelEdits.name(ch);
@@ -2418,6 +2511,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     BoardPrefs.setPlace(c, chKey, place());
                     break;
                 case BoardMenu.M_LINEUPS: BoardPrefs.setLineupsOn(c, !BoardPrefs.lineupsOn(c)); break;
+                case BoardMenu.M_FULLTIME: BoardPrefs.setFullTimeOn(c, !BoardPrefs.fullTimeOn(c)); break;
                 case BoardMenu.M_MINE: stepMine(step); break;
                 case BoardMenu.M_TIMING: timing(step); break;
                 case BoardMenu.M_USUAL: InStep.setUsual(c, BoardMenu.nextUsual(InStep.usual(c), step)); break;
