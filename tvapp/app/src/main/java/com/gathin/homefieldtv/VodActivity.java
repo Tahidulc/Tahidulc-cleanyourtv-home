@@ -49,23 +49,25 @@ import java.util.Locale;
 /**
  * A film or an episode from the family's own playlists or TorBox, full screen, as the family asked: "improve the player
  * whilst watching movies and TV shows to have all the features you'd expect and you can choose different sources,
- * subtitles with open subtitles support". In the 07 look of the live player (VodOverlay draws it):
+ * subtitles with open subtitles support"), in the Glass look the family then asked for ("make the player look like
+ * this", VodOverlay draws it):
  *
  * <pre>
- *   OK                 the overlay: the title (and S1 E3 · the episode's name), where it plays from, the seek line with
- *                      the time gone, the length and when it ends ("ends 22:41"), the transport (◀◀ ⏯ ▶▶; a series'
- *                      |◀ and ▶| either side) with the remote on play, and the row of buttons under it: Sources,
- *                      Subtitles, Audio, Episodes (a series), Speed, Picture, Info. Up from the transport goes to the
- *                      seek line (Left and Right move the spot as on the plain picture), Down to the buttons. It goes
- *                      after a few seconds untouched while playing; Back closes it
+ *   any key            the overlay, the remote on the bar: the title large at the bottom left, the bar with the time
+ *                      gone under the playhead and the time left at its end, round buttons at the right (Sources with
+ *                      several, Subtitles, Audio, Speed, Picture: VodMenu's frosted menus) and the tabs under the bar
+ *                      (Info, Episodes for a series, More Like This, Chapters where there are any: VodTabs). On the
+ *                      bar OK plays and pauses and Left and Right move the spot (as on the plain picture); Up goes to
+ *                      the buttons (each one's menu shows as the remote rests on it; Up or OK goes into it), Down to
+ *                      the tabs and their card. It goes after OVERLAY_MS untouched while playing; Back goes back a step
  *   Left and Right     on the plain picture: back and on at once, with the scrubber, its bubble and the picture at the
  *                      spot over it (ScrubFrames; Settings › VOD › Skip steps a press, then 30 s, a minute and five
  *                      minutes the longer the key is held); the picture plays on where it was until the remote rests,
  *                      then jumps there by itself (SEEK_REST_MS after the last press, never while the key is held: the
  *                      family's "I don't want to press ok"); OK jumps at once, Back stays where the picture is
  *   media keys         play/pause, play, pause, rewind and fast forward (as Left and Right), next and previous episode,
- *                      stop; CC opens Subtitles, the audio key Audio, INFO the title's Info; MENU the overlay's buttons
- *   Up / Down          on the plain picture: the sources (when there are several) / the overlay's buttons
+ *                      stop; CC opens the Subtitles menu, the audio key Audio's, INFO the Info card; MENU the buttons
+ *   Up / Down          on the plain picture: the sources (when there are several) / the overlay
  *   Back               closes what is open, then stops and keeps the place (Resume and Continue watching)
  * </pre>
  *
@@ -88,13 +90,14 @@ import java.util.Locale;
  * <p>Subtitles (VodSubs, VodPanels): Off, the stream's own tracks, or OpenSubtitles (by the title's IMDb or TMDB id, the
  * season and episode for an episode, in the family's languages), their timing nudged half a second at a time, their size,
  * colour and background; remembered for the title. Audio: its tracks and the sound's delay. Speed 0.75× to 2×. Picture:
- * the live player's Display mode. Info: year, rating, length, story, cast. Episodes (EpisodesPanel): every season's,
- * watched ones ticked, the one playing ticked; another plays from where it was left. Near an episode's end, Up next: a
+ * the live player's Display mode. Info (VodTabs): its picture, story, kind, length, age, rating and marks, From
+ * Beginning and View Details (the title's page, in the app's own TvActivity). Episodes: each season's in a row, how far
+ * each was watched, the one playing marked; another plays from where it was left. Near an episode's end, Up next: a
  * card with a countdown (Settings › Other › VOD › Autoplay next episode; without it, OK starts it), OK plays it now,
  * Back cancels; the next starts from its best copy and skips the credits.
  *
  * <p>What really plays, from the tracks the player chose (FormatWatch, TrackFormats: "4K UHD · Dolby Vision · Dolby Atmos
- * 7.1", and what this TV makes of it): the overlay's chips, Info's Playing now, and a tag at the top right (FormatTag) for a
+ * 7.1", and what this TV makes of it): Info's marks and its whole story's Playing now, and a tag at the top right (FormatTag) for a
  * few seconds as it starts and when its source or its sound track changes.
  *
  * <p>Skip Intro, Skip Recap and Skip Credits (Skipper): a white pill at the bottom right as playback goes into the part,
@@ -106,19 +109,21 @@ import java.util.Locale;
  * kept until what they say changes; subtitles are read and network asked off the main thread, with their timeouts.
  */
 @OptIn(markerClass = UnstableApi.class)
-public final class VodActivity extends Activity implements VodSubs.Listener, EpisodesPanel.Host {
+public final class VodActivity extends Activity implements VodSubs.Listener {
     static final String TITLE = "title", EPISODE = "episode", START = "start", CHOOSE = "choose";
-    static final long OVERLAY_MS = 6000, NOTE_MS = 4500, COUNTDOWN_MS = 10_000;
+    /** What TvActivity is asked to open (View Details): a title's key. */
+    static final String DETAILS = "vod.details";
+    static final long OVERLAY_MS = 4000, NOTE_MS = 4500, COUNTDOWN_MS = 10_000, ROW_GLIDE_MS = 320;
     /** The spot moved jumps once the remote has rested this long; a key taken as let go after this long without word. */
     static final long SEEK_REST_MS = 600, HELD_LOST_MS = 1500;
-    /** The overlay's rows, and the items in them. */
-    static final int ROW_SEEK = 0, ROW_TRANSPORT = 1, ROW_BUTTONS = 2;
-    static final int T_PREVIOUS = 0, T_BACK = 1, T_PLAY = 2, T_FORWARD = 3, T_NEXT = 4;
-    static final int B_SOURCES = 0, B_SUBTITLES = 1, B_AUDIO = 2, B_EPISODES = 3, B_SPEED = 4, B_PICTURE = 5, B_INFO = 6;
-    static final String[] BUTTON_NAMES = {"Sources", "Subtitles", "Audio", "Episodes", "Speed", "Picture", "Info"};
-    private static final int[] FILM_TRANSPORT = {T_BACK, T_PLAY, T_FORWARD}, SERIES_TRANSPORT = {T_PREVIOUS, T_BACK, T_PLAY, T_FORWARD, T_NEXT};
-    private static final int[] FILM_BUTTONS = {B_SOURCES, B_SUBTITLES, B_AUDIO, B_SPEED, B_PICTURE, B_INFO},
-            SERIES_BUTTONS = {B_SOURCES, B_SUBTITLES, B_AUDIO, B_EPISODES, B_SPEED, B_PICTURE, B_INFO};
+    /** The overlay's rows (the bar, the round buttons over its end, the tabs under it), and the buttons. */
+    static final int ROW_SEEK = 0, ROW_BUTTONS = 1, ROW_TABS = 2;
+    static final int B_SOURCES = 0, B_SUBTITLES = 1, B_AUDIO = 2, B_SPEED = 3, B_PICTURE = 4, B_IMAX = 5, B_ENHANCE = 6;
+    static final String[] BUTTON_NAMES = {"Sources", "Subtitles", "Audio", "Speed", "Picture", "IMAX", "Enhance"};
+    private static final int[] ONE_COPY = {B_SUBTITLES, B_AUDIO, B_IMAX, B_ENHANCE, B_SPEED, B_PICTURE},
+            COPIES = {B_SOURCES, B_SUBTITLES, B_AUDIO, B_IMAX, B_ENHANCE, B_SPEED, B_PICTURE};
+    /** The sources' list's left edge (design px): the subtitles keep left of it. */
+    static final float PICKER_X = 1032f;
     /** Up next: not shown, counting down, waiting for OK, put away with Back. */
     static final int NEXT_NONE = 0, NEXT_COUNTING = 1, NEXT_WAITING = 2, NEXT_CANCELLED = 3;
 
@@ -139,7 +144,13 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
     LoadingRing ring;
     private VodSubs subs;
     private VodPanels panels;
-    private EpisodesPanel episodes;
+    /** The Glass look's frost, the round buttons' menus and the tabs' card. */
+    private final VodGlass glass = new VodGlass();
+    private VodMenu menu;
+    private VodTabs tabs;
+    /** More Like This (the title's page's), and the chapters, worked out when first asked for (null: not yet). */
+    private List<Catalog.Title> like;
+    private List<Chapter> chapters;
     /** The cover an episode chosen opens on (null when it plays straight away: a film from its page, Resume, the next). */
     private CoverPage cover;
     /** Where it was left (START): the cover's Resume and its sources carry on from there, From the start from 0. */
@@ -185,7 +196,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
     /** The length the times were chosen for (chosen again once it is known or changes), and the look under way. */
     private long skipsFor = -1;
     private int skipLook;
-    private int row = ROW_TRANSPORT, item;
+    private int row = ROW_SEEK, item;
     private float speed = 1f;
     private String error = "", note = "";
     private long noteUntil;
@@ -198,9 +209,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
     private String head = "", sub = "", headFit = "", subFit = "", copies = "";
     private float headFor = -1f, subFor = -1f;
     private final List<String> chips = new ArrayList<>();
-    private final String[] values = new String[BUTTON_NAMES.length], valuesFit = new String[BUTTON_NAMES.length],
-            valuesFor = new String[BUTTON_NAMES.length];
-    private String audioWords = "", nextTitle = "", nextSub = "", nextTitleFit = "", nextSubFit = "";
+    private String nextTitle = "", nextSub = "", nextTitleFit = "", nextSubFit = "";
     private float nextTitleFor = -1f, nextSubFor = -1f;
     /** How far each episode of the series was watched (Resume: the one watched last and those before it). */
     private final java.util.Map<String, Float> watched = new java.util.HashMap<>();
@@ -270,11 +279,11 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         overlay = new VodOverlay(this, this);
         root.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         root.addView(imaxTag = new ImaxStage.Tag(this), ImaxStage.Tag.where());
+        menu = new VodMenu(this);
+        tabs = new VodTabs(this, overlay::invalidate);
         PickerCard card = new PickerCard(this);
         root.addView(card, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         panels = new VodPanels(this, card);
-        episodes = new EpisodesPanel(this, this);
-        root.addView(episodes, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (getIntent().getBooleanExtra(CHOOSE, false)) {
             // An episode chosen: its cover first, over everything, until Resume, From the start or a source is chosen.
             cover = new CoverPage(this, new CoverPage.Host() {
@@ -365,6 +374,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
                 sub = VodPanels.facts(title, details);
                 subFor = -1f;
                 subs.details(d);
+                tabs.refresh();
                 overlay.invalidate();
             });
             return;
@@ -493,7 +503,10 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         nextTitleFor = nextSubFor = -1f;
         readWatched();
         subs.open(title, episode, details);
+        like = null;
+        chapters = null;
         refreshValues();
+        tabs.refresh();
     }
 
     /** How far each episode was watched: those before the one watched last, whole; that one, as far as it got. */
@@ -703,6 +716,8 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         for (String m : SourcePicker.marks(p)) chips.add(m.toUpperCase(Locale.UK));
         copies = plays.size() > 1 ? (at + 1) + " of " + plays.size() + " sources" : "";
         subs.quality(Catalog.pictureName(p.picture));
+        chapters = null;
+        if (item >= buttons().length) item = 0;
         refreshValues();
     }
 
@@ -723,7 +738,8 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         if (tag == null) {
             tag = new FormatTag(this);
             ((ViewGroup) surface.getParent()).addView(tag, FormatTag.params());
-            tag.place(overlayOn ? FormatTag.UNDER_CLOCK : FormatTag.TOP);
+            // The Glass overlay has nothing at the top: the tag stays at the very top.
+            tag.place(FormatTag.TOP);
         }
         return tag;
     }
@@ -745,6 +761,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         else if (tag != null && !now.known()) tag.hide(false);
         else if (tag != null) tag.update(now.words());
         if (panels.kind() == VodPanels.INFO) panels.refresh();
+        if (tabs.shown() == VodTabs.INFO) tabs.refresh();
         overlay.invalidate();
     }
 
@@ -952,27 +969,62 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         return item;
     }
 
-    int[] transport() {
-        return episode != null ? SERIES_TRANSPORT : FILM_TRANSPORT;
-    }
-
+    /** The round buttons over the bar's end: Sources only when there are several copies. */
     int[] buttons() {
-        return episode != null ? SERIES_BUTTONS : FILM_BUTTONS;
+        return plays.size() > 1 ? COPIES : ONE_COPY;
     }
 
-    boolean transportEnabled(int t) {
-        if (t == T_NEXT) return nextUp != null;
-        return true;
+    /** Where a button is among them (-1 when it isn't). */
+    int buttonAt(int b) {
+        int[] items = buttons();
+        for (int k = 0; k < items.length; k++) if (items[k] == b) return k;
+        return -1;
     }
 
-    static int transportIcon(int t, boolean playing) {
-        switch (t) {
-            case T_PREVIOUS: return Dark.SKIP_BACK;
-            case T_BACK: return Dark.REWIND;
-            case T_FORWARD: return Dark.FORWARD;
-            case T_NEXT: return Dark.SKIP_NEXT;
-            default: return playing ? Dark.PAUSE : Dark.PLAY;
+    /** IMAX and Enhance: whether the button is on (its dot). */
+    boolean buttonOn(int b) {
+        if (b == B_IMAX) return PlayerPrefs.isImax(PlayerPrefs.vodAspectFor(this, titleKey()));
+        if (b == B_ENHANCE) return PlayerPrefs.enhance(this) > com.gathin.homefieldtv.prefs.Enhance.OFF;
+        return false;
+    }
+
+    /** OK on IMAX: Normal (the shape every film starts with, else Fit) and IMAX in turn; its menu has IMAX Full. */
+    void toggleImax() {
+        boolean on = PlayerPrefs.isImax(PlayerPrefs.vodAspectFor(this, titleKey()));
+        int normal = PlayerPrefs.isImax(PlayerPrefs.vodAspect(this)) ? PlayerPrefs.FIT : PlayerPrefs.vodAspect(this);
+        chooseImax(on ? normal : PlayerPrefs.IMAX);
+    }
+
+    /** A shape chosen from IMAX's button or menu, with a word at the top. */
+    void chooseImax(int mode) {
+        setAspect(mode);
+        say(mode == PlayerPrefs.IMAX_FULL ? "IMAX Full on" : PlayerPrefs.isImax(mode) ? "IMAX on" : "IMAX off");
+    }
+
+    /** OK on Enhance: Off, Auto, Strong in turn. */
+    void cycleEnhance() {
+        chooseEnhance((PlayerPrefs.enhance(this) + 1) % (com.gathin.homefieldtv.prefs.Enhance.STRONG + 1));
+    }
+
+    /** Enhance chosen from its button or menu, with a word at the top: its mode, or why it can't be on for this picture. */
+    void chooseEnhance(int mode) {
+        setEnhance(mode);
+        say(enhanceWords(mode));
+    }
+
+    /** "Enhance: Auto", or why it isn't applied ("Enhance not available for HDR"). */
+    String enhanceWords(int mode) {
+        if (mode <= com.gathin.homefieldtv.prefs.Enhance.OFF) return "Enhance: Off";
+        String why;
+        if (enhance != null) {
+            why = enhance.on() ? "" : EnhanceControl.why();
+        } else {
+            // No player (previews): decided from what is known to play, as EnhanceControl decides it.
+            TrackFormats.Shown s = playing();
+            boolean hdr = s != null && s.known() && !s.hdr.isEmpty() && !s.hdr.startsWith("SDR");
+            why = com.gathin.homefieldtv.prefs.Enhance.decide(mode, 1280, 720, 1920, 1080, hdr, false, false, false).why;
         }
+        return why == null || why.isEmpty() ? "Enhance: " + com.gathin.homefieldtv.prefs.Enhance.NAMES[mode] : why;
     }
 
     static int buttonIcon(int b) {
@@ -980,10 +1032,8 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
             case B_SOURCES: return Dark.STACK;
             case B_SUBTITLES: return Dark.CAPTIONS;
             case B_AUDIO: return Dark.SPEAKER;
-            case B_EPISODES: return Dark.LIST;
             case B_SPEED: return Dark.TIMER;
-            case B_PICTURE: return Dark.SHAPE;
-            default: return Dark.INFO;
+            default: return Dark.SHAPE;
         }
     }
 
@@ -1015,28 +1065,132 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         return subFit;
     }
 
-    /** What a button says it is set to, cut to fit (made again only when it changes). */
-    String buttonValue(int b, TextPaint p, float w) {
-        String v = values[b] == null ? "" : values[b];
-        //noinspection StringEquality: the very words cut last time, or new ones
-        if (v != valuesFor[b]) {
-            valuesFit[b] = Ui.fit(v, p, w);
-            valuesFor[b] = v;
-        }
-        return valuesFit[b];
+    /** Something the menus show changed: the one open made again. */
+    private void refreshValues() {
+        if (menu != null) menu.refresh();
+        overlay.invalidate();
     }
 
-    /** The buttons' words made again: something they say changed. */
-    private void refreshValues() {
-        values[B_SOURCES] = plays.size() == 1 ? "1 copy" : plays.size() + " copies";
-        values[B_SUBTITLES] = subs.words();
-        int delay = PlayerPrefs.delayMs(this);
-        values[B_AUDIO] = !audioWords.isEmpty() ? audioWords : delay != 0 ? PlayerPrefs.offsetWords(delay) : "";
-        values[B_EPISODES] = episode == null ? "" : "S" + episode.season + " E" + episode.number;
-        values[B_SPEED] = VodPanels.speedWords(speed);
-        values[B_PICTURE] = VodPanels.aspectName(PlayerPrefs.vodAspectFor(this, titleKey()));
-        values[B_INFO] = "";
-        overlay.invalidate();
+    VodMenu menu() {
+        return menu;
+    }
+
+    VodTabs tabs() {
+        return tabs;
+    }
+
+    VodGlass glass() {
+        return glass;
+    }
+
+    SurfaceView surface() {
+        return surface;
+    }
+
+    /** A sound track chosen from Audio's menu (its place among the player's). */
+    void chooseAudio(int index) {
+        VodPanels.chooseAudio(player, index);
+    }
+
+    /**
+     * More Like This: the titles the title's page has under it (TitleScreen.likeThis: its category's, the first 30),
+     * worked out once for the title.
+     */
+    List<Catalog.Title> likeThis() {
+        if (like == null) like = title == null ? new ArrayList<>() : TitleScreen.likeThis(this, title);
+        return like;
+    }
+
+    /** A chapter: where it starts and its name. */
+    static final class Chapter {
+        final long startMs;
+        final String name;
+
+        Chapter(long startMs, String name) {
+            this.startMs = startMs;
+            this.name = name;
+        }
+    }
+
+    /**
+     * The chapters for the Chapters tab: the file's own (TorBox's, two or more), else marks made from what is really known
+     * of its recap, intro and credits (the chapters', the databases' or learned: never a guess); none, no tab.
+     */
+    List<Chapter> chapters() {
+        if (chapters != null) return chapters;
+        List<Chapter> out = new ArrayList<>();
+        Catalog.Play p = plays.isEmpty() ? null : current();
+        List<com.gathin.homefieldtv.engine.Chapters.Chapter> own = p == null ? null : SkipTimes.keptChapters(this, p);
+        if (own != null && own.size() >= 2) {
+            for (int i = 0; i < own.size(); i++) {
+                com.gathin.homefieldtv.engine.Chapters.Chapter ch = own.get(i);
+                out.add(new Chapter(ch.startMs, ch.name.isEmpty() ? "Chapter " + (i + 1) : ch.name));
+            }
+        } else if (skipper != null) {
+            out.addAll(marks(skipper.times(), episode != null));
+        }
+        chapters = out;
+        return out;
+    }
+
+    /**
+     * Pure: chapter-like marks from the times known (a guess's left out): the start, then the recap, the intro, the
+     * story after them and the credits, in order; none when nothing is really known.
+     */
+    static List<Chapter> marks(SkipTimes.Times t, boolean episode) {
+        List<Chapter> out = new ArrayList<>();
+        if (t == null) return out;
+        com.gathin.homefieldtv.engine.SkipDb.Range recap = real(t.recap), intro = real(t.intro), credits = real(t.credits);
+        if (recap == null && intro == null && credits == null) return out;
+        long first = Math.min(recap == null ? Long.MAX_VALUE : recap.start, intro == null ? Long.MAX_VALUE : intro.start);
+        if (first > 1000 || first == Long.MAX_VALUE) out.add(new Chapter(0, "Beginning"));
+        if (recap != null) out.add(new Chapter(recap.start, "Recap"));
+        if (intro != null) out.add(new Chapter(intro.start, "Intro"));
+        long story = Math.max(recap == null || recap.end < 0 ? -1 : recap.end, intro == null || intro.end < 0 ? -1 : intro.end);
+        if (story > 0) out.add(new Chapter(story, episode ? "The episode" : "The film"));
+        if (credits != null) out.add(new Chapter(credits.start, "Credits"));
+        out.sort((x, y) -> Long.compare(x.startMs, y.startMs));
+        return out;
+    }
+
+    private static com.gathin.homefieldtv.engine.SkipDb.Range real(com.gathin.homefieldtv.engine.SkipDb.Range r) {
+        return r == null || SkipTimes.GUESS.equals(r.from) ? null : r;
+    }
+
+    /** From Beginning (Info): back to its start, the card and the overlay gone, playing. */
+    void fromBeginning() {
+        long from = position();
+        if (player != null) {
+            player.seekTo(0);
+            player.play();
+        }
+        if (Exec.inline) {
+            previewPos = 0;
+            previewPlaying = true;
+        }
+        moved(from, 0);
+        setOverlay(false);
+    }
+
+    /** A chapter chosen: there, the card and the overlay gone. */
+    void seekChapter(long ms) {
+        long from = position();
+        if (player != null) player.seekTo(ms);
+        if (Exec.inline) previewPos = ms;
+        moved(from, ms);
+        setOverlay(false);
+    }
+
+    /**
+     * View Details (Info, or a title in More Like This): that title's own page in the app (TvActivity: the page already
+     * open for it if it is the one under the player), the place here kept for Resume.
+     */
+    void viewDetails(Catalog.Title t) {
+        if (t == null) return;
+        save();
+        startActivity(new android.content.Intent(this, TvActivity.class).putExtra(DETAILS, t.key)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        finish();
     }
 
     VodSubs subs() {
@@ -1047,9 +1201,6 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         return panels;
     }
 
-    EpisodesPanel episodesPanel() {
-        return episodes;
-    }
 
     Player player() {
         return player;
@@ -1117,8 +1268,13 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
 
     private void setOverlay(boolean on) {
         overlayOn = on;
-        // The tag under the overlay's clock while that is up, at the very top over the plain picture.
-        if (tag != null) tag.place(on ? FormatTag.UNDER_CLOCK : FormatTag.TOP);
+        if (!on) {
+            // Gone: its menu and card with it, the remote back on the bar for next time.
+            menu.hide();
+            tabs.lower();
+            row = ROW_SEEK;
+            item = 0;
+        }
         if (!on && seekTo >= 0 && !seekGoes) seekTo = -1;
         if (on) {
             // Up next stays on its own card, out of the overlay's way.
@@ -1138,27 +1294,56 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         setOverlay(true);
     }
 
-    private void showOverlayOnPlay() {
-        int[] t = transport();
-        int i = 0;
-        for (int k = 0; k < t.length; k++) if (t[k] == T_PLAY) i = k;
-        showOverlay(ROW_TRANSPORT, i);
+    /** The overlay with the remote on the bar. */
+    private void showOverlayOnBar() {
+        showOverlay(ROW_SEEK, 0);
     }
 
-    /** Something touched: the overlay goes after a while (not while paused or the spot is being moved). */
+    /** The overlay with the remote on a round button, its menu shown (entered: the remote in it). */
+    private void showMenu(int button, boolean enter) {
+        int k = buttonAt(button);
+        if (k < 0) return;
+        if (upNext == NEXT_COUNTING || upNext == NEXT_WAITING) upNext = NEXT_CANCELLED;
+        cancelSeek();
+        tabs.lower();
+        row = ROW_BUTTONS;
+        item = k;
+        glass.snap(surface, overlay::invalidate);
+        menu.show(button);
+        if (enter) menu.enter();
+        setOverlay(true);
+    }
+
+    /** The overlay with a tab's card raised (inside: the remote in the card). */
+    private void showTab(int kind, boolean inside) {
+        if (title == null) return;
+        if (upNext == NEXT_COUNTING || upNext == NEXT_WAITING) upNext = NEXT_CANCELLED;
+        cancelSeek();
+        menu.hide();
+        row = ROW_TABS;
+        if (!tabs.raise(kind, inside)) tabs.raise(VodTabs.INFO, inside);
+        setOverlay(true);
+    }
+
+    /**
+     * Something touched: the overlay goes after a while (not while paused, the spot is being moved, a card is raised or
+     * the remote is in a menu).
+     */
     void poke() {
         h.removeCallbacks(hideOverlay);
-        if (overlayOn && playingNow() && !Exec.inline) h.postDelayed(hideOverlay, OVERLAY_MS);
+        if (overlayOn && playingNow() && !Exec.inline && !tabs.raised() && !menu.inside()) h.postDelayed(hideOverlay, OVERLAY_MS);
     }
 
-    /** The subtitles' foot kept above whatever is over the picture's foot, and left of a picker open at the right. */
+    /** The subtitles' foot kept above whatever is over the picture's foot, and left of a menu or picker at the right. */
     private void placeSubs() {
-        float above = seekTo >= 0 ? VodOverlay.PREVIEW_TOP - 10f : overlayOn ? VodOverlay.TOP
-                : skipper != null && skipper.showing() != Skipper.NONE && !upNextShowing() ? VodOverlay.SKIP_CY - Pills.BUTTON_H / 2f - 10f
+        float above = seekTo >= 0 ? VodOverlay.PREVIEW_TOP - 10f : overlayOn ? (tabs.raised() ? VodTabs.top() : VodOverlay.TOP)
+                : skipper != null && skipper.showing() != Skipper.NONE && !upNextShowing() ? VodOverlay.SKIP_CY - VodOverlay.SKIP_H / 2f - 10f
                 : upNextShowing() ? VodOverlay.NEXT_FOOT - VodOverlay.NEXT_H - 10f : 0f;
         subs.keepAbove(above);
-        boolean wide = episodes.isOpen() || picker != null && picker.isOpen();
-        subs.keepLeftOf(panels.open() ? PickerCard.X : wide ? EpisodesPanel.X : 0f);
+        boolean wide = picker != null && picker.isOpen();
+        float menuLeft = overlayOn && row == ROW_BUTTONS && menu.showing()
+                ? Math.min(VodOverlay.SEEK_X1, VodOverlay.iconX(item, buttons().length) + VodMenu.W / 2f) - VodMenu.W - 20f : 0f;
+        subs.keepLeftOf(panels.open() ? PickerCard.X : wide ? PICKER_X : menuLeft);
     }
 
     /** A picker shut: the overlay again (back), else the plain picture. */
@@ -1171,8 +1356,8 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
     }
 
     @Override public void subsChanged() {
-        values[B_SUBTITLES] = subs.words();
         if (panels != null) panels.subsChanged();
+        if (menu != null && menu.kind() == B_SUBTITLES) menu.refresh();
         overlay.invalidate();
     }
 
@@ -1188,7 +1373,6 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
             if (!picker.isOpen() && e.getAction() == KeyEvent.ACTION_DOWN && isBack(code)) setOverlay(true);
             return took || super.dispatchKeyEvent(e);
         }
-        if (episodes.isOpen()) return episodes.key(e) || super.dispatchKeyEvent(e);
         if (panels.open()) return panels.key(e) || super.dispatchKeyEvent(e);
         if (e.getAction() == KeyEvent.ACTION_UP) {
             if (isSeekKey(code)) {
@@ -1252,7 +1436,21 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
                         cancelSeek();
                         return true;
                     }
-                    setOverlay(false);
+                    // A step back: out of the card (then off the tabs), out of a menu (then off the buttons), then away.
+                    if (row == ROW_TABS) {
+                        if (!tabs.back()) row = ROW_SEEK;
+                    } else if (row == ROW_BUTTONS && menu.inside()) {
+                        menu.leave();
+                    } else if (row == ROW_BUTTONS) {
+                        menu.hide();
+                        row = ROW_SEEK;
+                    } else {
+                        setOverlay(false);
+                        return true;
+                    }
+                    poke();
+                    placeSubs();
+                    overlay.invalidate();
                     return true;
                 }
                 if (seekTo >= 0) {
@@ -1272,19 +1470,19 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
                     return true;
                 }
                 togglePlay();
-                if (!overlayOn) showOverlayOnPlay();
+                if (!overlayOn) showOverlayOnBar();
                 return true;
             case KeyEvent.KEYCODE_MEDIA_PLAY:
                 if (player != null) player.play();
                 if (Exec.inline) previewPlaying = true;
-                if (!overlayOn) showOverlayOnPlay();
+                if (!overlayOn) showOverlayOnBar();
                 poke();
                 return true;
             case KeyEvent.KEYCODE_MEDIA_PAUSE:
                 if (player != null) player.pause();
                 if (Exec.inline) previewPlaying = false;
                 save();
-                if (!overlayOn) showOverlayOnPlay();
+                if (!overlayOn) showOverlayOnBar();
                 return true;
             case KeyEvent.KEYCODE_MEDIA_REWIND:
             case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
@@ -1302,17 +1500,17 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
                 if (repeat == 0) previous();
                 return true;
             case KeyEvent.KEYCODE_CAPTIONS:
-                if (repeat == 0) openPanel(VodPanels.SUBS);
+                if (repeat == 0) showMenu(B_SUBTITLES, true);
                 return true;
             case KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK:
-                if (repeat == 0) openPanel(VodPanels.AUDIO);
+                if (repeat == 0) showMenu(B_AUDIO, true);
                 return true;
             case KeyEvent.KEYCODE_INFO:
-                if (repeat == 0) openPanel(VodPanels.INFO);
+                if (repeat == 0) showTab(VodTabs.INFO, true);
                 return true;
             case KeyEvent.KEYCODE_MENU:
             case KeyEvent.KEYCODE_SETTINGS:
-                if (repeat == 0) showOverlay(ROW_BUTTONS, 0);
+                if (repeat == 0) showMenu(B_SUBTITLES, false);
                 return true;
             default:
                 break;
@@ -1336,7 +1534,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
                     applySeek();
                     return true;
                 }
-                showOverlayOnPlay();
+                showOverlayOnBar();
                 return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
@@ -1347,109 +1545,79 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
             case KeyEvent.KEYCODE_DPAD_UP:
                 if (repeat > 0) return true;
                 if (plays.size() > 1) openPicker();
-                else showOverlayOnPlay();
+                else showOverlayOnBar();
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (repeat == 0) showOverlay(ROW_BUTTONS, 0);
+                if (repeat == 0) showOverlayOnBar();
                 return true;
             default:
                 return false;
         }
     }
 
-    /** The overlay's rows: the seek line, the transport, the buttons. */
+    /** The overlay's rows: the round buttons (and their menus), the bar, the tabs (and their card). */
     private boolean overlayKey(int code, int repeat) {
-        switch (code) {
-            case KeyEvent.KEYCODE_DPAD_UP:
-                if (row == ROW_BUTTONS) {
-                    showOverlayOnPlay();
-                } else if (row == ROW_TRANSPORT && ready) {
-                    row = ROW_SEEK;
-                    overlay.invalidate();
-                }
-                return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (row == ROW_SEEK) {
-                    cancelSeek();
-                    showOverlayOnPlay();
-                } else if (row == ROW_TRANSPORT) {
-                    row = ROW_BUTTONS;
-                    item = Math.min(item, buttons().length - 1);
-                    item = Math.max(0, Math.min(buttons().length - 1, buttonNear()));
-                    overlay.invalidate();
-                }
-                return true;
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-            case KeyEvent.KEYCODE_DPAD_RIGHT: {
-                int dir = code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1;
-                if (row == ROW_SEEK) {
-                    // The family's: no OK needed, it goes there by itself once the remote rests (OK still jumps at once).
-                    seekGoes = true;
-                    seek(dir, repeat);
-                    return true;
-                }
-                int n = row == ROW_TRANSPORT ? transport().length : buttons().length;
-                item = Math.max(0, Math.min(n - 1, item + dir));
-                overlay.invalidate();
+        boolean ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER;
+        boolean nav = ok || code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_LEFT
+                || code == KeyEvent.KEYCODE_DPAD_RIGHT;
+        if (!nav) return false;
+        if (ok && repeat > 0) return true;
+        int dir = code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : 0;
+        if (row == ROW_SEEK) {
+            if (dir != 0) {
+                // The family's: no OK needed, it goes there by itself once the remote rests (OK still jumps at once).
+                seekGoes = true;
+                seek(dir, repeat);
                 return true;
             }
-            case KeyEvent.KEYCODE_DPAD_CENTER:
-            case KeyEvent.KEYCODE_ENTER:
-            case KeyEvent.KEYCODE_NUMPAD_ENTER:
+            if (ok) {
+                if (seekTo >= 0) applySeek();
+                else togglePlay();
+            } else if (code == KeyEvent.KEYCODE_DPAD_UP) {
                 if (repeat > 0) return true;
-                if (row == ROW_SEEK) {
-                    if (seekTo >= 0) applySeek();
-                    return true;
-                }
-                if (row == ROW_TRANSPORT) transportPressed(transport()[item]);
-                else buttonPressed(buttons()[item]);
-                return true;
-            default:
-                return false;
-        }
-    }
-
-    /** The button under the transport item the remote was on (the middle one under play). */
-    private int buttonNear() {
-        float x = VodOverlay.transportX(item, transport().length);
-        int n = buttons().length, best = 0;
-        float d = Float.MAX_VALUE;
-        for (int k = 0; k < n; k++) {
-            float dk = Math.abs(VodOverlay.barX(k, n) - x);
-            if (dk < d) {
-                d = dk;
-                best = k;
+                cancelSeek();
+                int k = buttonAt(B_SUBTITLES);
+                showMenu(buttons()[Math.max(0, k)], false);
+            } else {
+                if (repeat > 0) return true;
+                cancelSeek();
+                showTab(VodTabs.INFO, false);
             }
+        } else if (row == ROW_BUTTONS) {
+            int[] items = buttons();
+            if (menu.inside()) {
+                if (ok) menu.pick();
+                else if (dir == 0) menu.move(code == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1);
+            } else if (dir != 0) {
+                item = Math.max(0, Math.min(items.length - 1, item + dir));
+                glass.snap(surface, overlay::invalidate);
+                menu.show(items[item]);
+            } else if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                menu.hide();
+                row = ROW_SEEK;
+            } else if (items[item] == B_SOURCES) {
+                if (ok) openPicker();
+            } else if (ok && items[item] == B_IMAX) {
+                toggleImax();
+                menu.refresh();
+            } else if (ok && items[item] == B_ENHANCE) {
+                cycleEnhance();
+                menu.refresh();
+            } else {
+                menu.enter();
+            }
+        } else if (!tabs.key(code)) {
+            row = ROW_SEEK;
         }
-        return best;
-    }
-
-    private void transportPressed(int t) {
-        switch (t) {
-            case T_PREVIOUS: previous(); break;
-            case T_BACK: jump(-OtherPrefs.skipMs(this)); break;
-            case T_FORWARD: jump(OtherPrefs.skipMs(this)); break;
-            case T_NEXT:
-                if (nextUp != null) {
-                    endPressed();
-                    playNext();
-                }
-                break;
-            default: togglePlay(); break;
-        }
+        poke();
+        placeSubs();
         overlay.invalidate();
+        return true;
     }
 
-    private void buttonPressed(int b) {
-        switch (b) {
-            case B_SOURCES: openPicker(); break;
-            case B_SUBTITLES: openPanel(VodPanels.SUBS); break;
-            case B_AUDIO: openPanel(VodPanels.AUDIO); break;
-            case B_EPISODES: openEpisodes(); break;
-            case B_SPEED: openPanel(VodPanels.SPEED); break;
-            case B_PICTURE: openPanel(VodPanels.PICTURE); break;
-            default: openPanel(VodPanels.INFO); break;
-        }
+    /** A menu's row for the full page (Subtitles' More…, Audio's Sound delay…): the picker in the menu's place. */
+    void openPanelFromMenu(int kind) {
+        openPanel(kind);
     }
 
     private void togglePlay() {
@@ -1484,6 +1652,9 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         if (upNext == NEXT_COUNTING || upNext == NEXT_WAITING) upNext = NEXT_CANCELLED;
         cancelSeek();
         overlayOn = false;
+        menu.hide();
+        tabs.lower();
+        row = ROW_SEEK;
         panelOver();
         panels.show(kind);
         placeSubs();
@@ -1495,19 +1666,11 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         if (plays.isEmpty()) return;
         cancelSeek();
         overlayOn = false;
+        menu.hide();
+        tabs.lower();
+        row = ROW_SEEK;
         panelOver();
         picker().open(plays, at, this::switchTo);
-        placeSubs();
-        overlay.invalidate();
-    }
-
-    /** The series' episodes, the one playing ticked. */
-    private void openEpisodes() {
-        if (details == null || details.seasons.isEmpty()) return;
-        cancelSeek();
-        overlayOn = false;
-        panelOver();
-        episodes.open(details, episode, details.backdrop.isEmpty() ? title.backdrop : details.backdrop);
         placeSubs();
         overlay.invalidate();
     }
@@ -1554,7 +1717,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         freshFormats();
         scrubFrom(current(), current().url);
         if (list) openPicker();
-        else showOverlayOnPlay();
+        else showOverlayOnBar();
     }
 
     /** Previews: the overlay with the remote on a row and item. */
@@ -1567,9 +1730,14 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         openPanel(kind);
     }
 
-    /** Previews: the episodes open. */
-    void previewEpisodes() {
-        openEpisodes();
+    /** Previews and tests: a round button's menu (entered: the remote in it). */
+    void previewMenu(int button, boolean enter) {
+        showMenu(button, enter);
+    }
+
+    /** Previews and tests: a tab's card raised (inside: the remote in it). */
+    void previewTab(int kind, boolean inside) {
+        showTab(kind, inside);
     }
 
     /** Previews and tests: Up next's card counting down. */
@@ -1775,6 +1943,13 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         long[] intro = episode == null ? null : SkipLearn.intro(this, title.key, episode.season);
         long beforeEnd = episode == null ? -1 : SkipLearn.creditsBeforeEnd(this, title.key);
         skipper().times(SkipTimes.choose(skipChapters, skipDb, intro, beforeEnd, episode != null, dur));
+        skipsChanged();
+    }
+
+    /** What is known of its parts changed: the Chapters tab worked out again. */
+    private void skipsChanged() {
+        chapters = null;
+        if (tabs != null) tabs.refresh();
     }
 
     private final Skipper.Host skipHost = new Skipper.Host() {
@@ -1787,8 +1962,8 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         }
 
         @Override public boolean blocked(int kind) {
-            // The overlay, the scrubber, a picker, the episodes, the cover; Up next's card, except for Skip Credits beside it.
-            return overlayOn || seekTo >= 0 || panels.open() || episodes.isOpen() || picker != null && picker.isOpen()
+            // The overlay, the scrubber, a picker, the cover; Up next's card, except for Skip Credits beside it.
+            return overlayOn || seekTo >= 0 || panels.open() || picker != null && picker.isOpen()
                     || cover != null && cover.isOpen() || !error.isEmpty() || kind != SkipTimes.CREDITS && upNextShowing();
         }
 
@@ -1847,21 +2022,12 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         skipLook++;
         skipsFor = duration();
         skipper().times(t);
+        skipsChanged();
     }
 
     /** Tests: the times looked for again as for this copy (its chapters only where it allows a second connection). */
     void previewSkipsFrom(Catalog.Play p) {
         findSkips(p, p.url);
-    }
-
-    /** The transport's skip back or on (ms), at once. */
-    private void jump(long by) {
-        long from = position(), dur = duration(), to = Math.max(0, from + by);
-        if (dur > 0) to = Math.min(to, dur - 2000);
-        if (player != null) player.seekTo(Math.max(0, to));
-        if (Exec.inline) previewPos = Math.max(0, to);
-        moved(from, Math.max(0, to));
-        poke();
     }
 
     /** |◀: the episode from its start when it is some way in, else the one before it. */
@@ -1884,7 +2050,8 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
 
     // ---- episodes -----------------------------------------------------------------------------------------------
 
-    @Override public void play(Catalog.Episode e) {
+    /** An episode chosen in the Episodes card: from where it was left (its start if new); the one playing: back to it. */
+    void play(Catalog.Episode e) {
         if (e == null || episode != null && e.id.equals(episode.id)) {
             setOverlay(false);
             return;
@@ -1896,13 +2063,10 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         switchEpisode(e, from, true);
     }
 
-    @Override public float progress(Catalog.Episode e) {
+    /** How far an episode was watched (1 whole, -1 not started). */
+    float progress(Catalog.Episode e) {
         Float p = watched.get(e.id);
         return p == null ? -1f : p;
-    }
-
-    @Override public void closed() {
-        setOverlay(true);
     }
 
     private void switchEpisode(Catalog.Episode e, long from, boolean fromItsCopy) {
@@ -1951,7 +2115,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         if (dur <= 0) return;
         long credits = credits(dur);
         boolean inCredits = pos >= dur - credits;
-        if (upNext == NEXT_NONE && inCredits && !ended && !overlayOn && !panels.open() && !episodes.isOpen()
+        if (upNext == NEXT_NONE && inCredits && !ended && !overlayOn && !panels.open()
                 && (picker == null || !picker.isOpen()) && seekTo < 0) {
             startUpNext();
         } else if (upNext != NEXT_NONE && !ended && pos < dur - credits - 5_000) {
@@ -2051,13 +2215,10 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         }
 
         @Override public void onTracksChanged(@NonNull Tracks tracks) {
-            List<String> words = new ArrayList<>();
-            int chosen = VodPanels.audioTracks(player, words, null);
-            String was = audioWords;
-            audioWords = chosen >= 0 ? shortAudio(words.get(chosen)) : "";
             subs.tracksChanged();
-            if (!was.equals(audioWords)) refreshValues();
+            if (menu.kind() == B_AUDIO || menu.kind() == B_SUBTITLES) menu.refresh();
             if (panels.kind() == VodPanels.AUDIO) panels.refresh();
+            overlay.invalidate();
         }
 
         @Override public void onCues(@NonNull CueGroup cueGroup) {

@@ -164,6 +164,7 @@ public final class TvActivity extends Activity {
         }
         handleCast(getIntent());
         handleReminder(getIntent());
+        handleDetails(getIntent());
         // The TV launcher's channel (PlayChannel): straight on to that channel, Home kept out of sight meanwhile.
         boolean asked = PlayChannel.handle(this, getIntent(), true);
         if (channelFirst) {
@@ -251,11 +252,12 @@ public final class TvActivity extends Activity {
         // Opened again from the TV's Home (Start on: Last channel plays it as the app comes back: onResume).
         // A reminder's card or the phone's channel brings its own channel instead.
         boolean own = intent == null || intent.hasExtra(ReminderCard.EXTRA_KEY) || intent.hasExtra(Cast.EXTRA_KEY)
-                || intent.hasExtra(Cast.EXTRA_STOP);
+                || intent.hasExtra(Cast.EXTRA_STOP) || intent.hasExtra(VodActivity.DETAILS);
         if (!own && Intent.ACTION_MAIN.equals(intent.getAction())) reopened = true;
         else leftForOwn = true;
         handleCast(intent);
         handleReminder(intent);
+        handleDetails(intent);
         // The launcher's channel: changed in place when the picture is up; what can wait (onResume's catalogue and
         // update look) waits until it is on (afterChannel).
         if (PlayChannel.handle(this, intent, false)) {
@@ -263,6 +265,20 @@ public final class TvActivity extends Activity {
             h.removeCallbacks(afterChannel);
             h.postDelayed(afterChannel, AFTER_CHANNEL_MS);
         }
+    }
+
+    /**
+     * View Details in the film player (its Info card, or a title in More Like This): that title's page, the one already
+     * open under the player when it is that title's.
+     */
+    private void handleDetails(Intent i) {
+        if (i == null || !i.hasExtra(VodActivity.DETAILS)) return;
+        String key = i.getStringExtra(VodActivity.DETAILS);
+        i.removeExtra(VodActivity.DETAILS);
+        Catalog.Title t = key == null ? null : Catalog.get(this).title(key);
+        if (t == null) return;
+        if (top() instanceof TitleScreen && ((TitleScreen) top()).shows(t)) return;
+        openTitle(t);
     }
 
     /** OK on a reminder's card: its channel full screen (once the playlists are in); an old one is let go. */

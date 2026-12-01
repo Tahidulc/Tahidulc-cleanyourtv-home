@@ -382,14 +382,18 @@ public class PlayerFormatsTest {
         v.previewTracks(video(MimeTypes.VIDEO_H265, "hvc1.2.4.L153", 3840, 2160, C.COLOR_TRANSFER_HLG),
                 sound(MimeTypes.AUDIO_AC3, null, 6, "en", null), 3840, 2160);
         assertEquals(Arrays.asList("2160p", "HLG", "DOLBY DIGITAL 5.1"), v.chips());
-        // Info's Playing now.
+        // Info's whole story (MORE) has what really plays at its side.
         press(v, KeyEvent.KEYCODE_INFO);
-        assertEquals(VodPanels.INFO, v.panels().kind());
-        List<String> words = new ArrayList<>();
-        for (RowList.Row r : v.panels().card().list().rows()) words.add(String.valueOf(r.title));
-        assertTrue(words.toString(), words.contains("Playing now"));
-        assertTrue(words.toString(), words.contains("HEVC 10-bit  ·  3840 × 2160  ·  23.976 fps"));
-        assertTrue(words.toString(), words.contains("Dolby Digital  ·  5.1  ·  English  ·  Passed through to your amplifier or soundbar"));
+        assertEquals(VodTabs.INFO, v.tabs().shown());
+        assertTrue(v.tabs().moreShown());
+        press(v, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertEquals(VodTabs.I_MORE, v.tabs().infoItem());
+        press(v, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(v.tabs().about());
+        String words = v.tabs().sideWords();
+        assertTrue(words, words.contains("Playing now"));
+        assertTrue(words, words.contains("HEVC 10-bit  ·  3840 × 2160  ·  23.976 fps"));
+        assertTrue(words, words.contains("Dolby Digital  ·  5.1  ·  English  ·  Passed through to your amplifier or soundbar"));
     }
 
     @Test public void theTagAsItStartsAndWhenTheSoundChanges() throws Exception {
@@ -401,8 +405,8 @@ public class PlayerFormatsTest {
         assertNotNull(tag);
         assertTrue(tag.showing());
         assertEquals(Arrays.asList("2160p", "Dolby Vision", "Dolby Atmos 7.1"), tag.words());
-        // Under the overlay's clock while it is up, at the very top over the plain picture.
-        assertEquals(Ui.f(FormatTag.UNDER_CLOCK - FormatTag.TOP), tag.getTranslationY(), 0.5f);
+        // At the very top, the overlay up or not (the Glass overlay has nothing at the top).
+        assertEquals(0f, tag.getTranslationY(), 0.5f);
         press(v, KeyEvent.KEYCODE_BACK);
         assertEquals(0f, tag.getTranslationY(), 0.5f);
         // The same tracks again (the player telling twice): no new tag; about five seconds, then gone.

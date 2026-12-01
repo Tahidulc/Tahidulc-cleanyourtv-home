@@ -19,7 +19,7 @@ import java.util.Set;
  * seasons to choose between and the one the page opens on, an episode's heading, and the trailers in the order their
  * row shows them.
  */
-final class CoverText {
+public final class CoverText {
     private CoverText() {}
 
     /** What goes between the parts of a line. */
@@ -74,7 +74,7 @@ final class CoverText {
      * The line under the title: a film's "Family, Adventure, Comedy • 2024 • 1hr 46mins", a series' "Comedy • Dec 16,
      * 1999", then " • ★ 7.4" when it has a rating.
      */
-    static String meta(JSONObject d, boolean tv) {
+    public static String meta(JSONObject d, boolean tv) {
         if (d == null) return "";
         List<String> parts = new ArrayList<>();
         String g = genres(d, 3);

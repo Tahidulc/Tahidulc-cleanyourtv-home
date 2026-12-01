@@ -154,31 +154,29 @@ public class VodPlayerTest {
         press(v, KeyEvent.KEYCODE_BACK);
         assertFalse(v.overlayOn());
         assertFalse(v.isFinishing());
-        // OK brings it up with the remote on play; OK again pauses.
+        // OK brings it up with the remote on the bar; OK again pauses, and plays again.
         press(v, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(v.overlayOn());
-        assertEquals(VodActivity.ROW_TRANSPORT, v.focusRow());
-        assertEquals(VodActivity.T_PLAY, v.transport()[v.focusItem()]);
+        assertEquals(VodActivity.ROW_SEEK, v.focusRow());
         press(v, KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(VodActivity.previewPlaying);
         press(v, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(VodActivity.previewPlaying);
-        // ◀◀ goes back a step at once.
-        long pos = VodActivity.previewPos;
-        press(v, KeyEvent.KEYCODE_DPAD_LEFT);
-        assertEquals(VodActivity.T_BACK, v.transport()[v.focusItem()]);
-        press(v, KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals(pos - 10_000, VodActivity.previewPos);
-        // Down to the buttons (a film: no Episodes), along them.
-        press(v, KeyEvent.KEYCODE_DPAD_DOWN);
+        // Up to the round buttons: Subtitles' menu shows as the remote rests on it (one copy: no Sources).
+        press(v, KeyEvent.KEYCODE_DPAD_UP);
         assertEquals(VodActivity.ROW_BUTTONS, v.focusRow());
-        assertEquals(-1, itemOf(v.buttons(), VodActivity.B_EPISODES));
-        press(v, KeyEvent.KEYCODE_DPAD_UP);
-        assertEquals(VodActivity.ROW_TRANSPORT, v.focusRow());
-        // Up to the seek line: Right moves the spot, which goes there by itself once the remote rests (no OK).
-        press(v, KeyEvent.KEYCODE_DPAD_UP);
+        assertEquals(VodActivity.B_SUBTITLES, v.buttons()[v.focusItem()]);
+        assertEquals(-1, itemOf(v.buttons(), VodActivity.B_SOURCES));
+        assertEquals(VodActivity.B_SUBTITLES, v.menu().kind());
+        assertFalse(v.menu().inside());
+        press(v, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals(VodActivity.B_AUDIO, v.menu().kind());
+        // Down back to the bar, the menu gone.
+        press(v, KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals(VodActivity.ROW_SEEK, v.focusRow());
-        pos = VodActivity.previewPos;
+        assertFalse(v.menu().showing());
+        // On the bar: Right moves the spot, which goes there by itself once the remote rests (no OK).
+        long pos = VodActivity.previewPos;
         press(v, KeyEvent.KEYCODE_DPAD_RIGHT);
         press(v, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals(pos + 20_000, v.seekTarget());
@@ -191,6 +189,16 @@ public class VodPlayerTest {
         press(v, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(pos + 30_000, VodActivity.previewPos);
         assertEquals(-1, v.seekTarget());
+        // Down: the tabs, Info's card raised (a film: no Episodes); Back lowers it, the overlay still up.
+        press(v, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals(VodActivity.ROW_TABS, v.focusRow());
+        assertTrue(v.tabs().raised());
+        assertEquals(VodTabs.INFO, v.tabs().shown());
+        assertFalse(v.tabs().tabs().contains(VodTabs.EPISODES));
+        press(v, KeyEvent.KEYCODE_BACK);
+        assertFalse(v.tabs().raised());
+        assertEquals(VodActivity.ROW_SEEK, v.focusRow());
+        assertTrue(v.overlayOn());
         // Back leaves a spot not jumped to, then closes the overlay, then stops.
         press(v, KeyEvent.KEYCODE_DPAD_LEFT);
         press(v, KeyEvent.KEYCODE_BACK);
@@ -257,10 +265,11 @@ public class VodPlayerTest {
         v.previewSources(copies, 0, false);
         assertEquals("1 of 3 sources", v.copiesWords());
         assertEquals(Arrays.asList("4K", "DOLBY VISION", "DOLBY ATMOS"), v.chips());
-        // From the overlay's Sources, the first of its buttons.
-        press(v, KeyEvent.KEYCODE_DPAD_DOWN);
+        // From the overlay's Sources, the first of its round buttons with several copies (no menu of its own).
+        press(v, KeyEvent.KEYCODE_DPAD_UP);
         for (int i = 0; i < v.buttons().length; i++) press(v, KeyEvent.KEYCODE_DPAD_LEFT);
         assertEquals(VodActivity.B_SOURCES, v.buttons()[v.focusItem()]);
+        assertFalse(v.menu().showing());
         press(v, KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(v.overlayOn());
         press(v, KeyEvent.KEYCODE_DPAD_DOWN);
@@ -291,7 +300,12 @@ public class VodPlayerTest {
             return new OpenSubtitles.Reply(200, "1\n00:52:00,000 --> 00:52:30,000\n<i>The tide is turning.</i>\n".getBytes(StandardCharsets.UTF_8));
         };
         VodActivity v = play(FILM, "", 0);
+        // CC: the Subtitles menu, entered on Off; its More… is the whole Subtitles page.
         press(v, KeyEvent.KEYCODE_CAPTIONS);
+        assertEquals(VodActivity.B_SUBTITLES, v.menu().kind());
+        assertTrue(v.menu().inside());
+        assertEquals("off", v.menu().rows().get(v.menu().focus()).tag);
+        toMore(v);
         assertEquals(VodPanels.SUBS, v.panels().kind());
         assertTrue(row(v, "off").checked);
         v.panels().picked(v.panels().card(), row(v, "find"));
@@ -323,16 +337,26 @@ public class VodPlayerTest {
         assertEquals(500, again.subs().offset());
         assertTrue(((ChannelSubs) again.subs().view()).showing());
         assertTrue(asked.isEmpty());
-        // Off is remembered too.
+        // Off is remembered too, chosen in the menu (the remote starts on the file in use; Up to Off).
         press(again, KeyEvent.KEYCODE_CAPTIONS);
-        again.panels().picked(again.panels().card(), row(again, "off"));
+        assertEquals("found", again.menu().rows().get(again.menu().focus()).tag);
+        for (int i = 0; i < 4; i++) press(again, KeyEvent.KEYCODE_DPAD_UP);
+        press(again, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(SubsPrefs.Choice.OFF, SubsPrefs.choice(app, FILM).kind);
+        assertTrue("the menu stays, its tick moved", again.menu().rows().get(0).checked);
         assertFalse(again.panels().open());
+    }
+
+    /** Down the menu to its More… and OK: the whole Subtitles page. */
+    private static void toMore(VodActivity v) {
+        for (int i = 0; i < 12 && !"more".equals(v.menu().rows().get(v.menu().focus()).tag); i++) press(v, KeyEvent.KEYCODE_DPAD_DOWN);
+        press(v, KeyEvent.KEYCODE_DPAD_CENTER);
     }
 
     @Test public void withoutAKeyTheSearchSaysWhereToAddIt() {
         VodActivity v = play(FILM, "", 0);
         press(v, KeyEvent.KEYCODE_CAPTIONS);
+        toMore(v);
         RowList.Row find = row(v, "find");
         assertFalse(find.enabled);
         assertEquals(OpenSubtitles.NEEDS_KEY, find.value);
@@ -363,7 +387,11 @@ public class VodPlayerTest {
     @Test public void audioSpeedPictureAndInfo() {
         VodActivity v = play(FILM, "", 0);
         idle();
+        // The audio key: Audio's menu, entered (no tracks without a stream: on its Sound delay…, the full page).
         press(v, KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK);
+        assertEquals(VodActivity.B_AUDIO, v.menu().kind());
+        assertEquals("delay", v.menu().rows().get(v.menu().focus()).tag);
+        press(v, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(VodPanels.AUDIO, v.panels().kind());
         int before = PlayerPrefs.delayMs(app);
         RowList.Row delay = row(v, "delay");
@@ -382,14 +410,20 @@ public class VodPlayerTest {
         assertEquals(PlayerPrefs.ZOOM, PlayerPrefs.vodAspectFor(app, v.title().key));
         assertEquals(PlayerPrefs.FIT, PlayerPrefs.vodAspect(app));
         PlayerPrefs.setVodAspectFor(app, v.title().key, PlayerPrefs.FIT);
+        // Speed from its menu: the tick moves, the menu stays.
+        v.setSpeed(1f);
+        v.previewMenu(VodActivity.B_SPEED, true);
+        press(v, KeyEvent.KEYCODE_DPAD_DOWN);
+        press(v, KeyEvent.KEYCODE_DPAD_DOWN);
+        press(v, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(1.5f, v.speed(), 0.001f);
+        assertTrue(v.menu().rows().get(3).checked);
+        v.setSpeed(1f);
+        // INFO: the Info card, the remote in it.
         press(v, KeyEvent.KEYCODE_INFO);
-        assertEquals(VodPanels.INFO, v.panels().kind());
-        boolean story = false, cast = false;
-        for (RowList.Row r : v.panels().card().list().rows()) {
-            story |= r.title.contains("harbour");
-            cast |= r.title.contains("Ada Lune");
-        }
-        assertTrue(story && cast);
+        assertTrue(v.tabs().raised());
+        assertEquals(VodTabs.INFO, v.tabs().shown());
+        assertFalse(v.tabs().onTabs());
         assertEquals("2024  ·  2h 5m  ·  ★ 7.8  ·  15  ·  Drama", VodPanels.facts(v.title(), v.details()));
         assertEquals("Dolby Digital+", VodPanels.codec(MimeTypes.AUDIO_E_AC3));
         assertEquals("Dolby Atmos", VodPanels.codec(MimeTypes.AUDIO_E_AC3_JOC));
@@ -411,7 +445,6 @@ public class VodPlayerTest {
         VodActivity.previewPos = 45 * 60_000L - 30_000L;
         VodActivity v = play(SERIES, "e1", 0);
         assertEquals("e1", v.episode().id);
-        assertEquals(VodActivity.T_NEXT, v.transport()[v.transport().length - 1]);
         press(v, KeyEvent.KEYCODE_BACK);
         wait(600);
         assertEquals(VodActivity.NEXT_COUNTING, v.upNextState());
@@ -458,52 +491,58 @@ public class VodPlayerTest {
         assertEquals(60_000, VodActivity.credits(60 * 60_000L));
     }
 
-    @Test public void theEpisodesPanel() {
+    @Test public void theEpisodesTab() {
         Resume.save(app, new Resume.Point(SERIES, "e2", "The Quiet Coast", "S1 E2", "", 10 * 60_000L, 44 * 60_000L,
                 System.currentTimeMillis()));
         VodActivity.previewPos = 60_000L;
         VodActivity v = play(SERIES, "e1", 0);
-        // MENU: the overlay's buttons; along to Episodes.
-        press(v, KeyEvent.KEYCODE_MENU);
-        assertEquals(VodActivity.ROW_BUTTONS, v.focusRow());
-        int at = itemOf(v.buttons(), VodActivity.B_EPISODES);
-        for (int i = 0; i < at; i++) press(v, KeyEvent.KEYCODE_DPAD_RIGHT);
-        press(v, KeyEvent.KEYCODE_DPAD_CENTER);
-        EpisodesPanel p = v.episodesPanel();
-        assertTrue(p.isOpen());
-        assertEquals(0, p.season());
-        assertEquals(0, p.focus());
+        // Down from the bar: the tabs (Info first), Right: Episodes, Down into its row on the one playing.
+        press(v, KeyEvent.KEYCODE_DPAD_DOWN);
+        VodTabs t = v.tabs();
+        assertEquals(VodTabs.INFO, t.shown());
+        assertTrue(t.tabs().contains(VodTabs.EPISODES));
+        press(v, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals(VodTabs.EPISODES, t.shown());
+        press(v, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertFalse(t.onTabs());
+        assertEquals(0, t.season());
+        assertEquals(0, t.episodeAt());
         Catalog.Details d = v.details();
         // Those before the one watched last are watched; that one part-way.
         assertEquals(1f, v.progress(d.episode("e1")), 0.001f);
         assertEquals(10f / 44f, v.progress(d.episode("e2")), 0.01f);
         assertEquals(-1f, v.progress(d.episode("e3")), 0.001f);
-        // Season 2, its second: Tides plays from its start.
+        // Up to the seasons, Right to season 2, Down and along to its second: Tides plays from its start.
+        press(v, KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue(t.onSeasons());
         press(v, KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertEquals(1, p.season());
+        assertEquals(1, t.season());
         press(v, KeyEvent.KEYCODE_DPAD_DOWN);
+        press(v, KeyEvent.KEYCODE_DPAD_RIGHT);
         press(v, KeyEvent.KEYCODE_DPAD_CENTER);
-        assertFalse(p.isOpen());
         assertEquals("e4", v.episode().id);
         assertEquals(0, v.startAtForTests());
+        assertFalse("the card down as the next one starts", v.tabs().raised());
         // Back to season 1's second: from where it was left.
-        v.previewEpisodes();
-        assertEquals(1, p.season());
+        v.previewTab(VodTabs.EPISODES, true);
+        assertEquals(1, t.season());
+        assertEquals(1, t.episodeAt());
+        press(v, KeyEvent.KEYCODE_DPAD_UP);
         press(v, KeyEvent.KEYCODE_DPAD_LEFT);
-        assertEquals(0, p.season());
+        assertEquals(0, t.season());
         press(v, KeyEvent.KEYCODE_DPAD_DOWN);
+        press(v, KeyEvent.KEYCODE_DPAD_RIGHT);
         press(v, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("e2", v.episode().id);
         assertEquals(10 * 60_000L, v.startAtForTests());
-        // Up from the first row goes to the seasons; Back closes it, back to the overlay.
-        v.previewEpisodes();
-        press(v, KeyEvent.KEYCODE_DPAD_UP);
-        press(v, KeyEvent.KEYCODE_DPAD_UP);
-        assertTrue(p.onPills());
+        // Back out of the row to the tabs, then the card lowered, the overlay still up.
+        v.previewTab(VodTabs.EPISODES, true);
         press(v, KeyEvent.KEYCODE_BACK);
-        assertFalse(p.isOpen());
+        assertTrue(t.onTabs());
+        assertTrue(t.raised());
+        press(v, KeyEvent.KEYCODE_BACK);
+        assertFalse(t.raised());
         assertTrue(v.overlayOn());
-        assertEquals("1  Fog", EpisodesPanel.rowWords(d.episode("e3"))[0]);
-        assertEquals("46m", EpisodesPanel.rowWords(d.episode("e3"))[1]);
+        assertEquals("the season's own name", "Series 2", VodTabs.seasonName(d.seasons.get(1)));
     }
 }

@@ -3,11 +3,9 @@ package com.gathin.homefieldtv;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
-import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.Shader;
 import android.text.TextPaint;
 import android.view.View;
 
@@ -15,74 +13,69 @@ import com.gathin.homefieldtv.engine.Catalog;
 import com.gathin.homefieldtv.engine.Exec;
 
 /**
- * What the film player draws over the picture (VodActivity), in the 07 look of the live player's overlay:
+ * What the film player draws over the picture (VodActivity), in the Glass look the family asked for ("make the player
+ * look like this"): light and minimal, a soft shade only at the foot (VodGlass), the words white.
  *
  * <pre>
- *   the overlay (OK)   at the top, over a shade, the title (46 px bold) and under it "S1 E3 · The Lighthouse" for an
- *                      episode (a film: its year, length and kind), the clock at the right; across the foot, over the
- *                      scrim, where it plays from (TorBox's or the playlist's mark, chips for what really plays, from
- *                      its tracks (TrackFormats: "4K UHD", "DOLBY VISION", "DOLBY ATMOS 7.1"; its name's while they aren't
- *                      known), "1 of 3 sources"), the seek line (80 to 1840: the accent up to where it is, light grey on to what
- *                      is loaded, the white knob), "52:17 / 2:25:00" at the left and "ends 22:41" at the right; the
- *                      transport in the middle (◀◀ ⏯ ▶▶, a series |◀ and ▶| either side), and under it the row of
- *                      buttons, each an icon over its name and what it is set to: Sources, Subtitles, Audio, Episodes
- *                      (a series), Speed, Picture, Info. The remote's item is white with dark ink.
- *   the scrubber       Left and Right on the plain picture (or on the overlay's seek line): the foot's seek line alone,
- *                      its knob lifted and a white bubble over it with where it will go ("1:12:05") and how far
- *                      ("+2:30"), and over that the picture at the spot (320 x 180, rounded: ScrubFrames), or the
- *                      title's backdrop dimmed with the time over it when there is none; it goes there by itself once
- *                      the remote rests (VodActivity.SEEK_REST_MS)
- *   Up next            an episode's end: a card at the right with the next one's picture, "UP NEXT · 8", its number and
- *                      name, "OK plays it now · Back cancels" and the countdown along its foot
- *   Skip Intro         Skip Intro, Skip Recap or Skip Credits (Skipper): the white pill at the bottom right, the remote on
- *                      it, above Up next's card when that counts down beside it
+ *   the overlay        any key brings it up, a few seconds untouched take it away: the title large and bold at the
+ *                      bottom left (an episode's "S1 E3 · Arrival", a film's year, length and kind, small above it); the
+ *                      thin bar across under it (white up to where it is, lighter on to what is loaded), the time gone
+ *                      under the playhead and the time left ("-1:05:55") at its right end; round buttons at the right
+ *                      over the bar: Sources (with several), Subtitles, Audio, Speed and Picture, the remote's filled
+ *                      white, its frosted menu over it (VodMenu); under the bar the tabs (Info, Episodes, More Like This,
+ *                      Chapters: VodTabs) and at the right the clock and when it ends
+ *   the card           a tab chosen: the tabs rise over a frosted card along the foot, the bar and title gone meanwhile
+ *   the scrubber       Left and Right on the bar or the plain picture: the bar alone, a white bubble over the playhead
+ *                      with where it will go ("1:12:05") and how far ("+2:30"), and over that the picture at the spot
+ *                      (320 x 180, rounded: ScrubFrames), or the title's backdrop dimmed with the time over it; it goes
+ *                      there by itself once the remote rests (VodActivity.SEEK_REST_MS)
+ *   Up next            an episode's end: a frosted card at the right with the next one's picture, "UP NEXT · 8", its
+ *                      number and name, "OK plays it now · Back cancels" and the countdown along its foot
+ *   Skip Intro         Skip Intro, Skip Recap or Skip Credits (Skipper): a frosted pill at the bottom right, the remote
+ *                      on it, above Up next's card when that counts down beside it
  *   a note             a short word at the top (a copy that stopped and the next one playing), gone after a while
  *   what went wrong    in the middle ("It didn't play. OK to try again.")
  * </pre>
  *
- * A frame makes nothing new: its paints and shades are made once (the shades again only for a new height), and its words
- * are made again only when the second (or the minute) they show changes.
+ * A frame makes nothing new: its paints and shade are made once (the shade again only for a new height), its words again
+ * only when the second (or the minute) they show changes; nothing is drawn again while nothing on it moves.
  */
 final class VodOverlay extends View {
-    /** Places (design px). */
-    static final float SEEK_X0 = 80f, SEEK_X1 = 1840f, SEEK_Y = 752f, TIME_Y = 812f, TRANSPORT_Y = 800f, PITCH = 104f,
-            SOURCE_Y = 700f, BAR_Y = 930f, BAR_PITCH = 172f, FOOT_SCRIM = 520f, TOP_SCRIM = 300f;
+    /** Places (design px): the bar's ends and middle, the times' baseline, the title's, the line over it, the buttons. */
+    static final float SEEK_X0 = 96f, SEEK_X1 = 1824f, SEEK_Y = 912f, TIME_Y = 962f, TITLE_Y = 868f, KICKER_Y = 800f,
+            ICON_CY = 842f, ICON_D = 66f, ICON_STEP = 86f;
+    /** The title's size. */
+    static final float TITLE_SIZE = 60f;
     /** Where the overlay's words begin: subtitles stay above this while it is up. */
-    static final float TOP = 660f;
-    /** The title's second line's room while the tag (FormatTag) shows under the clock. */
-    static final float TOP_TAG_ROOM = 1120f;
-    /** The scrubber's picture over its bubble: its size, the gap under it, and its top (subtitles stay above it). */
-    static final float PREVIEW_W = 320f, PREVIEW_H = 180f, PREVIEW_GAP = 14f, PREVIEW_TOP = SEEK_Y - 36f - 78f - PREVIEW_GAP - PREVIEW_H;
-    /** The skip pill: its right edge's margin and its middle on the plain picture (design px). */
-    static final float SKIP_RIGHT = 90f, SKIP_CY = 1080f - 90f - Pills.BUTTON_H / 2f;
+    static final float TOP = 760f;
+    /** The scrubber's bubble and the picture over it: their sizes, the gap, its top (subtitles stay above it). */
+    static final float BUBBLE_H = 66f, BUBBLE_GAP = 22f, PREVIEW_W = 320f, PREVIEW_H = 180f, PREVIEW_GAP = 14f,
+            PREVIEW_TOP = SEEK_Y - BUBBLE_GAP - BUBBLE_H - PREVIEW_GAP - PREVIEW_H;
+    /** The skip pill: its right edge's margin, its height and its middle on the plain picture (design px). */
+    static final float SKIP_RIGHT = 96f, SKIP_H = 68f, SKIP_CY = 1080f - 84f - SKIP_H / 2f;
     /** Up next's card. */
-    static final float NEXT_X = 1232f, NEXT_W = 640f, NEXT_H = 214f, NEXT_FOOT = 1032f, NEXT_PIC_W = 228f;
+    static final float NEXT_X = 1184f, NEXT_W = 640f, NEXT_H = 214f, NEXT_FOOT = 1032f, NEXT_PIC_W = 228f;
 
     private final VodActivity a;
-    private final Paint foot = new Paint(), top = new Paint(), fill = new Paint(Paint.ANTI_ALIAS_FLAG), ring = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint pic = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
-    private final TextPaint titleP = Type.paint(46f, Type.BOLD, Look07.L1), subP = Type.paint(26f, Type.MEDIUM, Look07.L2);
-    private final TextPaint clockP = Type.clock(32f, Type.SEMIBOLD, Look07.L1);
-    private final TextPaint timeP = Type.clock(32f, Type.REGULAR, Look07.L1), totalP = Type.clock(32f, Type.REGULAR, Look07.L2);
-    private final TextPaint endsP = Type.paint(28f, Type.MEDIUM, Look07.L2), countP = Type.paint(22f, Type.MEDIUM, Look07.L3);
-    private final TextPaint labelP = Type.paint(Type.CHIP, Type.MEDIUM, Look07.L2), valueP = Type.paint(17f, Type.REGULAR, Look07.L3);
+    private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), ring = new Paint(Paint.ANTI_ALIAS_FLAG), track = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint titleP = Type.paint(TITLE_SIZE, Type.BOLD, VodGlass.INK), kickerP = Type.paint(24f, Type.SEMIBOLD, VodGlass.INK_SOFT);
+    private final TextPaint timeP = Type.clock(25f, Type.SEMIBOLD, VodGlass.INK_SOFT), endsP = Type.clock(24f, Type.MEDIUM, VodGlass.INK_DIM);
     private final TextPaint bubbleT = Type.clock(30f, Type.BOLD, Look07.INK), bubbleS = Type.clock(19f, Type.SEMIBOLD, 0xCC111111);
-    private final TextPaint kickerP = Type.label(Type.LABEL, Look07.AMBER), nextP = Type.paint(26f, Type.SEMIBOLD, Look07.L1);
-    private final TextPaint nextSub = Type.paint(20f, Type.REGULAR, Look07.L2), hintP = Type.paint(19f, Type.MEDIUM, Look07.L3);
+    private final TextPaint upP = Type.label(Type.LABEL, Look07.AMBER), nextP = Type.paint(26f, Type.SEMIBOLD, Look07.L1);
+    private final TextPaint nextSub = Type.paint(20f, Type.REGULAR, 0xD9FFFFFF), hintP = Type.paint(19f, Type.MEDIUM, 0xC7FFFFFF);
     private final TextPaint noteP = Type.paint(22f, Type.MEDIUM, Look07.L1), errorP = Type.paint(32f, Type.MEDIUM, Look07.L1);
-    private final Frost card = new Frost(Look07.MAT_DARK);
+    private final TextPaint skipP = Type.paint(26f, Type.SEMIBOLD, 0xFFFFFFFF);
     private final Shaders previews = new Shaders();
-    /** The foot's chips as marks, 26 high as the chips were. */
-    private final FormatMarks.Style chipMarks = new FormatMarks.Style(Pills.CHIP_H, Look07.L1, 0x8CEBEBF5);
     private final Paint previewFill = new Paint(Paint.ANTI_ALIAS_FLAG), previewRing = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint previewTimeP = Type.clock(34f, Type.BOLD, Look07.L1);
-    private final SourcePicker.Mark mark = new SourcePicker.Mark();
     private final RectF r = new RectF();
     private final Path tip = new Path();
-    private float footFor = -1f, topFor = -1f;
+    private final TextPaint aiP = Type.paint(17f, Type.EXTRABOLD, 0xFFFFFFFF);
+    /** IMAX's mark, white and in the remote's dark ink (each tinted once). */
+    private final android.graphics.drawable.Drawable imaxWhite, imaxInk;
     /** The words shown, made again only when what they say changes. */
-    private long timeFor = Long.MIN_VALUE, durFor = Long.MIN_VALUE, endsFor = Long.MIN_VALUE, bubbleFor = Long.MIN_VALUE, clockFor = Long.MIN_VALUE;
-    private String timeW = "", totalW = "", endsW = "", bubbleW = "", bubbleBy = "", clockW = "";
+    private long timeFor = Long.MIN_VALUE, leftFor = Long.MIN_VALUE, endsFor = Long.MIN_VALUE, bubbleFor = Long.MIN_VALUE;
+    private String timeW = "", leftW = "", endsW = "", bubbleW = "", bubbleBy = "";
     private int countFor = -1;
     private String countW = "";
     private final Runnable redraw = this::invalidate;
@@ -92,13 +85,25 @@ final class VodOverlay extends View {
         this.a = a;
         ring.setStyle(Paint.Style.STROKE);
         previewRing.setStyle(Paint.Style.STROKE);
-        for (TextPaint p : new TextPaint[]{titleP, subP, clockP, timeP, totalP, endsP, errorP, previewTimeP}) p.setShadowLayer(Ui.f(3), 0, 0, 0x99000000);
-        Shadows.prepare(Look07.SH_BUTTON, 44f);
+        titleP.setLetterSpacing(-0.015f);
+        // A whisper of shadow under the words: the shade does the work (VodGlass.inkOk), this softens the edges.
+        for (TextPaint p : new TextPaint[]{titleP, kickerP, timeP, endsP, errorP, previewTimeP}) p.setShadowLayer(Ui.f(4), 0, Ui.f(1), 0x66000000);
+        Shadows.prepare(Look07.SH_BUTTON, ICON_D / 2f);
         Shadows.prepare(Look07.SH_CARD, Look07.R_TILE);
-        Shadows.prepare(Look07.SH_BUTTON, Pills.BUTTON_H / 2f);
         Shadows.prepare(Look07.SH_PANEL, Look07.R_PANEL);
-        Pills.prepare();
+        Shadows.prepare(Look07.SH_PANEL, VodMenu.RADIUS);
+        Shadows.prepare(Look07.SH_BUTTON, SKIP_H / 2f);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        imaxWhite = mark(c, 0xF2FFFFFF);
+        imaxInk = mark(c, Look07.INK);
+    }
+
+    private static android.graphics.drawable.Drawable mark(Context c, int colour) {
+        android.graphics.drawable.Drawable d = c.getDrawable(R.drawable.mark_imax);
+        if (d == null) return null;
+        d = d.mutate();
+        d.setTint(colour);
+        return d;
     }
 
     // ---- times in words -------------------------------------------------------------------------------------------------
@@ -118,6 +123,18 @@ final class VodOverlay extends View {
         return (ms >= 0 ? "+" : "−") + clock(Math.abs(ms));
     }
 
+    /** Pure: the time left at the bar's right end: "-1:05:55". */
+    static String left(long ms) {
+        return "-" + clock(ms);
+    }
+
+    // ---- places -------------------------------------------------------------------------------------------------------
+
+    /** The middle of the k-th of n round buttons (design px): right-aligned to the bar's end. */
+    static float iconX(int k, int n) {
+        return SEEK_X1 - ICON_D / 2f - (n - 1 - k) * ICON_STEP;
+    }
+
     // ---- drawing --------------------------------------------------------------------------------------------------------
 
     @Override protected void onDraw(Canvas c) {
@@ -131,132 +148,126 @@ final class VodOverlay extends View {
             c.drawText(m, (w - errorP.measureText(m)) / 2f, hh / 2f, errorP);
         }
         boolean over = a.overlayOn(), scrub = !over && a.seekTarget() >= 0 && a.ready();
-        if (over || scrub) {
-            if (footFor != hh) {
-                foot.setShader(new LinearGradient(0, Ui.f(FOOT_SCRIM), 0, hh, new int[]{0x00000000, 0xB0000000, 0xEB000000},
-                        new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
-                footFor = hh;
+        VodTabs tabs = a.tabs();
+        boolean raised = over && tabs.raised();
+        if (over || scrub) a.glass().shade(c, w, hh, scrub ? 0.8f : 1f);
+        if (raised) {
+            tabs.drawTabs(c, 1f, a.glass(), w, hh);
+            again |= tabs.drawCard(c, a.glass(), w, hh);
+        } else {
+            if (over) drawTitle(c);
+            if (over || scrub) drawSeek(c, over);
+            if (over) {
+                drawButtons(c, w, hh);
+                tabs.drawTabs(c, 1f, a.glass(), w, hh);
+                drawEnds(c);
             }
-            c.drawRect(0, Ui.f(scrub ? FOOT_SCRIM + 120f : FOOT_SCRIM), w, hh, foot);
         }
-        if (over) {
-            drawTop(c, w);
-            drawSource(c);
-        }
-        if (over || scrub) drawSeek(c, over);
-        if (over) {
-            drawTransport(c);
-            drawButtons(c);
-        }
-        if (a.upNextShowing()) again |= drawUpNext(c);
+        if (a.upNextShowing()) again |= drawUpNext(c, w, hh);
         String skip = a.skipWords();
-        if (!skip.isEmpty()) drawSkip(c, w, skip);
+        if (!skip.isEmpty()) drawSkip(c, w, hh, skip);
         String note = a.note();
-        if (!note.isEmpty()) drawNote(c, w, note);
-        if (!Exec.inline && (over || scrub || again || !note.isEmpty())) postInvalidateDelayed(scrub || again ? 100 : 500);
+        if (!note.isEmpty()) drawNote(c, w, hh, note);
+        if (Exec.inline) return;
+        if (again && raised) postInvalidateOnAnimation();
+        else if (scrub || again) postInvalidateDelayed(100);
+        else if (over && !raised && a.playingNow() || !note.isEmpty()) postInvalidateDelayed(500);
     }
 
-    /** The title, its second line, and the clock, over the top shade. */
-    private void drawTop(Canvas c, int w) {
-        if (topFor != Ui.f(TOP_SCRIM)) {
-            top.setShader(new LinearGradient(0, 0, 0, Ui.f(TOP_SCRIM), 0xA6000000, 0x00000000, Shader.TileMode.CLAMP));
-            topFor = Ui.f(TOP_SCRIM);
-        }
-        c.drawRect(0, 0, w, Ui.f(TOP_SCRIM), top);
-        c.drawText(a.headWords(titleP, Ui.f(1400)), Ui.f(90), Ui.f(104), titleP);
-        // Clear of the tag under the clock while it shows (TOP_TAG_ROOM).
-        String sub = a.subWords(subP, Ui.f(a.tagShowing() ? TOP_TAG_ROOM : 1400));
-        if (!sub.isEmpty()) c.drawText(sub, Ui.f(90), Ui.f(150), subP);
-        long minute = System.currentTimeMillis() / 60_000L;
-        if (minute != clockFor) {
-            clockFor = minute;
-            clockW = Ui.cornerClock(System.currentTimeMillis());
-        }
-        if (!clockW.isEmpty()) c.drawText(clockW, w - Ui.f(90) - clockP.measureText(clockW), Ui.f(100), clockP);
+    /** The title large at the bottom left, the line over it. */
+    private void drawTitle(Canvas c) {
+        float x = Ui.f(SEEK_X0), room = Ui.f(SEEK_X1 - SEEK_X0) - Ui.f(ICON_STEP) * a.buttons().length - Ui.f(40f);
+        String sub = a.subWords(kickerP, room);
+        if (!sub.isEmpty()) c.drawText(sub, x, Ui.f(KICKER_Y), kickerP);
+        c.drawText(a.headWords(titleP, room), x - Ui.f(3f), Ui.f(TITLE_Y), titleP);
     }
 
-    /** Where it plays from: the copy's mark, chips for what really plays (its name's until known), and which of how many. */
-    private void drawSource(Canvas c) {
-        Catalog.Play p = a.source();
-        if (p == null) return;
-        float cy = Ui.f(SOURCE_Y), x = Ui.f(SEEK_X0);
-        x += mark.draw(c, x, cy, Ui.f(34), p.torbox, p.playlist, Ui.f(320));
-        // As marks (FormatMarks: HDR10, Dolby Vision, Dolby Atmos as their logos), as the live card's badges.
-        for (String m : a.chips()) x += Ui.f(12) + FormatMarks.draw(c, getContext(), x + Ui.f(12), cy, m, chipMarks);
-        String n = a.copiesWords();
-        if (!n.isEmpty()) c.drawText(n, x + Ui.f(20), Type.centred(countP, cy), countP);
-    }
-
-    /** The seek line, the time gone and the length, the end time; the bubble while the spot is moved. */
+    /** The bar, the time gone under the playhead and the time left at its end; the bubble while the spot is moved. */
     private void drawSeek(Canvas c, boolean over) {
         long dur = a.duration(), pos = a.position(), target = a.seekTarget();
         boolean known = dur > 0;
         long at = target >= 0 ? target : pos;
         float share = known ? Math.max(0f, Math.min(1f, at / (float) dur)) : 0f;
         float loaded = known ? Math.max(share, Math.min(1f, a.buffered() / (float) dur)) : 0f;
-        float x0 = Ui.f(SEEK_X0), x1 = Ui.f(SEEK_X1), y = Ui.f(SEEK_Y);
-        Bars.seek(c, x0, x1, y, share, loaded, false);
         boolean onLine = target >= 0 || over && a.focusRow() == VodActivity.ROW_SEEK;
-        if (onLine) bubble(c, share, at, pos, target >= 0);
+        float x0 = Ui.f(SEEK_X0), x1 = Ui.f(SEEK_X1), y = Ui.f(SEEK_Y), bh = Ui.f(onLine ? 10f : 6f), kx = x0 + (x1 - x0) * share;
+        r.set(x0, y - bh / 2f, x1, y + bh / 2f);
+        track.setColor(0x47FFFFFF);
+        c.drawRoundRect(r, bh / 2f, bh / 2f, track);
+        if (loaded > share) {
+            r.set(kx, y - bh / 2f, x0 + (x1 - x0) * loaded, y + bh / 2f);
+            track.setColor(0x38FFFFFF);
+            c.drawRoundRect(r, bh / 2f, bh / 2f, track);
+        }
+        r.set(x0, y - bh / 2f, Math.max(x0 + bh, kx), y + bh / 2f);
+        track.setColor(0xFFFFFFFF);
+        c.drawRoundRect(r, bh / 2f, bh / 2f, track);
+        // The playhead: a fine upright line, as the family's picture has it.
+        float th = Ui.f(onLine ? 30f : 22f), tw = Math.max(2f, Ui.f(3f));
+        r.set(kx - tw / 2f, y - th / 2f, kx + tw / 2f, y + th / 2f);
+        c.drawRoundRect(r, tw / 2f, tw / 2f, track);
+        if (target >= 0) bubble(c, kx, at, pos);
         long sec = at / 1000;
-        if (sec != timeFor || dur != durFor) {
+        if (sec != timeFor) {
             timeFor = sec;
-            durFor = dur;
             timeW = clock(at);
-            totalW = known ? " / " + clock(dur) : "";
         }
-        float base = Ui.f(TIME_Y);
-        c.drawText(timeW, x0, base, timeP);
-        if (!totalW.isEmpty()) c.drawText(totalW, x0 + timeP.measureText(timeW), base, totalP);
-        if (known) {
-            // When it ends, at the speed it plays: made again each minute (or as the spot moves).
-            long ends = System.currentTimeMillis() + (long) ((dur - at) / Math.max(0.25f, a.speed()));
-            long minute = ends / 60_000L;
-            if (minute != endsFor) {
-                endsFor = minute;
-                endsW = "ends " + Ui.clock(ends);
-            }
-            c.drawText(endsW, x1 - endsP.measureText(endsW), base, endsP);
+        long leftSec = known ? (dur - at) / 1000 : -1;
+        if (leftSec != leftFor) {
+            leftFor = leftSec;
+            leftW = known ? left(dur - at) : "";
         }
+        float base = Ui.f(TIME_Y), lw = timeP.measureText(leftW);
+        if (!leftW.isEmpty()) c.drawText(leftW, x1 - lw, base, timeP);
+        float ew = timeP.measureText(timeW);
+        float tx = Math.max(x0, Math.min(x1 - lw - Ui.f(28f) - ew, kx - ew / 2f));
+        c.drawText(timeW, tx, base, timeP);
     }
 
-    /** The knob lifted with a ring, and over it the bubble: where it will go and how far. */
-    private void bubble(Canvas c, float share, long at, long pos, boolean moving) {
+    /** The clock and when it ends, at the right of the tabs' line (made again each minute, or as the speed changes). */
+    private void drawEnds(Canvas c) {
+        long dur = a.duration();
+        if (dur <= 0) return;
+        long now = System.currentTimeMillis(), at = a.seekTarget() >= 0 ? a.seekTarget() : a.position();
+        long ends = now + (long) ((dur - at) / Math.max(0.25f, a.speed()));
+        long key = ends / 60_000L * 2 + (now / 60_000L) % 2;
+        if (key != endsFor) {
+            endsFor = key;
+            endsW = Ui.clock(now) + "   ·   Ends " + Ui.clock(ends);
+        }
+        c.drawText(endsW, Ui.f(SEEK_X1) - endsP.measureText(endsW), Ui.f(VodTabs.TABS_DOWN), endsP);
+    }
+
+    /** Over the playhead the white bubble: where it will go and how far; over that the picture at the spot. */
+    private void bubble(Canvas c, float kx, long at, long pos) {
         float x0 = Ui.f(SEEK_X0), x1 = Ui.f(SEEK_X1), y = Ui.f(SEEK_Y);
-        float kx = x0 + (x1 - x0) * share;
         fill.setColor(Look07.L1);
-        c.drawCircle(kx, y, Ui.f(14f), fill);
-        ring.setColor(Look07.L1);
-        ring.setStrokeWidth(Math.max(1f, Ui.f(3f)));
-        c.drawCircle(kx, y, Ui.f(22f), ring);
-        long sec = at / 1000 * 2 + (moving ? 1 : 0);
+        long sec = at / 1000;
         if (sec != bubbleFor) {
             bubbleFor = sec;
             bubbleW = clock(at);
-            bubbleBy = moving ? by(at - pos) : "◀ ▶ to move";
+            bubbleBy = by(at - pos);
         }
         float tw = Math.max(bubbleT.measureText(bubbleW), bubbleS.measureText(bubbleBy)) + Ui.f(40f);
-        float bh = Ui.f(78f), by = y - Ui.f(36f) - bh;
-        // Moving: the picture at the spot above the bubble (the time under it, in the bubble).
-        if (moving) preview(c, kx, by - Ui.f(PREVIEW_GAP), at);
+        float bh = Ui.f(BUBBLE_H), by = y - Ui.f(BUBBLE_GAP) - bh;
+        preview(c, kx, by - Ui.f(PREVIEW_GAP), at);
         float bx = Math.max(x0 - Ui.f(20f), Math.min(x1 + Ui.f(20f) - tw, kx - tw / 2f));
         r.set(bx, by, bx + tw, by + bh);
         Shadows.draw(c, r, Ui.f(18f), Look07.SH_BUTTON, 1f);
         c.drawRoundRect(r, Ui.f(18f), Ui.f(18f), fill);
         tip.reset();
-        tip.moveTo(kx - Ui.f(11f), by + bh - 1f);
-        tip.lineTo(kx + Ui.f(11f), by + bh - 1f);
-        tip.lineTo(kx, by + bh + Ui.f(12f));
+        tip.moveTo(kx - Ui.f(10f), by + bh - 1f);
+        tip.lineTo(kx + Ui.f(10f), by + bh - 1f);
+        tip.lineTo(kx, by + bh + Ui.f(10f));
         tip.close();
         c.drawPath(tip, fill);
-        c.drawText(bubbleW, r.centerX() - bubbleT.measureText(bubbleW) / 2f, by + Ui.f(38f), bubbleT);
-        c.drawText(bubbleBy, r.centerX() - bubbleS.measureText(bubbleBy) / 2f, by + Ui.f(64f), bubbleS);
+        c.drawText(bubbleW, r.centerX() - bubbleT.measureText(bubbleW) / 2f, by + Ui.f(33f), bubbleT);
+        c.drawText(bubbleBy, r.centerX() - bubbleS.measureText(bubbleBy) / 2f, by + Ui.f(56f), bubbleS);
     }
 
     /**
-     * The scrubber's picture, its foot at bottom over the knob at kx: 320 x 180 rounded in the 07 look (its frame, a
-     * hairline, the card's shadow), the frame at the spot (ScrubFrames); with none of it, the title's backdrop dimmed with
-     * the time over it.
+     * The scrubber's picture, its foot at bottom over the playhead at kx: 320 x 180 rounded, a hairline, the card's
+     * shadow, the frame at the spot (ScrubFrames); with none of it, the title's backdrop dimmed with the time over it.
      */
     private void preview(Canvas c, float kx, float bottom, long at) {
         float w = Ui.f(PREVIEW_W), hh = Ui.f(PREVIEW_H), rad = Ui.f(Look07.R_TILE);
@@ -285,91 +296,90 @@ final class VodOverlay extends View {
             String t = bubbleW;
             c.drawText(t, r.centerX() - previewTimeP.measureText(t) / 2f, Type.centred(previewTimeP, r.centerY()), previewTimeP);
         }
-        previewRing.setColor(Look07.EDGE);
-        float sw = Math.max(1f, Ui.f(1f));
+        previewRing.setColor(0x40FFFFFF);
+        float sw = Math.max(1f, Ui.f(1.5f));
         previewRing.setStrokeWidth(sw);
         c.drawRoundRect(r.left + sw / 2f, r.top + sw / 2f, r.right - sw / 2f, r.bottom - sw / 2f, rad, rad, previewRing);
     }
 
-    /** The transport's middles (design px) for n buttons, centred on the screen. */
-    static float transportX(int k, int n) {
-        return 960f + (k - (n - 1) / 2f) * PITCH;
-    }
-
-    private void drawTransport(Canvas c) {
-        int[] items = a.transport();
-        boolean row = a.focusRow() == VodActivity.ROW_TRANSPORT;
-        for (int k = 0; k < items.length; k++) {
-            int item = items[k];
-            boolean lit = row && a.focusItem() == k, enabled = a.transportEnabled(item);
-            float cx = Ui.f(transportX(k, items.length)), cy = Ui.f(TRANSPORT_Y);
-            float d = Ui.f(lit ? 88f : 72f);
-            if (lit) {
-                r.set(cx - d / 2f, cy - d / 2f, cx + d / 2f, cy + d / 2f);
-                Shadows.draw(c, r, d / 2f, Look07.SH_BUTTON, 1f);
-                fill.setColor(Look07.FOCUS_FILL);
-            } else {
-                fill.setColor(0x14FFFFFF);
-            }
-            c.drawCircle(cx, cy, d / 2f, fill);
-            int ink = lit ? Look07.INK : enabled ? 0xFFDADADF : Look07.L4;
-            RoundButton.glyph(c, VodActivity.transportIcon(item, a.playingNow()), cx, cy, Ui.f(item == VodActivity.T_PLAY ? 38f : 34f), ink);
-        }
-    }
-
-    /** The row of buttons: each an icon over its name and what it is set to; the remote's in a white circle. */
-    private void drawButtons(Canvas c) {
+    /** The round buttons over the bar's right end: the remote's filled white with dark ink; its menu over it. */
+    private void drawButtons(Canvas c, int sw, int sh) {
         int[] items = a.buttons();
         boolean row = a.focusRow() == VodActivity.ROW_BUTTONS;
-        float cy = Ui.f(BAR_Y);
+        float cy = Ui.f(ICON_CY), d = Ui.f(ICON_D);
         for (int k = 0; k < items.length; k++) {
-            int item = items[k];
             boolean lit = row && a.focusItem() == k;
-            float cx = Ui.f(barX(k, items.length));
+            float cx = Ui.f(iconX(k, items.length));
             if (lit) {
-                float d = Ui.f(68f);
                 r.set(cx - d / 2f, cy - d / 2f, cx + d / 2f, cy + d / 2f);
                 Shadows.draw(c, r, d / 2f, Look07.SH_BUTTON, 1f);
                 fill.setColor(Look07.FOCUS_FILL);
                 c.drawCircle(cx, cy, d / 2f, fill);
             }
-            RoundButton.glyph(c, VodActivity.buttonIcon(item), cx, cy, Ui.f(36f), lit ? Look07.INK : Look07.L2);
-            labelP.setColor(lit ? Look07.L1 : Look07.L2);
-            String name = VodActivity.BUTTON_NAMES[item];
-            float base = cy + Ui.f(58f);
-            c.drawText(name, cx - labelP.measureText(name) / 2f, base, labelP);
-            String v = a.buttonValue(item, valueP, Ui.f(BAR_PITCH - 12f));
-            if (!v.isEmpty()) {
-                valueP.setColor(lit ? Look07.L2 : Look07.L3);
-                c.drawText(v, cx - valueP.measureText(v) / 2f, base + Ui.f(26f), valueP);
+            int ink = lit ? Look07.INK : 0xF2FFFFFF, b = items[k];
+            if (b == VodActivity.B_IMAX) imaxMark(c, cx, cy, lit);
+            else if (b == VodActivity.B_ENHANCE) enhanceMark(c, cx, cy, ink);
+            else RoundButton.glyph(c, VodActivity.buttonIcon(b), cx, cy, Ui.f(34f), ink);
+            // On (IMAX, Enhance): a filled dot at its shoulder.
+            if (a.buttonOn(b)) {
+                fill.setColor(lit ? Look07.INK : 0xFFFFFFFF);
+                c.drawCircle(cx + d * 0.36f, cy - d * 0.36f, Ui.f(6f), fill);
             }
+        }
+        VodMenu menu = a.menu();
+        if (row && menu.showing() && a.focusItem() < items.length) {
+            float cx = Ui.f(iconX(a.focusItem(), items.length));
+            float right = Math.min(Ui.f(SEEK_X1), cx + Ui.f(VodMenu.W) / 2f);
+            menu.draw(c, a.glass(), right, cy - d / 2f - Ui.f(VodMenu.GAP), sw, sh);
         }
     }
 
-    /** The buttons' middles (design px) for n of them, centred on the screen. */
-    static float barX(int k, int n) {
-        return 960f + (k - (n - 1) / 2f) * BAR_PITCH;
+    /** IMAX's button: the word drawn as its mark (res/drawable/mark_imax), white, or dark on the remote's white. */
+    private void imaxMark(Canvas c, float cx, float cy, boolean lit) {
+        android.graphics.drawable.Drawable m = lit ? imaxInk : imaxWhite;
+        if (m == null) return;
+        float w = Ui.f(44f), h = w / 4f;
+        m.setBounds(Math.round(cx - w / 2f), Math.round(cy - h / 2f), Math.round(cx + w / 2f), Math.round(cy + h / 2f));
+        m.draw(c);
+    }
+
+    /** Enhance's button: a four-pointed sparkle and "AI". */
+    private void enhanceMark(Canvas c, float cx, float cy, int ink) {
+        float s = Ui.f(11f), sx = cx - Ui.f(9f), sy = cy - Ui.f(1f);
+        tip.reset();
+        tip.moveTo(sx, sy - s);
+        tip.quadTo(sx, sy, sx + s * 0.8f, sy);
+        tip.quadTo(sx, sy, sx, sy + s);
+        tip.quadTo(sx, sy, sx - s * 0.8f, sy);
+        tip.quadTo(sx, sy, sx, sy - s);
+        tip.close();
+        fill.setColor(ink);
+        c.drawPath(tip, fill);
+        c.drawCircle(sx + s * 0.95f, sy - s * 0.85f, Ui.f(2.2f), fill);
+        aiP.setColor(ink);
+        c.drawText("AI", cx + Ui.f(1f), Type.centred(aiP, cy), aiP);
     }
 
     /** Up next's card; true while its countdown runs (draw again soon). */
-    private boolean drawUpNext(Canvas c) {
+    private boolean drawUpNext(Canvas c, int sw, int sh) {
         Catalog.Episode next = a.upNextEpisode();
         if (next == null) return false;
         float x = Ui.f(NEXT_X), y = Ui.f(NEXT_FOOT - NEXT_H), w = Ui.f(NEXT_W), h = Ui.f(NEXT_H);
         r.set(x, y, x + w, y + h);
         Shadows.draw(c, r, Ui.f(Look07.R_PANEL), Look07.SH_PANEL, 1f);
-        card.draw(c, r, Ui.f(Look07.R_PANEL), 1f);
+        a.glass().panel(c, r, Ui.f(Look07.R_PANEL), sw, sh, 1f);
         // Its picture at the left, 16:9.
         float pad = Ui.f(22f), pw = Ui.f(NEXT_PIC_W), ph = pw * 9f / 16f, px = x + pad, py = y + pad;
         String url = a.upNextPicture();
         Bitmap b = url.isEmpty() ? null : Pics.get(url, Math.round(pw), Math.round(ph), Pics.CROP, redraw);
         r.set(px, py, px + pw, py + ph);
-        fill.setColor(Look07.CARD_FRAME);
+        fill.setColor(0x33FFFFFF);
         c.drawRoundRect(r, Ui.f(14f), Ui.f(14f), fill);
         if (b != null) {
+            Paint p = previews.paint(b, pw, ph, 0f);
             c.save();
-            c.clipRect(r);
-            c.drawBitmap(b, null, r, pic);
+            c.translate(px, py);
+            c.drawRoundRect(0, 0, pw, ph, Ui.f(14f), Ui.f(14f), p);
             c.restore();
         }
         float tx = px + pw + Ui.f(22f), room = x + w - pad - tx;
@@ -378,7 +388,7 @@ final class VodOverlay extends View {
             countFor = left;
             countW = left >= 0 ? "UP NEXT  ·  " + left : "UP NEXT";
         }
-        c.drawText(countW, tx, py + Ui.f(20f), kickerP);
+        c.drawText(countW, tx, py + Ui.f(20f), upP);
         c.drawText(a.upNextTitle(nextP, room), tx, py + Ui.f(58f), nextP);
         String sub = a.upNextSub(nextSub, room);
         if (!sub.isEmpty()) c.drawText(sub, tx, py + Ui.f(90f), nextSub);
@@ -390,20 +400,31 @@ final class VodOverlay extends View {
     }
 
     /**
-     * Skip Intro, Skip Recap or Skip Credits: the 07 white pill (the remote is on it) at the bottom right over the picture,
+     * Skip Intro, Skip Recap or Skip Credits: a frosted pill with a bright rim (the remote is on it) at the bottom right,
      * above Up next's card when that shows beside it.
      */
-    private void drawSkip(Canvas c, int w, String words) {
-        float right = w - Ui.f(SKIP_RIGHT), cy = Ui.f(a.upNextShowing() ? NEXT_FOOT - NEXT_H - 24f - Pills.BUTTON_H / 2f : SKIP_CY);
-        Pills.button(c, right - Pills.buttonWidth(words, -1, false), cy, words, -1, true, false);
+    private void drawSkip(Canvas c, int w, int sh, String words) {
+        float right = w - Ui.f(SKIP_RIGHT), h = Ui.f(SKIP_H);
+        float cy = Ui.f(a.upNextShowing() ? NEXT_FOOT - NEXT_H - 24f - SKIP_H / 2f : SKIP_CY);
+        float tw = skipP.measureText(words), gw = Ui.f(30f), pw = tw + gw + Ui.f(40f) * 2f - Ui.f(8f);
+        r.set(right - pw, cy - h / 2f, right, cy + h / 2f);
+        Shadows.draw(c, r, h / 2f, Look07.SH_BUTTON, 1f);
+        a.glass().panel(c, r, h / 2f, w, sh, 1f);
+        ring.setColor(0xD9FFFFFF);
+        float sw = Math.max(1.5f, Ui.f(2.5f));
+        ring.setStrokeWidth(sw);
+        c.drawRoundRect(r.left + sw / 2f, r.top + sw / 2f, r.right - sw / 2f, r.bottom - sw / 2f, h / 2f, h / 2f, ring);
+        float tx = r.left + Ui.f(40f);
+        c.drawText(words, tx, Type.centred(skipP, cy), skipP);
+        RoundButton.glyph(c, Dark.SKIP_NEXT, tx + tw + Ui.f(10f) + gw / 2f, cy, Ui.f(26f), 0xFFFFFFFF);
     }
 
     /** A short word at the top, on glass. */
-    private void drawNote(Canvas c, int w, String note) {
+    private void drawNote(Canvas c, int w, int sh, String note) {
         String n = Ui.fit(note, noteP, Ui.f(1400));
         float tw = noteP.measureText(n) + Ui.f(56f), hh = Ui.f(60f), x = (w - tw) / 2f, y = Ui.f(44f);
         r.set(x, y, x + tw, y + hh);
-        card.draw(c, r, hh / 2f, 1f);
+        a.glass().panel(c, r, hh / 2f, w, sh, 1f);
         c.drawText(n, x + Ui.f(28f), Type.centred(noteP, r.centerY()), noteP);
     }
 }

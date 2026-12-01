@@ -442,9 +442,9 @@ final class VodSubtitles {
         if (a.isFinishing()) return;
         List<Own> own = ownTracks();
         List<Subtitles.Kept> kept = Subtitles.kept(a, film);
-        List<CharSequence> items = new ArrayList<>();
+        List<String[]> items = new ArrayList<>();
         List<Runnable> does = new ArrayList<>();
-        items.add(tick(mode == OFF, "Off"));
+        items.add(line(mode == OFF, "Off"));
         does.add(() -> {
             own(false);
             mode = OFF;
@@ -455,7 +455,7 @@ final class VodSubtitles {
         int n = 0;
         for (Own t : own) {
             boolean on = mode == OWN && t.selected();
-            items.add(tick(on, ownName(t, ++n), "From the film"));
+            items.add(line(on, ownName(t, ++n), "From the film"));
             does.add(() -> {
                 hideFound();
                 mode = OWN;
@@ -471,10 +471,10 @@ final class VodSubtitles {
         for (Subtitles.Kept k : kept) {
             boolean on = mode == FOUND && found != null && found.fileId == k.fileId;
             String lang = Subtitles.languageName(k.lang);
-            items.add(tick(on, (lang.isEmpty() ? "Subtitles" : lang) + " · OpenSubtitles", k.release));
+            items.add(line(on, (lang.isEmpty() ? "Subtitles" : lang) + " · OpenSubtitles", k.release));
             does.add(() -> show(k, true));
         }
-        items.add(tick(false, "Find on OpenSubtitles…", !OpenSubtitles.hasKey(a) ? "Needs your free API key (Settings, Subtitles)"
+        items.add(line(false, "Find on OpenSubtitles…", !OpenSubtitles.hasKey(a) ? "Needs your free API key (Settings, Subtitles)"
                 : own.isEmpty() && kept.isEmpty() ? "None in the film itself" : ""));
         does.add(() -> {
             if (OpenSubtitles.hasKey(a)) find(false);
@@ -483,32 +483,25 @@ final class VodSubtitles {
                     .setPositiveButton("OK", null).show();
         });
         if (mode == FOUND && found != null) {
-            items.add(tick(false, "Timing · " + Subtitles.offsetText(found.offsetMs), "Earlier or later than the picture"));
+            items.add(line(false, "Timing · " + Subtitles.offsetText(found.offsetMs), "Earlier or later than the picture"));
             does.add(this::timing);
         }
-        items.add(tick(false, "Size and look · " + Subtitles.SIZE_NAMES[Subtitles.size(a)]));
+        items.add(line(false, "Size and look · " + Subtitles.SIZE_NAMES[Subtitles.size(a)]));
         does.add(this::lookMenu);
-        new AlertDialog.Builder(a).setTitle("Subtitles")
-                .setItems(items.toArray(new CharSequence[0]), (d, w) -> does.get(w).run())
-                .show();
+        // A frosted menu over the player (VodGlass), the one in use a white pill with a tick.
+        List<VodGlass.Row> rows = new ArrayList<>();
+        for (int k = 0; k < items.size(); k++) rows.add(new VodGlass.Row(items.get(k)[1], items.get(k)[2], "1".equals(items.get(k)[0]), does.get(k)));
+        VodGlass.menu(a, "Subtitles", rows);
     }
 
-    private static CharSequence tick(boolean on, String words) { return tick(on, words, ""); }
+    /** A menu line: whether it is the one on, its words, a smaller line under it. */
+    private static String[] line(boolean on, String words) {
+        return line(on, words, "");
+    }
 
-    /** A menu line: ticked when it's the one on, with a smaller line under it. */
-    private static CharSequence tick(boolean on, String words, String under) {
-        SpannableStringBuilder s = new SpannableStringBuilder(on ? "✓  " : "     ");
-        int from = s.length();
-        s.append(words);
-        if (on) s.setSpan(new StyleSpan(Typeface.BOLD), from, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        if (under != null && !under.isEmpty()) {
-            s.append("\n     ");
-            int u = s.length();
-            s.append(under.length() > 70 ? under.substring(0, 68) + "…" : under);
-            s.setSpan(new RelativeSizeSpan(0.8f), u, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            s.setSpan(new ForegroundColorSpan(0xFF9AA0B4), u, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        return s;
+    private static String[] line(boolean on, String words, String under) {
+        String u = under == null ? "" : under.length() > 70 ? under.substring(0, 68) + "…" : under;
+        return new String[]{on ? "1" : "0", words, u};
     }
 
     /** The file found moved earlier or later, as it plays (kept for the film when done). */

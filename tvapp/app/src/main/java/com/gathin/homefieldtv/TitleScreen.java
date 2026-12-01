@@ -233,15 +233,7 @@ final class TitleScreen extends Screen implements TitlePage.Host, Trailer.Host {
     /** The cover's words, rows and buttons, and the page under it, for what is known now. */
     private void fill() {
         Resume.Point p = point();
-        List<Catalog.Title> more = new ArrayList<>();
-        for (Catalog.Category c : Catalog.get(tv).categories(title.series)) {
-            if (!c.name.equals(title.category)) continue;
-            for (Catalog.Title t : c.titles) {
-                // The first 30: never on through a category of thousands.
-                if (more.size() >= 30) break;
-                if (t != title) more.add(t);
-            }
-        }
+        List<Catalog.Title> more = likeThis(tv, title);
         cover.show(title, null, details);
         cover.actions(actions(p));
         cover.buttons(buttons(p, more));
@@ -251,6 +243,27 @@ final class TitleScreen extends Screen implements TitlePage.Host, Trailer.Host {
         }
         resumeCopy(p);
         page.set(title, details, more, resumeEpisode(p));
+    }
+
+    /**
+     * More like this, as the page and the film player's More Like This have it: the titles of its own category (films or
+     * series), the first 30 of them (never on through a category of thousands), itself left out.
+     */
+    static List<Catalog.Title> likeThis(android.content.Context c, Catalog.Title title) {
+        List<Catalog.Title> more = new ArrayList<>();
+        for (Catalog.Category cat : Catalog.get(c).categories(title.series)) {
+            if (!cat.name.equals(title.category)) continue;
+            for (Catalog.Title t : cat.titles) {
+                if (more.size() >= 30) break;
+                if (t != title) more.add(t);
+            }
+        }
+        return more;
+    }
+
+    /** Whether this is the page of that title (the film player's View Details comes back to it). */
+    boolean shows(Catalog.Title t) {
+        return t != null && title != null && t.key.equals(title.key);
     }
 
     /**

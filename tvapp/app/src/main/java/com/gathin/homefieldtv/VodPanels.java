@@ -360,8 +360,8 @@ final class VodPanels implements PickerCard.Host {
         }
     }
 
-    private void chooseAudio(int index) {
-        Player p = a.player();
+    /** A sound track chosen (its place among the player's, as audioTracks lists them). */
+    static void chooseAudio(Player p, int index) {
         if (p == null) return;
         List<int[]> at = new ArrayList<>();
         audioTracks(p, new ArrayList<>(), at);
@@ -417,7 +417,7 @@ final class VodPanels implements PickerCard.Host {
             s.restyle();
             refresh();
         } else if (tag.startsWith("audio:")) {
-            chooseAudio(n);
+            chooseAudio(a.player(), n);
             close(false);
         } else if (tag.equals("delay")) {
             PlayerPrefs.setDelayMs(a, PlayerPrefs.delayMs(a) + (row.side == 0 ? -1 : 1) * PlayerPrefs.DELAY_STEP);
