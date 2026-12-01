@@ -874,9 +874,8 @@ final class CatchupScreen extends Screen implements LiveTv.Listener {
             float tx = x0 + Ui.f(40f);
             c.drawText(title, tx, base, titleP);
             c.drawText(sub, tx + titleP.measureText(title) + Ui.f(20f), base, subP);
-            int st = tv.live.state();
-            String right = target >= 0 ? deltaWords : st == LiveTv.LOADING ? "Loading…" : st == LiveTv.RETRYING ? "Reconnecting…"
-                    : tv.live.held() ? "Paused" : "";
+            // While the programme is on its way, the ring over the picture (LiveTv), no words.
+            String right = target >= 0 ? deltaWords : tv.live.held() ? "Paused" : "";
             if (!right.isEmpty()) c.drawText(right, x1 - deltaP.measureText(right), base, deltaP);
         }
 
@@ -918,8 +917,8 @@ final class CatchupScreen extends Screen implements LiveTv.Listener {
             float x = tx + timeP.measureText(timeWords);
             c.drawText(totalWords, x, base, totalP);
             x += totalP.measureText(totalWords) + Ui.f(28);
-            String note = st == LiveTv.LOADING ? "Loading…" : st == LiveTv.RETRYING ? "Reconnecting…"
-                    : st == LiveTv.FAILED ? "Couldn't play this · OK to try again" : "";
+            // Words only once it has failed; on its way, the ring over the picture (LiveTv).
+            String note = st == LiveTv.FAILED ? "Couldn't play this · OK to try again" : "";
             if (!note.isEmpty()) c.drawText(note, x, base - Ui.f(4), noteP);
             // The transport: the programme before, back a Skip step, play/pause, on 30 seconds, the next programme.
             if (skipNow != skipFor) {

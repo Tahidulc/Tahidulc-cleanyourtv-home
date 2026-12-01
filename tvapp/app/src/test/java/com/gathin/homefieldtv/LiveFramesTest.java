@@ -1,6 +1,7 @@
 package com.gathin.homefieldtv;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -116,5 +117,56 @@ public class LiveFramesTest {
         FrameMeter.Run after = new FrameMeter.Run("live, plain again");
         meter.frames(after, 600);
         assertEquals(0, after.frames);
+    }
+
+    /**
+     * A channel waiting for its picture: the ring (LoadingRing) comes after its delay and turns with the UI thread drawing
+     * nothing frame by frame (its halo and mark drawn once; its arc an AnimatedVectorDrawable, which Android turns on the
+     * RenderThread); only its fades and the live screen's own note of the change are drawn; the first frame takes it away.
+     */
+    @Test public void theRingTurnsWithTheUiThreadDrawingNothing() {
+        TvActivity a = open();
+        Exec.inline = false;
+        View root = a.getWindow().getDecorView();
+        FrameMeter.layout(root);
+        FrameMeter meter = new FrameMeter(root);
+        // The arc's drawable is measured on a plain canvas (the meter's stand-in for the TV's isn't a RecordingCanvas).
+        meter.hardware = false;
+        for (int i = 0; i < 600; i++) meter.tick();
+        LoadingRing ring = a.live.ring();
+        assertTrue("the arc turns as an AnimatedVectorDrawable", ring.turning() instanceof android.graphics.drawable.AnimatedVectorDrawable);
+        // Drawn on a hardware canvas, as on the TV: that drawable turns on the RenderThread and never asks the UI thread to
+        // draw again.
+        assertTrue(ring.isHardwareAccelerated());
+
+        a.live.previewState(LiveTv.LOADING);
+        FrameMeter.Run waiting = new FrameMeter.Run("live, waiting, before the ring");
+        meter.frames(waiting, 22);
+        System.out.println("FRAMES a channel starting, its first 350 ms: " + waiting.frames + " drawn");
+        assertFalse(ring.up());
+        assertTrue("the live screen's note of the change only: " + waiting.frames, waiting.frames <= 2);
+
+        FrameMeter.Run fadeIn = new FrameMeter.Run("live, the ring fading in");
+        meter.frames(fadeIn, 30);
+        assertTrue(ring.up());
+        FrameMeter.Run turning = new FrameMeter.Run("live, the ring turning");
+        meter.frames(turning, 625);
+        System.out.println("FRAMES the ring fading in: " + fadeIn.frames + ", then turning for 10 s: " + turning.frames + " drawn");
+        assertTrue("its fade only: " + fadeIn.frames, fadeIn.frames > 0 && fadeIn.frames <= 20);
+        assertEquals("nothing drawn on the UI thread while it turns", 0, turning.frames);
+        assertTrue(ring.spinning());
+
+        // The first frame: it fades out and stops; then nothing again.
+        a.live.previewFirstFrame();
+        a.live.previewState(LiveTv.PLAYING);
+        FrameMeter.Run fadeOut = new FrameMeter.Run("live, the ring going");
+        meter.frames(fadeOut, 30);
+        FrameMeter.Run plain = new FrameMeter.Run("live, playing again");
+        meter.frames(plain, 600);
+        System.out.println("FRAMES the ring going: " + fadeOut.frames + ", then playing: " + plain.frames + " drawn");
+        assertTrue("its fade only: " + fadeOut.frames, fadeOut.frames <= 16);
+        assertEquals(0, plain.frames);
+        assertEquals(View.GONE, ring.getVisibility());
+        assertFalse(ring.spinning());
     }
 }

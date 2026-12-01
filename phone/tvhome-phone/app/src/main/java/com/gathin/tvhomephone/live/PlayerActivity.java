@@ -117,7 +117,9 @@ public class PlayerActivity extends AppCompatActivity {
     private ImageView logo;
     /** The banner's box round the channel's logo (nothing behind a logo, or its black tile: LogoTiles). */
     private FrameLayout logoBox;
-    private ProgressBar spinner, progress;
+    private ProgressBar progress;
+    /** While the picture is on its way (starting, stalled, between tries), in place of words: the ring. */
+    private LoadingRing ring;
     private ImageButton star;
     private RecyclerView strip;
     private final Neighbours neighbours = new Neighbours();
@@ -513,11 +515,10 @@ public class PlayerActivity extends AppCompatActivity {
         @Override public boolean full() { return true; }
 
         @Override public void onState(int state) {
-            spinner.setVisibility(state == Playback.LOADING || state == Playback.RECONNECTING ? View.VISIBLE : View.GONE);
-            if (state == Playback.RECONNECTING) {
-                message.setText(R.string.live_reconnecting);
-                message.setVisibility(View.VISIBLE);
-            } else if (state == Playback.FAILED) {
+            // On its way (starting, stalled, between tries): the ring, no words. Playing on under a reconnect, a step
+            // between copies (no LOADING), paused or failed: none.
+            ring.follow(pb.channel(), state == Playback.LOADING, state == Playback.RECONNECTING, pb.paused());
+            if (state == Playback.FAILED) {
                 message.setText(R.string.live_not_playing);
                 message.setVisibility(View.VISIBLE);
             } else if (pb.paused()) {
@@ -546,6 +547,7 @@ public class PlayerActivity extends AppCompatActivity {
         }
 
         @Override public void onFirstFrame() {
+            ring.firstFrame();
             // The channel's tracks are known now: its own subtitles, or the automatic ones.
             if (captions != null && !isInPictureInPictureMode()) captions.check();
         }
@@ -2046,9 +2048,8 @@ public class PlayerActivity extends AppCompatActivity {
         captionView.setPadding(0, 0, 0, Ui.dp(this, 30));
         root.addView(captionView, new FrameLayout.LayoutParams(-1, -1));
 
-        spinner = new ProgressBar(this);
-        spinner.setIndeterminateTintList(ColorStateList.valueOf(Ui.TEXT));
-        root.addView(spinner, new FrameLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48), Gravity.CENTER));
+        ring = new LoadingRing(this);
+        root.addView(ring, LoadingRing.over());
 
         message = Ui.text(this, "", 16, Ui.TEXT, true);
         message.setGravity(Gravity.CENTER);

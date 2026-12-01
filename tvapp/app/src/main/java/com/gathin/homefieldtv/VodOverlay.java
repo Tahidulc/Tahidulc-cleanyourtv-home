@@ -122,7 +122,9 @@ final class VodOverlay extends View {
         int w = getWidth(), hh = getHeight();
         boolean again = false;
         String error = a.error();
-        if (!error.isEmpty()) {
+        // Words only saying it is on its way ("Finding it…"): the ring instead (LoadingRing); real errors as they were.
+        if (a.ring != null) a.ring.words(error, a.cover() != null && a.cover().isOpen());
+        if (!error.isEmpty() && !LoadingRing.waiting(error)) {
             String m = Ui.fit(error, errorP, Ui.f(1600));
             c.drawText(m, (w - errorP.measureText(m)) / 2f, hh / 2f, errorP);
         }

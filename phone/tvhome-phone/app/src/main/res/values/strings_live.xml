@@ -20,7 +20,6 @@
     <string name="live_favourite">Favourite</string>
     <string name="live_pip">Picture in picture</string>
     <string name="live_close">Close</string>
-    <string name="live_reconnecting">Reconnecting…</string>
     <string name="live_not_playing">This channel isn\'t playing right now. Swipe up or down for another, or tap to try again.</string>
     <string name="live_gone">That channel isn\'t in your playlist any more.</string>
     <string name="live_count">%1$d channels</string>

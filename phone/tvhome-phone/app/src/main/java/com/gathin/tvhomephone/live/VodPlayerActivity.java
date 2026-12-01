@@ -69,6 +69,8 @@ public final class VodPlayerActivity extends AppCompatActivity {
     private ScoreBoard board;
     private BurnGuard guard;
     private PlayerView view;
+    /** While it is on its way (opening, buffering after a seek), over the picture: the ring (PlayerView's own is off). */
+    private LoadingRing ring;
     private TextView sleepPill, ccPill;
     /** Top right: where it plays from (TorBox's or a playlist's mark) and how many sources; a tap picks another. */
     private LinearLayout sourceButton;
@@ -186,6 +188,8 @@ public final class VodPlayerActivity extends AppCompatActivity {
         view.setKeepScreenOn(true);
         view.setResizeMode(SHAPES[Math.max(0, Math.min(SHAPES.length - 1, look().getInt("shape", 0)))]);
         root.addView(view, new FrameLayout.LayoutParams(-1, -1));
+        ring = new LoadingRing(this);
+        root.addView(ring, LoadingRing.over());
         // The information bar, top left: the name, then where it plays from and the picture's and sound's marks.
         infoBar = new LinearLayout(this);
         infoBar.setOrientation(LinearLayout.VERTICAL);
@@ -283,6 +287,7 @@ public final class VodPlayerActivity extends AppCompatActivity {
         player.setHandleAudioBecomingNoisy(true);
         NightSound.follow(this, player);
         view.setPlayer(player);
+        player.addListener(ring.follower());
         subs = new VodSubtitles(this, player, view, resumeKey, meta, getIntent().getStringExtra(EXTRA_TITLE), this::subsChanged);
         subs.start();
         subsChanged();
@@ -299,6 +304,7 @@ public final class VodPlayerActivity extends AppCompatActivity {
                             : "Trying your other playlist", Toast.LENGTH_SHORT).show();
                     return;
                 }
+                ring.hide();
                 Toast.makeText(VodPlayerActivity.this, TorBox.from(plays.get(playing)[0]) ? "It wouldn't play from TorBox"
                         : "It wouldn't play from your playlist", Toast.LENGTH_LONG).show();
             }
