@@ -105,6 +105,8 @@ final class Editorial extends View {
         boolean onList;
         Catalog.Details details;
         Tmdb.Extras extras;
+        /** Home's Live now: the channel this card watches (null: a title's card). */
+        com.gathin.homefieldtv.engine.Channel channel;
 
         Card(Shelves.Pick pick, String poster, String wide) {
             this.pick = pick;
@@ -734,6 +736,28 @@ final class Editorial extends View {
         }
         Row rw = current();
         if (rw != null && rw.focus < rw.cards.size()) host.chosen(rw, rw.cards.get(rw.focus));
+    }
+
+    /**
+     * T3: where the remote's card is on the screen now (screen px), with its own picture, for the poster's flight into
+     * its cover; null when the remote is on none.
+     */
+    CoverFlight flight() {
+        float lift = Ui.f(y.value());
+        if (area == HERO) {
+            if (heroAt >= hero.size()) return null;
+            Card cd = hero.get(heroAt);
+            float x = Ui.f(LEFT), top = Ui.f(HERO_T) - lift, w = Ui.f(HERO_W), h = Ui.f(HERO_H);
+            return new CoverFlight(x, top, x + w, top + h, Ui.f(HERO_R), cd.wide, Math.round(w), Math.round(h), Pics.FACE, 1f);
+        }
+        Row rw = current();
+        if (rw == null || rw.focus >= rw.cards.size()) return null;
+        float x = Ui.f(LEFT) + Ui.f(rw.x.value());
+        for (int k = 0; k < rw.focus; k++) x += Ui.f(widthOf(rw, rw.cards.get(k), k, true)) + Ui.f(GAP);
+        Card cd = rw.cards.get(rw.focus);
+        float w = Ui.f(widthOf(rw, cd, rw.focus, true)), top = Ui.f(top(row) + HEAD) - lift, h = Ui.f(CARD_H);
+        float g = Math.max(0f, Math.min(1f, (w - Ui.f(POSTER_W)) / Ui.f(WIDE_W - POSTER_W)));
+        return new CoverFlight(x, top, x + w, top + h, Ui.f(CARD_R), cd.wide, Math.round(Ui.f(WIDE_W)), Math.round(h), Pics.CROP, g);
     }
 
     void okLong() {

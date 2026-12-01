@@ -116,6 +116,8 @@ final class TitleScreen extends Screen implements TitlePage.Host, Trailer.Host {
             }
         });
         cover.withSources(!title.series);
+        // T3: opened from a poster or card on the Editorial pages: the poster flies into its place.
+        cover.flyFrom(CoverFlight.take());
         f.addView(cover, new FrameLayout.LayoutParams(-1, -1));
         // Over the cover: what is under it (a series' section, More like this), drawn as the page rises to it.
         page = new TitlePage(tv, this, cover);
@@ -181,6 +183,18 @@ final class TitleScreen extends Screen implements TitlePage.Host, Trailer.Host {
             trailerKeys();
             if (!copies.isEmpty() && (facts == null || facts.stopped())) facts = CopyFacts.fill(tv, copies, this::factsCame);
         }
+    }
+
+    /** T3: flying in from a poster, over the page it came from until the cover's ground is whole. */
+    @Override boolean entersOver(Runnable done) {
+        if (cover == null || !cover.flies()) return false;
+        cover.postDelayed(done, CoverFlight.GROUND_MS + 40);
+        return true;
+    }
+
+    /** T3: Back flies the poster home to its card, at the cover's top. */
+    @Override boolean leavesOver(Runnable done) {
+        return cover != null && cover.flyBack(done);
     }
 
     @Override void hidden() {

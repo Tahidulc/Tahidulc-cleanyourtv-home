@@ -58,6 +58,14 @@ public final class Sfx {
     public static final String[] REVEAL_GOALS = {"ting", "brass", "crowd", "riser", "bells", "thunder"};
     /** The goal sound unless another is chosen: the family's swoosh. */
     public static final String GOAL_DEFAULT = "swoosh";
+    /**
+     * Every scoreboard sound's level under the programme (the family: "too loud over the commentary"): 0.4, about -8 dB,
+     * for an app that sets level to it (Homefield TV). The sounds never ask for audio focus, so the programme is never
+     * ducked under them: they sit under it.
+     */
+    public static final float UNDER_PROGRAMME = 0.4f;
+    /** What every sound here and in the pop-ups' pages (BroadcastView) is scaled by: 1 as made, or UNDER_PROGRAMME. */
+    public static volatile float level = 1f;
     /** Its loudest moment, in ms from its start (it starts with the goal): the GOAL band landing across the board. */
     public static final long SWOOSH_PEAK_MS = 650;
 
@@ -121,7 +129,7 @@ public final class Sfx {
         Long was = lastAt.get(name);
         if (was != null && now - was < 250) return false;
         lastAt.put(name, now);
-        float p = Math.max(-1f, Math.min(1f, pan)), g = Math.max(0f, Math.min(1f, gain));
+        float p = Math.max(-1f, Math.min(1f, pan)), g = Math.max(0f, Math.min(1f, gain)) * level;
         pool.play(id, g * Math.min(1f, 1f - p), g * Math.min(1f, 1f + p), 1, 0, 1f);
         return true;
     }

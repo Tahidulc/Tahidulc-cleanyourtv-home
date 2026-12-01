@@ -46,6 +46,9 @@ public final class Shelves {
         public final TmdbLists.Item item;
         public final Resume.Point point;
 
+        /** A card that is no title (Home's Live now: a channel's, Editorial.Card.channel). */
+        public static final Pick NONE = new Pick(null, null, null);
+
         Pick(Catalog.Title title, TmdbLists.Item item, Resume.Point point) {
             this.title = title;
             this.item = item;

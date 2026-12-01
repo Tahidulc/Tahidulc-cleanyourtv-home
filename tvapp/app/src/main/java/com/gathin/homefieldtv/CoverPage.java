@@ -205,6 +205,11 @@ final class CoverPage extends View {
     private final Matrix m = new Matrix();
     private float shadesFor = -1f;
     private final Runnable redraw = this::invalidate;
+    /** T3: the poster flying in from the card OK was pressed on (null: today's pop-in), and flying home again on Back. */
+    private CoverFlight flight;
+    private long backAt;
+    private Runnable backDone;
+    private final RectF flyBox = new RectF(), picBox = new RectF();
 
     CoverPage(Context c, Host host) {
         super(c);
@@ -223,6 +228,49 @@ final class CoverPage extends View {
 
     boolean isOpen() {
         return open;
+    }
+
+    /**
+     * T3: opened from a poster or card (screen px): the poster flies from there into its place instead of popping in
+     * (Full only: Lite keeps its short fade and growth). Before show().
+     */
+    void flyFrom(CoverFlight f) {
+        flight = f == null || Motion.lite() ? null : f;
+    }
+
+    /** Whether it is flying in from a card (its page takes itself in over the one it came from). */
+    boolean flies() {
+        return flight != null && !Exec.inline;
+    }
+
+    /**
+     * Back: the poster flies home to its card as the cover fades away, then done (true); false (no card to fly to, Lite,
+     * or the page scrolled down) for the usual fade.
+     */
+    boolean flyBack(Runnable done) {
+        if (!flies() || Motion.lite() || scroll != 0f || backDone != null) return false;
+        backAt = SystemClock.uptimeMillis();
+        backDone = done;
+        invalidate();
+        return true;
+    }
+
+    /** The k-th part's share in at t ms: the flight's stagger, flying home (all going together), or the pop's. */
+    private float partIn(long t, int k, boolean lite) {
+        if (flight == null) return wordsIn(t, k, lite);
+        if (backDone != null) return clamp(1f - backShare() / 0.5f);
+        return CoverFlight.wordsIn(t, k);
+    }
+
+    /** How far home the poster has flown on Back (0 to 1). */
+    private float backShare() {
+        if (previewElapsed >= 0) return clamp(previewElapsed / (float) CoverFlight.BACK_MS);
+        return clamp((SystemClock.uptimeMillis() - backAt) / (float) CoverFlight.BACK_MS);
+    }
+
+    /** Previews: the way home, previewElapsed ms through it. */
+    void previewBack() {
+        backDone = () -> { };
     }
 
     // ---- what it shows -------------------------------------------------------------------------------------------------
@@ -802,11 +850,17 @@ final class CoverPage extends View {
             posterCame(poster);
         }
         shades(w, h);
+        // T3: flying in, the ground fades in over the page it came from (and away again flying home).
+        boolean back = flight != null && backDone != null;
+        float under = flight == null ? 1f : back ? 1f - CoverFlight.ground((long) (backShare() * CoverFlight.GROUND_MS)) : CoverFlight.ground(t);
+        ground.setAlpha(Math.round(255 * under));
         c.drawRect(0, 0, w, h, ground);
-        float bloom = lite ? clamp(t / (float) LITE_MS) : clamp((t - GLOW_FROM) / (float) GLOW_MS);
+        ground.setAlpha(255);
+        float bloom = lite ? clamp(t / (float) LITE_MS) : clamp((t - (flight != null ? CoverFlight.FLY_MS * 4 / 5 : GLOW_FROM)) / (float) GLOW_MS);
+        bloom *= under;
         glowPaint.setAlpha(Math.round(255 * bloom));
         c.drawRect(0, 0, w, h, glowPaint);
-        footGlow.setAlpha(Math.round(255 * clamp(t / 400f)));
+        footGlow.setAlpha(Math.round(255 * clamp(t / 400f) * under));
         c.drawRect(0, 0, w, h, footGlow);
 
         // Everything but the ground goes up as the page under it scrolls, fading as it goes (never under the back line).
@@ -815,17 +869,69 @@ final class CoverPage extends View {
         if (fade > 0f) {
             c.save();
             c.translate(0f, -Ui.f(scroll));
-            drawPoster(c, poster, t, lite, bloom * fade, fade);
-            drawTitle(c, wordsIn(t, part++, lite) * fade);
-            drawFacts(c, wordsIn(t, part++, lite) * fade);
-            if (plotL != null) drawPlot(c, wordsIn(t, part++, lite) * fade);
-            if (castY > 0) drawCast(c, wordsIn(t, part++, lite) * fade);
+            if (flight != null) drawFlight(c, poster, t, back, bloom * fade, fade);
+            else drawPoster(c, poster, t, lite, bloom * fade, fade);
+            drawTitle(c, partIn(t, part++, lite) * fade);
+            drawFacts(c, partIn(t, part++, lite) * fade);
+            if (plotL != null) drawPlot(c, partIn(t, part++, lite) * fade);
+            if (castY > 0) drawCast(c, partIn(t, part++, lite) * fade);
             part = drawSources(c, t, lite, part, fade);
             c.restore();
         }
         boolean art = !Exec.inline && (poster != null && SystemClock.uptimeMillis() - posterAt < ART_MS
                 || logoAt != 0 && SystemClock.uptimeMillis() - logoAt < ART_MS);
-        if (!settled(t, part, lite) && previewElapsed < 0 && !Exec.inline || art || widening) postInvalidateOnAnimation();
+        boolean busy = flight != null ? back || !CoverFlight.settled(t, part) : !settled(t, part, lite);
+        if (back && backShare() >= 1f && previewElapsed < 0) {
+            Runnable d = backDone;
+            backDone = null;
+            flight = null;
+            setVisibility(INVISIBLE);
+            post(d);
+            return;
+        }
+        if (busy && previewElapsed < 0 && !Exec.inline || art || widening) postInvalidateOnAnimation();
+    }
+
+    /**
+     * T3: the poster on its way from the card to its place (or home again on Back): its box and corners eased from the
+     * card's to the cover's, the picture covering the box (never squashed), the card's own picture fading into it first.
+     */
+    private void drawFlight(Canvas c, Bitmap b, long t, boolean back, float bloom, float fade) {
+        float x = Ui.f(POSTER_X), y = Ui.f(POSTER_Y), pw = Ui.f(POSTER_W), ph = Ui.f(POSTER_H);
+        float k = back ? 1f - Bezier.at(Bezier.FLY, backShare()) : CoverFlight.flown(t);
+        widening = false;
+        posterBox.set(x, y, x + pw, y + ph);
+        CoverFlight.at(flight.from, posterBox, k, flyBox);
+        float rad = flight.radius + (Ui.f(POSTER_R) - flight.radius) * k;
+        if (bloom > 0f) {
+            posterGlow.setAlpha(Math.round(255 * bloom));
+            c.drawRect(x - Ui.f(300f), y - Ui.f(300f), x + pw + Ui.f(300f), y + ph + Ui.f(300f), posterGlow);
+        }
+        // The shadow at the cover's corners all the way (its sprite made once: none made while it flies).
+        Shadows.draw(c, flyBox, Ui.f(POSTER_R), SHADOW, fade * k);
+        clip.reset();
+        clip.addRoundRect(flyBox, rad, rad, Path.Direction.CW);
+        c.save();
+        c.clipPath(clip);
+        fill.setColor(Look07.CARD_FRAME);
+        fill.setAlpha(Math.round(255 * fade));
+        c.drawRect(flyBox, fill);
+        if (b != null) cover(c, b, Math.round(255 * fade));
+        float wideA = flight.wideShown * clamp(1f - k / CoverFlight.WIDE_GONE);
+        if (wideA > 0.01f && !flight.wide.isEmpty()) {
+            Bitmap wb = Pics.cached(flight.wide, flight.wideW, flight.wideH, flight.wideMode);
+            if (wb != null) cover(c, wb, Math.round(255 * wideA * fade));
+        }
+        c.restore();
+    }
+
+    /** A picture covering the flying box at its own shape, centred (cut at its sides or top and foot). */
+    private void cover(Canvas c, Bitmap b, int alpha) {
+        float s = Math.max(flyBox.width() / b.getWidth(), flyBox.height() / b.getHeight());
+        float bw = b.getWidth() * s, bh = b.getHeight() * s;
+        picBox.set(flyBox.centerX() - bw / 2f, flyBox.centerY() - bh / 2f, flyBox.centerX() + bw / 2f, flyBox.centerY() + bh / 2f);
+        art.setAlpha(alpha);
+        c.drawBitmap(b, null, picBox, art);
     }
 
     /** Whether the poster is still widening into the trailer's card (or narrowing back) this frame. */
@@ -879,7 +985,7 @@ final class CoverPage extends View {
     /** A part sliding in from the right: the canvas moved, its opacity for the paints given back. */
     private int slide(Canvas c, float k) {
         c.save();
-        c.translate(Ui.f(SLIDE) * (1f - k), 0f);
+        c.translate(Ui.f(flight != null ? CoverFlight.SLIDE : SLIDE) * (1f - k), 0f);
         return Math.round(255 * k);
     }
 
@@ -1016,11 +1122,11 @@ final class CoverPage extends View {
     private int drawSources(Canvas c, long t, boolean lite, int part, float fade) {
         int a = actions.size(), last = Math.min(a + sourceRows(), first + shown());
         for (int i = first; i < Math.min(a, last); i++) {
-            float rk = wordsIn(t, part++, lite) * fade;
+            float rk = partIn(t, part++, lite) * fade;
             drawAction(c, i, Ui.f(rowTop(i)), rk, Math.round(255 * rk));
         }
         if (!withSources) return part;
-        float k = wordsIn(t, part++, lite) * fade, foot = Ui.f(labelFoot());
+        float k = partIn(t, part++, lite) * fade, foot = Ui.f(labelFoot());
         slide(c, k);
         labelP.setColor(Palette.alpha(0xFFFFFFFF, Math.round(0x80 * k)));
         c.drawText(label, Ui.f(TEXT_X), foot, labelP);
@@ -1037,7 +1143,7 @@ final class CoverPage extends View {
         }
         c.restore();
         for (int i = Math.max(first, a); i < last; i++) {
-            float rk = wordsIn(t, part++, lite) * fade;
+            float rk = partIn(t, part++, lite) * fade;
             drawRow(c, i - a, Ui.f(rowTop(i)), rk, Math.round(255 * rk));
         }
         return part;
@@ -1084,7 +1190,7 @@ final class CoverPage extends View {
         Action act = actions.get(i);
         boolean lit = active && i == focus;
         c.save();
-        c.translate(Ui.f(SLIDE) * (1f - k), 0f);
+        c.translate(Ui.f(flight != null ? CoverFlight.SLIDE : SLIDE) * (1f - k), 0f);
         float x = Ui.f(TEXT_X), right = x + Ui.f(TEXT_W), cy = top + Ui.f(ROW_H) / 2f;
         r.set(x, top, right, top + Ui.f(ROW_H));
         if (lit) {
@@ -1139,7 +1245,7 @@ final class CoverPage extends View {
         String[] w = rows.get(i);
         boolean lit = active && actions.size() + i == focus;
         c.save();
-        c.translate(Ui.f(SLIDE) * (1f - k), 0f);
+        c.translate(Ui.f(flight != null ? CoverFlight.SLIDE : SLIDE) * (1f - k), 0f);
         float x = Ui.f(TEXT_X), right = x + Ui.f(TEXT_W), cy = top + Ui.f(ROW_H) / 2f;
         r.set(x, top, right, top + Ui.f(ROW_H));
         if (lit) {

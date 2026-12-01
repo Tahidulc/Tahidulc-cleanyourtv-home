@@ -309,7 +309,7 @@ public final class BroadcastView extends FrameLayout {
             else try (AssetFileDescriptor fd = getContext().getAssets().openFd("broadcast/" + name)) {
                 mp.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
             }
-            float v = Math.max(0f, Math.min(1f, gain)) * volume;
+            float v = Math.max(0f, Math.min(1f, gain)) * volume * Sfx.level;
             mp.setVolume(v, v);
             mp.setOnPreparedListener(p -> {
                 musicReady = true;
@@ -386,7 +386,7 @@ public final class BroadcastView extends FrameLayout {
             main.post(() -> {
                 Integer id = sounds.get(name);
                 if (over || pool == null || id == null) return;
-                float g = Math.max(0f, gain) * volume, p = Math.max(-1f, Math.min(1f, pan));
+                float g = Math.max(0f, gain) * volume * Sfx.level, p = Math.max(-1f, Math.min(1f, pan));
                 pool.play(id, g * Math.min(1f, 1f - p), g * Math.min(1f, 1f + p), 1, 0, 1f);
             });
         }
