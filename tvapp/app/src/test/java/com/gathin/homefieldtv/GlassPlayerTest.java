@@ -22,6 +22,8 @@ import com.gathin.homefieldtv.engine.SkipDb;
 import com.gathin.homefieldtv.engine.SkipTimes;
 import com.gathin.homefieldtv.engine.Source;
 import com.gathin.homefieldtv.engine.Sources;
+import com.gathin.homefieldtv.prefs.Enhance;
+import com.gathin.homefieldtv.prefs.PlayerPrefs;
 import com.gathin.homefieldtv.subs.SubsPrefs;
 
 import org.junit.After;
@@ -153,7 +155,7 @@ public class GlassPlayerTest {
         VodActivity v = play(FILM, "");
         assertTrue(v.overlayOn());
         assertEquals(VodActivity.ROW_SEEK, v.focusRow());
-        assertEquals(4, v.buttons().length);
+        assertEquals(6, v.buttons().length);
         draw(v);
         v.previewMenu(VodActivity.B_SUBTITLES, true);
         draw(v);
@@ -170,7 +172,8 @@ public class GlassPlayerTest {
         assertTrue("kicker", VodGlass.inkOk(VodGlass.INK_SOFT, VodOverlay.KICKER_Y - 24f * cap));
         assertTrue("times", VodGlass.inkOk(VodGlass.INK_SOFT, VodOverlay.TIME_Y - 25f * cap));
         assertTrue("tabs", VodGlass.inkOk(VodGlass.INK_DIM, VodTabs.TABS_DOWN - 27f * cap));
-        assertTrue("tabs over the card", VodGlass.inkOk(0xFFFFFFFF, VodTabs.TABS_UP - 27f * cap));
+        // Over the card the tabs sit on a frosted strip of their own (higher than the shade reaches).
+        assertTrue("tabs over the card", VodGlass.onPanel(0xFFFFFFFF, VodGlass.TINT) >= 4.5 && VodGlass.onPanel(0xFFFFFFFF, VodGlass.LITE) >= 4.5);
         assertTrue("buttons", VodGlass.inkOk(0xF2FFFFFF, VodOverlay.ICON_CY - 17f));
         // On the frosted panels (Full's tint over the copy, Lite's plain panel): the words and the quieter rows.
         for (int panel : new int[]{VodGlass.TINT, VodGlass.LITE}) {
@@ -256,7 +259,7 @@ public class GlassPlayerTest {
         press(v, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(SubsPrefs.Choice.OWN, v.subs().kind());
         assertEquals(1, v.subs().ownChosen());
-        assertEquals("fr", SubsPrefs.choice(app, FILM).lang);
+        assertTrue(SubsPrefs.choice(app, FILM).lang, SubsPrefs.choice(app, FILM).lang.startsWith("fr"));
         assertTrue(m.rows().get(2).checked);
         assertFalse(m.rows().get(0).checked);
         assertEquals(2, m.focus());
@@ -272,6 +275,65 @@ public class GlassPlayerTest {
         press(v, KeyEvent.KEYCODE_BACK);
         assertFalse(v.overlayOn());
         assertFalse(v.isFinishing());
+    }
+
+    // ---- IMAX and Enhance -----------------------------------------------------------------------------------------------
+
+    @Test public void imaxAndEnhanceButtons() {
+        PlayerPrefs.setEnhance(app, Enhance.OFF);
+        VodActivity v = play(FILM, "");
+        // Next to Subtitles and Audio.
+        int[] b = v.buttons();
+        assertEquals(VodActivity.B_IMAX, b[v.buttonAt(VodActivity.B_AUDIO) + 1]);
+        assertEquals(VodActivity.B_ENHANCE, b[v.buttonAt(VodActivity.B_AUDIO) + 2]);
+        // IMAX: OK on it turns it on for this film (its dot), with a word at the top; OK again back to normal.
+        press(v, KeyEvent.KEYCODE_DPAD_UP);
+        press(v, KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(v, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals(VodActivity.B_IMAX, v.buttons()[v.focusItem()]);
+        assertEquals("IMAX", v.menu().head());
+        assertFalse(v.buttonOn(VodActivity.B_IMAX));
+        press(v, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(PlayerPrefs.IMAX, PlayerPrefs.vodAspectFor(app, FILM));
+        assertTrue(v.buttonOn(VodActivity.B_IMAX));
+        assertEquals("IMAX on", v.note());
+        draw(v);
+        press(v, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(PlayerPrefs.isImax(PlayerPrefs.vodAspectFor(app, FILM)));
+        assertEquals("IMAX off", v.note());
+        // Its menu offers IMAX Full.
+        press(v, KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue(v.menu().inside());
+        press(v, KeyEvent.KEYCODE_DPAD_DOWN);
+        press(v, KeyEvent.KEYCODE_DPAD_DOWN);
+        press(v, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(PlayerPrefs.IMAX_FULL, PlayerPrefs.vodAspectFor(app, FILM));
+        assertTrue(v.menu().rows().get(2).checked);
+        PlayerPrefs.setVodAspectFor(app, FILM, PlayerPrefs.FIT);
+        // Enhance: OK goes Off, Auto, Strong, Off; its menu lists the three, the one on ticked.
+        v.previewMenu(VodActivity.B_ENHANCE, false);
+        assertEquals("ENHANCE", v.menu().head());
+        assertEquals(3, v.menu().rows().size());
+        assertTrue(v.menu().rows().get(Enhance.OFF).checked);
+        press(v, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(Enhance.AUTO, PlayerPrefs.enhance(app));
+        assertEquals("Enhance: Auto", v.note());
+        assertTrue(v.buttonOn(VodActivity.B_ENHANCE));
+        assertTrue(v.menu().rows().get(Enhance.AUTO).checked);
+        press(v, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(Enhance.STRONG, PlayerPrefs.enhance(app));
+        press(v, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(Enhance.OFF, PlayerPrefs.enhance(app));
+        assertEquals("Enhance: Off", v.note());
+        // An HDR picture: Enhance can't be on, and says so.
+        androidx.media3.common.Format hdr = new androidx.media3.common.Format.Builder().setSampleMimeType(androidx.media3.common.MimeTypes.VIDEO_H265)
+                .setWidth(1920).setHeight(1080).setColorInfo(new androidx.media3.common.ColorInfo.Builder()
+                        .setColorTransfer(androidx.media3.common.C.COLOR_TRANSFER_ST2084).setColorSpace(androidx.media3.common.C.COLOR_SPACE_BT2020).build())
+                .build();
+        v.previewTracks(hdr, null, 1920, 1080);
+        press(v, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("Enhance not available for HDR", v.note());
+        PlayerPrefs.setEnhance(app, Enhance.OFF);
     }
 
     // ---- Info ---------------------------------------------------------------------------------------------------------

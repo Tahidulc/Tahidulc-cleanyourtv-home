@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The IMAX picture mode's mark on the player's round button: the word drawn in wide, bold white letters (a plain
+     drawing of the letters, as the format marks are), tinted by the player. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp"
+    android:height="24dp"
+    android:viewportWidth="96"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M0,0L10,0L10,24L0,24Z M14,24L14,0L23,0L29,13L35,0L44,0L44,24L36,24L36,11L31,22L27,22L22,11L22,24Z M47,24L56,0L64,0L73,24L65,24L63.5,19.5L56.5,19.5L55,24Z M58,14L62,14L60,7.5Z M74,0L83,0L85,5.5L87,0L96,0L89.5,12L96,24L87,24L85,18.5L83,24L74,24L80.5,12Z" />
+</vector>

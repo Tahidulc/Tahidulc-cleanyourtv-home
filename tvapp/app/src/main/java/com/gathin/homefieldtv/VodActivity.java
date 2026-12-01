@@ -118,9 +118,10 @@ public final class VodActivity extends Activity implements VodSubs.Listener {
     static final long SEEK_REST_MS = 600, HELD_LOST_MS = 1500;
     /** The overlay's rows (the bar, the round buttons over its end, the tabs under it), and the buttons. */
     static final int ROW_SEEK = 0, ROW_BUTTONS = 1, ROW_TABS = 2;
-    static final int B_SOURCES = 0, B_SUBTITLES = 1, B_AUDIO = 2, B_SPEED = 3, B_PICTURE = 4;
-    static final String[] BUTTON_NAMES = {"Sources", "Subtitles", "Audio", "Speed", "Picture"};
-    private static final int[] ONE_COPY = {B_SUBTITLES, B_AUDIO, B_SPEED, B_PICTURE}, COPIES = {B_SOURCES, B_SUBTITLES, B_AUDIO, B_SPEED, B_PICTURE};
+    static final int B_SOURCES = 0, B_SUBTITLES = 1, B_AUDIO = 2, B_SPEED = 3, B_PICTURE = 4, B_IMAX = 5, B_ENHANCE = 6;
+    static final String[] BUTTON_NAMES = {"Sources", "Subtitles", "Audio", "Speed", "Picture", "IMAX", "Enhance"};
+    private static final int[] ONE_COPY = {B_SUBTITLES, B_AUDIO, B_IMAX, B_ENHANCE, B_SPEED, B_PICTURE},
+            COPIES = {B_SOURCES, B_SUBTITLES, B_AUDIO, B_IMAX, B_ENHANCE, B_SPEED, B_PICTURE};
     /** The sources' list's left edge (design px): the subtitles keep left of it. */
     static final float PICKER_X = 1032f;
     /** Up next: not shown, counting down, waiting for OK, put away with Back. */
@@ -980,6 +981,52 @@ public final class VodActivity extends Activity implements VodSubs.Listener {
         return -1;
     }
 
+    /** IMAX and Enhance: whether the button is on (its dot). */
+    boolean buttonOn(int b) {
+        if (b == B_IMAX) return PlayerPrefs.isImax(PlayerPrefs.vodAspectFor(this, titleKey()));
+        if (b == B_ENHANCE) return PlayerPrefs.enhance(this) > com.gathin.homefieldtv.prefs.Enhance.OFF;
+        return false;
+    }
+
+    /** OK on IMAX: Normal (the shape every film starts with, else Fit) and IMAX in turn; its menu has IMAX Full. */
+    void toggleImax() {
+        boolean on = PlayerPrefs.isImax(PlayerPrefs.vodAspectFor(this, titleKey()));
+        int normal = PlayerPrefs.isImax(PlayerPrefs.vodAspect(this)) ? PlayerPrefs.FIT : PlayerPrefs.vodAspect(this);
+        chooseImax(on ? normal : PlayerPrefs.IMAX);
+    }
+
+    /** A shape chosen from IMAX's button or menu, with a word at the top. */
+    void chooseImax(int mode) {
+        setAspect(mode);
+        say(mode == PlayerPrefs.IMAX_FULL ? "IMAX Full on" : PlayerPrefs.isImax(mode) ? "IMAX on" : "IMAX off");
+    }
+
+    /** OK on Enhance: Off, Auto, Strong in turn. */
+    void cycleEnhance() {
+        chooseEnhance((PlayerPrefs.enhance(this) + 1) % (com.gathin.homefieldtv.prefs.Enhance.STRONG + 1));
+    }
+
+    /** Enhance chosen from its button or menu, with a word at the top: its mode, or why it can't be on for this picture. */
+    void chooseEnhance(int mode) {
+        setEnhance(mode);
+        say(enhanceWords(mode));
+    }
+
+    /** "Enhance: Auto", or why it isn't applied ("Enhance not available for HDR"). */
+    String enhanceWords(int mode) {
+        if (mode <= com.gathin.homefieldtv.prefs.Enhance.OFF) return "Enhance: Off";
+        String why;
+        if (enhance != null) {
+            why = enhance.on() ? "" : EnhanceControl.why();
+        } else {
+            // No player (previews): decided from what is known to play, as EnhanceControl decides it.
+            TrackFormats.Shown s = playing();
+            boolean hdr = s != null && s.known() && !s.hdr.isEmpty() && !s.hdr.startsWith("SDR");
+            why = com.gathin.homefieldtv.prefs.Enhance.decide(mode, 1280, 720, 1920, 1080, hdr, false, false, false).why;
+        }
+        return why == null || why.isEmpty() ? "Enhance: " + com.gathin.homefieldtv.prefs.Enhance.NAMES[mode] : why;
+    }
+
     static int buttonIcon(int b) {
         switch (b) {
             case B_SOURCES: return Dark.STACK;
@@ -1550,6 +1597,12 @@ public final class VodActivity extends Activity implements VodSubs.Listener {
                 row = ROW_SEEK;
             } else if (items[item] == B_SOURCES) {
                 if (ok) openPicker();
+            } else if (ok && items[item] == B_IMAX) {
+                toggleImax();
+                menu.refresh();
+            } else if (ok && items[item] == B_ENHANCE) {
+                cycleEnhance();
+                menu.refresh();
             } else {
                 menu.enter();
             }

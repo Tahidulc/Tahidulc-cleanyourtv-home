@@ -70,6 +70,9 @@ final class VodOverlay extends View {
     private final TextPaint previewTimeP = Type.clock(34f, Type.BOLD, Look07.L1);
     private final RectF r = new RectF();
     private final Path tip = new Path();
+    private final TextPaint aiP = Type.paint(17f, Type.EXTRABOLD, 0xFFFFFFFF);
+    /** IMAX's mark, white and in the remote's dark ink (each tinted once). */
+    private final android.graphics.drawable.Drawable imaxWhite, imaxInk;
     /** The words shown, made again only when what they say changes. */
     private long timeFor = Long.MIN_VALUE, leftFor = Long.MIN_VALUE, endsFor = Long.MIN_VALUE, bubbleFor = Long.MIN_VALUE;
     private String timeW = "", leftW = "", endsW = "", bubbleW = "", bubbleBy = "";
@@ -91,6 +94,16 @@ final class VodOverlay extends View {
         Shadows.prepare(Look07.SH_PANEL, VodMenu.RADIUS);
         Shadows.prepare(Look07.SH_BUTTON, SKIP_H / 2f);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        imaxWhite = mark(c, 0xF2FFFFFF);
+        imaxInk = mark(c, Look07.INK);
+    }
+
+    private static android.graphics.drawable.Drawable mark(Context c, int colour) {
+        android.graphics.drawable.Drawable d = c.getDrawable(R.drawable.mark_imax);
+        if (d == null) return null;
+        d = d.mutate();
+        d.setTint(colour);
+        return d;
     }
 
     // ---- times in words -------------------------------------------------------------------------------------------------
@@ -139,14 +152,14 @@ final class VodOverlay extends View {
         boolean raised = over && tabs.raised();
         if (over || scrub) a.glass().shade(c, w, hh, scrub ? 0.8f : 1f);
         if (raised) {
-            tabs.drawTabs(c, 1f);
+            tabs.drawTabs(c, 1f, a.glass(), w, hh);
             again |= tabs.drawCard(c, a.glass(), w, hh);
         } else {
             if (over) drawTitle(c);
             if (over || scrub) drawSeek(c, over);
             if (over) {
                 drawButtons(c, w, hh);
-                tabs.drawTabs(c, 1f);
+                tabs.drawTabs(c, 1f, a.glass(), w, hh);
                 drawEnds(c);
             }
         }
@@ -303,7 +316,15 @@ final class VodOverlay extends View {
                 fill.setColor(Look07.FOCUS_FILL);
                 c.drawCircle(cx, cy, d / 2f, fill);
             }
-            RoundButton.glyph(c, VodActivity.buttonIcon(items[k]), cx, cy, Ui.f(34f), lit ? Look07.INK : 0xF2FFFFFF);
+            int ink = lit ? Look07.INK : 0xF2FFFFFF, b = items[k];
+            if (b == VodActivity.B_IMAX) imaxMark(c, cx, cy, lit);
+            else if (b == VodActivity.B_ENHANCE) enhanceMark(c, cx, cy, ink);
+            else RoundButton.glyph(c, VodActivity.buttonIcon(b), cx, cy, Ui.f(34f), ink);
+            // On (IMAX, Enhance): a filled dot at its shoulder.
+            if (a.buttonOn(b)) {
+                fill.setColor(lit ? Look07.INK : 0xFFFFFFFF);
+                c.drawCircle(cx + d * 0.36f, cy - d * 0.36f, Ui.f(6f), fill);
+            }
         }
         VodMenu menu = a.menu();
         if (row && menu.showing() && a.focusItem() < items.length) {
@@ -311,6 +332,32 @@ final class VodOverlay extends View {
             float right = Math.min(Ui.f(SEEK_X1), cx + Ui.f(VodMenu.W) / 2f);
             menu.draw(c, a.glass(), right, cy - d / 2f - Ui.f(VodMenu.GAP), sw, sh);
         }
+    }
+
+    /** IMAX's button: the word drawn as its mark (res/drawable/mark_imax), white, or dark on the remote's white. */
+    private void imaxMark(Canvas c, float cx, float cy, boolean lit) {
+        android.graphics.drawable.Drawable m = lit ? imaxInk : imaxWhite;
+        if (m == null) return;
+        float w = Ui.f(44f), h = w / 4f;
+        m.setBounds(Math.round(cx - w / 2f), Math.round(cy - h / 2f), Math.round(cx + w / 2f), Math.round(cy + h / 2f));
+        m.draw(c);
+    }
+
+    /** Enhance's button: a four-pointed sparkle and "AI". */
+    private void enhanceMark(Canvas c, float cx, float cy, int ink) {
+        float s = Ui.f(11f), sx = cx - Ui.f(9f), sy = cy - Ui.f(1f);
+        tip.reset();
+        tip.moveTo(sx, sy - s);
+        tip.quadTo(sx, sy, sx + s * 0.8f, sy);
+        tip.quadTo(sx, sy, sx, sy + s);
+        tip.quadTo(sx, sy, sx - s * 0.8f, sy);
+        tip.quadTo(sx, sy, sx, sy - s);
+        tip.close();
+        fill.setColor(ink);
+        c.drawPath(tip, fill);
+        c.drawCircle(sx + s * 0.95f, sy - s * 0.85f, Ui.f(2.2f), fill);
+        aiP.setColor(ink);
+        c.drawText("AI", cx + Ui.f(1f), Type.centred(aiP, cy), aiP);
     }
 
     /** Up next's card; true while its countdown runs (draw again soon). */

@@ -537,10 +537,18 @@ final class VodTabs {
      * The tabs: under the bar (k 0: lowered) or over the card (k 1), sliding between as the card rises; the one the
      * remote is on a white pill, the one shown a quiet one. alpha: the overlay's own fading.
      */
-    void drawTabs(Canvas c, float alpha) {
+    void drawTabs(Canvas c, float alpha, VodGlass glass, int sw, int sh) {
         if (tabs.isEmpty()) tabs();
         float k = rise(), base = Ui.f(TABS_DOWN + (TABS_UP - TABS_DOWN) * k), x = Ui.f(X0);
         float h = Ui.f(TAB_H), cy = base - Ui.f(27f * Type.CAP_HEIGHT / 2f);
+        if (raised) {
+            // Over the card, above where the shade reaches: the tabs on a frosted strip of their own.
+            float w = 0f;
+            for (int i = 0; i < tabs.size(); i++) w += tabP.measureText(NAMES[tabs.get(i)]) + Ui.f(TAB_PAD) * 2f + (i > 0 ? Ui.f(TAB_GAP) : 0f);
+            float pad = Ui.f(6f);
+            r.set(x - pad, cy - h / 2f - pad, x + w + pad, cy + h / 2f + pad);
+            glass.panel(c, r, h / 2f + pad, sw, sh, k * alpha);
+        }
         for (int i = 0; i < tabs.size(); i++) {
             String name = NAMES[tabs.get(i)];
             boolean lit = raised && onTabs && i == tab, shownHere = raised && !onTabs && i == tab;

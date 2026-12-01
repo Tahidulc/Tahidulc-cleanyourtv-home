@@ -8,6 +8,7 @@ import android.text.TextPaint;
 import androidx.annotation.OptIn;
 import androidx.media3.common.util.UnstableApi;
 
+import com.gathin.homefieldtv.prefs.Enhance;
 import com.gathin.homefieldtv.prefs.PlayerPrefs;
 import com.gathin.homefieldtv.subs.Langs;
 import com.gathin.homefieldtv.subs.SubsPrefs;
@@ -72,7 +73,7 @@ final class VodMenu {
     /** Whether a button has a menu (Sources opens its own list). */
     static boolean hasMenu(int button) {
         return button == VodActivity.B_SUBTITLES || button == VodActivity.B_AUDIO || button == VodActivity.B_SPEED
-                || button == VodActivity.B_PICTURE;
+                || button == VodActivity.B_PICTURE || button == VodActivity.B_IMAX || button == VodActivity.B_ENHANCE;
     }
 
     int kind() {
@@ -205,8 +206,22 @@ final class VodMenu {
                 break;
             case VodActivity.B_PICTURE: {
                 head = "PICTURE";
-                int now = PlayerPrefs.vodAspect(a);
+                int now = PlayerPrefs.vodAspectFor(a, a.title() == null ? null : a.title().key);
                 for (int mode : PlayerPrefs.DISPLAY_ORDER) rows.add(new Row("aspect:" + mode, VodPanels.aspectName(mode), mode == now, true));
+                break;
+            }
+            case VodActivity.B_IMAX: {
+                head = "IMAX";
+                int now = PlayerPrefs.vodAspectFor(a, a.title() == null ? null : a.title().key);
+                rows.add(new Row("imax:off", "Off", !PlayerPrefs.isImax(now), true));
+                rows.add(new Row("imax:" + PlayerPrefs.IMAX, "IMAX", now == PlayerPrefs.IMAX, true));
+                rows.add(new Row("imax:" + PlayerPrefs.IMAX_FULL, "IMAX Full", now == PlayerPrefs.IMAX_FULL, true));
+                break;
+            }
+            case VodActivity.B_ENHANCE: {
+                head = "ENHANCE";
+                int now = PlayerPrefs.enhance(a);
+                for (int i = Enhance.OFF; i <= Enhance.STRONG; i++) rows.add(new Row("enhance:" + i, Enhance.NAMES[i], i == now, true));
                 break;
             }
             default:
@@ -241,6 +256,12 @@ final class VodMenu {
             if (n >= 0 && n < VodPanels.SPEEDS.length) a.setSpeed(VodPanels.SPEEDS[n]);
         } else if (tag.startsWith("aspect:")) {
             a.setAspect(n);
+        } else if (tag.equals("imax:off")) {
+            if (a.buttonOn(VodActivity.B_IMAX)) a.toggleImax();
+        } else if (tag.startsWith("imax:")) {
+            a.chooseImax(n);
+        } else if (tag.startsWith("enhance:")) {
+            a.chooseEnhance(n);
         }
         refresh();
         // The tick where it is chosen.

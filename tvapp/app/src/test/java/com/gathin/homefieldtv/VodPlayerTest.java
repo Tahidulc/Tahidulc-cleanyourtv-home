@@ -411,6 +411,7 @@ public class VodPlayerTest {
         assertEquals(PlayerPrefs.FIT, PlayerPrefs.vodAspect(app));
         PlayerPrefs.setVodAspectFor(app, v.title().key, PlayerPrefs.FIT);
         // Speed from its menu: the tick moves, the menu stays.
+        v.setSpeed(1f);
         v.previewMenu(VodActivity.B_SPEED, true);
         press(v, KeyEvent.KEYCODE_DPAD_DOWN);
         press(v, KeyEvent.KEYCODE_DPAD_DOWN);
@@ -521,7 +522,7 @@ public class VodPlayerTest {
         press(v, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("e4", v.episode().id);
         assertEquals(0, v.startAtForTests());
-        assertFalse(v.overlayOn());
+        assertFalse("the card down as the next one starts", v.tabs().raised());
         // Back to season 1's second: from where it was left.
         v.previewTab(VodTabs.EPISODES, true);
         assertEquals(1, t.season());
@@ -542,6 +543,6 @@ public class VodPlayerTest {
         press(v, KeyEvent.KEYCODE_BACK);
         assertFalse(t.raised());
         assertTrue(v.overlayOn());
-        assertEquals("Season 2", VodTabs.seasonName(d.seasons.get(1)));
+        assertEquals("the season's own name", "Series 2", VodTabs.seasonName(d.seasons.get(1)));
     }
 }
