@@ -8,6 +8,7 @@ import com.gathin.homefieldtv.prefs.General;
 import com.gathin.homefieldtv.prefs.HomeStyle;
 import com.gathin.homefieldtv.prefs.Look;
 import com.gathin.homefieldtv.prefs.OtherPrefs;
+import com.gathin.homefieldtv.prefs.Enhance;
 import com.gathin.homefieldtv.prefs.PlayerPrefs;
 import com.gathin.homefieldtv.prefs.RemoteKeys;
 import com.gathin.homefieldtv.sync.TvSync;
@@ -87,6 +88,11 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "about.updates": return "Updates";
             default: return "";
         }
+    }
+
+    /** Why Enhance picture can't apply right now: tunneled playback is on, or what the last picture said (HDR, 4K...). */
+    private String enhanceWhy() {
+        return PlayerPrefs.tunnelled(tv) ? "not available with tunneled playback" : EnhanceControl.why();
     }
 
     /** Pure: the picture's shapes' names in the order the player's Display mode lists them (PlayerPrefs.DISPLAY_ORDER). */
@@ -225,6 +231,8 @@ final class MoreSettings implements SettingsScreen.Pages {
         out.add(pick("quality", "Picture quality", PlayerPrefs.QUALITY_NAMES[q]));
         out.add(pick("aspect", "Picture for channels", PlayerPrefs.ASPECT_NAMES[PlayerPrefs.aspect(tv)]));
         out.add(pick("aspect.vod", "Picture for movies and episodes", PlayerPrefs.ASPECT_NAMES[PlayerPrefs.vodAspect(tv)]));
+        out.add(pick("enhance", Enhance.TITLE, Enhance.value(PlayerPrefs.enhance(tv), enhanceWhy())));
+        out.add(RowList.Row.note(Enhance.ABOUT));
         out.add(RowList.Row.header("Sound"));
         out.add(tog("downmix", "Two speakers (stereo)", "Surround sound mixed down to two, decoded on this TV", PlayerPrefs.downmix(tv)));
         out.add(page("playback.languages", "Sound languages", languageNames()));
@@ -521,7 +529,9 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "aspect": return new SettingsScreen.Picker("Picture for channels", shapeNames(), shapeAt(PlayerPrefs.aspect(tv)),
                     "Each channel can keep its own, from the player's Display mode.");
             case "aspect.vod": return new SettingsScreen.Picker("Picture for movies and episodes", shapeNames(),
-                    shapeAt(PlayerPrefs.vodAspect(tv)), null);
+                    shapeAt(PlayerPrefs.vodAspect(tv)), "Each film or series can keep its own, from the player's Picture.");
+            case "enhance": return new SettingsScreen.Picker(Enhance.TITLE, Enhance.NAMES, PlayerPrefs.enhance(tv),
+                    Enhance.ABOUT + " " + Enhance.ABOUT_EACH[PlayerPrefs.enhance(tv)] + ".");
             case "delay": {
                 String[] n = new String[DELAYS.length];
                 int chosen = -1, d = PlayerPrefs.delayMs(tv);
@@ -609,6 +619,7 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "quality": PlayerPrefs.setQuality(tv, PlayerPrefs.QUALITY_CHOICES[i]); break;
             case "aspect": PlayerPrefs.setAspect(tv, PlayerPrefs.DISPLAY_ORDER[i]); break;
             case "aspect.vod": PlayerPrefs.setVodAspect(tv, PlayerPrefs.DISPLAY_ORDER[i]); break;
+            case "enhance": PlayerPrefs.setEnhance(tv, i); tv.live.enhanceChanged(); break;
             case "delay": PlayerPrefs.setDelayMs(tv, DELAYS[i]); break;
             case "retries": PlayerPrefs.setRetries(tv, PlayerPrefs.RETRY_COUNTS[i]); break;
             case "subs.look": tv.live.subs.setLook(i); break;

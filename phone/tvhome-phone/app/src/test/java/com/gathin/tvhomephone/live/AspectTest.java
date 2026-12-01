@@ -84,4 +84,36 @@ public class AspectTest {
         assertEquals(16f / 9f, Aspect.WIDE.ratio, 0.0001f);
         assertEquals(0f, Aspect.FILL.ratio, 0f);
     }
+
+    @Test public void imaxIsOffUntilTurnedOnForEveryChannel() {
+        MapStore s = new MapStore();
+        assertFalse(Aspect.imaxDefault(s));
+        assertEquals(Aspect.STRETCH, Aspect.get(s, "a", true));
+        Aspect.setImaxDefault(s, true);
+        assertTrue(Aspect.imaxDefault(s));
+        // Every channel with no pick of its own starts in IMAX, each way round.
+        assertEquals(Aspect.IMAX, Aspect.get(s, "a", true));
+        assertEquals(Aspect.IMAX, Aspect.get(s, "a", false));
+        // A channel's own pick beats it, and is kept (the plain default is not what channels start with now).
+        Aspect.set(s, "b", true, Aspect.STRETCH);
+        assertEquals(Aspect.STRETCH, Aspect.get(s, "b", true));
+        assertTrue(s.m.containsKey("aspect:b"));
+        // Picking IMAX itself keeps nothing while it is the start; turned off again, the channel is as it was.
+        Aspect.set(s, "c", true, Aspect.IMAX);
+        assertFalse(s.m.containsKey("aspect:c"));
+        Aspect.setImaxDefault(s, false);
+        assertEquals(Aspect.STRETCH, Aspect.get(s, "c", true));
+        assertFalse(s.m.containsKey("imax-default"));
+    }
+
+    @Test public void imaxPerChannelWhenTheDefaultIsOff() {
+        MapStore s = new MapStore();
+        Aspect.set(s, "a", true, Aspect.IMAX);
+        assertEquals(Aspect.IMAX, Aspect.get(s, "a", true));
+        assertEquals(Aspect.STRETCH, Aspect.get(s, "other", true));
+        assertEquals(Aspect.FIT, Aspect.IMAX.toggled());
+        assertEquals(Aspect.STRETCH, Aspect.IMAX.toggled(true));
+        assertEquals(0f, Aspect.IMAX.ratio, 0f);
+        assertEquals(Aspect.IMAX, Aspect.parse("IMAX"));
+    }
 }

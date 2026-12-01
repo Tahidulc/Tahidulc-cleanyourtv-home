@@ -134,7 +134,7 @@ public class PanelsTest {
     }
 
     @Test public void thePicturesShapesAreListedAsThePlayersDisplayModeListsThem() {
-        assertEquals(Arrays.asList("Normal", "Full", "Zoom", "Zoom - 2.35:1", "Reduced", "4:3", "16:9", "2.35:1"),
+        assertEquals(Arrays.asList("Normal", "Full", "Zoom", "Zoom - 2.35:1", "Reduced", "4:3", "16:9", "2.35:1", "IMAX", "IMAX Full"),
                 Arrays.asList(MoreSettings.shapeNames()));
         assertEquals(0, MoreSettings.shapeAt(com.gathin.homefieldtv.prefs.PlayerPrefs.FIT));
         assertEquals(5, MoreSettings.shapeAt(com.gathin.homefieldtv.prefs.PlayerPrefs.STANDARD));

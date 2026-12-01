@@ -7,13 +7,14 @@ import android.content.SharedPreferences;
  * How the player fits the picture to the screen: Fit (all of it, bars where the shapes differ), Fill (zoomed to fill,
  * the edges cut), Stretch, or a forced 16:9 or 4:3 for a stream that says the wrong shape. A screen on its side (and the
  * guide's 16:9 picture) fills by default; upright, the picture is fitted to the width. A choice is remembered per
- * channel on this phone, for each way round; the default isn't stored.
+ * channel on this phone, for each way round; the default isn't stored. IMAX reframes the picture to 1.90:1 and fills the
+ * screen (Imax); it can be the default for every channel (off unless turned on), a channel's own pick beating it.
  */
 enum Aspect {
-    FIT(0f), FILL(0f), STRETCH(0f), WIDE(16f / 9f), FOUR_THREE(4f / 3f);
+    FIT(0f), FILL(0f), STRETCH(0f), WIDE(16f / 9f), FOUR_THREE(4f / 3f), IMAX(0f);
 
     /** Choices on the side (and in the guide's picture); upright ones. */
-    private static final String PREFIX = "aspect:", PORTRAIT = "aspect-portrait:";
+    private static final String PREFIX = "aspect:", PORTRAIT = "aspect-portrait:", IMAX_DEFAULT = "imax-default";
 
     /** A forced width over height, or 0 for the stream's own shape. */
     final float ratio;
@@ -68,16 +69,31 @@ enum Aspect {
         return (landscape ? PREFIX : PORTRAIT) + channelKey;
     }
 
-    /** The shape for a channel this way round: the one picked for it, else the default. */
-    static Aspect get(Store s, String channelKey, boolean landscape) {
-        Aspect picked = channelKey == null ? null : parse(s.get(key(channelKey, landscape)));
-        return picked != null ? picked : defaultFor(landscape);
+    /** IMAX for every channel with no pick of its own: off unless turned on. */
+    static boolean imaxDefault(Store s) {
+        return "1".equals(s.get(IMAX_DEFAULT));
     }
 
-    /** Remembers a pick for the channel this way round (the default by forgetting it). */
+    static void setImaxDefault(Store s, boolean on) {
+        if (on) s.put(IMAX_DEFAULT, "1");
+        else s.remove(IMAX_DEFAULT);
+    }
+
+    /** What a channel with no pick starts with this way round: the default, or IMAX when that is turned on. */
+    static Aspect startFor(Store s, boolean landscape) {
+        return imaxDefault(s) ? IMAX : defaultFor(landscape);
+    }
+
+    /** The shape for a channel this way round: the one picked for it, else what channels start with. */
+    static Aspect get(Store s, String channelKey, boolean landscape) {
+        Aspect picked = channelKey == null ? null : parse(s.get(key(channelKey, landscape)));
+        return picked != null ? picked : startFor(s, landscape);
+    }
+
+    /** Remembers a pick for the channel this way round (nothing kept when it is what channels start with). */
     static void set(Store s, String channelKey, boolean landscape, Aspect a) {
         if (channelKey == null) return;
-        if (a == null || a == defaultFor(landscape)) s.remove(key(channelKey, landscape));
+        if (a == null || a == startFor(s, landscape)) s.remove(key(channelKey, landscape));
         else s.put(key(channelKey, landscape), a.name());
     }
 

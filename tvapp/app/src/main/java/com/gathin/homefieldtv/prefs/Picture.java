@@ -4,7 +4,8 @@ package com.gathin.homefieldtv.prefs;
  * Where the picture goes in the space it has, by its shape (Settings → Player → Picture, or the player's Display mode):
  * Normal (FIT) keeps it whole with bars, Full (FILL) stretches it, Zoom fills the space and cuts its edges, 16:9, 4:3 and
  * 2.35:1 show it as that shape (bars where the space differs), Zoom - 2.35:1 takes a wide film inside a 16:9 picture
- * up to the space's height (its sides cut off), Reduced is Normal at nine tenths. Pure.
+ * up to the space's height (its sides cut off), Reduced is Normal at nine tenths, IMAX and IMAX Full are Imax's 1.90:1
+ * picture. Pure.
  */
 public final class Picture {
     private Picture() {}
@@ -14,6 +15,20 @@ public final class Picture {
      * videoH (its pixels already made square); the whole space when its size isn't known yet.
      */
     public static int[] place(int mode, int videoW, int videoH, int left, int top, int width, int height) {
+        return place(mode, videoW, videoH, 0f, left, top, width, height);
+    }
+
+    /**
+     * As place(), with the picture's shape inside bars baked into the video (contentAspect, 0 when none or not known):
+     * IMAX and IMAX Full reframe on it, the whole video placed so that its picture fills their frame.
+     */
+    public static int[] place(int mode, int videoW, int videoH, float contentAspect, int left, int top, int width, int height) {
+        if (PlayerPrefs.isImax(mode) && width > 0 && height > 0) {
+            float va = videoW > 0 && videoH > 0 ? videoW / (float) videoH : 0f;
+            if (va <= 0f) return new int[]{left, top, width, height};
+            Imax.Layout l = Imax.layout(mode == PlayerPrefs.IMAX_FULL, va, contentAspect, width, height);
+            return new int[]{left + (width - l.videoW) / 2, top + (height - l.videoH) / 2, l.videoW, l.videoH};
+        }
         if (width <= 0 || height <= 0) return new int[]{left, top, Math.max(0, width), Math.max(0, height)};
         if (mode == PlayerPrefs.REDUCED || mode == PlayerPrefs.ZOOM_235) {
             int[] fit = place(PlayerPrefs.FIT, videoW, videoH, left, top, width, height);

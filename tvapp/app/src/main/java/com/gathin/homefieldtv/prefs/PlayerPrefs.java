@@ -118,15 +118,22 @@ public final class PlayerPrefs {
      * the player's Display mode: Zoom - 2.35:1 (a wide film inside a 16:9 picture filling the screen's height), Reduced
      * (the whole picture a little smaller) and 2.35:1 (shown as that shape). The numbers are kept: 0 to 4 as they were.
      */
-    public static final int FIT = 0, FILL = 1, ZOOM = 2, WIDE = 3, STANDARD = 4, ZOOM_235 = 5, REDUCED = 6, CINEMA = 7;
-    public static final String[] ASPECT_NAMES = {"Normal", "Full", "Zoom", "16:9", "4:3", "Zoom - 2.35:1", "Reduced", "2.35:1"};
+    public static final int FIT = 0, FILL = 1, ZOOM = 2, WIDE = 3, STANDARD = 4, ZOOM_235 = 5, REDUCED = 6, CINEMA = 7,
+            IMAX = 8, IMAX_FULL = 9;
+    public static final String[] ASPECT_NAMES = {"Normal", "Full", "Zoom", "16:9", "4:3", "Zoom - 2.35:1", "Reduced", "2.35:1",
+            "IMAX", "IMAX Full"};
     public static final String[] ASPECT_ABOUT = {"The whole picture, bars where its shape differs", "Stretched to the whole screen",
             "Fills the screen, its edges cut off", "Shown as 16:9", "Shown as 4:3",
             "A wide film inside a 16:9 picture, filling the screen's height", "The whole picture, a little smaller",
-            "Shown as 2.35:1"};
+            "Shown as 2.35:1", Imax.ABOUT, Imax.ABOUT_FULL};
     /** The shapes in the order the player's Display mode lists them. */
-    public static final int[] DISPLAY_ORDER = {FIT, FILL, ZOOM, ZOOM_235, REDUCED, STANDARD, WIDE, CINEMA};
-    private static final int LAST_SHAPE = 7;
+    public static final int[] DISPLAY_ORDER = {FIT, FILL, ZOOM, ZOOM_235, REDUCED, STANDARD, WIDE, CINEMA, IMAX, IMAX_FULL};
+    private static final int LAST_SHAPE = 9;
+
+    /** IMAX or IMAX Full: the picture reframed to 1.90:1 (Imax), not placed by Picture's other shapes. */
+    public static boolean isImax(int mode) {
+        return mode == IMAX || mode == IMAX_FULL;
+    }
 
     /** The shape every channel starts with (Settings → Player → Picture). */
     public static int aspect(Context c) {
@@ -174,6 +181,36 @@ public final class PlayerPrefs {
 
     public static void setVodAspect(Context c, int mode) {
         prefs(c).edit().putInt("aspect.vod", mode).apply();
+    }
+
+    private static Imax.Store store(Context c) {
+        SharedPreferences p = prefs(c);
+        return new Imax.Store() {
+            @Override public String get(String key) { return p.getString(key, null); }
+
+            @Override public void put(String key, String value) { p.edit().putString(key, value).apply(); }
+        };
+    }
+
+    /** A film's or series' own shape (chosen in the film player's Picture), else the one every film starts with. */
+    public static int vodAspectFor(Context c, String titleKey) {
+        return clamp(Imax.modeFor(store(c), titleKey, vodAspect(c)), 0, LAST_SHAPE);
+    }
+
+    /** A film's or series' own shape kept (nothing kept when it is the same as every film's). */
+    public static void setVodAspectFor(Context c, String titleKey, int mode) {
+        Imax.remember(store(c), titleKey, mode, vodAspect(c));
+    }
+
+    // ---- Enhance picture ------------------------------------------------------------------------------------------
+
+    /** Enhance picture (AI-style upscaling): Off, Auto (only where it helps) or Strong (Enhance's numbers). */
+    public static int enhance(Context c) {
+        return clamp(prefs(c).getInt("enhance", Enhance.OFF), Enhance.OFF, Enhance.STRONG);
+    }
+
+    public static void setEnhance(Context c, int mode) {
+        prefs(c).edit().putInt("enhance", clamp(mode, Enhance.OFF, Enhance.STRONG)).apply();
     }
 
     // ---- the TV's refresh rate, tunnelling ------------------------------------------------------------------------

@@ -82,12 +82,12 @@ public class PlaybackTest {
         assertEquals(1080f, z[2] / 2.35f, 2f);
         assertEquals((1920 - z[2]) / 2, z[0]);
         assertTrue(z[3] > 1080);
-        // The old shapes are where they were; Display mode lists all eight once, Normal first.
+        // The old shapes are where they were; Display mode lists all ten once, Normal first.
         assertEquals(PlayerPrefs.ASPECT_NAMES.length, PlayerPrefs.DISPLAY_ORDER.length);
         assertEquals(PlayerPrefs.FIT, PlayerPrefs.DISPLAY_ORDER[0]);
         assertEquals("Normal", PlayerPrefs.ASPECT_NAMES[PlayerPrefs.FIT]);
         assertEquals("16:9", PlayerPrefs.ASPECT_NAMES[PlayerPrefs.WIDE]);
-        assertEquals(8, Arrays.stream(PlayerPrefs.DISPLAY_ORDER).distinct().count());
+        assertEquals(10, Arrays.stream(PlayerPrefs.DISPLAY_ORDER).distinct().count());
     }
 
     @Test public void historyKeepsOneEntryAProgrammeNewestLastForSevenDays() {

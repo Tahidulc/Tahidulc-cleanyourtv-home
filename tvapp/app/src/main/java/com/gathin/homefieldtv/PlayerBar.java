@@ -20,6 +20,7 @@ import androidx.media3.common.Tracks;
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Library;
 import com.gathin.homefieldtv.prefs.Parental;
+import com.gathin.homefieldtv.prefs.Enhance;
 import com.gathin.homefieldtv.prefs.PlayerPrefs;
 import com.gathin.homefieldtv.prefs.ChannelEdits;
 import com.gathin.homefieldtv.prefs.QualityPicks;
@@ -452,6 +453,9 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
                     rows.add(RowList.Row.radio(mode, PlayerPrefs.ASPECT_NAMES[mode], mode == a));
                 }
                 rows.add(RowList.Row.item("all", "Apply to all channels", null));
+                int en = PlayerPrefs.enhance(c);
+                rows.add(RowList.Row.item("enhance", Enhance.TITLE, Enhance.value(en, tv.live.enhanceOn() ? "" : EnhanceControl.why())));
+                rows.add(RowList.Row.note(Enhance.ABOUT));
                 break;
             }
             case SLEEP: {
@@ -527,6 +531,11 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
                 tv.live.subs.setMode((Integer) tag);
                 break;
             case DISPLAY:
+                if ("enhance".equals(tag)) {
+                    PlayerPrefs.setEnhance(c, (PlayerPrefs.enhance(c) + 1) % (Enhance.STRONG + 1));
+                    tv.live.enhanceChanged();
+                    break;
+                }
                 if ("all".equals(tag)) PlayerPrefs.setAspectAll(c, PlayerPrefs.aspectFor(c, key));
                 else if (key != null) PlayerPrefs.setAspectFor(c, key, (Integer) tag);
                 tv.live.refit();
