@@ -7,14 +7,14 @@ import android.content.SharedPreferences;
  * How the player fits the picture to the screen: Fit (all of it, bars where the shapes differ), Fill (zoomed to fill,
  * the edges cut), Stretch, or a forced 16:9 or 4:3 for a stream that says the wrong shape. A screen on its side (and the
  * guide's 16:9 picture) fills by default; upright, the picture is fitted to the width. A choice is remembered per
- * channel on this phone, for each way round; the default isn't stored. IMAX reframes the picture to 1.90:1 and fills the
- * screen (Imax); it can be the default for every channel (off unless turned on), a channel's own pick beating it.
+ * channel on this phone, for each way round; the default isn't stored. No IMAX for live TV (the family's: films and TV
+ * shows only, in the film player): a channel that had it kept (5.48, 5.49) starts as channels do.
  */
 enum Aspect {
-    FIT(0f), FILL(0f), STRETCH(0f), WIDE(16f / 9f), FOUR_THREE(4f / 3f), IMAX(0f);
+    FIT(0f), FILL(0f), STRETCH(0f), WIDE(16f / 9f), FOUR_THREE(4f / 3f);
 
     /** Choices on the side (and in the guide's picture); upright ones. */
-    private static final String PREFIX = "aspect:", PORTRAIT = "aspect-portrait:", IMAX_DEFAULT = "imax-default";
+    private static final String PREFIX = "aspect:", PORTRAIT = "aspect-portrait:";
 
     /** A forced width over height, or 0 for the stream's own shape. */
     final float ratio;
@@ -69,19 +69,9 @@ enum Aspect {
         return (landscape ? PREFIX : PORTRAIT) + channelKey;
     }
 
-    /** IMAX for every channel with no pick of its own: off unless turned on. */
-    static boolean imaxDefault(Store s) {
-        return "1".equals(s.get(IMAX_DEFAULT));
-    }
-
-    static void setImaxDefault(Store s, boolean on) {
-        if (on) s.put(IMAX_DEFAULT, "1");
-        else s.remove(IMAX_DEFAULT);
-    }
-
-    /** What a channel with no pick starts with this way round: the default, or IMAX when that is turned on. */
+    /** What a channel with no pick starts with this way round (an old "IMAX for every channel" is let go). */
     static Aspect startFor(Store s, boolean landscape) {
-        return imaxDefault(s) ? IMAX : defaultFor(landscape);
+        return defaultFor(landscape);
     }
 
     /** The shape for a channel this way round: the one picked for it, else what channels start with. */

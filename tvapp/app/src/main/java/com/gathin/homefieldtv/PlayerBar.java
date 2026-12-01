@@ -20,7 +20,6 @@ import androidx.media3.common.Tracks;
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Library;
 import com.gathin.homefieldtv.prefs.Parental;
-import com.gathin.homefieldtv.prefs.Enhance;
 import com.gathin.homefieldtv.prefs.PlayerPrefs;
 import com.gathin.homefieldtv.prefs.ChannelEdits;
 import com.gathin.homefieldtv.prefs.QualityPicks;
@@ -34,7 +33,7 @@ import java.util.Locale;
  * the down button again and it will take me to the settings buttons"): under the live overlay's info card, in the
  * recently watched channels' place (Down past their second row; MENU, and Settings › Remote's player or channel menu,
  * straight here), "Settings" at the left with only a little up arrow, centred, when the recent channels are up there,
- * then every button as a pill of glass in three rows of seven (1824 wide from x 48, 14 apart, 80 high, rounded 22; white at 10 %
+ * then every button as a pill of glass in two rows (1824 wide from x 48, 14 apart, 86 high, rounded 22; white at 10 %
  * with a hairline at 8 %): its icon (30) at the left, its name (18, semibold) and, only where it is a setting, under it
  * what it is set to (15, quiet: the picture, the sound, the offset, the subtitles, the display, the sleep timer, a
  * favourite); nothing under the pills ("Don't have any text underneath all of the settings buttons. I want to keep this
@@ -42,13 +41,10 @@ import java.util.Locale;
  *
  * <pre>
  *   row one        TV guide (the tile that started the old row), Search, Channels list, History, Movies, TV shows,
- *                  Recordings: where to go
+ *                  Recordings, My list, Settings: where to go
  *   row two        this channel's picture and sound: Picture ("1920 × 1080"), Sound ("English · Stereo"), Audio offset
- *                  ("0 ms"), Subtitles ("Off"), Display ("Normal"), then the Glass film player's two (GlassMarks):
- *                  IMAX (its drawn wordmark; OK: Normal and IMAX in turn, kept for the channel; OK held: its frosted
- *                  menu with IMAX Full) and Enhance (✦AI; OK: Off, Auto, Strong in turn; OK held: its menu; over HDR
- *                  it says why it can't be on)
- *   row three      My list, Settings, Favourites ("Added"), Sleep timer ("Off"), Channel (its options), Exit
+ *                  ("0 ms"), Subtitles ("Off"), Display ("Normal"), Sleep timer ("Off"), Favourites ("Add this
+ *                  channel", "Remove"), Channel (its options), Exit
  * </pre>
  *
  * No Scoreboard any more (the family's: holding OK over a match opens the scoreboard's menu instead). Catch-up's MENU
@@ -76,25 +72,21 @@ import java.util.Locale;
 final class PlayerBar extends FrameLayout implements PickerCard.Host {
     static final int SEARCH = 0, CHANNELS = 1, HISTORY = 2, MOVIES = 3, SHOWS = 4, RECORDINGS = 5, MY_LIST = 6, VIDEO = 7,
             AUDIO = 8, OFFSET = 9, CAPTIONS = 10, DISPLAY = 11, SLEEP = 12, FAVOURITE = 13, GUIDE = 14, OPTIONS = 15,
-            SETTINGS = 16, EXIT = 17, START_OVER = 18, LOCK = 19, IMAX = 20, ENHANCE = 21;
-    /**
-     * The pills in order, ROW to a row: where to go; this channel's picture and sound (IMAX and Enhance, as the Glass
-     * film player has them, at its end); the rest.
-     */
-    static final int[] ORDER = {GUIDE, SEARCH, CHANNELS, HISTORY, MOVIES, SHOWS, RECORDINGS,
-            VIDEO, AUDIO, OFFSET, CAPTIONS, DISPLAY, IMAX, ENHANCE,
-            MY_LIST, SETTINGS, FAVOURITE, SLEEP, OPTIONS, EXIT};
-    static final int ROW = 7, ROWS = (ORDER.length + ROW - 1) / ROW;
+            SETTINGS = 16, EXIT = 17, START_OVER = 18, LOCK = 19;
+    /** The pills in order, row one then row two (ROW each). */
+    static final int[] ORDER = {GUIDE, SEARCH, CHANNELS, HISTORY, MOVIES, SHOWS, RECORDINGS, MY_LIST, SETTINGS,
+            VIDEO, AUDIO, OFFSET, CAPTIONS, DISPLAY, SLEEP, FAVOURITE, OPTIONS, EXIT};
+    static final int ROW = (ORDER.length + 1) / 2;
     /** Where the pills are (design px: across the overlay as its recent channels are, from where they start). */
-    static final float X = 48f, W = 1824f, GAP = 14f, TOP = 786f;
-    static final float PILL_W = (W - (ROW - 1) * GAP) / ROW, PILL_H = 80f, PILL_R = 22f;
+    static final float X = 48f, W = 1824f, GAP = 14f, TOP = 734f;
+    static final float PILL_W = (W - (ROW - 1) * GAP) / ROW, PILL_H = 86f, PILL_R = 22f;
     /** In a pill (design px from its top left, inside its hairline): the icon's middle, the words' left, their baselines. */
     static final float ICON = 30f, ICON_X = 1f + 14f + ICON / 2f, WORDS_X = 1f + 14f + ICON + 12f, WORDS_PAD = 15f,
-            NAME_Y = 36f, VALUE_Y = 58f;
+            NAME_Y = 39f, VALUE_Y = 61f;
     /** The line over the pills (its middle), the keys' line (its middle this far under them). */
-    static final float HEAD_Y = 756f, HINT_BELOW = 22f;
+    static final float HEAD_Y = 703f, HINT_BELOW = 50f;
     /** The top of everything the pills bring (their line), for the subtitles to stay above. */
-    static final float HEAD_TOP = 740f;
+    static final float HEAD_TOP = 688f;
     /** The remote's pill: how much bigger, its shadow (0 14 34 at 55 %). */
     static final float LIFT = 1.05f;
     static final float[] SH_LIFT = {14f, 34f, 0f, 140f};
@@ -151,43 +143,6 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
 
     private int focus, pickerFor = -1;
     private boolean open;
-    /** IMAX and Enhance for the channel playing, as the Glass film player has them (GlassMarks), and their frosted menu. */
-    private final GlassMarks.Picture picture = new GlassMarks.Picture() {
-        @Override public int aspectNow() {
-            Channel ch = host.channel();
-            return PlayerPrefs.aspectFor(getContext(), ch == null ? null : ch.key);
-        }
-
-        @Override public int aspectDefault() {
-            return PlayerPrefs.aspect(getContext());
-        }
-
-        @Override public void chooseImax(int mode) {
-            Channel ch = host.channel();
-            if (ch == null) return;
-            PlayerPrefs.setAspectFor(getContext(), ch.key, mode);
-            tv.live.refit();
-            said = GlassMarks.imaxWords(mode);
-            say(said);
-            relabel();
-        }
-
-        @Override public void chooseEnhance(int mode) {
-            PlayerPrefs.setEnhance(getContext(), mode);
-            tv.live.enhanceChanged();
-            said = enhanceWords(mode);
-            say(said);
-            relabel();
-        }
-
-        @Override public int enhanceNow() {
-            return PlayerPrefs.enhance(getContext());
-        }
-    };
-    private final VodMenu menu = new VodMenu(picture);
-    private final VodGlass glass = new VodGlass();
-    /** The last word said (tests). */
-    String said = "";
 
     PlayerBar(TvActivity tv, Host host) {
         super(tv);
@@ -226,7 +181,6 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
 
     private void openAt(int k) {
         open = true;
-        menu.hide();
         pickerFor = -1;
         picker.setVisibility(GONE);
         relabel();
@@ -239,7 +193,6 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
     void close() {
         if (!open) return;
         open = false;
-        menu.hide();
         Fade.show(bar, false, 120);
         if (pickerFor >= 0) {
             pickerFor = -1;
@@ -308,9 +261,6 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
             case OFFSET: name = "Audio offset"; value = PlayerPrefs.offsetWords(PlayerPrefs.delayFor(c, key)); icon = Dark.OFFSET; break;
             case CAPTIONS: name = "Subtitles"; value = LiveSubs.MODES[LiveSubs.mode(c)]; icon = Dark.CAPTIONS; break;
             case DISPLAY: name = "Display"; value = PlayerPrefs.ASPECT_NAMES[PlayerPrefs.aspectFor(c, key)]; icon = Dark.SHAPE; break;
-            // Drawn as the Glass player's marks (GlassMarks): IMAX's wordmark is its name; Enhance's sparkle its icon.
-            case IMAX: name = "IMAX"; value = GlassMarks.imaxValue(PlayerPrefs.aspectFor(c, key)); icon = Dark.SHAPE; break;
-            case ENHANCE: name = "Enhance"; value = Enhance.NAMES[PlayerPrefs.enhance(c)]; icon = Dark.SHAPE; break;
             case SLEEP: {
                 long left = tv.sleepLeft();
                 name = "Sleep timer";
@@ -360,15 +310,6 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
             picker.key(code);
             return true;
         }
-        if (menu.inside()) {
-            // IMAX's or Enhance's frosted menu: Up and Down along it, Left, Right or Down past its foot back to the pill.
-            if (code == KeyEvent.KEYCODE_DPAD_UP) menu.move(-1);
-            else if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
-                if (!menu.move(1)) menu.hide();
-            } else menu.hide();
-            bar.invalidate();
-            return true;
-        }
         int n = ORDER.length, row = focus / ROW, col = focus % ROW;
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
@@ -378,7 +319,7 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
                 if (col < ROW - 1 && focus + 1 < n) move(focus + 1);
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (row + 1 < ROWS) move(Math.min(focus + ROW, n - 1));
+                if (row == 0 && n > ROW) move(Math.min(focus + ROW, n - 1));
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
                 if (row > 0) move(focus - ROW);
@@ -391,7 +332,6 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
 
     private void move(int to) {
         focus = to;
-        menu.hide();
         bar.invalidate();
     }
 
@@ -401,20 +341,8 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
             picker.ok();
             return;
         }
-        if (menu.inside()) {
-            menu.pick();
-            bar.invalidate();
-            return;
-        }
         int it = ORDER[focus];
         switch (it) {
-            case IMAX:
-                // As the film player's: Normal and IMAX in turn, kept for the channel (IMAX Full: OK held, its menu).
-                GlassMarks.toggleImax(picture);
-                return;
-            case ENHANCE:
-                picture.chooseEnhance(GlassMarks.enhanceNext(PlayerPrefs.enhance(getContext())));
-                return;
             case VIDEO:
             case AUDIO:
             case OFFSET:
@@ -439,51 +367,9 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
         }
     }
 
-    /**
-     * OK held: on IMAX or Enhance, its frosted menu (the film player's: Off, IMAX, IMAX Full; Off, Auto, Strong), the
-     * remote in it on the one in use. True when it took it.
-     */
-    boolean okLong() {
-        if (!open || pickerFor >= 0) return false;
-        int it = ORDER[focus];
-        if (it != IMAX && it != ENHANCE) return false;
-        menu.show(it == IMAX ? VodActivity.B_IMAX : VodActivity.B_ENHANCE);
-        menu.enter();
-        if (tv.live.picture() instanceof android.view.SurfaceView) glass.snap((android.view.SurfaceView) tv.live.picture(), bar::invalidate);
-        bar.invalidate();
-        return true;
-    }
-
-    /** The frosted menu (tests). */
-    VodMenu menu() {
-        return menu;
-    }
-
-    /** "Enhance: Auto", or why it can't be on for the picture playing ("Enhance not available for HDR"). */
-    private String enhanceWords(int mode) {
-        String why;
-        if (tv.live.player() != null) {
-            why = tv.live.enhanceOn() ? "" : EnhanceControl.why();
-        } else {
-            TrackFormats.Shown s = tv.live.formats();
-            boolean hdr = s != null && s.known() && !s.hdr.isEmpty() && !s.hdr.startsWith("SDR");
-            why = GlassMarks.whyFor(mode, hdr);
-        }
-        return GlassMarks.enhanceWords(mode, why);
-    }
-
-    private void say(String words) {
-        if (!com.gathin.homefieldtv.engine.Exec.inline) android.widget.Toast.makeText(getContext(), words, android.widget.Toast.LENGTH_SHORT).show();
-    }
-
-    /** Back: true while it was up (its frosted menu first, then it all). */
+    /** Back: true while it was up (it all goes). */
     boolean back() {
         if (!open) return false;
-        if (menu.showing()) {
-            menu.hide();
-            bar.invalidate();
-            return true;
-        }
         closeAll();
         return true;
     }
@@ -561,14 +447,12 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
             case DISPLAY: {
                 title = "Display mode";
                 int a = PlayerPrefs.aspectFor(c, key);
-                for (int mode : PlayerPrefs.DISPLAY_ORDER) {
+                // Live TV's shapes: no IMAX (it and Enhance are for films and episodes only).
+                for (int mode : PlayerPrefs.LIVE_DISPLAY_ORDER) {
                     if (mode == a) focusRow = rows.size();
                     rows.add(RowList.Row.radio(mode, PlayerPrefs.ASPECT_NAMES[mode], mode == a));
                 }
                 rows.add(RowList.Row.item("all", "Apply to all channels", null));
-                int en = PlayerPrefs.enhance(c);
-                rows.add(RowList.Row.item("enhance", Enhance.TITLE, Enhance.value(en, tv.live.enhanceOn() ? "" : EnhanceControl.why())));
-                rows.add(RowList.Row.note(Enhance.ABOUT));
                 break;
             }
             case SLEEP: {
@@ -644,11 +528,6 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
                 tv.live.subs.setMode((Integer) tag);
                 break;
             case DISPLAY:
-                if ("enhance".equals(tag)) {
-                    PlayerPrefs.setEnhance(c, (PlayerPrefs.enhance(c) + 1) % (Enhance.STRONG + 1));
-                    tv.live.enhanceChanged();
-                    break;
-                }
                 if ("all".equals(tag)) PlayerPrefs.setAspectAll(c, PlayerPrefs.aspectFor(c, key));
                 else if (key != null) PlayerPrefs.setAspectFor(c, key, (Integer) tag);
                 tv.live.refit();
@@ -791,12 +670,6 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
                     if (up == (pass == 1)) drawPill(c, k);
                 }
             }
-            // IMAX's or Enhance's frosted menu over its pill.
-            if (menu.showing()) {
-                float cx = Ui.f(PlayerBar.X + (focus % ROW) * (PILL_W + GAP) + PILL_W / 2f);
-                float right = Math.min(Ui.f(PlayerBar.X + PlayerBar.W), cx + Ui.f(VodMenu.W) / 2f);
-                menu.draw(c, glass, right, Ui.f(TOP + (focus / ROW) * (PILL_H + GAP)) - Ui.f(VodMenu.GAP), w, hh);
-            }
             if (moving) postInvalidateOnAnimation();
         }
 
@@ -820,29 +693,10 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
                 box.set(sw / 2f, sw / 2f, w - sw / 2f, h - sw / 2f);
                 c.drawRoundRect(box, rad, rad, edge);
             }
-            int ink = blend(WORDS, INK, on), it = ORDER[k];
+            int ink = blend(WORDS, INK, on);
+            RoundButton.glyph(c, icons[k], Ui.f(ICON_X), h / 2f, Ui.f(ICON), ink);
             float tx = Ui.f(WORDS_X), room = w - tx - Ui.f(WORDS_PAD);
             nameP.setColor(ink);
-            if (it == IMAX || it == ENHANCE) {
-                // The Glass player's marks: Enhance's sparkle and AI as its icon; IMAX's wordmark as its name, a dot
-                // at its shoulder while on.
-                boolean lit = it == IMAX ? PlayerPrefs.isImax(picture.aspectNow()) : picture.enhanceNow() > Enhance.OFF;
-                if (it == ENHANCE) {
-                    GlassMarks.enhance(c, Ui.f(ICON_X + 2f), h / 2f, ink, 0.95f);
-                    nameFit.line(c, names[k], tx, Ui.f(NAME_Y), room);
-                } else {
-                    GlassMarks.imax(c, getContext(), Ui.f(ICON_X + 26f), Ui.f(NAME_Y - 7f), Ui.f(64f), ink);
-                }
-                valueP.setColor(blend(QUIET, INK_QUIET, on));
-                valueFit.line(c, values[k], it == IMAX ? Ui.f(ICON_X - 6f) : tx, Ui.f(VALUE_Y), room);
-                if (lit) {
-                    fill.setColor(ink);
-                    c.drawCircle(w - Ui.f(16f), Ui.f(16f), Ui.f(5f), fill);
-                }
-                c.restore();
-                return;
-            }
-            RoundButton.glyph(c, icons[k], Ui.f(ICON_X), h / 2f, Ui.f(ICON), ink);
             if (values[k].isEmpty()) {
                 // No setting to show: the name alone, in the middle.
                 nameFit.line(c, names[k], tx, Type.centred(nameP, h / 2f), room);

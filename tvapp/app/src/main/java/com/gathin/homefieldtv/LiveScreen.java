@@ -866,12 +866,6 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     }
 
     @Override void okLong() {
-        // On the settings' IMAX or Enhance pill: its frosted menu (IMAX Full is there), as the film player's.
-        if (mode == BAR && !dialog.showing()) {
-            poke();
-            bar.okLong();
-            return;
-        }
         if (dialog.showing() || mode == BAR || mode == LIST) return;
         // The scoreboard's menu, the editor or a move has the remote: held, OK does nothing more.
         if (board.takesKeys()) return;

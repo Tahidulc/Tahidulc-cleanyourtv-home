@@ -53,7 +53,7 @@ final class VodMenu {
         }
     }
 
-    /** The film player (null for live TV's IMAX and Enhance menus), and what IMAX and Enhance work on. */
+    /** The film player, and what IMAX and Enhance work on (GlassMarks.Picture: the film playing). */
     private final VodActivity a;
     private final GlassMarks.Picture pic;
     /** The button whose menu shows (VodActivity.B_*), or -1. */
@@ -73,18 +73,7 @@ final class VodMenu {
         pill.setColor(Look07.FOCUS_FILL);
     }
 
-    /** Live TV's (PlayerBar): IMAX's and Enhance's menus only, for the channel playing. */
-    VodMenu(GlassMarks.Picture pic) {
-        this.a = null;
-        this.pic = pic;
-        pill.setColor(Look07.FOCUS_FILL);
-    }
-
     /** Whether a button has a menu (Sources opens its own list). */
-    boolean hasMenuHere(int button) {
-        return a != null ? hasMenu(button) : button == VodActivity.B_IMAX || button == VodActivity.B_ENHANCE;
-    }
-
     static boolean hasMenu(int button) {
         return button == VodActivity.B_SUBTITLES || button == VodActivity.B_AUDIO || button == VodActivity.B_SPEED
                 || button == VodActivity.B_PICTURE || button == VodActivity.B_IMAX || button == VodActivity.B_ENHANCE;
@@ -112,7 +101,7 @@ final class VodMenu {
 
     /** The menu of a button shown (seen, not entered); -1 or a button without one hides it. */
     void show(int button) {
-        if (!hasMenuHere(button)) {
+        if (!hasMenu(button)) {
             hide();
             return;
         }

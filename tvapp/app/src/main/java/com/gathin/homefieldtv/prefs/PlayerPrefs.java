@@ -129,6 +129,8 @@ public final class PlayerPrefs {
             "Shown as 2.35:1", Imax.ABOUT, Imax.ABOUT_FULL};
     /** The shapes in the order the player's Display mode lists them. */
     public static final int[] DISPLAY_ORDER = {FIT, FILL, ZOOM, ZOOM_235, REDUCED, STANDARD, WIDE, CINEMA, IMAX, IMAX_FULL};
+    /** Live TV's shapes (channels, their catch-up and archive): IMAX is for films and episodes only. */
+    public static final int[] LIVE_DISPLAY_ORDER = {FIT, FILL, ZOOM, ZOOM_235, REDUCED, STANDARD, WIDE, CINEMA};
     private static final int LAST_SHAPE = 9;
 
     /** IMAX or IMAX Full: the picture reframed to 1.90:1 (Imax), not placed by Picture's other shapes. */
@@ -136,21 +138,32 @@ public final class PlayerPrefs {
         return mode == IMAX || mode == IMAX_FULL;
     }
 
-    /** The shape every channel starts with (Settings → Player → Picture). */
+    /** Pure: a shape as live TV has it: IMAX (for films only, the family's) falls back to Normal. */
+    public static int live(int mode) {
+        return isImax(mode) ? FIT : mode;
+    }
+
+    /** The shape every channel starts with (Settings → Player → Picture): never IMAX. */
     public static int aspect(Context c) {
-        return clamp(prefs(c).getInt("aspect", FIT), 0, LAST_SHAPE);
+        return live(clamp(prefs(c).getInt("aspect", FIT), 0, LAST_SHAPE));
     }
 
     public static void setAspect(Context c, int mode) {
-        prefs(c).edit().putInt("aspect", mode).apply();
+        prefs(c).edit().putInt("aspect", live(mode)).apply();
     }
 
-    /** A channel's own shape (chosen in the player's menu while it was on), else the one every channel starts with. */
+    /**
+     * A channel's own shape (chosen in the player's menu while it was on), else the one every channel starts with; never
+     * IMAX: a channel that had IMAX kept (4.22 to 4.25 offered it) plays in the one every channel starts with (Normal).
+     */
     public static int aspectFor(Context c, String channelKey) {
         if (channelKey == null || channelKey.isEmpty()) return aspect(c);
         try {
             JSONObject o = new JSONObject(prefs(c).getString("aspect.channels", "{}"));
-            if (o.has(channelKey)) return clamp(o.optInt(channelKey, FIT), 0, LAST_SHAPE);
+            if (o.has(channelKey)) {
+                int kept = clamp(o.optInt(channelKey, FIT), 0, LAST_SHAPE);
+                return isImax(kept) ? aspect(c) : kept;
+            }
         } catch (Exception ignored) {
             // the default
         }
@@ -162,6 +175,7 @@ public final class PlayerPrefs {
         if (channelKey == null || channelKey.isEmpty()) return;
         try {
             JSONObject o = new JSONObject(prefs(c).getString("aspect.channels", "{}"));
+            mode = live(mode);
             if (mode == aspect(c)) o.remove(channelKey);
             else o.put(channelKey, mode);
             prefs(c).edit().putString("aspect.channels", o.toString()).apply();
@@ -172,7 +186,7 @@ public final class PlayerPrefs {
 
     /** The player's Display mode, Apply to all channels: the shape for every channel, none keeping its own. */
     public static void setAspectAll(Context c, int mode) {
-        prefs(c).edit().putInt("aspect", clamp(mode, 0, LAST_SHAPE)).remove("aspect.channels").apply();
+        prefs(c).edit().putInt("aspect", live(clamp(mode, 0, LAST_SHAPE))).remove("aspect.channels").apply();
     }
 
     /** Films' and episodes' shape (one for all of them). */
