@@ -79,6 +79,7 @@ final class Guard {
             Pics.trim(ComponentCallbacks2.TRIM_MEMORY_COMPLETE);
             if (app != null) Library.get(app).trim(System.currentTimeMillis());
             SkyGuide.trim();
+            if (app != null) ProgrammePictures.trim(app);
         } catch (RuntimeException ignored) {
             // as much as could be
         }

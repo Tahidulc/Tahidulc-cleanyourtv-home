@@ -753,13 +753,21 @@ public final class Library {
             return;
         }
         Exec.io(() -> {
+            boolean channels = false;
             synchronized (this) {
                 if (!read) {
-                    readCache();
+                    channels = readCache();
                     read = true;
                 }
             }
+            // The channels on screen at once; the guide (the larger copy) read after, the screens told again.
             changed();
+            if (channels) {
+                synchronized (this) {
+                    readGuide(fingerprint);
+                }
+                changed();
+            }
             maybeRefresh();
         });
     }
@@ -821,18 +829,23 @@ public final class Library {
             if (cb != null) Exec.main(() -> cb.done(0, "Already loading, a moment"));
             return;
         }
+        // The lists from before stay on screen while the new ones are read: the screens are told only of a change.
+        boolean wasStatus = !status.isEmpty();
         status = "";
-        changed();
+        if (wasStatus) changed();
         Exec.io(() -> {
+            UpdateLog log = new UpdateLog(!current.index.channels.isEmpty());
+            log.expect(LIVE);
             int n = 0;
             String error = null;
+            boolean swapped = false;
             try {
                 String tried = null;
                 Loaded first = null;
                 if (trial != null) {
                     // Checked on its own first: kept only when it gives live channels.
                     String probeId = trialId.isEmpty() ? "new" : trialId;
-                    first = fetch(trial, probeId);
+                    first = fetch(trial, probeId, log, false);
                     if (first.channels.isEmpty()) throw new IOException("No live channels in it");
                     tried = Sources.put(app, trialId, trialName, trial).id;
                     if (trialId.isEmpty()) {
@@ -841,23 +854,59 @@ public final class Library {
                         if (!Sources.active(app).isEmpty()) Sources.setActive(app, Sources.ALL);
                     }
                 }
-                List<Channel> all = new ArrayList<>();
-                List<String> guides = new ArrayList<>(), problems = new ArrayList<>();
-                for (Sources.Entry e : Sources.inUse(app)) {
-                    try {
-                        Loaded l = e.id.equals(tried) ? first : fetch(e.source, e.id);
-                        for (Channel c : l.channels) all.add(e.prefix().isEmpty() ? c : c.keyed(e.prefix() + c.key));
-                        if (!l.guideUrl.isEmpty() && !guides.contains(l.guideUrl)) guides.add(l.guideUrl);
-                    } catch (IOException x) {
-                        problems.add(e.name + ": " + (x.getMessage() == null ? "didn't load" : x.getMessage()));
+                String fp = Sources.fingerprint(app);
+                // Asked again with what the servers said last time only while the TV's copy is of these very playlists.
+                boolean ask = fp.equals(fingerprint) && !current.index.channels.isEmpty() && file("channels.tsv").exists();
+                List<Sources.Entry> in = Sources.inUse(app);
+                long t = StreamGate.now();
+                List<Loaded> got = fetchAll(in, tried, first, log, ask);
+                boolean same = ask;
+                for (Loaded l : got) same &= l != null && l.unchanged;
+                if (!same && ask) {
+                    // Some changed: any the server said were the same read whole again (their channels are needed).
+                    for (int i = 0; i < got.size(); i++) {
+                        Loaded l = got.get(i);
+                        if (l == null || l.channels != null) continue;
+                        Sources.Entry e = in.get(i);
+                        got.set(i, ApiGateTry.of(() -> fetch(e.source, e.id, log, false)));
                     }
                 }
-                if (all.isEmpty()) throw new IOException(problems.isEmpty() ? "No live channels in it" : String.join("; ", problems));
-                String fp = Sources.fingerprint(app);
-                if (!fp.equals(fingerprint)) clearGuide();
-                apply(all, fp, String.join(" ", guides), System.currentTimeMillis());
-                writeCache();
+                log.step(LIVE, "get", StreamGate.now() - t, UpdateLog.size(bytes(got)));
+                List<Channel> all = new ArrayList<>();
+                List<String> guides = new ArrayList<>(), problems = new ArrayList<>();
+                for (int i = 0; i < in.size(); i++) {
+                    Sources.Entry e = in.get(i);
+                    Loaded l = got.get(i);
+                    if (l == null || l.error != null) {
+                        problems.add(e.name + ": " + (l == null || l.error.getMessage() == null ? "didn't load" : l.error.getMessage()));
+                        continue;
+                    }
+                    if (!l.guideUrl.isEmpty() && !guides.contains(l.guideUrl)) guides.add(l.guideUrl);
+                    if (l.channels != null) for (Channel c : l.channels) all.add(e.prefix().isEmpty() ? c : c.keyed(e.prefix() + c.key));
+                }
+                if (!problems.isEmpty()) same = false;
+                if (same && String.join(" ", guides).equals(guideUrl)) {
+                    // Nothing changed: the lists on screen stay as they are (nothing made again, nothing written).
+                    log.unchanged(LIVE);
+                    loadedAt = System.currentTimeMillis();
+                    prefs().edit().putLong(LOADED_AT, loadedAt).apply();
+                } else {
+                    if (all.isEmpty()) throw new IOException(problems.isEmpty() ? "No live channels in it" : String.join("; ", problems));
+                    if (!fp.equals(fingerprint)) clearGuide();
+                    t = StreamGate.now();
+                    apply(all, fp, String.join(" ", guides), System.currentTimeMillis());
+                    log.step(LIVE, "group", StreamGate.now() - t, null);
+                    swapped = true;
+                    log.usable();
+                    t = StreamGate.now();
+                    writeCache();
+                    prefs().edit().putLong(LOADED_AT, loadedAt).apply();
+                    log.step(LIVE, "store", StreamGate.now() - t, null);
+                }
+                // What each server said, kept now its channels are in the TV's copy (asked again with it next time).
+                for (Loaded l : got) if (l != null) for (Fetch.Answer a : l.answers) Fetch.keep(app, a);
                 n = current.index.channels.size();
+                log.count(LIVE, "n=" + n);
                 if (!problems.isEmpty()) status = String.join("; ", problems);
             } catch (IOException | RuntimeException e) {
                 error = e instanceof IOException && e.getMessage() != null ? e.getMessage() : "That didn't work";
@@ -867,14 +916,69 @@ public final class Library {
             }
             int count = n;
             String err = error;
-            changed();
+            log.usable();
+            if (swapped || err != null || !status.isEmpty()) changed();
             if (cb != null) Exec.main(() -> cb.done(count, err));
             if (err == null) {
-                refreshGuide();
-                // The playlists' films and series read again with them.
-                Catalog.get(app).refresh();
+                log.expect(GUIDE);
+                log.expect(FILMS);
+                refreshGuide(log);
+                // The playlists' films and series read again with them (when due).
+                Catalog.get(app).refresh(false, log);
             }
+            log.end(LIVE);
         });
+    }
+
+    /** The parts of an update, as its log line names them. */
+    static final String LIVE = "live", GUIDE = "guide", FILMS = "films";
+    /** When the channels were last read from the providers (as channels.tsv says, unless read since with nothing new). */
+    private static final String LOADED_AT = "loadedAt";
+
+    /** Each playlist in use read, side by side (each read takes its turn: ApiGate); null for one that failed. */
+    private List<Loaded> fetchAll(List<Sources.Entry> in, String tried, Loaded first, UpdateLog log, boolean ask) {
+        List<java.util.concurrent.Future<Loaded>> pending = new ArrayList<>();
+        for (Sources.Entry e : in) pending.add(e.id.equals(tried) ? null : ApiGate.in(() -> fetch(e.source, e.id, log, ask)));
+        List<Loaded> out = new ArrayList<>();
+        for (int i = 0; i < in.size(); i++) {
+            java.util.concurrent.Future<Loaded> f = pending.get(i);
+            out.add(f == null ? first : ApiGateTry.get(f));
+        }
+        return out;
+    }
+
+    private static long bytes(List<Loaded> got) {
+        long n = 0;
+        for (Loaded l : got) if (l != null) for (Fetch.Answer a : l.answers) n += a.bytes();
+        return n;
+    }
+
+    /** A playlist read in the background: its result, or what went wrong (kept as a Loaded). */
+    private static final class ApiGateTry {
+        interface Work {
+            Loaded run() throws IOException;
+        }
+
+        static Loaded of(Work w) {
+            try {
+                return w.run();
+            } catch (IOException e) {
+                return Loaded.failed(e);
+            }
+        }
+
+        static Loaded get(java.util.concurrent.Future<Loaded> f) {
+            try {
+                return f.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return Loaded.failed(new IOException("asked to stop"));
+            } catch (java.util.concurrent.ExecutionException e) {
+                Throwable c = e.getCause();
+                if (c instanceof RuntimeException) throw (RuntimeException) c;
+                return Loaded.failed(c instanceof IOException ? (IOException) c : new IOException("didn't load"));
+            }
+        }
     }
 
     /** Everything removed from this TV: the playlists, the channels, the guide, the favourites, the catalogues. */
@@ -882,6 +986,7 @@ public final class Library {
         Sources.clear(app);
         Catalog.get(app).clear();
         prefs().edit().clear().apply();
+        Fetch.forget(app);
         synchronized (this) {
             current = Lists.EMPTY;
         }
@@ -945,30 +1050,53 @@ public final class Library {
     }
 
     private static final class Loaded {
+        /** The channels read; null when the server said nothing changed (and sent none). */
         final List<Channel> channels;
         final String guideUrl;
+        /** Nothing changed since the TV's copy was made: the server said so, or each answer was the very one read then. */
+        boolean unchanged;
+        /** The answers read: what each server said kept once the channels are in the TV's copy. */
+        final List<Fetch.Answer> answers = new ArrayList<>(3);
+        /** What went wrong reading it (it gave no channels), or null. */
+        IOException error;
 
         Loaded(List<Channel> channels, String guideUrl) {
             this.channels = channels;
             this.guideUrl = guideUrl == null ? "" : guideUrl;
         }
+
+        static Loaded failed(IOException e) {
+            Loaded l = new Loaded(Collections.emptyList(), "");
+            l.error = e;
+            return l;
+        }
     }
 
-    /** One playlist read (its id, for its films, series and account details to be kept under). */
-    private Loaded fetch(Source s, String id) throws IOException {
+    /**
+     * One playlist read (its id, for its films, series and account details to be kept under); ask: the TV's copy is of
+     * it, so the servers are asked with what they said last time and an answer the same as then counts as unchanged.
+     */
+    private Loaded fetch(Source s, String id, UpdateLog log, boolean ask) throws IOException {
         if (Source.M3U.equals(s.type)) {
             Loaded l;
             // Its films and episodes kept for Movies and TV shows (Catalog), written to their file as they are read (never
-            // all in memory: a provider's M3U can list hundreds of thousands), the channels for Live TV.
-            try (Catalog.M3uSink vod = Catalog.m3uSink(app, id); InputStream in = Fetch.open(s.m3uUrl, null);
-                 Reader r = new InputStreamReader(in, StandardCharsets.UTF_8)) {
+            // all in memory: a provider's M3U can list hundreds of thousands), the channels for Live TV. Its guide's address
+            // is in it, so it is read whole every time (no 304), but one the same as last time is not written again.
+            try (Catalog.M3uSink vod = Catalog.m3uSink(app, id); Fetch.Answer a = Fetch.get(app, s.m3uUrl, null, false);
+                 Reader r = new InputStreamReader(a.body, StandardCharsets.UTF_8)) {
                 M3u.Result res = M3u.parse(r, vod);
-                try {
-                    vod.save();
-                } catch (IOException e) {
-                    // the films and series kept from before, until the playlist is read again
+                Fetch.finish(a);
+                boolean same = ask && Fetch.same(app, a) && Catalog.file(app, id).exists();
+                if (!same) {
+                    try {
+                        vod.save();
+                    } catch (IOException e) {
+                        // the films and series kept from before, until the playlist is read again
+                    }
                 }
                 l = new Loaded(res.channels, s.guideUrl.isEmpty() ? res.guideUrl : s.guideUrl);
+                l.unchanged = same;
+                l.answers.add(a);
             }
             // An Xtream server's M3U address: its account's expiry date asked for too (no matter if it doesn't answer).
             String[] x = Sources.xtreamOf(s.m3uUrl);
@@ -983,20 +1111,45 @@ public final class Library {
                 }
                 // Its catch-up: as the playlist says, else as the player API says (which streams it keeps, how long).
                 Map<String, Integer> days = Catchup.count(l.channels)[0] > 0 ? null : archiveDays(x[0], x[1], x[2]);
-                l = new Loaded(Catchup.withXtream(l.channels, days, zone), l.guideUrl);
+                Loaded withDays = new Loaded(Catchup.withXtream(l.channels, days, zone), l.guideUrl);
+                withDays.unchanged = l.unchanged && days == null;
+                withDays.answers.addAll(l.answers);
+                l = withDays;
             }
             return l;
         }
-        return xtream(s, id);
+        return xtream(s, id, ask);
     }
 
-    /** An Xtream Codes account: the login checked (its expiry date kept), its live categories, then its live streams. */
-    private Loaded xtream(Source s, String id) throws IOException {
+    /** A background read's result: its own errors as they were. */
+    private static <T> T result(java.util.concurrent.Future<T> f) throws IOException {
+        try {
+            return f.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new java.io.InterruptedIOException("asked to stop");
+        } catch (java.util.concurrent.ExecutionException e) {
+            Throwable c = e.getCause();
+            if (c instanceof IOException) throw (IOException) c;
+            if (c instanceof RuntimeException) throw (RuntimeException) c;
+            throw new IOException("didn't load");
+        }
+    }
+
+    /**
+     * An Xtream Codes account: the login checked (its expiry date kept), its live categories and its live streams, the
+     * three read side by side (ApiGate); the categories and the streams asked with what the server said last time (ask).
+     */
+    private Loaded xtream(Source s, String id, boolean ask) throws IOException {
         String base = Xtream.base(s.server);
         if (base.isEmpty()) throw new IOException("Add the server's address");
+        String catsUrl = Xtream.api(base, s.user, s.pass, "get_live_categories"), liveUrl = Xtream.api(base, s.user, s.pass, "get_live_streams");
+        java.util.concurrent.Future<String> account = ApiGate.in(() -> text(Xtream.api(base, s.user, s.pass, null)));
+        java.util.concurrent.Future<LiveCats> cats = ApiGate.in(() -> liveCategories(catsUrl, ask));
+        java.util.concurrent.Future<LiveRows> rows = ApiGate.in(() -> liveRows(liveUrl, ask));
         String ext, zone;
         try {
-            JSONObject acct = new JSONObject(text(Xtream.api(base, s.user, s.pass, null)));
+            JSONObject acct = new JSONObject(result(account));
             zone = timezone(acct);
             JSONObject ui = acct.optJSONObject("user_info");
             if (ui == null || !"1".equals(ui.optString("auth"))) throw new IOException("The login wasn't accepted");
@@ -1010,58 +1163,120 @@ public final class Library {
         } catch (JSONException e) {
             throw new IOException("That server didn't answer as Xtream Codes does");
         }
+        LiveCats c = result(cats);
+        LiveRows r = result(rows);
+        // One the server said is the same, the other changed: that one read whole again (both make the channels).
+        if (c.answer.notModified && !r.answer.notModified) c = liveCategories(catsUrl, false);
+        else if (r.answer.notModified && !c.answer.notModified) r = liveRows(liveUrl, false);
+        String guide = s.guideUrl.isEmpty() ? Xtream.xmltv(base, s.user, s.pass) : s.guideUrl;
+        // The streams' addresses and times follow the account's formats and zone: those the same as last time too.
+        String acctSig = ext + "|" + zone, keptSig = prefs().getString("account:" + id, null);
+        Loaded l;
+        if (c.answer.notModified && r.answer.notModified && acctSig.equals(keptSig)) {
+            l = new Loaded(null, guide);
+            l.unchanged = true;
+        } else {
+            l = new Loaded(channels(r.rows, c.cats, base, s, ext, zone), guide);
+            l.unchanged = ask && acctSig.equals(keptSig) && Fetch.same(app, c.answer) && Fetch.same(app, r.answer);
+        }
+        if (!acctSig.equals(keptSig)) prefs().edit().putString("account:" + id, acctSig).apply();
+        l.answers.add(c.answer);
+        l.answers.add(r.answer);
+        return l;
+    }
+
+    /** get_live_categories' answer: id → name in the provider's order (none when it says nothing new or can't be read). */
+    private static final class LiveCats {
+        final Map<String, String> cats;
+        final Fetch.Answer answer;
+
+        LiveCats(Map<String, String> cats, Fetch.Answer answer) {
+            this.cats = cats;
+            this.answer = answer;
+        }
+    }
+
+    /** get_live_streams' answer, read as it arrives: {stream_id, name, icon, guide id, category, num, archive, its days}. */
+    private static final class LiveRows {
+        final List<String[]> rows;
+        final Fetch.Answer answer;
+
+        LiveRows(List<String[]> rows, Fetch.Answer answer) {
+            this.rows = rows;
+            this.answer = answer;
+        }
+    }
+
+    private LiveCats liveCategories(String url, boolean ask) throws IOException {
         Map<String, String> cats = new LinkedHashMap<>();
-        try {
-            JSONArray a = new JSONArray(text(Xtream.api(base, s.user, s.pass, "get_live_categories")));
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.optJSONObject(i);
-                if (o != null) cats.put(o.optString("category_id"), o.optString("category_name"));
-            }
-        } catch (JSONException e) {
-            // channels without groups
-        }
-        List<Channel> out = new ArrayList<>();
-        try (InputStream in = Fetch.open(Xtream.api(base, s.user, s.pass, "get_live_streams"), null);
-             JsonReader jr = new JsonReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-            jr.setLenient(true);
-            if (jr.peek() != JsonToken.BEGIN_ARRAY) throw new IOException("No live channels in it");
-            jr.beginArray();
-            while (jr.hasNext()) {
-                if (jr.peek() != JsonToken.BEGIN_OBJECT) {
-                    jr.skipValue();
-                    continue;
+        try (Fetch.Answer a = Fetch.get(app, url, null, ask)) {
+            if (a.notModified) return new LiveCats(cats, a);
+            String text = read(a.body);
+            try {
+                JSONArray arr = new JSONArray(text);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.optJSONObject(i);
+                    if (o != null) cats.put(o.optString("category_id"), o.optString("category_name"));
                 }
-                String sid = "", name = "", icon = "", epg = "", cat = "", type = "live", kept = "", keptFor = "";
-                int num = 0;
-                jr.beginObject();
+            } catch (JSONException e) {
+                // channels without groups
+            }
+            return new LiveCats(cats, a);
+        }
+    }
+
+    private LiveRows liveRows(String url, boolean ask) throws IOException {
+        List<String[]> out = new ArrayList<>();
+        try (Fetch.Answer a = Fetch.get(app, url, null, ask)) {
+            if (a.notModified) return new LiveRows(out, a);
+            try (JsonReader jr = new JsonReader(new InputStreamReader(a.body, StandardCharsets.UTF_8))) {
+                jr.setLenient(true);
+                if (jr.peek() != JsonToken.BEGIN_ARRAY) throw new IOException("No live channels in it");
+                jr.beginArray();
                 while (jr.hasNext()) {
-                    String k = jr.nextName();
-                    String v = value(jr);
-                    switch (k) {
-                        case "stream_id": sid = v; break;
-                        case "name": name = v; break;
-                        case "stream_icon": icon = v; break;
-                        case "epg_channel_id": epg = v; break;
-                        case "category_id": cat = v; break;
-                        case "stream_type": type = v; break;
-                        case "num": num = number(v); break;
-                        case "tv_archive": kept = v; break;
-                        case "tv_archive_duration": keptFor = v; break;
-                        default: break;
+                    if (jr.peek() != JsonToken.BEGIN_OBJECT) {
+                        jr.skipValue();
+                        continue;
                     }
+                    String sid = "", name = "", icon = "", epg = "", cat = "", type = "live", kept = "", keptFor = "", num = "";
+                    jr.beginObject();
+                    while (jr.hasNext()) {
+                        String k = jr.nextName();
+                        String v = value(jr);
+                        switch (k) {
+                            case "stream_id": sid = v; break;
+                            case "name": name = v; break;
+                            case "stream_icon": icon = v; break;
+                            case "epg_channel_id": epg = v; break;
+                            case "category_id": cat = v; break;
+                            case "stream_type": type = v; break;
+                            case "num": num = v; break;
+                            case "tv_archive": kept = v; break;
+                            case "tv_archive_duration": keptFor = v; break;
+                            default: break;
+                        }
+                    }
+                    jr.endObject();
+                    if (sid.isEmpty() || (!type.isEmpty() && !type.equalsIgnoreCase("live") && !type.equalsIgnoreCase("created_live"))) continue;
+                    out.add(new String[]{sid, name, icon, epg, cat, num, kept, keptFor});
                 }
-                jr.endObject();
-                if (sid.isEmpty() || (!type.isEmpty() && !type.equalsIgnoreCase("live") && !type.equalsIgnoreCase("created_live"))) continue;
-                String group = cats.get(cat);
-                int days = Catchup.xtreamDays(kept, keptFor);
-                out.add(new Channel("x:" + sid, name, group, icon, Xtream.stream(base, s.user, s.pass, sid, ext), epg, null, null, num,
-                        days > 0 ? Catchup.XC : "", "", days, zone));
+                jr.endArray();
+                Fetch.finish(a);
+            } catch (IllegalStateException | NumberFormatException e) {
+                if (out.isEmpty()) throw new IOException("That server didn't answer as Xtream Codes does");
             }
-            jr.endArray();
-        } catch (IllegalStateException | NumberFormatException e) {
-            if (out.isEmpty()) throw new IOException("That server didn't answer as Xtream Codes does");
+            return new LiveRows(out, a);
         }
-        // In the categories' order, as the provider's own apps show them.
+    }
+
+    /** Pure: an account's channels from its streams and categories, in the categories' order (the provider's own apps'). */
+    static List<Channel> channels(List<String[]> rows, Map<String, String> cats, String base, Source s, String ext, String zone) {
+        List<Channel> out = new ArrayList<>(rows.size());
+        for (String[] r : rows) {
+            int days = Catchup.xtreamDays(r[6], r[7]);
+            out.add(new Channel("x:" + r[0], r[1], cats.get(r[4]), r[2], Xtream.stream(base, s.user, s.pass, r[0], ext), r[3], null, null,
+                    number(r[5]), days > 0 ? Catchup.XC : "", "", days, zone));
+        }
         if (!cats.isEmpty()) {
             List<String> order = new ArrayList<>(cats.values());
             Map<String, Integer> rank = new HashMap<>();
@@ -1073,7 +1288,19 @@ public final class Library {
             });
             out = sorted;
         }
-        return new Loaded(out, s.guideUrl.isEmpty() ? Xtream.xmltv(base, s.user, s.pass) : s.guideUrl);
+        return out;
+    }
+
+    /** A small answer's text (at most 8 million characters), read to its end. */
+    private static String read(InputStream in) throws IOException {
+        Reader r = new InputStreamReader(in, StandardCharsets.UTF_8);
+        StringBuilder b = new StringBuilder();
+        char[] buf = new char[8192];
+        for (int n; (n = r.read(buf)) > 0; ) {
+            b.append(buf, 0, n);
+            if (b.length() > 8_000_000) break;
+        }
+        return b.toString();
     }
 
     /** The Xtream server's time zone from its player API's answer (server_info.timezone), "" when it gives none. */
@@ -1242,12 +1469,28 @@ public final class Library {
 
     /** The guide read again (in the background, after the channels): only the playlist's channels, a 13 hour window. */
     void refreshGuide() {
+        refreshGuide(null);
+    }
+
+    /**
+     * A guide read whole reaches AHEAD_MS on; while it was read less than this long ago, its servers are asked with what
+     * they said then (a 304, or the same guide again, keeps the one on the TV: it still reaches 9 hours on).
+     */
+    static final long GUIDE_FRESH_MS = 3 * 3600_000L;
+    private static final String GUIDE_URLS = "guideUrls";
+
+    /** As above, timed for an update's log line (null: on its own). */
+    private void refreshGuide(UpdateLog log) {
         // The playlists' own guides, then Settings → Guide's (each read in the guide's own time when it is shifted).
         String urls = GuidePrefs.guides(app, guideUrl);
         long shift = GuidePrefs.shiftMs(app);
         List<Channel> channels = current.index.channels;
-        if (urls.isEmpty() || channels.isEmpty() || !guideBusy.compareAndSet(false, true)) return;
+        if (urls.isEmpty() || channels.isEmpty() || !guideBusy.compareAndSet(false, true)) {
+            if (log != null) log.end(GUIDE);
+            return;
+        }
         Exec.io(() -> {
+            long t0 = StreamGate.now();
             try {
                 Map<String, List<String>> ids = new HashMap<>(), names = new HashMap<>();
                 for (Channel main : channels) {
@@ -1272,30 +1515,72 @@ public final class Library {
                         }
                     }
                 }
-                Map<String, Guide.Schedule> g = new HashMap<>();
                 IOException last = null;
                 long now = System.currentTimeMillis();
                 Map<String, Long> since = GuideShift.since(since(channels, now), shift);
-                for (String url : urls.split(" ")) {
-                    if (url.isEmpty()) continue;
-                    try (InputStream in = Fetch.open(url, null)) {
-                        for (Map.Entry<String, Guide.Schedule> e : Guide.read(in, ids, names, now - shift, since).entrySet()) {
-                            if (!g.containsKey(e.getKey())) g.put(e.getKey(), GuideShift.by(e.getValue(), shift));
+                String sig = Fetch.key(urls + "|" + shift + "|" + fingerprint);
+                // The servers asked with what they said last time while the guide on the TV is theirs and still new enough.
+                boolean ask = !guide.isEmpty() && !trimmed && now - guideAt < GUIDE_FRESH_MS && file("guide.tsv").exists()
+                        && sig.equals(prefs().getString(GUIDE_URLS, ""));
+                List<String> list = new ArrayList<>();
+                for (String url : urls.split(" ")) if (!url.isEmpty() && !list.contains(url)) list.add(url);
+                Map<String, Guide.Schedule> g = new HashMap<>();
+                List<Fetch.Answer> got = new ArrayList<>();
+                boolean same = ask;
+                for (int pass = 0; pass < 2; pass++) {
+                    boolean again = false;
+                    for (String url : list) {
+                        try (Fetch.Answer a = Fetch.get(app, url, null, pass == 0 && ask)) {
+                            got.add(a);
+                            if (a.notModified) {
+                                if (log != null) log.notModified();
+                                again = true;
+                                continue;
+                            }
+                            for (Map.Entry<String, Guide.Schedule> e : Guide.read(a.body, ids, names, now - shift, since).entrySet()) {
+                                if (!g.containsKey(e.getKey())) g.put(e.getKey(), GuideShift.by(e.getValue(), shift));
+                            }
+                            Fetch.finish(a);
+                            same &= Fetch.same(app, a);
+                        } catch (IOException e) {
+                            last = e;
+                            same = false;
                         }
-                    } catch (IOException e) {
-                        last = e;
                     }
+                    // Every server said nothing changed (or gave the same guide again): the TV's guide stays as it is.
+                    if (same || !again) break;
+                    // Some changed, some said not: the guide is made of them all, in their order, so all read whole again.
+                    g.clear();
+                    got.clear();
+                    last = null;
                 }
-                if (g.isEmpty() && last != null) throw last;
-                guide = g;
-                guideAt = System.currentTimeMillis();
-                writeGuide();
-                changed();
+                long bytes = 0;
+                for (Fetch.Answer a : got) if (a != null) bytes += a.bytes();
+                if (log != null) log.step(GUIDE, "get", StreamGate.now() - t0, UpdateLog.size(bytes));
+                if (same) {
+                    if (log != null) log.unchanged(GUIDE);
+                } else {
+                    if (g.isEmpty() && last != null) throw last;
+                    long t = StreamGate.now();
+                    guide = g;
+                    trimmed = false;
+                    guideAt = System.currentTimeMillis();
+                    writeGuide();
+                    if (log != null) log.step(GUIDE, "store", StreamGate.now() - t, null);
+                    changed();
+                }
+                for (Fetch.Answer a : got) Fetch.keep(app, a);
+                prefs().edit().putString(GUIDE_URLS, sig).apply();
+                if (log != null) {
+                    long[] n = guideSize();
+                    log.count(GUIDE, "n=" + n[0] + "/" + n[1]);
+                }
             } catch (IOException | RuntimeException e) {
                 // The channels play without it; tried again at the next refresh. Never the address (it holds the login).
                 android.util.Log.w("HomefieldTv", "guide not read: " + e.getClass().getSimpleName());
             } finally {
                 guideBusy.set(false);
+                if (log != null) log.end(GUIDE);
             }
         });
     }
@@ -1353,12 +1638,26 @@ public final class Library {
     private void writeGuide() {
         File f = file("guide.tsv"), tmp = file("guide.tsv.tmp");
         try (Writer w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8), 64 * 1024)) {
-            w.write("v2\t" + fingerprint + "\t" + guideAt + "\n");
+            // v3: each programme's own picture and its kind after its description (the pictures shown at once next time).
+            w.write("v3\t" + fingerprint + "\t" + guideAt + "\n");
             for (Map.Entry<String, Guide.Schedule> e : guide.entrySet()) {
                 Guide.Schedule s = e.getValue();
+                String key = cell(e.getKey());
                 for (int i = 0; i < s.start.length; i++) {
-                    w.write(cell(e.getKey()) + "\t" + s.start[i] + "\t" + s.stop[i] + "\t" + cell(s.title[i]) + "\t"
-                            + cell(s.desc[i]) + "\n");
+                    w.write(key);
+                    w.write('\t');
+                    w.write(Long.toString(s.start[i]));
+                    w.write('\t');
+                    w.write(Long.toString(s.stop[i]));
+                    w.write('\t');
+                    w.write(cell(s.title[i]));
+                    w.write('\t');
+                    w.write(cell(s.desc[i]));
+                    w.write('\t');
+                    w.write(cell(s.pic(i)));
+                    w.write('\t');
+                    w.write(Integer.toString(s.kind == null || i >= s.kind.length ? 0 : s.kind[i]));
+                    w.write('\n');
                 }
             }
         } catch (IOException e) {
@@ -1370,11 +1669,12 @@ public final class Library {
         tmp.renameTo(f);
     }
 
-    private void readCache() {
-        if (Sources.inUse(app).isEmpty()) return;
+    /** The channels' disk copy read (the guide's after: readGuide), true when there was one for these playlists. */
+    private boolean readCache() {
+        if (Sources.inUse(app).isEmpty()) return false;
         String fp = Sources.fingerprint(app);
         File f = file("channels.tsv");
-        if (!f.exists()) return;
+        if (!f.exists()) return false;
         List<Channel> list = new ArrayList<>();
         String gUrl;
         long at;
@@ -1383,55 +1683,86 @@ public final class Library {
             String[] h = head == null ? new String[0] : head.split("\t", -1);
             // v1 (before catch-up): shown at once, and read again from the providers straight away for the archive.
             boolean v1 = h.length >= 3 && "v1".equals(h[0]);
-            if (h.length < 3 || !(v1 || "v2".equals(h[0])) || !fp.equals(h[1])) return;
+            if (h.length < 3 || !(v1 || "v2".equals(h[0])) || !fp.equals(h[1])) return false;
             at = v1 ? 0 : Long.parseLong(h[2]);
+            // Read again since with nothing new (the copy not written again): when that was.
+            if (!v1) at = Math.max(at, prefs().getLong(LOADED_AT, 0));
             gUrl = h.length > 3 ? h[3] : "";
+            String[] c = new String[13];
             for (String line; (line = r.readLine()) != null; ) {
-                String[] c = line.split("\t", -1);
-                if (c.length < 9) continue;
-                if (c.length >= 13) {
+                int n = cells(line, c);
+                if (n < 9) continue;
+                if (n >= 13) {
                     list.add(new Channel(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], number(c[8]), c[9], c[10], number(c[11]), c[12]));
                 } else {
                     list.add(new Channel(c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], number(c[8])));
                 }
             }
         } catch (IOException | NumberFormatException e) {
-            return;
+            return false;
         }
         apply(list, fp, gUrl, at);
-        readGuide(fp);
+        return true;
+    }
+
+    /** Pure: a line's tab-separated cells into out (as many as fit), how many it has; no array made a line. */
+    static int cells(String line, String[] out) {
+        int n = 0, from = 0, len = line.length();
+        while (n < out.length) {
+            int tab = line.indexOf('\t', from);
+            out[n++] = tab < 0 ? line.substring(from) : line.substring(from, tab);
+            if (tab < 0) return n;
+            from = tab + 1;
+        }
+        return from <= len ? n + 1 : n;
     }
 
     private void readGuide(String fp) {
         File f = file("guide.tsv");
         if (!f.exists()) return;
         Map<String, Guide.Builder> b = new HashMap<>();
+        com.gathin.broadcast.PicLinks.Builder links = new com.gathin.broadcast.PicLinks.Builder();
         long at;
         long now = System.currentTimeMillis();
         try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8), 64 * 1024)) {
             String head = r.readLine();
             String[] h = head == null ? new String[0] : head.split("\t", -1);
-            if (h.length < 3 || !"v2".equals(h[0]) || !fp.equals(h[1])) return;
+            // v2 had no pictures or kinds (read again from the guide when it is next due).
+            boolean v3 = h.length >= 3 && "v3".equals(h[0]);
+            if (h.length < 3 || !(v3 || "v2".equals(h[0])) || !fp.equals(h[1])) return;
             at = Long.parseLong(h[2]);
             Map<String, String> pool = new HashMap<>();
             Map<String, Long> since = since(current.index.channels, now);
+            String[] c = new String[7];
             for (String line; (line = r.readLine()) != null; ) {
-                String[] c = line.split("\t", 5);
-                if (c.length < 4) continue;
+                int n = cells(line, c);
+                if (n < 4) continue;
                 long stop = Long.parseLong(c[2]);
                 Long from = since.get(c[0]);
                 if (stop < (from != null ? from : now - Guide.BEHIND_MS)) continue;
                 Guide.Builder bl = b.get(c[0]);
                 if (bl == null) b.put(c[0], bl = new Guide.Builder());
-                bl.add(Long.parseLong(c[1]), stop, shared(pool, c[3]), c.length > 4 ? shared(pool, c[4]) : "");
+                int pic = v3 && n > 5 && links.bytes() <= Guide.PIC_BUDGET ? links.add(c[5]) : -1;
+                byte kind = v3 && n > 6 ? kindOf(c[6]) : 0;
+                bl.add(Long.parseLong(c[1]), stop, shared(pool, c[3]), n > 4 ? shared(pool, c[4]) : "", pic, kind);
             }
         } catch (IOException | NumberFormatException e) {
             return;
         }
+        com.gathin.broadcast.PicLinks all = links.build();
         Map<String, Guide.Schedule> g = new HashMap<>();
-        for (Map.Entry<String, Guide.Builder> e : b.entrySet()) g.put(e.getKey(), e.getValue().build());
+        for (Map.Entry<String, Guide.Builder> e : b.entrySet()) g.put(e.getKey(), e.getValue().build(all));
         guide = g;
         guideAt = at;
+    }
+
+    /** A programme's kind as kept (its code), 0 for none or anything else. */
+    private static byte kindOf(String s) {
+        try {
+            return s.isEmpty() ? 0 : Byte.parseByte(s.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     private static String shared(Map<String, String> pool, String s) {

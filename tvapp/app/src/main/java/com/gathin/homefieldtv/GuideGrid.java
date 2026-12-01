@@ -21,6 +21,7 @@ import com.gathin.homefieldtv.engine.Reminders;
 import com.gathin.homefieldtv.prefs.ChannelEdits;
 import com.gathin.homefieldtv.prefs.Look;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -372,6 +373,9 @@ final class GuideGrid extends View {
         if (channels.isEmpty() || Exec.inline) return;
         long from = winStart, to = winStart + SHOWN_MS;
         int first = Math.max(0, (int) Math.floor(rows.target() / pitch()));
+        List<Channel> onScreen = new ArrayList<>();
+        List<Guide.Schedule> scheds = new ArrayList<>();
+        List<Integer> at = new ArrayList<>();
         for (int k = first; k < channels.size() && k < first + visible() + 1; k++) {
             Channel ch = channels.get(k);
             Guide.Schedule s = lib.schedule(ch.key);
@@ -382,10 +386,47 @@ final class GuideGrid extends View {
                 // Every cell a picture can show in (it takes up the whole cell, whatever its width).
                 long a = Math.max(s.start[i], from), b = Math.min(s.stop[i], to);
                 if ((b - a) / 60_000f * PX_PER_MIN < PicTile.MIN_W + GAP) continue;
-                ProgrammePictures.get(getContext(), ch, s, i, artKnown);
+                onScreen.add(ch);
+                scheds.add(s);
+                at.add(i);
             }
         }
+        // Timed for the memory log (asked before, so what is known at once counts as such).
+        ProgrammePictures.screen(getContext(), onScreen, scheds, at);
+        for (int j = 0; j < onScreen.size(); j++) ProgrammePictures.get(getContext(), onScreen.get(j), scheds.get(j), at.get(j), artKnown);
+        // Ahead, at low priority: these rows' next hours, and the rows a page down and up over this window and after.
+        List<Channel> near = new ArrayList<>();
+        int page = visible() + 1;
+        for (int k = Math.max(0, first - page); k < channels.size() && k < first + 2 * page; k++) near.add(channels.get(k));
+        ProgrammePictures.warm(getContext(), near, from, to + WARM_AHEAD_MS);
         invalidate();
+    }
+
+    /** The channels on screen and those just below (at most n), for the pictures read ahead. */
+    List<Channel> near(int n) {
+        int first = Math.max(0, (int) Math.floor(rows.target() / pitch()));
+        List<Channel> out = new ArrayList<>(n);
+        for (int k = first; k < channels.size() && out.size() < n; k++) out.add(channels.get(k));
+        return out;
+    }
+
+    /** How far past the window the pictures are found ahead of the remote (ProgrammePictures.warm). */
+    static final long WARM_AHEAD_MS = 3 * 3600_000L;
+
+    /** A picture shown before it was checked turned out to be a placeholder, and was replaced: every cell looks again. */
+    private final Runnable artReplaced = () -> {
+        art.clear();
+        invalidate();
+    };
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        ProgrammePictures.listen(artReplaced);
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        ProgrammePictures.unlisten(artReplaced);
+        super.onDetachedFromWindow();
     }
 
     // ---- moving -----------------------------------------------------------------------------------------------------

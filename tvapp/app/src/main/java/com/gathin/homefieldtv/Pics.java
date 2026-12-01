@@ -307,6 +307,11 @@ final class Pics {
     private static boolean started;
     /** For the tests and the memory log: pictures found in memory, read, and the bytes read from disk or the network. */
     static volatile int hits, loads;
+    /** For the memory log: pictures fetched from the network (not on disk yet), and their bytes. */
+    static volatile int fetched;
+    static volatile long fetchedBytes;
+    /** Pictures being read now (taken from the queue, not yet handed to the main thread). */
+    private static int reading;
 
     private static final class Job {
         final Key key;
@@ -433,6 +438,13 @@ final class Pics {
         return mem.size();
     }
 
+    /** Whether nothing is waiting to be read or being read (the guide screen's timing: ProgrammePictures.screen). */
+    static boolean idle() {
+        synchronized (waiting) {
+            return queue.isEmpty() && reading == 0;
+        }
+    }
+
     /**
      * Android is short of memory (onTrimMemory's level): the pictures not on screen let go — all of them once the app
      * is out of sight or memory is critical, half of them while it runs low; the queue of pictures to read emptied.
@@ -464,6 +476,7 @@ final class Pics {
                     }
                 }
                 j = !queue.isEmpty() ? queue.removeFirst() : later.removeFirst();
+                reading++;
             }
             Bitmap b = null;
             try {
@@ -475,6 +488,9 @@ final class Pics {
             }
             if (b == null) failed.add(j.key.url);
             Bitmap got = b;
+            synchronized (waiting) {
+                reading--;
+            }
             Exec.main(() -> {
                 if (got != null) mem.put(j.key, got);
                 List<Runnable> l;
@@ -572,7 +588,7 @@ final class Pics {
     /** One picture at w x h in mode; strict: null when it is too small for a programme picture's place. */
     private static Bitmap one(String url, int w, int h, int mode, boolean strict) {
         if (url.startsWith(ON_COLOUR)) return onColour(url.substring(ON_COLOUR.length()), w, h);
-        Source src = PicSources.madeUp(url) ? madeUp(url, w, h) : source(url);
+        Source src = PicSources.madeUp(url) ? madeUp(url, w, h) : source(placedMode(mode) ? sized(url, w, h) : url);
         if (src == null) return null;
         loads++;
         try {
@@ -1229,6 +1245,29 @@ final class Pics {
     // ---- the bytes: a file (previews), the disk cache, or the network --------------------------------------------
 
     /** Where a picture is read from: its own file, the disk copy, or downloaded to the disk first (null: it can't be). */
+    /**
+     * A programme picture's address at the size it is drawn in w x h (Sky's and Virgin Media's take a width: PicSources
+     * .atWidth), or the same picture at a larger width already on disk (read smaller, never fetched again).
+     */
+    static String sized(String url, int w, int h) {
+        int drawn = PicSources.drawnWidth(w, h);
+        String want = PicSources.atWidth(url, drawn);
+        if (want.equals(url) && PicSources.widths(url).size() == 1) return url;
+        if (disk == null || onDisk(want)) return want;
+        // The larger widths, smallest first: one already read for a larger place is read smaller here.
+        for (int s : PicSources.SKY_WIDTHS) {
+            if (s <= drawn) continue;
+            String u = PicSources.atWidth(url, s);
+            if (!u.equals(want) && onDisk(u)) return u;
+        }
+        return want;
+    }
+
+    private static boolean onDisk(String url) {
+        File f = disk == null ? null : new File(disk, name(url));
+        return f != null && f.exists() && f.length() > 0;
+    }
+
     private static Source source(String url) {
         if (url.startsWith("file:")) {
             File f = new File(url.substring(5));
@@ -1261,6 +1300,8 @@ final class Pics {
             tmp.delete();
             if (!f.exists()) return null;
         }
+        fetched++;
+        fetchedBytes += f.length();
         return () -> new BufferedInputStream(new FileInputStream(f), 32 * 1024);
     }
 
@@ -1269,8 +1310,9 @@ final class Pics {
         String u = url;
         for (int hop = 0; hop < 5; hop++) {
             HttpURLConnection c = null;
+            boolean clean = false;
             try {
-                c = (HttpURLConnection) new URL(u).openConnection();
+                c = (HttpURLConnection) new URL(com.gathin.broadcast.PicFetch.routed(u)).openConnection();
                 c.setConnectTimeout(10_000);
                 c.setReadTimeout(20_000);
                 c.setInstanceFollowRedirects(false);
@@ -1284,12 +1326,15 @@ final class Pics {
                 }
                 if (code != 200) return null;
                 try (InputStream in = c.getInputStream()) {
-                    return copy(in, out, 8 << 20);
+                    byte[] got = copy(in, out, 8 << 20);
+                    clean = got != null;
+                    return got;
                 }
             } catch (IOException | RuntimeException e) {
                 return null;
             } finally {
-                if (c != null) c.disconnect();
+                // Read whole: its connection left for the next picture from the same place (keep-alive).
+                if (c != null && !clean) c.disconnect();
             }
         }
         return null;

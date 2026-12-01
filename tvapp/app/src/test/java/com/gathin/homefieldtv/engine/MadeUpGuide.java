@@ -34,6 +34,13 @@ public final class MadeUpGuide {
         return b.build();
     }
 
+    /** A schedule with these titles (the pictures' timing: GuideWorld's programmes), for pure tests. */
+    public static Guide.Schedule titled(long[] start, long[] stop, String[] titles) {
+        Guide.Builder b = new Guide.Builder();
+        for (int i = 0; i < start.length; i++) b.add(start[i], stop[i], titles[i], "Made up for the pictures' timing.");
+        return b.build();
+    }
+
     /** The playlist "Riverside" with its channels and their guide, made the library's own; the channels in order. */
     public static List<Channel> load(Context c) {
         Sources.clear(c);
