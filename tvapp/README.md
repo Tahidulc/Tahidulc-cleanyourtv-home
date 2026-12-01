@@ -890,3 +890,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.25 | 4K channels no longer lag with Enhance off: the player is handed no picture effects unless Enhance is on (an empty list still sent every frame through OpenGL); a new player when Enhance goes off after being on |
 | 4.26 | IMAX and Enhance for films and TV shows only: gone from live channels' settings bar, Display picker and player (live never gets video effects or reframing); the settings bar back to two rows |
 | 4.27 | The Wi-Fi held at full speed while a channel or film plays; live HLS kept at least 4 s behind the live edge |
+| 4.28 | A plain channel change (the last picture held until the new one comes, no band, logo or ring); the information panel back to its earlier size with the full description, the logo without a box and the format row; Recently Watched back to its two rows of programme-picture cards, the last 10 channels |
