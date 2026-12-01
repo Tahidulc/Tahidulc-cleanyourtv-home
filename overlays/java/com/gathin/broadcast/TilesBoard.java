@@ -257,10 +257,33 @@ public final class TilesBoard {
         return mean > 0.3 ? 0x80141A28 : 0x8CFFFFFF;
     }
 
+    // ---- what pops out of the board --------------------------------------------------------------------------------------
+
+    /**
+     * Pure: the ground, ink, quieter ink and chip block of what pops out of a Tiles board (other games' goals and alerts, the
+     * stats, the strap under it): the colour of the competition being WATCHED (the same as the middle panel's), whichever
+     * competition the alert itself is about. The ink is TextInk's for that ground; on a mid-tone the shade it asks for is
+     * laid over the whole pop-out (the pop-out is ours: its ground is the panel colour, shaded). {ground, ink, dim, block},
+     * all opaque.
+     */
+    public static int[] strip(CompBug.Kind watched, String watchedName) {
+        int panel = watchedColour(watched, watchedName);
+        TextInk.Pick p = TextInk.pick(panel);
+        int ground = TextInk.under(panel, p.scrim), ink = p.ink;
+        int dim = BoardColours.legible(BoardColours.mix(ink, ground, 0.28f), ground, TextInk.MIN);
+        int block = ink == TextInk.WHITE ? BoardColours.mix(ground, 0xFF000000, 0.4f) : BoardColours.mix(ground, 0xFFFFFFFF, 0.55f);
+        return new int[]{ground, ink, dim, block};
+    }
+
+    /** Pure: the panel colour of the competition being watched (what a pop-out's ground is, bar a mid-tone's shade). */
+    public static int watchedColour(CompBug.Kind watched, String watchedName) {
+        return 0xFF000000 | compColour(compOf(watched, watchedName));
+    }
+
     // ---- coming and going ---------------------------------------------------------------------------------------------
 
     /** How long it takes to come in and to go out, on the full tier and on Lite (a plain fade and scale). */
-    public static final long IN_MS = 900, OUT_MS = 600, LITE_IN_MS = 360, LITE_OUT_MS = 260;
+    public static final long IN_MS = 900, OUT_MS = 600, LITE_IN_MS = 360, LITE_OUT_MS = 320;
 
     /** Pure: how long a coming in (or going out) takes, from nothing to all there (or back). */
     public static long duration(boolean in, boolean lite) {
@@ -270,7 +293,9 @@ public final class TilesBoard {
     /**
      * The phases of coming in, as shares of the way in (0 to 1): the two tiles pop together at the middle (scaling in with a
      * small spring), slide apart as the gap opens and the middle panel grows into it, then the score and the clock fade and
-     * rise into it, the clock a beat behind. Going out is the same backwards.
+     * rise into it, the clock a beat behind. Going out is the same backwards, in the same order: the clock and the score fade
+     * as the tiles slide together over the panel and squeeze it away (the gap shrinks to nothing), and only then, the two
+     * tiles side by side, the whole board goes off (shrinks away; on Lite, fades and scales).
      */
     public static final float POP_END = 0.30f, SLIDE_FROM = 0.27f, SLIDE_TO = 0.62f, SCORE_FROM = 0.60f, SCORE_TO = 0.82f,
             CLOCK_FROM = 0.70f, CLOCK_TO = 0.92f;
@@ -285,6 +310,18 @@ public final class TilesBoard {
         public float score, clock, scoreRise, clockRise;
         /** Lite: the whole board's opacity and scale, in place of the rest (tiles, slide, score and clock are then all there). */
         public float alpha = 1f, scale = 1f;
+    }
+
+    /** Lite going out: where the tiles have closed and the board begins to fade (a share of the way). */
+    public static final float LITE_SPLIT = 0.4f;
+
+    /**
+     * Pure: when the going out's swish starts, in ms into it: as the tiles have met and the board begins to go off, a little
+     * ahead so its swell is under that (the gap closes first, in silence but for the tiles' own sound).
+     */
+    public static long outSwishAt(boolean lite) {
+        float met = lite ? 1f - LITE_SPLIT : 1f - SLIDE_FROM;
+        return Math.max(0L, Math.round(met * duration(false, lite)) - 100L);
     }
 
     private static float clamp(float v) {
@@ -309,12 +346,24 @@ public final class TilesBoard {
     }
 
     /**
-     * Pure: what is drawn at f of the way in (0 gone, 1 all there); closing is going out (f falling): the same moves backwards
-     * but for the tiles, which shrink away with no spring. Lite: the whole board fades and scales, nothing more.
+     * Pure: what is drawn at f of the way in (0 gone, 1 all there); closing is going out (f falling): the moves of coming in
+     * backwards, in order: score and clock fade while the tiles slide together (SLIDE_TO down to SLIDE_FROM), and only from
+     * the moment the gap has closed do the tiles, side by side, shrink away (no spring). Lite coming in: the whole board fades
+     * and scales; Lite going out keeps the order (the tiles close first, then the board fades and scales away), in less time.
      */
     public static Phase phase(float f, boolean closing, boolean lite) {
         f = clamp(f);
         Phase p = new Phase();
+        if (lite && closing) {
+            p.tiles = 1f;
+            p.slide = easeOut(span(f, LITE_SPLIT, 1f));
+            float a = span(f, 0.7f, 1f);
+            p.score = p.clock = a * a * (3f - 2f * a);
+            float e = easeOut(span(f, 0f, LITE_SPLIT));
+            p.alpha = e;
+            p.scale = 0.9f + 0.1f * e;
+            return p;
+        }
         if (lite) {
             float e = easeOut(f);
             p.tiles = p.slide = p.score = p.clock = 1f;
@@ -322,10 +371,15 @@ public final class TilesBoard {
             p.scale = 0.9f + 0.1f * e;
             return p;
         }
-        float t = span(f, 0f, POP_END);
+        float t = span(f, 0f, closing ? SLIDE_FROM : POP_END);
         p.tiles = closing ? t * t * (3f - 2f * t) : spring(t);
         p.slide = easeOut(span(f, SLIDE_FROM, SLIDE_TO));
         float a = span(f, SCORE_FROM, SCORE_TO), c = span(f, CLOCK_FROM, CLOCK_TO);
+        if (closing) {
+            // fading as the tiles close over them: the clock (the last in) first, the score a little after
+            c = span(f, 0.44f, 0.64f);
+            a = span(f, 0.36f, 0.58f);
+        }
         p.score = a * a * (3f - 2f * a);
         p.clock = c * c * (3f - 2f * c);
         p.scoreRise = 1f - easeOut(a);

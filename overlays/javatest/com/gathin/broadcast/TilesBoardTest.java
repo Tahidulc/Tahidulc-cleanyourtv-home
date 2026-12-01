@@ -231,26 +231,61 @@ public class TilesBoardTest {
     }
 
     @Test
-    public void goingOutIsTheReverseWithTheTilesShrinkingAwayNoSpring() {
-        // the same moves backwards: the score and clock gone first, then the panel closes, then the tiles meet
+    public void goingOutIsTheReverseTheGapClosesFirstThenTheBoardGoesOff() {
+        // the same slide as coming in, run backwards
         TilesBoard.Phase out = TilesBoard.phase(0.5f, true, false), in = TilesBoard.phase(0.5f, false, false);
         assertEquals(in.slide, out.slide, 0f);
-        assertEquals(in.score, out.score, 0f);
-        assertEquals(in.clock, out.clock, 0f);
-        assertEquals(0f, TilesBoard.phase(0.5f, true, false).clock, 0.05f);
+        // the clock and the score gone before the tiles have met, the clock first
+        assertEquals(0f, TilesBoard.phase(0.44f, true, false).clock, 0f);
+        assertEquals(0f, TilesBoard.phase(0.36f, true, false).score, 0f);
+        assertEquals(1f, TilesBoard.phase(TilesBoard.SLIDE_TO, true, false).score, 0f);
+        TilesBoard.Phase some = TilesBoard.phase(0.5f, true, false);
+        assertTrue(some.clock < some.score);
         assertEquals(0f, TilesBoard.phase(TilesBoard.SLIDE_FROM, true, false).slide, 0f);
-        // never over their size as they shrink; smaller and smaller down to nothing
-        float was = 2f;
-        for (float f = 1f; f >= 0f; f -= 0.01f) {
-            float t = TilesBoard.phase(f, true, false).tiles;
-            assertTrue(t <= 1f + 1e-5f && t <= was + 1e-5f);
-            was = t;
+        // the order, f falling from 1 in steps: the gap shrinks to 0 before the board starts to go (the tiles shrinking)
+        boolean gone = false;
+        float was = 1f;
+        for (float f = 1f; f >= 0f; f -= 0.0025f) {
+            TilesBoard.Phase p = TilesBoard.phase(f, true, false);
+            assertTrue(p.slide <= was + 1e-6f);
+            was = p.slide;
+            if (p.tiles < 1f - 1e-6f || p.alpha < 1f - 1e-6f || p.scale < 1f - 1e-6f) {
+                gone = true;
+                assertEquals("the gap is shut when the board begins to go (f=" + f + ")", 0f, p.slide, 0f);
+                assertEquals(0f, p.score, 0f);
+                assertEquals(0f, p.clock, 0f);
+            }
+            // never over their size as they shrink, no spring
+            assertTrue(p.tiles <= 1f + 1e-6f);
         }
+        assertTrue(gone);
+        // while the gap is still open the tiles are their full size
+        for (float f = TilesBoard.SLIDE_FROM + 0.001f; f <= 1f; f += 0.01f) assertEquals(1f, TilesBoard.phase(f, true, false).tiles, 0f);
         assertEquals(0f, TilesBoard.phase(0f, true, false).tiles, 0f);
-        // the tiles have met (slide 0) while they are still nearly their full size, then shrink away
-        TilesBoard.Phase meet = TilesBoard.phase(TilesBoard.SLIDE_FROM, true, false);
-        assertEquals(0f, meet.slide, 0f);
-        assertTrue(meet.tiles > 0.95f);
+        // time: the gap closes in the first three quarters of the 0.6 s, the board goes in the rest; the swish as it goes
+        long met = Math.round((1f - TilesBoard.SLIDE_FROM) * TilesBoard.OUT_MS);
+        assertTrue(met > 380 && met < 480);
+        long at = TilesBoard.outSwishAt(false);
+        assertTrue(at > 250 && at <= met && at + 100 >= met);
+        assertTrue(TilesBoard.outSwishAt(true) < TilesBoard.duration(false, true));
+    }
+
+    @Test
+    public void liteGoingOutKeepsTheOrderTheGapClosesThenTheBoardFades() {
+        boolean fading = false;
+        for (float f = 1f; f >= 0f; f -= 0.005f) {
+            TilesBoard.Phase p = TilesBoard.phase(f, true, true);
+            if (p.alpha < 1f - 1e-6f || p.scale < 1f - 1e-6f) {
+                fading = true;
+                assertEquals("the gap is shut when the fade begins (f=" + f + ")", 0f, p.slide, 0f);
+                assertEquals(0f, p.score, 0f);
+            }
+            if (p.slide > 0f) assertEquals(1f, p.alpha, 0f);
+        }
+        assertTrue(fading);
+        assertEquals(0f, TilesBoard.phase(0f, true, true).alpha, 0f);
+        assertEquals(1f, TilesBoard.phase(1f, true, true).slide, 1e-5f);
+        assertTrue(TilesBoard.duration(false, true) < TilesBoard.duration(false, false));
     }
 
     @Test
@@ -265,7 +300,6 @@ public class TilesBoardTest {
         assertEquals(1f, half.tiles, 0f);
         assertEquals(1f, half.score, 0f);
         assertEquals(1f, half.clock, 0f);
-        assertEquals(1f, TilesBoard.phase(0.5f, true, true).slide, 0f);
     }
 
     @Test

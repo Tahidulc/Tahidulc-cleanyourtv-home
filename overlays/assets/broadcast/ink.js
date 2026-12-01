@@ -33,10 +33,44 @@
     return best || { ink: WHITE, scrim: { colour: '#000000', alpha: 0.9 }, ratio: 21 };
   }
 
+  // ink kept if it reads on the ground at min, else moved toward white or black (whichever reads better) until it does
+  function legible(ink, ground, min) {
+    if (contrast(ink, ground) >= min) return ink;
+    const toward = contrast(WHITE, ground) >= contrast('#000000', ground) ? WHITE : '#000000';
+    for (let k = 1; k <= 20; k++) { const c = mix(ink, toward, k / 20); if (contrast(c, ground) >= min) return c; }
+    return toward;
+  }
+
+  // Every text colour a full-time skin needs, each chosen against the ground it stands on (sk: FullTimeSkin's tokens; ha, hb:
+  // the clubs' colours for a split header): ink on the page's ground, on a row, on the header (both halves), on the tab; the
+  // quieter inks and the arrows legible; and the shade a mid-tone asks for. A look's own preferred ink (the LED's amber) is
+  // kept where it reads.
+  function palette(sk, ha, hb) {
+    const choose = (gs) => {
+      const p = pick(gs);
+      return sk.prefer && worst(sk.prefer, gs) >= MIN ? { ink: sk.prefer, scrim: null } : p;
+    };
+    const dimOf = (ink, gs) => {
+      let c = mix(ink, gs[0], 0.3);
+      for (let i = 0; i < 2; i++) gs.forEach((g) => { c = legible(c, g, MIN); });
+      // two grounds no one grey reads on (a white half and a black one): the ink itself, with the header's shade
+      return worst(c, gs) >= MIN ? c : ink;
+    };
+    const headG = sk.split ? [ha, hb] : [sk.head];
+    const g = choose([sk.ground]), r = choose([sk.row]), h = choose(headG), t = choose([sk.tab]);
+    return {
+      ink: g.ink, inkRow: r.ink, inkHead: h.ink, tabInk: t.ink,
+      dim: dimOf(g.ink, [sk.ground]), dimRow: dimOf(r.ink, [sk.row]), dimHead: dimOf(h.ink, headG),
+      up: legible('#3DDC84', sk.ground, MIN), dn: legible('#FF6B6B', sk.ground, MIN),
+      scrim: { ground: g.scrim, row: r.scrim, head: h.scrim, tab: t.scrim },
+      on: { ground: [sk.ground], row: [sk.row], head: headG, tab: [sk.tab] },
+    };
+  }
+
   // the shade as a CSS colour
   const css = (s) => { const c = rgb(s.colour); return 'rgba(' + c.join(',') + ',' + s.alpha.toFixed(3) + ')'; };
 
-  const api = { MIN, WHITE, NEAR_BLACK, SHADE, lum, contrast, mix, pick, css };
+  const api = { MIN, WHITE, NEAR_BLACK, SHADE, lum, contrast, mix, pick, css, worst, legible, palette };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.INK = api;
 })(typeof window !== 'undefined' ? window : this);

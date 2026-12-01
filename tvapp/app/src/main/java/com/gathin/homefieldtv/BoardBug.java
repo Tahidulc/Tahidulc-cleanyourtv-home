@@ -1008,7 +1008,8 @@ final class BoardBug extends View {
         if (closing) return;
         closing = true;
         boolean tiles = kind() == CompBug.Kind.TILES;
-        if (tiles) tilesSwish(false);
+        // the swish as the board goes off (the tiles side by side), after the gap has closed
+        if (tiles) postDelayed(() -> tilesSwish(false), com.gathin.broadcast.TilesBoard.outSwishAt(Motion.lite()));
         to(0f, tiles ? com.gathin.broadcast.TilesBoard.duration(false, Motion.lite()) : 460, after);
     }
 
@@ -1096,13 +1097,18 @@ final class BoardBug extends View {
         boolean apart;
         /** Its corners' radius as a share of the board's height (the board's own). */
         float round = 0.14f;
+        /** Tiles: the watched competition's logo, faint behind its pop-outs (null: none), and how strong. */
+        android.graphics.Bitmap mark;
+        float markAlpha;
     }
 
     /** Its strips' look, made again only when its own look changes. */
     StripLook stripLook() {
         CompBug.Kind k = kind();
-        if (strip == null || stripFor != style || stripKind != k || stripCustom != custom) {
-            strip = k != null ? compStrip(k) : strip(style, p);
+        String tiles = k == CompBug.Kind.TILES ? gameKind + "|" + compName : "";
+        if (strip == null || stripFor != style || stripKind != k || stripCustom != custom || !tiles.equals(stripTiles)) {
+            strip = k == CompBug.Kind.TILES ? tilesStrip() : k != null ? compStrip(k) : strip(style, p);
+            stripTiles = tiles;
             if (k == null && custom != null) {
                 // A custom board's pop-outs in its own panel, words and score cell.
                 strip.ground = custom.panel;
@@ -1113,10 +1119,30 @@ final class BoardBug extends View {
             stripKind = k;
             stripCustom = custom;
         }
+        if (k == CompBug.Kind.TILES) {
+            // the watched competition's logo faint behind them, the one for the ground they are on
+            strip.mark = strip.light && compLight != null ? compLight : comp;
+            strip.markAlpha = com.gathin.broadcast.TilesBoard.watermark(strip.ground);
+        }
         return strip;
     }
 
     private com.gathin.broadcast.BoardSpec stripCustom;
+
+    private String stripTiles = "";
+
+    /** Tiles' pop-outs: the colour of the competition being watched (TilesBoard.strip), its ink by the contrast rule. */
+    private StripLook tilesStrip() {
+        int[] c = com.gathin.broadcast.TilesBoard.strip(gameKind, compName);
+        StripLook s = new StripLook();
+        s.ground = c[0];
+        s.ink = c[1];
+        s.dim = c[2];
+        s.block = c[3];
+        s.light = c[1] == com.gathin.broadcast.TextInk.NEAR_BLACK;
+        s.round = 0.14f;
+        return s;
+    }
 
     /** A competition look's strips: its own dark ground and its accent, square cornered. */
     private static StripLook compStrip(CompBug.Kind k) {

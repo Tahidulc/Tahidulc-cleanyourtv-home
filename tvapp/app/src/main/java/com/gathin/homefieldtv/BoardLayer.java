@@ -1210,10 +1210,13 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         ftDue = d;
         // The launcher's own full time and table for this game are let go while these are due or up (BoardInbox).
         BoardInbox.hold(g.id);
+        // dressed as the scoreboard look chosen now (a family board in use: its base look)
+        com.gathin.broadcast.BoardSpec inUse = shownCustom;
+        String ftLook = inUse != null ? inUse.base.name() : BoardPrefs.style(getContext()).name();
         Exec.io(() -> {
             org.json.JSONObject cfg = null;
             try {
-                cfg = com.gathin.broadcast.FullTimeFeed.build(d.m, d.g.id, d.score, FotMob.detailsFor(d.g));
+                cfg = com.gathin.broadcast.FullTimeFeed.build(d.m, d.g.id, d.score, FotMob.detailsFor(d.g), ftLook);
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // none, then
             }

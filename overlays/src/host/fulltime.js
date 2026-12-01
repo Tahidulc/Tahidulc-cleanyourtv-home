@@ -13,10 +13,19 @@
     const c = [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   };
-  // the text on a ground: white or near-black by WCAG contrast (at least 4.5:1), a soft shade behind it on a mid-tone (ink.js)
-  const ink = (bg) => INK.pick(bg).ink;
-  const shade = (e, bg) => {
+  // The skin (cfg.skin: the chosen scoreboard look's tokens, FullTimeSkin): the page as it was when there is none.
+  const DEFAULT_SKIN = { id: 'default', font: 'Outfit', weight: 600, radius: 0, ground: '#0B1736', row: '#16295A', head: '#0B1736', tab: '#FFD43B',
+    accent: '#FFD43B', split: false, mark: false, kits: false, grad: false, enter: 'rise' };
+  let SK = DEFAULT_SKIN, PAL = null;
+  // the text on a ground: white or near-black by WCAG contrast (at least 4.5:1), a soft shade behind it on a mid-tone (ink.js);
+  // a look's own preferred ink (the LED's amber) where it reads
+  const pickInk = (bg) => {
     const p = INK.pick(bg);
+    return SK.prefer && INK.worst(SK.prefer, [].concat(bg)) >= INK.MIN ? { ink: SK.prefer, scrim: null, ratio: p.ratio } : p;
+  };
+  const ink = (bg) => pickInk(bg).ink;
+  const shade = (e, bg) => {
+    const p = pickInk(bg);
     e.style.color = p.ink;
     if (p.scrim) { e.style.background = INK.css(p.scrim); e.style.borderRadius = '8px'; }
     return p;
@@ -47,9 +56,23 @@
 
   function header(title, cfg) {
     const h = el('div', 'hd');
-    h.appendChild(el('div', 'tab', 'FULL TIME'));
-    h.appendChild(el('div', 'ttl', title));
+    if (SK.split) h.classList.add('split');
+    // the competition's logo faint behind the header's words (Tiles, the competitions' looks)
+    if (SK.mark && cfg.compLogo) {
+      const wm = el('img', 'wm' + (PAL && PAL.inkHead === INK.WHITE ? ' dark' : ''));
+      wm.src = cfg.compLogo;
+      wm.alt = '';
+      if (PAL && PAL.inkHead !== INK.WHITE) wm.style.opacity = '.10';
+      h.appendChild(wm);
+    }
+    const tab = el('div', 'tab', 'FULL TIME');
+    if (PAL && PAL.scrim.tab) { tab.style.boxShadow = 'inset 0 0 0 100px ' + INK.css(PAL.scrim.tab); }
+    h.appendChild(tab);
+    const ttl = el('div', 'ttl', title);
+    if (PAL && PAL.scrim.head) { ttl.style.background = INK.css(PAL.scrim.head); }
+    h.appendChild(ttl);
     const comp = el('div', 'comp');
+    if (PAL && PAL.scrim.head) { comp.style.background = INK.css(PAL.scrim.head); comp.style.margin = '10px 12px 10px auto'; comp.style.padding = '0 14px'; comp.style.borderRadius = '8px'; }
     if (cfg.compLogo) {
       const i = el('img');
       i.src = cfg.compLogo;
@@ -82,7 +105,7 @@
         row.style.background = bg;
         row.style.color = ink(bg);
       }
-      const cell = (e) => { if (bg) shade(e, bg); return e; };
+      const cell = (e) => { shade(e, bg || SK.row); return e; };
       row.appendChild(cell(el('div', 'c', r.pos)));
       const mv = el('div', 'mv');
       const m = el('span', r.moved > 0 ? 'up' : r.moved < 0 ? 'dn' : '', r.move);
@@ -180,7 +203,31 @@
     return { el: lt, items, bars };
   }
 
+  // The skin's tokens on the stage: its typeface, radius, grounds and every text colour chosen by contrast (INK.palette).
+  function applySkin(stage, cfg, colours) {
+    SK = Object.assign({}, DEFAULT_SKIN, cfg.skin || {});
+    PAL = INK.palette(SK, colours.h, colours.a);
+    const v = (k, x) => stage.style.setProperty(k, x);
+    const fam = { Outfit: "'Outfit'", Montserrat: "'Montserrat'", BarlowCondensed: "'BarlowCondensed'", BarlowSemi: "'BarlowSemi'", Inter: "'Inter'", Rubik: "'Rubik'", mono: 'ui-monospace, Menlo, monospace' };
+    v('--font', fam[SK.font] || fam.Outfit);
+    v('--w', String(SK.weight));
+    v('--r', SK.radius + 'px');
+    v('--gap', SK.radius > 8 ? '6px' : '3px');
+    v('--plate-r', SK.kits ? '24%' : SK.radius > 8 ? '30%' : '50%');
+    v('--ground', SK.ground); v('--row', SK.row); v('--head', SK.head);
+    v('--ink', PAL.ink); v('--ink-row', PAL.inkRow); v('--ink-head', PAL.inkHead);
+    v('--dim', PAL.dim); v('--dim-row', PAL.dimRow); v('--dim-head', PAL.dimHead);
+    // the page as it was keeps its own blue-greys (they read: 6.9, 7.3, 11 to 1)
+    if (SK.id === 'default') { v('--dim', '#8FA0C8'); v('--dim-row', '#AEBBD8'); v('--dim-head', '#C9D3EC'); }
+    v('--tab', SK.tab); v('--tab-ink', PAL.tabInk); v('--accent', SK.accent);
+    v('--up', PAL.up); v('--dn', PAL.dn);
+    v('--ha', colours.h); v('--hb', colours.a);
+    stage.className = SK.grad ? 'grad' : '';
+  }
+
   window.FT = {
+    skin() { return SK; },
+    palette() { return PAL; },
     build(cfg) {
       const stage = document.getElementById('stage');
       stage.textContent = '';
@@ -188,6 +235,7 @@
       // two clubs in near the same colour: the away side in its second colour (or white) so both are told apart
       if (dist(h, a) < 120) a = hexOk(cfg.away && cfg.away.color2, lum(h) > 0.4 ? '#1B3F8F' : '#F2F2F2');
       const colours = { h, a };
+      applySkin(stage, cfg, colours);
       segs = [];
       (cfg.seq || []).forEach((s) => {
         const o = s.kind === 'table' ? table(cfg, colours) : stats(cfg, colours);
@@ -206,10 +254,24 @@
         if (t < 0 || t > s.show + s.out) { e.style.visibility = 'hidden'; return; }
         e.style.visibility = 'visible';
         const h = e.offsetHeight + 80;
-        let y = 0;
-        if (t < IN) y = (1 - easeOut(t / IN)) * h;
-        else if (t > s.show) y = easeIn(clamp((t - s.show) / s.out, 0, 1)) * h;
-        e.style.transform = 'translateY(' + y.toFixed(1) + 'px)';
+        // how far on it is, 0 off to 1 all there, and how it arrives and goes by skin (SK.enter)
+        const on = t < IN ? easeOut(t / IN) : t > s.show ? 1 - easeIn(clamp((t - s.show) / s.out, 0, 1)) : 1;
+        const mode = SK.enter;
+        e.style.opacity = '1';
+        e.style.clipPath = 'none';
+        if (mode === 'fade') {
+          e.style.opacity = on.toFixed(3);
+          e.style.transform = 'translateY(' + ((1 - on) * 28).toFixed(1) + 'px)';
+        } else if (mode === 'wipe') {
+          e.style.clipPath = 'inset(0 ' + ((1 - on) * 100).toFixed(2) + '% 0 0)';
+          e.style.transform = 'none';
+        } else if (mode === 'pop') {
+          e.style.opacity = on.toFixed(3);
+          e.style.transformOrigin = '50% 100%';
+          e.style.transform = 'translateY(' + ((1 - on) * 40).toFixed(1) + 'px) scale(' + (0.92 + 0.08 * on).toFixed(3) + ')';
+        } else {
+          e.style.transform = 'translateY(' + ((1 - on) * h).toFixed(1) + 'px)';
+        }
         // the rows follow the header, one after another
         s.items.forEach((it, i) => {
           const p = clamp((t - 350 - i * 70) / 280, 0, 1);

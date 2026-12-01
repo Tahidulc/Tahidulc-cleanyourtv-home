@@ -231,4 +231,37 @@ public class TilesPreviewTest {
         }
         assertTrue("it moves", moved > in);
     }
+
+    /**
+     * The going out (0.6 s) at 30 frames a second: the score and clock fade as the tiles slide together over the panel and
+     * squeeze it away, then, the tiles side by side, the whole board goes off. Frames for ffmpeg and three stills (board up,
+     * tiles together, gone).
+     */
+    @Test
+    public void theCloseFrames() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        CompBug bug = new CompBug(ctx);
+        int w = 1280, h = 360, fps = 30, n = 0;
+        int hold = fps / 2, out = Math.round(TilesBoard.OUT_MS * fps / 1000f), tail = 8;
+        Bitmap together = null, gone = null, up = null;
+        boolean met = false;
+        for (int i = 0; i < hold + out + tail; i++) {
+            CompBug.Data d = data(GAMES[0], false);
+            d.pop = i < hold ? 1f : i < hold + out ? 1f - (i - hold + 1) / (float) out : 0f;
+            d.popClosing = i >= hold;
+            Bitmap b = shot(bug, d, w, h);
+            if (i == hold - 1) up = b;
+            TilesBoard.Phase ph = TilesBoard.phase(d.pop, d.popClosing, false);
+            if (!met && i >= hold && ph.slide == 0f && d.pop > 0f) {
+                met = true;
+                together = b;
+            }
+            if (i == hold + out + tail - 1) gone = b;
+            write(b, String.format("close/c%04d.png", n++));
+        }
+        assertTrue("the tiles meet before the board goes", met);
+        write(up, "tiles-close-1-up.png");
+        write(together, "tiles-close-2-together.png");
+        write(gone, "tiles-close-3-gone.png");
+    }
 }

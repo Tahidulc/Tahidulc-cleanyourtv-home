@@ -235,6 +235,9 @@ abstract class BoardSide extends View {
     }
 
     /** What it shows, between start and end, h high. */
+    private final Paint markPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final android.graphics.PorterDuffColorFilter markWhite = new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN);
+
     protected abstract void content(Canvas cv, int w, int h);
 
     /** What stands out of it, drawn unclipped by its ground (above its top, up to head): the strip h high from 0. */
@@ -259,6 +262,16 @@ abstract class BoardSide extends View {
         cv.drawPath(shape, ground);
         cv.save();
         cv.clipPath(shape);
+        if (look.mark != null && !look.mark.isRecycled() && look.mark.getHeight() > 0) {
+            // Tiles: the watched competition's logo, faint, at the far end where the words are not (if it fits)
+            float mh = h * 1.15f, mw = Math.min(mh * look.mark.getWidth() / look.mark.getHeight(), w * 0.3f);
+            mh = mw * look.mark.getHeight() / look.mark.getWidth();
+            float mx = leftOf ? 0f + mw * 0.1f : w - mw * 1.1f;
+            box.set(mx, (h - mh) / 2f, mx + mw, (h + mh) / 2f);
+            markPaint.setAlpha(Math.round(255 * look.markAlpha));
+            markPaint.setColorFilter(look.light ? null : markWhite);
+            cv.drawBitmap(look.mark, null, box, markPaint);
+        }
         int top = stripe(), low = stripeLow();
         float sw = top != 0 ? stripeW(unit) : 0f;
         if (top != 0) {
