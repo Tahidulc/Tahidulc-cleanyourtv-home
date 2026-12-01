@@ -98,6 +98,7 @@ final class FormatWatch implements Player.Listener, AnalyticsListener {
         audioKey = "";
         fresh = true;
         heard = false;
+        ad = subs = false;
         tv.outEncoding = C.ENCODING_INVALID;
         tv.outChannels = 0;
         tv.dvDecoding = -1;
@@ -122,9 +123,11 @@ final class FormatWatch implements Player.Listener, AnalyticsListener {
 
     @Override public void onTracksChanged(@NonNull Tracks tracks) {
         Format v = null, a = null;
-        boolean anyVideo = false, anyAudio = false;
+        boolean anyVideo = false, anyAudio = false, describes = false, text = false;
         for (Tracks.Group g : tracks.getGroups()) {
             int type = g.getType();
+            if (type == C.TRACK_TYPE_TEXT) text |= g.length > 0;
+            if (type == C.TRACK_TYPE_AUDIO) for (int i = 0; i < g.length; i++) describes |= TrackFormats.describes(g.getTrackFormat(i));
             if (type != C.TRACK_TYPE_VIDEO && type != C.TRACK_TYPE_AUDIO) continue;
             for (int i = 0; i < g.length; i++) {
                 if (!g.isTrackSelected(i)) continue;
@@ -136,7 +139,27 @@ final class FormatWatch implements Player.Listener, AnalyticsListener {
         }
         // Nothing chosen yet (the tracks still being read): not a stream without them.
         if (!anyVideo && !anyAudio) return;
+        ad = describes;
+        subs = text;
         tracks(v, a);
+    }
+
+    /** An audio-described track is offered, subtitles are (the live card's AD and S). */
+    private boolean ad, subs;
+
+    /** Previews and tests: as if the stream offered an audio-described track, subtitles. */
+    void extras(boolean ad, boolean subs) {
+        this.ad = ad;
+        this.subs = subs;
+    }
+
+    /**
+     * The live card's badge row from what really plays (TrackFormats.badges: UHD · HDR10 · 50 FPS · 5.1 · AD · S ·
+     * LIVE); empty until its tracks are known.
+     */
+    List<String> badges(int fps, boolean live) {
+        if (!heard) return new java.util.ArrayList<>();
+        return TrackFormats.badges(video, decodedW, decodedH, audio, says, fps, ad, subs, live);
     }
 
     @Override public void onVideoSizeChanged(@NonNull VideoSize size) {

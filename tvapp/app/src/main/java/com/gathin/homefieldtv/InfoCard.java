@@ -48,9 +48,10 @@ import java.util.List;
  *                      to a channel)
  *   (no kicker)        no LIVE badge and no category since 3.7: the words start at the card's top
  *   the title          44 px bold, one line
- *   its line           "19:30 – 22:00", the bar (200 x 6) and what's left ("40 min left"), then the chips for the
- *                      picture and the sound as the player has them (FHD, 50 FPS, STEREO); from the archive its length
+ *   its line           "19:30 – 22:00", the bar (200 x 6) and what's left ("40 min left"); from the archive its length
  *   what it is about   21 px, up to three lines
+ *   the badge row      under it (mock-up Q1), the classic guide's: UHD · HDR10 · 50 FPS · 5.1 · AD · S · LIVE, outlined
+ *                      white badges 42 high, from what really plays (TrackFormats.badges: the stream's real values)
  *   what's next        at the right, 420 wide: "NEXT · 22:00", its picture (420 x 170, fitted round its faces:
  *                      PicTile), its title (22 px) and times
  * </pre>
@@ -75,6 +76,12 @@ final class InfoCard {
     static final float NAME_Y = 40f + 150f + 30f, NAME_W = 170f;
     /** What's next: its left, its width, its picture's height. */
     static final float NEXT_X = 1412f, NEXT_W = 420f, NEXT_H = 170f;
+    /**
+     * The badge row (mock-up Q1): its badges' height, corners, side padding and gap, its line's colour, the gap above it
+     * under what the programme is about and the room kept under it (design px).
+     */
+    static final float BADGE_H = 42f, BADGE_R = 8f, BADGE_PAD = 14f, BADGE_GAP = 10f, BADGE_GAP_ABOVE = 14f, BADGE_FOOT = 22f;
+    static final int BADGE_LINE = 0xD9FFFFFF;
     /** The picture's cross-fade from one programme's to the next. */
     static final long FADE_MS = 220;
     /** Over a picture: the words stop this far before its faces (design px), and never narrower than WORDS_MIN. */
@@ -99,7 +106,7 @@ final class InfoCard {
             nextShade = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
     private final TextPaint titleP = Type.paint(44f, Type.BOLD, Look07.L1), nameP = Type.paint(20f, Type.SEMIBOLD, Look07.L2);
     private final TextPaint metaP = Type.clock(21f, Type.MEDIUM, Look07.L2), descP = Type.paint(21f, Type.REGULAR, Look07.L2);
-    private final TextPaint chipP = Type.paint(16f, Type.BOLD, Look07.L1), nextLabelP = Type.label(Type.LABEL, Look07.L3);
+    private final TextPaint badgeP = Type.paint(20f, Type.BOLD, Look07.L1), nextLabelP = Type.label(Type.LABEL, Look07.L3);
     private final TextPaint nextTitleP = Type.paint(22f, Type.SEMIBOLD, Look07.L1), nextTimeP = Type.clock(18f, Type.MEDIUM, Look07.L3);
     private final RectF r = new RectF();
     /** Laid out once: what the programme is about (for descKey, at descWidth), and its lines' widest. */
@@ -120,13 +127,14 @@ final class InfoCard {
     private long picAt = -10_000L;
     private boolean fading;
     private final TextFit titles = new TextFit(titleP, 64), names = new TextFit(nameP, 64), metas = new TextFit(metaP, 64),
-            nextTitles = new TextFit(nextTitleP, 64), chips = new TextFit(chipP, 32);
+            nextTitles = new TextFit(nextTitleP, 64), badges = new TextFit(badgeP, 32);
 
     InfoCard(View owner) {
         this.owner = owner;
         this.redraw = owner::invalidate;
         next = new PicTile(owner);
         ring.setStyle(Paint.Style.STROKE);
+        badgeP.setLetterSpacing(0.06f);
         // Unit boxes, stretched to the words (made once: nothing made a frame).
         PicTile.shades(wordsShade, wordsFade, SHADE, SHADE_LEFT, SHADE_WORDS);
         nextShade.setShader(new LinearGradient(0, 0, 1, 0, new int[]{SHADE, SHADE_NEXT_IN << 24 | SHADE, SHADE_NEXT << 24 | SHADE},
@@ -243,6 +251,7 @@ final class InfoCard {
             float end = x0 + Math.min(wordsRight - x0, titles.width(title));
             end = Math.max(end, x0 + Math.min(wordsRight - x0, lineWidth(s, i, now, archived, chipWords)));
             if (hasDesc) end = Math.max(end, x0 + descWide);
+            end = Math.max(end, x0 + Math.min(wordsRight - x0, badgesWidth(chipWords)));
             shade(c, end, faces, shown);
         }
 
@@ -261,7 +270,7 @@ final class InfoCard {
         // The title.
         titles.line(c, title, x0, Ui.f(top + TITLE_Y), right - x0);
 
-        // Its line: the times, how far through and what's left (or the archive's length), the chips.
+        // Its line: the times, how far through and what's left (or the archive's length).
         float cy = Ui.f(top + LINE_Y), base = Type.centred(metaP, cy), gap = Ui.f(16f);
         x = x0;
         if (i >= 0) {
@@ -288,19 +297,15 @@ final class InfoCard {
             c.drawText(none, x, base, metaP);
             x += metas.width(none) + gap;
         }
-        if (chipWords != null) {
-            for (int k = 0; k < chipWords.size(); k++) {
-                String w = chipWords.get(k);
-                if (w == null || w.isEmpty()) continue;
-                float cw = chips.width(w) + Ui.f(20f);
-                if (x + cw > right) break;
-                drawChip(c, x, cy, w, cw);
-                x += cw + Ui.f(10f);
-            }
-        }
-
-        // What it is about, two lines.
+        // What it is about, up to three lines.
         if (hasDesc) Ui.draw(c, descL, x0, Ui.f(top + DESC_Y));
+
+        // The badge row (mock-up Q1): what really plays, under what it is about.
+        if (chipWords != null && !chipWords.isEmpty()) {
+            float rowTop = Math.min(Ui.f(top + H - BADGE_FOOT - BADGE_H),
+                    hasDesc ? Ui.f(top + DESC_Y) + descL.getHeight() + Ui.f(BADGE_GAP_ABOVE) : Ui.f(top + DESC_Y));
+            badges(c, x0, rowTop + Ui.f(BADGE_H) / 2f, right, chipWords);
+        }
 
         // What's next: its time, its picture fitted round its faces, its title and times.
         int nx = s == null ? -1 : i >= 0 ? (i + 1 < s.start.length ? i + 1 : -1) : s.after(at);
@@ -318,13 +323,40 @@ final class InfoCard {
             if (com.gathin.homefieldtv.prefs.Look.progress) w += Ui.f(200f) + gap;
             w += metas.width(leftWords(s.stop[i] - now)) + gap;
         }
-        if (chipWords != null) {
-            for (int k = 0; k < chipWords.size(); k++) {
-                String c = chipWords.get(k);
-                if (c != null && !c.isEmpty()) w += chips.width(c) + Ui.f(30f);
-            }
+        return Math.max(w, badgesWidth(chipWords));
+    }
+
+    /** The badge row's width as drawn (kept widths). */
+    private float badgesWidth(List<String> words) {
+        if (words == null) return 0f;
+        float w = 0f;
+        for (int k = 0; k < words.size(); k++) {
+            String b = words.get(k);
+            if (b != null && !b.isEmpty()) w += badges.width(b) + Ui.f(BADGE_PAD * 2 + BADGE_GAP);
         }
         return w;
+    }
+
+    /**
+     * The badge row, the classic guide's (mock-up Q1): UHD · HDR10 · 50 FPS · 5.1 · AD · S · LIVE, each an outlined
+     * white badge BADGE_H high (a 2 px white line, rounded BADGE_R, its words bold and spaced in white), BADGE_GAP apart,
+     * from x on cy as far as right goes.
+     */
+    private void badges(Canvas c, float x, float cy, float right, List<String> words) {
+        float h = Ui.f(BADGE_H), sw = Math.max(1f, Ui.f(2f)), rad = Ui.f(BADGE_R);
+        ring.setStrokeWidth(sw);
+        ring.setColor(BADGE_LINE);
+        for (int k = 0; k < words.size(); k++) {
+            String w = words.get(k);
+            if (w == null || w.isEmpty()) continue;
+            float bw = badges.width(w) + Ui.f(BADGE_PAD * 2);
+            if (x + bw > right) break;
+            RectF br = chipBox;
+            br.set(x + sw / 2f, cy - h / 2f + sw / 2f, x + bw - sw / 2f, cy + h / 2f - sw / 2f);
+            c.drawRoundRect(br, rad, rad, ring);
+            c.drawText(w, x + Ui.f(BADGE_PAD), Type.centred(badgeP, cy), badgeP);
+            x += bw + Ui.f(BADGE_GAP);
+        }
     }
 
     /**
@@ -420,20 +452,6 @@ final class InfoCard {
         c.drawRoundRect(r.left + sw / 2f, r.top + sw / 2f, r.right - sw / 2f, r.bottom - sw / 2f, rad, rad, ring);
         nextTitles.line(c, s.title[n], x, Ui.f(top + 64f + NEXT_H + 33f), Ui.f(NEXT_W));
         c.drawText(Words.span(s.start[n], s.stop[n]), x, Ui.f(top + 64f + NEXT_H + 58f), nextTimeP);
-    }
-
-    /** A chip on the card: white at 14 % with a hairline at 22 %, 30 high, its letters bold and spaced. */
-    private void drawChip(Canvas c, float x, float cy, String w, float cw) {
-        float h = Ui.f(30f);
-        RectF cr = chipBox;
-        cr.set(x, cy - h / 2f, x + cw, cy + h / 2f);
-        fill.setColor(0x24FFFFFF);
-        c.drawRoundRect(cr, Ui.f(8f), Ui.f(8f), fill);
-        float sw = Math.max(1f, Ui.f(1f));
-        ring.setStrokeWidth(sw);
-        ring.setColor(0x38FFFFFF);
-        c.drawRoundRect(cr.left + sw / 2f, cr.top + sw / 2f, cr.right - sw / 2f, cr.bottom - sw / 2f, Ui.f(8f), Ui.f(8f), ring);
-        c.drawText(w, x + Ui.f(10f), Type.centred(chipP, cy), chipP);
     }
 
     private final RectF chipBox = new RectF();

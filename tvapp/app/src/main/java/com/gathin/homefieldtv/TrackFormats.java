@@ -436,6 +436,49 @@ final class TrackFormats {
         return words;
     }
 
+    // ---- the live card's badges (mock-up Q1) --------------------------------------------------------------------------
+
+    /**
+     * Pure: the classic guide's badge row for what really plays, from the same reading: its quality (UHD, QHD, FHD, HD,
+     * SD), its HDR as the stream has it (DV, HDR10+, HDR10, HLG; none for SDR), its frames a second ("50 FPS"), its sound
+     * (ATMOS, 7.1, 5.1, STEREO, MONO), AD where an audio-described track is offered, S where subtitles are, and LIVE;
+     * each left out where not known.
+     */
+    static List<String> badges(Format video, int decodedW, int decodedH, Format audio, String says, int fps, boolean ad,
+                               boolean subs, boolean live) {
+        List<String> out = new ArrayList<>(7);
+        if (video != null) {
+            int w = decodedW > 0 ? decodedW : video.width, h = decodedH > 0 ? decodedH : video.height;
+            String q = quality(w, h);
+            if (!q.isEmpty()) out.add(q.equals(UHD) ? "UHD" : q.equals(QHD) ? "QHD" : q.equals(FHD) ? "FHD" : q.equals(HD) ? "HD" : "SD");
+            String hdr = hdr(video.sampleMimeType, video.codecs, video.colorInfo, says);
+            if (DOLBY_VISION.equals(hdr)) out.add("DV");
+            else if (!SDR.equals(hdr)) out.add(hdr);
+        }
+        if (fps > 0) out.add(fps + " FPS");
+        if (audio != null) {
+            String label = audio.label == null ? "" : audio.label;
+            if (atmos(audio.sampleMimeType, audio.codecs, label, says)) {
+                out.add("ATMOS");
+            } else {
+                String ch = channels(audio.channelCount);
+                if (!ch.isEmpty()) out.add(ch.toUpperCase(Locale.ROOT));
+            }
+        }
+        if (ad) out.add("AD");
+        if (subs) out.add("S");
+        if (live) out.add("LIVE");
+        return out;
+    }
+
+    /** Pure: a sound track that describes the picture for those who can't see it (its role, or its label saying so). */
+    static boolean describes(Format a) {
+        if (a == null) return false;
+        if ((a.roleFlags & C.ROLE_FLAG_DESCRIBES_VIDEO) != 0) return true;
+        String l = a.label == null ? "" : " " + a.label.toLowerCase(Locale.ROOT).replaceAll("[^a-z]+", " ") + " ";
+        return l.contains("audio description") || l.contains(" described ") || l.contains(" ad ");
+    }
+
     // ---- words -------------------------------------------------------------------------------------------------------
 
     /** Pure: a chip's case: capitals, but a "p" after digits kept small ("1080p", "4K UHD", "DOLBY ATMOS 7.1"). */

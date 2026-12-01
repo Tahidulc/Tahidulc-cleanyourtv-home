@@ -255,6 +255,17 @@ final class LiveTv {
         return formats.shown();
     }
 
+    /**
+     * The info card's badge row for the channel playing, from its real tracks (TrackFormats.badges: UHD · HDR10 · 50 FPS
+     * · 5.1 · AD · S · LIVE; LIVE only at the live edge); empty until they are known.
+     */
+    List<String> badges() {
+        return formats.badges(fps(), cur != null && !behind());
+    }
+
+    /** Previews: the stand-in stream offers an audio-described track and subtitles. */
+    static boolean previewAd, previewSubs;
+
     /** How many channels' tracks have become known since the app started: one more is a channel just started. */
     int formatsStarted() {
         return formatsStarted;
@@ -600,6 +611,7 @@ final class LiveTv {
         }
         if (Exec.inline) {
             // Previews: the still's size and the stand-in sound as the tracks.
+            if (!same) formats.extras(previewAd, previewSubs);
             if (!same) formats.tracks(new Format.Builder().setSampleMimeType(androidx.media3.common.MimeTypes.VIDEO_H264)
                     .setWidth(previewWidth).setHeight(previewHeight).build(), audioFormat());
             set(PLAYING);

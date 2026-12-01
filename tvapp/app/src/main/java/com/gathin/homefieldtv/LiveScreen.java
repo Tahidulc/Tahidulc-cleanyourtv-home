@@ -1006,21 +1006,13 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     }
 
     /**
-     * The chips for the channel playing: what really plays, from its tracks (TrackFormats, as the film player's and the
-     * tag's): its quality, its frames a second, its HDR and its sound ("1080p", "50 FPS", "SDR", "AAC STEREO"); before the
-     * tracks are known, the player's badge, frames a second and channels as before (FHD, 50 FPS, STEREO).
+     * The info card's badge row for the channel playing (mock-up Q1): what really plays, from its tracks, by the same
+     * reading as the film player's chips and the tag (TrackFormats.badges): UHD · HDR10 · 50 FPS · 5.1 · AD · S · LIVE;
+     * before the tracks are known, the player's badge, frames a second and channels as before (FHD, 50 FPS, STEREO).
      */
     static List<String> chips(LiveTv live) {
         List<String> out = new ArrayList<>(4);
-        TrackFormats.Shown now = live.formats();
-        if (now.known()) {
-            if (!now.quality.isEmpty()) out.add(TrackFormats.chipCase(now.quality));
-            String fps = live.format()[2];
-            if (!fps.isEmpty()) out.add(fps.toUpperCase(Locale.ROOT));
-            if (!now.hdr.isEmpty()) out.add(TrackFormats.chipCase(now.hdr));
-            if (!now.audio.isEmpty()) out.add(TrackFormats.chipCase(now.audio));
-            return out;
-        }
+        if (live.formats().known()) return live.badges();
         String[] f = live.format();
         if (!f[0].isEmpty()) out.add(f[0]);
         if (f.length > 2 && !f[2].isEmpty()) out.add(f[2].toUpperCase(Locale.ROOT));
