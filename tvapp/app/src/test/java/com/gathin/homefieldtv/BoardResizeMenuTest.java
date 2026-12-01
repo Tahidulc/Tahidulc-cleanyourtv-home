@@ -48,7 +48,9 @@ public class BoardResizeMenuTest {
         assertTrue(lines[7], lines[BoardMenu.M_MOVE_LOGO].startsWith("Logo's position"));
         assertTrue(lines[8], lines[BoardMenu.M_RESET_SIZE].startsWith("Reset size:  ‹  This channel  ›"));
         // above the switches and the pickers
-        assertEquals(BoardMenu.M_RESET_SIZE + 1, BoardMenu.M_BOARD);
+        assertEquals(BoardMenu.M_RESET_SIZE + 1, BoardMenu.M_HAND);
+        assertEquals(BoardMenu.M_HAND + 1, BoardMenu.M_BOARD);
+        assertTrue(lines[BoardMenu.M_HAND].startsWith("Scoreboard and logo, by hand:  ‹  Off  ›"));
         assertTrue(lines[BoardMenu.M_BOARD].startsWith("Scoreboard:"));
         assertTrue(lines[BoardMenu.M_LOOK].startsWith("Scoreboard look:"));
         assertTrue(lines[BoardMenu.M_LOGO_LOOK].startsWith("Logo's look:"));
@@ -181,5 +183,62 @@ public class BoardResizeMenuTest {
         BoardPrefs.resetSizes(c, "chan-a", true);
         assertEquals(s.bh, BoardPrefs.place(c, "chan-b").bh, 1e-6f);
         assertEquals(1f, BoardPrefs.place(c, "chan-b").ww, 0f);
+    }
+
+    // ---- by hand (the launcher's "Scoreboard and logo, by hand") -----------------------------------------------------------
+
+    @Test public void byHandStepsOffTheChannelsGameEachGameThenTheLogoOnlyRound() {
+        java.util.List<String> ids = java.util.Arrays.asList("g1", "g2");
+        assertEquals("", BoardPrefs.nextHand(null, ids, 1));
+        assertEquals("g1", BoardPrefs.nextHand("", ids, 1));
+        assertEquals("g2", BoardPrefs.nextHand("g1", ids, 1));
+        assertEquals(BoardPrefs.NO_GAME, BoardPrefs.nextHand("g2", ids, 1));
+        assertEquals(null, BoardPrefs.nextHand(BoardPrefs.NO_GAME, ids, 1));
+        assertEquals(BoardPrefs.NO_GAME, BoardPrefs.nextHand(null, ids, -1));
+        assertEquals("g2", BoardPrefs.nextHand(BoardPrefs.NO_GAME, ids, -1));
+        assertEquals("", BoardPrefs.nextHand("unknown", java.util.Collections.emptyList(), 0));
+        assertEquals("Off", BoardPrefs.handWords(false, "g1", "A v B"));
+        assertEquals("The channel's game", BoardPrefs.handWords(true, "", ""));
+        assertEquals("The logo only", BoardPrefs.handWords(true, BoardPrefs.NO_GAME, ""));
+        assertEquals("A v B", BoardPrefs.handWords(true, "g1", "A v B"));
+    }
+
+    @Test public void byHandIsKeptUntilSwitchedOffOrTwelveHoursAreOver() {
+        assertTrue(!BoardPrefs.handOn(c));
+        BoardPrefs.setHand(c, true, "g1", "Whitebrook v Riverside");
+        assertTrue(BoardPrefs.handOn(c));
+        assertEquals("g1", BoardPrefs.handGame(c));
+        assertEquals("Whitebrook v Riverside", BoardPrefs.handLabel(c));
+        // twelve hours at most
+        c.getSharedPreferences("scoreboard", Context.MODE_PRIVATE).edit().putLong("hand_until", System.currentTimeMillis() - 1).commit();
+        assertTrue(!BoardPrefs.handOn(c));
+        BoardPrefs.setHand(c, true, BoardPrefs.NO_GAME, "");
+        assertTrue(BoardPrefs.handOn(c));
+        assertEquals(BoardPrefs.NO_GAME, BoardPrefs.handGame(c));
+        BoardPrefs.setHand(c, false, null, null);
+        assertTrue(!BoardPrefs.handOn(c));
+        assertEquals("", BoardPrefs.handGame(c));
+        // it sits with the resize items at the top of the menu and says what it is
+        BoardMenu.MenuState m = new BoardMenu.MenuState();
+        m.hand = BoardPrefs.handWords(true, "g1", "A v B");
+        assertTrue(BoardMenu.menuLines(m)[BoardMenu.M_HAND].startsWith("Scoreboard and logo, by hand:  ‹  A v B  ›"));
+        assertTrue(BoardMenu.sizeLine(BoardMenu.M_HAND));
+    }
+
+    @Test public void theGamesByHandChoosesAmongAreThoseNotOverLiveFirst() {
+        com.gathin.homefieldtv.sports.Game over = new com.gathin.homefieldtv.sports.Game(), live = new com.gathin.homefieldtv.sports.Game(),
+                soon = new com.gathin.homefieldtv.sports.Game();
+        over.id = "o";
+        over.state = com.gathin.homefieldtv.sports.Game.POST;
+        soon.id = "s";
+        soon.state = com.gathin.homefieldtv.sports.Game.PRE;
+        soon.kickoff = System.currentTimeMillis() + 600_000L;
+        live.id = "l";
+        live.state = com.gathin.homefieldtv.sports.Game.LIVE;
+        java.util.List<com.gathin.homefieldtv.sports.Game> got = BoardLayer.pickable(java.util.Arrays.asList(over, soon, live));
+        assertEquals(2, got.size());
+        assertEquals("l", got.get(0).id);
+        assertEquals("s", got.get(1).id);
+        assertTrue(BoardLayer.pickable(null).isEmpty());
     }
 }

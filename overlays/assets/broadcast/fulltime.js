@@ -93,7 +93,7 @@
       cols.appendChild(c);
     });
     lt.appendChild(cols);
-    const rows = [];
+    const rows = [], moves = [];
     (cfg.table || []).forEach((r) => {
       if (r.gap) {
         lt.appendChild(el('div', 'row gap'));
@@ -106,9 +106,11 @@
         row.style.color = ink(bg);
       }
       const cell = (e) => { shade(e, bg || SK.row); return e; };
-      row.appendChild(cell(el('div', 'c', r.pos)));
+      const posCell = cell(el('div', 'c', r.pos));
+      row.appendChild(posCell);
       const mv = el('div', 'mv');
-      const m = el('span', r.moved > 0 ? 'up' : r.moved < 0 ? 'dn' : '', r.move);
+      // after a result: an arrow with the places moved, or a quiet "=" where nothing moved (r.bpos: the table before it is known)
+      const m = el('span', r.moved > 0 ? 'up' : r.moved < 0 ? 'dn' : '', r.bpos != null && !r.moved ? '=' : r.move);
       mv.appendChild(m);
       row.appendChild(mv);
       // a lit row's crest on a white plate, so it never sinks into the club's own colour
@@ -120,13 +122,15 @@
         row.appendChild(crest(r.crest, r.name, '#2B4486'));
       }
       row.appendChild(cell(el('div', 'nm', r.name)));
-      row.appendChild(cell(el('div', 'r', r.p)));
-      row.appendChild(cell(el('div', 'r', r.gd)));
-      row.appendChild(cell(el('div', 'r pts', r.pts)));
+      const pCell = cell(el('div', 'r', r.p)), gdCell = cell(el('div', 'r', r.gd)), ptsCell = cell(el('div', 'r pts', r.pts));
+      row.appendChild(pCell);
+      row.appendChild(gdCell);
+      row.appendChild(ptsCell);
       lt.appendChild(row);
       rows.push(row);
+      if (r.bpos != null) moves.push({ row, r, posCell, m, pCell, gdCell, ptsCell });
     });
-    return { el: lt, items: rows, bars: null };
+    return { el: lt, items: rows, bars: null, moves: moves.length ? moves : null };
   }
 
   function stats(cfg, colours) {
@@ -225,6 +229,39 @@
     stage.className = SK.grad ? 'grad' : '';
   }
 
+  // ---- the places changing, after a result ------------------------------------------------------------------------------
+  // The table as it stood before the result for about a second, then the rows that moved slide to their new places (a FLIP:
+  // transforms and opacity only, each row set down in its new place and moved back by how far it has to go), the played,
+  // goal difference and points ticking up, each club that moved with its arrow fading in beside its position. Lite (flat):
+  // no sliding, a short crossfade with the arrows.
+  const MOVE_AT = 2100, MOVE_MS = 1200, MOVE_LITE_MS = 600;
+  const signed = (n) => (n > 0 ? '+' + n : String(n));
+  const tick = (a, b, e) => Math.round(a + (b - a) * e);
+  function animateMoves(s, t) {
+    const lite = document.documentElement.classList.contains('flat');
+    const dur = lite ? MOVE_LITE_MS : MOVE_MS;
+    const p = clamp((t - MOVE_AT) / dur, 0, 1), e = lite ? p : 1 - Math.pow(1 - p, 3);
+    if (s.step == null) {
+      const rs = s.moves.map((m) => m.row);
+      s.step = rs.length > 1 ? Math.abs(rs[1].offsetTop - rs[0].offsetTop) || 43 : 43;
+    }
+    s.moves.forEach((m) => {
+      const r = m.r;
+      const x = m.row._x || 0;
+      // FLIP: the row is in its new place; it starts as far from it as the place it was in
+      const y = lite ? 0 : (r.bpos - r.pos) * s.step * (1 - e);
+      m.row.style.transform = 'translate(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px)';
+      m.row.style.zIndex = y !== 0 ? '2' : '0';
+      const half = lite ? p >= 0.5 : null;
+      m.posCell.textContent = lite ? (half ? r.pos : r.bpos) : tick(r.bpos, r.pos, e);
+      m.pCell.textContent = tick(r.bp, r.p, e);
+      m.gdCell.textContent = signed(tick(r.bgd, r.gdn, e));
+      m.ptsCell.textContent = tick(r.bpts, r.pts, e);
+      // the arrow fades in once the row is under way
+      m.m.style.opacity = clamp((p - 0.35) / 0.4, 0, 1).toFixed(3);
+    });
+  }
+
   window.FT = {
     skin() { return SK; },
     palette() { return PAL; },
@@ -276,8 +313,10 @@
         s.items.forEach((it, i) => {
           const p = clamp((t - 350 - i * 70) / 280, 0, 1);
           it.style.opacity = p.toFixed(3);
-          it.style.transform = 'translateX(' + ((1 - easeOut(p)) * -28).toFixed(1) + 'px)';
+          it._x = (1 - easeOut(p)) * -28;
+          it.style.transform = 'translateX(' + it._x.toFixed(1) + 'px)';
         });
+        if (s.moves) animateMoves(s, t);
         // the bars grow from an even split to their share once their row is in
         if (s.bars) {
           s.bars.forEach((b) => {

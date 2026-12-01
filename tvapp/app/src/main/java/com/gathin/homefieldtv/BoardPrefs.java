@@ -246,6 +246,59 @@ final class BoardPrefs {
         else prefs(c).edit().putString(CUSTOM, id).apply();
     }
 
+    // ---- by hand (the launcher's "Scoreboard and logo, by hand") -------------------------------------------------------
+
+    /** By hand: twelve hours at most; NO_GAME: the logo's cover alone; "": the channel's own game; else a game's id. */
+    static final long HAND_MS = 12 * 3_600_000L;
+    static final String NO_GAME = "-";
+
+    /** Whether the scoreboard and the logo's cover are up by hand now (kept until switched off, twelve hours at most). */
+    static boolean handOn(Context c) {
+        SharedPreferences p = prefs(c);
+        return p.getBoolean("hand", false) && System.currentTimeMillis() < p.getLong("hand_until", 0);
+    }
+
+    /** The game chosen by hand ("": the channel's own, NO_GAME: the logo alone, else a game's id). */
+    static String handGame(Context c) {
+        return prefs(c).getString("hand_game", "");
+    }
+
+    /** Up by hand for a game (null: switched off); the label is what the menu says. */
+    static void setHand(Context c, boolean on, String game, String label) {
+        SharedPreferences.Editor e = prefs(c).edit();
+        if (!on) e.putBoolean("hand", false).remove("hand_game").remove("hand_label").remove("hand_until");
+        else e.putBoolean("hand", true).putString("hand_game", game == null ? "" : game).putString("hand_label", label == null ? "" : label)
+                .putLong("hand_until", System.currentTimeMillis() + HAND_MS);
+        e.apply();
+    }
+
+    static String handLabel(Context c) {
+        return prefs(c).getString("hand_label", "");
+    }
+
+    /**
+     * Pure: the by-hand line's next choice, step on (1) or back (-1) from now (null: off; "": the game on the channel;
+     * NO_GAME: the logo only; else a game's id): off, the game on the channel, each of the games, the logo only, round.
+     */
+    static String nextHand(String now, java.util.List<String> ids, int step) {
+        java.util.List<String> all = new java.util.ArrayList<>();
+        all.add(null);
+        all.add("");
+        for (String id : ids) if (id != null && !id.isEmpty() && !NO_GAME.equals(id)) all.add(id);
+        all.add(NO_GAME);
+        int at = all.indexOf(now);
+        if (at < 0) at = 1;
+        return all.get(((at + step) % all.size() + all.size()) % all.size());
+    }
+
+    /** Pure: the by-hand line in words. */
+    static String handWords(boolean on, String game, String label) {
+        if (!on) return "Off";
+        if (NO_GAME.equals(game)) return "The logo only";
+        if (game == null || game.isEmpty()) return "The channel's game";
+        return label == null || label.isEmpty() ? "A game" : label;
+    }
+
     /** The looks offered, in the launcher's order (all but the 3D kits). */
     static BoardBug.Style[] looks() {
         java.util.List<BoardBug.Style> out = new java.util.ArrayList<>();

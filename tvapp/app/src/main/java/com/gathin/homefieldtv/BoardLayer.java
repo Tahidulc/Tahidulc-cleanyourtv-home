@@ -512,10 +512,16 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         finding = true;
         Library lib = Library.get(tv);
         String key = c.key;
+        boolean byHand = BoardPrefs.handOn(getContext());
+        String handGame = byHand ? BoardPrefs.handGame(getContext()) : "";
         Exec.io(() -> {
             Game g = null;
             try {
-                g = Matching.gameOn(lib, c, now, relevant(SportsData.football(5 * 60_000L), now));
+                List<Game> all = SportsData.football(5 * 60_000L);
+                handGames = pickable(all);
+                if (byHand && BoardPrefs.NO_GAME.equals(handGame)) g = null;
+                else if (byHand && !handGame.isEmpty()) g = byId(all, handGame);
+                else g = Matching.gameOn(lib, c, now, byHand ? all : relevant(all, now));
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // nothing found this time
             }
@@ -526,9 +532,46 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 long t = System.currentTimeMillis();
                 nextFind = t + (got == null && game == null ? FIND_MS : REFIND_MS);
                 // Another game on the channel now (a double-header): taken once the one on is no longer live.
-                if (got != null && (game == null || !got.id.equals(game.id) && game.state != Game.LIVE)) take(got, t);
+                if (got != null && (game == null || !got.id.equals(game.id) && (game.state != Game.LIVE || byHand))) take(got, t);
             });
         });
+    }
+
+    /** Today's games the by-hand line steps through (read off the main thread, with the match finding): those not over. */
+    private volatile List<Game> handGames = new ArrayList<>();
+
+    /** Pure: the games by hand can choose among: not over, live first. */
+    static List<Game> pickable(List<Game> all) {
+        List<Game> out = new ArrayList<>();
+        if (all == null) return out;
+        for (Game g : all) if (g != null && g.id != null && g.state != Game.POST) out.add(g);
+        out.sort((x, y) -> x.state != y.state ? (x.state == Game.LIVE ? -1 : y.state == Game.LIVE ? 1 : 0) : Long.compare(x.kickoff, y.kickoff));
+        return out;
+    }
+
+    private static Game byId(List<Game> all, String id) {
+        if (all != null) for (Game g : all) if (g != null && id.equals(g.id)) return g;
+        return null;
+    }
+
+    /** The by-hand line stepped: off, or up by hand for its next choice (BoardPrefs.nextHand); the match found again at once. */
+    private void stepHand(int step) {
+        Context c = getContext();
+        List<String> ids = new ArrayList<>();
+        for (Game g : handGames) ids.add(g.id);
+        String now = BoardPrefs.handOn(c) ? BoardPrefs.handGame(c) : null;
+        String next = BoardPrefs.nextHand(now, ids, step);
+        if (next == null) {
+            BoardPrefs.setHand(c, false, null, null);
+        } else {
+            String label = "";
+            for (Game g : handGames) if (next.equals(g.id)) label = g.homeName + " v " + g.awayName;
+            BoardPrefs.setHand(c, true, next, label);
+        }
+        // the board for the new choice: found again now, the old one let go
+        letGo();
+        nextFind = 0;
+        if (started) update();
     }
 
     /** The board on for this game from now. */
@@ -996,6 +1039,14 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // The menu's two switches, as the launcher's over TiviMate: Scoreboard off (boardShown), the cover alone (as its
         // own switch says), nothing popping up, the game still followed underneath so it is right when it comes back.
         boolean only = !BoardPrefs.on(c);
+        // Up by hand with no game: the logo's cover alone, over the channel.
+        if (g == null && playing && BoardPrefs.handOn(c) && BoardPrefs.NO_GAME.equals(BoardPrefs.handGame(c))) {
+            if (moving == 0) {
+                boardUp(false);
+                logoUp(BoardPrefs.logoOn(c));
+            }
+            return;
+        }
         if (g == null || !playing) {
             if (moving == 0) {
                 boardUp(false);
@@ -2504,6 +2555,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             BoardPrefs.Place p = place(), std = BoardPrefs.Place.standard();
             m.boardSize = Math.round(p.bh / std.bh * 100);
             m.logoSize = Math.round(p.lw / std.lw * 100);
+            m.hand = BoardPrefs.handWords(BoardPrefs.handOn(c), BoardPrefs.handGame(c), BoardPrefs.handLabel(c));
             m.boardHeight = Math.round(p.bh / std.bh * 100);
             m.boardWidth = Math.round(p.ww * 100);
             m.logoHeight = Math.round(p.lh / std.lh * 100);
@@ -2576,6 +2628,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     break;
                 }
                 case BoardMenu.M_RESET_SIZE: resetEvery = !resetEvery; return;
+                case BoardMenu.M_HAND: stepHand(step); break;
                 case BoardMenu.M_LINEUPS: BoardPrefs.setLineupsOn(c, !BoardPrefs.lineupsOn(c)); break;
                 case BoardMenu.M_FULLTIME: BoardPrefs.setFullTimeOn(c, !BoardPrefs.fullTimeOn(c)); break;
                 case BoardMenu.M_MINE: stepMine(step); break;

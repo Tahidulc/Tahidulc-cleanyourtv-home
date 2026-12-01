@@ -111,6 +111,8 @@ public final class FullTime {
     public static final class Club {
         public String id = "", name = "", shortName = "", logo = "";
         public int p, gf, ga, pts, rank, before;
+        /** The table as it stood before this result: played, points and goal difference (the page ticks them up to the new ones). */
+        public int bp, bpts, bgd;
 
         public Club copy() {
             Club x = new Club();
@@ -124,6 +126,9 @@ public final class FullTime {
             x.pts = pts;
             x.rank = rank;
             x.before = before;
+            x.bp = bp;
+            x.bpts = bpts;
+            x.bgd = bgd;
             return x;
         }
 
@@ -253,6 +258,10 @@ public final class FullTime {
         for (Club c : out) {
             Club b = find(before, c.id);
             c.before = b == null ? c.rank : b.rank;
+            Club was = b == null ? c : b;
+            c.bp = was.p;
+            c.bpts = was.pts;
+            c.bgd = was.gd();
         }
         return out;
     }
@@ -313,6 +322,14 @@ public final class FullTime {
         o.put("p", c.p);
         o.put("gd", gd(c.gd()));
         o.put("pts", c.pts);
+        if (c.before > 0) {
+            // the table before the result: the page shows it first, then moves the rows and ticks the numbers up
+            o.put("bpos", c.before);
+            o.put("bp", c.bp);
+            o.put("bgd", c.bgd);
+            o.put("bpts", c.bpts);
+            o.put("gdn", c.gd());
+        }
         o.put("side", c.id.equals(homeId) ? 1 : c.id.equals(awayId) ? 2 : 0);
         return o;
     }

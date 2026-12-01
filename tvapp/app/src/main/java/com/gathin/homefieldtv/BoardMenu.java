@@ -96,6 +96,8 @@ final class BoardMenu extends View {
         /** Event's extras on: Up next, prayer time, clock and weather, the picture and sound marks. */
         boolean next = true, prayer = true, clock = true, marks = true;
         String timing = "", usual = "", popups = "", sound = "";
+        /** Up by hand, in words (BoardPrefs.handWords). */
+        String hand = "Off";
         /** The goal animation chosen, in words (GoalLooks.name). */
         String goalLook = com.gathin.broadcast.GoalLooks.name(com.gathin.broadcast.GoalLooks.DEFAULT);
         /** The channel on now ("" when there is none), and the line under the title (BoardLayer.menuLine). */
@@ -110,17 +112,17 @@ final class BoardMenu extends View {
      * logo beside it, LIVE along its foot, and Event's four extras.
      */
     static final int M_SIZE = 0, M_HEIGHT = 1, M_WIDTH = 2, M_MOVE = 3, M_LOGO_SIZE = 4, M_LOGO_HEIGHT = 5, M_LOGO_WIDTH = 6,
-            M_MOVE_LOGO = 7, M_RESET_SIZE = 8,
-            M_BOARD = 9, M_LOGO = 10, M_LOGO_LOOK = 11, M_LOGO_HERE = 12, M_LOGO_STYLE = 13, M_LOGO_WHAT = 14,
-            M_LOGO_CHANNEL = 15, M_LOGO_TAG = 16, M_LOGO_GROUND = 17, M_LOGO_COMP = 18, M_LOGO_LIVE = 19, M_LOGO_NEXT = 20,
-            M_LOGO_PRAYER = 21, M_LOGO_CLOCK = 22, M_LOGO_MARKS = 23, M_LOOK = 24,
-            M_LINEUPS = 25, M_MINE = 26, M_NEW = 27, M_TIMING = 28, M_USUAL = 29, M_NOW = 30, M_ASK = 31, M_ALERTS = 32, M_VAR = 33,
-            M_POPUPS = 34, M_GOAL = 35, M_SOUND = 36, M_SWISH = 37, M_FULLTIME = 38, M_RESET = 39;
-    static final int LINES = 40;
+            M_MOVE_LOGO = 7, M_RESET_SIZE = 8, M_HAND = 9,
+            M_BOARD = 10, M_LOGO = 11, M_LOGO_LOOK = 12, M_LOGO_HERE = 13, M_LOGO_STYLE = 14, M_LOGO_WHAT = 15,
+            M_LOGO_CHANNEL = 16, M_LOGO_TAG = 17, M_LOGO_GROUND = 18, M_LOGO_COMP = 19, M_LOGO_LIVE = 20, M_LOGO_NEXT = 21,
+            M_LOGO_PRAYER = 22, M_LOGO_CLOCK = 23, M_LOGO_MARKS = 24, M_LOOK = 25,
+            M_LINEUPS = 26, M_MINE = 27, M_NEW = 28, M_TIMING = 29, M_USUAL = 30, M_NOW = 31, M_ASK = 32, M_ALERTS = 33, M_VAR = 34,
+            M_POPUPS = 35, M_GOAL = 36, M_SOUND = 37, M_SWISH = 38, M_FULLTIME = 39, M_RESET = 40;
+    static final int LINES = 41;
 
     /** Whether a line sizes or places the scoreboard or the logo (the board or cover on the screen shows it live as it steps). */
     static boolean sizeLine(int line) {
-        return line >= M_SIZE && line <= M_RESET_SIZE;
+        return line >= M_SIZE && line <= M_HAND;
     }
 
     /** Whether a line is about the logo's look (the previews under the cover show its looks either side then). */
@@ -153,6 +155,7 @@ final class BoardMenu extends View {
                 "Logo's width:  ‹  " + m.logoWidth + "%  ›",
                 "Logo's position  ·  OK: move it with the arrows",
                 "Reset size:  ‹  " + (m.every ? "Every channel" : "This channel") + "  ›  ·  OK: the sizes back, the places kept",
+                "Scoreboard and logo, by hand:  ‹  " + m.hand + "  ›  ·  up now, whatever is found on the channel",
                 "Scoreboard:  ‹  " + onOff(m.boardShown) + "  ›",
                 "Logo's cover:  ‹  " + onOff(m.logoOn) + "  ›",
                 "Logo's look:  ‹  " + m.logoLook + "  ›",

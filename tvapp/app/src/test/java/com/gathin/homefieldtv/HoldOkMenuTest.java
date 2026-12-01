@@ -195,6 +195,16 @@ public class HoldOkMenuTest {
         m.sound = "Swoosh";
         m.every = true;
         assertArrayEquals(new String[]{
+                "Scoreboard size:  ‹  116%  ›  ·  the whole board, as you step it",
+                "Scoreboard height:  ‹  100%  ›",
+                "Scoreboard width:  ‹  100%  ›",
+                "Scoreboard position  ·  OK: move it with the arrows",
+                "Logo's size:  ‹  100%  ›  ·  the whole cover, as you step it",
+                "Logo's height:  ‹  100%  ›",
+                "Logo's width:  ‹  100%  ›",
+                "Logo's position  ·  OK: move it with the arrows",
+                "Reset size:  ‹  Every channel  ›  ·  OK: the sizes back, the places kept",
+                "Scoreboard and logo, by hand:  ‹  Off  ›  ·  up now, whatever is found on the channel",
                 "Scoreboard:  ‹  Off  ›",
                 "Logo's cover:  ‹  On  ›",
                 "Logo's look:  ‹  The channel's own logo  ›",
@@ -211,8 +221,6 @@ public class HoldOkMenuTest {
                 "Clock and weather on the logo (Event):  ‹  On  ›",
                 "Picture and sound marks on the logo (Event):  ‹  On  ›",
                 "Scoreboard look:  ‹  By competition  ›",
-                "Move and resize the scoreboard:  ‹  116%  ›  ·  OK: move it with the arrows",
-                "Move and resize the logo's cover:  ‹  100%  ›  ·  OK: move it with the arrows",
                 "Line-ups on screen:  ‹  On  ›  ·  OK: show them now",
                 "My scoreboards:  ‹  Floodlit  ›  ·  OK: the editor, Generate, Ask AI",
                 "New scoreboard  ·  OK: a new one in the editor",
@@ -290,7 +298,9 @@ public class HoldOkMenuTest {
         assertTrue(b.menuOpen());
         assertEquals(LiveScreen.NONE, mode(live));
 
-        // The two switches work on any channel, kept for the next match.
+        // The size lines are first (the menu opens on them); the two switches work on any channel, kept for the next match.
+        assertTrue(BoardMenu.sizeLine(b.menu.at));
+        downTo(a, b, BoardMenu.M_BOARD);
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertFalse(BoardPrefs.on(app));
         assertEquals("Scoreboard:  ‹  Off  ›", BoardMenu.menuLines(b.menuState())[BoardMenu.M_BOARD]);
@@ -301,8 +311,7 @@ public class HoldOkMenuTest {
         assertFalse(BoardPrefs.logoOn(app));
         assertEquals("Logo's cover:  ‹  Off  ›", BoardMenu.menuLines(b.menuState())[BoardMenu.M_LOGO]);
         // Up stops at the first line, as the launcher's.
-        press(a, KeyEvent.KEYCODE_DPAD_UP);
-        press(a, KeyEvent.KEYCODE_DPAD_UP);
+        for (int i = 0; i < BoardMenu.LINES; i++) press(a, KeyEvent.KEYCODE_DPAD_UP);
         assertEquals(0, b.menu.at);
 
         // Back closes it; the picture plain again.
@@ -320,6 +329,7 @@ public class HoldOkMenuTest {
         hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(b.menuOpen());
         assertEquals("Northfield v Riverside", b.menuState().note);
+        downTo(a, b, BoardMenu.M_BOARD);
 
         // Scoreboard: Right, off: the board away at once and staying away, the cover still there.
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -361,6 +371,7 @@ public class HoldOkMenuTest {
         assertEquals(View.INVISIBLE, b.bug.getVisibility());
         assertTrue(b.coverUp());
         hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        downTo(a, b, BoardMenu.M_BOARD);
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals(View.VISIBLE, b.bug.getVisibility());
     }
@@ -506,6 +517,7 @@ public class HoldOkMenuTest {
         hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(b.menuOpen());
         // Scoreboard and Logo cover (and so Logo cover only: one off, the other on).
+        downTo(a, b, BoardMenu.M_BOARD);
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertFalse(BoardPrefs.on(app));
         press(a, KeyEvent.KEYCODE_DPAD_LEFT);
@@ -524,14 +536,15 @@ public class HoldOkMenuTest {
         assertEquals(look, BoardPrefs.style(app));
         // Sizing: the board and the cover bigger, kept for the channel.
         float bh = BoardPrefs.place(app, key).bh, lw = BoardPrefs.place(app, key).lw;
-        downTo(a, b, BoardMenu.M_MOVE);
+        b.menu.at = BoardMenu.M_SIZE;
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertTrue(BoardPrefs.place(app, key).bh > bh);
-        downTo(a, b, BoardMenu.M_MOVE_LOGO);
+        b.menu.at = BoardMenu.M_LOGO_SIZE;
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertTrue(BoardPrefs.place(app, key).lw > lw);
         // Moving: OK, the arrows move the cover, OK keeps it there.
         float lx = BoardPrefs.place(app, key).lx;
+        b.menu.at = BoardMenu.M_MOVE_LOGO;
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(b.menuOpen());
         assertTrue(b.takesKeys());
@@ -542,7 +555,7 @@ public class HoldOkMenuTest {
         // And the board itself.
         hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
         float by = BoardPrefs.place(app, key).by;
-        downTo(a, b, BoardMenu.M_MOVE);
+        b.menu.at = BoardMenu.M_MOVE;
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
