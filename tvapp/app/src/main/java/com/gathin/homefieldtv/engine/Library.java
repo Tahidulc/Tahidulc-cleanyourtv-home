@@ -67,6 +67,10 @@ public final class Library {
     private final Context app;
     /** The channels as last read with what is worked out from them, and the lists the screens show: put in place at once. */
     private volatile Lists current = Lists.EMPTY;
+    /** The channels as the playlists gave them, before the same channel in several was made one (merged): each playlist's own. */
+    private volatile List<Channel> raw = Collections.emptyList();
+    /** The guide's one playlist (playlist()): kept for the lists it was made from and its id. */
+    private volatile Playlist playlistKept;
     private final AtomicBoolean listing = new AtomicBoolean();
     private volatile Map<String, Guide.Schedule> guide = Collections.emptyMap();
     private volatile String fingerprint = "", guideUrl = "", status = "";
@@ -250,6 +254,127 @@ public final class Library {
     public List<Channel> all() { return lists().all; }
     /** Every channel, hidden ones too (a channel's other copies, its quality levels). */
     public List<Channel> every() { return current.index.channels; }
+
+    // ---- one playlist at a time (the TV guide: "separate playlists rather than combining them as one") -------------------
+
+    /**
+     * One playlist's own channels as the guide lists them, never mixed with another's: its listed channels in the lists'
+     * order (the family's own order), each its own playlist's copy (the same channel in an earlier playlist was made one
+     * with it for the other screens, merged: here it is that playlist's own again, its own name, group, logo, guide and
+     * number); each one's number (the playlist's own, else its place in the playlist) and guide category.
+     */
+    public static final class Playlist {
+        public final String id;
+        public final List<Channel> all;
+        final int[] numbers;
+        final byte[] genre;
+        final Lists lists;
+        /** Its groups that have channels listed, in the order they first come. */
+        public final List<String> groups;
+        private final boolean[] kinds;
+
+        Playlist(String id, List<Channel> all, int[] numbers, byte[] genre, Lists lists) {
+            this.id = id;
+            this.all = all;
+            this.numbers = numbers;
+            this.genre = genre;
+            this.lists = lists;
+            LinkedHashSet<String> gs = new LinkedHashSet<>();
+            kinds = new boolean[Genres.ORDER.size()];
+            for (int i = 0; i < all.size(); i++) {
+                if (!all.get(i).group.isEmpty()) gs.add(all.get(i).group);
+                if (genre[i] >= 0 && genre[i] < kinds.length) kinds[genre[i]] = true;
+            }
+            groups = Collections.unmodifiableList(new ArrayList<>(gs));
+        }
+
+        /** Whether one of the guide's categories (Genres) has channels of it. */
+        public boolean hasGenre(String g) {
+            int k = Genres.index(g);
+            return k >= 0 && k < kinds.length && kinds[k];
+        }
+    }
+
+    /** The later playlists' own copies of channels made one with an earlier playlist's (merged), by key; made once a load. */
+    private volatile Map<String, Channel> copies;
+
+    private Map<String, Channel> copies() {
+        Map<String, Channel> m = copies;
+        if (m != null) return m;
+        m = new HashMap<>();
+        for (Channel c : current.index.channels) for (Channel a : c.alternates) m.put(a.key, a);
+        copies = m;
+        return m;
+    }
+
+    /** The playlist's channels (Playlist), made once for the lists as they are now and kept; at once after. */
+    public Playlist playlist(String id) {
+        Lists l = lists();
+        Playlist p = playlistKept;
+        if (p != null && p.lists == l && p.id.equals(id)) return p;
+        Lists.Index ix = l.index;
+        List<Channel> source = raw;
+        // Each channel's place in its own playlist, for its number when the playlist gives none.
+        java.util.IdentityHashMap<Channel, Integer> place = new java.util.IdentityHashMap<>();
+        int n = 0;
+        for (Channel c : source) if (playlistOf(c.key).equals(id)) place.put(c, n++);
+        List<Channel> out = new ArrayList<>();
+        List<Integer> nums = new ArrayList<>();
+        List<Byte> kinds = new ArrayList<>();
+        for (Channel row : l.all) {
+            int e = ix.find(row);
+            if (playlistOf(row.key).equals(id)) {
+                add(out, nums, kinds, row, place, e >= 0 ? ix.genre[e] : (byte) Genres.index(Genres.of(row.group, row.name)));
+                continue;
+            }
+            // Made one with a channel of an earlier playlist: this playlist's own copy, where that channel is.
+            for (Channel a : row.alternates) {
+                if (!playlistOf(a.key).equals(id) || !place.containsKey(a) || !Shown.listed(app, a)) continue;
+                String g = Genres.byWords(a.name);
+                add(out, nums, kinds, a, place, (byte) Genres.index(g != null ? g : Genres.of(a.group, "")));
+                break;
+            }
+        }
+        int[] na = new int[nums.size()];
+        byte[] ga = new byte[kinds.size()];
+        for (int i = 0; i < na.length; i++) {
+            na[i] = nums.get(i);
+            ga[i] = kinds.get(i);
+        }
+        p = new Playlist(id, Collections.unmodifiableList(out), na, ga, l);
+        playlistKept = p;
+        return p;
+    }
+
+    private static void add(List<Channel> out, List<Integer> nums, List<Byte> kinds, Channel c, Map<Channel, Integer> place, byte genre) {
+        // A channel already there (the same copy kept under two rows) once.
+        for (int i = out.size() - 1; i >= 0 && i >= out.size() - 4; i--) if (out.get(i) == c) return;
+        Integer at = place.get(c);
+        out.add(c);
+        nums.add(c.number > 0 ? c.number : at == null ? 0 : at + 1);
+        kinds.add(genre);
+    }
+
+    /**
+     * A list of one playlist's channels, with where each is (and each one's number in it): all of them (group and genre
+     * null), a group's or one of the guide's categories'.
+     */
+    public Lineup playlistLineup(String id, String group, String genre) {
+        Playlist p = playlist(id);
+        if (group == null && genre == null) return new Lineup(p.lists, Lineup.FEW, "", -1, p.all, p.numbers);
+        int k = genre == null ? -1 : Genres.index(genre);
+        List<Channel> out = new ArrayList<>();
+        List<Integer> nums = new ArrayList<>();
+        for (int i = 0; i < p.all.size(); i++) {
+            Channel c = p.all.get(i);
+            if (group != null ? !group.equals(c.group) : p.genre[i] != k) continue;
+            out.add(c);
+            nums.add(p.numbers[i]);
+        }
+        int[] na = new int[nums.size()];
+        for (int i = 0; i < na.length; i++) na[i] = nums.get(i);
+        return new Lineup(p.lists, Lineup.FEW, "", -1, Collections.unmodifiableList(out), na);
+    }
 
     /** All the channels listed, with where each is. */
     public Lineup lineup() {
@@ -651,6 +776,8 @@ public final class Library {
         for (String key : p.keys) {
             // A favourite version is its channel's row (one row per channel), once.
             Channel c = byKey(key);
+            // A later playlist's own copy of a channel (made one with an earlier one's), made a favourite in the guide.
+            if (c == null) c = copies().get(key);
             if (c != null && l.filter != null && l.filter.kept(c) && seen.add(c.key)) out.add(c);
         }
         k = new Kept(p, l, Collections.unmodifiableList(out));
@@ -1013,6 +1140,9 @@ public final class Library {
         Fetch.forget(app);
         synchronized (this) {
             current = Lists.EMPTY;
+            raw = Collections.emptyList();
+            playlistKept = null;
+            copies = null;
         }
         fingerprint = "";
         guideUrl = "";
@@ -1059,7 +1189,7 @@ public final class Library {
     }
 
     /** Which playlist a channel's key is from: "p0" for the first (no prefix), else its prefix's id. */
-    static String playlistOf(String key) {
+    public static String playlistOf(String key) {
         if (key != null && key.length() > 2 && key.charAt(0) == 'p') {
             int colon = key.indexOf(':');
             if (colon > 1 && digits(key, 1, colon)) return key.substring(0, colon);
@@ -1415,6 +1545,9 @@ public final class Library {
     private synchronized void apply(List<Channel> raw, String fp, String gUrl, long at) {
         Lists.Index ix = new Lists.Index(Collections.unmodifiableList(new ArrayList<>(merged(raw))));
         Lists l = new Lists(ix, Shown.filter(app));
+        this.raw = Collections.unmodifiableList(new ArrayList<>(raw));
+        playlistKept = null;
+        copies = null;
         archive = Catchup.count(ix.channels);
         current = l;
         fingerprint = fp;

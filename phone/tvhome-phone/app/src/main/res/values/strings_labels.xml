@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="labels_hd">HD quality label</string>
+    <string name="labels_hd_lines">Lines (1080p, 720p)</string>
+    <string name="labels_hd_names">Names (FHD, HD, SD)</string>
+    <string name="labels_4k">4K quality label</string>
+    <string name="labels_4k_lines">Lines (2160p)</string>
+    <string name="labels_4k_names">Names (UHD / 4K)</string>
+</resources>

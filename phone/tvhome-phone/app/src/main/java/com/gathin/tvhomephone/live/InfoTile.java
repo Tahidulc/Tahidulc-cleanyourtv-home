@@ -1110,7 +1110,7 @@ final class InfoTile {
          * from the stream itself; on to a second line rather than out of the box; null for none.
          */
         View badges(TileData.Info i) {
-            return Marks.row(c, Marks.of(i.video, i.hd, i.hdr, i.audio, i.subtitles), dp(22), 11f * scale, dp(6));
+            return Marks.row(c, Marks.of(i.video, i.hd, i.hdr, i.audio, i.subtitles), dp(26), 11f * scale, dp(8));
         }
 
         TextView pill(String s, boolean primary, int heightDp) {

@@ -18,6 +18,8 @@ import com.gathin.homefieldtv.engine.Library;
 import com.gathin.homefieldtv.engine.Reminders;
 import com.gathin.homefieldtv.prefs.ChannelEdits;
 
+import java.util.List;
+
 /**
  * The top of the TV guide in the 07 look (the approved stills 05c and 06c), under the tab bar: the preview at the left,
  * 586 x 330 rounded 30 with its deep shadow (the live picture goes over it, clean: only its corners and a hairline
@@ -28,11 +30,15 @@ import com.gathin.homefieldtv.prefs.ChannelEdits;
  *   (no kicker)     no playlist or category line since 3.7 (a favourite's star is on its channel cell): the title
  *                   starts at the panel's top
  *   the title       36 px bold, two lines at most
- *   its line        its times ("19:30 — 22:00"), for one on now a bar and the minutes left ("40 min"), the chips (HD or
- *                   4K as the channel's name says, the picture's frames a second for the channel playing or one seen
- *                   before: "50 FPS", its sound), and the catch-up mark for one the archive keeps (with its length for
- *                   one already shown); a bell and "Reminder set" for one to come with a reminder
+ *   its line        its times ("19:30 — 22:00"), for one on now a bar and the minutes left ("40 min"), and the
+ *                   catch-up mark for one the archive keeps (with its length for one already shown); a bell and
+ *                   "Reminder set" for one to come with a reminder
  *   what it's about 20 px, up to four lines
+ *   the badge row   under it, the live card's own (InfoCard, FormatMarks: one mark a box, all the same size, 30 high,
+ *                   the formats' logos where there are some, no LIVE box): for the channel playing what really plays
+ *                   (LiveScreen.chips: the stream's real formats), else what the channel's name says (FormatMarks.fromName:
+ *                   UHD, HDR10, DV, 5.1…) with its frames a second as last seen; worked out when what it is for changes,
+ *                   not each frame
  *   its picture     on the panel's right (587 x 330): covering the box when it is of its shape, else the whole picture at
  *                   the box's height on its own colour (PicPlace: never zoomed in, faces whole, never enlarged past 1.5
  *                   times), its left edge faded into the panel and nothing over it (PanelArt, Pics.PANEL), cross-fading
@@ -56,6 +62,8 @@ final class GuideBand extends View {
     private final Library lib;
     /** The player (its channel's frames a second); null in a test that makes the band alone. */
     LiveTv live;
+    /** The channel's playlist's name, on its line (Favourites and Recently watched with several playlists); "" for none. */
+    String from = "";
     private Channel ch;
     /** What the remote is on: its programme's index (-1: none) and {start, end}. */
     private int programme = -1;
@@ -75,6 +83,17 @@ final class GuideBand extends View {
     /** The title and the kicker, measured once and cut each frame (TextFit). */
     private final TextFit titles = new TextFit(titleP, 64), kicks = new TextFit(kickP, 32), metas = new TextFit(metaP, 64);
     private final RectF r = new RectF();
+    /** The badge row: the live card's marks, at its size; the words shown and what they were worked out for. */
+    private final FormatMarks.Style marks = new FormatMarks.Style(InfoCard.BADGE_H, Look07.L1, InfoCard.BADGE_LINE);
+    private final java.util.ArrayList<String> marksShown = new java.util.ArrayList<>(8);
+    private String marksKey;
+    private boolean marksPlaying;
+    private int marksFps = -1;
+    private Object marksFormats;
+    /** The badge row's room under what it is about, and the room kept under it (design px). */
+    static final float MARKS_GAP = 14f, MARKS_FOOT = 24f;
+    /** Where the badge row was drawn last (screen px; empty: none), for the tests. */
+    final RectF marksAt = new RectF();
 
     GuideBand(Context c, Library lib) {
         super(c);
@@ -119,6 +138,7 @@ final class GuideBand extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
+        marksAt.setEmpty();
         // The preview's shadow and frame: black until the picture comes over it.
         r.set(Ui.f(PREVIEW_X), Ui.f(PREVIEW_Y), Ui.f(PREVIEW_X + PREVIEW_W), Ui.f(PREVIEW_Y + PREVIEW_H));
         Shadows.draw(c, r, Ui.f(PREVIEW_R), SH_PREVIEW, 1f);
@@ -147,7 +167,7 @@ final class GuideBand extends View {
         titles.lines(c, title, tx, Ui.f(TITLE_Y), Ui.f(TITLE_Y), Ui.f(TITLE_Y + TITLE_LINE), tw, 2);
         float rowCy = Ui.f(TITLE_Y + (one ? 33.5f : 33.5f + TITLE_LINE));
 
-        // Its line: the times, how far through and what's left (on now), the chips, the catch-up mark; or a reminder.
+        // Its line: the times, how far through and what's left (on now), the catch-up mark; or a reminder.
         float x = tx, gap = Ui.f(12f), base = Type.centred(metaP, rowCy);
         if (i >= 0) {
             String span = Words.span(start, end);
@@ -178,10 +198,11 @@ final class GuideBand extends View {
             c.drawText(none, x, base, metaP);
             x += metas.width(none) + gap;
         }
-        String q = qualityFor(ch);
-        if (!q.isEmpty()) x += Pills.chipFilled(c, x, rowCy, q) + gap;
-        String fps = fpsFor(ch);
-        if (!fps.isEmpty()) x += Pills.chipFilled(c, x, rowCy, fps) + gap;
+        // Favourites and Recently watched with several playlists: which one the channel is from.
+        if (!from.isEmpty()) {
+            c.drawText(from, x, base, metaP);
+            x += metas.width(from) + gap;
+        }
         if (i >= 0 && (start <= now && now < end || end <= now) && Catchup.has(ch, start, now)) {
             Icons07.draw(c, Icons07.CATCHUP, x + Ui.f(9f), rowCy, Ui.f(18f), Look07.L2);
         }
@@ -198,13 +219,55 @@ final class GuideBand extends View {
                 descWidth = w;
                 descLines = descL.getLineCount();
             }
-            float top = rowCy + Ui.f(13f + 14f + 2f);
-            if (descLines > 0) Ui.draw(c, descL, tx, top);
+            if (descLines > 0) Ui.draw(c, descL, tx, rowCy + Ui.f(DESC_BELOW));
+        }
+
+        // The badge row (the live card's): under what it is about, kept inside the panel.
+        List<String> words = marksFor(ch);
+        if (!words.isEmpty()) {
+            boolean desc = i >= 0 && !s.desc[i].isEmpty() && descL != null && descLines > 0;
+            float under = desc ? rowCy + Ui.f(DESC_BELOW) + descL.getHeight() + Ui.f(MARKS_GAP) : rowCy + Ui.f(DESC_BELOW);
+            float top = Math.min(Ui.f(CARD_B - MARKS_FOOT - InfoCard.BADGE_H), under);
+            float w = FormatMarks.row(c, getContext(), tx, top + Ui.f(InfoCard.BADGE_H) / 2f, tx + tw, words, marks);
+            // (The row's width as FormatMarks.row gives it ends with a gap after the last box.)
+            marksAt.set(tx, top, tx + Math.max(0f, w - Ui.f(marks.gap)), top + Ui.f(InfoCard.BADGE_H));
         }
     }
 
+    /** What it is about starts this far under its line's middle (design px). */
+    static final float DESC_BELOW = 13f + 14f + 2f;
+
+    /**
+     * The badge row's words for a channel: for the one playing, what really plays (LiveScreen.chips, as the live card's);
+     * else, or before the player knows anything, what its name says (FormatMarks.fromName) with its frames a second as
+     * last seen. Worked out again only when the channel, whether it plays, its frames a second or the stream's formats
+     * change (compared, nothing made); kept in one list.
+     */
+    private List<String> marksFor(Channel c) {
+        boolean playing = live != null && live.channel() != null && live.channel().key.equals(c.key);
+        int fps = playing ? live.fps() : 0;
+        Object formats = playing ? live.formats() : null;
+        if (c.key.equals(marksKey) && playing == marksPlaying && fps == marksFps && formats == marksFormats) return marksShown;
+        marksKey = c.key;
+        marksPlaying = playing;
+        marksFps = fps;
+        marksFormats = formats;
+        marksShown.clear();
+        if (playing) marksShown.addAll(LiveScreen.chips(live));
+        if (marksShown.isEmpty()) {
+            int f = fps > 0 ? fps : FrameRates.of(getContext(), c);
+            FormatMarks.fromName(ChannelEdits.name(c), f, marksShown);
+        }
+        return marksShown;
+    }
+
+    /** Tests: the badge row's words for the channel shown (as the panel draws them). */
+    List<String> previewMarks() {
+        return ch == null ? java.util.Collections.emptyList() : marksFor(ch);
+    }
+
     private long descStart = Long.MIN_VALUE, dayFor = Long.MIN_VALUE;
-    private String dayText = "", qualityKey = "", qualityText = "";
+    private String dayText = "";
 
     /** "Tomorrow, 10:00 — 11:00": a programme on another day (kept while it is the one shown). */
     private String dayAndSpan(long now) {
@@ -214,22 +277,6 @@ final class GuideBand extends View {
             dayText = Ui.day(start, now) + ", " + LiveText.span(start, end);
         }
         return dayText;
-    }
-
-    /** HD or 4K as the channel's name says (worked out once a channel). */
-    private String qualityFor(Channel c) {
-        if (!c.key.equals(qualityKey)) {
-            qualityKey = c.key;
-            qualityText = LiveText.quality(c.name);
-        }
-        return qualityText;
-    }
-
-    /** "50 FPS" for the channel playing (as the player has it), else as last seen on this channel; "" when not known. */
-    private String fpsFor(Channel c) {
-        int f = live != null && live.channel() != null && live.channel().key.equals(c.key) ? live.fps() : 0;
-        if (f <= 0) f = FrameRates.of(getContext(), c);
-        return FrameRates.chip(f);
     }
 
     /** "16 min": whole minutes, rounded up, as the family's TV writes them (never hours). */

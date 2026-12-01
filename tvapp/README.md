@@ -96,8 +96,14 @@ wordmark are Homefield; it carries no Sky logo or name.
   watched (or the programme from the archive Back came from), its picture clean: no name or "playing" box over it (3.6);
   to its right, on a frosted panel of its own (frosted glass over the page's one colour), the programme the
   remote is on: its title, a star for a favourite channel, its times ("10:00 — 11:00") with a bar and the minutes left
-  for one on now ("16 min"), the picture's frames a second for the channel playing ("50 FPS", or as last seen on a
-  channel watched before), the playlist and the group at the right, and all it says about it; behind the words, across
+  for one on now ("16 min"), all it says about it, and under that the live card's own row of format marks ("implement
+  the same quality, HDR boxes etc on the tv guide"): one mark a box, every box the same size (UHD, FHD, HD; HDR10,
+  HDR10+, Dolby Vision's logo, HLG; 50 FPS; Atmos's logo, 5.1), tight round them ("make the boxes narrower and
+  tighter": 78 by 30, 8 apart, here and on the info card, the player's chips and its tag); the picture's quality as
+  its lines, the stream's own height when it plays (1080p, 720p, 576p, 2160p; 900p for a stream 900 high; 1080i), else
+  as the channel's name says it (FHD 1080p, HD 720p, SD 576p, UHD or 4K 2160p), or as its name as before, each kind its
+  own choice (Settings › Playback › Picture: HD quality label, 4K quality label); no LIVE box, from what really plays on the channel
+  playing and otherwise from what the channel's name says (its frames a second as last seen); behind the words, across
   the panel's right-hand part, the programme's own picture, found as the phone app finds it (overlays' PicFinder): the
   guide's own picture of it, XMLTV's icon or image, kept in a few bytes a programme; then the programme found by its
   channel and time, its title the same, in the UK guide catalogues the public websites read: Sky's episode picture
@@ -119,9 +125,10 @@ wordmark are Homefield; it carries no Sky logo or name.
   page behind it all is one colour, Settings › Colour theme's ground under the page's dim, whatever programme or channel
   the remote is on ("get rid of the colour change in the background depending on what programme I go over on the tv
   guide. Just have one colour for the background that I can pick in the settings"): no picture, no tint, nothing fading
-  as it moves; the frosted panels take the same colour. Under it the date and the clock in the light
-  accent, the times every half hour and a dot at the time now; then a row a channel, 88 high: its cell the channel's
-  logo alone (no number, no tile round it and no name), as large as the cell allows with the same room all round and its
+  as it moves; the frosted panels take the same colour. Under it the times every half hour (no date at their left: "where
+  it has the date and time in yellow, get rid of this and just put the date and time in the top right"; the date, "Tue 1
+  Dec" in the TV's language, is beside the clock at the top right, as large and as white, clear of the tab bar)
+  and a dot at the time now; then a row a channel, 88 high: its cell the channel's logo alone (no number, no tile round it and no name), as large as the cell allows with the same room all round and its
   own shape kept, read sharp at that size, on the logo's own colour in a deep, opaque shade (Behind logos: None, the logo
   on the plain row; Black tile, a black cell), its marks small and quiet in the cell's right-hand corner (▶ on the
   channel in the preview, the favourite's star, the archive's mark on one whose provider keeps an archive, HD); its
@@ -139,6 +146,14 @@ wordmark are Homefield; it carries no Sky logo or name.
   Left from the programme on now brings in the menu's rail and the groups beside it, pushing the guide right: the
   playlist's Favourites, All channels and Recently watched, its groups in the family's order and names (hidden and
   locked-away ones left out), then the guide's own categories; the guide shows a group as soon as the remote is on it.
+  With more than one playlist, the guide shows one at a time, never one merged list ("make sure you separate playlists
+  rather than combining them as one"): that playlist's own channels (a channel two playlists have is each one's own
+  copy, with its own name, group, guide and number), its own groups and categories; the playlist's name at the top of
+  the groups column chooses it (OK lists the playlists, the one shown ticked; Left and Right go through them), the
+  rows changing in place at the same times, the remote on the same channel's copy where it has one. The choice is kept
+  on the TV; at first it is the playlist of the channel playing. Favourites and Recently watched stay everyone's, each
+  channel's playlist named on its line; Search from the guide looks in the playlist shown. The other screens are as they
+  were.
   OK held on a group (a category, as the family calls them, and as every line they read says) opens its menu, as
   TiviMate's: Rename category (Restore category name once renamed), Hide category, Move category (its row lifts, Up and
   Down carry it past the others, OK puts it down, Back leaves it), Sort channels (By order in playlist, By name, By

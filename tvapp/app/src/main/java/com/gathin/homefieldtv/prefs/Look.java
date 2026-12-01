@@ -34,6 +34,13 @@ public final class Look {
     public static volatile boolean times24 = true, numbers = true, progress = true, logos;
     public static volatile int textSize = 1, rows = ROWS_NORMAL, guideStyle = GUIDE_GRID;
     public static volatile float text = 1f;
+    /**
+     * Settings › Playback › Picture: the picture's quality in the format marks as its lines ("1080p", "720p", "576p",
+     * "2160p": as it comes) or as names (FHD, HD, SD; UHD), the HD qualities and 4K each their own choice.
+     */
+    public static volatile boolean hdNames, uhdNames;
+    public static final String[] HD_LABELS = {"Lines (1080p, 720p)", "Names (FHD, HD, SD)"};
+    public static final String[] UHD_LABELS = {"Lines (2160p)", "Names (UHD / 4K)"};
 
     static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences("look", Context.MODE_PRIVATE);
@@ -51,6 +58,20 @@ public final class Look {
         text = TEXT_SCALES[textSize];
         rows = PlayerPrefs.clamp(p.getInt("rows", ROWS_NORMAL), 0, 2);
         guideStyle = PlayerPrefs.clamp(p.getInt("guide_style", GUIDE_GRID), 0, 1);
+        hdNames = p.getBoolean("hd_names", false);
+        uhdNames = p.getBoolean("uhd_names", false);
+    }
+
+    /** HD quality label: names (FHD, HD, SD) when on, else the lines (1080p, 720p, 576p). */
+    public static void setHdNames(Context c, boolean on) {
+        hdNames = on;
+        prefs(c).edit().putBoolean("hd_names", on).apply();
+    }
+
+    /** 4K quality label: names (UHD / 4K) when on, else the lines (2160p). */
+    public static void setUhdNames(Context c, boolean on) {
+        uhdNames = on;
+        prefs(c).edit().putBoolean("uhd_names", on).apply();
     }
 
     public static void setGuideStyle(Context c, int v) {

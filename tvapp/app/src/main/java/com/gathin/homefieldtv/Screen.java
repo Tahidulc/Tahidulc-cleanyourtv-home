@@ -142,6 +142,11 @@ abstract class Screen {
         return null;
     }
 
+    /** Whether the shell shows the date beside its clock at the top right ("Tue 1 Dec  10.45am"): the TV guide's. */
+    boolean dateByClock() {
+        return false;
+    }
+
     /** The remote came back down from the tab bar to this page (Down, or OK on its own tab): take it where it was. */
     void fromTabs() {}
 }

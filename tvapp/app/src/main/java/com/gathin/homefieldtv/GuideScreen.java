@@ -63,6 +63,17 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
     /** The list the guide showed last, while the app runs: Back from the player opens a new guide on it (as the TV does). */
     private static String lastShown = ALL;
 
+    /**
+     * With more than one playlist in use, the one the guide shows (its id: "p0", "p1"…), its own channels, groups,
+     * categories, numbers and guide, never all of them mixed (the family: "make sure you separate playlists rather than
+     * combining them as one"); null with one in use. Chosen on the groups column's heading (its name: OK lists them, Left
+     * and Right go through them), kept on the TV (PREFS); at first the playlist of the channel playing.
+     */
+    private String playlistId;
+    static final String PREFS = "guide", PLAYLIST_KEY = "playlist";
+    /** The playlists' list's lines' tags: this and the playlist's id. */
+    static final String PICK = "playlist:";
+
     private final String startCategory;
     private FrameLayout content;
     private GuideBand band;
@@ -162,6 +173,7 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         f.addView(menu, new FrameLayout.LayoutParams(-1, -1));
         f.addView(dialog, new FrameLayout.LayoutParams(-1, -1));
         shown = startCategory == null ? lastShown : GENRE + startCategory;
+        choosePlaylist();
         fillGroups();
         load(shown, null);
         // Nothing to show: the groups (and from them the menu, for Settings) rather than an empty grid.
@@ -184,23 +196,32 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
      * through the groups, never through every channel.
      */
     private void fillGroups() {
+        fillGroups(false);
+    }
+
+    /** As fillGroups(), the remote left on the playlist's heading when onHeading (Left and Right going through them). */
+    private void fillGroups(boolean onHeading) {
         Library lib = Library.get(tv);
         playlists.clear();
         List<Sources.Entry> all = Sources.list(tv), inUse = Sources.inUse(tv);
         for (Sources.Entry e : all) playlists.put(e.prefix(), e.name);
         List<GroupsPanel.Entry> e = new ArrayList<>();
         listed.clear();
-        e.add(GroupsPanel.Entry.heading(inUse.size() == 1 ? inUse.get(0).name : "All playlists", PLAYLIST));
+        Library.Playlist one = playlistId == null ? null : lib.playlist(playlistId);
+        String heading = playlistId != null ? playlistName(playlistId) : inUse.size() == 1 ? inUse.get(0).name : "All playlists";
+        e.add(GroupsPanel.Entry.heading(heading, PLAYLIST));
         add(e, "Favourites", FAV);
         add(e, "All channels", ALL);
         add(e, "Recently watched", RECENT);
-        for (String g : Categories.arranged(tv, lib.groups())) {
-            if (lib.group(g).channels.isEmpty()) continue;
+        // One playlist's own groups (its own names), or (one playlist in use) the library's.
+        for (String g : Categories.arranged(tv, one != null ? one.groups : lib.groups())) {
+            if (one != null ? !one.groups.contains(g) : lib.group(g).channels.isEmpty()) continue;
             add(e, Categories.label(tv, g), GROUP + g);
         }
         boolean kinds = false;
         for (String g : Genres.ORDER) {
-            if (lib.genre(g).channels.isEmpty() && !g.equals(startCategory)) continue;
+            boolean none = one != null ? !one.hasGenre(g) : lib.genre(g).channels.isEmpty();
+            if (none && !g.equals(startCategory)) continue;
             if (!kinds) e.add(GroupsPanel.Entry.heading("TV guide categories", KINDS));
             kinds = true;
             add(e, g, GENRE + g);
@@ -218,8 +239,116 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         if (!listed.contains(shown)) shown = ALL;
         int at = 0;
         for (int i = 0; i < e.size(); i++) if (shown.equals(e.get(i).tag)) at = i;
-        groups.set(e, at);
-        groups.choose(shown);
+        if (onHeading) {
+            groups.set(e, 0);
+            groups.mark(shown);
+        } else {
+            groups.set(e, at);
+            groups.choose(shown);
+        }
+    }
+
+    // ---- one playlist at a time --------------------------------------------------------------------------------------
+
+    /**
+     * The playlist to show: the one chosen last (kept on the TV) while it is in use, else the playlist of the channel
+     * playing (or to play), else the first; none with one playlist in use.
+     */
+    private void choosePlaylist() {
+        List<Sources.Entry> in = Sources.inUse(tv);
+        if (in.size() < 2) {
+            playlistId = null;
+            return;
+        }
+        String kept = keptPlaylist(tv), want = inUse(in, kept) ? kept : null;
+        if (want == null) {
+            Channel p = tv.live.channel();
+            if (p == null) p = tv.channelToPlay();
+            String id = p == null ? null : Library.playlistOf(p.key);
+            if (inUse(in, id)) want = id;
+        }
+        playlistId = want != null ? want : in.get(0).id;
+    }
+
+    private static boolean inUse(List<Sources.Entry> in, String id) {
+        if (id == null || id.isEmpty()) return false;
+        for (Sources.Entry e : in) if (e.id.equals(id)) return true;
+        return false;
+    }
+
+    /** The playlist the guide was last put on (its id), "" for none. */
+    static String keptPlaylist(android.content.Context c) {
+        return c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString(PLAYLIST_KEY, "");
+    }
+
+    static void keepPlaylist(android.content.Context c, String id) {
+        c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString(PLAYLIST_KEY, id == null ? "" : id).apply();
+    }
+
+    private String playlistName(String id) {
+        Sources.Entry e = Sources.get(tv, id);
+        return e == null ? id : e.name;
+    }
+
+    /** The playlist the guide shows (its id), or null with one playlist in use: Search from the guide looks in it. */
+    String playlistShown() {
+        return playlistId;
+    }
+
+    /** Whether the remote is on the groups column's heading, the playlist's name, with playlists to choose from. */
+    private boolean onPlaylistHeading() {
+        GroupsPanel.Entry e = area == GROUPS ? groups.focused() : null;
+        return playlistId != null && e != null && PLAYLIST.equals(e.tag);
+    }
+
+    /** OK on the playlist's name: the playlists in use, the one shown ticked, to choose another. */
+    private void openPlaylists() {
+        List<GuideMenu.Item> items = new ArrayList<>();
+        items.add(GuideMenu.Item.section("Playlist"));
+        int at = 1;
+        for (Sources.Entry e : Sources.inUse(tv)) {
+            if (e.id.equals(playlistId)) at = items.size();
+            items.add(GuideMenu.Item.choice(PICK + e.id, e.name, e.id.equals(playlistId)));
+        }
+        menuChannel = null;
+        menu.openCard(items, at, groups.focusedRow(new RectF()));
+        placePreview();
+    }
+
+    /** Left or Right on the playlist's name: the one before or after it (round the list). */
+    private void stepPlaylist(int step) {
+        List<Sources.Entry> in = Sources.inUse(tv);
+        int at = 0;
+        for (int i = 0; i < in.size(); i++) if (in.get(i).id.equals(playlistId)) at = i;
+        showPlaylist(in.get(Math.floorMod(at + step, in.size())).id, true);
+    }
+
+    /**
+     * Another playlist in the guide, in place: kept on the TV, its own groups in the column, its channels in the rows
+     * (the same list if it has it, else all its channels), the remote on the same channel's own copy in it where it has
+     * one (else the list's first), the times where they were.
+     */
+    private void showPlaylist(String id, boolean onHeading) {
+        if (id == null || id.equals(playlistId)) return;
+        keepPlaylist(tv, id);
+        Channel was = grid.channel();
+        playlistId = id;
+        fillGroups(onHeading);
+        load(shown, was);
+        moved();
+    }
+
+    /**
+     * The channel to put the remote on in a list: c when it is there; else its own copy in that list's playlist (the same
+     * channel, made one with it for the other screens: Library.merged); else c (the list's first then).
+     */
+    private static Channel near(Lineup list, Channel c) {
+        if (c == null || list.indexOf(c) >= 0) return c;
+        for (Channel a : c.alternates) if (list.indexOf(a) >= 0) return a;
+        for (Channel x : list.channels) {
+            for (Channel a : x.alternates) if (a == c || a.key.equals(c.key)) return x;
+        }
+        return c;
     }
 
     /** The lists as the shelves' pills (the one on screen first), in the groups' order. */
@@ -243,8 +372,9 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
 
     @Override public String listName() {
         int at = pillTags.indexOf(shown);
-        if (at >= 0) return pillNames.get(at).replace("★ ", "");
-        return shown.startsWith(GENRE) ? shown.substring(GENRE.length()) : "All channels";
+        String name = at >= 0 ? pillNames.get(at).replace("★ ", "") : shown.startsWith(GENRE) ? shown.substring(GENRE.length()) : "All channels";
+        // One playlist of several: its name first ("Riverside · Sport").
+        return playlistId == null ? name : playlistName(playlistId) + " · " + name;
     }
 
     /** The channel number being typed, in the details panel's box (or the shelves'). */
@@ -274,6 +404,13 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
     /** A list's channels, as the library made them (with where each is in it). */
     private Lineup channelsOf(String tag) {
         Library lib = Library.get(tv);
+        // One playlist of several: its own channels (Favourites and Recently watched stay everyone's, each channel's
+        // playlist named in the details panel).
+        if (playlistId != null && !FAV.equals(tag) && !RECENT.equals(tag)) {
+            if (tag.startsWith(GENRE)) return lib.playlistLineup(playlistId, null, tag.substring(GENRE.length()));
+            if (tag.startsWith(GROUP)) return lib.playlistLineup(playlistId, tag.substring(GROUP.length()), null);
+            return lib.playlistLineup(playlistId, null, null);
+        }
         if (FAV.equals(tag)) return lib.lineup(lib.list(Library.FAVOURITES, ""));
         if (RECENT.equals(tag)) return lib.lineup(lib.recent(null));
         if (tag.startsWith(GENRE)) return lib.genre(tag.substring(GENRE.length()));
@@ -292,7 +429,9 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         else if (RECENT.equals(tag)) empty(Dark.RESUME, "Nothing watched yet", "The channels you watch show here, the last one first");
         else empty(Dark.TV, "No channels here", "");
         Channel playing = tv.live.channel();
-        grid.setChannels(channelsOf(tag), focusOn != null ? focusOn : playing != null ? playing : tv.channelToPlay());
+        Channel want = focusOn != null ? focusOn : playing != null ? playing : tv.channelToPlay();
+        Lineup list = channelsOf(tag);
+        grid.setChannels(list, playlistId == null ? want : near(list, want));
         if (shelves != null) shelves.refresh();
     }
 
@@ -329,6 +468,12 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         String g = Categories.label(tv, c.group);
         String p = playlists.get(prefix(c.key));
         return p == null || p.isEmpty() ? g : p + "  •  " + g;
+    }
+
+    /** A channel's playlist's name. */
+    private String playlistOf(Channel c) {
+        String p = playlists.get(prefix(c.key));
+        return p == null ? "" : p;
     }
 
     /** Pure: a channel key's playlist prefix ("p1:"), "" for the first playlist's. */
@@ -373,6 +518,11 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         return TabBar.GUIDE;
     }
 
+    /** The date beside the clock at the top right (the family: "just put the date and time in the top right"). */
+    @Override boolean dateByClock() {
+        return true;
+    }
+
     @Override void fromTabs() {
         // The remote back from the bar: where it was (the rows, or the groups).
         if (area == GROUPS) groups.setActive(true);
@@ -411,16 +561,20 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
     /** What the guide shows of the player (the ▶ on its channel, its frames a second): drawn again only when it changes. */
     private String liveKey = "";
     private int liveFps = -1;
+    /** The stream's formats as last told (the details panel's badge row shows what really plays once they are known). */
+    private Object liveFormats;
 
     @Override public void liveChanged() {
         Channel c = tv.live.channel();
         String k = c == null ? "" : c.key;
         int fps = tv.live.fps();
+        Object formats = tv.live.formats();
         // A stall, a reconnect or a step in quality says nothing new to the guide: nothing is drawn again for it.
-        if (k.equals(liveKey) && fps == liveFps) return;
+        if (k.equals(liveKey) && fps == liveFps && formats == liveFormats) return;
         if (!k.equals(liveKey)) grid.invalidate();
         liveKey = k;
         liveFps = fps;
+        liveFormats = formats;
         band.invalidate();
     }
 
@@ -439,6 +593,8 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         }
         Channel on = keepOn != null ? keepOn : grid.channel();
         keepOn = null;
+        // The playlists changed (one taken away, one added): the one shown again, if it has gone.
+        if (playlistId == null ? Sources.inUse(tv).size() > 1 : !inUse(Sources.inUse(tv), playlistId)) choosePlaylist();
         fillGroups();
         load(shown, on);
         // Opened with nothing to show (the groups, then): the rows once the channels are in, the remote untouched since.
@@ -529,6 +685,8 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         // The pictures' warm-up and checks wait while the remote moves fast.
         ProgrammePictures.remoteMoved();
         Channel ch = grid.channel();
+        // Favourites and Recently watched are everyone's: each channel's playlist named, with several.
+        band.from = playlistId != null && ch != null && (FAV.equals(shown) || RECENT.equals(shown)) ? playlistOf(ch) : "";
         band.show(ch, grid.programme(), grid.times(), ch != null && Library.get(tv).isFavourite(ch), ch == null ? "" : whereFrom(ch));
         shelves.invalidate();
         h.removeCallbacks(rested);
@@ -585,6 +743,11 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
     }
 
     @Override public boolean edge(GroupsPanel panel, int dir) {
+        // On the playlist's name: Left and Right go through the playlists.
+        if ((dir == Ui.LEFT || dir == Ui.RIGHT) && onPlaylistHeading()) {
+            stepPlaylist(dir == Ui.RIGHT ? 1 : -1);
+            return true;
+        }
         if (dir == Ui.RIGHT) toGrid();
         else if (dir == Ui.UP) topEdge();
         return true;
@@ -600,7 +763,8 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
 
     @Override boolean keyLong(int code) {
         if (code == KeyEvent.KEYCODE_MENU) {
-            tv.openSearch();
+            // Search from the guide: on one playlist, its channels.
+            tv.openSearch(playlistId);
             return true;
         }
         if (code != KeyEvent.KEYCODE_BACK) return false;
@@ -676,8 +840,10 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
             return;
         }
         if (!grid.jumpTo(n) && !ALL.equals(shown)) {
-            // Not in this list: all the channels, and there.
-            Channel c = Library.get(tv).numbered(n);
+            // Not in this list: all the channels (the playlist's own, with several), and there.
+            Lineup every = channelsOf(ALL);
+            int k = playlistId == null ? -1 : every.indexOfNumber(n);
+            Channel c = playlistId == null ? Library.get(tv).numbered(n) : k >= 0 ? every.channels.get(k) : null;
             if (c != null) {
                 load(ALL, c);
                 groups.choose(ALL);
@@ -700,7 +866,8 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
             moving.drop();
             return;
         }
-        if (area == GROUPS) groups.ok();
+        if (onPlaylistHeading()) openPlaylists();
+        else if (area == GROUPS) groups.ok();
         else okOnProgramme();
     }
 
@@ -860,6 +1027,13 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
     }
 
     @Override public void chosen(GuideMenu m, String tag) {
+        if (tag != null && tag.startsWith(PICK)) {
+            // A playlist chosen from its name's list: shown in place.
+            menu.close();
+            placePreview();
+            showPlaylist(tag.substring(PICK.length()), area == GROUPS);
+            return;
+        }
         if (GroupMenu.handles(tag)) {
             groupChosen(tag);
             return;
@@ -1063,6 +1237,11 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
 
     boolean menuOpen() {
         return menu.isOpen();
+    }
+
+    /** Tests: the channels in the rows now. */
+    List<Channel> previewChannels() {
+        return channelsOf(shown).channels;
     }
 
     /** Whether a row is lifted (Move channel, Move group). */

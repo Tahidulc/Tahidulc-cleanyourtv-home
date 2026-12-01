@@ -233,6 +233,8 @@ final class MoreSettings implements SettingsScreen.Pages {
         out.add(pick("aspect.vod", "Picture for movies and episodes", PlayerPrefs.ASPECT_NAMES[PlayerPrefs.vodAspect(tv)]));
         out.add(pick("enhance", Enhance.TITLE, Enhance.value(PlayerPrefs.enhance(tv), enhanceWhy())));
         out.add(RowList.Row.note(Enhance.ABOUT));
+        out.add(pick("hdlabel", "HD quality label", Look.HD_LABELS[Look.hdNames ? 1 : 0]));
+        out.add(pick("uhdlabel", "4K quality label", Look.UHD_LABELS[Look.uhdNames ? 1 : 0]));
         out.add(RowList.Row.header("Sound"));
         out.add(tog("downmix", "Two speakers (stereo)", "Surround sound mixed down to two, decoded on this TV", PlayerPrefs.downmix(tv)));
         out.add(page("playback.languages", "Sound languages", languageNames()));
@@ -528,6 +530,11 @@ final class MoreSettings implements SettingsScreen.Pages {
             }
             case "aspect": return new SettingsScreen.Picker("Picture for channels", shapeNames(), shapeAt(PlayerPrefs.aspect(tv)),
                     "Each channel can keep its own, from the player's Display mode.");
+            case "hdlabel": return new SettingsScreen.Picker("HD quality label", Look.HD_LABELS, Look.hdNames ? 1 : 0,
+                    "How the picture's quality reads in its box on the info card, the TV guide and the players: its lines "
+                            + "(1080p, 720p, 576p; a stream of another size its own, 900p) or its name.");
+            case "uhdlabel": return new SettingsScreen.Picker("4K quality label", Look.UHD_LABELS, Look.uhdNames ? 1 : 0,
+                    "How 4K reads in its box: 2160p (or the stream's own lines) or UHD / 4K, as before.");
             case "aspect.vod": return new SettingsScreen.Picker("Picture for movies and episodes", shapeNames(),
                     shapeAt(PlayerPrefs.vodAspect(tv)), "Each film or series can keep its own, from the player's Picture.");
             case "enhance": return new SettingsScreen.Picker(Enhance.TITLE, Enhance.NAMES, PlayerPrefs.enhance(tv),
@@ -617,6 +624,8 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "decoder": PlayerPrefs.setDecoder(tv, i); break;
             case "afr": PlayerPrefs.setMatchFrameRate(tv, i == 1); break;
             case "quality": PlayerPrefs.setQuality(tv, PlayerPrefs.QUALITY_CHOICES[i]); break;
+            case "hdlabel": Look.setHdNames(tv, i == 1); break;
+            case "uhdlabel": Look.setUhdNames(tv, i == 1); break;
             case "aspect": PlayerPrefs.setAspect(tv, PlayerPrefs.DISPLAY_ORDER[i]); break;
             case "aspect.vod": PlayerPrefs.setVodAspect(tv, PlayerPrefs.DISPLAY_ORDER[i]); break;
             case "enhance": PlayerPrefs.setEnhance(tv, i); tv.live.enhanceChanged(); break;

@@ -133,6 +133,8 @@ final class TrackFormats {
         if (video != null) {
             int w = decodedW > 0 ? decodedW : video.width, h = decodedH > 0 ? decodedH : video.height;
             quality = quality(w, h);
+            // The players' words: the lines (2160p, 576p) unless Settings says names (4K UHD, 1080p, SD as before).
+            if (!quality.isEmpty()) quality = FormatMarks.quality(quality, lines(w, h));
             String source = hdr(video.sampleMimeType, video.codecs, video.colorInfo, says);
             String base = DOLBY_VISION.equals(source) ? dvBase(video.codecs, video.colorInfo) : source;
             hdr = hdrShown(source, base, t);
@@ -160,6 +162,12 @@ final class TrackFormats {
     // ---- the picture ------------------------------------------------------------------------------------------------
 
     /** Pure: the picture's quality from its decoded size: "4K UHD", "1440p", "1080p", "720p", "SD"; "" when not known. */
+    /** Pure: the picture's lines, as its quality is read (a scope film by its width: 3840 x 1608 is 2160); 0 unknown. */
+    static int lines(int w, int h) {
+        if (w <= 0 || h <= 0) return 0;
+        return Math.max(Math.min(w, h), Math.round(Math.max(w, h) * 9f / 16f));
+    }
+
     static String quality(int w, int h) {
         if (w <= 0 || h <= 0) return "";
         int wide = Math.max(w, h), high = Math.min(w, h);
@@ -451,7 +459,9 @@ final class TrackFormats {
         if (video != null) {
             int w = decodedW > 0 ? decodedW : video.width, h = decodedH > 0 ? decodedH : video.height;
             String q = quality(w, h);
-            if (!q.isEmpty()) out.add(q.equals(UHD) ? "UHD" : q.equals(QHD) ? "QHD" : q.equals(FHD) ? "FHD" : q.equals(HD) ? "HD" : "SD");
+            // Its lines (1080p, 900p, 2160p) or its name (FHD, UHD), as Settings › Playback › Picture says.
+            if (!q.isEmpty()) out.add(FormatMarks.quality(q.equals(UHD) ? "UHD" : q.equals(QHD) ? "QHD" : q.equals(FHD) ? "FHD" : q.equals(HD) ? "HD" : "SD",
+                    lines(w, h)));
             String hdr = hdr(video.sampleMimeType, video.codecs, video.colorInfo, says);
             if (DOLBY_VISION.equals(hdr)) out.add("DV");
             else if (!SDR.equals(hdr)) out.add(hdr);
@@ -490,7 +500,7 @@ final class TrackFormats {
         StringBuilder b = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);
-            boolean keep = ch == 'p' && i > 0 && Character.isDigit(s.charAt(i - 1)) && (i + 1 == s.length() || !Character.isLetter(s.charAt(i + 1)));
+            boolean keep = (ch == 'p' || ch == 'i') && i > 0 && Character.isDigit(s.charAt(i - 1)) && (i + 1 == s.length() || !Character.isLetter(s.charAt(i + 1)));
             b.append(keep ? ch : Character.toUpperCase(ch));
         }
         return b.toString();
