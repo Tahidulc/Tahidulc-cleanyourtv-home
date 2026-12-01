@@ -125,6 +125,8 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
     private ExoPlayer player;
     private SurfaceView surface;
     private VodOverlay overlay;
+    /** While it is on its way (finding it, opening, buffering), in place of words: the ring (LoadingRing). */
+    LoadingRing ring;
     private VodSubs subs;
     private VodPanels panels;
     private EpisodesPanel episodes;
@@ -241,6 +243,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
             root.addView(still, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
         subs = new VodSubs(this, root, this::position, this);
+        root.addView(ring = new LoadingRing(this), LoadingRing.over());
         overlay = new VodOverlay(this, this);
         root.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         PickerCard card = new PickerCard(this);
@@ -642,6 +645,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
             player.setVideoSurfaceView(surface);
             player.addListener(listener);
             formats().attach(player);
+            player.addListener(ring.follower());
             subs.attach(player);
             // Its clock again (a player let go after it failed took it with it).
             h.removeCallbacks(tick);

@@ -68,7 +68,9 @@ import java.util.Set;
  * connection through the channel's own versions (Ladder): a step down before it freezes, back up once steady, each step
  * quiet, with the last picture held on the SurfaceView (no shutter, no spinner, no message); a stream that fails is
  * tried again at once twice, then the same version from another playlist, then a step down, then again with back-off.
- * A fixed quality plays that version and only ever connects the same stream again.
+ * A fixed quality plays that version and only ever connects the same stream again. While a picture is on its way (a
+ * start, a stall, between tries) the ring turns over it (LoadingRing), no words; only a stream that has truly failed says
+ * so.
  *
  * <p>Behind live (catch-up): a programme from the provider's archive (Catchup), asked for again from wherever the remote
  * moves it to, going on into the next programme when one ends and back to live at the live edge; or, for a stream
@@ -137,6 +139,8 @@ final class LiveTv {
     private final Handler h = new Handler(Looper.getMainLooper());
     private final View picture;
     private final TextView note;
+    /** While the picture is on its way (starting, stalled, between tries), in place of words: the ring. */
+    private final LoadingRing ring;
     private final List<Listener> listeners = new ArrayList<>();
     private final Rect where = new Rect();
     private final Timeline.Window tw = new Timeline.Window();
@@ -243,6 +247,8 @@ final class LiveTv {
         note.setGravity(Gravity.CENTER);
         note.setVisibility(View.GONE);
         layer.addView(note, new FrameLayout.LayoutParams(1, 1));
+        ring = new LoadingRing(c);
+        layer.addView(ring, new FrameLayout.LayoutParams(1, 1));
         subs = new LiveSubs(c, layer);
         formats = new FormatWatch(app, (now, tag) -> {
             if (tag) formatsStarted++;
@@ -285,6 +291,7 @@ final class LiveTv {
             where.setEmpty();
             picture.setVisibility(View.GONE);
             note.setVisibility(View.GONE);
+            ring.hide();
             subs.frame(where, 0, 0, 0, 0);
             return;
         }
@@ -452,6 +459,7 @@ final class LiveTv {
         }
         place(picture, x, y, w, hh);
         place(note, where.left, where.top, where.width(), where.height());
+        place(ring, where.left, where.top, where.width(), where.height());
         note.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Math.max(Ui.f(22), where.height() / 14f));
         subs.frame(where, x, y, w, hh);
     }
@@ -868,6 +876,7 @@ final class LiveTv {
     /** Paused (or played on) behind live. */
     void hold(boolean pause) {
         held = pause;
+        showRing();
         if (player != null) player.setPlayWhenReady(!pause);
         if (Exec.inline || player != null) tell();
     }
@@ -964,8 +973,10 @@ final class LiveTv {
         player.prepare();
         player.setPlayWhenReady(!held);
         bufferingSince = SystemClock.elapsedRealtime();
-        // A step between the channel's versions keeps it playing on screen (its last picture held): no spinner.
+        // A step between the channel's versions keeps it playing on screen (its last picture held): no ring.
         if (!stepping) set(LOADING);
+        // Another channel already loading: its own wait starts (a quick change of channel shows no ring).
+        showRing();
         h.postDelayed(stallCheck, 2000);
         h.removeCallbacks(bufferTick);
         if (arc == null) h.postDelayed(bufferTick, 1000);
@@ -1250,7 +1261,7 @@ final class LiveTv {
         prepare();
     }
 
-    /** The same stream connected again after a wait (1, 2, 4, 8, then 10 s), "Reconnecting…" on the picture meanwhile. */
+    /** The same stream connected again after a wait (1, 2, 4, 8, then 10 s), the ring on the picture meanwhile (no words). */
     private void reconnect() {
         retries++;
         set(RETRYING);
@@ -1328,9 +1339,9 @@ final class LiveTv {
 
     private String noteText = "";
 
+    /** Over the picture: words only once it has truly failed; while it is on its way, the ring (no words). */
     private void showNote() {
-        String t = state == RETRYING ? "Reconnecting…"
-                : state == FAILED ? (arc != null ? "This programme couldn't be played from the provider's archive"
+        String t = state == FAILED ? (arc != null ? "This programme couldn't be played from the provider's archive"
                 : "This channel isn't working right now") : "";
         if (!t.equals(noteText)) {
             noteText = t;
@@ -1338,6 +1349,31 @@ final class LiveTv {
         }
         int vis = t.isEmpty() || where.isEmpty() ? View.GONE : View.VISIBLE;
         if (note.getVisibility() != vis) note.setVisibility(vis);
+        showRing();
+    }
+
+    /**
+     * The ring over the picture while it waits for one: a channel or a programme starting (until its first frame), a
+     * stall, or between tries. Never while it plays: LiveHttp connecting a dropped stream again under a picture still
+     * playing from what was kept leaves it PLAYING, as does a step between the channel's versions (its last picture
+     * held); nor paused behind live, nor once it has failed (its words say so).
+     */
+    private void showRing() {
+        ring.follow(arc != null ? arc : cur, state == LOADING, state == RETRYING, cur == null || held || where.isEmpty());
+    }
+
+    /** Tests (no stream plays on the JVM): the player's state as it would come, and its first frame shown. */
+    void previewState(int s) {
+        set(s);
+    }
+
+    void previewFirstFrame() {
+        ring.firstFrame();
+    }
+
+    /** Tests and previews: the ring over the picture. */
+    LoadingRing ring() {
+        return ring;
     }
 
     private final Player.Listener listener = new Player.Listener() {
@@ -1384,7 +1420,7 @@ final class LiveTv {
                     return;
                 case BACK_TO_LIVE:
                     // Fallen behind the start of the HLS stream's window (a stall, a pause): straight back to its live
-                    // position, the same stream, no wait, no "Reconnecting…" and no step down (a few times running at
+                    // position, the same stream, no wait, no try again and no step down (a few times running at
                     // most: a stream that keeps falling behind is taken as dropped, and tried again with its waits).
                     behindLive++;
                     inWindow = false;
@@ -1423,6 +1459,11 @@ final class LiveTv {
 
         @Override public void onCues(@NonNull CueGroup cues) {
             subs.cues(cues.cues);
+        }
+
+        @Override public void onRenderedFirstFrame() {
+            // The picture is up: the ring goes at once.
+            ring.firstFrame();
         }
 
         @Override public void onVideoSizeChanged(@NonNull VideoSize size) {
