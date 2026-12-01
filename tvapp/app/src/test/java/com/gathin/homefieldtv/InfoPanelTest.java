@@ -163,7 +163,8 @@ public class InfoPanelTest {
         assertTrue(drawn, drawn.contains("lighthouse keeper"));
         assertTrue(drawn, drawn.contains("talkative parrot."));
         assertFalse(drawn, drawn.contains("…"));
-        assertTrue("four lines' room", InfoCard.descLines() >= 4);
+        assertTrue("four lines' room with no badges", InfoCard.descLines(false) >= 4);
+        assertTrue("three over the badge row", InfoCard.descLines(true) >= 3);
     }
 
     @Test public void withNoDescriptionInTheGuideTheServersShortGuideFillsIt() {
@@ -212,11 +213,27 @@ public class InfoPanelTest {
         assertEquals("none for a light logo", 1, ChannelLook.shadowFor(light).getWidth());
     }
 
-    @Test public void theCardIsCompactAndReadable() {
-        assertEquals(240f, InfoCard.H, 0f);
-        assertTrue("its description readable from the sofa", InfoCard.DESC_SIZE >= 22f);
+    @Test public void theCardIsItsSizeAsBefore() {
+        // The family: "make the information panel the same size as it was before" (4.21's: 1824 x 322 at the foot).
+        assertEquals(322f, InfoCard.H, 0f);
+        assertEquals(1080f - 40f - 322f, InfoCard.FOOT_Y, 0f);
+        assertEquals(352f, InfoCard.STACK_Y, 0f);
+        assertEquals(21f, InfoCard.DESC_SIZE, 0f);
+        assertEquals(30f, InfoCard.BADGE_H, 0f);
         assertTrue(InfoCard.TITLE_Y < InfoCard.LINE_Y && InfoCard.LINE_Y < InfoCard.DESC_Y);
-        assertTrue("what's next in the card", 52f + InfoCard.NEXT_H + 52f <= InfoCard.H);
+        assertTrue("what's next in the card", 64f + InfoCard.NEXT_H + 58f <= InfoCard.H);
         assertTrue("the words clear of what's next", InfoCard.TEXT_R < InfoCard.NEXT_X);
+    }
+
+    @Test public void theFormatBoxesHaveTheirOwnRowUnderTheDescription() {
+        Channel c = channel(ABOUT);
+        View owner = new View(app);
+        InfoCard card = new InfoCard(owner);
+        Seen s = new Seen(Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888));
+        card.draw(s, InfoCard.FOOT_Y, c, System.currentTimeMillis(), false, java.util.Arrays.asList("1080p", "50 FPS", "STEREO"));
+        String drawn = s.words.toString().replaceAll("\\s+", " ");
+        assertTrue(drawn, drawn.contains("1080p"));
+        // Its description still there, over the lines left above the row.
+        assertTrue(drawn, drawn.contains("lighthouse keeper"));
     }
 }

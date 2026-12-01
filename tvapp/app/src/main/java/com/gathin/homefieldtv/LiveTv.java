@@ -198,9 +198,8 @@ final class LiveTv {
     private int stallCount, failedUps;
     private long stallSince, upTriedAt;
 
-    /** The channel changed to has drawn its first frame (its picture is up); told once to whoever asked (the wipe). */
+    /** The channel changed to has drawn its first frame (its picture is up; until then the last one's is held). */
     private boolean framedNow;
-    private Runnable onFramed;
     /** Tests: the streams started (each prepared on the one player, never a new one), counted as prepare is called. */
     int streamsStarted;
 
@@ -639,7 +638,7 @@ final class LiveTv {
             if (!same) formats.extras(previewAd, previewSubs);
             if (!same) formats.tracks(new Format.Builder().setSampleMimeType(androidx.media3.common.MimeTypes.VIDEO_H264)
                     .setWidth(previewWidth).setHeight(previewHeight).build(), audioFormat());
-            // The stream started here, as prepare() would, before anything over the picture (the wipe) is begun; the
+            // The stream started here, as prepare() would, before the card pops up over the change; the
             // still is its first frame.
             streamsStarted++;
             ZapClock.mark(ZapClock.PREPARE);
@@ -664,17 +663,10 @@ final class LiveTv {
         return framedNow;
     }
 
-    /** Told at the first frame of each channel changed to (null: no one). Main thread. */
-    void onFirstFrame(Runnable r) {
-        onFramed = r;
-    }
-
     private void shownFirstFrame() {
-        boolean was = framedNow;
         framedNow = true;
         ZapClock.mark(ZapClock.FIRST_FRAME);
         ring.firstFrame();
-        if (!was && onFramed != null) onFramed.run();
     }
 
     // ---- the recent channels: a channel counts once it has played RecentChannels.COUNT_MS -------------------------------
@@ -1515,7 +1507,7 @@ final class LiveTv {
         }
 
         @Override public void onRenderedFirstFrame() {
-            // The picture is up: the ring goes at once, and the wipe's ground (held since the change) lets it show.
+            // The picture is up (straight from the last channel's held last frame): the ring goes at once.
             shownFirstFrame();
         }
 

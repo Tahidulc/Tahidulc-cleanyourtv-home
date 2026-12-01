@@ -41,8 +41,9 @@ import java.util.Map;
 
 /**
  * The channel change made nearly instant (the family: "make sure channel switching is almost instant", and no Homefield
- * ring as it changes): the stream is prepared on the key's press before the wipe begins, on the one player; no ring
- * during the change; the wipe's ground held until the new picture's first frame, then gone; quick taps taken together
+ * ring as it changes, then "just keep it plain"): the stream is prepared on the key's press, on the one player, with
+ * nothing over the picture (no wipe, no logo, no ring: the last channel's last frame held until the new one's first);
+ * the card's own pop; quick taps taken together
  * (one stream for the channel landed on); a channel number that can't go on tuned at once, without the remote's wait;
  * and the change timed from its key (ZapClock, printed: ZAP). Invented channels.
  */
@@ -124,24 +125,26 @@ public class ZapTest {
         return a;
     }
 
-    @Test public void aChangePreparesTheStreamWithoutWaitingForTheWipeAndShowsNoRing() throws Exception {
+    @Test public void aPlainChangePreparesAtOnceWithNothingOverThePictureAndNoRing() throws Exception {
         List<Channel> ch = new ArrayList<>();
         TvActivity a = open(ch);
-        ChannelWipe wipe = (ChannelWipe) field(a.top(), "wipe");
         ZapClock.on = true;
-        int streams = a.live.streamsStarted, bands = wipe.bands;
+        int streams = a.live.streamsStarted;
         String was = playing(a);
         tap(a, KeyEvent.KEYCODE_DPAD_DOWN);
-        // At once, with no time passed: the new stream prepared (the one player given it), then the wipe begun.
+        // At once, with no time passed: the new stream prepared (the one player given it), the card popping up.
         assertNotEquals(was, playing(a));
         assertEquals("one stream started for the change", streams + 1, a.live.streamsStarted);
-        assertEquals(bands + 1, wipe.bands);
-        assertTrue(wipe.running());
+        assertEquals(LiveScreen.BANNER, (int) (Integer) field(a.top(), "mode"));
         long[] t = ZapClock.last();
         assertNotNull("timed", t);
-        assertTrue("prepared before the wipe began", t[ZapClock.PREPARE] >= 0 && t[ZapClock.PREPARE] <= t[ZapClock.WIPE]);
-        assertTrue("prepared on the press: " + t[ZapClock.PREPARE] + " ms", t[ZapClock.PREPARE] <= 100);
-        System.out.println("ZAP " + ZapClock.lastLine() + " (the JVM's main-thread path: key to prepare and the wipe)");
+        assertTrue("prepared on the press: " + t[ZapClock.PREPARE] + " ms", t[ZapClock.PREPARE] >= 0 && t[ZapClock.PREPARE] <= 100);
+        System.out.println("ZAP " + ZapClock.lastLine() + " (the JVM's main-thread path: key to prepare)");
+        // Plain: no wipe, band, logo tile or ground over the picture (the last channel's last frame is held instead).
+        View root = a.getWindow().getDecorView();
+        assertTrue("no wipe left", find(root, "ChannelWipe") == 0);
+        assertFalse(new java.io.File("src/main/java/com/gathin/homefieldtv/ChannelWipe.java").exists()
+                || new java.io.File("app/src/main/java/com/gathin/homefieldtv/ChannelWipe.java").exists());
         // No ring through the change, however long the picture takes in its first four seconds.
         a.live.previewState(LiveTv.LOADING);
         for (int i = 0; i < 38; i++) {
@@ -184,34 +187,14 @@ public class ZapTest {
         assertTrue(a.top() instanceof LiveScreen);
     }
 
-    @Test public void theWipesGroundHoldsTheScreenUntilTheFirstFrame() {
-        Exec.inline = true;
-        Context c = RuntimeEnvironment.getApplication();
-        ChannelWipe w = new ChannelWipe(c);
-        Channel ch = new Channel("k:900", "Northfield News", "News", "", "http://provider.example/live/9.ts", "", null, null, 104);
-        // Changed to, its first frame not up yet: the band and its ground behind it.
-        w.changed(ch, false);
-        assertTrue(w.running());
-        assertTrue(w.holding());
-        assertEquals(View.VISIBLE, w.ground().getVisibility());
-        // Its first frame: the ground goes (the picture shows).
-        w.framed();
-        assertFalse(w.holding());
-        assertEquals(View.GONE, w.ground().getVisibility());
-        // A change whose picture is already up has no ground.
-        w.stop();
-        w.changed(ch, true);
-        assertFalse(w.holding());
-        // Never held longer than the ring's quiet: then the last picture (or the ring for a real stall).
-        assertEquals(LoadingRing.SWITCH_QUIET_MS, ChannelWipe.GROUND_HOLD_MS);
-        // The ground's edge under the band's full colour, moved with it, the screen covered once it has left.
-        assertEquals(-ChannelWipe.GROUND_W + ChannelWipe.FROM_X + ChannelWipe.REVEAL * ChannelWipe.BAND_W, ChannelWipe.groundX(ChannelWipe.FROM_X), 0.01f);
-        assertEquals(0f, ChannelWipe.groundX(ChannelWipe.TO_X), 0.01f);
-        // The mock-up's band: about half the screen, its sweep 450 to 600 ms.
-        assertTrue(ChannelWipe.BAND_W >= 700f && ChannelWipe.BAND_W <= 900f);
-        assertTrue(ChannelWipe.WIPE_MS >= 450 && ChannelWipe.WIPE_MS <= 600);
-        assertTrue("Lite's shorter", ChannelWipe.LITE_MS < ChannelWipe.WIPE_MS);
-        assertEquals(180f, ChannelWipe.TILE, 0f);
+    /** How many views in the tree have this class name. */
+    private static int find(View v, String name) {
+        int n = v.getClass().getSimpleName().equals(name) ? 1 : 0;
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) n += find(g.getChildAt(i), name);
+        }
+        return n;
     }
 
     @Test public void quickTapsAreTakenTogetherASinglePressIsNot() throws Exception {
@@ -257,13 +240,12 @@ public class ZapTest {
     }
 
     @Test public void theZapLineSaysEachStepFromTheKey() {
-        long[] at = new long[9];
+        long[] at = new long[8];
         at[ZapClock.KEY] = 1000;
         at[ZapClock.PRESS] = 1110;
         at[ZapClock.TUNE] = 1111;
         at[ZapClock.PREPARE] = 1113;
-        at[ZapClock.WIPE] = 1114;
         at[ZapClock.FIRST_FRAME] = 1650;
-        assertEquals("zap: press 110 · tune 111 · prepare 113 · wipe 114 · first frame 650 ms", ZapClock.line(at));
+        assertEquals("zap: press 110 · tune 111 · prepare 113 · first frame 650 ms", ZapClock.line(at));
     }
 }

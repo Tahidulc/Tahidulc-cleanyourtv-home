@@ -104,10 +104,6 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
      */
     private FormatTag tag;
     private int tagFor = -1;
-    /** The channel change's colour wipe (T1): a band of the new channel's colour sweeping across as it starts. */
-    private ChannelWipe wipe;
-    /** The information panel springing up once the band has gone by. */
-    private final Runnable cardUp = this::cardUp;
     /**
      * Presses come this close together (a remote's quick taps): the later ones are taken together, the channel landed
      * on played COALESCE_MS after the last (one connection, not one per tap). A single press plays at once.
@@ -269,10 +265,6 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         root.addView(board, new FrameLayout.LayoutParams(-1, -1));
         tag = new FormatTag(tv);
         root.addView(tag, FormatTag.params());
-        wipe = new ChannelWipe(tv);
-        // Under the band: the new channel's dark ground until its first frame, moved with the band.
-        root.addView(wipe.ground(), new FrameLayout.LayoutParams(Math.round(Ui.f(ChannelWipe.GROUND_W)), -1));
-        root.addView(wipe,new FrameLayout.LayoutParams(Math.round(Ui.f(ChannelWipe.BAND_W)), -1));
         root.addView(browse, new FrameLayout.LayoutParams(-1, -1));
         // The panels (the card and the overlay's scrim) under the recent channels and the settings' pills.
         root.addView(panels, new FrameLayout.LayoutParams(-1, -1));
@@ -294,8 +286,6 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
             return;
         }
         tv.live.addListener(this);
-        // The new channel's first frame: the wipe's ground (held since the change) shows it.
-        tv.live.onFirstFrame(wipe::framed);
         tv.live.subs.asker = asker;
         tv.live.place(tv.fullScreen());
         boolean fresh = start != null || !seen;
@@ -324,14 +314,11 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         tag.hide(false);
         if (tv.live.subs.asker == asker) tv.live.subs.asker = null;
         tv.live.removeListener(this);
-        tv.live.onFirstFrame(null);
         h.removeCallbacks(hide);
         h.removeCallbacks(digitsDone);
         h.removeCallbacks(askPicture);
-        h.removeCallbacks(cardUp);
         h.removeCallbacks(tunePending);
         pendingTune = null;
-        wipe.stop();
         mode = NONE;
         peek = null;
         Fade.show(panels, false, 0);
@@ -353,9 +340,6 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     }
 
     @Override public void liveChanged() {
-        // A change that failed (between tries, or given up): the ground goes, for the ring or the words under it.
-        int st = tv.live.state();
-        if (st == LiveTv.RETRYING || st == LiveTv.FAILED) wipe.reveal();
         panels.invalidate();
         formatTag();
     }
@@ -497,29 +481,9 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
      * for (5 seconds as it comes; each further change starting it again), then drops away; or until Back.
      */
     private void switched(boolean changed) {
-        boolean up = mode == BANNER;
-        // T1: the stream has started already; the band only covers the change (none while zapping, one short band where
-        // it lands), the card springing up as the band leaves.
-        long wait = changed && fullScreen() ? wipe.changed(tv.live.channel(), tv.live.framed()) : 0;
+        // A plain change (the family: "just keep it plain so it's smooth"): nothing over the picture, the last channel's
+        // last frame held on the SurfaceView until the new one's first, then straight to it; only the card's own pop.
         setMode(BANNER);
-        h.removeCallbacks(cardUp);
-        if (wait > 0 && !up && !Exec.inline) {
-            pop.jump(0f);
-            h.postDelayed(cardUp, wait);
-        }
-    }
-
-    private void cardUp() {
-        if (mode == BANNER && !dropping) {
-            pop.to(1f);
-            panels.invalidate();
-        }
-    }
-
-    /** The picture on the whole screen, live (not moved back behind catch-up or a film). */
-    private boolean fullScreen() {
-        android.graphics.Rect w = tv.live.where(), f = tv.fullScreen();
-        return w != null && !w.isEmpty() && w.width() >= f.width() - 1 && w.height() >= f.height() - 1 && !tv.live.behind();
     }
 
     private Channel step(Channel from, int dir) {
@@ -560,7 +524,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         playNow(c);
     }
 
-    /** The channel started at once (its stream first, on the one player), then the wipe and the card over the change. */
+    /** The channel started at once (its stream first, on the one player), then the card's pop over the change. */
     private void playNow(Channel c) {
         peek = null;
         tv.live.play(c);
