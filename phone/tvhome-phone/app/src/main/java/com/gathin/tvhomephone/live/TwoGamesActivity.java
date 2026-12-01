@@ -2,7 +2,6 @@ package com.gathin.tvhomephone.live;
 
 import android.content.Context;
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -20,7 +19,6 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -115,7 +113,8 @@ public final class TwoGamesActivity extends AppCompatActivity {
         ScoreBug bug;
         TextView label, empty;
         ImageView speaker;
-        ProgressBar spinner;
+        /** While its picture is on its way (starting, buffering, between tries): the ring, as full screen has it. */
+        LoadingRing ring;
 
         Side(int index) {
             this.index = index;
@@ -263,9 +262,8 @@ public final class TwoGamesActivity extends AppCompatActivity {
         s.view.setShutterBackgroundColor(Color.BLACK);
         s.frame.addView(s.view, new FrameLayout.LayoutParams(-1, -1));
 
-        s.spinner = new ProgressBar(this);
-        s.spinner.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE));
-        s.frame.addView(s.spinner, new FrameLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36), Gravity.CENTER));
+        s.ring = new LoadingRing(this);
+        s.frame.addView(s.ring, LoadingRing.over());
 
         s.empty = Ui.text(this, "", 14, Ui.TEXT, true);
         s.empty.setGravity(Gravity.CENTER);
@@ -400,7 +398,7 @@ public final class TwoGamesActivity extends AppCompatActivity {
                 s.label.setVisibility(View.GONE);
                 s.empty.setText(R.string.two_pick_empty);
                 s.empty.setVisibility(View.VISIBLE);
-                s.spinner.setVisibility(View.GONE);
+                s.ring.hide();
                 continue;
             }
             Sources.Entry e = Sources.get(this, Library.playlistOf(st.key));
@@ -485,7 +483,6 @@ public final class TwoGamesActivity extends AppCompatActivity {
         release(s);
         s.failed = false;
         s.empty.setVisibility(View.GONE);
-        s.spinner.setVisibility(View.VISIBLE);
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(getApplicationContext())
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 .setEnableDecoderFallback(true);
@@ -497,6 +494,7 @@ public final class TwoGamesActivity extends AppCompatActivity {
         p.setVolume(s.index == sound ? 1f : 0f);
         p.addListener(listener(p));
         s.player = p;
+        s.ring.follow(p, true, false, false);
         s.view.setPlayer(p);
         prepare(s);
         showLabels();
@@ -535,7 +533,8 @@ public final class TwoGamesActivity extends AppCompatActivity {
             @Override public void onPlaybackStateChanged(int state) {
                 Side s = sideOf(p);
                 if (s == null) return;
-                s.spinner.setVisibility(state == Player.STATE_BUFFERING ? View.VISIBLE : View.GONE);
+                // Idle (an error) isn't the wait's end: a try again follows, or the words say it isn't playing.
+                if (state != Player.STATE_IDLE) s.ring.follow(p, state == Player.STATE_BUFFERING, false, false);
                 if (state == Player.STATE_READY) {
                     s.retries = 0;
                     s.failed = false;
@@ -544,6 +543,11 @@ public final class TwoGamesActivity extends AppCompatActivity {
                     // A live stream doesn't end: the provider closed it.
                     dropped(s);
                 }
+            }
+
+            @Override public void onRenderedFirstFrame() {
+                Side s = sideOf(p);
+                if (s != null) s.ring.firstFrame();
             }
 
             @Override public void onPlayerError(@NonNull PlaybackException e) {
@@ -579,7 +583,7 @@ public final class TwoGamesActivity extends AppCompatActivity {
         }
         if (s.retries < RETRIES) {
             s.retries++;
-            s.spinner.setVisibility(View.VISIBLE);
+            s.ring.follow(s.player, false, true, false);
             ExoPlayer p = s.player;
             h.postDelayed(() -> {
                 Side x = sideOf(p);
@@ -588,7 +592,7 @@ public final class TwoGamesActivity extends AppCompatActivity {
             return;
         }
         s.failed = true;
-        s.spinner.setVisibility(View.GONE);
+        s.ring.hide();
         s.empty.setText(R.string.two_not_playing);
         s.empty.setVisibility(View.VISIBLE);
     }
@@ -621,7 +625,7 @@ public final class TwoGamesActivity extends AppCompatActivity {
         b.view.setPlayer(b.player);
         for (Side x : sides) {
             x.empty.setVisibility(x.failed ? View.VISIBLE : View.GONE);
-            x.spinner.setVisibility(View.GONE);
+            x.ring.hide();
         }
         sound = 1 - sound;
         for (Side s : sides) showGame(s);

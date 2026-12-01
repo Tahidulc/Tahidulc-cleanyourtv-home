@@ -2,7 +2,6 @@ package com.gathin.tvhomephone.live;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Outline;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
@@ -15,7 +14,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import androidx.media3.ui.PlayerView;
@@ -62,7 +60,8 @@ final class Inline extends FrameLayout implements Playback.Host {
     private final ImageView logo;
     private final TextView initials, message, zoom, line;
     private final ImageButton play, full, close;
-    private final ProgressBar spinner;
+    /** While the picture is on its way, in place of words: the ring (the channel's logo under it put away). */
+    private final LoadingRing ring;
     private final LinearLayout bar;
     private final View touch;
     private final boolean upright;
@@ -120,10 +119,14 @@ final class Inline extends FrameLayout implements Playback.Host {
         touch.setOnClickListener(v -> tapped());
         addView(touch, new LayoutParams(-1, -1));
 
-        spinner = new ProgressBar(c);
-        spinner.setIndeterminateTintList(ColorStateList.valueOf(Ui.TEXT));
-        spinner.setVisibility(GONE);
-        addView(spinner, new LayoutParams(Ui.dp(c, 36), Ui.dp(c, 36), Gravity.CENTER));
+        ring = new LoadingRing(c);
+        // The channel's logo on the cover goes while the ring is over it (the two marks never on top of each other).
+        ring.onChange(() -> {
+            float a = ring.up() ? 0f : 1f;
+            logo.animate().alpha(a).setDuration(LoadingRing.FADE_IN_MS).start();
+            initials.animate().alpha(a).setDuration(LoadingRing.FADE_IN_MS).start();
+        });
+        addView(ring, LoadingRing.over());
 
         message = Ui.text(c, "", 13, Ui.TEXT, true);
         message.setGravity(Gravity.CENTER);
@@ -345,6 +348,7 @@ final class Inline extends FrameLayout implements Playback.Host {
     }
 
     @Override public void onFirstFrame() {
+        ring.firstFrame();
         render();
     }
 
@@ -354,10 +358,10 @@ final class Inline extends FrameLayout implements Playback.Host {
         boolean open = mine && pb.live();
         int s = mine ? pb.state() : Playback.IDLE;
         boolean paused = open && pb.paused();
-        spinner.setVisibility(open && !paused && (s == Playback.LOADING || s == Playback.RECONNECTING) ? VISIBLE : GONE);
+        // On its way (starting, stalled, between tries): the ring, no words.
+        ring.follow(mine ? pb.channel() : null, open && s == Playback.LOADING, open && s == Playback.RECONNECTING, !open || paused);
         String m = "";
-        if (s == Playback.RECONNECTING) m = c.getString(R.string.live_reconnecting);
-        else if (s == Playback.FAILED) m = c.getString(R.string.live_inline_failed);
+        if (s == Playback.FAILED) m = c.getString(R.string.live_inline_failed);
         else if (!front && pb.fullScreen()) m = c.getString(R.string.live_playing_full);
         message.setText(m);
         message.setVisibility(m.isEmpty() ? GONE : VISIBLE);

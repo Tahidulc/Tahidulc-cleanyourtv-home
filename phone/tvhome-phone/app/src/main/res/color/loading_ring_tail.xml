@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The loading ring's soft tail (LoadingRing): clear at 0°, easing in to white by 150°, white to its end at 240°. Clear
+     again by 360° so the sweep's seam at 0° never shows. -->
+<gradient xmlns:android="http://schemas.android.com/apk/res/android"
+    android:type="sweep"
+    android:centerX="56"
+    android:centerY="56">
+    <item android:offset="0" android:color="#00FFFFFF" />
+    <item android:offset="0.1042" android:color="#10FFFFFF" />
+    <item android:offset="0.2083" android:color="#40FFFFFF" />
+    <item android:offset="0.3125" android:color="#8FFFFFFF" />
+    <item android:offset="0.4167" android:color="#FFFFFFFF" />
+    <item android:offset="0.6667" android:color="#FFFFFFFF" />
+    <item android:offset="1" android:color="#00FFFFFF" />
+</gradient>
