@@ -5,10 +5,19 @@ import org.json.JSONArray;
 import java.io.File;
 import java.net.URLEncoder;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * A programme's own pictures, looked for the same way by Homefield TV (ProgrammePictures) and the phone app (ProgArt),
@@ -30,7 +39,14 @@ import java.util.Map;
  * It stops at the first of 2 to 6 it finds. Found: the pictures found, best first (one chain: each place takes the first
  * large enough for it), where the first came from, and whether to ask again later (a source couldn't be asked now). Every
  * answer is kept: the catalogues' listings by channel and day (PicFetch on disk, and small in memory), each picture
- * checked once. Nothing is made or asked for while the screens draw.
+ * checked once (its answer kept on disk too, so the next start asks nothing again). Nothing is made or asked for while
+ * the screens draw.
+ *
+ * <p>Quick: find() checks Sky's and Virgin Media's pictures (a HEAD: never their "unavailable" card) before it answers;
+ * quick() answers at once with what isn't known to be a card (Found.unvetted: those not checked yet), and vet() checks
+ * them later, in the background, giving the programme's pictures again only when one was a card. Each catalogue's page
+ * is read once at a time, and different pages (another day, another catalogue) at the same time; prefetch() reads a
+ * screen's worth of them ahead, a few at once.
  */
 public final class PicFinder {
     /** TMDB by the app's own client and key. */
@@ -58,15 +74,24 @@ public final class PicFinder {
         }
     }
 
-    /** What was found: the pictures (a chain, best first; "" for none), the first's source, whether to ask again later. */
+    /**
+     * What was found: the pictures (a chain, best first; "" for none), the first's source, whether to ask again later,
+     * and (quick()) the catalogues' pictures given before they were checked (vet() checks them; empty for none).
+     */
     public static final class Found {
         public final String chain, source;
         public final boolean later;
+        public final List<String> unvetted;
 
         Found(String chain, String source, boolean later) {
+            this(chain, source, later, Collections.emptyList());
+        }
+
+        Found(String chain, String source, boolean later, List<String> unvetted) {
             this.chain = chain;
             this.source = source;
             this.later = later;
+            this.unvetted = unvetted.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(unvetted);
         }
     }
 
@@ -74,22 +99,42 @@ public final class PicFinder {
             SPORTSDB = "sportsdb", TVMAZE = "tvmaze", TMDB = "tmdb", NONE = "";
 
     static final long HOUR = 3600_000L, LISTINGS_MS = 6 * HOUR, CHANNELS_MS = 7 * 24 * HOUR, TITLES_MS = 7 * 24 * HOUR, DAY_MS = 24 * HOUR;
+    /** A picture checked: its answer kept this long (on disk and in memory). */
+    static final long HEADS_MS = 7 * 24 * HOUR;
+    /** How many catalogue pages prefetch() reads at once. */
+    public static final int PREFETCH_AT_ONCE = 3;
 
     private final PicFetch fetch;
     private final ByTitle byTitle;
     private final int skyWidth, virginWidth;
-    private final Object LOAD = new Object();
-    private Map<String, String> skyServices, virginIds;
-    private long skyAt, virginAt;
+    /** One lock a catalogue page (its kind and day): a page is read once at a time, different pages side by side. */
+    private final Map<String, Object> locks = new ConcurrentHashMap<>();
+    private volatile Map<String, String> skyServices, virginIds;
+    private volatile long skyAt, virginAt;
     private final Map<String, Catalogues.Listing> skyDays = lru(48);
     private final Map<Long, Map<String, Catalogues.Listing>> freeviewDays = lru(2);
     private final Map<String, Map<String, Catalogues.Listing>> virginSegments = lru(5);
     private final Map<String, Boolean> heads = lru(2000);
     private final Map<String, String> titles = lru(600);
+    /** The time spent on each source and the pictures checked, for the apps' log lines (Stats.take()). */
+    public final Stats stats = new Stats();
+
+    /** Where the time went (ms, summed over the threads that looked), and how many pictures were checked. */
+    public static final class Stats {
+        final AtomicLong sky = new AtomicLong(), freeview = new AtomicLong(), virgin = new AtomicLong(), title = new AtomicLong(),
+                heads = new AtomicLong(), headMs = new AtomicLong(), found = new AtomicLong();
+
+        /** "sky=120 freeview=40 virgin=0 title=0 heads=3/410": ms each source took, the pictures checked (and their ms); then from 0. */
+        public String take() {
+            return String.format(Locale.ROOT, "sky=%d freeview=%d virgin=%d title=%d heads=%d/%d", sky.getAndSet(0), freeview.getAndSet(0),
+                    virgin.getAndSet(0), title.getAndSet(0), heads.getAndSet(0), headMs.getAndSet(0));
+        }
+    }
 
     /**
      * A finder keeping its pages in cacheDir (null: memory only), TMDB through byTitle (null: none), Sky's and Virgin
-     * Media's pictures asked for at these widths (the TV's 640, a phone's whole panel 1280).
+     * Media's pictures asked for at these widths (the TV's 640, a phone's whole panel 1280; the apps ask for each at the
+     * size it is drawn: PicSources.atWidth).
      */
     public PicFinder(File cacheDir, ByTitle byTitle, int skyWidth, int virginWidth) {
         this.fetch = new PicFetch(cacheDir);
@@ -106,17 +151,53 @@ public final class PicFinder {
         });
     }
 
+    private Object lock(String page) {
+        return locks.computeIfAbsent(page, k -> new Object());
+    }
+
+    private static long since(long t0) {
+        return (System.nanoTime() - t0) / 1_000_000L;
+    }
+
     /** Android is short of memory: the listings kept in memory let go (read again from disk when wanted). */
     public void trim() {
         skyDays.clear();
         freeviewDays.clear();
         virginSegments.clear();
         heads.clear();
+        locks.clear();
     }
 
-    /** A programme's own pictures (off the main thread; asks the catalogues as it needs to, each answer kept). */
+    /** A programme's own pictures, each catalogue's picture checked first (off the main thread; asks as it needs to). */
     public Found find(Programme p) {
-        List<String> out = new ArrayList<>(4);
+        return search(p, true);
+    }
+
+    /**
+     * A programme's own pictures at once: as find(), but a catalogue's picture not checked yet is given unchecked
+     * (Found.unvetted), so it can be shown now; vet() checks it later (off the main thread).
+     */
+    public Found quick(Programme p) {
+        return search(p, false);
+    }
+
+    /**
+     * The pictures quick() gave without checking them, checked now (a HEAD each, its answer kept): null when every one is
+     * a picture (or can't be told now: what is shown stays), else the programme's pictures found again without the card
+     * (off the main thread).
+     */
+    public Found vet(Found f, Programme p) {
+        if (f == null || f.unvetted.isEmpty()) return null;
+        boolean bad = false;
+        for (String u : f.unvetted) {
+            Boolean ok = head(u);
+            if (Boolean.FALSE.equals(ok)) bad = true;
+        }
+        return bad ? search(p, true) : null;
+    }
+
+    private Found search(Programme p, boolean vetFirst) {
+        List<String> out = new ArrayList<>(4), unvetted = new ArrayList<>(2);
         String source = NONE;
         boolean later = false;
         if (usable(p.epg, p)) {
@@ -126,35 +207,54 @@ public final class PicFinder {
         String key = Catalogues.channelKey(p.channel);
         long shift = Catalogues.plusHours(p.channel) * HOUR, a = p.start - shift, b = p.stop - shift;
         String found = "", from = NONE;
+        long t0 = System.nanoTime();
         String[] sky = skyPictures(key, a, b, p.title);
-        if (sky.length > 0 && checked(sky[0], p)) {
+        if (sky.length > 0 && accept(sky[0], p, vetFirst, unvetted)) {
             found = sky[0];
             from = SKY;
         }
+        stats.sky.addAndGet(since(t0));
         if (found.isEmpty()) {
+            t0 = System.nanoTime();
             found = freeview(key, a, b, p.title, p);
             if (!found.isEmpty()) from = FREEVIEW;
+            stats.freeview.addAndGet(since(t0));
         }
         if (found.isEmpty()) {
-            found = virgin(key, a, b, p.title, p);
+            t0 = System.nanoTime();
+            found = virgin(key, a, b, p.title, p, vetFirst, unvetted);
             if (!found.isEmpty()) from = VIRGIN;
+            stats.virgin.addAndGet(since(t0));
         }
+        t0 = System.nanoTime();
         for (int i = 1; found.isEmpty() && i < sky.length; i++) {
-            if (checked(sky[i], p)) {
+            if (accept(sky[i], p, vetFirst, unvetted)) {
                 found = sky[i];
                 from = SKY_SERIES;
             }
         }
+        stats.sky.addAndGet(since(t0));
         String[] sides = PicSources.sides(p.title);
+        t0 = System.nanoTime();
         if (found.isEmpty() && sides != null) {
             found = sportsdb(sides[0], sides[1], p.start);
             if (!found.isEmpty()) from = SPORTSDB;
         }
         if (!found.isEmpty()) {
-            out.add(found);
+            stats.title.addAndGet(since(t0));
+            if (from.equals(SKY) && skyChannel(key)) {
+                // A real Sky channel: Sky's own picture of the programme first, ahead of the guide's (the family's ask).
+                out.add(0, found);
+                source = SKY;
+            } else {
+                out.add(found);
+            }
             if (source.equals(NONE)) source = from;
-            return new Found(PicSources.chain(out.toArray(new String[0])), source, false);
+            // Only the one used is left to check (those passed over were known cards).
+            unvetted.retainAll(Collections.singleton(found));
+            return new Found(PicSources.chain(out.toArray(new String[0])), source, false, unvetted);
         }
+        unvetted.clear();
         // By its title: the episode's own picture first, then the series'.
         String kind = PicSources.kindOf(p.channel, p.group, p.title, p.desc, p.category);
         if (PicQuery.worth(p.title, p.channel, kind)) {
@@ -175,7 +275,16 @@ public final class PicFinder {
                 }
             }
         }
+        stats.title.addAndGet(since(t0));
         return new Found(PicSources.chain(out.toArray(new String[0])), source, later);
+    }
+
+    /**
+     * Pure: whether a channel (its key: Catalogues.channelKey) is one of Sky's own (Sky Sports, Sky Atlantic, Sky Cinema,
+     * Sky News...): its programmes take Sky's picture before the guide's own.
+     */
+    public static boolean skyChannel(String key) {
+        return key != null && key.startsWith("sky") && key.length() > 3;
     }
 
     /** Whether an address may be a programme's picture: not a known placeholder, not the channel's logo. */
@@ -184,14 +293,106 @@ public final class PicFinder {
                 && !PicVet.logo(url, p.logo);
     }
 
+    /**
+     * A catalogue's picture taken: usable, and a picture as checked before; one not checked yet is checked now (vetFirst),
+     * else taken as it is and noted in unvetted (checked later: vet()).
+     */
+    private boolean accept(String url, Programme p, boolean vetFirst, List<String> unvetted) {
+        if (!usable(url, p)) return false;
+        Boolean known = known(url);
+        if (known != null) return known;
+        if (vetFirst) return checked(url, p);
+        unvetted.add(url);
+        return true;
+    }
+
+    /** Whether a picture was found to be one before (in memory, else on disk), without asking; null when not known. */
+    private Boolean known(String url) {
+        Boolean had = heads.get(url);
+        if (had != null) return had;
+        had = fetch.keptHead(url, HEADS_MS);
+        if (had != null) heads.put(url, had);
+        return had;
+    }
+
     /** A picture checked once (a HEAD: a JPEG or WebP, never a placeholder card), and usable. */
     private boolean checked(String url, Programme p) {
         if (!usable(url, p)) return false;
-        Boolean had = heads.get(url);
+        Boolean ok = head(url);
+        return Boolean.TRUE.equals(ok);
+    }
+
+    /** A picture's HEAD, its answer kept (memory and disk); null when it can't be told now (nothing kept then). */
+    private Boolean head(String url) {
+        Boolean had = known(url);
         if (had != null) return had;
-        boolean ok = fetch.isImage(url);
-        heads.put(url, ok);
+        long t0 = System.nanoTime();
+        Boolean ok = fetch.head(url);
+        stats.heads.incrementAndGet();
+        stats.headMs.addAndGet(since(t0));
+        if (ok != null) heads.put(url, ok);
         return ok;
+    }
+
+    // ---- reading the catalogues ahead --------------------------------------------------------------------------------
+
+    private static final ExecutorService PREFETCH = new ThreadPoolExecutor(PREFETCH_AT_ONCE, PREFETCH_AT_ONCE, 20, TimeUnit.SECONDS,
+            new LinkedBlockingQueue<>(), r -> {
+                Thread t = new Thread(r, "pic-catalogues");
+                t.setDaemon(true);
+                t.setPriority(Thread.MIN_PRIORITY + 1);
+                return t;
+            });
+
+    static {
+        ((ThreadPoolExecutor) PREFETCH).allowCoreThreadTimeOut(true);
+    }
+
+    /**
+     * The catalogues' pages a guide screen (those channels, from to to) needs, read now, PREFETCH_AT_ONCE at a time
+     * (each kept on disk with its own time: listings hours, the lists of channels a week): Sky's and Virgin Media's lists,
+     * Freeview's days, Virgin Media's segments, then each channel's day on Sky. Waits for them (off the main thread).
+     */
+    public void prefetch(Collection<String> channels, long from, long to) {
+        List<Future<?>> all = new ArrayList<>();
+        all.add(PREFETCH.submit(this::skyServices));
+        all.add(PREFETCH.submit(this::virginIds));
+        for (long day = Catalogues.dayStart(from); day <= Catalogues.dayStart(to); day += 86_400L) {
+            long d = day;
+            all.add(PREFETCH.submit(() -> freeviewDay(d)));
+        }
+        for (long t = Math.floorDiv(from, 6 * HOUR) * 6 * HOUR; t < to; t += 6 * HOUR) {
+            String stamp = Catalogues.virginSegment(t);
+            all.add(PREFETCH.submit(() -> virginSegment(stamp)));
+        }
+        waitFor(all);
+        all.clear();
+        Map<String, String> s = skyServices();
+        java.util.Set<String> asked = new java.util.HashSet<>();
+        for (String ch : channels) {
+            String key = Catalogues.channelKey(ch);
+            long shift = Catalogues.plusHours(ch) * HOUR;
+            String sid = s.get(SkyListing.keyOf(key));
+            if (sid == null) continue;
+            for (String date : days(from - shift, to - shift)) {
+                if (asked.add(sid + "|" + date)) all.add(PREFETCH.submit(() -> skyDay(sid, date)));
+            }
+        }
+        waitFor(all);
+    }
+
+    private static void waitFor(List<Future<?>> all) {
+        for (Future<?> f : all) {
+            try {
+                f.get(60, TimeUnit.SECONDS);
+            } catch (Exception e) {
+                if (e instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+                // that page asked for again when it is wanted
+            }
+        }
     }
 
     // ---- Sky ---------------------------------------------------------------------------------------------------------
@@ -210,13 +411,22 @@ public final class PicFinder {
         return out;
     }
 
+    /** A catalogue's list of channels kept in memory: while it has any, or for ten minutes after one came back empty. */
+    private static boolean fresh(Map<String, String> m, long at) {
+        return m != null && (!m.isEmpty() || System.currentTimeMillis() - at < 10 * 60_000L);
+    }
+
     private Map<String, String> skyServices() {
-        synchronized (LOAD) {
-            if (skyServices != null && (!skyServices.isEmpty() || System.currentTimeMillis() - skyAt < 10 * 60_000L)) return skyServices;
+        Map<String, String> had = skyServices;
+        if (fresh(had, skyAt)) return had;
+        synchronized (lock("sky-services")) {
+            had = skyServices;
+            if (fresh(had, skyAt)) return had;
             String json = fetch.text(SkyListing.SERVICES, CHANNELS_MS);
-            skyServices = json == null ? new java.util.HashMap<>() : SkyListing.services(json, Catalogues::channelKey);
+            Map<String, String> m = json == null ? new java.util.HashMap<>() : SkyListing.services(json, Catalogues::channelKey);
             skyAt = System.currentTimeMillis();
-            return skyServices;
+            skyServices = m;
+            return m;
         }
     }
 
@@ -224,7 +434,7 @@ public final class PicFinder {
         String k = sid + "|" + date;
         Catalogues.Listing had = skyDays.get(k);
         if (had != null) return had;
-        synchronized (LOAD) {
+        synchronized (lock("sky|" + k)) {
             had = skyDays.get(k);
             if (had != null) return had;
             String json = fetch.text(String.format(SkyListing.SCHEDULE, date, sid), LISTINGS_MS);
@@ -238,10 +448,12 @@ public final class PicFinder {
     /** Pure: the days (UTC, "20261125") a programme from a to b is listed on. */
     static List<String> days(long a, long b) {
         List<String> out = new ArrayList<>(2);
-        for (long t : new long[]{a, Math.max(a, b - 1)}) {
-            java.time.LocalDate d = java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneOffset.UTC).toLocalDate();
+        for (long t = a; ; t += DAY_MS) {
+            long at = Math.min(t, Math.max(a, b - 1));
+            java.time.LocalDate d = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneOffset.UTC).toLocalDate();
             String s = String.format(Locale.ROOT, "%04d%02d%02d", d.getYear(), d.getMonthValue(), d.getDayOfMonth());
             if (!out.contains(s)) out.add(s);
+            if (at >= Math.max(a, b - 1)) break;
         }
         return out;
     }
@@ -261,7 +473,7 @@ public final class PicFinder {
     private Map<String, Catalogues.Listing> freeviewDay(long day) {
         Map<String, Catalogues.Listing> had = freeviewDays.get(day);
         if (had != null) return had;
-        synchronized (LOAD) {
+        synchronized (lock("freeview|" + day)) {
             had = freeviewDays.get(day);
             if (had != null) return had;
             String json = fetch.text(String.format(Locale.ROOT, Catalogues.FREEVIEW, day), LISTINGS_MS);
@@ -276,7 +488,7 @@ public final class PicFinder {
         }
     }
 
-    private String virgin(String key, long a, long b, String title, Programme p) {
+    private String virgin(String key, long a, long b, String title, Programme p, boolean vetFirst, List<String> unvetted) {
         String id = virginIds().get(key);
         if (id == null) return "";
         String[] segs = {Catalogues.virginSegment(a), Catalogues.virginSegment(Math.max(a, b - 1))};
@@ -286,26 +498,30 @@ public final class PicFinder {
             int i = Catalogues.match(l, a, b, title);
             if (i >= 0) {
                 String u = Catalogues.virginImage(l.pic[i], virginWidth);
-                return checked(u, p) ? u : "";
+                return accept(u, p, vetFirst, unvetted) ? u : "";
             }
         }
         return "";
     }
 
     private Map<String, String> virginIds() {
-        synchronized (LOAD) {
-            if (virginIds != null && (!virginIds.isEmpty() || System.currentTimeMillis() - virginAt < 10 * 60_000L)) return virginIds;
+        Map<String, String> had = virginIds;
+        if (fresh(had, virginAt)) return had;
+        synchronized (lock("virgin-channels")) {
+            had = virginIds;
+            if (fresh(had, virginAt)) return had;
             String json = fetch.text(Catalogues.VIRGIN_CHANNELS, CHANNELS_MS);
-            virginIds = json == null ? new java.util.HashMap<>() : Catalogues.byKey(Catalogues.virginChannels(json));
+            Map<String, String> m = json == null ? new java.util.HashMap<>() : Catalogues.byKey(Catalogues.virginChannels(json));
             virginAt = System.currentTimeMillis();
-            return virginIds;
+            virginIds = m;
+            return m;
         }
     }
 
     private Map<String, Catalogues.Listing> virginSegment(String stamp) {
         Map<String, Catalogues.Listing> had = virginSegments.get(stamp);
         if (had != null) return had;
-        synchronized (LOAD) {
+        synchronized (lock("virgin|" + stamp)) {
             had = virginSegments.get(stamp);
             if (had != null) return had;
             String json = fetch.text(String.format(Catalogues.VIRGIN_SEGMENT, stamp), LISTINGS_MS);

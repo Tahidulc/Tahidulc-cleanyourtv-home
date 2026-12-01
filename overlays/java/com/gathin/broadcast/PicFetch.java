@@ -35,6 +35,17 @@ public final class PicFetch {
     /** Tests: pages by address (a body, or "" for a 404), and HEADs answered "image/jpeg" unless listed in fakeMissing. */
     public static volatile Map<String, String> fake;
     public static volatile java.util.Set<String> fakeMissing;
+    /**
+     * The timing tests: each address sent to a made-up server on this machine instead (FakeHttp), its host still the
+     * real one for the spacing; null in the apps.
+     */
+    public static volatile java.util.function.UnaryOperator<String> route;
+
+    /** The address a request goes to: the address itself, or where the timing tests send it. */
+    public static String routed(String url) {
+        java.util.function.UnaryOperator<String> r = route;
+        return r == null || url == null ? url : r.apply(url);
+    }
 
     private final File dir;
     private final Map<String, Long> last = new HashMap<>();
@@ -73,34 +84,73 @@ public final class PicFetch {
 
     /** Whether an address is a picture (a HEAD: 200 and an image's type); false when it can't be told. */
     public boolean isImage(String url) {
+        return Boolean.TRUE.equals(head(url));
+    }
+
+    /**
+     * Whether an address is a picture (a HEAD: 200 and a JPEG's or WebP's type), its answer kept on disk (keptHead); null
+     * when it can't be told now (away from the network: nothing kept then).
+     */
+    public Boolean head(String url) {
         Map<String, String> f = fake;
         if (f != null) {
             java.util.Set<String> m = fakeMissing;
             return m == null || !m.contains(url);
         }
+        Boolean ok;
         try {
-            return get(url, true) != null;
+            ok = get(url, true) != null;
         } catch (IOException e) {
-            return false;
+            return null;
         }
+        File kept = headFile(url);
+        if (kept != null) write(kept, new byte[]{(byte) (ok ? '1' : '0')});
+        return ok;
     }
 
-    /** One request (pacing by host): the body (empty for a HEAD that is a JPEG or WebP picture), null for anything else. */
+    /** What a HEAD said of an address within keepMs (kept on disk), without asking; null when nothing is kept. */
+    public Boolean keptHead(String url, long keepMs) {
+        File kept = fake != null ? null : headFile(url);
+        if (kept == null || !kept.isFile() || kept.length() != 1) return null;
+        long age = System.currentTimeMillis() - kept.lastModified();
+        if (age < 0 || age >= keepMs) return null;
+        String s = read(kept);
+        return s == null ? null : "1".equals(s);
+    }
+
+    private File headFile(String url) {
+        if (dir == null) return null;
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        return new File(dir, "h-" + name(url));
+    }
+
+    /**
+     * One request (pacing by host): the body (empty for a HEAD that is a JPEG or WebP picture), null for anything else.
+     * Its connection is left to be used again (keep-alive) once its answer is read whole; let go only on an error.
+     */
     private byte[] get(String url, boolean head) throws IOException {
         pace(host(url));
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        HttpURLConnection c = (HttpURLConnection) new URL(routed(url)).openConnection();
         c.setConnectTimeout(CONNECT_MS);
         c.setReadTimeout(READ_MS);
         c.setInstanceFollowRedirects(true);
         c.setRequestProperty("User-Agent", AGENT);
         c.setRequestProperty("Accept", head ? "image/*" : "application/json, text/plain, */*");
         if (head) c.setRequestMethod("HEAD");
+        boolean clean = false;
         try {
             int code = c.getResponseCode();
-            if (code != 200) return null;
+            if (code != 200) {
+                clean = drain(c.getErrorStream());
+                // A busy server says nothing of the picture: asked again later, nothing kept.
+                if (head && (code >= 500 || code == 429)) throw new IOException("busy");
+                return null;
+            }
             if (head) {
                 // A PNG from a programme picture service is its "unavailable" card, never a programme's own picture.
                 String type = c.getContentType() == null ? "" : c.getContentType().toLowerCase(java.util.Locale.ROOT);
+                clean = drain(c.getInputStream());
                 return type.startsWith("image/jpeg") || type.startsWith("image/webp") ? new byte[0] : null;
             }
             try (InputStream in = c.getInputStream()) {
@@ -112,10 +162,27 @@ public final class PicFetch {
                     if (total > MAX_BYTES) return null;
                     o.write(buf, 0, n);
                 }
+                clean = true;
                 return o.toByteArray();
             }
         } finally {
-            c.disconnect();
+            if (!clean) c.disconnect();
+        }
+    }
+
+    /** An answer's rest read and closed (its connection then free for the next request); false when it couldn't be. */
+    public static boolean drain(InputStream in) {
+        if (in == null) return true;
+        try (InputStream s = in) {
+            byte[] buf = new byte[8 * 1024];
+            int total = 0;
+            for (int n; (n = s.read(buf)) > 0; ) {
+                total += n;
+                if (total > 256 * 1024) return false;
+            }
+            return true;
+        } catch (IOException e) {
+            return false;
         }
     }
 
