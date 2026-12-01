@@ -851,6 +851,7 @@ public class PlayerActivity extends AppCompatActivity {
             case STRETCH: return R.string.live_stretch;
             case WIDE: return R.string.live_wide;
             case FOUR_THREE: return R.string.live_four_three;
+            case IMAX: return R.string.live_imax;
             default: return R.string.live_fit;
         }
     }
@@ -1468,12 +1469,46 @@ public class PlayerActivity extends AppCompatActivity {
         for (Aspect a : Aspect.values()) {
             TextView t = Ui.guideChip(c, getString(aspectLabel(a)), a == aspect);
             t.setOnClickListener(v -> {
-                setAspect(a, false);
+                setAspect(a, a == Aspect.IMAX);
                 for (TextView x : shapes) Ui.styleChip(c, x, x == v);
             });
             shapes.add(t);
             addChip(shapeRow, t);
         }
+        TextView imaxNote = Ui.text(c, getString(R.string.live_imax_note), 12, Ui.DIM, false);
+        imaxNote.setPadding(0, Ui.dp(c, 6), 0, 0);
+        box.addView(imaxNote);
+        // IMAX for every channel that has no choice of its own (off unless turned on here).
+        List<TextView> imaxAll = new ArrayList<>();
+        LinearLayout imaxRow = chipRow(c, box, R.string.live_imax_default);
+        for (boolean on : new boolean[]{false, true}) {
+            TextView t = Ui.guideChip(c, getString(on ? R.string.live_imax_on : R.string.live_off), Aspect.imaxDefault(store) == on);
+            t.setOnClickListener(v -> {
+                Aspect.setImaxDefault(store, on);
+                for (TextView x : imaxAll) Ui.styleChip(c, x, x == v);
+            });
+            imaxAll.add(t);
+            addChip(imaxRow, t);
+        }
+        // Enhance picture: Off, Auto or Strong (Enhance says when it helps; HDR and 4K are left as they are).
+        List<TextView> enhanceChips = new ArrayList<>();
+        LinearLayout enhanceRow = chipRow(c, box, R.string.live_enhance);
+        TextView enhanceNote = Ui.text(c, "", 12, Ui.DIM, false);
+        enhanceNote.setPadding(0, Ui.dp(c, 6), 0, 0);
+        for (int m = Enhance.OFF; m <= Enhance.STRONG; m++) {
+            final int mode = m;
+            TextView t = Ui.guideChip(c, Enhance.NAMES[m], EnhanceControl.mode(c) == m);
+            t.setOnClickListener(v -> {
+                EnhanceControl.setMode(c, mode);
+                pb.enhanceChanged();
+                for (TextView x : enhanceChips) Ui.styleChip(c, x, x == v);
+                enhanceNote.setText(Enhance.noteFor(mode, pb.enhanceOn(), EnhanceControl.why()));
+            });
+            enhanceChips.add(t);
+            addChip(enhanceRow, t);
+        }
+        enhanceNote.setText(Enhance.noteFor(EnhanceControl.mode(c), pb.enhanceOn(), EnhanceControl.why()));
+        box.addView(enhanceNote);
 
         // The info tile: Auto (by what's on) or one style for everything, the guide panel as before among them.
         List<TextView> looks = new ArrayList<>();

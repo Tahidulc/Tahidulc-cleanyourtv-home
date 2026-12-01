@@ -118,6 +118,11 @@
     <string name="live_stretch">Stretch</string>
     <string name="live_wide">16:9</string>
     <string name="live_four_three">4:3</string>
+    <string name="live_imax">IMAX</string>
+    <string name="live_imax_note">IMAX reframes the picture to 1.90:1 and fills the screen. It can\'t add picture that was never filmed: the sides (or a little of the top and bottom) are trimmed.</string>
+    <string name="live_imax_default">IMAX for every channel</string>
+    <string name="live_imax_on">On</string>
+    <string name="live_enhance">Enhance picture (AI-style upscaling)</string>
     <string name="live_audio">Audio</string>
     <string name="live_subtitles">Subtitles</string>
     <string name="live_captions">Captions</string>

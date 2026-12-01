@@ -42,8 +42,10 @@ public final class VodPlayerActivity extends AppCompatActivity {
     /** The picture's shapes (PlayerView's resize modes) and the ways round it may turn, as the options name them. */
     private static final int[] SHAPES = {androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT,
             androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM, androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH,
-            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL};
-    private static final String[] SHAPE_NAMES = {"Fit", "Fill (crop)", "Fit width", "Stretch"};
+            androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FILL, androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT};
+    private static final String[] SHAPE_NAMES = {"Fit", "Fill (crop)", "Fit width", "Stretch", "IMAX"};
+    /** The last shape is IMAX: fitted, then grown to fill (ImaxFit). */
+    private static final int IMAX = 4;
     private static final int[] TURNS = {android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR,
             android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT};
     private static final String[] TURN_NAMES = {"Turn with the phone", "Landscape", "Portrait"};
@@ -69,6 +71,9 @@ public final class VodPlayerActivity extends AppCompatActivity {
     private ScoreBoard board;
     private BurnGuard guard;
     private PlayerView view;
+    private ImaxFit imax;
+    private EnhanceControl enhance;
+    private TextView imaxTag;
     /** While it is on its way (opening, buffering after a seek), over the picture: the ring (PlayerView's own is off). */
     private LoadingRing ring;
     private TextView sleepPill, ccPill;
@@ -186,7 +191,7 @@ public final class VodPlayerActivity extends AppCompatActivity {
         view.setShowNextButton(false);
         view.setShowPreviousButton(false);
         view.setKeepScreenOn(true);
-        view.setResizeMode(SHAPES[Math.max(0, Math.min(SHAPES.length - 1, look().getInt("shape", 0)))]);
+        imax = new ImaxFit(view);
         root.addView(view, new FrameLayout.LayoutParams(-1, -1));
         ring = new LoadingRing(this);
         root.addView(ring, LoadingRing.over());
@@ -287,6 +292,8 @@ public final class VodPlayerActivity extends AppCompatActivity {
         player.setHandleAudioBecomingNoisy(true);
         NightSound.follow(this, player);
         view.setPlayer(player);
+        enhance = new EnhanceControl(this, player, () -> new int[]{view.getWidth(), view.getHeight()});
+        applyShape(shape(), false);
         player.addListener(ring.follower());
         subs = new VodSubtitles(this, player, view, resumeKey, meta, getIntent().getStringExtra(EXTRA_TITLE), this::subsChanged);
         subs.start();
@@ -314,6 +321,7 @@ public final class VodPlayerActivity extends AppCompatActivity {
             }
 
             @Override public void onVideoSizeChanged(@NonNull androidx.media3.common.VideoSize size) {
+                imax.videoChanged();
                 showTags();
                 if (pipSupported()) setPictureInPictureParams(pipParams());
             }
@@ -477,17 +485,73 @@ public final class VodPlayerActivity extends AppCompatActivity {
         return lp;
     }
 
-    /** The picture's shape and which way round it turns, kept for the next time. */
+    /** This film's or series' own key for what is remembered of it: its TMDB id, else its name. */
+    private String titleKey() {
+        int tmdb = meta.optInt("tmdb");
+        String name = meta.optString("name", getIntent().getStringExtra(EXTRA_TITLE));
+        return tmdb > 0 ? "tmdb:" + tmdb : name == null || name.isEmpty() ? null : "name:" + name;
+    }
+
+    private Imax.Store shapes() {
+        SharedPreferences p = look();
+        return new Imax.Store() {
+            @Override public String get(String key) { return p.getString(key, null); }
+
+            @Override public void put(String key, String value) { p.edit().putString(key, value).apply(); }
+        };
+    }
+
+    /** The shape for this film or series: its own pick, else the one films start with (Fit unless changed). */
+    private int shape() {
+        int global = Math.max(0, Math.min(SHAPES.length - 1, look().getInt("shape", 0)));
+        return Math.max(0, Math.min(SHAPES.length - 1, Imax.modeFor(shapes(), titleKey(), global)));
+    }
+
+    private void applyShape(int shape, boolean tell) {
+        view.setResizeMode(SHAPES[shape]);
+        imax.set(shape == IMAX, true);
+        if (tell && shape == IMAX) {
+            if (imaxTag == null) {
+                imaxTag = Ui.text(this, "IMAX", 14, 0xFFFFFFFF, true);
+                imaxTag.setLetterSpacing(0.12f);
+                imaxTag.setPadding(Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12), Ui.dp(this, 4));
+                imaxTag.setBackground(Ui.touch(this, false, 0xAA000000, 8));
+                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+                lp.topMargin = Ui.dp(this, 70);
+                lp.rightMargin = Ui.dp(this, 16);
+                root.addView(imaxTag, lp);
+            }
+            imaxTag.animate().cancel();
+            imaxTag.setAlpha(1f);
+            imaxTag.setVisibility(View.VISIBLE);
+            imaxTag.animate().alpha(0f).setStartDelay(2000).setDuration(300).start();
+        }
+    }
+
+    /** The picture's shape (for this film or series) and which way round it turns, and Enhance picture. */
     private void moreMenu() {
-        String[] items = new String[SHAPE_NAMES.length + TURN_NAMES.length + 1];
-        int shape = look().getInt("shape", 0), turn = look().getInt("turn", 0);
+        String[] items = new String[SHAPE_NAMES.length + TURN_NAMES.length + 3];
+        int shape = shape(), turn = look().getInt("turn", 0);
         for (int i = 0; i < SHAPE_NAMES.length; i++) items[i] = (i == shape ? "✓  " : "     ") + "Picture: " + SHAPE_NAMES[i];
         for (int i = 0; i < TURN_NAMES.length; i++) items[SHAPE_NAMES.length + i] = (i == turn ? "✓  " : "     ") + TURN_NAMES[i];
+        int e = items.length - 3;
+        items[e] = "     " + Enhance.TITLE + ": " + Enhance.value(EnhanceControl.mode(this), enhance.on() ? "" : EnhanceControl.why());
+        items[e + 1] = "     " + Enhance.noteFor(EnhanceControl.mode(this), enhance.on(), EnhanceControl.why());
         items[items.length - 1] = "     " + (NightSound.available() ? (NightSound.on(this) ? "Night sound: on" : "Night sound: off") : "Night sound (Android 9 and later)");
         new androidx.appcompat.app.AlertDialog.Builder(this).setItems(items, (d, w) -> {
             if (w < SHAPE_NAMES.length) {
-                look().edit().putInt("shape", w).apply();
-                view.setResizeMode(SHAPES[w]);
+                // Kept for this film or series; the picture IMAX reframes can't add what was never filmed (the note says so).
+                Imax.remember(shapes(), titleKey(), w, Math.max(0, Math.min(SHAPES.length - 1, look().getInt("shape", 0))));
+                applyShape(w, true);
+                if (w == IMAX) android.widget.Toast.makeText(this, getString(com.gathin.tvhomephone.R.string.live_imax_note), android.widget.Toast.LENGTH_LONG).show();
+            } else if (w == e) {
+                int next = (EnhanceControl.mode(this) + 1) % (Enhance.STRONG + 1);
+                EnhanceControl.setMode(this, next);
+                enhance.changed();
+                android.widget.Toast.makeText(this, Enhance.TITLE + ": " + Enhance.NAMES[next] + ". " + Enhance.noteFor(next, enhance.on(), EnhanceControl.why()),
+                        android.widget.Toast.LENGTH_LONG).show();
+            } else if (w == e + 1) {
+                return;
             } else if (w < SHAPE_NAMES.length + TURN_NAMES.length) {
                 int t = w - SHAPE_NAMES.length;
                 look().edit().putInt("turn", t).apply();
@@ -754,7 +818,9 @@ public final class VodPlayerActivity extends AppCompatActivity {
     @Override protected void onDestroy() {
         h.removeCallbacksAndMessages(null);
         if (subs != null) subs.release();
+        if (imax != null) imax.stop();
         if (player != null) {
+            if (enhance != null) enhance.detach();
             player.release();
             player = null;
         }
