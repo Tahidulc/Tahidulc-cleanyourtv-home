@@ -906,3 +906,5 @@ Virgin Media's public guides, then a match's own artwork (TheSportsDB), then by 
 then the series). +1 channels look up the channel an hour earlier. "Image unavailable" cards, one-colour placeholders and
 the channel's own logo are skipped. The drawn pictures, the crests and the logo card are only for a programme none of
 these has. Lookups are paced, kept on the phone and made off the main thread.
+
+**Five new animations, picture-in-picture and more (5.47).** Swipe to the next channel with a bounce; pull to refresh with a tuning dial; the scoreboard menu springing up; a goal burst on the scores; on a tablet a programme growing into the player. Live TV's picture is bigger and its panel smaller. Leaving the app while something plays goes straight into picture-in-picture. The Homefield loading ring in place of Reconnecting; the full-time league table and stats; automatic subtitles in time with the picture and each speaker in their own colour; quicker playlist updates and programme pictures, Sky's first on Sky channels.

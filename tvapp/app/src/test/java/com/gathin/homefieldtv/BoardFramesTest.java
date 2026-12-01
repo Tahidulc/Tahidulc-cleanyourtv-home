@@ -169,6 +169,11 @@ public class BoardFramesTest {
         fresh(BoardBug.Style.COMPETITION, true);
         BoardPrefs.setLogoLook(app, "EVENT_NAVY");
         BoardLayer.previewChannelName = "UK: Sky Sports Main Event UHD HDR10+ ATMOS";
+        // Nothing out for the minute: Up next, the prayer pill and the clock come out by the real time of day (a programme's
+        // end, a prayer, every five minutes), which made this minute fail at some hours. Their own tests cover them out.
+        com.gathin.broadcast.LogoExtras.set(app, com.gathin.broadcast.LogoExtras.NEXT, false);
+        com.gathin.broadcast.LogoExtras.set(app, com.gathin.broadcast.LogoExtras.PRAYER, false);
+        com.gathin.broadcast.LogoExtras.set(app, com.gathin.broadcast.LogoExtras.CLOCK, false);
         try {
             FrameMeter.Run event = minute("Lite, Event logo with its extras, a minute");
             check("Event: a frame a second at most: " + event.frames, event.frames <= 60);
