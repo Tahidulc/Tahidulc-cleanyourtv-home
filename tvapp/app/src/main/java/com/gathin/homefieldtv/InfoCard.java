@@ -50,8 +50,8 @@ import java.util.List;
  *   the title          44 px bold, one line
  *   its line           "19:30 – 22:00", the bar (200 x 6) and what's left ("40 min left"); from the archive its length
  *   what it is about   21 px, up to three lines
- *   the badge row      under it (mock-up Q1), the classic guide's: UHD · HDR10 · 50 FPS · 5.1 · AD · S · LIVE, outlined
- *                      white badges 42 high, from what really plays (TrackFormats.badges: the stream's real values)
+ *   the badge row      under it (mock-up Q1), the classic guide's: UHD · HDR10 · 50 FPS · 5.1 · AD · S, marks 30
+ *                      high (the formats' logos where there are some: FormatMarks), from what really plays (TrackFormats.badges: the stream's real values)
  *   what's next        at the right, 420 wide: "NEXT · 22:00", its picture (420 x 170, fitted round its faces:
  *                      PicTile), its title (22 px) and times
  * </pre>
@@ -77,11 +77,11 @@ final class InfoCard {
     /** What's next: its left, its width, its picture's height. */
     static final float NEXT_X = 1412f, NEXT_W = 420f, NEXT_H = 170f;
     /**
-     * The badge row (mock-up Q1): its badges' height, corners, side padding and gap, its line's colour, the gap above it
-     * under what the programme is about and the room kept under it (design px).
+     * The badge row (mock-up Q1): its marks' height, their outline's colour, the gap above it under what the programme is
+     * about and the room kept under it (design px).
      */
-    static final float BADGE_H = 42f, BADGE_R = 8f, BADGE_PAD = 14f, BADGE_GAP = 10f, BADGE_GAP_ABOVE = 14f, BADGE_FOOT = 22f;
-    static final int BADGE_LINE = 0xD9FFFFFF;
+    static final float BADGE_H = 30f, BADGE_GAP_ABOVE = 14f, BADGE_FOOT = 24f;
+    static final int BADGE_LINE = 0xB3FFFFFF;
     /** The picture's cross-fade from one programme's to the next. */
     static final long FADE_MS = 220;
     /** Over a picture: the words stop this far before its faces (design px), and never narrower than WORDS_MIN. */
@@ -106,7 +106,8 @@ final class InfoCard {
             nextShade = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
     private final TextPaint titleP = Type.paint(44f, Type.BOLD, Look07.L1), nameP = Type.paint(20f, Type.SEMIBOLD, Look07.L2);
     private final TextPaint metaP = Type.clock(21f, Type.MEDIUM, Look07.L2), descP = Type.paint(21f, Type.REGULAR, Look07.L2);
-    private final TextPaint badgeP = Type.paint(20f, Type.BOLD, Look07.L1), nextLabelP = Type.label(Type.LABEL, Look07.L3);
+    private final FormatMarks.Style marks = new FormatMarks.Style(BADGE_H, Look07.L1, BADGE_LINE);
+    private final TextPaint nextLabelP = Type.label(Type.LABEL, Look07.L3);
     private final TextPaint nextTitleP = Type.paint(22f, Type.SEMIBOLD, Look07.L1), nextTimeP = Type.clock(18f, Type.MEDIUM, Look07.L3);
     private final RectF r = new RectF();
     /** Laid out once: what the programme is about (for descKey, at descWidth), and its lines' widest. */
@@ -127,14 +128,13 @@ final class InfoCard {
     private long picAt = -10_000L;
     private boolean fading;
     private final TextFit titles = new TextFit(titleP, 64), names = new TextFit(nameP, 64), metas = new TextFit(metaP, 64),
-            nextTitles = new TextFit(nextTitleP, 64), badges = new TextFit(badgeP, 32);
+            nextTitles = new TextFit(nextTitleP, 64);
 
     InfoCard(View owner) {
         this.owner = owner;
         this.redraw = owner::invalidate;
         next = new PicTile(owner);
         ring.setStyle(Paint.Style.STROKE);
-        badgeP.setLetterSpacing(0.06f);
         // Unit boxes, stretched to the words (made once: nothing made a frame).
         PicTile.shades(wordsShade, wordsFade, SHADE, SHADE_LEFT, SHADE_WORDS);
         nextShade.setShader(new LinearGradient(0, 0, 1, 0, new int[]{SHADE, SHADE_NEXT_IN << 24 | SHADE, SHADE_NEXT << 24 | SHADE},
@@ -326,37 +326,18 @@ final class InfoCard {
         return Math.max(w, badgesWidth(chipWords));
     }
 
-    /** The badge row's width as drawn (kept widths). */
+    /** The badge row's width as drawn. */
     private float badgesWidth(List<String> words) {
-        if (words == null) return 0f;
-        float w = 0f;
-        for (int k = 0; k < words.size(); k++) {
-            String b = words.get(k);
-            if (b != null && !b.isEmpty()) w += badges.width(b) + Ui.f(BADGE_PAD * 2 + BADGE_GAP);
-        }
-        return w;
+        return words == null || words.isEmpty() ? 0f : FormatMarks.width(owner.getContext(), words, marks);
     }
 
     /**
-     * The badge row, the classic guide's (mock-up Q1): UHD · HDR10 · 50 FPS · 5.1 · AD · S · LIVE, each an outlined
-     * white badge BADGE_H high (a 2 px white line, rounded BADGE_R, its words bold and spaced in white), BADGE_GAP apart,
-     * from x on cy as far as right goes.
+     * The badge row, the classic guide's (mock-up Q1): UHD · HDR10 · 50 FPS · 5.1 · AD · S as marks BADGE_H high
+     * (FormatMarks: the formats' own logos where the app has them, else white letters in a thin outlined box, subtitles
+     * as the captions glyph), from x on cy as far as right goes.
      */
     private void badges(Canvas c, float x, float cy, float right, List<String> words) {
-        float h = Ui.f(BADGE_H), sw = Math.max(1f, Ui.f(2f)), rad = Ui.f(BADGE_R);
-        ring.setStrokeWidth(sw);
-        ring.setColor(BADGE_LINE);
-        for (int k = 0; k < words.size(); k++) {
-            String w = words.get(k);
-            if (w == null || w.isEmpty()) continue;
-            float bw = badges.width(w) + Ui.f(BADGE_PAD * 2);
-            if (x + bw > right) break;
-            RectF br = chipBox;
-            br.set(x + sw / 2f, cy - h / 2f + sw / 2f, x + bw - sw / 2f, cy + h / 2f - sw / 2f);
-            c.drawRoundRect(br, rad, rad, ring);
-            c.drawText(w, x + Ui.f(BADGE_PAD), Type.centred(badgeP, cy), badgeP);
-            x += bw + Ui.f(BADGE_GAP);
-        }
+        FormatMarks.row(c, owner.getContext(), x, cy, right, words, marks);
     }
 
     /**
@@ -454,7 +435,6 @@ final class InfoCard {
         c.drawText(Words.span(s.start[n], s.stop[n]), x, Ui.f(top + 64f + NEXT_H + 58f), nextTimeP);
     }
 
-    private final RectF chipBox = new RectF();
 
     /** "40 min left", "1h 10m left": what is left of a programme on now (kept words: GuideGrid.leftWords, by the minute). */
     private String leftWords(long ms) {

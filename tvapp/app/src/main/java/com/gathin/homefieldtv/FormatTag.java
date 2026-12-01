@@ -16,7 +16,8 @@ import java.util.List;
 /**
  * The small tag at the top right over the picture, in the 07 look, for SHOW_MS as a film or channel starts and when its
  * source or sound track changes: what really plays ("4K UHD · Dolby Vision · Dolby Atmos 7.1", TrackFormats), on dark
- * frosted glass, a pill 52 high, its words 22 px semibold with quiet dots between them. It fades in and out (alpha on its
+ * frosted glass, a pill 52 high, its values as marks (FormatMarks: HDR10's, Dolby Vision's and Dolby Atmos's logos, the
+ * rest in thin outlined boxes) with quiet dots between them. It fades in and out (alpha on its
  * own small layer, FADE_IN_MS and FADE_OUT_MS); on the Lite tier it comes and goes with no fade.
  *
  * <p>Its own view the size of the pill (and its shadow), so a fade's layer is that small: laid out once for its words
@@ -30,8 +31,10 @@ final class FormatTag extends View {
     /** Room round the pill for its shadow (design px). */
     static final float SHADOW = 40f;
 
-    private final TextPaint wordP = Type.paint(22f, Type.SEMIBOLD, Look07.L1), dotP = Type.paint(22f, Type.SEMIBOLD, Look07.L3);
+    private final TextPaint dotP = Type.paint(22f, Type.SEMIBOLD, Look07.L3);
     private final Frost glass = new Frost(Look07.MAT_DARK);
+    /** Its words as marks (FormatMarks: the formats' logos where there are some), 28 high in the 52 high pill. */
+    private final FormatMarks.Style marks = new FormatMarks.Style(28f, Look07.L1, 0x99FFFFFF);
     private final RectF r = new RectF();
     private final List<String> words = new ArrayList<>(3);
     private float[] xs = new float[0];
@@ -128,7 +131,7 @@ final class FormatTag extends View {
         for (int i = 0; i < w.size(); i++) {
             if (i > 0) x += Ui.f(DOT_GAP) * 2 + dot;
             xs[i] = x;
-            x += wordP.measureText(w.get(i));
+            x += FormatMarks.width(getContext(), w.get(i), marks);
         }
         pillW = x + Ui.f(PAD);
         requestLayout();
@@ -146,10 +149,10 @@ final class FormatTag extends View {
         r.set(pad, pad, pad + pillW, pad + h);
         Shadows.draw(c, r, h / 2f, Look07.SH_PILL, 1f);
         glass.draw(c, r, h / 2f, 1f);
-        float base = Type.centred(wordP, r.centerY()), dotW = dotP.measureText("·");
+        float base = Type.centred(dotP, r.centerY()), dotW = dotP.measureText("·");
         for (int i = 0; i < words.size(); i++) {
             if (i > 0) c.drawText("·", r.left + xs[i] - Ui.f(DOT_GAP) - dotW, base, dotP);
-            c.drawText(words.get(i), r.left + xs[i], base, wordP);
+            FormatMarks.draw(c, getContext(), r.left + xs[i], r.centerY(), words.get(i), marks);
         }
     }
 }
