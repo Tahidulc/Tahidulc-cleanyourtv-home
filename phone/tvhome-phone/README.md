@@ -918,3 +918,5 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 **The Glass film player, IMAX, Enhance and Tiles (5.48).** The film player has its title and bar at the bottom, round Subtitles, Audio, IMAX and Enhance buttons with frosted menus, and Info, Episodes and More Like This in a sheet; IMAX picture in Live TV and films; Enhance picture sharpens HD and SD; the Tiles scoreboard with its pop-outs in the competition's colour; full-time graphics in the chosen scoreboard's style; tighter format boxes showing 1080p and 2160p, with names in Live TV › How it plays.
 
 **Smoother 4K with Enhance off (5.49).** The player is given no picture effects unless Enhance is on, so 4K plays straight to the screen.
+
+**IMAX and Enhance for films and TV shows only (5.50).** Live TV no longer has the IMAX and Enhance buttons, IMAX aspect or the every-channel switch; the film player keeps both.
