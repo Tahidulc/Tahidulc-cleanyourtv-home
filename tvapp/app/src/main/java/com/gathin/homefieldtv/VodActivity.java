@@ -128,6 +128,8 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Gla
     static final int NEXT_NONE = 0, NEXT_COUNTING = 1, NEXT_WAITING = 2, NEXT_CANCELLED = 3;
 
     private ExoPlayer player;
+    /** The Wi-Fi kept at full speed while it plays (PlayLock). */
+    private PlayLock lock;
     private SurfaceView surface;
     /** IMAX: the black around its frame, the change over 300 ms, the tag, the look for bars baked into the video. */
     private ImaxStage.Bars bars;
@@ -681,6 +683,8 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Gla
             player.setHandleAudioBecomingNoisy(true);
             player.setVideoSurfaceView(surface);
             player.addListener(listener);
+            if (lock == null) lock = new PlayLock(this, "film");
+            player.addListener(lock.follow(player));
             enhance = new EnhanceControl(this, player, Motion::lite);
             formats().attach(player);
             player.addListener(ring.follower());
@@ -835,6 +839,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Gla
         if (scrub != null) scrub.release();
         if (scan != null) scan.stop();
         if (tween != null) tween.cancel();
+        if (lock != null) lock.release();
         if (player != null) {
             if (enhance != null) enhance.detach();
             enhance = null;

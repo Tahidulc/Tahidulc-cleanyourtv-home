@@ -39,6 +39,8 @@ public final class Streams {
 
     /** What a stream is for: a live channel, a programme from the archive, a film or an episode. */
     public static final int LIVE = 0, ARCHIVE = 1, FILM = 2;
+    /** The least a live HLS stream plays behind its live edge. */
+    public static final long LIVE_MIN_OFFSET_MS = 4_000L;
 
     public static boolean looksHls(String url) {
         return url != null && url.toLowerCase(Locale.ROOT).contains(".m3u8");
@@ -72,6 +74,11 @@ public final class Streams {
         }
         MediaItem.Builder item = new MediaItem.Builder().setUri(url);
         if (asHls) item.setMimeType(MimeTypes.APPLICATION_M3U8);
+        // A live HLS stream played at least LIVE_MIN_OFFSET_MS behind its edge (a playlist asking for less, a low-latency
+        // one, would sit where a segment a moment late stalls it).
+        if (live && asHls) {
+            item.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder().setMinOffsetMs(LIVE_MIN_OFFSET_MS).build());
+        }
         DefaultMediaSourceFactory media = new DefaultMediaSourceFactory(f);
         if (live) media.setLoadErrorHandlingPolicy(new LiveRetries(!asHls));
         return media.createMediaSource(item.build());

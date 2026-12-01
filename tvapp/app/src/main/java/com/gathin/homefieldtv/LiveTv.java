@@ -148,6 +148,8 @@ final class LiveTv {
     /** Subtitles over the full-screen picture: the channel's own, or made on this TV (Automatic). */
     final LiveSubs subs;
     private ExoPlayer player;
+    /** The Wi-Fi kept at full speed while it plays (PlayLock). */
+    private PlayLock lock;
     /*
      * No IMAX and no Enhance on live TV, its catch-up or its archive (the family's: "for films and TV shows only"): the
      * live player is never given video effects (no setVideoEffects, no OpenGL in its path) and never reframed.
@@ -732,6 +734,7 @@ final class LiveTv {
         // Films play with every channel's sound offset.
         PlayerPrefs.useDelay(app, null);
         diag.stopped();
+        if (lock != null) lock.release();
         if (player != null) {
             player.removeListener(listener);
             player.removeAnalyticsListener(diag);
@@ -961,6 +964,8 @@ final class LiveTv {
         player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
         player.addListener(listener);
+        if (lock == null) lock = new PlayLock(app, "live");
+        player.addListener(lock.follow(player));
         formats.attach(player);
         // The play log hears the player's own events (stalls, failed loads, errors, dropped frames).
         ExoPlayer p = player;

@@ -3,6 +3,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- The Wi-Fi kept at full speed while a channel or a film plays (PlayLock): a Wi-Fi lock needs it. -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Settings, Updates: a newer Homefield TV put on this TV handed to Android's installer (it asks first). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Reminders: a card a minute before a programme, over other apps when Android allows it (asked for once), else a
