@@ -58,6 +58,8 @@ public final class VodPlayerActivity extends AppCompatActivity {
     private static final long RESUME_AFTER = 60_000L, END_GAP = 120_000L;
 
     private ExoPlayer player;
+    /** The Wi-Fi held while the film plays (PlayLock). */
+    private PlayLock lock;
     private String url, resumeKey;
     /** Where it plays ({address as the index has it, user agent, referrer, label, about}), its backups after; which is playing. */
     private final java.util.List<String[]> plays = new java.util.ArrayList<>();
@@ -290,7 +292,11 @@ public final class VodPlayerActivity extends AppCompatActivity {
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this)
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 .setEnableDecoderFallback(true);
+        // One stream at a time: Live TV's (in its small window, or about to be let go) stops for the film.
+        Playback.get(this).stop();
         player = new ExoPlayer.Builder(this, renderers).build();
+        lock = new PlayLock(this, "film");
+        player.addListener(lock.follow(player));
         player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
         player.setHandleAudioBecomingNoisy(true);
@@ -896,7 +902,7 @@ public final class VodPlayerActivity extends AppCompatActivity {
     private void load(long position) {
         String[] p = plays.get(playing);
         Channel as = new Channel("vod:" + resumeKey, getIntent().getStringExtra(EXTRA_TITLE), "", "", url, "", p[1], p[2], 0);
-        player.setMediaSource(Streams.source(as, url.contains(".m3u8")), position);
+        player.setMediaSource(Streams.film(as, url.contains(".m3u8")), position);
     }
 
     /** On to the next playlist (or TorBox) that has it, from where it had got to; false when there is none left. */
@@ -1076,6 +1082,7 @@ public final class VodPlayerActivity extends AppCompatActivity {
         h.removeCallbacksAndMessages(null);
         if (subs != null) subs.release();
         if (imax != null) imax.stop();
+        if (lock != null) lock.release();
         if (player != null) {
             if (enhance != null) enhance.detach();
             player.release();

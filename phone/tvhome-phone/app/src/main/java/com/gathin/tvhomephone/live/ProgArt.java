@@ -164,10 +164,25 @@ final class ProgArt {
         movedAt = System.currentTimeMillis();
     }
 
-    /** Whether the work that can wait waits now: a stream starting, or the guide moving fast. */
+    /**
+     * Whether the work that can wait (the warm-up, the catalogues' checks) waits now: a stream starting or playing
+     * (PlayLock: it goes on once nothing plays), or the guide moving fast.
+     */
     static boolean paused() {
-        return ApiGate.starting() || System.currentTimeMillis() - movedAt < MOVING_MS;
+        return PlayLock.busy() || ApiGate.starting() || System.currentTimeMillis() - movedAt < MOVING_MS;
     }
+
+    /** The look-ups at once now: one while a stream plays (what is drawn still found, one at a time), else THREADS. */
+    static int threads(boolean playing) {
+        return playing ? 1 : THREADS;
+    }
+
+    /** Nothing plays any more: the work that waited goes on. */
+    private static final Runnable RESUME = () -> {
+        synchronized (LOCK) {
+            kick();
+        }
+    };
 
     /**
      * Ahead of being drawn: the pictures of these channels' programmes from from to to, at low priority (after what is
@@ -282,7 +297,7 @@ final class ProgArt {
 
     /** More workers started while there is work for them (THREADS at most). LOCK held. */
     private static void kick() {
-        int want = Math.min(THREADS, QUEUE.size() + WARM.size() + CHECKS.size());
+        int want = Math.min(threads(PlayLock.busy()), QUEUE.size() + WARM.size() + CHECKS.size());
         while (running < want) {
             running++;
             WORKER.execute(ProgArt::work);
@@ -310,6 +325,12 @@ final class ProgArt {
             synchronized (LOCK) {
                 job = next();
                 while (job == null && (!WARM.isEmpty() || !CHECKS.isEmpty())) {
+                    // A stream playing: this worker stops, and the work goes on once nothing plays (not a wake-up every
+                    // moment for as long as the stream plays).
+                    if (PlayLock.busy()) {
+                        PlayLock.whenQuiet(RESUME);
+                        break;
+                    }
                     // Only what waits for the pause: a moment, then again.
                     try {
                         LOCK.wait(150);

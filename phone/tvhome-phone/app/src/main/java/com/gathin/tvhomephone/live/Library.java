@@ -670,11 +670,43 @@ public final class Library {
         if (!was) changed();
     }
 
+    /**
+     * The automatic refresh (the playlists, and the guide's large download and reading) waits while a stream plays
+     * (PlayLock), so it never takes the line or the phone's time from the picture, and goes once nothing plays; at most
+     * REFRESH_WAIT_MS all the same, so a guide watched all day doesn't run out. Asked for (pull, the menu, Settings) it
+     * goes at once; a playlist changed goes at once too.
+     */
+    static final long REFRESH_WAIT_MS = 90 * 60_000L;
+    private volatile long refreshWaitingSince;
+    private final Runnable refreshLater = () -> App.io.execute(this::maybeRefresh);
+
+    /** Pure: whether a refresh that is due waits now: a stream playing, and not yet waited REFRESH_WAIT_MS. */
+    static boolean refreshWaits(boolean playing, long waitingSince, long now) {
+        return playing && (waitingSince == 0 || now - waitingSince < REFRESH_WAIT_MS);
+    }
+
     private void maybeRefresh() {
         if (Sources.inUse(app).isEmpty()) return;
         long now = System.currentTimeMillis();
-        if (channels.isEmpty() || now - loadedAt > REFRESH_MS || !Sources.fingerprint(app).equals(fingerprint)) refresh(null);
-        else if (!guideUrl.isEmpty() && now - guideAt > GUIDE_MS) refreshGuide();
+        boolean changed = channels.isEmpty() || !Sources.fingerprint(app).equals(fingerprint);
+        boolean lists = changed || now - loadedAt > REFRESH_MS;
+        boolean guide = !lists && !guideUrl.isEmpty() && now - guideAt > GUIDE_MS;
+        if (!lists && !guide) {
+            refreshWaitingSince = 0;
+            return;
+        }
+        if (!changed && refreshWaits(PlayLock.busy(), refreshWaitingSince, now)) {
+            if (refreshWaitingSince == 0) {
+                refreshWaitingSince = now;
+                // Still playing then: it goes all the same.
+                App.main.postDelayed(refreshLater, REFRESH_WAIT_MS + 1_000L);
+            }
+            PlayLock.whenQuiet(refreshLater);
+            return;
+        }
+        refreshWaitingSince = 0;
+        if (lists) refresh(null);
+        else refreshGuide();
     }
 
     /** The channels of the playlists in use read again from their providers now (then the guides). */

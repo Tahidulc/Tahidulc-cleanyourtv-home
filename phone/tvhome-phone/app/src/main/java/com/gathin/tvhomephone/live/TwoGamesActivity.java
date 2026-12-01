@@ -115,6 +115,8 @@ public final class TwoGamesActivity extends AppCompatActivity {
         ImageView speaker;
         /** While its picture is on its way (starting, buffering, between tries): the ring, as full screen has it. */
         LoadingRing ring;
+        /** The Wi-Fi held while it plays (PlayLock). */
+        PlayLock lock;
 
         Side(int index) {
             this.index = index;
@@ -493,6 +495,8 @@ public final class TwoGamesActivity extends AppCompatActivity {
         p.setHandleAudioBecomingNoisy(true);
         p.setVolume(s.index == sound ? 1f : 0f);
         p.addListener(listener(p));
+        if (s.lock == null) s.lock = new PlayLock(this, "two" + s.index);
+        p.addListener(s.lock.follow(p));
         s.player = p;
         s.ring.follow(p, true, false, false);
         s.view.setPlayer(p);
@@ -503,12 +507,15 @@ public final class TwoGamesActivity extends AppCompatActivity {
 
     private void prepare(Side s) {
         if (s.player == null || s.stream() == null) return;
-        s.player.setMediaSource(Streams.source(s.stream(), s.hls));
+        // The first side's stream in the main lane (closing whatever played before); the second's in its own, its
+        // account's connections checked as it was picked (connection()).
+        s.player.setMediaSource(Streams.live(s.stream(), s.hls, s.index == 0 ? StreamGate.MAIN : StreamGate.SECOND));
         s.player.prepare();
         s.player.setPlayWhenReady(true);
     }
 
     private void release(Side s) {
+        if (s.lock != null) s.lock.release();
         if (s.player == null) return;
         s.view.setPlayer(null);
         s.player.release();

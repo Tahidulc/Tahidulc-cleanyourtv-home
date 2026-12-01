@@ -26,8 +26,9 @@ import androidx.media3.ui.PlayerView;
  * shows the picture is the front; the guide waits behind the full screen as the standby and takes the stream back when
  * the full screen hands it back. A dropped stream is tried again a few times (sooner, then later), an address that hides
  * HLS is tried as HLS, the phone's audio focus is held while it plays and it pauses when headphones come out. The last
- * channel is remembered on this phone, for the guide to offer again (paused until tapped). Main thread only. The stream's
- * address is never logged (it can hold the login).
+ * channel is remembered on this phone, for the guide to offer again (paused until tapped). While it plays the Wi-Fi is
+ * kept awake (PlayLock) and the work that can wait waits; one stream connection at a time (Streams, StreamGate), and
+ * one let go is closed at once. Main thread only. The stream's address is never logged (it can hold the login).
  */
 @OptIn(markerClass = UnstableApi.class)
 final class Playback {
@@ -45,6 +46,15 @@ final class Playback {
     private final Runnable bufferTick = this::bufferTick;
     /** What the picture is doing: nothing open, opening (or buffering), playing, waiting to try again, given up. */
     static final int IDLE = 0, LOADING = 1, PLAYING = 2, RECONNECTING = 3, FAILED = 4;
+    /**
+     * Live TV's buffer (ms): playing starts once LIVE_START_MS is in (LIVE_REBUFFER_MS after a stall), and it reads on up
+     * to LIVE_MAX_MS ahead whenever it is under LIVE_MIN_MS, so a dip in the connection drains the buffer rather than
+     * stopping the picture. Seconds count before bytes (a 4K stream's 15 s is more than Media3's byte target), and no
+     * back buffer: live is never sought back into (the rewind has its own recording).
+     */
+    static final int LIVE_MIN_MS = 15_000, LIVE_MAX_MS = 50_000, LIVE_START_MS = 1_000, LIVE_REBUFFER_MS = 2_500,
+            LIVE_BACK_MS = 0;
+    static final boolean LIVE_TIME_OVER_SIZE = true;
     /** How long a stream plays on with no one showing it (a turn of the screen, a hand back) before it is let go. */
     private static final long ORPHAN_MS = 3000;
 
@@ -103,6 +113,8 @@ final class Playback {
     private int state = IDLE, retries;
     private boolean asHls, firstFrame;
     private Host front, standby;
+    /** The Wi-Fi held while it plays (PlayLock); made with the player. */
+    private PlayLock lock;
     /*
      * No Enhance and no IMAX on live TV (the family's: films and TV shows only): the live player is never given video
      * effects; the film player (VodPlayerActivity) has both.
@@ -321,6 +333,7 @@ final class Playback {
 
     /** Stops and lets the stream go; the channel stays the last one. */
     void stop() {
+        if (lock != null) lock.release();
         h.removeCallbacks(retry);
         h.removeCallbacks(orphan);
         h.removeCallbacks(watchTick);
@@ -339,6 +352,10 @@ final class Playback {
             if (front != null) front.view().setPlayer(null);
             player.release();
             player = null;
+            // A connection still waiting on a read is closed now, so nothing lingers on the provider's one connection (a
+            // film or another channel may want it next); a stream started since is left alone.
+            int upTo = StreamGate.lastSession();
+            com.gathin.tvhomephone.App.io.execute(() -> StreamGate.killUpTo(upTo));
         }
         firstFrame = false;
         set(IDLE);
@@ -361,15 +378,39 @@ final class Playback {
         }
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 .setEnableDecoderFallback(true);
-        // A channel starts as soon as a second is in (two after a stall), not the usual two and a half (five).
-        DefaultLoadControl load = new DefaultLoadControl.Builder().setBufferDurationsMs(15_000, 50_000, 1_000, 2_000).build();
-        player = new ExoPlayer.Builder(app, renderers).setLoadControl(load).build();
+        // A channel starts as soon as a second is in (two and a half after a stall), not the usual two and a half (five).
+        player = new ExoPlayer.Builder(app, renderers).setLoadControl(liveLoad()).build();
+        if (lock == null) lock = new PlayLock(app, "live");
         player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
         player.setHandleAudioBecomingNoisy(true);
         player.addListener(listener);
         NightSound.follow(app, player);
         if (front != null) front.view().setPlayer(player);
+    }
+
+    /** Live TV's buffer (LIVE_MIN_MS and the rest). */
+    static DefaultLoadControl liveLoad() {
+        return new DefaultLoadControl.Builder()
+                .setBufferDurationsMs(LIVE_MIN_MS, LIVE_MAX_MS, LIVE_START_MS, LIVE_REBUFFER_MS)
+                .setPrioritizeTimeOverSizeThresholds(LIVE_TIME_OVER_SIZE)
+                .setBackBuffer(LIVE_BACK_MS, false)
+                .build();
+    }
+
+    /** Pure: whether the Wi-Fi is held in a state: asked to play and opening, playing or about to try again. */
+    static boolean holds(int state, boolean playWhenReady) {
+        return playWhenReady && (state == LOADING || state == PLAYING || state == RECONNECTING);
+    }
+
+    /** The Wi-Fi held or let go as the state now says. */
+    private void hold() {
+        if (lock != null) lock.set(player != null && holds(state, player.getPlayWhenReady()));
+    }
+
+    /** Whether the Wi-Fi lock is held now (tests). */
+    boolean holding() {
+        return lock != null && lock.held();
     }
 
     private void prepare() {
@@ -406,6 +447,7 @@ final class Playback {
 
     private void set(int s) {
         state = s;
+        hold();
         if (s == PLAYING && !watchPosted) {
             watchPosted = true;
             h.postDelayed(watchTick, WATCHED_AFTER);
@@ -758,6 +800,7 @@ final class Playback {
         }
 
         @Override public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {
+            hold();
             if (front != null) front.onState(state);
         }
 
