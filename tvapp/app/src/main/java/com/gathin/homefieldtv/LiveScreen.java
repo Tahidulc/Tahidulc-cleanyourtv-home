@@ -45,10 +45,10 @@ import java.util.Map;
  *                      them open the live screen's rows of channels instead, as Homefield TV came)
  *   Right              the channel watched last (again: back to this one)
  *   OK                 the overlay, the family's mock-up "C with programme pictures": a scrim rising from the middle,
- *                      the card low (InfoCard.STACK_Y 352, risen from the foot when it was there) and under it the ten
- *                      channels watched last in two rows of five (RecentGrid: Left and Right along a row, Down to the
- *                      second, OK watches one); Down past the second row, the settings in the channels' place, the
- *                      card staying where it is (PlayerBar's pills: TV guide … Exit, the picture and sound's pickers;
+ *                      the card low (InfoCard.STACK_Y 648, risen from the foot when it was there) and under it the ten
+ *                      channels watched last in one row of tiles that scrolls (RecentGrid: Left and Right along it, OK
+ *                      watches one), the two together the bottom 40 % of the screen; Down from the row, the settings in
+ *                      the channels' place, the card moving up over them (InfoCard.BAR_Y; PlayerBar's pills: TV guide … Exit, the picture and sound's pickers;
  *                      Up from their first row back to the channels). With no channel watched yet, the settings at once
  *   OK held            the scoreboard and logo menu (BoardMenu, the launcher's over TiviMate: Scoreboard and Logo's
  *                      cover on and off, then the rest of the board's settings), on every channel, only in plain
@@ -106,6 +106,18 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     private ChannelWipe wipe;
     /** The information panel springing up once the band has gone by. */
     private final Runnable cardUp = this::cardUp;
+    /**
+     * Presses come this close together (a remote's quick taps): the later ones are taken together, the channel landed
+     * on played COALESCE_MS after the last (one connection, not one per tap). A single press plays at once.
+     */
+    static final long COALESCE_MS = 120;
+    private Channel pendingTune;
+    private long lastTune = Long.MIN_VALUE / 4;
+    private final Runnable tunePending = () -> {
+        Channel c = pendingTune;
+        pendingTune = null;
+        if (c != null) playNow(c);
+    };
     /** The live screen's rows (the playlist's groups) and where the remote is in them. */
     private final List<Row> groups = new ArrayList<>();
     private final Map<String, Integer> rowOf = new HashMap<>();
@@ -253,7 +265,9 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         tag = new FormatTag(tv);
         root.addView(tag, FormatTag.params());
         wipe = new ChannelWipe(tv);
-        root.addView(wipe, new FrameLayout.LayoutParams(Math.round(Ui.f(ChannelWipe.BAND_W)), -1));
+        // Under the band: the new channel's dark ground until its first frame, moved with the band.
+        root.addView(wipe.ground(), new FrameLayout.LayoutParams(Math.round(Ui.f(ChannelWipe.GROUND_W)), -1));
+        root.addView(wipe,new FrameLayout.LayoutParams(Math.round(Ui.f(ChannelWipe.BAND_W)), -1));
         root.addView(browse, new FrameLayout.LayoutParams(-1, -1));
         // The panels (the card and the overlay's scrim) under the recent channels and the settings' pills.
         root.addView(panels, new FrameLayout.LayoutParams(-1, -1));
@@ -275,6 +289,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
             return;
         }
         tv.live.addListener(this);
+        // The new channel's first frame: the wipe's ground (held since the change) shows it.
+        tv.live.onFirstFrame(wipe::framed);
         tv.live.subs.asker = asker;
         tv.live.place(tv.fullScreen());
         boolean fresh = start != null || !seen;
@@ -303,10 +319,13 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         tag.hide(false);
         if (tv.live.subs.asker == asker) tv.live.subs.asker = null;
         tv.live.removeListener(this);
+        tv.live.onFirstFrame(null);
         h.removeCallbacks(hide);
         h.removeCallbacks(digitsDone);
         h.removeCallbacks(askPicture);
         h.removeCallbacks(cardUp);
+        h.removeCallbacks(tunePending);
+        pendingTune = null;
         wipe.stop();
         mode = NONE;
         peek = null;
@@ -329,6 +348,9 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     }
 
     @Override public void liveChanged() {
+        // A change that failed (between tries, or given up): the ground goes, for the ring or the words under it.
+        int st = tv.live.state();
+        if (st == LiveTv.RETRYING || st == LiveTv.FAILED) wipe.reveal();
         panels.invalidate();
         formatTag();
     }
@@ -409,14 +431,20 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         if (was == BAR && m != BAR) bar.close();
         if (m != BAR) pickerAlone = false;
         boolean stack = m == OVERLAY || m == BAR && !pickerAlone;
+        // Over the recent channels the card is low (STACK_Y); over the settings' pills, which stand higher, above them.
+        float cardAt = m == BAR ? InfoCard.BAR_Y : InfoCard.STACK_Y;
         if (stack && was != OVERLAY && was != BAR) {
             // The card low in the overlay: risen from the foot when the information panel was up, else there at once.
             if (was == BANNER && !Exec.inline) {
                 rise.jump(InfoCard.FOOT_Y);
-                rise.to(InfoCard.STACK_Y);
+                rise.to(cardAt);
             } else {
-                rise.jump(InfoCard.STACK_Y);
+                rise.jump(cardAt);
             }
+        } else if (stack) {
+            // Between the recent channels and the settings: the card moves to its place over them.
+            if (Exec.inline) rise.jump(cardAt);
+            else rise.to(cardAt);
         }
         boolean card = m == BANNER || m == DESC || stack;
         Fade.show(panels, card || !digits.isEmpty(), card ? 130 : 110);
@@ -446,7 +474,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
                 break;
         }
         // Subtitles: above the card (at the foot, or the overlay's) while it is up, gone under the lists and rows.
-        float above = m == BANNER ? InfoCard.FOOT_Y - 16f : stack ? InfoCard.STACK_Y - 16f : -1f;
+        float above = m == BANNER ? InfoCard.FOOT_Y - 16f : stack ? cardAt - 16f : -1f;
         tv.live.subs.room(m != LIST && m != BROWSE, above);
         panels.invalidate();
         covered();
@@ -467,7 +495,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         boolean up = mode == BANNER;
         // T1: the stream has started already; the band only covers the change (none while zapping, one short band where
         // it lands), the card springing up as the band leaves.
-        long wait = changed && fullScreen() ? wipe.changed(tv.live.channel()) : 0;
+        long wait = changed && fullScreen() ? wipe.changed(tv.live.channel(), tv.live.framed()) : 0;
         setMode(BANNER);
         h.removeCallbacks(cardUp);
         if (wait > 0 && !up && !Exec.inline) {
@@ -503,6 +531,21 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
             PinScreen.forChannel(tv, c, () -> tune(c));
             return;
         }
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean quick = now - lastTune < COALESCE_MS;
+        lastTune = now;
+        h.removeCallbacks(tunePending);
+        if (quick) {
+            pendingTune = c;
+            h.postDelayed(tunePending, COALESCE_MS);
+            return;
+        }
+        pendingTune = null;
+        playNow(c);
+    }
+
+    /** The channel started at once (its stream first, on the one player), then the wipe and the card over the change. */
+    private void playNow(Channel c) {
         tv.live.play(c);
         switched(true);
     }
@@ -695,7 +738,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         if (code >= KeyEvent.KEYCODE_0 && code <= KeyEvent.KEYCODE_9) {
             digits += (char) ('0' + code - KeyEvent.KEYCODE_0);
             h.removeCallbacks(digitsDone);
-            if (digits.length() >= 4) tuneDigits();
+            // No wait for a number that can't go on to another (no channel's number is longer and starts with it).
+            if (digits.length() >= 4 || !Library.get(tv).numberGoesOn(digits, 4) && Library.get(tv).numbered(Integer.parseInt(digits)) != null) tuneDigits();
             else h.postDelayed(digitsDone, RemoteKeys.waitMs(tv));
             Fade.show(panels, true, 110);
             panels.invalidate();
@@ -720,7 +764,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
                 if (mode == BROWSE) browseStep(dir);
                 else if (mode == DESC) setMode(NONE);
                 // Settings → Remote → Up and Down: change channel (as TiviMate), or the live screen's rows.
-                else if (RemoteKeys.upDown(tv) == 1) tune(step(tv.live.channel(), RemoteKeys.zapDir(dir, reversed)));
+                else if (RemoteKeys.upDown(tv) == 1) tune(step(pendingTune != null ? pendingTune : tv.live.channel(), RemoteKeys.zapDir(dir, reversed)));
                 else openBrowse(dir);
                 return true;
             }

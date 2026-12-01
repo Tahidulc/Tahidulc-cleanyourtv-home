@@ -197,6 +197,89 @@ final class ChannelLook {
         if (scaled) c.restore();
     }
 
+    // ---- bare: the logo alone (the information panel's) -----------------------------------------------------------
+
+    /** A logo this dark (its visible pixels' mean luminance, 0 to 1) gets a soft light shadow on the card's dark ground. */
+    static final float DARK_LOGO = 0.22f;
+    /** The bare logo's soft shadow: its blur (design px) and colour (light: a dark shadow would not help on dark). */
+    static final float BARE_SHADOW = 10f;
+    static final int BARE_SHADOW_COLOUR = 0x8CFFFFFF;
+    private static final Paint BARE = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG), BARE_SH = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private static TextPaint initialsP;
+    /** Per logo picture: its shadow (made once), or NO_SHADOW for one light enough to need none. */
+    private static final java.util.Map<android.graphics.Bitmap, android.graphics.Bitmap> SHADOWS = new java.util.WeakHashMap<>();
+    private static final java.util.Map<android.graphics.Bitmap, int[]> SHADOW_AT = new java.util.WeakHashMap<>();
+    private static final android.graphics.Bitmap NO_SHADOW = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ALPHA_8);
+
+    /**
+     * The channel's logo alone in box (the information panel, the family: "make the channel logos transparent and not in
+     * a box"): the picture as it comes, its transparency kept, fitted to the box at its own shape and centred; no tile,
+     * fill, border or shadow, except a soft light one under a logo too dark to read on the card's dark ground (judged
+     * once per picture). No logo: the channel's initials in white, also with nothing behind.
+     */
+    static void bare(Canvas c, RectF box, Channel ch, Runnable redraw) {
+        if (ch == null || box.width() < 2 || box.height() < 2) return;
+        String url = LogoPack.url(ch);
+        android.graphics.Bitmap b = url.isEmpty() ? null : Pics.get(url, Math.round(box.width()), Math.round(box.height()), Pics.FIT, redraw);
+        if (b == null) {
+            if (url.isEmpty() || Pics.failed(url)) bareInitials(c, box, ch);
+            return;
+        }
+        float x = Math.round(box.centerX() - b.getWidth() / 2f), y = Math.round(box.centerY() - b.getHeight() / 2f);
+        android.graphics.Bitmap sh = shadowFor(b);
+        if (sh != NO_SHADOW) {
+            int[] at = SHADOW_AT.get(b);
+            BARE_SH.setColor(BARE_SHADOW_COLOUR);
+            c.drawBitmap(sh, x + (at == null ? 0 : at[0]), y + (at == null ? 0 : at[1]), BARE_SH);
+        }
+        c.drawBitmap(b, x, y, BARE);
+    }
+
+    /** The shadow a logo picture gets (NO_SHADOW: none), worked out and made once for it. */
+    static android.graphics.Bitmap shadowFor(android.graphics.Bitmap b) {
+        android.graphics.Bitmap s = SHADOWS.get(b);
+        if (s != null) return s;
+        if (luminance(b) >= DARK_LOGO) {
+            s = NO_SHADOW;
+        } else {
+            Paint blur = new Paint();
+            blur.setMaskFilter(new android.graphics.BlurMaskFilter(Math.max(1f, Ui.f(BARE_SHADOW)), android.graphics.BlurMaskFilter.Blur.NORMAL));
+            int[] at = new int[2];
+            s = b.extractAlpha(blur, at);
+            SHADOW_AT.put(b, at);
+        }
+        SHADOWS.put(b, s);
+        return s;
+    }
+
+    /** Pure enough: the mean luminance (0 to 1) of a picture's visible pixels, weighted by their opacity (sampled). */
+    static float luminance(android.graphics.Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight();
+        if (w <= 0 || h <= 0) return 1f;
+        int step = Math.max(1, Math.max(w, h) / 48);
+        double sum = 0, weight = 0;
+        for (int y = 0; y < h; y += step) {
+            for (int x = 0; x < w; x += step) {
+                int p = b.getPixel(x, y), a = p >>> 24;
+                if (a < 16) continue;
+                double l = (0.2126 * ((p >> 16) & 0xFF) + 0.7152 * ((p >> 8) & 0xFF) + 0.0722 * (p & 0xFF)) / 255.0;
+                sum += l * a;
+                weight += a;
+            }
+        }
+        return weight <= 0 ? 1f : (float) (sum / weight);
+    }
+
+    /** No logo: the channel's initials (else its name's first letters) in white, centred, nothing behind them. */
+    private static void bareInitials(Canvas c, RectF box, Channel ch) {
+        if (initialsP == null) initialsP = Type.paint(44f, Type.BOLD, 0xFFFFFFFF);
+        String name = ChannelEdits.name(ch), t = Dark.initials(name);
+        if (t.isEmpty()) t = name.length() > 2 ? name.substring(0, 2) : name;
+        if (t.isEmpty()) return;
+        float w = initialsP.measureText(t);
+        c.drawText(t, box.centerX() - w / 2f, Type.centred(initialsP, box.centerY()), initialsP);
+    }
+
     private static void edge(Canvas c, RectF r, float rad, float sw, int colour) {
         EDGE.setStrokeWidth(sw);
         EDGE.setColor(colour);

@@ -139,10 +139,11 @@ public class LiveFramesTest {
         // draw again.
         assertTrue(ring.isHardwareAccelerated());
 
+        // A stall long after the change (live TV's ring comes only for a real stall: 1.5 s of it).
         a.live.previewState(LiveTv.LOADING);
         FrameMeter.Run waiting = new FrameMeter.Run("live, waiting, before the ring");
-        meter.frames(waiting, 22);
-        System.out.println("FRAMES a channel starting, its first 350 ms: " + waiting.frames + " drawn");
+        meter.frames(waiting, 90);
+        System.out.println("FRAMES a stall, its first 1.4 s: " + waiting.frames + " drawn");
         assertFalse(ring.up());
         assertTrue("the live screen's note of the change only: " + waiting.frames, waiting.frames <= 2);
 

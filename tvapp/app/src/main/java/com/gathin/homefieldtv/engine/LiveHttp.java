@@ -68,6 +68,14 @@ public final class LiveHttp extends BaseDataSource implements StreamGate.Closabl
 
         /** Closed, from any thread: a read waiting on it ends. */
         void disconnect();
+
+        /**
+         * Done with an answer that isn't the stream (a redirect): its short body read out so the connection to the host
+         * can be kept alive for the next (the next channel's first hop to the same server); disconnected if it can't.
+         */
+        default void release() {
+            disconnect();
+        }
     }
 
     /** How a connection is made. */
@@ -117,8 +125,76 @@ public final class LiveHttp extends BaseDataSource implements StreamGate.Closabl
                     // gone already
                 }
             }
+
+            @Override public void release() {
+                // A redirect's body is a few bytes: read to its end and closed, the socket goes back to the pool (kept
+                // alive); one that goes on is no redirect's, and is closed.
+                try (InputStream s = h.getInputStream()) {
+                    byte[] b = new byte[2048];
+                    int n, total = 0;
+                    while ((n = s.read(b)) > 0) {
+                        total += n;
+                        if (total > 16 * 1024) {
+                            disconnect();
+                            return;
+                        }
+                    }
+                } catch (IOException | RuntimeException e) {
+                    disconnect();
+                }
+            }
         };
     };
+
+    // ---- the redirect kept a moment -------------------------------------------------------------------------------
+
+    /**
+     * A channel's address's redirect (to the provider's load balancer), kept REDIRECT_KEEP_MS: a channel changed back to
+     * within the moment connects straight to where it was sent, skipping the hop to the main server (and its login
+     * check). Only a first connection uses it, and one that fails there goes back to the channel's own address at once
+     * (a token run out); connecting again after a drop always asks the channel's own address. The addresses (they hold
+     * the login) stay in memory only, never written out.
+     */
+    static final long REDIRECT_KEEP_MS = 30_000L;
+    static final int REDIRECTS_KEPT = 8;
+    private static final java.util.LinkedHashMap<String, Object[]> KEPT = new java.util.LinkedHashMap<String, Object[]>(16, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Object[]> e) {
+            return size() > REDIRECTS_KEPT;
+        }
+    };
+
+    /** Where address was last sent (its final address), if that was less than REDIRECT_KEEP_MS ago; else null. */
+    static String kept(String address) {
+        synchronized (KEPT) {
+            Object[] k = KEPT.get(address);
+            if (k == null) return null;
+            if (now() - (Long) k[1] >= REDIRECT_KEEP_MS) {
+                KEPT.remove(address);
+                return null;
+            }
+            return (String) k[0];
+        }
+    }
+
+    static void keep(String address, String to) {
+        synchronized (KEPT) {
+            if (to == null || to.equals(address)) KEPT.remove(address);
+            else KEPT.put(address, new Object[]{to, now()});
+        }
+    }
+
+    static void forget(String address) {
+        synchronized (KEPT) {
+            KEPT.remove(address);
+        }
+    }
+
+    /** Tests: nothing kept. */
+    static void forgetAll() {
+        synchronized (KEPT) {
+            KEPT.clear();
+        }
+    }
 
     /** Makes one for each stream (all of a stream's share its session in StreamGate). */
     public static final class Factory implements DataSource.Factory {
@@ -196,7 +272,8 @@ public final class LiveHttp extends BaseDataSource implements StreamGate.Closabl
         int tries = 0;
         while (true) {
             try {
-                connect();
+                // The first try may go straight to where this address was sent a moment ago (kept()).
+                connect(tries == 0);
                 break;
             } catch (IOException e) {
                 if (killed || !refusal(e) || now() - start >= firstFor) {
@@ -240,9 +317,27 @@ public final class LiveHttp extends BaseDataSource implements StreamGate.Closabl
         return code != 400 && code != 401 && code != 410;
     }
 
-    /** Connected to the channel's own address, its redirects followed: the body ready to read. */
-    private void connect() throws IOException {
-        String u = url;
+    /**
+     * Connected to the channel's own address, its redirects followed: the body ready to read. useKept: straight to where
+     * it was sent a moment ago, when it was (the channel's own address at once if that fails).
+     */
+    private void connect(boolean useKept) throws IOException {
+        String to = useKept ? kept(url) : null;
+        if (to != null) {
+            try {
+                connectFrom(to);
+                return;
+            } catch (IOException e) {
+                dropQuietly();
+                forget(url);
+                if (killed) throw e;
+            }
+        }
+        connectFrom(url);
+    }
+
+    private void connectFrom(String first) throws IOException {
+        String u = first;
         for (int hop = 0; ; hop++) {
             Conn c = opener.open(u, headers, CONNECT_MS, FIRST_READ_MS);
             conn = c;
@@ -253,7 +348,8 @@ public final class LiveHttp extends BaseDataSource implements StreamGate.Closabl
             int code = c.status();
             if (code >= 300 && code < 400 && code != 304) {
                 String to = c.location();
-                c.disconnect();
+                // Read out, not cut: its connection kept alive for the next channel's first hop to this server.
+                c.release();
                 if (to == null || to.isEmpty() || hop >= REDIRECTS) throw new java.net.ProtocolException("redirect");
                 u = resolve(u, to);
                 continue;
@@ -264,6 +360,9 @@ public final class LiveHttp extends BaseDataSource implements StreamGate.Closabl
                 throw new HttpDataSource.InvalidResponseCodeException(code, null, null, h, spec, new byte[0]);
             }
             in = c.body();
+            // Where it was sent (a load balancer), kept a moment for a channel changed back to.
+            if (hop > 0 || !first.equals(url)) keep(url, u);
+            ZapClock.mark(ZapClock.CONNECTED);
             // This connection's bytes from nothing (whether the stream is MPEG-TS is kept from its first connection).
             got = 0;
             flowing = false;
@@ -298,6 +397,7 @@ public final class LiveHttp extends BaseDataSource implements StreamGate.Closabl
             }
             if (n > 0) {
                 if (got == 0 && buffer[offset] == 0x47) ts = true;
+                if (got == 0) ZapClock.mark(ZapClock.FIRST_BYTE);
                 got += n;
                 flowing = true;
                 StreamStats.bytes(n);
@@ -335,7 +435,7 @@ public final class LiveHttp extends BaseDataSource implements StreamGate.Closabl
             tries++;
             try {
                 quietTold = false;
-                connect();
+                connect(false);
                 StreamStats.reconnected(cause, http, now() - start);
                 return;
             } catch (IOException e) {

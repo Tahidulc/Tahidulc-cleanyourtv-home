@@ -29,9 +29,9 @@ public class PlayerSettingsTest {
                 last = b;
             }
         }
-        // Live TV's Normal (as it comes): it starts as soon as a second is in, but after a stall it waits for five, so the
+        // Live TV's Normal (as it comes): it starts as soon as 0.75 s is in (a quick channel change), but after a stall it waits for five, so the
         // next wobble doesn't stall it again straight away (it was two); films as they were.
-        assertArrayEquals(new int[]{15_000, 50_000, 1_000, 5_000}, PlayerPrefs.bufferMs(true, PlayerPrefs.NORMAL));
+        assertArrayEquals(new int[]{15_000, 50_000, 750, 5_000}, PlayerPrefs.bufferMs(true, PlayerPrefs.NORMAL));
         assertArrayEquals(new int[]{20_000, 60_000, 1_500, 3_000}, PlayerPrefs.bufferMs(false, PlayerPrefs.NORMAL));
         // Every live size waits after a stall for at least three times what it starts with (Minimal's half second: 1.5).
         for (int s = PlayerPrefs.MINIMAL; s <= PlayerPrefs.VERY_LARGE; s++) {

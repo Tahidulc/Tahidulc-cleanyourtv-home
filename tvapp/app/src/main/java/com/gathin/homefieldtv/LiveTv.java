@@ -40,6 +40,7 @@ import com.gathin.homefieldtv.engine.RecentChannels;
 import com.gathin.homefieldtv.engine.StreamGate;
 import com.gathin.homefieldtv.engine.Streams;
 import com.gathin.homefieldtv.engine.Versions;
+import com.gathin.homefieldtv.engine.ZapClock;
 import com.gathin.homefieldtv.prefs.Abr;
 import com.gathin.homefieldtv.prefs.Adaptive;
 import com.gathin.homefieldtv.prefs.Afr;
@@ -193,6 +194,12 @@ final class LiveTv {
     private int stallCount, failedUps;
     private long stallSince, upTriedAt;
 
+    /** The channel changed to has drawn its first frame (its picture is up); told once to whoever asked (the wipe). */
+    private boolean framedNow;
+    private Runnable onFramed;
+    /** Tests: the streams started (each prepared on the one player, never a new one), counted as prepare is called. */
+    int streamsStarted;
+
     /** The play log (PlayDiag): a line a minute while a channel plays, and one for each stall, in the memory log. */
     private final PlayDiag diag = new PlayDiag(this::note);
     /** Just put back to live from behind an HLS stream's window: the buffering that follows isn't the connection's stall. */
@@ -248,6 +255,8 @@ final class LiveTv {
         note.setVisibility(View.GONE);
         layer.addView(note, new FrameLayout.LayoutParams(1, 1));
         ring = new LoadingRing(c);
+        // Live TV's rule: no ring for a channel change, only a real stall (LoadingRing.live).
+        ring.live();
         layer.addView(ring, new FrameLayout.LayoutParams(1, 1));
         subs = new LiveSubs(c, layer);
         formats = new FormatWatch(app, (now, tag) -> {
@@ -601,6 +610,9 @@ final class LiveTv {
         inWindow = false;
         held = false;
         if (!same) {
+            // A change: timed from its key to its first frame (ZapClock, debug only); its picture not up yet.
+            ZapClock.tune();
+            framedNow = false;
             subs.channelChanged();
             diag.channel();
             formats.fresh(c.name, 0);
@@ -622,11 +634,37 @@ final class LiveTv {
             if (!same) formats.extras(previewAd, previewSubs);
             if (!same) formats.tracks(new Format.Builder().setSampleMimeType(androidx.media3.common.MimeTypes.VIDEO_H264)
                     .setWidth(previewWidth).setHeight(previewHeight).build(), audioFormat());
+            // The stream started here, as prepare() would, before anything over the picture (the wipe) is begun; the
+            // still is its first frame.
+            streamsStarted++;
+            ZapClock.mark(ZapClock.PREPARE);
             set(PLAYING);
+            shownFirstFrame();
             return;
         }
+        streamsStarted++;
+        // The one player, given the new stream (setMediaSource and prepare): never released and made again, its
+        // SurfaceView kept (no new surface).
         ensure();
         prepare();
+    }
+
+    /** Whether the channel changed to has drawn its first frame (its picture is up). */
+    boolean framed() {
+        return framedNow;
+    }
+
+    /** Told at the first frame of each channel changed to (null: no one). Main thread. */
+    void onFirstFrame(Runnable r) {
+        onFramed = r;
+    }
+
+    private void shownFirstFrame() {
+        boolean was = framedNow;
+        framedNow = true;
+        ZapClock.mark(ZapClock.FIRST_FRAME);
+        ring.firstFrame();
+        if (!was && onFramed != null) onFramed.run();
     }
 
     // ---- the recent channels: a channel counts once it has played RecentChannels.COUNT_MS -------------------------------
@@ -849,6 +887,7 @@ final class LiveTv {
         long start = ask[0];
         if (!same) {
             cur = c;
+            framedNow = false;
             ladder = null;
             retries = 0;
             formats.fresh(c.name, 0);
@@ -904,7 +943,7 @@ final class LiveTv {
 
     private void ensure() {
         if (player != null) return;
-        // As Settings → Player and Sound say (PlayerSetup): the buffer (Normal starts a channel as soon as a second is
+        // As Settings → Player and Sound say (PlayerSetup): the buffer (Normal starts a channel as soon as 0.75 s is
         // in, five after a stall), the TV's own decoders first with FFmpeg for the sound it can't play (AC-3, E-AC-3,
         // MP2), the sound's way out. Automatic subtitles hear a copy while they listen (TAP, after the mixing down to two
         // speakers when that's on).
@@ -972,6 +1011,7 @@ final class LiveTv {
         }
         player.prepare();
         player.setPlayWhenReady(!held);
+        ZapClock.mark(ZapClock.PREPARE);
         bufferingSince = SystemClock.elapsedRealtime();
         // A step between the channel's versions keeps it playing on screen (its last picture held): no ring.
         if (!stepping) set(LOADING);
@@ -1368,7 +1408,7 @@ final class LiveTv {
     }
 
     void previewFirstFrame() {
-        ring.firstFrame();
+        shownFirstFrame();
     }
 
     /** Tests and previews: the ring over the picture. */
@@ -1388,6 +1428,7 @@ final class LiveTv {
                 everReady = true;
                 catchingUp = false;
                 playedStream = stream();
+                ZapClock.mark(ZapClock.READY);
                 stepDone();
                 if (stallSince > 0) stallEnded();
                 if (arc != null) {
@@ -1414,6 +1455,8 @@ final class LiveTv {
             // Only the kind of error: the stream's address (with the login in it) is never written out.
             android.util.Log.w("HomefieldTv", (arc != null ? "archive: " : "live: ") + e.getErrorCodeName());
             if (player == null) return;
+            // Failed outright: the ring may come for the tries that follow, even just after a change (after its delay).
+            ring.erred();
             switch (afterError(e.errorCode, arc != null, behindLive, hlsTried, everReady, asHls)) {
                 case ARCHIVE:
                     archiveFailed(e);
@@ -1462,8 +1505,8 @@ final class LiveTv {
         }
 
         @Override public void onRenderedFirstFrame() {
-            // The picture is up: the ring goes at once.
-            ring.firstFrame();
+            // The picture is up: the ring goes at once, and the wipe's ground (held since the change) lets it show.
+            shownFirstFrame();
         }
 
         @Override public void onVideoSizeChanged(@NonNull VideoSize size) {

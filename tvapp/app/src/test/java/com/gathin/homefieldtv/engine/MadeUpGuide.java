@@ -34,6 +34,19 @@ public final class MadeUpGuide {
         return b.build();
     }
 
+    /** A schedule with these titles and descriptions ("" for none), for the information panel's tests. */
+    public static Guide.Schedule described(long[] start, long[] stop, String[] titles, String[] descs) {
+        Guide.Builder b = new Guide.Builder();
+        for (int i = 0; i < start.length; i++) b.add(start[i], stop[i], titles[i], descs[i]);
+        return b.build();
+    }
+
+    /** Tests: the server's short guide answers with this (null: none). */
+    public static void shortGuide(java.util.function.Function<String, String> answer) {
+        ShortEpg.reset();
+        ShortEpg.answer = answer;
+    }
+
     /** A schedule with these titles (the pictures' timing: GuideWorld's programmes), for pure tests. */
     public static Guide.Schedule titled(long[] start, long[] stop, String[] titles) {
         Guide.Builder b = new Guide.Builder();
