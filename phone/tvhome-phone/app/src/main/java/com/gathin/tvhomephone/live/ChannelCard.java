@@ -15,8 +15,8 @@ import com.gathin.tvhomephone.R;
 
 /**
  * The quick channel card a swipe brings (ChannelSwipe): a frosted card at the picture's foot with the channel's logo on
- * its own colour, its number and name, what's on with a white line for how far in, and what's next. It slides in from
- * the side the swipe came from with 07's ease (a touch past and back), stays a moment and fades; another swipe while it
+ * its own colour, its number and name, what's on with a white line for how far in, and what's next. It rises in as
+ * the next picture settles (SwipeMotion, P1), stays a moment and fades; another swipe while it
  * shows slides the next one in over it. A tap on it brings the guide panel.
  */
 @SuppressLint("ViewConstructor")
@@ -87,16 +87,20 @@ final class ChannelCard extends FrameLayout {
         bind(ch);
         removeCallbacks(away);
         animate().cancel();
-        float from = (direction == ChannelSwipe.NEXT ? 1 : direction == ChannelSwipe.PREVIOUS ? -1 : 0) * Ui.dp(getContext(), 56);
-        setTranslationX(from);
-        setTranslationY(0);
+        // P1: it rises in at the picture's foot as the next picture settles (SwipeMotion's badge timing).
+        setTranslationX(0);
         if (getVisibility() != VISIBLE) {
             setAlpha(0f);
             setVisibility(VISIBLE);
         }
-        setScaleX(0.97f);
-        setScaleY(0.97f);
-        animate().translationX(0).alpha(1f).scaleX(1f).scaleY(1f).setDuration(IN_MS).setInterpolator(TvLook.ease()).start();
+        if (com.gathin.tvhomephone.glass.Motion.reduced(getContext())) {
+            setAlpha(1f);
+            setTranslationY(0);
+        } else {
+            setTranslationY(Ui.dp(getContext(), SwipeMotion.RISE_DP));
+            animate().translationY(0).alpha(1f).setStartDelay(SwipeMotion.BADGE_DELAY_MS).setDuration(SwipeMotion.BADGE_IN_MS)
+                    .setInterpolator(com.gathin.tvhomephone.glass.Motion.EASE_OUT).start();
+        }
         postDelayed(away, STAY_MS);
     }
 
@@ -108,7 +112,7 @@ final class ChannelCard extends FrameLayout {
             setVisibility(GONE);
             return;
         }
-        animate().alpha(0f).translationY(Ui.dp(getContext(), 10)).setDuration(OUT_MS).setInterpolator(TvLook.ease2())
+        animate().alpha(0f).translationY(Ui.dp(getContext(), 10)).setStartDelay(0).setDuration(OUT_MS).setInterpolator(TvLook.ease2())
                 .withEndAction(() -> setVisibility(GONE)).start();
     }
 

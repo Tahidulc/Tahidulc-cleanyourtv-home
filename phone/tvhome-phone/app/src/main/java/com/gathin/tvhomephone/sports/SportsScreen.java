@@ -405,6 +405,24 @@ final class SportsScreen {
         buttons.addView(match, mp);
         box.addView(buttons);
         box.setOnClickListener(v -> host.game(g));
+        // P4: a goal since the featured game was last shown (GoalBurst), its GOAL bar at the card's foot.
+        if (g.state == Game.LIVE) {
+            int side = GoalBurst.FEATURED.scored(g.id, g.homeScore, g.awayScore);
+            if (side > 0 && GoalBurst.wanted(c, g)) {
+                String was = GoalBurst.FEATURED.beforeHome + " – " + GoalBurst.FEATURED.beforeAway;
+                GoalBurst.whenLaidOut(box, () -> {
+                    GoalBurst.Spec s = new GoalBurst.Spec();
+                    s.card = box;
+                    s.score = big;
+                    s.oldScore = was;
+                    s.barParent = box;
+                    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+                    bp.topMargin = Glass.dp(c, 12);
+                    s.barPlace = bp;
+                    GoalBurst.play(c, g, side, s);
+                });
+            }
+        }
         return box;
     }
 

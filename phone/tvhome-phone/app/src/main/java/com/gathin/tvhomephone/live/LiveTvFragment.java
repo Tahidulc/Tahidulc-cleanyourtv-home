@@ -248,7 +248,18 @@ public class LiveTvFragment extends Fragment {
         cats.setListener(catsListener());
         if (mode == SIDE) root.addView(guideBar, new LinearLayout.LayoutParams(-1, Ui.dp(c, 52)));
 
-        body = new FrameLayout(c);
+        // P2: pulled down past the top of the list or the guide, the playlist is read again under a tuning dial.
+        TuningPull pull = new TuningPull(c);
+        pull.setRefresher(new TuningPull.Refresher() {
+            @Override public void refresh(java.util.function.IntConsumer done) {
+                lib.refresh((n, error) -> done.accept(error == null ? n : -1));
+            }
+
+            @Override public int count() {
+                return lib.count();
+            }
+        });
+        body = pull;
         Details.Actions actions = actions();
         if (mode == COMPACT) {
             details = new Details(c, lib, true, Integer.MAX_VALUE);
@@ -268,7 +279,7 @@ public class LiveTvFragment extends Fragment {
             // The picture over half the tablet's width (288 to 540dp), 16:9, the details beside it: the room Recently
             // watched had, given to the picture and the panel.
             int iw = Math.min(Ui.dp(c, TABLET_PICTURE_MAX_DP), Math.max(Ui.dp(c, 288),
-                    getResources().getDisplayMetrics().widthPixels * 58 / 100 - Ui.dp(c, 12)));
+                    getResources().getDisplayMetrics().widthPixels * 66 / 100 - Ui.dp(c, 12)));
             band.addView(inline, new LinearLayout.LayoutParams(iw, iw * 9 / 16));
             details = new Details(c, lib, false, Integer.MAX_VALUE);
             band.addView(details, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -378,8 +389,11 @@ public class LiveTvFragment extends Fragment {
         head.addView(stripRow, sp);
     }
 
-    /** Upright on a phone, the programme's panel at least this high (dp); on a tablet upright, the picture at most this wide. */
-    static final int DETAILS_MIN_DP = 210, TABLET_PICTURE_MAX_DP = 540;
+    /**
+     * Upright on a phone, the programme's panel at least this high (dp); on a tablet upright, the picture at most this wide
+     * (the family, 1 Dec: the panel a bit smaller, the preview a bit bigger: the phone's picture is Inline.TALLER).
+     */
+    static final int DETAILS_MIN_DP = 172, TABLET_PICTURE_MAX_DP = 620;
 
     /** A tablet's pane beside the guide on its side (the picture and the details), and the least the guide keeps. */
     private static final int SIDE_TABLET_DP = 380, GUIDE_MIN_DP = 560;
@@ -1052,6 +1066,7 @@ public class LiveTvFragment extends Fragment {
     @Override public void onResume() {
         super.onResume();
         watchTurns(true);
+        unmorph();
     }
 
     @Override public void onPause() {
@@ -1361,7 +1376,8 @@ public class LiveTvFragment extends Fragment {
                     select(ch, 0, true);
                 } else if (s.start[index] <= now && now < s.stop[index]) {
                     select(ch, s.start[index], true);
-                    play(ch);
+                    // P5, on a tablet: the programme grows into the player.
+                    if (!morph(ch, s, index)) play(ch);
                 } else {
                     select(ch, s.start[index], true);
                     // The details are folded away: the programme's sheet (Remind me, Watch) in their place.
@@ -1461,6 +1477,75 @@ public class LiveTvFragment extends Fragment {
             return;
         }
         watchHere(ch);
+    }
+
+    /** P5: the programme growing into the player (GuideMorph), and the cell it grew from (the fragment's pixels). */
+    private GuideMorph morph;
+    private final android.graphics.Rect morphCell = new android.graphics.Rect();
+    /** Grown into the full-screen player: Back shrinks it into the cell again (onResume). */
+    private boolean morphBack;
+
+    /**
+     * P5, on a tablet: the programme's card tapped grows into where it will play, the guide's picture (its controls
+     * then fading in) or, when that already plays it, the whole screen (the full-screen player fading in over it, and
+     * shrinking back into the card on the way out). False when it doesn't (a phone, Remove animations, casting, no card
+     * in sight): play as before.
+     */
+    private boolean morph(Channel ch, Guide.Schedule s, int i) {
+        if (!tablet || !isAdded() || !(getView() instanceof FrameLayout) || com.gathin.tvhomephone.cast.Casting.active()) return false;
+        Context c = requireContext();
+        if (com.gathin.tvhomephone.glass.Motion.reduced(c)) return false;
+        FrameLayout frame = (FrameLayout) getView();
+        android.graphics.Rect cell = new android.graphics.Rect(), player = new android.graphics.Rect();
+        if (!grid.tapped(cell)) return false;
+        int[] at = new int[2];
+        frame.getLocationInWindow(at);
+        cell.offset(-at[0], -at[1]);
+        boolean full = inline.playing(ch);
+        if (full) {
+            player.set(0, 0, frame.getWidth(), frame.getHeight());
+        } else {
+            if (inline.getWidth() == 0 || !inline.isShown()) return false;
+            int[] p = new int[2];
+            inline.getLocationInWindow(p);
+            player.set(p[0] - at[0], p[1] - at[1], p[0] - at[0] + inline.getWidth(), p[1] - at[1] + inline.getHeight());
+        }
+        String art = ProgArt.of(c, ch, s, i);
+        int colour = art == null || art.isEmpty() ? 0 : ProgPics.colourOf(art);
+        if (colour == 0) colour = GuideLook.nameColour(ch.name);
+        if (morph != null) morph.gone();
+        GuideMorph m = new GuideMorph(c, colour, Ui.clock(s.start[i]) + " – " + Ui.clock(s.stop[i]),
+                s.title[i].isEmpty() ? ch.name : s.title[i]);
+        morph = m;
+        morphCell.set(cell);
+        if (full) {
+            m.grow(frame, cell, player, 0f, () -> {
+                if (!isAdded()) return;
+                morphBack = true;
+                stopped(false);
+                PlayerActivity.startGrown(requireActivity(), ch.key,
+                        searching || group == null || SportGuide.GROUP.equals(group) ? Library.ALL : group);
+            });
+        } else {
+            play(ch);
+            m.grow(frame, cell, player, Ui.dp(c, 16), () -> {
+                m.fadeAway();
+                if (morph == m) morph = null;
+                inline.fadeControlsIn();
+            });
+        }
+        return true;
+    }
+
+    /** P5: back from the full-screen player it grew into, the programme shrinks into its card again. */
+    private void unmorph() {
+        if (!morphBack) return;
+        morphBack = false;
+        GuideMorph m = morph;
+        morph = null;
+        if (m == null || m.getParent() == null) return;
+        if (com.gathin.tvhomephone.glass.Motion.reduced(requireContext())) m.gone();
+        else m.shrink(morphCell, null);
     }
 
     /** What Cast sends first: the channel playing in the guide's picture, else the one chosen (null: none yet). */

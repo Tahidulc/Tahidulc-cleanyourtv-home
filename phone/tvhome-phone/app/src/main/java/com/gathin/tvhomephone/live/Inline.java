@@ -50,6 +50,8 @@ final class Inline extends FrameLayout implements Playback.Host {
     }
 
     private static final long CONTROLS_MS = 3500;
+    /** Upright, the picture this much taller than 16:9 (the family, 1 Dec: a bigger preview, the panel under it smaller). */
+    static final float TALLER = 1.18f;
 
     private final Library lib;
     private final Playback pb;
@@ -64,6 +66,9 @@ final class Inline extends FrameLayout implements Playback.Host {
     private final LoadingRing ring;
     private final LinearLayout bar;
     private final View touch;
+    /** P1: the veil the picture slides under as a swipe changes channel, and the new channel's badge (SwipeMotion). */
+    private final View veil;
+    final SwipeMotion.Badge badge;
     private final boolean upright;
     private Listener listener;
     private Channel ch;
@@ -98,6 +103,12 @@ final class Inline extends FrameLayout implements Playback.Host {
 
         video = new Video(c);
         addView(video, new LayoutParams(-1, -1));
+        veil = new View(c);
+        veil.setBackgroundColor(0xFF000000);
+        veil.setAlpha(0f);
+        veil.setVisibility(GONE);
+        veil.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        addView(veil, new LayoutParams(-1, -1));
 
         cover = new FrameLayout(c);
         cover.setBackgroundColor(0xFF15151A);
@@ -118,6 +129,11 @@ final class Inline extends FrameLayout implements Playback.Host {
         touch.setClickable(true);
         touch.setOnClickListener(v -> tapped());
         addView(touch, new LayoutParams(-1, -1));
+        badge = new SwipeMotion.Badge(c);
+        LayoutParams bp = new LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+        bp.leftMargin = bp.bottomMargin = Ui.dp(c, 14);
+        bp.rightMargin = Ui.dp(c, 64);
+        addView(badge, bp);
 
         ring = new LoadingRing(c);
         // The channel's logo on the cover goes while the ring is over it (the two marks never on top of each other).
@@ -219,7 +235,7 @@ final class Inline extends FrameLayout implements Playback.Host {
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
         if (upright) {
             int w = MeasureSpec.getSize(widthSpec);
-            heightSpec = MeasureSpec.makeMeasureSpec(w * 9 / 16, MeasureSpec.EXACTLY);
+            heightSpec = MeasureSpec.makeMeasureSpec(Math.round(w * 9 / 16f * TALLER), MeasureSpec.EXACTLY);
         }
         super.onMeasure(widthSpec, heightSpec);
     }
@@ -427,10 +443,34 @@ final class Inline extends FrameLayout implements Playback.Host {
                 if (listener == null || ch == null) return;
                 if (d == Gestures.UP) listener.onFullScreen();
                 // Left and right change channel, unless switched off (ChannelSwipe's setting, the player's too).
-                else if (d == Gestures.LEFT && ChannelSwipe.on(getContext())) listener.onStep(1);
-                else if (d == Gestures.RIGHT && ChannelSwipe.on(getContext())) listener.onStep(-1);
+                else if (d == Gestures.LEFT && ChannelSwipe.on(getContext())) swiped(ChannelSwipe.NEXT);
+                else if (d == Gestures.RIGHT && ChannelSwipe.on(getContext())) swiped(ChannelSwipe.PREVIOUS);
             }
         };
+    }
+
+    /** P5: its controls fading in, as the programme grown into it (GuideMorph) fades away. */
+    void fadeControlsIn() {
+        controls(true);
+        if (com.gathin.tvhomephone.glass.Motion.reduced(getContext())) return;
+        for (View v : new View[]{bar, full}) {
+            if (v.getVisibility() != VISIBLE) continue;
+            v.setAlpha(0f);
+            v.animate().alpha(1f).setDuration(GuideMorph.FADE_MS).setInterpolator(com.gathin.tvhomephone.glass.Motion.EASE_OUT).start();
+        }
+    }
+
+    /**
+     * A swipe across the picture (P1): the next or previous channel asked for; when it changed, the picture slides
+     * over (SwipeMotion) and the new channel's logo and name rise in at its foot.
+     */
+    void swiped(int direction) {
+        if (listener == null) return;
+        Channel was = ch;
+        listener.onStep(ChannelSwipe.step(direction));
+        if (ch == null || ch == was || compact) return;
+        SwipeMotion.slide(video, veil, direction, Math.max(1, getWidth()));
+        badge.show(ch, lib.number(ch));
     }
 
     @Override protected void onDetachedFromWindow() {

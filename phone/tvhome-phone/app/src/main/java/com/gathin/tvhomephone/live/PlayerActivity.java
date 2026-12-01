@@ -93,7 +93,7 @@ import java.util.Locale;
 @OptIn(markerClass = UnstableApi.class)
 public class PlayerActivity extends AppCompatActivity {
     static final String EXTRA_KEY = "live_key", EXTRA_GROUP = "live_group", EXTRA_GUIDE = "live_from_guide",
-            EXTRA_AUTO = "live_auto", EXTRA_PIP = "live_pip", EXTRA_REPLAY = "live_replay", EXTRA_UPRIGHT = "live_upright";
+            EXTRA_AUTO = "live_auto", EXTRA_PIP = "live_pip", EXTRA_REPLAY = "live_replay", EXTRA_UPRIGHT = "live_upright", EXTRA_GROWN = "live_grown";
     /** The player's own switch: into picture in picture as the app is left while a channel plays (on unless turned off). */
     static final String AUTO_PIP = "auto_pip";
     /** Whether turning the phone upright leaves a full screen that turning it on its side opened ("1"; off unless set). */
@@ -228,6 +228,24 @@ public class PlayerActivity extends AppCompatActivity {
                 .putExtra(EXTRA_GUIDE, fromGuide).putExtra(EXTRA_AUTO, auto).putExtra(EXTRA_UPRIGHT, upright && !auto);
         if (!(c instanceof Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         c.startActivity(i);
+    }
+
+    /**
+     * P5: full screen from the tablet's guide, grown out of the programme's card (GuideMorph): it fades in over it, its
+     * controls with it, and fades off it on the way out so the card can shrink back.
+     */
+    static void startGrown(Activity a, String key, String group) {
+        Intent i = new Intent(a, PlayerActivity.class).putExtra(EXTRA_KEY, key).putExtra(EXTRA_GROUP, group == null ? Library.ALL : group)
+                .putExtra(EXTRA_GUIDE, true).putExtra(EXTRA_GROWN, true);
+        a.startActivity(i, android.app.ActivityOptions.makeCustomAnimation(a, R.anim.hf_fade_in, R.anim.hf_none).toBundle());
+    }
+
+    @Override public void finish() {
+        super.finish();
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_GROWN, false)) {
+            if (Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.hf_none, R.anim.hf_fade_out);
+            else overridePendingTransition(R.anim.hf_none, R.anim.hf_fade_out);
+        }
     }
 
     /** The player back to a moment the rewind holds (an alert's "See it again"), on the channel playing. */
@@ -515,6 +533,7 @@ public class PlayerActivity extends AppCompatActivity {
         @Override public boolean full() { return true; }
 
         @Override public void onState(int state) {
+            if (Build.VERSION.SDK_INT >= 31 && pipSupported() && !isFinishing()) setPictureInPictureParams(pipParams());
             // On its way (starting, stalled, between tries): the ring, no words. Playing on under a reconnect, a step
             // between copies (no LOADING), paused or failed: none.
             ring.follow(pb.channel(), state == Playback.LOADING, state == Playback.RECONNECTING, pb.paused());
@@ -774,19 +793,9 @@ public class PlayerActivity extends AppCompatActivity {
         if (!panelShown()) card.show(next, direction);
     }
 
-    /** The picture slides the way the finger went and back in from the other side, a veil over it while it changes. */
+    /** The picture slides out the way the finger went and the next in from the other side, a veil over it (SwipeMotion, P1). */
     private void slide(int direction) {
-        float w = Math.max(1, root.getWidth()) * 0.16f, d = direction == ChannelSwipe.NEXT ? -1 : 1;
-        video.animate().cancel();
-        veil.animate().cancel();
-        veil.setVisibility(View.VISIBLE);
-        veil.animate().alpha(0.62f).setDuration(120).start();
-        video.animate().translationX(d * w).setDuration(120).setInterpolator(TvLook.ease2()).withEndAction(() -> {
-            video.setTranslationX(-d * w);
-            video.animate().translationX(0).setDuration(300).setInterpolator(TvLook.ease()).start();
-            veil.animate().alpha(0f).setStartDelay(160).setDuration(280)
-                    .withEndAction(() -> veil.setVisibility(View.GONE)).start();
-        }).start();
+        SwipeMotion.slide(video, veil, direction, Math.max(1, root.getWidth()));
     }
 
     /** What stops a swipe changing channel now (ChannelSwipe.State). */
@@ -864,7 +873,8 @@ public class PlayerActivity extends AppCompatActivity {
         }
         PictureInPictureParams.Builder b = new PictureInPictureParams.Builder().setAspectRatio(r);
         // Android 12 and later: into the small window on its own as the app is left (unless turned off in the options).
-        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(autoPip(this));
+        // Only while it plays, so a paused picture isn't carried along (kept up to date from onState).
+        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(autoPip(this) && pb.player() != null && pb.player().getPlayWhenReady());
         return b.build();
     }
 
@@ -952,12 +962,7 @@ public class PlayerActivity extends AppCompatActivity {
             hideOverlay();
             // The small window has the picture alone: no channel card, the picture back in its place.
             if (card != null) card.out(false);
-            video.animate().cancel();
-            video.setTranslationX(0);
-            if (veil != null) {
-                veil.animate().cancel();
-                veil.setVisibility(View.GONE);
-            }
+            SwipeMotion.rest(video, veil);
             // Asked for with the button: off the app, so the picture is over the home screen and other apps.
             if (leaveOnPip) {
                 leaveOnPip = false;

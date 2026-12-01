@@ -318,6 +318,11 @@ public final class VodPlayerActivity extends AppCompatActivity {
                 if (pipSupported()) setPictureInPictureParams(pipParams());
             }
 
+            // Android 12 and later: straight into the small window as the app is left, only while it plays.
+            @Override public void onIsPlayingChanged(boolean playing) {
+                if (pipSupported() && !isFinishing()) setPictureInPictureParams(pipParams());
+            }
+
             @Override public void onPlaybackStateChanged(int s) {
                 if (s != Player.STATE_ENDED) return;
                 prefs().edit().remove(resumeKey).apply();

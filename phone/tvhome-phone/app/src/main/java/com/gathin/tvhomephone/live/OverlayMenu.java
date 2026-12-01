@@ -18,6 +18,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.gathin.tvhomephone.R;
+import com.gathin.tvhomephone.glass.Motion;
 import com.google.android.material.materialswitch.MaterialSwitch;
 
 import java.util.ArrayList;
@@ -30,8 +31,9 @@ import java.util.function.Supplier;
 /**
  * The scoreboard's and the channel logo's pop-up menus over the player (the family: "the pop ups for the scoreboard and
  * channel logo, make the pop up menu easier to use and have all the options for it in the pop up menu when I click on the
- * scoreboard and channel logo"). Not a sheet that dims the picture: a panel of 07's dark glass along the foot on a phone
- * held upright (never taller than leaves the board or the logo in sight), down the side on a tablet or on its side (the
+ * scoreboard and channel logo"). A panel of 07's dark glass along the foot on a phone held upright (P3, the PhoneSheet
+ * mock-up: it springs up with an overshoot over a dimmed picture, its rows rising in 50 ms apart, and a drag down on its
+ * handle or head closes it) (never taller than leaves the board or the logo in sight), down the side on a tablet or on its side (the
  * side away from the one tapped), so each change shows on the picture as it is made. Its title, a close button and the
  * prominent buttons (the match centre) stay at its top with a row of its sections to jump to; under them, short plain
  * sections with their headers, rows a finger can hit (56 dp), a switch for on and off, steppers for sizes and timing,
@@ -68,6 +70,11 @@ final class OverlayMenu {
     final ScrollView scroll;
     final LinearLayout body;
     private final LinearLayout top, jumps;
+    /** P3: the handle along a sheet's top (dragged down, it closes) and the head under it. */
+    private final View handle;
+    private final LinearLayout head;
+    private float dragFrom = -1, dragAt;
+    private android.view.VelocityTracker tracker;
     private final TextView subtitle;
     private int insetLeft, insetTop;
     private boolean shown, gone, side, right;
@@ -122,8 +129,18 @@ final class OverlayMenu {
         panel.setElevation(Ui.dp(c, 12));
         panel.setContentDescription(title);
 
+        // P3: along a sheet's top, the handle to drag it down by.
+        handle = new View(c);
+        handle.setBackground(Ui.round(c, 0x4DFFFFFF, 3));
+        handle.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(Ui.dp(c, 44), Ui.dp(c, 5));
+        hl.gravity = Gravity.CENTER_HORIZONTAL;
+        hl.topMargin = Ui.dp(c, 10);
+        panel.addView(handle, hl);
+        handle.setVisibility(View.GONE);
+
         // The head: the title, what it is on, and close.
-        LinearLayout head = new LinearLayout(c);
+        head = new LinearLayout(c);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(Ui.dp(c, 20), Ui.dp(c, 14), Ui.dp(c, 8), Ui.dp(c, 4));
         LinearLayout words = new LinearLayout(c);
@@ -148,6 +165,9 @@ final class OverlayMenu {
         x.setOnClickListener(v -> close());
         head.addView(x, new LinearLayout.LayoutParams(Ui.dp(c, 48), Ui.dp(c, 48)));
         panel.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        View.OnTouchListener drag = (v, e) -> drag(e);
+        head.setOnTouchListener(drag);
+        handle.setOnTouchListener(drag);
 
         // The prominent buttons (the match centre), then the sections to jump to.
         top = new LinearLayout(c);
@@ -215,13 +235,94 @@ final class OverlayMenu {
         root.addView(panel, params());
         root.addOnLayoutChangeListener(relayout);
         panel.setAlpha(0f);
+        if (!Motion.reduced(c)) catcher.setAlpha(0f);
         panel.post(() -> {
             if (gone) return;
             float d = c.getResources().getDisplayMetrics().density;
-            if (side) panel.setTranslationX((right ? 1 : -1) * 48 * d);
-            else panel.setTranslationY(Math.max(panel.getHeight(), 120 * d) * 0.35f);
-            panel.animate().alpha(1f).translationX(0f).translationY(0f).setDuration(SLIDE_MS).setInterpolator(TvLook.ease2()).start();
+            if (Motion.reduced(c)) {
+                panel.setAlpha(1f);
+                catcher.setAlpha(1f);
+                return;
+            }
+            if (side) {
+                panel.setTranslationX((right ? 1 : -1) * 48 * d);
+                panel.animate().alpha(1f).translationX(0f).translationY(0f).setDuration(SLIDE_MS).setInterpolator(TvLook.ease2()).start();
+                return;
+            }
+            // P3 (PhoneSheet): the sheet springs up from below the screen with an overshoot, the picture dims, and its
+            // rows rise in one after another, ROW_GAP_MS apart.
+            panel.setAlpha(1f);
+            panel.setTranslationY(Math.max(panel.getHeight(), 120 * d));
+            panel.animate().translationY(0f).setDuration(SHEET_MS).setInterpolator(Motion.SHEET).start();
+            catcher.setAlpha(0f);
+            catcher.animate().alpha(1f).setDuration(DIM_MS).setInterpolator(Motion.EASE_OUT).start();
+            rows(18 * d);
         });
+    }
+
+    /** P3: the sheet's rows (its buttons, then its sections) fading and rising in, ROW_GAP_MS apart, the first few. */
+    private void rows(float rise) {
+        int n = 0;
+        for (LinearLayout group : new LinearLayout[]{top, body}) {
+            for (int i = 0; i < group.getChildCount() && n < ROWS_STAGGERED; i++, n++) {
+                View v = group.getChildAt(i);
+                v.setAlpha(0f);
+                v.setTranslationY(rise);
+                v.animate().alpha(1f).translationY(0f).setStartDelay(ROW_DELAY_MS + n * ROW_GAP_MS).setDuration(ROW_MS)
+                        .setInterpolator(Motion.EASE_OUT).start();
+            }
+        }
+    }
+
+    /** P3's timings, from the mock-up's 4.5 s loop: up 15 to 38 %, dimmed by 30 %, each row 24 to 38 %. */
+    static final long SHEET_MS = Motion.ms(1.03f), DIM_MS = Motion.ms(0.68f), ROW_DELAY_MS = Motion.ms(0.4f),
+            ROW_MS = Motion.ms(0.63f), ROW_GAP_MS = 50, DOWN_MS = Motion.ms(0.63f);
+    /** Rows after these come in with the rest (they are below the sheet's fold). */
+    static final int ROWS_STAGGERED = 10;
+    /** How dark the picture goes behind the sheet. */
+    static final int DIM = 0x80000000;
+
+    /** Pure: a sheet let go after being dragged down this far (px) at this speed (px a second, down positive): closes. */
+    static boolean dismisses(float dragged, float height, float velocity, float density) {
+        return dragged > height * 0.25f || (velocity > 800 * density && dragged > 8 * density);
+    }
+
+    /** A sheet's head or handle dragged: it follows the finger down, and closes or springs back when let go. */
+    private boolean drag(android.view.MotionEvent e) {
+        if (side || gone) return false;
+        float d = c.getResources().getDisplayMetrics().density;
+        switch (e.getActionMasked()) {
+            case android.view.MotionEvent.ACTION_DOWN:
+                dragFrom = e.getRawY();
+                dragAt = 0;
+                if (tracker == null) tracker = android.view.VelocityTracker.obtain();
+                tracker.clear();
+                tracker.addMovement(e);
+                panel.animate().cancel();
+                return true;
+            case android.view.MotionEvent.ACTION_MOVE:
+                if (dragFrom < 0) return false;
+                if (tracker != null) tracker.addMovement(e);
+                dragAt = Math.max(0f, e.getRawY() - dragFrom);
+                panel.setTranslationY(dragAt);
+                return true;
+            case android.view.MotionEvent.ACTION_UP:
+            case android.view.MotionEvent.ACTION_CANCEL:
+                if (dragFrom < 0) return false;
+                dragFrom = -1;
+                float vy = 0;
+                if (tracker != null) {
+                    tracker.addMovement(e);
+                    tracker.computeCurrentVelocity(1000);
+                    vy = tracker.getYVelocity();
+                }
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP && dismisses(dragAt, panel.getHeight(), vy, d)) close();
+                else if (Motion.reduced(c)) panel.setTranslationY(0f);
+                else panel.animate().translationY(0f).setDuration(SHEET_MS / 2).setInterpolator(Motion.SHEET).start();
+                return true;
+            default:
+                return true;
+        }
     }
 
     boolean open() {
@@ -233,10 +334,25 @@ final class OverlayMenu {
         if (gone) return;
         gone = true;
         root.removeOnLayoutChangeListener(relayout);
-        root.removeView(catcher);
+        catcher.setOnTouchListener(null);
         panel.animate().cancel();
-        panel.animate().alpha(0f).setDuration(160).withEndAction(() -> root.removeView(panel)).start();
-        if (!shown) root.removeView(panel);
+        if (tracker != null) {
+            tracker.recycle();
+            tracker = null;
+        }
+        if (!shown || Motion.reduced(c)) {
+            root.removeView(catcher);
+            root.removeView(panel);
+        } else if (!side) {
+            // P3: the sheet slides back down and the picture brightens.
+            catcher.animate().cancel();
+            catcher.animate().alpha(0f).setDuration(DOWN_MS).withEndAction(() -> root.removeView(catcher)).start();
+            panel.animate().translationY(Math.max(panel.getHeight(), 1)).setDuration(DOWN_MS).setInterpolator(Motion.OUT)
+                    .withEndAction(() -> root.removeView(panel)).start();
+        } else {
+            root.removeView(catcher);
+            panel.animate().alpha(0f).setDuration(160).withEndAction(() -> root.removeView(panel)).start();
+        }
         host.closed(this);
     }
 
@@ -265,11 +381,15 @@ final class OverlayMenu {
             lp.setMargins(m + (right ? 0 : insetLeft), m + insetTop, m, m);
             panel.most = 0;
             panel.setBackground(TvLook.deep(c, 24));
+            handle.setVisibility(View.GONE);
+            catcher.setBackground(null);
         } else {
             lp = new FrameLayout.LayoutParams(w > 0 ? Math.min(w, Ui.dp(c, 640)) : -1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             panel.most = h > 0 ? sheetMost(h, at == null ? 0 : at.bottom, d) : 0;
             float r = 24 * d;
             panel.setBackground(TvLook.deep(c, 24).corners(r, r, 0, 0));
+            handle.setVisibility(View.VISIBLE);
+            catcher.setBackgroundColor(DIM);
         }
         return lp;
     }
