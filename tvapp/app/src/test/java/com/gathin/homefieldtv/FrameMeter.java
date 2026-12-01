@@ -633,9 +633,15 @@ final class FrameMeter {
 
     /** A view drawn as the frame draws it again: a leaf's own onDraw (its background aside), a group's whole draw. */
     private static void draw(View v, Canvas c) {
-        if (v instanceof ViewGroup || v.getBackground() != null) {
+        if (v instanceof ViewGroup) {
             v.draw(c);
             return;
+        }
+        // A leaf's background drawn here as the frame would (View.drawBackground on a hardware canvas wants a RecordingCanvas).
+        android.graphics.drawable.Drawable bg = v.getBackground();
+        if (bg != null) {
+            bg.setBounds(0, 0, v.getWidth(), v.getHeight());
+            bg.draw(c);
         }
         try {
             if (onDraw == null) {

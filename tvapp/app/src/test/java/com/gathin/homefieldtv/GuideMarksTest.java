@@ -52,6 +52,9 @@ import java.util.Map;
 @LooperMode(LooperMode.Mode.PAUSED)
 @Config(sdk = 34, qualifiers = "w1920dp-h1080dp-land-mdpi")
 public class GuideMarksTest {
+    /** A box's width at the live card's height: 78 at 30 high, the same shape at the compact card's 26. */
+    private static final float BOX_W = 78f * InfoCard.BADGE_H / 30f;
+
     /** Invented channels, as a playlist names them. */
     static final String[] NAMES = {"Lantern Cinema UHD HDR10", "Harbour News HD", "Meadow Sport 4K DV 50FPS Atmos", "Orchard Plain",
             "Copper Films FHD HLG 5.1"};
@@ -132,9 +135,9 @@ public class GuideMarksTest {
         // Every box the same tight size, 8 apart; the words fit inside it whole.
         FormatMarks.Style st = new FormatMarks.Style(InfoCard.BADGE_H, Look07.L1, InfoCard.BADGE_LINE);
         for (String w : new String[]{"2160p", "1080p", "1080i", "576p", "HDR10+", "DV", "50 FPS", "ATMOS", "DD+", "5.1", "AD", "S"}) {
-            assertEquals(w, 78f, FormatMarks.width(FormatMarks.pieces(w).get(0), st) / Ui.s, 0.5f);
+            assertEquals(w, BOX_W, FormatMarks.width(FormatMarks.pieces(w).get(0), st) / Ui.s, 0.5f);
         }
-        assertEquals(8f, st.gap, 0.01f);
+        assertEquals(8f * InfoCard.BADGE_H / 30f, st.gap, 0.01f);
         assertEquals("[text:2160p]", FormatMarks.pieces("2160p").toString());
         // The long logos (over 4:1) as their mark and a word at the words' size, whole in the box: never a squashed
         // wordmark. Dolby Vision and Atmos at full size; HDR10+ at most a touch smaller.
@@ -280,7 +283,7 @@ public class GuideMarksTest {
             float boxes = FormatMarks.width(app, want, new FormatMarks.Style(InfoCard.BADGE_H, Look07.L1, InfoCard.BADGE_LINE));
             assertEquals(name, boxes, m.width(), 1f);
             float one = FormatMarks.width(FormatMarks.pieces("UHD").get(0), new FormatMarks.Style(InfoCard.BADGE_H, Look07.L1, InfoCard.BADGE_LINE)) / Ui.s;
-            assertEquals("a box 78 wide", 78f, one, 0.5f);
+            assertEquals("a box 78 wide (at 30 high)", BOX_W, one, 0.5f);
             // Its boxes' outlines are on the screen (light on the dark panel at the first box's left edge).
             int lit = 0;
             for (int y = Math.round(m.top + 8); y < Math.round(m.bottom - 8); y++) {
