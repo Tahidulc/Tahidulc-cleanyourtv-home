@@ -300,6 +300,44 @@ public final class FullTime {
         return out;
     }
 
+    /**
+     * Pure: the zone of a place in a competition's table, for the dashed lines between zones: 1 the Champions League places,
+     * 2 the Europa League's, 3 the Conference League's, 9 relegation, 0 between; -1 where the competition is not one with
+     * zones known (no lines then). The Premier League, La Liga and Serie A (twenty clubs): 1-4, 5-6, 7, 18-20; the Bundesliga
+     * (eighteen): 1-4, 5-6, 7, 16-18.
+     */
+    public static int zoneOf(String slug, int rank) {
+        String s = slug == null ? "" : slug.toLowerCase(java.util.Locale.ROOT);
+        int size;
+        switch (s) {
+            case "eng.1": case "esp.1": case "ita.1": size = 20; break;
+            case "ger.1": size = 18; break;
+            default: return -1;
+        }
+        if (rank < 1 || rank > size) return -1;
+        if (rank <= 4) return 1;
+        if (rank <= 6) return 2;
+        if (rank == 7) return 3;
+        if (rank >= size - ("ger.1".equals(s) ? 2 : 2)) return 9;
+        return 0;
+    }
+
+    /** Pure: where a dashed line goes: between two places whose zones are both known and differ. */
+    public static boolean zoneLine(String slug, int upper, int lower) {
+        int a = zoneOf(slug, upper), b = zoneOf(slug, lower);
+        return a >= 0 && b >= 0 && a != b;
+    }
+
+    /** Pure: when the swish plays: as the box comes in (the run's start) and as it goes out (its last part's out begins), once each. */
+    public static long[] swishes(List<Seg> run) {
+        if (run == null || run.isEmpty()) return new long[0];
+        Seg last = run.get(run.size() - 1);
+        return new long[]{run.get(0).at, last.at + last.show};
+    }
+
+    /** The rows the box is made for (its table and its stats fit the same box). */
+    public static final int BOX_ROWS = 7;
+
     /** Pure: a place's move as the graphic writes it: "▲2", "▼1", "–" for none. */
     public static String arrow(int moved) {
         return moved > 0 ? "▲" + moved : moved < 0 ? "▼" + (-moved) : "–";
@@ -312,6 +350,11 @@ public final class FullTime {
 
     /** One row as the page is given it ({gap: true} for the gap). Crests are put in by the feed. */
     public static JSONObject row(Club c, String homeId, String awayId) throws JSONException {
+        return row(c, homeId, awayId, "");
+    }
+
+    /** As row, with the zone of its place in the competition (slug) for the dashed lines. */
+    public static JSONObject row(Club c, String homeId, String awayId, String slug) throws JSONException {
         JSONObject o = new JSONObject();
         if (c == null) return o.put("gap", true);
         o.put("pos", c.rank);
@@ -322,6 +365,8 @@ public final class FullTime {
         o.put("p", c.p);
         o.put("gd", gd(c.gd()));
         o.put("pts", c.pts);
+        int zone = zoneOf(slug, c.rank);
+        if (zone >= 0) o.put("zone", zone);
         if (c.before > 0) {
             // the table before the result: the page shows it first, then moves the rows and ticks the numbers up
             o.put("bpos", c.before);
@@ -514,7 +559,7 @@ public final class FullTime {
         if (score != null && score.length == 2) o.put("score", new JSONArray().put(score[0]).put(score[1]));
         if (slice != null) {
             JSONArray rows = new JSONArray();
-            for (Club c : slice) rows.put(row(c, m.homeId, m.awayId));
+            for (Club c : slice) rows.put(row(c, m.homeId, m.awayId, m.compId));
             o.put("table", rows);
         }
         if (stats != null) {
@@ -526,6 +571,9 @@ public final class FullTime {
         JSONArray seq = new JSONArray();
         for (Seg s : run) seq.put(new JSONObject().put("kind", s.kind).put("at", s.at).put("show", s.show).put("out", s.out));
         o.put("seq", seq);
+        long[] sw = swishes(run);
+        if (sw.length == 2) o.put("swish", new JSONArray().put(sw[0]).put(sw[1]));
+        o.put("boxRows", BOX_ROWS);
         o.put("length", length(run));
         FullTimeSkin.put(o, look, CompBug.forGame(m.compId, m.compName));
         return o;

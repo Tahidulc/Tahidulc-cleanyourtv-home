@@ -437,6 +437,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         d.htFace = htFaceNow();
         d.figuresAway = figuresAway;
         if (kind() == CompBug.Kind.TILES) {
+            d.added = look.added;
             d.homeKit = tileKits()[0];
             d.awayKit = tileKits()[1];
             d.compKind = gameKind;
@@ -2141,7 +2142,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
     /** The room the added time's tab takes beside the board at height h: the gap and the tab (0 when there is none, or F1). */
     int tabRoom(int h) {
         if (h <= 0 || look.f1) return 0;
-        if (!look.added.isEmpty()) return Math.round(h * 0.06f + tabW(h));
+        if (!look.added.isEmpty() && !com.gathin.broadcast.AddedTime.drawsOwn(kind())) return Math.round(h * 0.06f + tabW(h));
         return pensHome != null && pensAway != null ? Math.round(h * 0.06f + pensTabW(h)) : 0;
     }
 

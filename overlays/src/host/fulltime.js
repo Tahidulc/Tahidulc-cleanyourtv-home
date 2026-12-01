@@ -88,24 +88,31 @@
     const lt = el('div', 'lt');
     lt.appendChild(header('·  LEAGUE TABLE', cfg));
     const cols = el('div', 'cols');
-    ['#', '', '', 'CLUB', 'P', 'GD', 'PTS'].forEach((t, i) => {
+    ['', '', '', '', 'Pld', 'GD', 'Pts'].forEach((t, i) => {
       const c = el('div', i === 3 ? 'nm' : i >= 4 ? 'r' : 'c', t);
       cols.appendChild(c);
     });
     lt.appendChild(cols);
     const rows = [], moves = [];
+    let prevZone = null, n = 0;
     (cfg.table || []).forEach((r) => {
       if (r.gap) {
         lt.appendChild(el('div', 'row gap'));
+        prevZone = null;
         return;
       }
-      const row = el('div', 'row' + (r.side ? ' me' : ''));
+      // a dashed line between zones (the Champions League places, the Europa League's, relegation), where the zones are known
+      const line = prevZone != null && r.zone != null && r.zone !== prevZone;
+      prevZone = r.zone != null ? r.zone : null;
+      const row = el('div', 'row' + (r.side ? ' me' : n % 2 ? ' alt' : '') + (line ? ' zl' : ''));
+      n++;
       const bg = r.side === 1 ? colours.h : r.side === 2 ? colours.a : null;
       if (bg) {
         row.style.background = bg;
         row.style.color = ink(bg);
       }
-      const cell = (e) => { shade(e, bg || SK.row); return e; };
+      const rowG = SK.panelTop ? [SK.panelTop, SK.panelFoot] : SK.row;
+      const cell = (e) => { shade(e, bg || rowG); return e; };
       const posCell = cell(el('div', 'c', r.pos));
       row.appendChild(posCell);
       const mv = el('div', 'mv');
@@ -122,7 +129,7 @@
         row.appendChild(crest(r.crest, r.name, '#2B4486'));
       }
       row.appendChild(cell(el('div', 'nm', r.name)));
-      const pCell = cell(el('div', 'r', r.p)), gdCell = cell(el('div', 'r', r.gd)), ptsCell = cell(el('div', 'r pts', r.pts));
+      const pCell = cell(el('div', 'r soft', r.p)), gdCell = cell(el('div', 'r soft', r.gd)), ptsCell = cell(el('div', 'r pts', r.pts));
       row.appendChild(pCell);
       row.appendChild(gdCell);
       row.appendChild(ptsCell);
@@ -219,6 +226,12 @@
     v('--gap', SK.radius > 8 ? '6px' : '3px');
     v('--plate-r', SK.kits ? '24%' : SK.radius > 8 ? '30%' : '50%');
     v('--ground', SK.ground); v('--row', SK.row); v('--head', SK.head);
+    v('--ptop', SK.panelTop || SK.row); v('--pfoot', SK.panelFoot || SK.ground);
+    // the box: softly rounded whatever the skin's own corners, the same for the table and the stats
+    v('--pr', Math.max(16, SK.radius) + 'px');
+    const rowsN = Math.max(cfg.boxRows || 7, (cfg.table || []).length);
+    v('--boxh', (54 + 22 + rowsN * 31 + 10 + 16) + 'px');
+    v('--tint', PAL.inkRow === INK.WHITE || INK.lum(PAL.inkRow) > 0.5 ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.07)');
     v('--ink', PAL.ink); v('--ink-row', PAL.inkRow); v('--ink-head', PAL.inkHead);
     v('--dim', PAL.dim); v('--dim-row', PAL.dimRow); v('--dim-head', PAL.dimHead);
     // the page as it was keeps its own blue-greys (they read: 6.9, 7.3, 11 to 1)
@@ -234,6 +247,23 @@
   // transforms and opacity only, each row set down in its new place and moved back by how far it has to go), the played,
   // goal difference and points ticking up, each club that moved with its arrow fading in beside its position. Lite (flat):
   // no sliding, a short crossfade with the arrows.
+  // The family's tab swish as the box comes in and as it goes out, once each (never per row): when the run starts, and when
+  // its last part begins to go. cfg.sound false (the board's swish switched off) or a still: none. BroadcastView scales it.
+  let plan = null, swIn = false, swOut = false;
+  function planSound(cfg) {
+    const sq = cfg.seq || [];
+    plan = cfg.sound === false || cfg.freeze != null || !sq.length ? null
+      : (cfg.swish && cfg.swish.length === 2 ? cfg.swish : [sq[0].at, sq[sq.length - 1].at + sq[sq.length - 1].show]);
+    swIn = swOut = false;
+  }
+  function soundStep(ms) {
+    const out = [];
+    if (!plan) return out;
+    if (!swIn && ms >= plan[0]) { swIn = true; out.push('swish-tab'); }
+    if (!swOut && ms >= plan[1]) { swOut = true; out.push('swish-tab'); }
+    return out;
+  }
+
   const MOVE_AT = 2100, MOVE_MS = 1200, MOVE_LITE_MS = 600;
   const signed = (n) => (n > 0 ? '+' + n : String(n));
   const tick = (a, b, e) => Math.round(a + (b - a) * e);
@@ -264,6 +294,8 @@
 
   window.FT = {
     skin() { return SK; },
+    plan: planSound,
+    soundStep,
     palette() { return PAL; },
     build(cfg) {
       const stage = document.getElementById('stage');
@@ -273,6 +305,7 @@
       if (dist(h, a) < 120) a = hexOk(cfg.away && cfg.away.color2, lum(h) > 0.4 ? '#1B3F8F' : '#F2F2F2');
       const colours = { h, a };
       applySkin(stage, cfg, colours);
+      planSound(cfg);
       segs = [];
       (cfg.seq || []).forEach((s) => {
         const o = s.kind === 'table' ? table(cfg, colours) : stats(cfg, colours);
@@ -285,14 +318,19 @@
     // everything at ms into the run: each lower third rises from the bottom (its parts following one after another),
     // stays, then slides down
     draw(ms) {
-      segs.forEach((s) => {
+      if (typeof BX !== 'undefined') soundStep(ms).forEach((n) => BX.sound(n, 0.7, 0));
+      segs.forEach((s, idx) => {
         const t = ms - s.at;
         const e = s.el;
-        if (t < 0 || t > s.show + s.out) { e.style.visibility = 'hidden'; return; }
+        // the box stays where it is from the table to the stats (only its content changes): it rises with the first part
+        // and goes with the last
+        const last = idx === segs.length - 1;
+        const end = last ? s.show + s.out : segs[idx + 1].at - s.at;
+        if (t < 0 || t > end) { e.style.visibility = 'hidden'; return; }
         e.style.visibility = 'visible';
         const h = e.offsetHeight + 80;
         // how far on it is, 0 off to 1 all there, and how it arrives and goes by skin (SK.enter)
-        const on = t < IN ? easeOut(t / IN) : t > s.show ? 1 - easeIn(clamp((t - s.show) / s.out, 0, 1)) : 1;
+        const on = idx === 0 && t < IN ? easeOut(t / IN) : last && t > s.show ? 1 - easeIn(clamp((t - s.show) / s.out, 0, 1)) : 1;
         const mode = SK.enter;
         e.style.opacity = '1';
         e.style.clipPath = 'none';

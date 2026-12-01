@@ -836,10 +836,11 @@ final class PlayerIntro {
         // dressed as the scoreboard look chosen now (a family board in use: its base look)
         com.gathin.broadcast.BoardSpec inUse = ScoreBoard.custom(a);
         String ftLook = inUse != null ? inUse.base.name() : ScoreBoard.style(a).name();
+        boolean ftSound = swishOn(a);
         io.execute(() -> {
             JSONObject cfg = null;
             try {
-                cfg = com.gathin.broadcast.FullTimeFeed.build(d.m, d.g.id, d.score, FotMob.raw(FotMob.find(d.g.id, d.g.homeName, d.g.awayName, d.g.kickoff)), ftLook);
+                cfg = com.gathin.broadcast.FullTimeFeed.build(d.m, d.g.id, d.score, FotMob.raw(FotMob.find(d.g.id, d.g.homeName, d.g.awayName, d.g.kickoff)), ftLook, ftSound);
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // none, then
             }

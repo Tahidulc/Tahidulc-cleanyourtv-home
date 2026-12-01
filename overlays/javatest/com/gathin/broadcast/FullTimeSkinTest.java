@@ -60,9 +60,12 @@ public class FullTimeSkinTest {
         FullTimeSkin.Skin tiles = FullTimeSkin.of("TILES", CompBug.Kind.LALIGA), classic = FullTimeSkin.of("CLASSIC", CompBug.Kind.LALIGA);
         assertEquals(0xFF000000 | TilesBoard.compColour(CompBug.Kind.LALIGA), tiles.head);
         assertTrue(tiles.mark && tiles.kits && tiles.grad && tiles.radius >= 12);
-        assertEquals(0xFF0B1640, classic.ground);
+        // the colour is the competition's whatever the look: the same box for both; the look keeps its typeface, shape, ways
+        assertEquals(tiles.panelTop, classic.panelTop);
+        assertEquals(tiles.panelFoot, classic.panelFoot);
         assertFalse(classic.mark || classic.kits);
-        assertNotEquals(tiles.ground, classic.ground);
+        assertNotEquals(tiles.enter, classic.enter);
+        assertNotEquals(tiles.radius, classic.radius);
         // By competition: the competition's colour in the header, its logo behind, the game's own look; Classic's for a game with none
         FullTimeSkin.Skin comp = FullTimeSkin.of("COMPETITION", CompBug.Kind.BUNDESLIGA);
         assertEquals(0xFF000000 | TilesBoard.compColour(CompBug.Kind.BUNDESLIGA), comp.head);
@@ -96,7 +99,8 @@ public class FullTimeSkinTest {
         assertEquals("tiles", tiles.getString("id"));
         assertEquals("classic", classic.getString("id"));
         assertEquals(FullTimeSkin.DEFAULT, none.getString("id"));
-        assertNotEquals(tiles.getString("head"), classic.getString("head"));
+        assertEquals(tiles.getString("head"), classic.getString("head"));
+        assertNotEquals(tiles.getString("id"), classic.getString("id"));
         assertEquals(String.format("#%06X", TilesBoard.compColour(CompBug.Kind.LALIGA) & 0xFFFFFF), tiles.getString("head"));
         // By competition on a game of La Liga: La Liga's
         m.compName = "Spanish LaLiga";

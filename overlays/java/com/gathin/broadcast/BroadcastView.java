@@ -49,7 +49,7 @@ public final class BroadcastView extends FrameLayout {
     private static final String TAG = "Broadcast";
     /** Each page's sounds in broadcast/sfx: the names that start so (the strap only its look's: BroadcastData.strapSound). */
     private static String[] sounds(Context c, String page, String cfg) {
-        String prefix = "kickoff".equals(page) ? "popup-" : "lineups".equals(page) ? "swish-" : page + "-";
+        String prefix = "kickoff".equals(page) ? "popup-" : "lineups".equals(page) || "fulltime".equals(page) ? "swish-" : page + "-";
         if ("strap".equals(page)) {
             try {
                 JSONObject o = new JSONObject(cfg);

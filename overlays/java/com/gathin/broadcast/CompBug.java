@@ -50,7 +50,7 @@ public final class CompBug {
          * the score over the clock on a panel in the competition's colour with its logo faint behind, the away crest on its
          * kit's tile; it pops in as two tiles that slide apart to open the panel (TilesBoard).
          */
-        TILES("Tiles", 1.14f);   // = TilesBoard.TALL
+        TILES("Tiles", 1.24f);   // = TilesBoard.TALL
 
         public final String label;
         /** How much taller than one row it is drawn. */
@@ -111,6 +111,8 @@ public final class CompBug {
         public Kind compKind;
         public float pop = 1f;
         public boolean popClosing, popLite;
+        /** The minutes added ("+4"), in Tiles a small tab under its panel; empty for none. */
+        public String added = "";
     }
 
     /** How a goal's new score comes in (Data.move). */
@@ -1588,6 +1590,9 @@ public final class CompBug {
         if (ph.alpha < 1f) cv.saveLayerAlpha(0, 0, x[5], h, Math.round(255 * ph.alpha));
         int panelColour = TilesBoard.compColour(TilesBoard.compOf(d.compKind, d.comp));
         float top = u * TilesBoard.PANEL_TOP, foot = u * TilesBoard.PANEL_FOOT;
+        // The minutes added: a small rounded tab dropping out from under the middle panel (under it in the drawing), in the
+        // competition's colour with its ink, there from when they are announced until half time or full time.
+        if (d.added != null && !d.added.isEmpty() && ph.clock > 0.01f) addedTab(cv, d, cx, foot, u, panelColour, ph.clock);
         float lLeft = cx - u + (x[1] - (cx - u)) * ph.slide, rLeft = cx + (x[3] - cx) * ph.slide;
         // The panel grows out from behind the tiles, to the gap between them.
         float from = lLeft + u * 0.5f, to = rLeft + u * 0.5f;
@@ -1662,6 +1667,30 @@ public final class CompBug {
                 lwords(cv, clock, cx, cy, cs, 0, c, outfit, 0, W800, 0.02f);
             }
         }
+    }
+
+    /** Tiles' tab for the minutes added, hanging from the panel's foot about cx. */
+    private void addedTab(Canvas cv, Data d, float cx, float foot, float u, int panelColour, float a) {
+        float th = u * TilesBoard.TAB_H, size = th * 0.62f;
+        float w = Math.max(u * 0.95f, lwm(d.added, size, 0.02f) + th * 0.9f);
+        int ground = TilesBoard.addedTabColour(panelColour);
+        TextInk.Pick ink = TextInk.pick(ground);
+        float top = foot - th * 0.35f, rad = th * 0.4f;
+        // a soft shadow under it, then the tab: square where it comes out of the panel, round at its foot
+        fill.setShader(null);
+        for (int i = 0; i < 3; i++) {
+            float e = th * 0.06f * i;
+            fill.setColor(faded(0x18000000, a));
+            r.set(cx - w / 2f - e, top + th * 0.1f, cx + w / 2f + e, top + th + th * 0.12f + e);
+            cv.drawRoundRect(r, rad + e, rad + e, fill);
+        }
+        fill.setColor(faded(ground, a));
+        r.set(cx - w / 2f, top, cx + w / 2f, top + th);
+        cv.drawRoundRect(r, rad, rad, fill);
+        fill.setColor(faded(0x33FFFFFF, a));
+        cv.drawRect(cx - w / 2f + th * 0.3f, top + th * 0.3f, cx + w / 2f - th * 0.3f, top + th * 0.3f + Math.max(1f, th * 0.04f), fill);
+        shade(cv, ink.scrim, cx, top + th * 0.62f, w * 0.8f, th * 0.62f, a);
+        lwords(cv, d.added, cx, top + th * 0.62f, size, w - th * 0.4f, faded(ink.ink, a), outfit, 0, W800, 0.02f);
     }
 
     /** A soft shade behind text on a mid-tone panel (scrim 0: none), about (cx, cy), fading in with the text. */
