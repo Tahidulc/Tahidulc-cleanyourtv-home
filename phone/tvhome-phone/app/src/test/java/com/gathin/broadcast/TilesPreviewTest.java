@@ -286,4 +286,28 @@ public class TilesPreviewTest {
             assertTrue(j.top >= 0 && j.top + j.height <= row);
         }
     }
+
+    /** The minutes added: a small tab under the middle panel in the competition's colour, the clock red, the same words as every look. */
+    @Test
+    public void theMinutesAddedHangFromThePanelInTheCompetitionsColour() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        CompBug bug = new CompBug(ctx);
+        int w = 1000, h = 330;
+        Bitmap sheet = Bitmap.createBitmap(w, h * 2, Bitmap.Config.ARGB_8888);
+        Canvas sc = new Canvas(sheet);
+        int row = 0;
+        for (int g : new int[]{0, 1}) {
+            CompBug.Data plain = data(GAMES[g], false), tabbed = data(GAMES[g], false);
+            plain.clock = tabbed.clock = "90:41";
+            plain.stoppage = tabbed.stoppage = true;
+            tabbed.added = "+4";
+            Bitmap a = shot(bug, plain, w, h), b = shot(bug, tabbed, w, h);
+            // the board is no wider for it (the tab hangs from the panel), and it draws below the panel's foot
+            float bh = ROW * CompBug.Kind.TILES.tall;
+            assertTrue(bug.natural(CompBug.Kind.TILES, plain, bh) == bug.natural(CompBug.Kind.TILES, tabbed, bh));
+            assertTrue(inked(b, a) > 800);
+            sc.drawBitmap(b, 0, row++ * h, null);
+        }
+        write(sheet, "tiles-added-time.png");
+    }
 }

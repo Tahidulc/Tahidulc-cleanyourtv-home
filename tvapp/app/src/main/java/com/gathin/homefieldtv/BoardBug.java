@@ -484,6 +484,7 @@ final class BoardBug extends View {
         d.htFace = htFaceNow();
         d.figuresAway = figuresAway;
         if (kind() == CompBug.Kind.TILES) {
+            d.added = look.added;
             d.homeKit = tileKits()[0];
             d.awayKit = tileKits()[1];
             d.compKind = gameKind;
@@ -2223,7 +2224,7 @@ final class BoardBug extends View {
      * there are some, and the board keeps room for itself beside them, or the look cannot write them by its clock (CompBug's).
      */
     boolean addedTabbed(int w, int h) {
-        if (look.added.isEmpty()) return false;
+        if (look.added.isEmpty() || com.gathin.broadcast.AddedTime.drawsOwn(kind())) return false;
         int room = Math.round(addedTab(h));
         return com.gathin.broadcast.AddedTime.outside(com.gathin.broadcast.AddedTime.drawsInside(kind()), w - room, room, h,
                 style == Style.CARD ? com.gathin.broadcast.AddedTime.LEAST_CARD : com.gathin.broadcast.AddedTime.LEAST);
@@ -2244,7 +2245,7 @@ final class BoardBug extends View {
 
     /** The room the minutes added take beside the board ("+4" in a tab of their own, a little apart); none without them. */
     private float addedTab(int h) {
-        if (look.added.isEmpty()) return 0;
+        if (look.added.isEmpty() || com.gathin.broadcast.AddedTime.drawsOwn(kind())) return 0;
         float th = tabHeight(h);
         return h * 0.06f + Math.max(th * 1.15f, measure(look.added, th * 0.6f) + th * 0.5f);
     }

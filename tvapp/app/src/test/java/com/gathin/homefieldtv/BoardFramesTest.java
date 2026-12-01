@@ -205,6 +205,28 @@ public class BoardFramesTest {
         check("then the board's part only: " + after.damagePerFrame(), after.damagePerFrame() < 0.02);
     }
 
+    /** Tiles, with the logo and its alert out (the pop-out joined to it, a player's picture standing up): it moves while it comes out and runs along, then all is still again. */
+    @Test public void anAlertOnTilesMovesWhileItIsOutThenAllIsStill() throws Exception {
+        fresh(BoardBug.Style.TILES, true);
+        boardUp();
+        TvActivity a = tv.get();
+        Exec.inline = false;
+        View root = a.getWindow().getDecorView();
+        FrameMeter.layout(root);
+        FrameMeter meter = new FrameMeter(root);
+        for (int i = 0; i < 300; i++) meter.tick();
+        BoardInbox.offer(BoardLikeTiviMateTest.otherGoal("frames-other", "2–1", "Alex Player 67'"));
+        FrameMeter.Run out = new FrameMeter.Run("Lite, Tiles, another game's goal out (12 s)");
+        meter.frames(out, 750);
+        FrameMeter.Run after = new FrameMeter.Run("Lite, Tiles, after it (20 s)");
+        meter.frames(after, 1250);
+        System.out.printf(java.util.Locale.ROOT, "FRAMES %s: %d; %s: %d, damage %.2f%%%n", out.name, out.frames, after.name, after.frames,
+                after.damagePerFrame() * 100);
+        check("it moved while it came out: " + out.frames, out.frames > 5);
+        check("then a frame a second at most: " + after.frames, after.frames <= 21);
+        check("then the board's part only: " + after.damagePerFrame(), after.damagePerFrame() < 0.02);
+    }
+
     /** Every look the boards have, ten seconds each, on Full and on Lite: about a frame a second, small parts only. */
     @Test public void everyLookStillWhenNothingHappens() throws Exception {
         int n = 625;

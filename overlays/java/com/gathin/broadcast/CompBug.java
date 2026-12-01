@@ -50,7 +50,7 @@ public final class CompBug {
          * the score over the clock on a panel in the competition's colour with its logo faint behind, the away crest on its
          * kit's tile; it pops in as two tiles that slide apart to open the panel (TilesBoard).
          */
-        TILES("Tiles", 1.14f);   // = TilesBoard.TALL
+        TILES("Tiles", 1.24f);   // = TilesBoard.TALL
 
         public final String label;
         /** How much taller than one row it is drawn. */
@@ -111,6 +111,8 @@ public final class CompBug {
         public Kind compKind;
         public float pop = 1f;
         public boolean popClosing, popLite;
+        /** The minutes added ("+4"), in Tiles a small tab under its panel; empty for none. */
+        public String added = "";
     }
 
     /** How a goal's new score comes in (Data.move). */
@@ -663,6 +665,11 @@ public final class CompBug {
         float sum = 0;
         for (float v : s) sum += v;
         float kx = sum > 0 ? w / sum : 1f;
+        if (k == Kind.TILES) {
+            // stretched or narrowed (the menu's width): the panel takes it, the tiles stay square at their own size
+            s[2] = Math.max(u * 1.2f, s[2] + (w - sum));
+            kx = 1f;
+        }
         float[] x = new float[s.length + 1];
         for (int i = 0; i < s.length; i++) x[i + 1] = x[i] + s[i] * kx;
         String[] sc = scores(d.score);
@@ -1476,8 +1483,92 @@ public final class CompBug {
         rim.setStyle(Paint.Style.STROKE);
     }
 
-    /** The middle panel's width in a row u high: its score and its clock with room round them. */
+    /**
+     * Tiles' gradients are vertical and the same every frame (the tiles sit at the board's top, the panel at its own rows), so each is
+     * made once and kept (a few dozen at most, cleared when a board of another size or colours fills it), never built in onDraw.
+     */
+    private final long[] shadeKeys = new long[64];
+    private final LinearGradient[] shades = new LinearGradient[64];
+    private int shadeCount;
+
+    private LinearGradient vgradient(float y0, float y1, int c0, int c1) {
+        long key = (((long) Float.floatToIntBits(y0) * 31L + Float.floatToIntBits(y1)) * 1000003L + c0 * 7919L + c1) | 1L;
+        for (int i = 0; i < shadeCount; i++) if (shadeKeys[i] == key) return shades[i];
+        if (shadeCount == shadeKeys.length) shadeCount = 0;
+        LinearGradient g = new LinearGradient(0, y0, 0, y1, c0, c1, Shader.TileMode.CLAMP);
+        shadeKeys[shadeCount] = key;
+        shades[shadeCount++] = g;
+        return g;
+    }
+
+    private static final float[] PANEL_STOPS = {0f, 0.45f, 1f};
+    private LinearGradient panelShade;
+    private android.graphics.RadialGradient discShade;
+    private int panelShadeColour, discShadeColour;
+    private float panelShadeTop = -1, panelShadeFoot = -1, discShadeR = -1;
+
+    /** The panel's three-stop gradient for a colour, kept while the colour and rows are the same. */
+    private LinearGradient panelGradient(int colour, float top, float foot) {
+        if (panelShade == null || panelShadeColour != colour || panelShadeTop != top || panelShadeFoot != foot) {
+            panelShade = new LinearGradient(0, top, 0, foot, new int[]{lighter(colour, 0.12f), colour, darker(colour, 0.2f)}, PANEL_STOPS, Shader.TileMode.CLAMP);
+            panelShadeColour = colour;
+            panelShadeTop = top;
+            panelShadeFoot = foot;
+        }
+        return panelShade;
+    }
+
+    /** The crest's soft disc about the origin (drawn translated to the tile's middle), kept while its colour and size are the same. */
+    private android.graphics.RadialGradient crestDisc(int disc, float radius) {
+        if (discShade == null || discShadeColour != disc || discShadeR != radius) {
+            discShade = new android.graphics.RadialGradient(0, 0, radius, new int[]{disc, disc, disc & 0xFFFFFF}, PANEL_STOPS_DISC, Shader.TileMode.CLAMP);
+            discShadeColour = disc;
+            discShadeR = radius;
+        }
+        return discShade;
+    }
+
+    private static final float[] PANEL_STOPS_DISC = {0f, 0.62f, 1f};
+
+    /** Words' widths at Tiles' own weight, measured once each (a few words and sizes at most): no text measuring in onDraw. */
+    private final String[] memoWords = new String[16];
+    private final float[] memoSizes = new float[16], memoWidths = new float[16];
+    private int memoCount;
+
+    private float lwm(String s, float size, float em) {
+        if (s == null) return 0f;
+        for (int i = 0; i < memoCount; i++) if (memoSizes[i] == size + em * 1000f && memoWords[i].equals(s)) return memoWidths[i];
+        float w = lw(s, size, outfit, W800, em);
+        if (memoCount == memoWords.length) memoCount = 0;
+        memoWords[memoCount] = s;
+        memoSizes[memoCount] = size + em * 1000f;
+        memoWidths[memoCount++] = w;
+        return w;
+    }
+
+    /** The widest of a score's figures at size (at least a nought's), measured once. */
+    private float numWm(Data d, float size) {
+        String[] sc = scores(d.score);
+        float w = lwm("0", size, 0f);
+        if (sc != null) w = Math.max(w, Math.max(lwm(sc[0], size, 0f), lwm(sc[1], size, 0f)));
+        return w;
+    }
+
+    private String panelScore, panelClock;
+    private float panelU = -1, panelW;
+
+    /** The middle panel's width in a row u high: its score and its clock with room round them (measured once for these words). */
     private float tilesPanel(Data d, float u) {
+        String clk = clockSample(d);
+        if (panelScore != null && panelU == u && panelScore.equals(d.score == null ? "" : d.score) && panelClock.equals(clk)) return panelW;
+        panelW = tilesPanelMeasured(d, u);
+        panelU = u;
+        panelScore = d.score == null ? "" : d.score;
+        panelClock = clk;
+        return panelW;
+    }
+
+    private float tilesPanelMeasured(Data d, float u) {
         float size = u * 0.46f, num = numW(d, size), dash = lw("–", size, outfit, W800, 0f);
         float score = dash + num * 2f + size * 0.7f;
         float clock = lw(clockSample(d), u * 0.27f, outfit, W800, 0.02f);
@@ -1499,6 +1590,9 @@ public final class CompBug {
         if (ph.alpha < 1f) cv.saveLayerAlpha(0, 0, x[5], h, Math.round(255 * ph.alpha));
         int panelColour = TilesBoard.compColour(TilesBoard.compOf(d.compKind, d.comp));
         float top = u * TilesBoard.PANEL_TOP, foot = u * TilesBoard.PANEL_FOOT;
+        // The minutes added: a small rounded tab dropping out from under the middle panel (under it in the drawing), in the
+        // competition's colour with its ink, there from when they are announced until half time or full time.
+        if (d.added != null && !d.added.isEmpty() && ph.clock > 0.01f) addedTab(cv, d, cx, foot, u, panelColour, ph.clock);
         float lLeft = cx - u + (x[1] - (cx - u)) * ph.slide, rLeft = cx + (x[3] - cx) * ph.slide;
         // The panel grows out from behind the tiles, to the gap between them.
         float from = lLeft + u * 0.5f, to = rLeft + u * 0.5f;
@@ -1520,10 +1614,9 @@ public final class CompBug {
     private void panel(Canvas cv, Data d, float l, float rr, float cx, float top, float foot, int colour, float u, String[] sc,
             TilesBoard.Phase ph) {
         fill.setColor(0xFFFFFFFF);
-        fill.setShader(new LinearGradient(0, top, 0, foot, new int[]{lighter(colour, 0.12f), colour, darker(colour, 0.2f)},
-                new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+        fill.setShader(panelGradient(colour, top, foot));
         cv.drawRect(l, top, rr, foot, fill);
-        fill.setShader(new LinearGradient(0, top, 0, top + (foot - top) * 0.5f, 0x2EFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+        fill.setShader(vgradient(top, top + (foot - top) * 0.5f, 0x2EFFFFFF, 0x00FFFFFF));
         cv.drawRect(l, top, rr, top + (foot - top) * 0.5f, fill);
         fill.setShader(null);
         // The competition's logo, faint, larger than the panel is high so its edges are cut by the panel's.
@@ -1547,7 +1640,7 @@ public final class CompBug {
             float cy = top + span * 0.37f ;
             if (sc != null) {
                 wght = W800;
-                float num = numW(d, size), dash = lw("–", size, outfit, W800, 0f), half = dash / 2f + size * 0.3f + num / 2f;
+                float num = numWm(d, size), dash = lwm("–", size, 0f), half = dash / 2f + size * 0.3f + num / 2f;
                 shade(cv, sInk.scrim, cx, cy, half * 2f + num + size * 0.5f, size * 1.08f, ph.score);
                 words(cv, "–", cx, cy, size * 0.9f, 0, faded(sInk.ink, ph.score), outfit, 0);
                 scoreOne(cv, d, sc[0], 1, cx - half, cy, size, c, outfit);
@@ -1555,7 +1648,7 @@ public final class CompBug {
                 wght = W760;
             } else {
                 String when = splitClock(d, false);
-                shade(cv, sInk.scrim, cx, cy, lw(when, size * 0.8f, outfit, W800, 0.02f) + size * 0.5f, size * 0.95f, ph.score);
+                shade(cv, sInk.scrim, cx, cy, lwm(when, size * 0.8f, 0.02f) + size * 0.5f, size * 0.95f, ph.score);
                 lwords(cv, when, cx, cy, size * 0.8f, rr - l - u * 1.2f, c, outfit, 0, W800, 0.02f);
             }
         }
@@ -1565,15 +1658,39 @@ public final class CompBug {
                 float cs = u * 0.27f, cy = top + span * 0.8f ;
                 int c = faded(d.stoppage ? INK : cInk.ink, ph.clock);
                 if (d.stoppage) {
-                    float w2 = lw(clock, cs, outfit, W800, 0.02f) + cs * 0.9f;
+                    float w2 = lwm(clock, cs, 0.02f) + cs * 0.9f;
                     r.set(cx - w2 / 2f, cy - cs * 0.78f, cx + w2 / 2f, cy + cs * 0.78f);
                     fill.setColor(faded(RED, ph.clock));
                     cv.drawRoundRect(r, cs * 0.3f, cs * 0.3f, fill);
                 }
-                else shade(cv, cInk.scrim, cx, cy, lw(clock, cs, outfit, W800, 0.02f) + cs * 0.9f, cs * 1.4f, ph.clock);
+                else shade(cv, cInk.scrim, cx, cy, lwm(clock, cs, 0.02f) + cs * 0.9f, cs * 1.4f, ph.clock);
                 lwords(cv, clock, cx, cy, cs, 0, c, outfit, 0, W800, 0.02f);
             }
         }
+    }
+
+    /** Tiles' tab for the minutes added, hanging from the panel's foot about cx. */
+    private void addedTab(Canvas cv, Data d, float cx, float foot, float u, int panelColour, float a) {
+        float th = u * TilesBoard.TAB_H, size = th * 0.62f;
+        float w = Math.max(u * 0.95f, lwm(d.added, size, 0.02f) + th * 0.9f);
+        int ground = TilesBoard.addedTabColour(panelColour);
+        TextInk.Pick ink = TextInk.pick(ground);
+        float top = foot - th * 0.35f, rad = th * 0.4f;
+        // a soft shadow under it, then the tab: square where it comes out of the panel, round at its foot
+        fill.setShader(null);
+        for (int i = 0; i < 3; i++) {
+            float e = th * 0.06f * i;
+            fill.setColor(faded(0x18000000, a));
+            r.set(cx - w / 2f - e, top + th * 0.1f, cx + w / 2f + e, top + th + th * 0.12f + e);
+            cv.drawRoundRect(r, rad + e, rad + e, fill);
+        }
+        fill.setColor(faded(ground, a));
+        r.set(cx - w / 2f, top, cx + w / 2f, top + th);
+        cv.drawRoundRect(r, rad, rad, fill);
+        fill.setColor(faded(0x33FFFFFF, a));
+        cv.drawRect(cx - w / 2f + th * 0.3f, top + th * 0.3f, cx + w / 2f - th * 0.3f, top + th * 0.3f + Math.max(1f, th * 0.04f), fill);
+        shade(cv, ink.scrim, cx, top + th * 0.62f, w * 0.8f, th * 0.62f, a);
+        lwords(cv, d.added, cx, top + th * 0.62f, size, w - th * 0.4f, faded(ink.ink, a), outfit, 0, W800, 0.02f);
     }
 
     /** A soft shade behind text on a mid-tone panel (scrim 0: none), about (cx, cy), fading in with the text. */
@@ -1606,13 +1723,13 @@ public final class CompBug {
         cv.clipPath(path);
         int body = solid(kit.body);
         fill.setColor(0xFFFFFFFF);
-        fill.setShader(new LinearGradient(0, top, 0, top + s, lighter(body, 0.1f), darker(body, 0.16f), Shader.TileMode.CLAMP));
+        fill.setShader(vgradient(top, top + s, lighter(body, 0.1f), darker(body, 0.16f)));
         cv.drawRect(left, top, left + s, top + s, fill);
         pattern(cv, kit, left, top, s);
         // The gloss over its top half, and a shade at its foot.
-        fill.setShader(new LinearGradient(0, top, 0, top + s * 0.55f, 0x52FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+        fill.setShader(vgradient(top, top + s * 0.55f, 0x52FFFFFF, 0x00FFFFFF));
         cv.drawRect(left, top, left + s, top + s * 0.55f, fill);
-        fill.setShader(new LinearGradient(0, top + s * 0.6f, 0, top + s, 0x00000000, 0x38000000, Shader.TileMode.CLAMP));
+        fill.setShader(vgradient(top + s * 0.6f, top + s, 0x00000000, 0x38000000));
         cv.drawRect(left, top + s * 0.6f, left + s, top + s, fill);
         fill.setShader(null);
         cv.restore();
@@ -1626,9 +1743,11 @@ public final class CompBug {
         if (disc != 0) {
             // over a busy kit: a soft disc behind the crest (and its code), light over dark stripes, dark over light ones
             fill.setColor(0xFFFFFFFF);
-            fill.setShader(new android.graphics.RadialGradient(cx, cy, s * 0.46f, new int[]{disc, disc, disc & 0xFFFFFF},
-                    new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
-            cv.drawCircle(cx, cy, s * 0.46f, fill);
+            fill.setShader(crestDisc(disc, s * 0.46f));
+            cv.save();
+            cv.translate(cx, cy);
+            cv.drawCircle(0, 0, s * 0.46f, fill);
+            cv.restore();
             fill.setShader(null);
         }
         if (crest != null && !crest.isRecycled() && fit(crest, left, top, left + s, top + s, pad, 0.5f)) {
@@ -1652,7 +1771,7 @@ public final class CompBug {
     private void pattern(Canvas cv, TilesBoard.Kit kit, float l, float t, float s) {
         if (kit.pattern == TilesBoard.Pattern.PLAIN) return;
         int c2 = solid(kit.second);
-        fill.setShader(new LinearGradient(0, t, 0, t + s, lighter(c2, 0.1f), darker(c2, 0.16f), Shader.TileMode.CLAMP));
+        fill.setShader(vgradient(t, t + s, lighter(c2, 0.1f), darker(c2, 0.16f)));
         int n = Math.max(1, kit.bands);
         switch (kit.pattern) {
             case STRIPES:

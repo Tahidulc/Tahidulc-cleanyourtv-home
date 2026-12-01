@@ -700,6 +700,12 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         return Math.max(bh * 3, Math.min(room, Math.round(bh * SHORT)));
     }
 
+    /** Tiles: how far a player's cut-out stands up above the pop-out (the room above the panel's top; see TilesBoard.standUp). */
+    int tilesHead() {
+        com.gathin.broadcast.TilesBoard.Join j = com.gathin.broadcast.TilesBoard.join(unit());
+        return com.gathin.broadcast.TilesBoard.standUp(j.height, head + Math.round(j.top));
+    }
+
     /** What slides out (the stats, an alert) w wide, as high as the board and in line with it, its near end tucked under it. */
     private void beside(View v, int w, boolean withHead) {
         int bh = boardH(), bw = boardW();
@@ -709,7 +715,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             // Tiles: joined to the board, as high as the middle panel and in line with it, emerging from under the tile
             com.gathin.broadcast.TilesBoard.Join j = com.gathin.broadcast.TilesBoard.join(unit());
             int inset = Math.round(j.tileInset), at = sideLeft ? boardAt + inset : boardAt + bw - inset;
-            int tl = sideLeft ? at + tuck - w : at - tuck, th = Math.round(j.height), tt = head + Math.round(j.top);
+            int stripTop = head + Math.round(j.top), up = withHead ? tilesHead() : 0;
+            int tl = sideLeft ? at + tuck - w : at - tuck, th = Math.round(j.height) + up, tt = stripTop - up;
             if (l.width == w && l.height == th && l.leftMargin == tl && l.topMargin == tt) return;
             l.width = w;
             l.height = th;
@@ -3201,10 +3208,9 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         // A player's picture standing up out of it (on any of its pages): the room above the strip for it.
         boolean pictured = d.photo != null || d.subs != null;
         if (d.turns != null) for (Drop t : d.turns) pictured |= t.photo != null;
-        // (a Tiles board's pop-out is joined to it, no picture standing up out of it)
-        if (bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES) pictured = false;
         // On its own (no board up): where the board would be, round at both ends.
-        strip.place(bug.stripLook(), unit() * TEXT, onBoard ? nearTuck() : 0, onBoard && sideLeft, pictured ? head : 0);
+        strip.place(bug.stripLook(), unit() * TEXT, onBoard ? nearTuck() : 0, onBoard && sideLeft,
+                pictured ? (onBoard && bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES ? tilesHead() : head) : 0);
         strip.alone(!onBoard);
         int room = onBoard ? sideMax : Math.max(Math.round(unit() * 6), sideMax - tuck);
         // Two or more substitutions at once: the room beside the board, wider than an alert's, for every player on a page.

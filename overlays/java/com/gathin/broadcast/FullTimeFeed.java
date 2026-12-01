@@ -111,6 +111,11 @@ public final class FullTimeFeed {
 
     /** As build, dressed as the scoreboard look chosen (BoardBug.Style's or OverlayBug.Style's name: FullTimeSkin). */
     public static JSONObject build(BroadcastData.Match m, String gameId, int[] score, JSONObject fotmob, String look) {
+        return build(m, gameId, score, fotmob, look, true);
+    }
+
+    /** As build, with the swish as the box comes and goes only when sound is on (the board's swish switch). */
+    public static JSONObject build(BroadcastData.Match m, String gameId, int[] score, JSONObject fotmob, String look, boolean sound) {
         if (m == null || score == null || score.length < 2) return null;
         String slug = m.compId == null ? "" : m.compId;
         List<FullTime.Club> slice = null;
@@ -136,6 +141,7 @@ public final class FullTimeFeed {
         if (slice == null && stats == null) return null;
         try {
             JSONObject o = FullTime.page(m, score, slice, stats, look);
+            o.put("sound", sound);
             crests(o, m, slice);
             return o;
         } catch (Exception | OutOfMemoryError e) {

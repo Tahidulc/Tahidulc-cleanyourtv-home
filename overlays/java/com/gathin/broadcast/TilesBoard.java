@@ -263,7 +263,7 @@ public final class TilesBoard {
      * The Tiles board's measures, in rows (u: one tile's height): the room either side for its shadow, the middle panel's top
      * and foot, the corner radius of the tiles, the height of the whole board in rows.
      */
-    public static final float PAD = 0.06f, PANEL_TOP = 0.07f, PANEL_FOOT = 0.97f, RADIUS = 0.22f, TALL = 1.14f;
+    public static final float PAD = 0.06f, PANEL_TOP = 0.07f, PANEL_FOOT = 0.97f, RADIUS = 0.22f, TALL = 1.24f, TAB_H = 0.27f;
 
     /** Where a pop-out sits against a Tiles board a row u high (px, from the board's drawing area). */
     public static final class Join {
@@ -288,6 +288,14 @@ public final class TilesBoard {
         }
     }
 
+    /**
+     * Pure: how far a player's cut-out stands up above a Tiles pop-out's top edge (px), for a strip stripH high with room px
+     * of picture above it: over half the strip's height, never more than the room (0: none).
+     */
+    public static int standUp(float stripH, float room) {
+        return Math.max(0, Math.round(Math.min(stripH * 0.55f, room)));
+    }
+
     /** Pure: how a pop-out joins a Tiles board a row u high. */
     public static Join join(float u) {
         return new Join(u);
@@ -296,6 +304,11 @@ public final class TilesBoard {
     /** Pure: the tile's right edge for a board whose drawing area ends at boardRight (the pop-out's visible left edge: flush, no gap). */
     public static float stripLeft(float boardRight, float u) {
         return boardRight - PAD * u;
+    }
+
+    /** Pure: the tab for the minutes added: the competition's colour, deeper, so it reads as hanging from the panel. */
+    public static int addedTabColour(int panel) {
+        return BoardColours.mix(0xFF000000 | panel, 0xFF000000, 0.32f);
     }
 
     // ---- what pops out of the board --------------------------------------------------------------------------------------

@@ -131,6 +131,27 @@ public class AddedTimeEveryLookTest {
             // Added time stays off: the +N tab at the board's end, at its own width.
             String tab = ScoreBoard.boardAdded(added, false);
             b.set(look("91:20", tab));
+            if (st == OverlayBug.Style.TILES) {
+                // Tiles draws its own tab, hanging from under its middle panel (not beside the board): no room beside it, the
+                // clock the same words as every look, the tab drawn in the board.
+                assertEquals(name, 0, b.tabRoom(H));
+                assertEquals(name, 0, b.tabIn(b.natural(H), H));
+                b.set(look("91:20", ""));
+                int plainW = b.natural(H);
+                b.set(look("91:20", tab));
+                assertEquals(name, plainW, b.natural(H));
+                Bitmap plain = draw(ctx, board(ctx, st, slug), look("91:20", "")), tabbed = draw(ctx, board(ctx, st, slug), look("91:20", tab));
+                assertEquals(plain.getWidth(), tabbed.getWidth());
+                int differ = 0;
+                for (int y = Math.round(H * 0.8f); y < tabbed.getHeight(); y++) {
+                    for (int x = 0; x < tabbed.getWidth(); x++) if (plain.getPixel(x, y) != tabbed.getPixel(x, y)) differ++;
+                }
+                assertTrue(name + " draws its tab under the panel: " + differ, differ > H);
+                assertEquals(name, "91:20", look("91:20", tab).clock);
+                rows.add(new Bitmap[]{tabbed, panel(ctx, board(ctx, st, slug), d)});
+                names.add(name);
+                continue;
+            }
             int room = b.tabRoom(H), natural = b.natural(H);
             assertTrue(name, room > 0);
             assertEquals(name, room, b.tabIn(natural, H));

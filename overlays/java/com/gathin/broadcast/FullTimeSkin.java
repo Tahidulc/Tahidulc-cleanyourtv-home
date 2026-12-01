@@ -33,6 +33,8 @@ public final class FullTimeSkin {
         public int radius;
         /** The page's ground, its rows' and stats' blocks, the header, the tab ("FULL TIME"), the accent. */
         public int ground = 0xFF0B1736, row = 0xFF16295A, head = 0xFF0B1736, tab = 0xFFFFD43B, accent = 0xFFFFD43B;
+        /** The box's vertical gradient, top to foot: the watched competition's colour (the default navy where it is not known). */
+        public int panelTop = 0xFF16295A, panelFoot = 0xFF0B1736;
         /** The header in the two clubs' colours, half each (Club colours, Split kit, Duo pills). */
         public boolean split;
         /** The competition's logo faint in the header; the club blocks as the kits are worn (rounded tiles). */
@@ -57,7 +59,7 @@ public final class FullTimeSkin {
             JSONObject o = new JSONObject();
             o.put("id", id).put("font", font).put("weight", weight).put("radius", radius).put("ground", hex(ground)).put("row", hex(row))
                     .put("head", hex(head)).put("tab", hex(tab)).put("accent", hex(accent)).put("split", split).put("mark", mark)
-                    .put("kits", kits).put("grad", grad).put("enter", enter);
+                    .put("kits", kits).put("grad", grad).put("enter", enter).put("panelTop", hex(panelTop)).put("panelFoot", hex(panelFoot));
             if (prefer != 0) o.put("prefer", hex(prefer));
             return o;
         }
@@ -160,9 +162,50 @@ public final class FullTimeSkin {
         return s;
     }
 
-    /** The default skin: the page as it was. */
+    /** The default skin: the page as it was (its box rounded, in the default navy). */
     public static Skin standard() {
-        return new Skin(DEFAULT);
+        Skin s = new Skin(DEFAULT);
+        s.radius = 18;
+        return s;
+    }
+
+    /** The default navy's top and foot, for a competition the board does not know. */
+    public static final int NAVY_TOP = 0xFF16295A, NAVY_FOOT = 0xFF0B1736;
+
+    /**
+     * Pure: the box's gradient {top, foot} for the competition watched (CompBug.forGame's look, null for none): its colour as
+     * the Tiles panel has it, white reading on all of it; the default navy for none.
+     */
+    public static int[] panel(CompBug.Kind watched) {
+        CompBug.Kind k = watched != null && !watched.lab() ? watched : null;
+        if (k == null) return new int[]{NAVY_TOP, NAVY_FOOT};
+        int c = 0xFF000000 | TilesBoard.compColour(k);
+        // a touch lighter at the top, deeper toward the foot; a light colour (coral, orange) deepened until white reads on all of it
+        int top = BoardColours.mix(c, 0xFFFFFFFF, 0.05f);
+        for (int i = 0; i < 10 && BoardColours.contrast(0xFFFFFFFF, top) < TextInk.MIN; i++) top = BoardColours.mix(top, 0xFF000000, 0.1f);
+        return new int[]{top, BoardColours.mix(top, 0xFF000000, 0.45f)};
+    }
+
+    /**
+     * The colour always from the competition watched, whatever the look: the box's gradient, the header, the tab and the
+     * accent; the skin keeps its typeface, shapes and how it comes and goes. Unknown: the default navy.
+     */
+    private static Skin recolour(Skin s, CompBug.Kind watched) {
+        int[] p = panel(watched);
+        s.panelTop = p[0];
+        s.panelFoot = p[1];
+        s.ground = p[1];
+        s.row = BoardColours.mix(p[0], p[1], 0.5f);
+        CompBug.Kind k = watched != null && !watched.lab() ? watched : null;
+        if (k != null) {
+            int c = 0xFF000000 | TilesBoard.compColour(k);
+            s.head = c;
+            s.tab = BoardColours.mix(c, 0xFFFFFFFF, 0.82f);
+            s.accent = BoardColours.mix(c, 0xFFFFFFFF, 0.45f);
+        } else {
+            s.head = p[0];
+        }
+        return s;
     }
 
     /**
@@ -171,6 +214,10 @@ public final class FullTimeSkin {
      * competitions' looks and the retro boards: their competition's. Anything else, or nothing: the default.
      */
     public static Skin of(String look, CompBug.Kind game) {
+        return recolour(ofLook(look, game), game);
+    }
+
+    private static Skin ofLook(String look, CompBug.Kind game) {
         String l = look == null ? "" : look.trim().toUpperCase(Locale.ROOT);
         if ("COMPETITION".equals(l)) {
             if (game == null || game.lab()) return own("CLASSIC");

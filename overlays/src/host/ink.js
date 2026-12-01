@@ -56,14 +56,17 @@
       // two grounds no one grey reads on (a white half and a black one): the ink itself, with the header's shade
       return worst(c, gs) >= MIN ? c : ink;
     };
-    const headG = sk.split ? [ha, hb] : [sk.head];
-    const g = choose([sk.ground]), r = choose([sk.row]), h = choose(headG), t = choose([sk.tab]);
+    // the rows and the header stand on the box's gradient (top to foot), not on blocks of their own
+    const gradient = sk.panelTop && sk.panelFoot ? [sk.panelTop, sk.panelFoot] : null;
+    const rowG = gradient || [sk.row], groundG = [sk.panelFoot || sk.ground];
+    const headG = sk.split ? [ha, hb] : [sk.panelTop || sk.head];
+    const g = choose(groundG), r = choose(rowG), h = choose(headG), t = choose([sk.tab]);
     return {
       ink: g.ink, inkRow: r.ink, inkHead: h.ink, tabInk: t.ink,
-      dim: dimOf(g.ink, [sk.ground]), dimRow: dimOf(r.ink, [sk.row]), dimHead: dimOf(h.ink, headG),
-      up: legible('#3DDC84', sk.ground, MIN), dn: legible('#FF6B6B', sk.ground, MIN),
+      dim: dimOf(g.ink, groundG), dimRow: dimOf(r.ink, rowG), dimHead: dimOf(h.ink, headG),
+      up: rowG.reduce((c, gr) => legible(c, gr, MIN), '#3DDC84'), dn: rowG.reduce((c, gr) => legible(c, gr, MIN), '#FF6B6B'),
       scrim: { ground: g.scrim, row: r.scrim, head: h.scrim, tab: t.scrim },
-      on: { ground: [sk.ground], row: [sk.row], head: headG, tab: [sk.tab] },
+      on: { ground: groundG, row: rowG, head: headG, tab: [sk.tab] },
     };
   }
 
