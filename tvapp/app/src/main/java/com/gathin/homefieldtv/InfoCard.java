@@ -25,9 +25,9 @@ import com.gathin.homefieldtv.prefs.PlayerPrefs;
 import java.util.List;
 
 /**
- * The player's info card in the 07 look (the approved still 07c), compact since 4.22: a card 1824 x 240 from x 48,
- * rounded 36, at the foot (FOOT_Y 800: on INFO, after a channel change, and for the channel before or after on CH− and
- * CH+), over the recently watched channels (STACK_Y 648: live TV's OK overlay, the family's "move the information panel to the bottom so if I
+ * The player's info card in the 07 look (the approved still 07c): a card 1824 x 322 from x 48, rounded 44, at the foot
+ * (FOOT_Y 718: on INFO, after a channel change, and for the channel before or after on CH− and CH+), over the recently
+ * watched channels (STACK_Y 352: live TV's OK overlay, the family's "move the information panel to the bottom so if I
  * press ok when watching a channel it will be at bottom", the channels and then the settings under it) or at the top
  * (TOP_Y 40: catch-up's overlay). Behind its words, as the family asked ("when scrolling through and you see the
  * information panel like this, have a picture of the programme background on this"), the programme's own picture
@@ -48,15 +48,14 @@ import java.util.List;
  *                      channels numbers now": the number is in the content description, and the number keys still go
  *                      to a channel)
  *   (no kicker)        no LIVE badge and no category since 3.7: the words start at the card's top
- *   the title          36 px bold, one line
- *   its line           "19:30 – 22:00", the bar (200 x 6) and what's left ("40 min left"); from the archive its length;
- *                      then the format marks (mock-up Q1), the classic guide's: UHD · HDR10 · 50 FPS · 5.1 · AD · S,
- *                      26 high (the formats' logos where there are some: FormatMarks), from what really plays
- *                      (TrackFormats.badges: the stream's real values)
- *   what it is about   22 px, the whole of it over as many lines as the card has (four), an ellipsis only past them;
- *                      the guide's, else the server's own short guide's (ShortEpg) where the guide has none
- *   what's next        at the right, 320 wide: "NEXT · 22:00", its picture (320 x 120, fitted round its faces:
- *                      PicTile), its title (21 px) and times
+ *   the title          44 px bold, one line
+ *   its line           "19:30 – 22:00", the bar (200 x 6) and what's left ("40 min left"); from the archive its length
+ *   what it is about   21 px, the whole of it over as many lines as there is room for above the badge row, an
+ *                      ellipsis only past them; the guide's, else the server's own short guide's (ShortEpg)
+ *   the badge row      under it (mock-up Q1), the classic guide's: UHD · HDR10 · 50 FPS · 5.1 · AD · S, marks 30
+ *                      high (the formats' logos where there are some: FormatMarks), from what really plays (TrackFormats.badges: the stream's real values)
+ *   what's next        at the right, 420 wide: "NEXT · 22:00", its picture (420 x 170, fitted round its faces:
+ *                      PicTile), its title (22 px) and times
  * </pre>
  *
  * One card draws for one view (its logos and pictures ask that view to draw again when they come); draw() is true while
@@ -66,28 +65,27 @@ import java.util.List;
  * holding Up or Down finds them ready.
  */
 final class InfoCard {
-    /** The card: compact since 4.22 (the family: "make the information panel and recently watched channels not take up
-     *  the screen as much"), 240 high, rounded 36. */
-    static final float X = 48f, W = 1824f, H = 240f, FOOT_Y = 1080f - 40f - 240f, TOP_Y = 40f, RADIUS = 36f;
-    /**
-     * Live TV's OK overlay: the card's top over the recently watched row (it ends 888, the row's line under it), the card
-     * and the row together the bottom 40 % of the screen; with the settings' pills in the row's place (BAR_Y), higher,
-     * clear of their line (PlayerBar.HEAD_TOP).
-     */
-    static final float STACK_Y = 648f, BAR_Y = 432f;
-    /** Where the words stand in the card (design pixels from its top): the title's baseline, its line's middle (the
-     *  times, and the format marks after them), and the top of what it is about, wrapped over all the room left. */
-    static final float TITLE_Y = 58f, LINE_Y = 92f, DESC_Y = 112f, DESC_FOOT = 10f;
-    /** What it is about: its size and its lines' spacing (over the size), as many lines as fit under DESC_Y. */
-    static final float DESC_SIZE = 22f, DESC_SPACING = 1.3f;
-    static final float LOGO_X = 64f, LOGO_W = 140f, LOGO_H = 104f, CELL_H = 104f, TEXT_X = 236f, TEXT_R = 1480f;
+    static final float X = 48f, W = 1824f, H = 322f, FOOT_Y = 1080f - 40f - 322f, TOP_Y = 40f, RADIUS = 44f;
+    /** Live TV's OK overlay: the card's top, so it ends (674) a line above the recently watched channels (RecentGrid). */
+    static final float STACK_Y = 352f;
+    /** Over the settings' pills (in the recent channels' place) the card stays where it is. */
+    static final float BAR_Y = STACK_Y;
+    /** Where the words stand in the card (design pixels from its top): the title's baseline, its line's middle and what
+     *  it is about, moved up into the place the kicker had (no LIVE or category since 3.7), with room for three lines. */
+    static final float TITLE_Y = 80f, LINE_Y = 118f, DESC_Y = 151f;
+    /** What it is about: its size, and its lines' height (over the size); as many lines as the room above the badge row. */
+    static final float DESC_SIZE = 21f, DESC_SPACING = 1.42f;
+    static final float LOGO_X = 88f, LOGO_W = 150f, LOGO_H = 104f, CELL_H = 150f, TEXT_X = 280f, TEXT_R = 1372f;
     /** The channel's name under its logo: its baseline (design px from the card's top) and the room it is cut to,
      *  centred under the logo and clear of the words at TEXT_X. */
-    static final float NAME_Y = 40f + 104f + 30f, NAME_W = 170f;
+    static final float NAME_Y = 40f + 150f + 30f, NAME_W = 170f;
     /** What's next: its left, its width, its picture's height. */
-    static final float NEXT_X = 1520f, NEXT_W = 320f, NEXT_H = 120f;
-    /** The format marks (mock-up Q1) on the times' line, after them: their height, their outline's colour. */
-    static final float BADGE_H = 26f;
+    static final float NEXT_X = 1412f, NEXT_W = 420f, NEXT_H = 170f;
+    /**
+     * The badge row (mock-up Q1): its marks' height, their outline's colour, the gap above it under what the programme is
+     * about and the room kept under it (design px).
+     */
+    static final float BADGE_H = 30f, BADGE_GAP_ABOVE = 14f, BADGE_FOOT = 24f;
     static final int BADGE_LINE = 0xB3FFFFFF;
     /** The picture's cross-fade from one programme's to the next. */
     static final long FADE_MS = 220;
@@ -111,11 +109,11 @@ final class InfoCard {
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), ring = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint wordsShade = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG), wordsFade = new Paint(Paint.DITHER_FLAG),
             nextShade = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
-    private final TextPaint titleP = Type.paint(36f, Type.BOLD, Look07.L1), nameP = Type.paint(19f, Type.SEMIBOLD, Look07.L2);
+    private final TextPaint titleP = Type.paint(44f, Type.BOLD, Look07.L1), nameP = Type.paint(20f, Type.SEMIBOLD, Look07.L2);
     private final TextPaint metaP = Type.clock(21f, Type.MEDIUM, Look07.L2), descP = Type.paint(DESC_SIZE, Type.REGULAR, Look07.L2);
     private final FormatMarks.Style marks = new FormatMarks.Style(BADGE_H, Look07.L1, BADGE_LINE);
     private final TextPaint nextLabelP = Type.label(Type.LABEL, Look07.L3);
-    private final TextPaint nextTitleP = Type.paint(21f, Type.SEMIBOLD, Look07.L1), nextTimeP = Type.clock(18f, Type.MEDIUM, Look07.L3);
+    private final TextPaint nextTitleP = Type.paint(22f, Type.SEMIBOLD, Look07.L1), nextTimeP = Type.clock(18f, Type.MEDIUM, Look07.L3);
     private final RectF r = new RectF();
     /** Laid out once: what the programme is about (for descKey, at descWidth), and its lines' widest. */
     private String descKey = "", descText = "", whereKey = "", whereText = "", nextKey = "", nextLabel = "";
@@ -236,15 +234,18 @@ final class InfoCard {
         nextLabelP.setColor(onPicture ? ON_PICTURE_QUIET : Look07.L3);
         nextTimeP.setColor(quiet);
 
-        // What it is about (the guide's; where it has none, the server's own short guide's, asked once the card rests),
-        // laid out once for its programme and width over all the lines the card has room for (its widest line kept for
-        // the shade).
+        // What it is about, laid out once for its programme and width (its widest line kept for the shade).
         int dw = Math.round(wordsRight - Ui.f(TEXT_X));
+        // The guide's description; where it has none, the server's own short guide's (ShortEpg, asked once the card
+        // rests); the whole of it over the lines the card has room for (an ellipsis only past them).
         String about = i >= 0 ? about(ch, s, i) : "";
+        boolean chips = chipWords != null && !chipWords.isEmpty();
         if (!about.isEmpty()) {
-            if (!ch.key.equals(descKey) || s.start[i] != descStart || descL == null || dw != descWidth || !about.equals(descText)) {
-                descL = lines(about, descP, dw, descLines(), Ui.f(DESC_SIZE * DESC_SPACING) / descP.getFontSpacing());
+            if (!ch.key.equals(descKey) || s.start[i] != descStart || descL == null || dw != descWidth || !about.equals(descText)
+                    || chips != descChips) {
+                descL = lines(about, descP, dw, descLines(chips), Ui.f(DESC_SIZE * DESC_SPACING) / descP.getFontSpacing());
                 descText = about;
+                descChips = chips;
                 descKey = ch.key;
                 descStart = s.start[i];
                 descWidth = dw;
@@ -262,14 +263,15 @@ final class InfoCard {
             float end = x0 + Math.min(wordsRight - x0, titles.width(title));
             end = Math.max(end, x0 + Math.min(wordsRight - x0, lineWidth(s, i, now, archived, chipWords)));
             if (hasDesc) end = Math.max(end, x0 + descWide);
+            end = Math.max(end, x0 + Math.min(wordsRight - x0, badgesWidth(chipWords)));
             shade(c, end, faces, shown);
         }
 
-        // The channel: its logo alone, transparent and in no box (the family's ask), fitted to the cell's room with the
-        // cell's padding, and its name centred under it (no number).
+        // The channel: its logo, as the guide's channel cells, and its name centred under it (no number).
         float lx = Ui.f(LOGO_X), ly = Ui.f(top + 40f);
         RectF lr = r;
         lr.set(lx, ly, lx + Ui.f(LOGO_W), ly + Ui.f(CELL_H));
+        // Its logo alone, transparent and in no box (the family's ask), in the cell's room less its padding.
         float lp = ChannelLook.pad(lr);
         lr.inset(lp, lp);
         ChannelLook.bare(c, lr, ch, redraw);
@@ -310,11 +312,15 @@ final class InfoCard {
             c.drawText(none, x, base, metaP);
             x += metas.width(none) + gap;
         }
-        // The format marks (mock-up Q1): what really plays, on the times' line after them (the card's room kept for
-        // what the programme is about).
-        if (chipWords != null && !chipWords.isEmpty()) badges(c, x + Ui.f(8f), cy, right, chipWords);
-        // What it is about: the whole of it, wrapped over as many lines as the card has (an ellipsis only past them).
+        // What it is about, up to three lines.
         if (hasDesc) Ui.draw(c, descL, x0, Ui.f(top + DESC_Y));
+
+        // The badge row (mock-up Q1): what really plays, under what it is about.
+        if (chipWords != null && !chipWords.isEmpty()) {
+            float rowTop = Math.min(Ui.f(top + H - BADGE_FOOT - BADGE_H),
+                    hasDesc ? Ui.f(top + DESC_Y) + descL.getHeight() + Ui.f(BADGE_GAP_ABOVE) : Ui.f(top + DESC_Y));
+            badges(c, x0, rowTop + Ui.f(BADGE_H) / 2f, right, chipWords);
+        }
 
         // What's next: its time, its picture fitted round its faces, its title and times.
         int nx = s == null ? -1 : i >= 0 ? (i + 1 < s.start.length ? i + 1 : -1) : s.after(at);
@@ -332,12 +338,18 @@ final class InfoCard {
             if (com.gathin.homefieldtv.prefs.Look.progress) w += Ui.f(200f) + gap;
             w += metas.width(leftWords(s.stop[i] - now)) + gap;
         }
-        return w + (chipWords == null || chipWords.isEmpty() ? 0f : Ui.f(8f) + badgesWidth(chipWords));
+        return Math.max(w, badgesWidth(chipWords));
     }
 
-    /** The lines what the programme is about has room for, from DESC_Y to DESC_FOOT above the card's foot. */
-    static int descLines() {
-        return Math.max(1, (int) (Ui.f(H - DESC_FOOT - DESC_Y) / Math.max(1f, Ui.f(DESC_SIZE * DESC_SPACING))));
+    private boolean descChips;
+
+    /**
+     * The lines what the programme is about has room for: from DESC_Y down to the badge row (with its gap) when there
+     * are badges, else to the card's foot room.
+     */
+    static int descLines(boolean badges) {
+        float foot = badges ? BADGE_FOOT + BADGE_H + BADGE_GAP_ABOVE : BADGE_FOOT;
+        return Math.max(1, (int) (Ui.f(H - foot - DESC_Y) / Math.max(1f, Ui.f(DESC_SIZE * DESC_SPACING))));
     }
 
     /**
@@ -449,16 +461,16 @@ final class InfoCard {
             nextLabel = "NEXT · " + LiveText.hm(s.start[n]);
         }
         float x = Ui.f(NEXT_X);
-        c.drawText(nextLabel, x, Ui.f(top + 40f), nextLabelP);
-        r.set(x, Ui.f(top + 52f), x + Ui.f(NEXT_W), Ui.f(top + 52f + NEXT_H));
+        c.drawText(nextLabel, x, Ui.f(top + 50f), nextLabelP);
+        r.set(x, Ui.f(top + 64f), x + Ui.f(NEXT_W), Ui.f(top + 64f + NEXT_H));
         float rad = Ui.f(20f);
         next.draw(c, r, rad, ch, s, n, PicTile.COVER, false, false, settled);
         float sw = Math.max(1f, Ui.f(1f));
         ring.setStrokeWidth(sw);
         ring.setColor(0x24FFFFFF);
         c.drawRoundRect(r.left + sw / 2f, r.top + sw / 2f, r.right - sw / 2f, r.bottom - sw / 2f, rad, rad, ring);
-        nextTitles.line(c, s.title[n], x, Ui.f(top + 52f + NEXT_H + 28f), Ui.f(NEXT_W));
-        c.drawText(Words.span(s.start[n], s.stop[n]), x, Ui.f(top + 52f + NEXT_H + 52f), nextTimeP);
+        nextTitles.line(c, s.title[n], x, Ui.f(top + 64f + NEXT_H + 33f), Ui.f(NEXT_W));
+        c.drawText(Words.span(s.start[n], s.stop[n]), x, Ui.f(top + 64f + NEXT_H + 58f), nextTimeP);
     }
 
 

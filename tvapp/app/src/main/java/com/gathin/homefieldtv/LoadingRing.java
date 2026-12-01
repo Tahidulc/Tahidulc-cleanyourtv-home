@@ -29,7 +29,7 @@ import androidx.media3.common.Player;
  *                       smaller over a small picture (the guide's): the halo FIT (0.45) of its shorter side at most
  *   comes               the film player's: once a wait has lasted SHOW_AFTER_MS (380 ms). Live TV's (live(): the
  *                       family, "I don't like it when I'm switching channels that the Homefield logo comes up"): never
- *                       for a channel change (the wipe's ending or the last picture is held instead), only for a real
+ *                       for a channel change (the last channel's last picture is held instead), only for a real
  *                       stall (a reconnect, or the picture stalling after its first frame) once it has lasted
  *                       STALL_SHOW_MS (1.5 s), and never within SWITCH_QUIET_MS (4 s) of a change unless the change
  *                       failed outright (an error); a change while it shows puts it away at once. Faded in over

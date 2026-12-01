@@ -7,7 +7,7 @@ package com.gathin.homefieldtv.engine;
  * to the log at the first frame:
  *
  * <pre>
- *   zap: press 112 · tune 1 · prepare 2 · wipe 2 · connected 164 · first byte 171 · ready 640 · first frame 655 ms
+ *   zap: press 2 · tune 2 · prepare 4 · connected 164 · first byte 171 · ready 640 · first frame 655 ms
  * </pre>
  *
  * every figure from the key going down. Off, a mark is one read of a flag. Nothing of the stream (its address, the
@@ -18,10 +18,10 @@ public final class ZapClock {
 
     public static final String TAG = "HomefieldZap";
     /** The steps, in order: the key down, the press acted on (a held key's is when it is let go), the channel tuned,
-     *  the player prepared, the wipe started, the stream connected (its answer's headers) and its first bytes, the
+     *  the player prepared, the stream connected (its answer's headers) and its first bytes, the
      *  player ready, the first frame drawn. */
-    public static final int KEY = 0, PRESS = 1, TUNE = 2, PREPARE = 3, WIPE = 4, CONNECTED = 5, FIRST_BYTE = 6, READY = 7, FIRST_FRAME = 8;
-    static final String[] NAMES = {"key", "press", "tune", "prepare", "wipe", "connected", "first byte", "ready", "first frame"};
+    public static final int KEY = 0, PRESS = 1, TUNE = 2, PREPARE = 3, CONNECTED = 4, FIRST_BYTE = 5, READY = 6, FIRST_FRAME = 7;
+    static final String[] NAMES = {"key", "press", "tune", "prepare", "connected", "first byte", "ready", "first frame"};
     /** A key down this long before a tune is not its key (the tune came some other way). */
     static final long KEY_FOR_MS = 3_000L;
 
