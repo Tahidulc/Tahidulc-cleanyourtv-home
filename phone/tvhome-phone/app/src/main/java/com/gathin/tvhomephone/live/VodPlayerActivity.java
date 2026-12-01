@@ -11,6 +11,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import androidx.annotation.NonNull;
 import androidx.annotation.OptIn;
 import androidx.appcompat.app.AppCompatActivity;
@@ -209,7 +212,7 @@ public final class VodPlayerActivity extends AppCompatActivity {
         FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         tp.leftMargin = tp.topMargin = Ui.dp(this, 22);
         tp.rightMargin = Ui.dp(this, 200);
-        root.addView(infoBar, tp);
+        // The Glass look (VodGlass) has no bar at the top: the marks go in its Info sheet, the buttons at its foot.
         // Top right, with the controls: the sources (when there are several), the sleep timer, the small window, more.
         topRight = new LinearLayout(this);
         topRight.setGravity(Gravity.CENTER_VERTICAL);
@@ -241,8 +244,14 @@ public final class VodPlayerActivity extends AppCompatActivity {
         topRight.addView(more, pillParams());
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
         sp.rightMargin = sp.topMargin = Ui.dp(this, 16);
-        root.addView(topRight, sp);
         showSleep();
+        // The player's own controls off: the Glass overlay instead, a tap anywhere on the picture bringing it up.
+        view.setUseController(false);
+        View tap = new View(this);
+        tap.setOnClickListener(v -> glass.show(!glass.shown()));
+        root.addView(tap, new FrameLayout.LayoutParams(-1, -1));
+        glass = new VodGlass(this, glassHost);
+        root.addView(glass, new FrameLayout.LayoutParams(-1, -1));
         // The followed clubs' game on now and the alerts, over the film (ScoreBoard), out of the controls' way.
         board = new ScoreBoard(this, new ScoreBoard.Source() {
             @Override public Channel channel() { return null; }
@@ -252,7 +261,7 @@ public final class VodPlayerActivity extends AppCompatActivity {
             @Override public long behindMs(boolean channelGame) { return 0; }
 
             @Override public void tapped() {
-                view.showController();
+                glass.show(true);
             }
 
             @Override public void held() {
@@ -271,11 +280,6 @@ public final class VodPlayerActivity extends AppCompatActivity {
         guard = new BurnGuard(this, 2f, new View[]{board.view}, new BurnGuard.Dims[]{board.bug});
         board.changed = guard::poke;
         board.view.setVisibility(ScoreBoard.on(this) ? View.VISIBLE : View.GONE);
-        view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) v -> {
-            infoBar.setVisibility(v);
-            topRight.setVisibility(v);
-            board.view.setVisibility(v == View.VISIBLE || !ScoreBoard.on(this) ? View.GONE : View.VISIBLE);
-        });
         setRequestedOrientation(TURNS[Math.max(0, Math.min(TURNS.length - 1, look().getInt("turn", 0)))]);
         setContentView(root);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -348,6 +352,263 @@ public final class VodPlayerActivity extends AppCompatActivity {
         showTags();
         if (pipSupported()) setPictureInPictureParams(pipParams());
         lookForMore();
+        glass.show(true);
+    }
+
+    // ---- the Glass overlay (VodGlass) ---------------------------------------------------------------------------
+
+    private VodGlass glass;
+    /** What the Info sheet shows, read once from TMDB (details and More Like This) when first asked for. */
+    private VodGlass.Sheet sheet;
+    private boolean sheetAsked;
+
+    private final VodGlass.Host glassHost = new VodGlass.Host() {
+        @Override public String title() {
+            String n = meta.optString("name", "");
+            return n.isEmpty() ? String.valueOf(getIntent().getStringExtra(EXTRA_TITLE)) : n;
+        }
+
+        @Override public String kicker() {
+            return episodeLine();
+        }
+
+        @Override public long position() {
+            return player == null ? 0 : Math.max(0, player.getCurrentPosition());
+        }
+
+        @Override public long duration() {
+            long d = player == null ? C.TIME_UNSET : player.getDuration();
+            return d == C.TIME_UNSET ? 0 : Math.max(0, d);
+        }
+
+        @Override public long buffered() {
+            return player == null ? 0 : player.getBufferedPosition();
+        }
+
+        @Override public boolean playing() {
+            return player != null && player.isPlaying();
+        }
+
+        @Override public void toggle() {
+            if (player == null) return;
+            if (player.isPlaying()) player.pause();
+            else player.play();
+        }
+
+        @Override public void seekTo(long ms) {
+            if (player != null) player.seekTo(Math.max(0, ms));
+        }
+
+        @Override public void subtitles() {
+            if (subs != null) subs.menu();
+        }
+
+        @Override public void audio() {
+            audioMenu();
+        }
+
+        @Override public boolean pipAvailable() {
+            return pipSupported();
+        }
+
+        @Override public void pip() {
+            pipAndLeave();
+        }
+
+        @Override public void more() {
+            glassMore();
+        }
+
+        @Override public boolean imaxOn() {
+            return shape() == IMAX;
+        }
+
+        @Override public void imax() {
+            toggleImax();
+        }
+
+        @Override public void imaxMenu() {
+            List<VodGlass.Row> rows = new ArrayList<>();
+            boolean on = shape() == IMAX;
+            rows.add(new VodGlass.Row("Off", "", !on, () -> {
+                if (shape() == IMAX) toggleImax();
+            }));
+            rows.add(new VodGlass.Row("IMAX", getString(com.gathin.tvhomephone.R.string.live_imax_note), on, () -> {
+                if (shape() != IMAX) toggleImax();
+            }));
+            VodGlass.menu(VodPlayerActivity.this, "IMAX", rows);
+        }
+
+        @Override public boolean enhanceOn() {
+            return EnhanceControl.mode(VodPlayerActivity.this) > Enhance.OFF;
+        }
+
+        @Override public void enhance() {
+            chooseEnhance(VodGlass.nextEnhance(EnhanceControl.mode(VodPlayerActivity.this)));
+        }
+
+        @Override public boolean series() {
+            return !episodes.isEmpty();
+        }
+
+        @Override public void tab(int which) {
+            openSheet(which);
+        }
+    };
+
+    /** An episode's "S1 E3 · Arrival", a film's year. */
+    private String episodeLine() {
+        int s = meta.optInt("s"), e = meta.optInt("e");
+        String ept = meta.optString("ept", "");
+        if (e > 0) return (s > 0 ? "S" + s + " " : "") + "E" + e + (ept.isEmpty() ? "" : "  ·  " + ept);
+        return meta.optString("year", "");
+    }
+
+    /** IMAX's button: Normal (the shape films start with) and IMAX in turn, kept for this film or series. */
+    private void toggleImax() {
+        int global = Math.max(0, Math.min(SHAPES.length - 1, look().getInt("shape", 0)));
+        int to = shape() == IMAX ? (global == IMAX ? 0 : global) : IMAX;
+        Imax.remember(shapes(), titleKey(), to, global);
+        applyShape(to, false);
+        VodGlass.toast(root, to == IMAX ? "IMAX on" : "IMAX off");
+        glass.lights();
+    }
+
+    /** Enhance's button: the next of Off, Auto, Strong (or its menu's choice), with a word of what it is now. */
+    private void chooseEnhance(int mode) {
+        EnhanceControl.setMode(this, mode);
+        if (enhance != null) enhance.changed();
+        VodGlass.toast(root, VodGlass.enhanceWords(mode, enhance != null && enhance.on(), EnhanceControl.why()));
+        glass.lights();
+    }
+
+    /** The film's sound tracks in a frosted menu, the one playing ticked; Night sound under them. */
+    private void audioMenu() {
+        if (player == null) return;
+        List<VodGlass.Row> rows = new ArrayList<>();
+        for (androidx.media3.common.Tracks.Group g : player.getCurrentTracks().getGroups()) {
+            if (g.getType() != C.TRACK_TYPE_AUDIO) continue;
+            for (int i = 0; i < g.length; i++) {
+                if (!g.isTrackSupported(i)) continue;
+                androidx.media3.common.Format f = g.getTrackFormat(i);
+                String lang = f.language == null || f.language.isEmpty() || f.language.equals("und") ? "Sound"
+                        : new java.util.Locale(f.language).getDisplayLanguage(java.util.Locale.UK);
+                String ch = f.channelCount >= 8 ? "7.1" : f.channelCount >= 6 ? "5.1" : f.channelCount == 2 ? "Stereo" : f.channelCount == 1 ? "Mono" : "";
+                String label = f.label == null ? "" : f.label;
+                int index = i;
+                rows.add(new VodGlass.Row(lang + (ch.isEmpty() ? "" : "  ·  " + ch), label, g.isTrackSelected(i), () ->
+                        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, false)
+                                .setOverrideForType(new androidx.media3.common.TrackSelectionOverride(g.getMediaTrackGroup(), index)).build())));
+            }
+        }
+        if (rows.isEmpty()) rows.add(new VodGlass.Row("The film's sound", "Its tracks show once it plays", true, null));
+        if (NightSound.available()) rows.add(new VodGlass.Row("Night sound", NightSound.on(this) ? "On" : "Off", false,
+                () -> NightSound.set(this, !NightSound.on(this))));
+        VodGlass.menu(this, "Audio", rows);
+    }
+
+    /** More: the sources, the sleep timer, the picture's shape and turning, Enhance's three. */
+    private void glassMore() {
+        List<VodGlass.Row> rows = new ArrayList<>();
+        rows.add(new VodGlass.Row(plays.size() > 1 ? "Sources  ·  " + plays.size() : "Source", SourceInfo.of(plays.get(playing)).from(), false,
+                this::sourcesMenu));
+        rows.add(new VodGlass.Row("Sleep timer", sleepPill == null ? "" : String.valueOf(sleepPill.getText()), false, this::sleepMenu));
+        rows.add(new VodGlass.Row("Picture and turning", SHAPE_NAMES[shape()], false, this::moreMenu));
+        for (int m = Enhance.OFF; m <= Enhance.STRONG; m++) {
+            int mode = m;
+            rows.add(new VodGlass.Row("Enhance  ·  " + Enhance.NAMES[m], m == Enhance.OFF ? "" : Enhance.ABOUT_EACH[m],
+                    EnhanceControl.mode(this) == m, () -> chooseEnhance(mode)));
+        }
+        VodGlass.menu(this, "More", rows);
+    }
+
+    /** A tab's sheet: Info, Episodes, More Like This (TMDB's details and recommendations read once, off the main thread). */
+    private void openSheet(int which) {
+        if (sheet == null) sheet = baseSheet();
+        int tmdb = meta.optInt("tmdb");
+        boolean tv = meta.optBoolean("tv");
+        if (sheetAsked || tmdb <= 0) {
+            VodGlass.sheet(this, sheet, which, glass.tabs());
+            return;
+        }
+        sheetAsked = true;
+        Context app = getApplicationContext();
+        com.gathin.tvhomephone.App.io.execute(() -> {
+            org.json.JSONObject d = null;
+            List<com.gathin.tvhomephone.watch.Title> like = new ArrayList<>();
+            try {
+                d = com.gathin.tvhomephone.watch.Tmdb.detailsKept(app, tmdb, tv);
+                like.addAll(com.gathin.tvhomephone.watch.Tmdb.list(app, (tv ? "tv/" : "movie/") + tmdb + "/recommendations", tv, 1));
+            } catch (java.io.IOException | RuntimeException ignored) {
+                // what there is
+            }
+            org.json.JSONObject got = d;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (got != null) {
+                    sheet.story = got.optString("overview", sheet.story);
+                    sheet.meta = com.gathin.tvhomephone.watch.CoverText.meta(got, tv);
+                }
+                for (com.gathin.tvhomephone.watch.Title t : like) {
+                    if (t.id == tmdb || sheet.like.size() >= 20) continue;
+                    sheet.like.add(new String[]{t.poster, t.title, String.valueOf(t.id), t.tv ? "tv" : "movie"});
+                }
+                VodGlass.sheet(this, sheet, which, glass.tabs());
+            });
+        });
+    }
+
+    private VodGlass.Sheet baseSheet() {
+        VodGlass.Sheet s = new VodGlass.Sheet();
+        s.name = glassHost.title();
+        s.line = meta.optInt("e") > 0 ? episodeLine() : "";
+        s.picture = meta.optString("poster", "");
+        s.marks = tagRow;
+        s.beginning = () -> {
+            if (player != null) {
+                player.seekTo(0);
+                player.play();
+            }
+        };
+        s.details = () -> {
+            int tmdb = meta.optInt("tmdb");
+            if (tmdb <= 0) {
+                Toast.makeText(this, "No page for this one", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            com.gathin.tvhomephone.watch.Title t = new com.gathin.tvhomephone.watch.Title();
+            t.id = tmdb;
+            t.tv = meta.optBoolean("tv");
+            t.title = s.name;
+            t.poster = s.picture.isEmpty() ? null : s.picture;
+            com.gathin.tvhomephone.watch.TitleActivity.open(this, t);
+        };
+        for (Vod.Episode e : episodes) {
+            s.episodes.add(new int[]{e.season, e.number});
+            s.episodeTitles.add(e.title == null || e.title.isEmpty() ? "Episode " + e.number : e.title);
+        }
+        s.playingSeason = meta.optInt("s");
+        s.playingNumber = meta.optInt("e");
+        s.playEpisode = (season, number) -> {
+            for (Vod.Episode e : episodes) {
+                if (e.season == season && e.number == number) {
+                    if (season == s.playingSeason && number == s.playingNumber) return;
+                    playEpisode(e);
+                    return;
+                }
+            }
+        };
+        s.openLike = i -> {
+            String[] t = s.like.get(i);
+            com.gathin.tvhomephone.watch.Title x = new com.gathin.tvhomephone.watch.Title();
+            x.id = Integer.parseInt(t[2]);
+            x.tv = "tv".equals(t[3]);
+            x.title = t[1];
+            x.poster = t[0];
+            com.gathin.tvhomephone.watch.TitleActivity.open(this, x);
+        };
+        return s;
     }
 
     // ---- the sources --------------------------------------------------------------------------------------------
@@ -621,16 +882,12 @@ public final class VodPlayerActivity extends AppCompatActivity {
                 leaveOnPip = false;
                 view.postDelayed(this::goHome, 150);
             }
-            view.hideController();
-            view.setUseController(false);
-            infoBar.setVisibility(View.GONE);
-            topRight.setVisibility(View.GONE);
+            glass.show(false);
             if (nextCard != null) nextCard.setVisibility(View.GONE);
         } else if (getLifecycle().getCurrentState() == androidx.lifecycle.Lifecycle.State.CREATED) {
             // The small window was closed: so is the film (where it got to is kept).
             finish();
         } else {
-            view.setUseController(true);
             if (nextCard != null) nextCard.setVisibility(View.VISIBLE);
         }
     }
