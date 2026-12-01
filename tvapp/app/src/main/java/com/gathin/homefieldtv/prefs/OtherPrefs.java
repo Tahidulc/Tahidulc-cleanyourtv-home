@@ -14,7 +14,8 @@ import java.util.Locale;
  *   Search      Show search history (on): the last searches as chips under the field; Show favorite channels first (on)
  *   Recording   Start recording before program start, min (0); Stop recording after program end, min (0): how much of
  *               the provider's archive either side of a programme a recording plays
- *   VOD         Autoplay next episode (on): a series goes on to its next episode at the end of one
+ *   VOD         Autoplay next episode (on): a series goes on to its next episode at the end of one; Skip intros
+ *               automatically and Skip recaps automatically (off; on Settings › Player): the film player's Skipper
  * </pre>
  *
  * The searches are kept on this TV only, the newest first, at most HISTORY_MAX; nothing of them leaves it.
@@ -117,6 +118,24 @@ public final class OtherPrefs {
 
     public static void setAutoplayNext(Context c, boolean on) {
         prefs(c).edit().putBoolean("vod.next", on).apply();
+    }
+
+    /** Settings › Player › Skip intros automatically (off): an intro skipped as a film or an episode plays into it. */
+    public static boolean skipIntros(Context c) {
+        return prefs(c).getBoolean("vod.skip_intros", false);
+    }
+
+    public static void setSkipIntros(Context c, boolean on) {
+        prefs(c).edit().putBoolean("vod.skip_intros", on).apply();
+    }
+
+    /** Settings › Player › Skip recaps automatically (off): a recap ("Previously on …") skipped the same way. */
+    public static boolean skipRecaps(Context c) {
+        return prefs(c).getBoolean("vod.skip_recaps", false);
+    }
+
+    public static void setSkipRecaps(Context c, boolean on) {
+        prefs(c).edit().putBoolean("vod.skip_recaps", on).apply();
     }
 
     /** Skip steps: how far a press of Left or Right goes in a film, an episode or a programme from catch-up (seconds). */

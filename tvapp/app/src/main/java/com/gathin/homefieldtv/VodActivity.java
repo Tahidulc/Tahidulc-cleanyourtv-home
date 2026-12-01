@@ -29,6 +29,9 @@ import com.gathin.homefieldtv.engine.Catalog;
 import com.gathin.homefieldtv.engine.Copies;
 import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Resume;
+import com.gathin.homefieldtv.engine.SkipDb;
+import com.gathin.homefieldtv.engine.SkipLearn;
+import com.gathin.homefieldtv.engine.SkipTimes;
 import com.gathin.homefieldtv.engine.Streams;
 import com.gathin.homefieldtv.engine.Tmdb;
 import com.gathin.homefieldtv.engine.TorBox;
@@ -93,6 +96,11 @@ import java.util.Locale;
  * <p>What really plays, from the tracks the player chose (FormatWatch, TrackFormats: "4K UHD · Dolby Vision · Dolby Atmos
  * 7.1", and what this TV makes of it): the overlay's chips, Info's Playing now, and a tag at the top right (FormatTag) for a
  * few seconds as it starts and when its source or its sound track changes.
+ *
+ * <p>Skip Intro, Skip Recap and Skip Credits (Skipper): a white pill at the bottom right as playback goes into the part,
+ * the remote on it (OK skips: to the part's end; Skip Credits plays the next episode, or ends a film or a series' last
+ * episode as watched; Back puts it away); where the parts are from SkipTimes: TorBox's file's own chapters, the public
+ * databases (SkipDb), what was learned from the family's jumps and Next presses (SkipLearn), a guess for the credits.
  *
  * The address is made from the login here and never kept or logged. Nothing is made a frame: the overlay's words are
  * kept until what they say changes; subtitles are read and network asked off the main thread, with their timeouts.
@@ -159,6 +167,12 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
     private long seekKeyAt;
     /** The scrubber's picture over its knob (ScrubFrames). */
     private ScrubFrames scrub;
+    /** Skip Intro, Skip Recap and Skip Credits (Skipper), and what the file's chapters and the databases said of it. */
+    private Skipper skipper;
+    private SkipDb.Found skipChapters, skipDb;
+    /** The length the times were chosen for (chosen again once it is known or changes), and the look under way. */
+    private long skipsFor = -1;
+    private int skipLook;
     private int row = ROW_TRANSPORT, item;
     private float speed = 1f;
     private String error = "", note = "";
@@ -195,6 +209,11 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
                 if (seekTo < 0) scrub().capture(surface, lastPos);
             }
             checkUpNext();
+            // Skip Intro, Skip Recap and Skip Credits: the times chosen once the length is known, the pill as it plays.
+            if (ready) {
+                chooseSkips();
+                skipper().tick(SystemClock.uptimeMillis());
+            }
             // A picker that went by itself: the subtitles back in their place.
             placeSubs();
             h.postDelayed(this, upNext == NEXT_COUNTING ? 250 : 500);
@@ -591,7 +610,10 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         copyChanged();
         if (fresh) freshFormats();
         if (Exec.inline) {
-            if (fresh && !plays.isEmpty()) scrubFrom(current(), current().url);
+            if (fresh && !plays.isEmpty()) {
+                scrubFrom(current(), current().url);
+                findSkips(current(), current().url);
+            }
             ready = true;
             setOverlay(true);
             return;
@@ -627,7 +649,11 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         }
         if (fresh) asHls = Streams.looksHls(url);
         // The scrubber's pictures from this copy: TorBox's read by a second reader, a playlist's never (its one connection).
-        if (fresh) scrubFrom(p, url);
+        if (fresh) {
+            scrubFrom(p, url);
+            // Where its intro, recap and credits are (its own chapters only from TorBox's file, which allows a second look).
+            findSkips(p, url);
+        }
         // The TV's refresh rate matched to this film (Settings → Player), read afresh for each one.
         if (probe != null) player.clearVideoFrameMetadataListener(probe);
         probe = PlayerPrefs.matchFrameRate(this) ? new Afr.Probe(this) : null;
@@ -1055,6 +1081,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
     /** The subtitles' foot kept above whatever is over the picture's foot, and left of a picker open at the right. */
     private void placeSubs() {
         float above = seekTo >= 0 ? VodOverlay.PREVIEW_TOP - 10f : overlayOn ? VodOverlay.TOP
+                : skipper != null && skipper.showing() != Skipper.NONE && !upNextShowing() ? VodOverlay.SKIP_CY - Pills.BUTTON_H / 2f - 10f
                 : upNextShowing() ? VodOverlay.NEXT_FOOT - VodOverlay.NEXT_H - 10f : 0f;
         subs.keepAbove(above);
         boolean wide = episodes.isOpen() || picker != null && picker.isOpen();
@@ -1102,10 +1129,32 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         if (e.getAction() != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(e);
         int repeat = e.getRepeatCount();
         poke();
+        // Skip Intro, Skip Recap or Skip Credits has the remote: OK skips, Back puts it away (Skip Credits beside Up next's
+        // countdown: Back puts both away, the credits watched); the rest of the keys as they are without it.
+        if (skipper != null && skipper.showing() != Skipper.NONE && !overlayOn) {
+            if (isOk(code) && code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE && code != KeyEvent.KEYCODE_SPACE) {
+                if (repeat == 0) skipper.ok();
+                return true;
+            }
+            if (isBack(code)) {
+                if (repeat > 0) return true;
+                boolean credits = skipper.showing() == SkipTimes.CREDITS;
+                skipper.back();
+                if (credits && upNextShowing() && !ended) {
+                    upNext = NEXT_CANCELLED;
+                    placeSubs();
+                }
+                overlay.invalidate();
+                return true;
+            }
+        }
         // Up next's card: OK plays it now, Back puts it away; the rest of the keys as they are without it.
         if (upNextShowing() && !overlayOn) {
             if (isOk(code) && code != KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
-                if (repeat == 0) playNext();
+                if (repeat == 0) {
+                    endPressed();
+                    playNext();
+                }
                 return true;
             }
             if (isBack(code)) {
@@ -1171,7 +1220,10 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
                 seek(code == KeyEvent.KEYCODE_MEDIA_REWIND ? -1 : 1, repeat);
                 return true;
             case KeyEvent.KEYCODE_MEDIA_NEXT:
-                if (repeat == 0 && nextUp != null) playNext();
+                if (repeat == 0 && nextUp != null) {
+                    endPressed();
+                    playNext();
+                }
                 return true;
             case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
                 if (repeat == 0) previous();
@@ -1304,7 +1356,12 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
             case T_PREVIOUS: previous(); break;
             case T_BACK: jump(-OtherPrefs.skipMs(this)); break;
             case T_FORWARD: jump(OtherPrefs.skipMs(this)); break;
-            case T_NEXT: if (nextUp != null) playNext(); break;
+            case T_NEXT:
+                if (nextUp != null) {
+                    endPressed();
+                    playNext();
+                }
+                break;
             default: togglePlay(); break;
         }
         overlay.invalidate();
@@ -1526,6 +1583,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
     private void applySeek() {
         h.removeCallbacks(applySeek);
         h.removeCallbacks(restSeek);
+        long from = position(), to = seekTo;
         if (seekTo >= 0) {
             if (player != null) player.seekTo(seekTo);
             if (Exec.inline) previewPos = seekTo;
@@ -1535,9 +1593,19 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         seekGoes = false;
         seekHeld = false;
         scrub().rest();
+        if (to >= 0) moved(from, to);
         placeSubs();
         poke();
         overlay.invalidate();
+    }
+
+    /**
+     * The family moved from one spot to another (a seek or a jump): the skip buttons may come again where it lands; a
+     * jump forward early in an episode kept, for its season's intro (SkipLearn).
+     */
+    private void moved(long from, long to) {
+        if (episode != null && title != null) SkipLearn.jumped(this, title.key, episode.season, episode.id, from, to);
+        if (skipper != null) skipper.seeked();
     }
 
     /** The spot moved let go of (Back): the picture stays where it is. */
@@ -1586,12 +1654,140 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         scrub().use(p, url, title.key + "|" + episodeId());
     }
 
+    // ---- Skip Intro, Skip Recap, Skip Credits ---------------------------------------------------------------------------
+
+    private Skipper skipper() {
+        if (skipper == null) skipper = new Skipper(skipHost);
+        return skipper;
+    }
+
+    /**
+     * A copy starts: where its intro, recap and credits are, off the main thread (SkipTimes): its own chapters (TorBox's
+     * file only: a playlist's copy is never opened a second time), the public databases by the title's ids, and then,
+     * once the length is known, what was learned and the guess (chooseSkips).
+     */
+    private void findSkips(Catalog.Play p, String url) {
+        skipper().reset();
+        skipChapters = skipDb = null;
+        skipsFor = -1;
+        if (title == null) return;
+        int token = ++skipLook;
+        Catalog.Title t = title;
+        Catalog.Episode e = episode;
+        Catalog.Details d = details;
+        android.content.Context app = getApplicationContext();
+        boolean second = ScrubFrames.allowsSecond(p);
+        Exec.io(() -> {
+            SkipDb.Found ch = second ? SkipTimes.chapters(app, p, url, 0) : null;
+            String imdb = d == null ? "" : d.imdb;
+            int tmdb = d == null ? 0 : d.tmdb;
+            if (imdb.isEmpty() && tmdb <= 0 && !Exec.inline) tmdb = Tmdb.idOf(app, t);
+            SkipDb.Found db = imdb.isEmpty() && tmdb <= 0 ? null
+                    : SkipDb.find(app, imdb, tmdb, e != null, e == null ? 0 : e.season, e == null ? 0 : e.number);
+            Exec.main(() -> {
+                if (token != skipLook || isFinishing()) return;
+                skipChapters = ch;
+                skipDb = db;
+                skipsFor = -1;
+                chooseSkips();
+            });
+        });
+    }
+
+    /** The times shown, chosen again when the length is known or changes (the chapters', the databases', learned, a guess). */
+    private void chooseSkips() {
+        long dur = duration();
+        if (dur == skipsFor || title == null) return;
+        skipsFor = dur;
+        long[] intro = episode == null ? null : SkipLearn.intro(this, title.key, episode.season);
+        long beforeEnd = episode == null ? -1 : SkipLearn.creditsBeforeEnd(this, title.key);
+        skipper().times(SkipTimes.choose(skipChapters, skipDb, intro, beforeEnd, episode != null, dur));
+    }
+
+    private final Skipper.Host skipHost = new Skipper.Host() {
+        @Override public long position() {
+            return VodActivity.this.position();
+        }
+
+        @Override public long duration() {
+            return VodActivity.this.duration();
+        }
+
+        @Override public boolean blocked(int kind) {
+            // The overlay, the scrubber, a picker, the episodes, the cover; Up next's card, except for Skip Credits beside it.
+            return overlayOn || seekTo >= 0 || panels.open() || episodes.isOpen() || picker != null && picker.isOpen()
+                    || cover != null && cover.isOpen() || !error.isEmpty() || kind != SkipTimes.CREDITS && upNextShowing();
+        }
+
+        @Override public void skipTo(long ms, int kind, boolean byItself) {
+            if (player != null) player.seekTo(ms);
+            if (Exec.inline) previewPos = ms;
+            if (byItself) say("Skipped the " + (kind == SkipTimes.RECAP ? "recap" : "intro") + "  ·  Settings › Player");
+            overlay.invalidate();
+        }
+
+        @Override public void skipCredits() {
+            creditsSkipped();
+        }
+
+        @Override public boolean auto(int kind) {
+            return kind == SkipTimes.INTRO ? OtherPrefs.skipIntros(VodActivity.this) : kind == SkipTimes.RECAP && OtherPrefs.skipRecaps(VodActivity.this);
+        }
+
+        @Override public void changed() {
+            placeSubs();
+            overlay.invalidate();
+        }
+    };
+
+    /**
+     * Skip Credits: an episode with one after it: the next now (where it was pressed learned for the series); a film, or
+     * a series' last episode: its end (watched: off Continue watching) and back to where it came from.
+     */
+    private void creditsSkipped() {
+        endPressed();
+        if (episode != null && nextUp != null) {
+            playNext();
+            return;
+        }
+        if (title != null) Resume.save(this, point(Long.MAX_VALUE / 4, Long.MAX_VALUE / 4));
+        finish();
+    }
+
+    /** Next episode or Skip Credits pressed here: how long before the end that is, kept for the series' credits. */
+    private void endPressed() {
+        if (episode != null && title != null) SkipLearn.endPressed(this, title.key, position(), duration());
+    }
+
+    /** The skip pill's words ("Skip Intro"), "" while none shows. */
+    String skipWords() {
+        return skipper == null ? "" : skipper.words();
+    }
+
+    /** Tests: the times known. */
+    SkipTimes.Times skipTimes() {
+        return skipper().times();
+    }
+
+    /** Previews and tests: these times, as if found for this length. */
+    void previewSkips(SkipTimes.Times t) {
+        skipLook++;
+        skipsFor = duration();
+        skipper().times(t);
+    }
+
+    /** Tests: the times looked for again as for this copy (its chapters only where it allows a second connection). */
+    void previewSkipsFrom(Catalog.Play p) {
+        findSkips(p, p.url);
+    }
+
     /** The transport's skip back or on (ms), at once. */
     private void jump(long by) {
-        long dur = duration(), to = Math.max(0, position() + by);
+        long from = position(), dur = duration(), to = Math.max(0, from + by);
         if (dur > 0) to = Math.min(to, dur - 2000);
         if (player != null) player.seekTo(Math.max(0, to));
         if (Exec.inline) previewPos = Math.max(0, to);
+        moved(from, Math.max(0, to));
         poke();
     }
 
@@ -1644,6 +1840,11 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         upNext = NEXT_NONE;
         ended = false;
         cancelSeek();
+        // The last one's skip buttons gone until this one's are known.
+        skipLook++;
+        if (skipper != null) skipper.reset();
+        skipChapters = skipDb = null;
+        skipsFor = -1;
         if (player != null) player.stop();
         if (Exec.inline) previewPos = from;
         setOverlay(false);

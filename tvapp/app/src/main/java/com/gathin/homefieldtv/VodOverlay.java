@@ -34,6 +34,8 @@ import com.gathin.homefieldtv.engine.Exec;
  *                      the remote rests (VodActivity.SEEK_REST_MS)
  *   Up next            an episode's end: a card at the right with the next one's picture, "UP NEXT · 8", its number and
  *                      name, "OK plays it now · Back cancels" and the countdown along its foot
+ *   Skip Intro         Skip Intro, Skip Recap or Skip Credits (Skipper): the white pill at the bottom right, the remote on
+ *                      it, above Up next's card when that counts down beside it
  *   a note             a short word at the top (a copy that stopped and the next one playing), gone after a while
  *   what went wrong    in the middle ("It didn't play. OK to try again.")
  * </pre>
@@ -51,6 +53,8 @@ final class VodOverlay extends View {
     static final float TOP_TAG_ROOM = 1120f;
     /** The scrubber's picture over its bubble: its size, the gap under it, and its top (subtitles stay above it). */
     static final float PREVIEW_W = 320f, PREVIEW_H = 180f, PREVIEW_GAP = 14f, PREVIEW_TOP = SEEK_Y - 36f - 78f - PREVIEW_GAP - PREVIEW_H;
+    /** The skip pill: its right edge's margin and its middle on the plain picture (design px). */
+    static final float SKIP_RIGHT = 90f, SKIP_CY = 1080f - 90f - Pills.BUTTON_H / 2f;
     /** Up next's card. */
     static final float NEXT_X = 1232f, NEXT_W = 640f, NEXT_H = 214f, NEXT_FOOT = 1032f, NEXT_PIC_W = 228f;
 
@@ -89,6 +93,7 @@ final class VodOverlay extends View {
         for (TextPaint p : new TextPaint[]{titleP, subP, clockP, timeP, totalP, endsP, errorP, previewTimeP}) p.setShadowLayer(Ui.f(3), 0, 0, 0x99000000);
         Shadows.prepare(Look07.SH_BUTTON, 44f);
         Shadows.prepare(Look07.SH_CARD, Look07.R_TILE);
+        Shadows.prepare(Look07.SH_BUTTON, Pills.BUTTON_H / 2f);
         Shadows.prepare(Look07.SH_PANEL, Look07.R_PANEL);
         Pills.prepare();
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -140,6 +145,8 @@ final class VodOverlay extends View {
             drawButtons(c);
         }
         if (a.upNextShowing()) again |= drawUpNext(c);
+        String skip = a.skipWords();
+        if (!skip.isEmpty()) drawSkip(c, w, skip);
         String note = a.note();
         if (!note.isEmpty()) drawNote(c, w, note);
         if (!Exec.inline && (over || scrub || again || !note.isEmpty())) postInvalidateDelayed(scrub || again ? 100 : 500);
@@ -375,6 +382,15 @@ final class VodOverlay extends View {
         float share = a.upNextShare();
         if (share >= 0f) Pills.progress(c, px, y + h - Ui.f(18f), w - pad * 2, share);
         return left >= 0;
+    }
+
+    /**
+     * Skip Intro, Skip Recap or Skip Credits: the 07 white pill (the remote is on it) at the bottom right over the picture,
+     * above Up next's card when that shows beside it.
+     */
+    private void drawSkip(Canvas c, int w, String words) {
+        float right = w - Ui.f(SKIP_RIGHT), cy = Ui.f(a.upNextShowing() ? NEXT_FOOT - NEXT_H - 24f - Pills.BUTTON_H / 2f : SKIP_CY);
+        Pills.button(c, right - Pills.buttonWidth(words, -1, false), cy, words, -1, true, false);
     }
 
     /** A short word at the top, on glass. */

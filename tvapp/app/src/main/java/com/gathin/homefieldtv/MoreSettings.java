@@ -30,7 +30,8 @@ import java.util.Locale;
  *                        (TV guide, Groups and Logos are EditSettings' pages)
  *   appearance.player    Live TV: Clock · Information panel stays for · Live TV's channel tiles
  *   playback             Buffer size · Decoder · Auto frame rate (AFR) · Audio passthrough · Tunneled playback; Picture;
- *                        Sound (Sound languages ›); Subtitles ›; Stream problems
+ *                        Sound (Sound languages ›); Movies and episodes (Skip intros, Skip recaps automatically);
+ *                        Subtitles ›; Stream problems
  *   remote.player        OK · Long OK · Up / Down · Channel up and down · Number keys wait · The channel before; Color keys
  *   other                Search › · Reminders › · Recording › · VOD › · Ask AI ›
  *   about                Version · Updates ›, and a few words about Homefield TV
@@ -227,6 +228,9 @@ final class MoreSettings implements SettingsScreen.Pages {
         out.add(tog("downmix", "Two speakers (stereo)", "Surround sound mixed down to two, decoded on this TV", PlayerPrefs.downmix(tv)));
         out.add(page("playback.languages", "Sound languages", languageNames()));
         out.add(pick("delay", "Sound delay", PlayerPrefs.delayWords(PlayerPrefs.delayMs(tv))));
+        out.add(RowList.Row.header("Movies and episodes"));
+        out.add(tog("skipintros", "Skip intros automatically", "Skip Intro shows otherwise", OtherPrefs.skipIntros(tv)));
+        out.add(tog("skiprecaps", "Skip recaps automatically", "Skip Recap shows otherwise", OtherPrefs.skipRecaps(tv)));
         out.add(RowList.Row.header("Subtitles"));
         out.add(page("playback.subtitles", "Subtitles on live TV", LiveSubs.MODES[LiveSubs.mode(tv)]));
         out.add(RowList.Row.header("Stream problems"));
@@ -415,6 +419,8 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "history": OtherPrefs.setShowHistory(tv, !OtherPrefs.showHistory(tv)); break;
             case "favfirst": OtherPrefs.setFavouritesFirst(tv, !OtherPrefs.favouritesFirst(tv)); break;
             case "autonext": OtherPrefs.setAutoplayNext(tv, !OtherPrefs.autoplayNext(tv)); break;
+            case "skipintros": OtherPrefs.setSkipIntros(tv, !OtherPrefs.skipIntros(tv)); break;
+            case "skiprecaps": OtherPrefs.setSkipRecaps(tv, !OtherPrefs.skipRecaps(tv)); break;
             default: break;
         }
     }
