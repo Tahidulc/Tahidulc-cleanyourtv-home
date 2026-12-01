@@ -20,9 +20,9 @@ import java.util.Collections;
 import java.util.function.BooleanSupplier;
 
 /**
- * Enhance picture on one player: reads the picture's size, whether it is HDR, whether playback is tunnelled and how the
- * TV is coping (frames dropped, the app's frames late), asks Enhance whether it should be on, and hands the player the
- * effects (or none). Turns itself off for the rest of the sitting when the TV can't keep up. Main thread.
+ * Enhance picture on the film player (films and TV shows only: live TV never has it): reads the picture's size, whether
+ * it is HDR, whether playback is tunnelled and how the TV is coping (frames dropped, the app's frames late), asks Enhance
+ * whether it should be on, and hands the player the effects (or none). Turns itself off for the rest of the sitting when the TV can't keep up. Main thread.
  */
 @OptIn(markerClass = UnstableApi.class)
 final class EnhanceControl implements AnalyticsListener {
@@ -36,8 +36,6 @@ final class EnhanceControl implements AnalyticsListener {
     private Enhance.Plan applied;
     /** Whether effects have ever been handed to this player (Media3 then keeps its effects path for it). */
     private boolean effectsSet;
-    /** Asked for a new player when Enhance goes off after being on (null: none asked for). */
-    private Runnable fresh;
 
     /** What the player is told: nothing, the effects, or none any more (and a new player wanted). */
     static final int LEAVE = 0, SET = 1, CLEAR = 2;
@@ -51,21 +49,6 @@ final class EnhanceControl implements AnalyticsListener {
     static int effectsCall(boolean on, boolean everSet) {
         if (on) return SET;
         return everSet ? CLEAR : LEAVE;
-    }
-
-    /** Held off on this channel (it was given a new player for going off: adaptive streams change size, never again). */
-    private boolean heldOff;
-
-    /** Held off (or let be) on the channel playing now. */
-    void holdOff(boolean on) {
-        if (heldOff == on) return;
-        heldOff = on;
-        evaluate();
-    }
-
-    /** Run when Enhance goes off after being on: the host's chance to play on with a new player, straight to the screen. */
-    void onFreshPlayer(Runnable r) {
-        fresh = r;
     }
 
     EnhanceControl(Context c, ExoPlayer player, BooleanSupplier lite) {
@@ -109,10 +92,6 @@ final class EnhanceControl implements AnalyticsListener {
 
     /** Decides from the picture and the TV as they are, and changes the player's effects only if the decision changed. */
     void evaluate() {
-        if (heldOff) {
-            why = "Enhance stays off on this channel (its picture changes size)";
-            return;
-        }
         Format f = player.getVideoFormat();
         int w = f == null ? 0 : f.width, h = f == null ? 0 : f.height;
         boolean hdr = f != null && (androidx.media3.common.ColorInfo.isTransferHdr(f.colorInfo)
@@ -133,7 +112,6 @@ final class EnhanceControl implements AnalyticsListener {
                 break;
             case CLEAR:
                 player.setVideoEffects(Collections.emptyList());
-                if (fresh != null) fresh.run();
                 break;
             default:
                 // Never on for this player: no effects at all, so the picture goes straight to the screen.

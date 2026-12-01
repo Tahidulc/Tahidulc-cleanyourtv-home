@@ -90,6 +90,9 @@ final class MoreSettings implements SettingsScreen.Pages {
         }
     }
 
+    /** IMAX's and Enhance's header in Settings, and the line that says they leave live TV alone. */
+    static final String MOVIES_AND_SHOWS = "Movies and TV shows", NOT_LIVE = "Movies and TV shows only: never live TV.";
+
     /** Why Enhance picture can't apply right now: tunneled playback is on, or what the last picture said (HDR, 4K...). */
     private String enhanceWhy() {
         return PlayerPrefs.tunnelled(tv) ? "not available with tunneled playback" : EnhanceControl.why();
@@ -97,14 +100,23 @@ final class MoreSettings implements SettingsScreen.Pages {
 
     /** Pure: the picture's shapes' names in the order the player's Display mode lists them (PlayerPrefs.DISPLAY_ORDER). */
     static String[] shapeNames() {
-        String[] n = new String[PlayerPrefs.DISPLAY_ORDER.length];
-        for (int i = 0; i < n.length; i++) n[i] = PlayerPrefs.ASPECT_NAMES[PlayerPrefs.DISPLAY_ORDER[i]];
+        return shapeNames(PlayerPrefs.DISPLAY_ORDER);
+    }
+
+    /** Pure: the names of the shapes in an order (live TV's has no IMAX: PlayerPrefs.LIVE_DISPLAY_ORDER). */
+    static String[] shapeNames(int[] order) {
+        String[] n = new String[order.length];
+        for (int i = 0; i < n.length; i++) n[i] = PlayerPrefs.ASPECT_NAMES[order[i]];
         return n;
     }
 
     /** Pure: a shape's line in that order (the first for one not in it). */
     static int shapeAt(int mode) {
-        for (int i = 0; i < PlayerPrefs.DISPLAY_ORDER.length; i++) if (PlayerPrefs.DISPLAY_ORDER[i] == mode) return i;
+        return shapeAt(PlayerPrefs.DISPLAY_ORDER, mode);
+    }
+
+    static int shapeAt(int[] order, int mode) {
+        for (int i = 0; i < order.length; i++) if (order[i] == mode) return i;
         return 0;
     }
 
@@ -230,11 +242,13 @@ final class MoreSettings implements SettingsScreen.Pages {
         int q = PlayerPrefs.indexOf(PlayerPrefs.QUALITY_CHOICES, PlayerPrefs.quality(tv));
         out.add(pick("quality", "Picture quality", PlayerPrefs.QUALITY_NAMES[q]));
         out.add(pick("aspect", "Picture for channels", PlayerPrefs.ASPECT_NAMES[PlayerPrefs.aspect(tv)]));
-        out.add(pick("aspect.vod", "Picture for movies and episodes", PlayerPrefs.ASPECT_NAMES[PlayerPrefs.vodAspect(tv)]));
-        out.add(pick("enhance", Enhance.TITLE, Enhance.value(PlayerPrefs.enhance(tv), enhanceWhy())));
-        out.add(RowList.Row.note(Enhance.ABOUT));
         out.add(pick("hdlabel", "HD quality label", Look.HD_LABELS[Look.hdNames ? 1 : 0]));
         out.add(pick("uhdlabel", "4K quality label", Look.UHD_LABELS[Look.uhdNames ? 1 : 0]));
+        // IMAX and Enhance are the film player's only (the family's): under their own header, never for live TV.
+        out.add(RowList.Row.header(MOVIES_AND_SHOWS));
+        out.add(pick("aspect.vod", "Picture for movies and episodes", PlayerPrefs.ASPECT_NAMES[PlayerPrefs.vodAspect(tv)]));
+        out.add(pick("enhance", Enhance.TITLE, Enhance.value(PlayerPrefs.enhance(tv), enhanceWhy())));
+        out.add(RowList.Row.note(Enhance.ABOUT + " " + NOT_LIVE));
         out.add(RowList.Row.header("Sound"));
         out.add(tog("downmix", "Two speakers (stereo)", "Surround sound mixed down to two, decoded on this TV", PlayerPrefs.downmix(tv)));
         out.add(page("playback.languages", "Sound languages", languageNames()));
@@ -528,17 +542,19 @@ final class MoreSettings implements SettingsScreen.Pages {
                 int q = PlayerPrefs.indexOf(PlayerPrefs.QUALITY_CHOICES, PlayerPrefs.quality(tv));
                 return new SettingsScreen.Picker("Picture quality", PlayerPrefs.QUALITY_NAMES, q, PlayerPrefs.QUALITY_ABOUT[Math.max(0, q)]);
             }
-            case "aspect": return new SettingsScreen.Picker("Picture for channels", shapeNames(), shapeAt(PlayerPrefs.aspect(tv)),
-                    "Each channel can keep its own, from the player's Display mode.");
+            case "aspect": return new SettingsScreen.Picker("Picture for channels", shapeNames(PlayerPrefs.LIVE_DISPLAY_ORDER),
+                    shapeAt(PlayerPrefs.LIVE_DISPLAY_ORDER, PlayerPrefs.aspect(tv)),
+                    "Each channel can keep its own, from the player's Display mode. IMAX is for movies and TV shows only.");
             case "hdlabel": return new SettingsScreen.Picker("HD quality label", Look.HD_LABELS, Look.hdNames ? 1 : 0,
                     "How the picture's quality reads in its box on the info card, the TV guide and the players: its lines "
                             + "(1080p, 720p, 576p; a stream of another size its own, 900p) or its name.");
             case "uhdlabel": return new SettingsScreen.Picker("4K quality label", Look.UHD_LABELS, Look.uhdNames ? 1 : 0,
                     "How 4K reads in its box: 2160p (or the stream's own lines) or UHD / 4K, as before.");
             case "aspect.vod": return new SettingsScreen.Picker("Picture for movies and episodes", shapeNames(),
-                    shapeAt(PlayerPrefs.vodAspect(tv)), "Each film or series can keep its own, from the player's Picture.");
-            case "enhance": return new SettingsScreen.Picker(Enhance.TITLE, Enhance.NAMES, PlayerPrefs.enhance(tv),
-                    Enhance.ABOUT + " " + Enhance.ABOUT_EACH[PlayerPrefs.enhance(tv)] + ".");
+                    shapeAt(PlayerPrefs.vodAspect(tv)), "Movies and TV shows: each film or series can keep its own, from the player's "
+                            + "Picture. IMAX is here, never for live TV.");
+            case "enhance": return new SettingsScreen.Picker(Enhance.TITLE + " (" + MOVIES_AND_SHOWS + ")", Enhance.NAMES, PlayerPrefs.enhance(tv),
+                    Enhance.ABOUT + " " + Enhance.ABOUT_EACH[PlayerPrefs.enhance(tv)] + ". " + NOT_LIVE);
             case "delay": {
                 String[] n = new String[DELAYS.length];
                 int chosen = -1, d = PlayerPrefs.delayMs(tv);
@@ -626,9 +642,9 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "quality": PlayerPrefs.setQuality(tv, PlayerPrefs.QUALITY_CHOICES[i]); break;
             case "hdlabel": Look.setHdNames(tv, i == 1); break;
             case "uhdlabel": Look.setUhdNames(tv, i == 1); break;
-            case "aspect": PlayerPrefs.setAspect(tv, PlayerPrefs.DISPLAY_ORDER[i]); break;
+            case "aspect": PlayerPrefs.setAspect(tv, PlayerPrefs.LIVE_DISPLAY_ORDER[i]); break;
             case "aspect.vod": PlayerPrefs.setVodAspect(tv, PlayerPrefs.DISPLAY_ORDER[i]); break;
-            case "enhance": PlayerPrefs.setEnhance(tv, i); tv.live.enhanceChanged(); break;
+            case "enhance": PlayerPrefs.setEnhance(tv, i); break;
             case "delay": PlayerPrefs.setDelayMs(tv, DELAYS[i]); break;
             case "retries": PlayerPrefs.setRetries(tv, PlayerPrefs.RETRY_COUNTS[i]); break;
             case "subs.look": tv.live.subs.setLook(i); break;

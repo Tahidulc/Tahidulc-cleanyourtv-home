@@ -10,13 +10,11 @@ import androidx.media3.ui.PlayerView;
 
 /**
  * Live TV's picture (the full screen's and the guide's): a player view with no controls of its own that can be told a
- * shape (16:9 or 4:3) in place of the stream's own, and how to fit it (Aspect).
+ * shape (16:9 or 4:3) in place of the stream's own, and how to fit it (Aspect). No IMAX here: it is the film player's.
  */
 @OptIn(markerClass = UnstableApi.class)
 final class Video extends PlayerView {
     private float forced, natural;
-    /** IMAX: the picture grown to fill its frame, and the look for bars baked into the video. */
-    private final ImaxFit imax = new ImaxFit(this);
 
     Video(Context c) {
         this(c, null);
@@ -33,7 +31,6 @@ final class Video extends PlayerView {
     @Override protected void onContentAspectRatioChanged(AspectRatioFrameLayout frame, float ratio) {
         natural = ratio;
         super.onContentAspectRatioChanged(frame, forced > 0 ? forced : ratio);
-        if (imax != null) imax.videoChanged();
     }
 
     private void force(float ratio) {
@@ -73,12 +70,6 @@ final class Video extends PlayerView {
             }
             out.set(Math.max(0, x), Math.max(0, y), Math.min(w, x + f.getWidth()), Math.min(h, y + f.getHeight()));
         }
-        // IMAX grows the picture about the middle; what is seen of it is the view's part.
-        float k = imax.scale();
-        if (k != 1f) {
-            float cx = out.centerX(), cy = out.centerY(), hw = out.width() * k / 2f, hh = out.height() * k / 2f;
-            out.set(Math.max(0, cx - hw), Math.max(0, cy - hh), Math.min(w, cx + hw), Math.min(h, cy + hh));
-        }
         boolean whole = out.width() >= w - 1 && out.height() >= h - 1;
         if (whole && w > 0 && h > 0 && Math.abs((float) w / h - 16f / 9f) > 0.25f) {
             float pw = Math.min(w, h * 16f / 9f), ph = pw * 9f / 16f;
@@ -86,14 +77,8 @@ final class Video extends PlayerView {
         }
     }
 
-    @Override protected void onDetachedFromWindow() {
-        imax.stop();
-        super.onDetachedFromWindow();
-    }
-
     /** Fits the picture as the shape says. */
     void apply(Aspect a) {
-        imax.set(a == Aspect.IMAX, true);
         switch (a) {
             case FILL: setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_ZOOM); break;
             case STRETCH: setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FILL); break;

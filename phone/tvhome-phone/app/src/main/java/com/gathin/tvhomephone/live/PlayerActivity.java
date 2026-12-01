@@ -518,7 +518,6 @@ public class PlayerActivity extends AppCompatActivity {
         }
         if (cur != null) {
             aspect = Aspect.get(store, cur.key, landscape);
-            if (imaxButton != null) imaxButton.on(aspect == Aspect.IMAX);
             video.apply(aspect);
         }
         if (panelShown()) centreStrip();
@@ -645,7 +644,6 @@ public class PlayerActivity extends AppCompatActivity {
         // Held (the audio went elsewhere for a while): full screen is for watching.
         if (pb.paused()) pb.resume();
         aspect = Aspect.get(store, ch.key, landscape);
-        if (imaxButton != null) imaxButton.on(aspect == Aspect.IMAX);
         video.apply(aspect);
         if (swiped) {
             // A swipe: its channel card says what's on; the panel, when up, follows the change; the tile goes.
@@ -839,7 +837,6 @@ public class PlayerActivity extends AppCompatActivity {
         aspect = a;
         Aspect.set(store, cur.key, landscape, a);
         video.apply(a);
-        if (imaxButton != null) imaxButton.on(a == Aspect.IMAX);
         if (announce) {
             zoom.setText(aspectLabel(a));
             fade(zoom, true);
@@ -854,7 +851,6 @@ public class PlayerActivity extends AppCompatActivity {
             case STRETCH: return R.string.live_stretch;
             case WIDE: return R.string.live_wide;
             case FOUR_THREE: return R.string.live_four_three;
-            case IMAX: return R.string.live_imax;
             default: return R.string.live_fit;
         }
     }
@@ -1472,46 +1468,13 @@ public class PlayerActivity extends AppCompatActivity {
         for (Aspect a : Aspect.values()) {
             TextView t = Ui.guideChip(c, getString(aspectLabel(a)), a == aspect);
             t.setOnClickListener(v -> {
-                setAspect(a, a == Aspect.IMAX);
+                setAspect(a, false);
                 for (TextView x : shapes) Ui.styleChip(c, x, x == v);
             });
             shapes.add(t);
             addChip(shapeRow, t);
         }
-        TextView imaxNote = Ui.text(c, getString(R.string.live_imax_note), 12, Ui.DIM, false);
-        imaxNote.setPadding(0, Ui.dp(c, 6), 0, 0);
-        box.addView(imaxNote);
-        // IMAX for every channel that has no choice of its own (off unless turned on here).
-        List<TextView> imaxAll = new ArrayList<>();
-        LinearLayout imaxRow = chipRow(c, box, R.string.live_imax_default);
-        for (boolean on : new boolean[]{false, true}) {
-            TextView t = Ui.guideChip(c, getString(on ? R.string.live_imax_on : R.string.live_off), Aspect.imaxDefault(store) == on);
-            t.setOnClickListener(v -> {
-                Aspect.setImaxDefault(store, on);
-                for (TextView x : imaxAll) Ui.styleChip(c, x, x == v);
-            });
-            imaxAll.add(t);
-            addChip(imaxRow, t);
-        }
-        // Enhance picture: Off, Auto or Strong (Enhance says when it helps; HDR and 4K are left as they are).
-        List<TextView> enhanceChips = new ArrayList<>();
-        LinearLayout enhanceRow = chipRow(c, box, R.string.live_enhance);
-        TextView enhanceNote = Ui.text(c, "", 12, Ui.DIM, false);
-        enhanceNote.setPadding(0, Ui.dp(c, 6), 0, 0);
-        for (int m = Enhance.OFF; m <= Enhance.STRONG; m++) {
-            final int mode = m;
-            TextView t = Ui.guideChip(c, Enhance.NAMES[m], EnhanceControl.mode(c) == m);
-            t.setOnClickListener(v -> {
-                EnhanceControl.setMode(c, mode);
-                pb.enhanceChanged();
-                for (TextView x : enhanceChips) Ui.styleChip(c, x, x == v);
-                enhanceNote.setText(Enhance.noteFor(mode, pb.enhanceOn(), EnhanceControl.why()));
-            });
-            enhanceChips.add(t);
-            addChip(enhanceRow, t);
-        }
-        enhanceNote.setText(Enhance.noteFor(EnhanceControl.mode(c), pb.enhanceOn(), EnhanceControl.why()));
-        box.addView(enhanceNote);
+        // No IMAX and no Enhance for live TV (the family's: films and TV shows only, in the film player).
 
         // The info tile: Auto (by what's on) or one style for everything, the guide panel as before among them.
         List<TextView> looks = new ArrayList<>();
@@ -2157,12 +2120,6 @@ public class PlayerActivity extends AppCompatActivity {
             hideOverlay();
             CastSheet.show(this, cur);
         }));
-        // IMAX and Enhance picture by themselves, beside the options (their dot while on).
-        imaxButton = glassButton(VodGlass.Glyph.IMAX, "IMAX", v -> toggleImax());
-        top.addView(imaxButton);
-        enhanceButton = glassButton(VodGlass.Glyph.ENHANCE, "Enhance", v -> nextEnhance());
-        enhanceButton.on(EnhanceControl.mode(this) > Enhance.OFF);
-        top.addView(enhanceButton);
         top.addView(button(R.drawable.live_ic_more, R.string.live_options, v -> options()));
         if (pipSupported()) top.addView(button(R.drawable.live_ic_pip, R.string.live_pip, v -> pipAndLeave()));
         top.addView(button(R.drawable.live_ic_close, R.string.live_close, v -> close()));
@@ -2439,36 +2396,6 @@ public class PlayerActivity extends AppCompatActivity {
         tabRecent.setVisibility(recentList.isEmpty() ? View.GONE : View.VISIBLE);
         if (recentList.isEmpty()) stripRecent = false;
         paintStripTabs();
-    }
-
-    /** IMAX's and Enhance's round buttons (VodGlass's, as the film player has them). */
-    private VodGlass.Glyph imaxButton, enhanceButton;
-
-    private VodGlass.Glyph glassButton(int kind, String said, View.OnClickListener l) {
-        VodGlass.Glyph g = VodGlass.button(this, kind, said, l);
-        int s = com.gathin.tvhomephone.glass.Wide.tablet(this) ? 56 : 48;
-        g.setBackground(TvLook.dark(this, s / 2f));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Ui.dp(this, s), Ui.dp(this, s));
-        lp.leftMargin = Ui.dp(this, 8);
-        g.setLayoutParams(lp);
-        return g;
-    }
-
-    /** IMAX's button: this channel's shape between Fit and IMAX, with a word at the top. */
-    private void toggleImax() {
-        if (cur == null) return;
-        Aspect to = aspect == Aspect.IMAX ? Aspect.FIT : Aspect.IMAX;
-        setAspect(to, false);
-        VodGlass.toast(root, to == Aspect.IMAX ? "IMAX on" : "IMAX off");
-    }
-
-    /** Enhance's button: Off, Auto, Strong in turn, with a word of what it is now (or why it can't be on). */
-    private void nextEnhance() {
-        int next = VodGlass.nextEnhance(EnhanceControl.mode(this));
-        EnhanceControl.setMode(this, next);
-        pb.enhanceChanged();
-        enhanceButton.on(next > Enhance.OFF);
-        VodGlass.toast(root, VodGlass.enhanceWords(next, pb.enhanceOn(), EnhanceControl.why()));
     }
 
     private ImageButton button(int icon, int label, View.OnClickListener l) {

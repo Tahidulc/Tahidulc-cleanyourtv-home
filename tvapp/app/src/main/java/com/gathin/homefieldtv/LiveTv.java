@@ -148,16 +148,10 @@ final class LiveTv {
     /** Subtitles over the full-screen picture: the channel's own, or made on this TV (Automatic). */
     final LiveSubs subs;
     private ExoPlayer player;
-    /** IMAX: the black around its frame, the change over 300 ms, the tag, the look for bars baked into the video. */
-    private ImaxStage.Bars bars;
-    private ImaxStage.Tween tween;
-    private ImaxStage.Tag imaxTag;
-    private ImaxScan scan;
-    private float imaxShape;
-    private boolean imaxAnimate;
-    private int shapeSeen = -1;
-    /** Enhance picture on the channel's player. */
-    private EnhanceControl enhance;
+    /*
+     * No IMAX and no Enhance on live TV, its catch-up or its archive (the family's: "for films and TV shows only"): the
+     * live player is never given video effects (no setVideoEffects, no OpenGL in its path) and never reframed.
+     */
     private Channel cur;
     private int retries, state = IDLE;
     private boolean asHls;
@@ -258,23 +252,6 @@ final class LiveTv {
         }
         picture.setVisibility(View.GONE);
         layer.addView(picture, new FrameLayout.LayoutParams(1, 1));
-        if (picture instanceof SurfaceView) {
-            bars = new ImaxStage.Bars(c);
-            layer.addView(bars, new FrameLayout.LayoutParams(1, 1));
-            tween = new ImaxStage.Tween(this::placeVideo);
-            scan = new ImaxScan((SurfaceView) picture, new ImaxScan.Host() {
-                @Override public float videoAspect() {
-                    return videoH > 0 ? videoW / (float) videoH : 0f;
-                }
-
-                @Override public void shape(float contentAspect) {
-                    imaxShape = contentAspect;
-                    imaxAnimate = true;
-                    layout();
-                }
-            });
-            layer.addView(imaxTag = new ImaxStage.Tag(c), ImaxStage.Tag.where());
-        }
         note = new TextView(c);
         note.setTypeface(Type.face(Type.MEDIUM));
         note.setTextColor(Dark.TEXT);
@@ -398,22 +375,7 @@ final class LiveTv {
 
     /** The picture placed again (its shape changed in the player's menu). */
     void refit() {
-        int before = shapeSeen;
-        imaxAnimate = true;
         layout();
-        if (imaxTag != null && PlayerPrefs.isImax(shapeSeen) && shapeSeen != before) {
-            imaxTag.flash(shapeSeen == PlayerPrefs.IMAX_FULL ? "IMAX FULL" : "IMAX");
-        }
-    }
-
-    /** Enhance picture changed (the player's menu, or Settings): decided afresh for the picture on. */
-    void enhanceChanged() {
-        if (enhance != null) enhance.changed();
-    }
-
-    /** Whether Enhance picture is applied to the channel on now. */
-    boolean enhanceOn() {
-        return enhance != null && enhance.on();
     }
 
     // ---- what the player's bar and banner say of the picture and the sound -------------------------------------------
@@ -500,37 +462,20 @@ final class LiveTv {
     private void layout() {
         if (where.isEmpty()) return;
         int x = where.left, y = where.top, w = where.width(), hh = where.height();
-        if (!Exec.inline && tween != null) {
-            int mode = full() && cur != null ? PlayerPrefs.aspectFor(app, cur.key) : PlayerPrefs.FIT;
-            int[] p = Picture.place(mode, videoW, videoH, imaxShape, x, y, w, hh);
-            int[] f = {x, y, w, hh};
-            if (PlayerPrefs.isImax(mode)) {
-                int[] fr = com.gathin.homefieldtv.prefs.Imax.frame(mode == PlayerPrefs.IMAX_FULL, w, hh);
-                f = new int[]{x + (w - fr[0]) / 2, y + (hh - fr[1]) / 2, fr[0], fr[1]};
-            }
-            boolean animate = imaxAnimate && (PlayerPrefs.isImax(mode) || PlayerPrefs.isImax(shapeSeen));
-            imaxAnimate = false;
-            shapeSeen = mode;
-            tween.go(new int[]{p[0], p[1], p[2], p[3], f[0], f[1], f[2], f[3]}, animate);
-            if (PlayerPrefs.isImax(mode) && state == PLAYING) scan.start();
-            else scan.stop();
-        } else {
-            place(picture, x, y, w, hh);
-            subs.frame(where, x, y, w, hh);
+        if (!Exec.inline) {
+            // Live's shapes only (PlayerPrefs.live: a channel that had IMAX kept plays as Normal).
+            int mode = full() && cur != null ? PlayerPrefs.live(PlayerPrefs.aspectFor(app, cur.key)) : PlayerPrefs.FIT;
+            int[] p = Picture.place(mode, videoW, videoH, x, y, w, hh);
+            x = p[0];
+            y = p[1];
+            w = p[2];
+            hh = p[3];
         }
+        place(picture, x, y, w, hh);
+        subs.frame(where, x, y, w, hh);
         place(note, where.left, where.top, where.width(), where.height());
         place(ring, where.left, where.top, where.width(), where.height());
         note.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Math.max(Ui.f(22), where.height() / 14f));
-    }
-
-    /** The picture and its frame put where the tween has them (eight numbers: the video's x, y, w, h, then the frame's). */
-    private void placeVideo(int[] r) {
-        place(picture, r[0], r[1], r[2], r[3]);
-        place(bars, where.left, where.top, where.width(), where.height());
-        bars.frame(r[4] - where.left, r[5] - where.top, r[6], r[7]);
-        // The words go on the picture's frame (IMAX's picture is bigger than its frame), never off it.
-        if (PlayerPrefs.isImax(shapeSeen)) subs.frame(where, r[4], r[5], r[6], r[7]);
-        else subs.frame(where, r[0], r[1], r[2], r[3]);
     }
 
     /**
@@ -684,8 +629,6 @@ final class LiveTv {
         hlsRefused = false;
         asHls = Streams.looksHls(stream().url);
         videoW = videoH = rawW = rawH = 0;
-        imaxShape = 0f;
-        if (scan != null) scan.reset();
         tunedTo(c);
         if (!where.isEmpty()) {
             layout();
@@ -789,11 +732,7 @@ final class LiveTv {
         // Films play with every channel's sound offset.
         PlayerPrefs.useDelay(app, null);
         diag.stopped();
-        if (scan != null) scan.stop();
-        if (tween != null) tween.cancel();
         if (player != null) {
-            if (enhance != null) enhance.detach();
-            enhance = null;
             player.removeListener(listener);
             player.removeAnalyticsListener(diag);
             formats.detach();
@@ -968,8 +907,6 @@ final class LiveTv {
         inWindow = false;
         asHls = false;
         videoW = videoH = rawW = rawH = 0;
-        imaxShape = 0f;
-        if (scan != null) scan.reset();
         arc = new Archive(c, start, programmeEnd > start ? programmeEnd : programmeEnd(c, start));
         arc.offset = ask[1];
         if (!where.isEmpty()) {
@@ -1024,11 +961,6 @@ final class LiveTv {
         player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
         player.addListener(listener);
-        enhance = new EnhanceControl(app, player, Motion::lite);
-        // Enhance off after being on (a 4K channel after an HD one): the channel again on a new player, straight to the
-        // screen, as Media3 keeps its effects path for the player that had them.
-        enhance.onFreshPlayer(() -> h.post(this::freshPlayer));
-        if (cur != null && cur.key.equals(enhanceHeld)) enhance.holdOff(true);
         formats.attach(player);
         // The play log hears the player's own events (stalls, failed loads, errors, dropped frames).
         ExoPlayer p = player;
@@ -1048,28 +980,8 @@ final class LiveTv {
         subs.attach(player);
     }
 
-    /** The channel playing again on a new player (EnhanceControl.onFreshPlayer). */
-    private void freshPlayer() {
-        if (player == null || cur == null) return;
-        // Once for the channel: Enhance stays off on it until another channel plays.
-        enhanceHeld = cur.key;
-        if (enhance != null) enhance.detach();
-        enhance = null;
-        player.removeListener(listener);
-        player.removeAnalyticsListener(diag);
-        formats.detach();
-        player.release();
-        player = null;
-        ensure();
-        prepare();
-    }
-
-    /** The channel Enhance is held off on (it was given a new player for going off), or null. */
-    private String enhanceHeld;
-
     private void prepare() {
         if (player == null || cur == null) return;
-        if (enhance != null) enhance.holdOff(cur.key.equals(enhanceHeld));
         h.removeCallbacks(stallCheck);
         h.removeCallbacks(retry);
         everReady = false;
@@ -1609,16 +1521,10 @@ final class LiveTv {
 
         @Override public void onVideoSizeChanged(@NonNull VideoSize size) {
             if (size.width <= 0 || size.height <= 0) return;
-            float was = videoH > 0 ? videoW / (float) videoH : 0f;
             rawW = size.width;
             rawH = size.height;
             videoW = Math.round(size.width * size.pixelWidthHeightRatio);
             videoH = size.height;
-            // A picture of another shape has other bars: looked for afresh.
-            if (Math.abs(was - videoW / (float) videoH) > 0.01f) {
-                imaxShape = 0f;
-                if (scan != null) scan.reset();
-            }
             layout();
         }
     };

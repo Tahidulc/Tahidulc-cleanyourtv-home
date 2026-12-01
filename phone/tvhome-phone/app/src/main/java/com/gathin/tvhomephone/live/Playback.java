@@ -103,17 +103,10 @@ final class Playback {
     private int state = IDLE, retries;
     private boolean asHls, firstFrame;
     private Host front, standby;
-    private EnhanceControl enhance;
-
-    /** Enhance picture's choice changed: decided afresh for the channel on. */
-    void enhanceChanged() {
-        if (enhance != null) enhance.changed();
-    }
-
-    /** Whether Enhance picture is applied to the channel on now. */
-    boolean enhanceOn() {
-        return enhance != null && enhance.on();
-    }
+    /*
+     * No Enhance and no IMAX on live TV (the family's: films and TV shows only): the live player is never given video
+     * effects; the film player (VodPlayerActivity) has both.
+     */
     private final Runnable retry = this::prepare;
     /**
      * Home's Recently watched: a channel counts once it has played WATCHED_AFTER (zapping past doesn't), then the
@@ -342,8 +335,6 @@ final class Playback {
         if (replaying && front != null) front.onReplay(false);
         replaying = false;
         if (player != null) {
-            if (enhance != null) enhance.detach();
-            enhance = null;
             player.removeListener(listener);
             if (front != null) front.view().setPlayer(null);
             player.release();
@@ -377,11 +368,6 @@ final class Playback {
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);
         player.setHandleAudioBecomingNoisy(true);
         player.addListener(listener);
-        // Enhance picture (Settings in the player's options): the picture sharpened and upscaled where it helps.
-        enhance = new EnhanceControl(app, player, () -> {
-            PlayerView v = front == null ? null : front.view();
-            return v == null ? null : new int[]{v.getWidth(), v.getHeight()};
-        });
         NightSound.follow(app, player);
         if (front != null) front.view().setPlayer(player);
     }

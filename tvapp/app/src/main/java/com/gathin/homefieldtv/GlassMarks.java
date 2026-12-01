@@ -11,13 +11,13 @@ import com.gathin.homefieldtv.prefs.Enhance;
 import com.gathin.homefieldtv.prefs.PlayerPrefs;
 
 /**
- * The Glass player's two picture buttons, shared by the film player (VodOverlay's round buttons, VodMenu) and live TV
- * (PlayerBar's pills): IMAX's drawn wordmark (res/drawable/mark_imax) and Enhance's four-pointed sparkle with "AI",
+ * The Glass film player's two picture buttons (VodOverlay's round buttons, VodMenu), for films and TV shows only (never
+ * live TV, the family's): IMAX's drawn wordmark (res/drawable/mark_imax) and Enhance's four-pointed sparkle with "AI",
  * and what pressing them does, the same everywhere:
  *
  * <pre>
  *   IMAX       OK: Normal and IMAX in turn (Normal: the shape every picture starts with, else Fit); IMAX Full from its
- *              menu (or OK held); the choice kept for the film, or the channel
+ *              menu; the choice kept for the film or series
  *   Enhance    OK: Off, Auto, Strong in turn (its menu has them too); over HDR it says why it can't be on
  * </pre>
  *
@@ -27,7 +27,7 @@ import com.gathin.homefieldtv.prefs.PlayerPrefs;
 final class GlassMarks {
     private GlassMarks() {}
 
-    /** What IMAX's and Enhance's buttons and menus work on: a film, or a live channel. */
+    /** What IMAX's and Enhance's buttons and menus work on: the film or episode playing. */
     interface Picture {
         /** The shape in use (PlayerPrefs' Display mode) for what plays. */
         int aspectNow();

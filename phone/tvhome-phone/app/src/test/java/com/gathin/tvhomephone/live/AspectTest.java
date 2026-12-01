@@ -85,35 +85,40 @@ public class AspectTest {
         assertEquals(0f, Aspect.FILL.ratio, 0f);
     }
 
-    @Test public void imaxIsOffUntilTurnedOnForEveryChannel() {
+    @Test public void liveTvHasNoImaxAChannelThatHadItStartsAsChannelsDo() {
+        // IMAX is the film player's only (the family's): not among live's shapes.
+        for (Aspect a : Aspect.values()) assertFalse(a.name(), a.name().contains("IMAX"));
         MapStore s = new MapStore();
-        assertFalse(Aspect.imaxDefault(s));
+        // Kept by 5.48 and 5.49: a channel's IMAX and "IMAX for every channel".
+        s.m.put("aspect:a", "IMAX");
+        s.m.put("aspect-portrait:a", "IMAX");
+        s.m.put("imax-default", "1");
         assertEquals(Aspect.STRETCH, Aspect.get(s, "a", true));
-        Aspect.setImaxDefault(s, true);
-        assertTrue(Aspect.imaxDefault(s));
-        // Every channel with no pick of its own starts in IMAX, each way round.
-        assertEquals(Aspect.IMAX, Aspect.get(s, "a", true));
-        assertEquals(Aspect.IMAX, Aspect.get(s, "a", false));
-        // A channel's own pick beats it, and is kept (the plain default is not what channels start with now).
-        Aspect.set(s, "b", true, Aspect.STRETCH);
-        assertEquals(Aspect.STRETCH, Aspect.get(s, "b", true));
-        assertTrue(s.m.containsKey("aspect:b"));
-        // Picking IMAX itself keeps nothing while it is the start; turned off again, the channel is as it was.
-        Aspect.set(s, "c", true, Aspect.IMAX);
-        assertFalse(s.m.containsKey("aspect:c"));
-        Aspect.setImaxDefault(s, false);
-        assertEquals(Aspect.STRETCH, Aspect.get(s, "c", true));
-        assertFalse(s.m.containsKey("imax-default"));
+        assertEquals(Aspect.FIT, Aspect.get(s, "a", false));
+        assertEquals(Aspect.STRETCH, Aspect.get(s, "other", true));
+        assertNull(Aspect.parse("IMAX"));
+        // A channel's own pick is still its own.
+        Aspect.set(s, "b", true, Aspect.FILL);
+        assertEquals(Aspect.FILL, Aspect.get(s, "b", true));
     }
 
-    @Test public void imaxPerChannelWhenTheDefaultIsOff() {
-        MapStore s = new MapStore();
-        Aspect.set(s, "a", true, Aspect.IMAX);
-        assertEquals(Aspect.IMAX, Aspect.get(s, "a", true));
-        assertEquals(Aspect.STRETCH, Aspect.get(s, "other", true));
-        assertEquals(Aspect.FIT, Aspect.IMAX.toggled());
-        assertEquals(Aspect.STRETCH, Aspect.IMAX.toggled(true));
-        assertEquals(0f, Aspect.IMAX.ratio, 0f);
-        assertEquals(Aspect.IMAX, Aspect.parse("IMAX"));
+    @Test public void theLivePlayerNeverSetsVideoEffectsTheFilmPlayerKeepsImaxAndEnhance() throws Exception {
+        String live = source("Playback.java") + source("PlayerActivity.java") + source("Video.java") + source("Inline.java");
+        assertFalse(live.contains("setVideoEffects("));
+        assertFalse(live.contains("EnhanceControl"));
+        assertFalse(live.contains("ImaxFit"));
+        assertFalse(live.contains("Glyph.IMAX"));
+        assertFalse(live.contains("Glyph.ENHANCE"));
+        assertFalse(live.contains("live_imax_default"));
+        String film = source("VodPlayerActivity.java");
+        assertTrue(film.contains("new EnhanceControl("));
+        assertTrue(film.contains("new ImaxFit("));
+        assertTrue(film.contains("IMAX"));
+    }
+
+    private static String source(String name) throws Exception {
+        java.io.File f = new java.io.File("src/main/java/com/gathin/tvhomephone/live/" + name);
+        if (!f.exists()) f = new java.io.File("app/src/main/java/com/gathin/tvhomephone/live/" + name);
+        return new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8);
     }
 }
