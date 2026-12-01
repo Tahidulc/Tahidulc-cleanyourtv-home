@@ -33,12 +33,13 @@ public class RecentChannelsTest {
         assertEquals(Arrays.asList("a", "b"), RecentChannels.add(Arrays.asList("a", "", "b"), ""));
     }
 
-    @Test public void elevenKeptTheOldestDropped() {
-        List<String> l = RecentChannels.add(keys(11), "new");
-        assertEquals(RecentChannels.MAX + 1, l.size());
+    @Test public void twentyKeptTheOldestDropped() {
+        List<String> l = RecentChannels.add(keys(RecentChannels.KEEP), "new");
+        assertEquals(RecentChannels.KEEP, l.size());
+        assertTrue("ten or more kept", RecentChannels.KEEP >= 10);
         assertEquals("new", l.get(0));
-        assertFalse(l.contains("c10"));
-        assertTrue(l.contains("c9"));
+        assertFalse(l.contains("c" + (RecentChannels.KEEP - 1)));
+        assertTrue(l.contains("c" + (RecentChannels.KEEP - 2)));
     }
 
     @Test public void theRowLeavesOutTheOnePlayingAndShowsTen() {

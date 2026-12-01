@@ -79,13 +79,13 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
             VIDEO, AUDIO, OFFSET, CAPTIONS, DISPLAY, SLEEP, FAVOURITE, OPTIONS, EXIT};
     static final int ROW = (ORDER.length + 1) / 2;
     /** Where the pills are (design px: across the overlay as its recent channels are, from where they start). */
-    static final float X = RecentGrid.X, W = RecentGrid.W, GAP = RecentGrid.GAP, TOP = RecentGrid.TOP;
+    static final float X = 48f, W = 1824f, GAP = 14f, TOP = 734f;
     static final float PILL_W = (W - (ROW - 1) * GAP) / ROW, PILL_H = 86f, PILL_R = 22f;
     /** In a pill (design px from its top left, inside its hairline): the icon's middle, the words' left, their baselines. */
     static final float ICON = 30f, ICON_X = 1f + 14f + ICON / 2f, WORDS_X = 1f + 14f + ICON + 12f, WORDS_PAD = 15f,
             NAME_Y = 39f, VALUE_Y = 61f;
     /** The line over the pills (its middle), the keys' line (its middle this far under them). */
-    static final float HEAD_Y = RecentGrid.HEAD_Y, HINT_BELOW = 50f;
+    static final float HEAD_Y = 703f, HINT_BELOW = 50f;
     /** The top of everything the pills bring (their line), for the subtitles to stay above. */
     static final float HEAD_TOP = 688f;
     /** The remote's pill: how much bigger, its shadow (0 14 34 at 55 %). */

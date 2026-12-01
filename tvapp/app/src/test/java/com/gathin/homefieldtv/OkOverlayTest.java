@@ -162,38 +162,38 @@ public class OkOverlayTest {
         assertEquals(0, recents.focus());
         assertEquals(ch.get(1).key, recents.focused().key);
 
-        // The card low: drawn from 352 to 674 and nothing above the scrim's start (the picture clear at the top).
+        // The card low: drawn from 648 to 888 (the card and the row the bottom 40 %), nothing above the scrim's start.
         Bitmap b = drawn(panels);
-        assertTrue("the card", (b.getPixel(960, 500) >>> 24) > 200);
-        assertTrue("its bottom", (b.getPixel(960, 670) >>> 24) > 200);
-        assertTrue("over the picture's top (the card's soft shadow aside)", clear(b, 0, 0, 1920, Math.round(InfoCard.STACK_Y) - 100));
+        assertTrue("the card", (b.getPixel(960, 700) >>> 24) > 200);
+        assertTrue("its bottom", (b.getPixel(960, 884) >>> 24) > 200);
+        assertTrue("not higher", (b.getPixel(960, 600) >>> 24) < 200);
+        assertTrue("over the picture's top", clear(b, 0, 0, 1920, Math.round(PlayerBar.SCRIM_TOP)));
         b.recycle();
-        // The cards: both rows drawn, and nothing under the keys' line.
+        // The tiles: one row, and nothing between the card and the row's line, nor at the foot.
         b = drawn(recents);
-        assertTrue("first row", (b.getPixel(200, 794) >>> 24) == 255);
-        assertTrue("second row", (b.getPixel(1700, 928) >>> 24) == 255);
-        assertTrue("nothing between the card and the line", clear(b, 0, 0, 1920, 680));
-        assertTrue("nothing at the foot", clear(b, 0, 1060, 1920, 1080));
+        assertTrue("a tile", (b.getPixel(400, 990) >>> 24) > 200);
+        assertTrue("another", (b.getPixel(1500, 990) >>> 24) > 200);
+        assertTrue("nothing between the card and the line", clear(b, 0, 0, 1920, 886));
+        assertTrue("nothing at the foot", clear(b, 400, 1064, 1920, 1080));
         b.recycle();
 
-        // Left and Right along a row, stopping at its ends; Down to the second row, Up back.
+        // Left and Right along the row, stopping at its ends, the row scrolling to keep the remote's tile in sight.
         press(a, KeyEvent.KEYCODE_DPAD_LEFT);
         assertEquals(0, recents.focus());
-        press(a, KeyEvent.KEYCODE_DPAD_RIGHT, 6);
-        assertEquals(4, recents.focus());
-        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals(0f, recents.scrolled(), 0f);
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT, 12);
         assertEquals(9, recents.focus());
+        assertTrue("scrolled", recents.scrolled() > 0f);
+        assertTrue("the last tile in sight", RecentGrid.tileX(9, recents.scrolled()) + RecentGrid.CARD_W <= RecentGrid.X + RecentGrid.W);
         press(a, KeyEvent.KEYCODE_DPAD_LEFT, 2);
         assertEquals(7, recents.focus());
         press(a, KeyEvent.KEYCODE_DPAD_UP);
-        assertEquals(2, recents.focus());
-        press(a, KeyEvent.KEYCODE_DPAD_UP);
-        assertEquals("nothing above but the card", 2, recents.focus());
+        assertEquals("nothing above but the card", 7, recents.focus());
         assertEquals(LiveScreen.OVERLAY, mode(a));
 
-        // OK on a card watches its channel (its card comes up).
+        // OK on a tile watches its channel (its card comes up).
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
-        assertEquals(ch.get(3).key, playing(a));
+        assertEquals(ch.get(8).key, playing(a));
         assertEquals(LiveScreen.BANNER, mode(a));
     }
 
@@ -206,18 +206,18 @@ public class OkOverlayTest {
         PlayerBar bar = (PlayerBar) field(a.top(), "bar");
         View panels = (View) field(a.top(), "panels");
         Bitmap before = drawn(panels);
-        // The middle card of the second row, then Down: the settings, the remote on the pill under it.
+        // The third tile, then Down: the settings, the remote on the pill under it.
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT, 2);
-        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals(7, recents.focus());
+        assertEquals(2, recents.focus());
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals(LiveScreen.BAR, mode(a));
         assertTrue(bar.isOpen());
         assertEquals(View.GONE, recents.getVisibility());
-        assertEquals(PlayerBar.ORDER[4], bar.focusedItem());
-        // The card stays exactly where it was.
+        assertEquals(PlayerBar.ORDER[2], bar.focusedItem());
+        // The card moves up over the pills (InfoCard.BAR_Y), clear of their line.
         Bitmap after = drawn(panels);
-        for (int y = 360; y < 670; y += 37) assertEquals("the card at " + y, before.getPixel(400, y), after.getPixel(400, y));
+        assertTrue("low over the tiles before", (before.getPixel(400, 700) >>> 24) > 200 && (before.getPixel(400, 500) >>> 24) < 200);
+        assertTrue("up over the pills after", (after.getPixel(400, 500) >>> 24) > 200);
         before.recycle();
         after.recycle();
         // Along the pills, down to the second row, up, and up again: back to the second row's card under it.
@@ -231,7 +231,7 @@ public class OkOverlayTest {
         assertEquals(LiveScreen.OVERLAY, mode(a));
         assertFalse(bar.isOpen());
         assertEquals(View.VISIBLE, recents.getVisibility());
-        assertEquals(9, recents.focus());
+        assertEquals("the tile nearest the pill", 8, recents.focus());
 
         // A picture and sound pill opens its picker, the card staying; Back closes it all.
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
@@ -260,7 +260,7 @@ public class OkOverlayTest {
         // The card with them, low as with OK.
         Bitmap b = drawn(panels);
         assertTrue("the card", (b.getPixel(960, 500) >>> 24) > 200);
-        assertTrue("over the picture's top (the card's soft shadow aside)", clear(b, 0, 0, 1920, Math.round(InfoCard.STACK_Y) - 100));
+        assertTrue("over the picture's top", clear(b, 0, 0, 1920, Math.round(PlayerBar.SCRIM_TOP)));
         b.recycle();
         // Every button but the Scoreboard (held OK's now), and the TV guide first.
         assertEquals(18, PlayerBar.ORDER.length);
@@ -288,15 +288,20 @@ public class OkOverlayTest {
     @Test public void everythingIsInsideTheScreenAndEveryPillsWordsAreWhole() {
         Type.init(RuntimeEnvironment.getApplication());
         Ui.init(RuntimeEnvironment.getApplication());
-        // The card ends a line above the recent channels' line; the cards, the pills and their keys' lines in the screen.
-        assertTrue(InfoCard.STACK_Y + InfoCard.H + 12f <= RecentGrid.HEAD_Y - 12f);
-        assertTrue(InfoCard.STACK_Y > PlayerBar.SCRIM_TOP);
-        float cards = RecentGrid.TOP + 2 * RecentGrid.CARD_H + RecentGrid.GAP;
-        assertTrue(cards + RecentGrid.HINT_BELOW + 16f <= 1080f - 24f);
+        // The card ends above the recent channels' line, the tiles in the screen; the card and the row together the
+        // bottom 40 % of the screen at most, about 38 % less high than before (352 to 1050); over the pills, the card
+        // clear of their line; the pills and their keys' line in the screen.
+        assertTrue(InfoCard.STACK_Y + InfoCard.H + 8f <= RecentGrid.HEAD_Y - 10f);
+        assertTrue(RecentGrid.TOP + RecentGrid.CARD_H <= 1080f - 20f);
+        assertTrue("the bottom 40 %", 1080f - InfoCard.STACK_Y <= 0.4f * 1080f + 0.5f);
+        assertTrue("35 to 40 % less", 1080f - InfoCard.STACK_Y <= (1050f - 352f) * 0.65f);
+        assertTrue(InfoCard.BAR_Y + InfoCard.H + 12f <= PlayerBar.HEAD_TOP);
+        assertTrue(InfoCard.BAR_Y > PlayerBar.SCRIM_TOP);
+        assertEquals(200f, RecentGrid.CARD_W, 0f);
+        assertTrue("its words readable from the sofa", InfoCard.DESC_SIZE >= 22f);
         float pills = PlayerBar.TOP + 2 * PlayerBar.PILL_H + PlayerBar.GAP;
         assertTrue(pills + PlayerBar.HINT_BELOW + 16f <= 1080f - 24f);
         assertEquals(1872f, RecentGrid.X + RecentGrid.W, 0f);
-        assertEquals(RecentGrid.W, 5 * RecentGrid.CARD_W + 4 * RecentGrid.GAP, 0.01f);
         assertEquals(RecentGrid.W, PlayerBar.ROW * PlayerBar.PILL_W + (PlayerBar.ROW - 1) * PlayerBar.GAP, 0.01f);
         // The pills' words (the longest each can say) whole in their room, never cut.
         TextPaint name = Type.paint(18f, Type.SEMIBOLD, 0xFFFFFFFF), value = Type.paint(15f, Type.REGULAR, 0xFFFFFFFF);

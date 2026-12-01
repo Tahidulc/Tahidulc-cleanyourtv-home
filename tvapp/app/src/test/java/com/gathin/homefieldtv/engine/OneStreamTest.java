@@ -208,6 +208,7 @@ public class OneStreamTest {
 
     @Before public void before() {
         Exec.inline = false;
+        LiveHttp.forgetAll();
         StreamGate.reset();
         StreamStats.reset();
     }
@@ -414,6 +415,32 @@ public class OneStreamTest {
         assertEquals(java.util.Arrays.asList(URL, lb, URL, lb), new ArrayList<>(p.urls));
         assertEquals(1, p.most.get());
         s.close();
+    }
+
+    @Test public void aChannelChangedBackToSkipsItsRedirectAndFallsBackWhenItsTokenRanOut() throws Exception {
+        String lb = "https://edge.provider.invalid/hls/token-abc/1234.ts";
+        // The first time: the channel's own address, sent on to the load balancer.
+        Provider p = new Provider(new Script("to", 302, lb, new byte[0], END), Script.ok("edge", 10, HANG));
+        LiveHttp s = source(p, StreamGate.newSession());
+        s.open(spec());
+        assertEquals(10 * 188, readBytes(s, 10 * 188));
+        s.close();
+        assertEquals(java.util.Arrays.asList(URL, lb), new ArrayList<>(p.urls));
+        // Changed back to within the moment: straight to where it was sent, no hop.
+        Provider q = new Provider(Script.ok("edge", 10, HANG));
+        LiveHttp s2 = source(q, StreamGate.newSession());
+        s2.open(spec());
+        assertEquals(10 * 188, readBytes(s2, 10 * 188));
+        s2.close();
+        assertEquals(java.util.Collections.singletonList(lb), new ArrayList<>(q.urls));
+        // Its token run out (refused there): the channel's own address at once, sent on afresh.
+        Provider r = new Provider(Script.status("gone", 403), new Script("to", 302, lb, new byte[0], END), Script.ok("edge", 10, HANG));
+        LiveHttp s3 = source(r, StreamGate.newSession());
+        s3.open(spec());
+        assertEquals(10 * 188, readBytes(s3, 10 * 188));
+        s3.close();
+        assertEquals(java.util.Arrays.asList(lb, URL, lb), new ArrayList<>(r.urls));
+        assertEquals(1, r.most.get());
     }
 
     @Test public void aPlaylistGivenAsMpegTsJustEnds() throws Exception {

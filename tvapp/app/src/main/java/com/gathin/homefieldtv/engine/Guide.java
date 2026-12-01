@@ -347,7 +347,9 @@ public final class Guide {
                         if (ev != XmlPullParser.START_TAG) continue;
                         String inner = p.getName();
                         if ("title".equals(inner) && title.isEmpty()) title = p.nextText().trim();
-                        else if ("desc".equals(inner) && desc.isEmpty() && room[0] > 0) desc = shortDesc(p.nextText());
+                        // What is on now always keeps its description (the card's: the family's "blank when you
+                        // click OK"), past the budget too: one a channel at most.
+                        else if ("desc".equals(inner) && desc.isEmpty() && (room[0] > 0 || a <= now && now < b)) desc = shortDesc(p.nextText());
                         else if ("category".equals(inner) && cats.length() < 80) cats = cats + " | " + p.nextText().trim();
                         else if ("icon".equals(inner) && icon.isEmpty()) icon = PicLinks.clean(p.getAttributeValue(null, "src"));
                         else if ("image".equals(inner)) {

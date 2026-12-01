@@ -27,8 +27,13 @@ import androidx.media3.common.Player;
  * <pre>
  *   sizes (design px)   the ring RING (112) across with a 5 wide arc, the mark MARK (48) inside it, the halo HALO (240);
  *                       smaller over a small picture (the guide's): the halo FIT (0.45) of its shorter side at most
- *   comes               only once a wait has lasted SHOW_AFTER_MS (380 ms), so a quick change of channel shows nothing;
- *                       faded in over FADE_IN_MS (240 ms); a new channel starts its wait again
+ *   comes               the film player's: once a wait has lasted SHOW_AFTER_MS (380 ms). Live TV's (live(): the
+ *                       family, "I don't like it when I'm switching channels that the Homefield logo comes up"): never
+ *                       for a channel change (the wipe's ending or the last picture is held instead), only for a real
+ *                       stall (a reconnect, or the picture stalling after its first frame) once it has lasted
+ *                       STALL_SHOW_MS (1.5 s), and never within SWITCH_QUIET_MS (4 s) of a change unless the change
+ *                       failed outright (an error); a change while it shows puts it away at once. Faded in over
+ *                       FADE_IN_MS (240 ms)
  *   goes                the moment the first frame shows (or the picture plays on, fails, pauses or is put away): faded
  *                       out over FADE_OUT_MS (160 ms), its turning stopped
  *   motion              once round every TURN_MS (0.9 s), evenly; the tail lagging back up to 50° behind the head and
@@ -51,6 +56,8 @@ final class LoadingRing extends ViewGroup {
     static final float FIT = 0.45f;
     /** The wait before it comes, and its fades. */
     static final long SHOW_AFTER_MS = 380L, FADE_IN_MS = 240L, FADE_OUT_MS = 160L;
+    /** Live TV: a stall shows the ring once it has lasted this long, and never this soon after a change (no error). */
+    static final long STALL_SHOW_MS = 1_500L, SWITCH_QUIET_MS = 4_000L;
     /** Once round, and the tail's lag one way (loading_ring_turn.xml, loading_ring_stretch.xml). */
     static final long TURN_MS = 900L, STRETCH_MS = 1200L;
     /** The halo's darkness from its middle out: dark enough under the arc for a bright picture, gone at its edge. */
@@ -70,6 +77,9 @@ final class LoadingRing extends ViewGroup {
     private boolean wanted, up;
     /** Its arc started and not stopped since. */
     private boolean spinning;
+    /** Live TV's rule (live()); this stream's change (uptime ms), its first frame shown, an error since the change. */
+    private boolean live, everFramed, erred;
+    private long switchedAt;
 
     LoadingRing(Context c) {
         super(c);
@@ -118,7 +128,36 @@ final class LoadingRing extends ViewGroup {
     /** The picture's first frame shown: the ring goes at once (until the next wait). */
     void firstFrame() {
         if (loading) framed = true;
+        everFramed = true;
         update(false);
+    }
+
+    /** Live TV's rule: no ring for a channel change, only for a real stall (STALL_SHOW_MS, never within SWITCH_QUIET_MS). */
+    void live() {
+        live = true;
+    }
+
+    /** The stream failed outright (the player's error): the quiet after a change is over; a wait due comes sooner. */
+    void erred() {
+        if (erred) return;
+        erred = true;
+        if (wanted && !up) {
+            h.removeCallbacks(show);
+            h.postDelayed(show, delay());
+        }
+    }
+
+    /**
+     * Pure: how long a wait lasts before the ring comes. The film player's: SHOW_AFTER_MS. Live TV's: STALL_SHOW_MS, and
+     * not before SWITCH_QUIET_MS since the change (sinceSwitch ms ago) unless it failed outright.
+     */
+    static long showAfter(boolean live, long sinceSwitch, boolean erred) {
+        if (!live) return SHOW_AFTER_MS;
+        return Math.max(STALL_SHOW_MS, erred ? 0 : SWITCH_QUIET_MS - Math.max(0, sinceSwitch));
+    }
+
+    private long delay() {
+        return showAfter(live, android.os.SystemClock.uptimeMillis() - switchedAt, erred);
     }
 
     /**
@@ -189,19 +228,32 @@ final class LoadingRing extends ViewGroup {
     }
 
     private void update(boolean fresh) {
+        if (fresh) {
+            switchedAt = android.os.SystemClock.uptimeMillis();
+            everFramed = false;
+            erred = false;
+            if (live && up) {
+                // Live TV: a channel change never has the ring; one up for the channel before goes at once.
+                up = false;
+                wanted = false;
+                h.removeCallbacks(show);
+                animate().cancel();
+                gone();
+            }
+        }
         boolean w = waits(loading, retrying, framed, off, finding, blocked);
         if (w == wanted) {
             // Still waiting, on another stream not yet shown: its wait starts again (a quick change shows nothing).
             if (w && fresh && !up) {
                 h.removeCallbacks(show);
-                h.postDelayed(show, SHOW_AFTER_MS);
+                h.postDelayed(show, delay());
             }
             return;
         }
         wanted = w;
         h.removeCallbacks(show);
         if (w) {
-            if (!up) h.postDelayed(show, SHOW_AFTER_MS);
+            if (!up) h.postDelayed(show, delay());
         } else if (up) {
             up = false;
             animate().cancel();

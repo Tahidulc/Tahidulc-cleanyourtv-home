@@ -351,6 +351,30 @@ public final class Library {
     }
 
     /** The first listed channel with this number, or null. At once. */
+    /**
+     * Whether a number typed so far (its digits, up to `most` long) could still go on to another channel's number: some
+     * channel's number starts with these digits and is longer. A number that can't (typed 7 where there are no 70-79,
+     * 700-799, ...) is tuned at once rather than after the remote's wait. Digits starting 0 always could.
+     */
+    public boolean numberGoesOn(String digits, int most) {
+        if (digits == null || digits.isEmpty() || digits.charAt(0) == '0') return true;
+        int d;
+        try {
+            d = Integer.parseInt(digits);
+        } catch (NumberFormatException e) {
+            return true;
+        }
+        Lists l = lists();
+        long lo = d, span = 1;
+        for (int n = digits.length() + 1; n <= most; n++) {
+            lo *= 10;
+            span *= 10;
+            if (lo > Integer.MAX_VALUE) break;
+            if (l.anyNumbered((int) lo, (int) Math.min(Integer.MAX_VALUE, lo + span - 1))) return true;
+        }
+        return false;
+    }
+
     public Channel numbered(int number) {
         Lists l = lists();
         int k = l.numbered(number);

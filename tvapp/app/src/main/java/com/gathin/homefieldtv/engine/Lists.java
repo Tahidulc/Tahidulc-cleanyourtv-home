@@ -440,6 +440,13 @@ final class Lists {
         }
     }
 
+    /** Whether any channel's number is from lo to hi (both kept). */
+    boolean anyNumbered(int lo, int hi) {
+        int i = Arrays.binarySearch(numbers, (long) lo << 32);
+        if (i < 0) i = -i - 1;
+        return i < numbers.length && (int) (numbers[i] >> 32) <= hi;
+    }
+
     /** The first place in numbers with this number, or -1. */
     int numbered(int number) {
         long want = (long) number << 32;

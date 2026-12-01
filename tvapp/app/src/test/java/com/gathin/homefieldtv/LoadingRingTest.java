@@ -254,27 +254,70 @@ public class LoadingRingTest {
         return "";
     }
 
+    @Test public void liveTvsRingWaitsForARealStallAndNeverComesSoonAfterAChange() {
+        // Pure: the film player's wait as it was; live TV's 1.5 s of stall, never within 4 s of a change unless it failed.
+        assertEquals(LoadingRing.SHOW_AFTER_MS, LoadingRing.showAfter(false, 0, false));
+        assertEquals(LoadingRing.SWITCH_QUIET_MS, LoadingRing.showAfter(true, 0, false));
+        assertEquals(LoadingRing.SWITCH_QUIET_MS - 1000, LoadingRing.showAfter(true, 1000, false));
+        assertEquals(LoadingRing.STALL_SHOW_MS, LoadingRing.showAfter(true, 10_000, false));
+        assertEquals("failed outright: the quiet is over", LoadingRing.STALL_SHOW_MS, LoadingRing.showAfter(true, 0, true));
+        assertEquals(1500, LoadingRing.STALL_SHOW_MS);
+        assertEquals(4000, LoadingRing.SWITCH_QUIET_MS);
+    }
+
+    @Test public void aChannelChangeNeverShowsTheRing() {
+        // Kept inline: no real stream on the JVM (the player's states come by hand); the ring's own timers run as ever.
+        TvActivity a = live();
+        LoadingRing r = a.live.ring();
+        idle(5000);
+        // Changed to the next channel, its picture slow to come: no ring in its first four seconds.
+        long t = android.os.SystemClock.uptimeMillis();
+        a.dispatchKeyEvent(new android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_DOWN, 0));
+        a.dispatchKeyEvent(new android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN, 0));
+        a.live.previewState(LiveTv.LOADING);
+        for (int i = 0; i < 39; i++) {
+            idle(100);
+            assertFalse("no ring " + (i + 1) * 100 + " ms after the change", r.up());
+        }
+        // Still nothing after four seconds: a real stall by now, the ring.
+        idle(200);
+        assertTrue(r.up());
+        // A ring up for a stall goes at once with the next change.
+        t = android.os.SystemClock.uptimeMillis();
+        a.dispatchKeyEvent(new android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_DOWN, 0));
+        a.dispatchKeyEvent(new android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DPAD_DOWN, 0));
+        a.live.previewState(LiveTv.LOADING);
+        assertFalse("put away for the change", r.up());
+        idle(2000);
+        assertFalse(r.up());
+        // That change failing outright (the player's error, then its tries): the ring after a stall's wait, inside 4 s.
+        r.erred();
+        a.live.previewState(LiveTv.RETRYING);
+        idle(LoadingRing.STALL_SHOW_MS + 50);
+        assertTrue(r.up());
+    }
+
     @Test public void theLivePictureShowsTheRingAndNoWordsWhileItWaits() {
         TvActivity a = live();
         Exec.inline = false;
         LoadingRing r = a.live.ring();
         assertFalse(r.up());
-        // Starting: nothing for the first 370 ms, then the ring over the middle of the picture; no words.
+        idle(LoadingRing.SWITCH_QUIET_MS);
+        // Stalled while it plays: nothing for 1.5 s, then the ring over the middle of the picture; no words.
         a.live.previewState(LiveTv.LOADING);
-        idle(370);
+        idle(LoadingRing.STALL_SHOW_MS - 50);
         assertFalse(r.up());
-        idle(30);
+        idle(60);
         assertTrue(r.up());
         assertEquals("", note(a));
-        // The first frame: gone.
-        a.live.previewFirstFrame();
-        assertFalse(r.wanted());
+        // Playing again: gone.
         a.live.previewState(LiveTv.PLAYING);
+        assertFalse(r.wanted());
         idle(300);
         assertEquals(View.GONE, r.getVisibility());
-        // Dropped, between tries ("Reconnecting…" before): the ring, no words.
+        // Dropped, between tries ("Reconnecting…" before): the ring after its wait, no words.
         a.live.previewState(LiveTv.RETRYING);
-        idle(400);
+        idle(LoadingRing.STALL_SHOW_MS + 50);
         assertTrue(r.up());
         assertEquals("", note(a));
         // Given up after all its tries: the words, as before, and no ring.
@@ -297,7 +340,7 @@ public class LoadingRingTest {
         assertEquals("", note(a));
         // A stall once the buffer has run out is a wait: the ring after its delay.
         a.live.previewState(LiveTv.LOADING);
-        idle(400);
+        idle(LoadingRing.STALL_SHOW_MS + 50);
         assertTrue(r.up());
         a.live.previewState(LiveTv.PLAYING);
         assertFalse(r.wanted());
@@ -311,7 +354,7 @@ public class LoadingRingTest {
         idle(600);
         assertFalse(a.live.ring().up());
         a.live.hold(false);
-        idle(400);
+        idle(LoadingRing.SWITCH_QUIET_MS);
         assertTrue(a.live.ring().up());
     }
 

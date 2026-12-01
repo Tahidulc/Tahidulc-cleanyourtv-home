@@ -438,7 +438,7 @@ public final class TvLiveSync {
         List<String> theirs = mine(c, items);
         if (theirs == null) return;
         List<String> had = favourites ? Library.get(c).favourites() : recent(c);
-        int max = favourites ? FAVS_MAX : RecentChannels.MAX + 1;
+        int max = favourites ? FAVS_MAX : RecentChannels.KEEP;
         List<String> now = fresh ? union(theirs, had, max) : union(theirs, new ArrayList<>(), max);
         if (now.equals(had)) return;
         if (favourites) Library.get(c).setPicks(now, null);

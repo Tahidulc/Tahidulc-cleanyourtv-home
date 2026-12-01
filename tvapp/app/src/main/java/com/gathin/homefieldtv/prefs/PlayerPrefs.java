@@ -37,7 +37,8 @@ public final class PlayerPrefs {
     /**
      * Pure: a buffer size's {least kept, most kept, kept before it starts, kept before it starts again after a stall},
      * in milliseconds. Live TV keeps less (it is close to live); films and episodes more (Minimal is live TV's only).
-     * Live TV starts as soon as a second is in (Normal), but after a stall it waits for five: a live stream comes no
+     * Live TV starts as soon as three quarters of a second is in (Normal and Small: a channel changed to shows quickly),
+     * but after a stall it waits for five (Normal): a live stream comes no
      * faster than it plays, so what is kept then is all there is to ride out the next wobble (it was two seconds).
      */
     public static int[] bufferMs(boolean live, int size) {
@@ -45,10 +46,10 @@ public final class PlayerPrefs {
         if (live) {
             switch (s) {
                 case MINIMAL: return new int[]{2_000, 8_000, 500, 1_500};
-                case SMALL: return new int[]{8_000, 25_000, 1_000, 3_000};
+                case SMALL: return new int[]{8_000, 25_000, 750, 3_000};
                 case LARGE: return new int[]{30_000, 90_000, 2_500, 8_000};
                 case VERY_LARGE: return new int[]{60_000, 180_000, 5_000, 15_000};
-                default: return new int[]{15_000, 50_000, 1_000, 5_000};
+                default: return new int[]{15_000, 50_000, 750, 5_000};
             }
         }
         switch (s) {

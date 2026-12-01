@@ -82,6 +82,10 @@ public final class TvActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         Ui.init(this);
+        // Channel changes timed from the key to the first frame (debug builds, or log.tag.HomefieldZap set to DEBUG).
+        if (!com.gathin.homefieldtv.engine.ZapClock.on) {
+            com.gathin.homefieldtv.engine.ZapClock.on = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 || android.util.Log.isLoggable(com.gathin.homefieldtv.engine.ZapClock.TAG, android.util.Log.DEBUG);
+        }
         // Settings → Appearance, read before any screen draws; and whether this start is a fresh one (General → Start on).
         com.gathin.homefieldtv.prefs.Look.load(this);
         boolean fresh = state == null && reopenSettings < 0;
@@ -889,6 +893,13 @@ public final class TvActivity extends Activity {
         home();
     }
 
+    /** The keys that can change channel as they are pressed (Up, Down, Right for the channel before, OK, the numbers). */
+    private static boolean zapKey(int code) {
+        return code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_RIGHT
+                || code == KeyEvent.KEYCODE_CHANNEL_UP || code == KeyEvent.KEYCODE_CHANNEL_DOWN || isOk(code)
+                || code >= KeyEvent.KEYCODE_0 && code <= KeyEvent.KEYCODE_9;
+    }
+
     private static boolean isOk(int code) {
         return code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
                 || code == KeyEvent.KEYCODE_BUTTON_A;
@@ -898,6 +909,10 @@ public final class TvActivity extends Activity {
         Screen s = top();
         int code = e.getKeyCode();
         if (s == null) return super.dispatchKeyEvent(e);
+        // A key that may change channel: the change's clock starts as it goes down (ZapClock, debug only).
+        if (com.gathin.homefieldtv.engine.ZapClock.on && e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0 && zapKey(code)) {
+            com.gathin.homefieldtv.engine.ZapClock.key();
+        }
         if (isOk(code)) {
             if (e.getAction() == KeyEvent.ACTION_DOWN) {
                 if (e.getRepeatCount() == 0) {
