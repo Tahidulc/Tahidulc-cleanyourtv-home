@@ -378,8 +378,10 @@ public class VodPlayerTest {
         assertFalse(v.panels().open());
         v.panels().show(VodPanels.PICTURE);
         v.panels().picked(v.panels().card(), row(v, "aspect:" + PlayerPrefs.ZOOM));
-        assertEquals(PlayerPrefs.ZOOM, PlayerPrefs.vodAspect(app));
-        PlayerPrefs.setVodAspect(app, PlayerPrefs.FIT);
+        // Kept for this film (its own), not for every film.
+        assertEquals(PlayerPrefs.ZOOM, PlayerPrefs.vodAspectFor(app, v.title().key));
+        assertEquals(PlayerPrefs.FIT, PlayerPrefs.vodAspect(app));
+        PlayerPrefs.setVodAspectFor(app, v.title().key, PlayerPrefs.FIT);
         press(v, KeyEvent.KEYCODE_INFO);
         assertEquals(VodPanels.INFO, v.panels().kind());
         boolean story = false, cast = false;

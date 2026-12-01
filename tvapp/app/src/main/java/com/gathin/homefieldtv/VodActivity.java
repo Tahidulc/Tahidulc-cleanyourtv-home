@@ -124,6 +124,16 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
 
     private ExoPlayer player;
     private SurfaceView surface;
+    /** IMAX: the black around its frame, the change over 300 ms, the tag, the look for bars baked into the video. */
+    private ImaxStage.Bars bars;
+    private ImaxStage.Tween tween;
+    private ImaxStage.Tag imaxTag;
+    private ImaxScan scan;
+    private float imaxShape;
+    private boolean imaxAnimate;
+    private int shapeSeen = -1;
+    /** Enhance picture on this player. */
+    private EnhanceControl enhance;
     private VodOverlay overlay;
     /** While it is on its way (finding it, opening, buffering), in place of words: the ring (LoadingRing). */
     LoadingRing ring;
@@ -236,6 +246,19 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         root.setBackgroundColor(0xFF000000);
         surface = new SurfaceView(this);
         root.addView(surface, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(bars = new ImaxStage.Bars(this), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        tween = new ImaxStage.Tween(this::placeSurface);
+        scan = new ImaxScan(surface, new ImaxScan.Host() {
+            @Override public float videoAspect() {
+                return videoAspectH > 0 ? videoAspectW / (float) videoAspectH : 0f;
+            }
+
+            @Override public void shape(float contentAspect) {
+                imaxShape = contentAspect;
+                imaxAnimate = true;
+                fitSurface();
+            }
+        });
         if (Exec.inline && LiveTv.previewStill != null) {
             android.widget.ImageView still = new android.widget.ImageView(this);
             still.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
@@ -246,6 +269,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         root.addView(ring = new LoadingRing(this), LoadingRing.over());
         overlay = new VodOverlay(this, this);
         root.addView(overlay, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(imaxTag = new ImaxStage.Tag(this), ImaxStage.Tag.where());
         PickerCard card = new PickerCard(this);
         root.addView(card, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         panels = new VodPanels(this, card);
@@ -644,6 +668,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
             player.setHandleAudioBecomingNoisy(true);
             player.setVideoSurfaceView(surface);
             player.addListener(listener);
+            enhance = new EnhanceControl(this, player, Motion::lite);
             formats().attach(player);
             player.addListener(ring.follower());
             subs.attach(player);
@@ -791,7 +816,11 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         Afr.reset(this);
         subs.detach();
         if (scrub != null) scrub.release();
+        if (scan != null) scan.stop();
+        if (tween != null) tween.cancel();
         if (player != null) {
+            if (enhance != null) enhance.detach();
+            enhance = null;
             player.removeListener(listener);
             player.release();
             player = null;
@@ -835,13 +864,36 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         return Exec.inline ? previewPlaying : player != null && player.isPlaying();
     }
 
+    private String titleKey() {
+        return title == null ? null : title.key;
+    }
+
     private void fitSurface() {
         View root = (View) surface.getParent();
         int w = root.getWidth(), hh = root.getHeight();
         if (w == 0 || hh == 0) return;
-        // The shape the player's Picture chose for films (Fit, Fill, Zoom, 16:9, 4:3 and the rest).
-        int[] p = Picture.place(PlayerPrefs.vodAspect(this), (int) videoAspectW, (int) videoAspectH, 0, 0, w, hh);
-        int sw = p[2], sh = p[3];
+        // The shape the player's Picture chose for this film or series (Fit, Fill, Zoom, IMAX and the rest), else the one
+        // every film starts with.
+        int mode = PlayerPrefs.vodAspectFor(this, titleKey());
+        int[] p = Picture.place(mode, (int) videoAspectW, (int) videoAspectH, imaxShape, 0, 0, w, hh);
+        int[] f = {0, 0, w, hh};
+        if (PlayerPrefs.isImax(mode)) {
+            int[] fr = com.gathin.homefieldtv.prefs.Imax.frame(mode == PlayerPrefs.IMAX_FULL, w, hh);
+            f = new int[]{(w - fr[0]) / 2, (hh - fr[1]) / 2, fr[0], fr[1]};
+        }
+        boolean animate = imaxAnimate && (PlayerPrefs.isImax(mode) || PlayerPrefs.isImax(shapeSeen));
+        imaxAnimate = false;
+        shapeSeen = mode;
+        tween.go(new int[]{p[0], p[1], p[2], p[3], f[0], f[1], f[2], f[3]}, animate);
+        if (PlayerPrefs.isImax(mode)) scan.start();
+        else scan.stop();
+    }
+
+    /** The picture and its frame put where the tween has them (eight numbers: the video's x, y, w, h, then the frame's). */
+    private void placeSurface(int[] r) {
+        View root = (View) surface.getParent();
+        int w = root.getWidth(), hh = root.getHeight();
+        int sw = r[2], sh = r[3];
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) surface.getLayoutParams();
         if (lp.width != sw || lp.height != sh) {
             lp.width = sw;
@@ -849,9 +901,12 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
             lp.gravity = android.view.Gravity.CENTER;
             surface.setLayoutParams(lp);
         }
-        // A copy's own pictures of words go on the picture, never off the screen.
-        int l = Math.max(0, (w - sw) / 2), t = Math.max(0, (hh - sh) / 2);
-        subs.frame(l, t, Math.min(w, sw), Math.min(hh, sh));
+        bars.frame(r[4], r[5], r[6], r[7]);
+        // A copy's own pictures of words go on the picture's frame, never off the screen.
+        boolean imax = PlayerPrefs.isImax(PlayerPrefs.vodAspectFor(this, titleKey()));
+        int fw = imax ? r[6] : sw, fh = imax ? r[7] : sh;
+        int l = Math.max(0, (w - fw) / 2), t = Math.max(0, (hh - fh) / 2);
+        subs.frame(l, t, Math.min(w, fw), Math.min(hh, fh));
     }
 
     // ---- what the overlay and the pickers read -------------------------------------------------------------------------
@@ -979,7 +1034,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         values[B_AUDIO] = !audioWords.isEmpty() ? audioWords : delay != 0 ? PlayerPrefs.offsetWords(delay) : "";
         values[B_EPISODES] = episode == null ? "" : "S" + episode.season + " E" + episode.number;
         values[B_SPEED] = VodPanels.speedWords(speed);
-        values[B_PICTURE] = VodPanels.aspectName(PlayerPrefs.vodAspect(this));
+        values[B_PICTURE] = VodPanels.aspectName(PlayerPrefs.vodAspectFor(this, titleKey()));
         values[B_INFO] = "";
         overlay.invalidate();
     }
@@ -1030,10 +1085,24 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
         refreshValues();
     }
 
+    /** The picture's shape for this film or series (kept for it; Settings sets the one every film starts with). */
     void setAspect(int mode) {
-        PlayerPrefs.setVodAspect(this, mode);
+        PlayerPrefs.setVodAspectFor(this, titleKey(), mode);
+        imaxAnimate = true;
         fitSurface();
         refreshValues();
+        if (PlayerPrefs.isImax(mode)) imaxTag.flash(mode == PlayerPrefs.IMAX_FULL ? "IMAX FULL" : "IMAX");
+    }
+
+    /** Enhance picture: Off, Auto or Strong (Settings keeps it for every channel and film). */
+    void setEnhance(int mode) {
+        PlayerPrefs.setEnhance(this, mode);
+        if (enhance != null) enhance.changed();
+        refreshValues();
+    }
+
+    boolean enhanceOn() {
+        return enhance != null && enhance.on();
     }
 
     long startAtForTests() {
@@ -2023,8 +2092,14 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Epi
 
         @Override public void onVideoSizeChanged(@NonNull VideoSize size) {
             if (size.width <= 0 || size.height <= 0) return;
+            float was = videoAspectH > 0 ? videoAspectW / (float) videoAspectH : 0f;
             videoAspectW = Math.round(size.width * size.pixelWidthHeightRatio);
             videoAspectH = size.height;
+            // A picture of another shape has other bars (a new film, or the stream stepping to another copy).
+            if (Math.abs(was - videoAspectW / (float) videoAspectH) > 0.01f) {
+                imaxShape = 0f;
+                scan.reset();
+            }
             fitSurface();
         }
     };

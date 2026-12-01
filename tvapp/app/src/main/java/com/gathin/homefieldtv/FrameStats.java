@@ -143,6 +143,14 @@ final class FrameStats {
         }
     }
 
+    /** The share of this minute's frames on the screen on top that took over 20 ms, and how many there are: {share, n} (Enhance's guard). */
+    static float[] overNow() {
+        synchronized (LOCK) {
+            Stats s = SCREENS.get(screen);
+            return s == null || s.n == 0 ? new float[]{0f, 0f} : new float[]{s.over / (float) s.n, s.n};
+        }
+    }
+
     /** A frame of ms (and the chip's gpuMs, below 0 unknown) on a screen (the frames' thread; tests). */
     static void add(String name, float ms, float gpuMs) {
         synchronized (LOCK) {

@@ -12,6 +12,7 @@ import androidx.media3.common.Tracks;
 import androidx.media3.common.util.UnstableApi;
 
 import com.gathin.homefieldtv.engine.Catalog;
+import com.gathin.homefieldtv.prefs.Enhance;
 import com.gathin.homefieldtv.prefs.PlayerPrefs;
 import com.gathin.homefieldtv.subs.OpenSubtitles;
 import com.gathin.homefieldtv.subs.SubsPrefs;
@@ -148,14 +149,25 @@ final class VodPanels implements PickerCard.Host {
                 out.add(RowList.Row.note("For this sitting: it plays at its own speed again next time."));
                 break;
             case PICTURE: {
-                int now = PlayerPrefs.vodAspect(a);
+                int now = PlayerPrefs.vodAspectFor(a, a.title() == null ? null : a.title().key);
                 for (int mode : PlayerPrefs.DISPLAY_ORDER) out.add(RowList.Row.radio("aspect:" + mode, aspectName(mode), mode == now));
-                out.add(RowList.Row.note(PlayerPrefs.ASPECT_ABOUT[now] + ". One shape for every film and episode."));
+                out.add(RowList.Row.note(PlayerPrefs.ASPECT_ABOUT[now] + (PlayerPrefs.ASPECT_ABOUT[now].endsWith(".") ? " " : ". ")
+                        + "Kept for this " + (a.isEpisode() ? "series" : "film") + "; Settings sets the shape every film starts with."));
+                out.add(RowList.Row.header(Enhance.TITLE));
+                int en = PlayerPrefs.enhance(a);
+                for (int i = Enhance.OFF; i <= Enhance.STRONG; i++) out.add(RowList.Row.radio("enhance:" + i, Enhance.NAMES[i], i == en));
+                out.add(RowList.Row.note(enhanceNote(en, a.enhanceOn(), EnhanceControl.why())));
                 break;
             }
             default: info(out); break;
         }
         return out;
+    }
+
+    /** Pure: the note under Enhance picture's choices: what it does, and when it is on, or why it isn't being applied. */
+    static String enhanceNote(int mode, boolean applied, String why) {
+        String state = mode == Enhance.OFF ? "" : applied ? " On for this picture." : why == null || why.isEmpty() ? "" : " " + why + ".";
+        return Enhance.ABOUT + state;
     }
 
     /** Pure: a shape's name in the film player (the Display mode's, with Fit and Fill for its first two). */
@@ -419,6 +431,9 @@ final class VodPanels implements PickerCard.Host {
         } else if (tag.startsWith("aspect:")) {
             a.setAspect(n);
             close(false);
+        } else if (tag.startsWith("enhance:")) {
+            a.setEnhance(n);
+            refresh();
         }
     }
 
