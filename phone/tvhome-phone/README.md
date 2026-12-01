@@ -920,3 +920,5 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 **Smoother 4K with Enhance off (5.49).** The player is given no picture effects unless Enhance is on, so 4K plays straight to the screen.
 
 **IMAX and Enhance for films and TV shows only (5.50).** Live TV no longer has the IMAX and Enhance buttons, IMAX aspect or the every-channel switch; the film player keeps both.
+
+**Live TV without buffering (5.51).** The TV's one-stream-at-a-time gate and fast reconnect, a steadier live buffer, the Wi-Fi held at full speed while playing, Live TV stopped before a film opens, and the guide refresh and picture look-ups waiting until playback stops.

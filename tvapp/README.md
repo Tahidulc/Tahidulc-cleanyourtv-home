@@ -889,3 +889,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.24 | The guide opens on the channel playing (its playlist, its category highlighted, its row at now; else the last watched); a film or episode watched last starts on Home rather than the last channel |
 | 4.25 | 4K channels no longer lag with Enhance off: the player is handed no picture effects unless Enhance is on (an empty list still sent every frame through OpenGL); a new player when Enhance goes off after being on |
 | 4.26 | IMAX and Enhance for films and TV shows only: gone from live channels' settings bar, Display picker and player (live never gets video effects or reframing); the settings bar back to two rows |
+| 4.27 | The Wi-Fi held at full speed while a channel or film plays; live HLS kept at least 4 s behind the live edge |
