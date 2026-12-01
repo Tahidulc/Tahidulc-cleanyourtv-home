@@ -272,12 +272,18 @@ public class PlayerFormatsTest {
         assertEquals("[logo:DOLBY VISION, →, logo:HDR10]", FormatMarks.pieces("DOLBY VISION → HDR10").toString());
         assertEquals("[logo:DOLBY ATMOS, text:7.1]", FormatMarks.pieces("Dolby Atmos 7.1").toString());
         assertEquals("[logo:DOLBY ATMOS, →, text:5.1]", FormatMarks.pieces("Atmos (decoded to 5.1)").toString());
-        assertEquals("[logo:DOLBY, text:DD+ 5.1]", FormatMarks.pieces("DOLBY DIGITAL+ 5.1").toString());
+        assertEquals("one thing a box", "[logo:DOLBY, text:DD+, text:5.1]", FormatMarks.pieces("DOLBY DIGITAL+ 5.1").toString());
+        assertEquals("[text:AAC, text:STEREO]", FormatMarks.pieces("AAC STEREO").toString());
+        assertEquals("[text:4K UHD]", FormatMarks.pieces("4K UHD").toString());
         assertEquals("[logo:DOLBY]", FormatMarks.pieces("DOLBY").toString());
         assertEquals("[text:UHD]", FormatMarks.pieces("UHD").toString());
         assertEquals("[text:HLG]", FormatMarks.pieces("HLG").toString());
-        assertEquals("[text:DTS-HD MA 7.1]", FormatMarks.pieces("DTS-HD MA 7.1").toString());
+        assertEquals("[text:DTS-HD MA, text:7.1]", FormatMarks.pieces("DTS-HD MA 7.1").toString());
         assertEquals("[subs]", FormatMarks.pieces("S").toString());
+        // Every box the same width, whatever it holds.
+        FormatMarks.Style st = new FormatMarks.Style(30f, 0xFFFFFFFF, 0xB3FFFFFF);
+        float box = FormatMarks.width(FormatMarks.pieces("HDR10").get(0), st);
+        for (String w : new String[]{"UHD", "AD", "S", "DOLBY", "5.1", "DTS-HD MA", "Dolby Atmos"}) assertEquals(w, box, FormatMarks.width(FormatMarks.pieces(w).get(0), st), 0.01f);
         // An audio-described track by its role or its label.
         assertTrue(TrackFormats.describes(new Format.Builder().setRoleFlags(C.ROLE_FLAG_DESCRIBES_VIDEO).build()));
         assertTrue(TrackFormats.describes(sound(MimeTypes.AUDIO_AAC, null, 2, "en", "English (AD)")));

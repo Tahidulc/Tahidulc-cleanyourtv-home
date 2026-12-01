@@ -14,14 +14,18 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
- * What really plays drawn as marks (the family's "put logos for each box"): the formats' own logos where the app has
- * them (Outfit.format: HDR10, HDR10+, Dolby Vision, Dolby Atmos, and Dolby's for Dolby Digital, Digital+, TrueHD and
- * AC-4), drawn alone at the mark's height; everything else a clean monochrome mark in their style, white letters in a
- * thin outlined box (UHD, 4K UHD, HD, 50 FPS, 5.1, 7.1, HLG, DTS, AD), and subtitles as the captions glyph in one.
- * "Dolby Vision → HDR10" is the two marks with an arrow between. Used by the live card's badge row, the film player's
- * chips and its tag; each word's pieces worked out once and kept, nothing made a frame.
+ * What really plays drawn as marks, each in its own box, all the same size (the family's "I want them in boxes … all
+ * the same size as other boxes"): one thin outlined box BOX_W times its height wide for every mark, holding one thing
+ * centred and scaled to fit: the format's own logo where the app has it (Outfit.format: HDR10, HDR10+, Dolby Vision,
+ * Dolby Atmos; Dolby's for Dolby Digital, Digital+, TrueHD and AC-4), else white letters (UHD, 4K UHD, HD, 50 FPS, 5.1,
+ * 7.1, HLG, DTS, AD, DD+), or subtitles as the captions glyph. Never two things in one box ("Dolby Digital+ 5.1" is
+ * three: Dolby's logo, DD+, 5.1), never a logo outside one; "Dolby Vision → HDR10" is two boxes with a small arrow
+ * between. Used by the live card's badge row, the film player's chips and its tag; each word's pieces worked out once
+ * and kept, nothing made a frame.
  */
 final class FormatMarks {
     private FormatMarks() {}
@@ -105,7 +109,7 @@ final class FormatMarks {
             return;
         }
         if (logo == null) {
-            out.add(new Piece(TEXT, u));
+            text(u, out);
             return;
         }
         out.add(new Piece(LOGO, logo));
@@ -118,21 +122,36 @@ final class FormatMarks {
             return;
         }
         r = r.replace("(", "").replace(")", "").trim();
-        String text = (lead + " " + r).trim();
-        if (!text.isEmpty()) out.add(new Piece(TEXT, text));
+        if (!lead.isEmpty()) out.add(new Piece(TEXT, lead));
+        if (!r.isEmpty()) text(r, out);
     }
 
-    /** A row's paints and sizes: the marks' height, the boxes' padding and the gap between marks (screen px). */
+    /** Words in a box, the channels at their end in a box of their own ("AAC STEREO": AAC, then STEREO). */
+    private static void text(String u, List<Piece> out) {
+        Matcher m = CHANNELS.matcher(u);
+        if (m.matches()) {
+            out.add(new Piece(TEXT, m.group(1).trim()));
+            out.add(new Piece(TEXT, m.group(2)));
+        } else {
+            out.add(new Piece(TEXT, u));
+        }
+    }
+
+    private static final Pattern CHANNELS = Pattern.compile("(.*\\S)\\s+(7\\.1|5\\.1|STEREO|MONO)");
+
+    /** Every box's width, as times its height: one width for all, wide enough for the widest (Dolby Atmos's logo). */
+    static final float BOX_W = 4f;
+
+    /** A row's paints and sizes: the boxes' height and the gap between them (design px). */
     static final class Style {
-        final float h, pad, gap;
+        final float h, gap;
         final TextPaint text;
         final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), pic = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
         final RectF r = new RectF();
 
-        /** h: the marks' height (design px), their words' colour, the outline's. */
+        /** h: the boxes' height (design px), the words' colour, the outline's. */
         Style(float h, int ink, int outline) {
             this.h = h;
-            this.pad = Math.max(6f, h * 0.3f);
             this.gap = Math.max(6f, h * 0.27f);
             text = Type.paint(h * 0.5f, Type.BOLD, ink);
             text.setLetterSpacing(0.05f);
@@ -142,74 +161,72 @@ final class FormatMarks {
         }
     }
 
-    /** The width of one piece at this style (screen px). */
-    static float width(Context c, Piece p, Style s) {
-        float h = Ui.f(s.h);
-        switch (p.kind) {
-            case LOGO: {
-                Bitmap b = Outfit.format(c, p.what);
-                if (b == null) return s.text.measureText(p.what) + Ui.f(s.pad) * 2;
-                return b.getWidth() * logoH(p.what, h) / b.getHeight();
-            }
-            case SUBS: return h * 1.25f;
-            case ARROW: return s.text.measureText("→");
-            default: return s.text.measureText(p.what) + Ui.f(s.pad) * 2;
-        }
+    /** One piece's width (screen px): every box alike; an arrow its own small width. */
+    static float width(Piece p, Style s) {
+        return p.kind == ARROW ? s.text.measureText("→") + Ui.f(s.gap) : Ui.f(s.h * BOX_W);
     }
 
-    /** A word's marks' width (its pieces with the small gaps inside it). */
+    /** A word's boxes' width, gap apart. */
     static float width(Context c, String word, Style s) {
         List<Piece> ps = pieces(word);
         float w = 0f;
-        for (int i = 0; i < ps.size(); i++) w += width(c, ps.get(i), s) + (i > 0 ? Ui.f(s.gap) * 0.6f : 0f);
+        for (int i = 0; i < ps.size(); i++) w += width(ps.get(i), s) + (i > 0 ? Ui.f(s.gap) : 0f);
         return w;
     }
 
-    /** A row of words' marks' width, gap apart. */
+    /** A row of words' boxes' width, gap apart. */
     static float width(Context c, List<String> words, Style s) {
         float w = 0f;
-        for (int i = 0; i < words.size(); i++) w += width(c, words.get(i), s) + (i > 0 ? Ui.f(s.gap) : 0f);
+        int n = 0;
+        for (String word : words) {
+            if (word == null || word.isEmpty()) continue;
+            w += width(c, word, s) + (n++ > 0 ? Ui.f(s.gap) : 0f);
+        }
         return w;
     }
 
-    /** Logos with their own frame (HDR10's) fill the mark's height; the word logos (Dolby's) sit a little smaller. */
-    private static float logoH(String mark, float h) {
-        return mark.startsWith("HDR10") ? h : h * 0.72f;
-    }
-
-    /** A word's marks from x on cy; its width. */
+    /** A word's boxes from x on cy, each holding one thing centred and scaled to fit; its width. */
     static float draw(Canvas c, Context ctx, float x, float cy, String word, Style s) {
         List<Piece> ps = pieces(word);
         float x0 = x, h = Ui.f(s.h);
         for (int i = 0; i < ps.size(); i++) {
             Piece p = ps.get(i);
-            if (i > 0) x += Ui.f(s.gap) * 0.6f;
-            float w = width(ctx, p, s);
-            if (p.kind == LOGO && Outfit.format(ctx, p.what) != null) {
-                Bitmap b = Outfit.format(ctx, p.what);
-                float lh = logoH(p.what, h);
-                s.r.set(x, cy - lh / 2f, x + w, cy + lh / 2f);
+            if (i > 0) x += Ui.f(s.gap);
+            float w = width(p, s);
+            if (p.kind == ARROW) {
+                c.drawText("→", x + Ui.f(s.gap) / 2f, Type.centred(s.text, cy), s.text);
+                x += w;
+                continue;
+            }
+            float sw = Math.max(1f, Ui.f(1.5f));
+            s.line.setStrokeWidth(sw);
+            s.r.set(x + sw / 2f, cy - h / 2f + sw / 2f, x + w - sw / 2f, cy + h / 2f - sw / 2f);
+            c.drawRoundRect(s.r, Ui.f(s.h * 0.2f), Ui.f(s.h * 0.2f), s.line);
+            float roomW = w - Ui.f(s.h * 0.5f), roomH = h - Ui.f(s.h * 0.34f), mid = x + w / 2f;
+            Bitmap b = p.kind == LOGO ? Outfit.format(ctx, p.what) : null;
+            if (b != null) {
+                float k = Math.min(roomW / b.getWidth(), roomH / b.getHeight());
+                float bw = b.getWidth() * k, bh = b.getHeight() * k;
+                s.r.set(mid - bw / 2f, cy - bh / 2f, mid + bw / 2f, cy + bh / 2f);
                 c.drawBitmap(b, null, s.r, s.pic);
-            } else if (p.kind == ARROW) {
-                c.drawText("→", x, Type.centred(s.text, cy), s.text);
+            } else if (p.kind == SUBS) {
+                RoundButton.glyph(c, Dark.CAPTIONS, mid, cy, h * 0.72f, s.text.getColor());
             } else {
-                float sw = Math.max(1f, Ui.f(1.5f));
-                s.line.setStrokeWidth(sw);
-                s.r.set(x + sw / 2f, cy - h / 2f + sw / 2f, x + w - sw / 2f, cy + h / 2f - sw / 2f);
-                c.drawRoundRect(s.r, Ui.f(s.h * 0.2f), Ui.f(s.h * 0.2f), s.line);
-                if (p.kind == SUBS) RoundButton.glyph(c, Dark.CAPTIONS, x + w / 2f, cy, h * 0.78f, s.text.getColor());
-                else c.drawText(p.what, x + Ui.f(s.pad), Type.centred(s.text, cy), s.text);
+                float tw = s.text.measureText(p.what), k = tw > roomW ? roomW / tw : 1f;
+                c.save();
+                c.scale(k, k, mid, cy);
+                c.drawText(p.what, mid - tw / 2f, Type.centred(s.text, cy), s.text);
+                c.restore();
             }
             x += w;
         }
         return x - x0;
     }
 
-    /** A row of words' marks from x on cy, gap apart, as far as right goes; its width. */
+    /** A row of words' boxes from x on cy, gap apart, as far as right goes; its width. */
     static float row(Canvas c, Context ctx, float x, float cy, float right, List<String> words, Style s) {
         float x0 = x;
-        for (int i = 0; i < words.size(); i++) {
-            String w = words.get(i);
+        for (String w : words) {
             if (w == null || w.isEmpty()) continue;
             float ww = width(ctx, w, s);
             if (x + ww > right) break;
