@@ -80,6 +80,8 @@ final class BoardMenu extends View {
         boolean every, live;
         /** The board's and the cover's size, as a share of the standard ones. */
         int boardSize = 100, logoSize = 100;
+        /** The board's height and width and the cover's, as a share of the standard ones (the board's width of its natural one). */
+        int boardHeight = 100, boardWidth = 100, logoHeight = 100, logoWidth = 100;
         /** The look chosen; the board drawn now (one of My scoreboards, else the look); the looks either side of it. */
         String look = "", lookNow = "", lookBefore = "", lookAfter = "";
         /** One of My scoreboards in use, "" for none. */
@@ -107,12 +109,19 @@ final class BoardMenu extends View {
      * the 54, the Sports wordmark's words, a sports or general channel, the picture tag, the background, the competition's
      * logo beside it, LIVE along its foot, and Event's four extras.
      */
-    static final int M_BOARD = 0, M_LOGO = 1, M_LOGO_LOOK = 2, M_LOGO_HERE = 3, M_LOGO_STYLE = 4, M_LOGO_WHAT = 5,
-            M_LOGO_CHANNEL = 6, M_LOGO_TAG = 7, M_LOGO_GROUND = 8, M_LOGO_COMP = 9, M_LOGO_LIVE = 10, M_LOGO_NEXT = 11,
-            M_LOGO_PRAYER = 12, M_LOGO_CLOCK = 13, M_LOGO_MARKS = 14, M_LOOK = 15, M_MOVE = 16, M_MOVE_LOGO = 17,
-            M_LINEUPS = 18, M_MINE = 19, M_NEW = 20, M_TIMING = 21, M_USUAL = 22, M_NOW = 23, M_ASK = 24, M_ALERTS = 25, M_VAR = 26,
-            M_POPUPS = 27, M_GOAL = 28, M_SOUND = 29, M_SWISH = 30, M_FULLTIME = 31, M_RESET = 32;
-    static final int LINES = 33;
+    static final int M_SIZE = 0, M_HEIGHT = 1, M_WIDTH = 2, M_MOVE = 3, M_LOGO_SIZE = 4, M_LOGO_HEIGHT = 5, M_LOGO_WIDTH = 6,
+            M_MOVE_LOGO = 7, M_RESET_SIZE = 8,
+            M_BOARD = 9, M_LOGO = 10, M_LOGO_LOOK = 11, M_LOGO_HERE = 12, M_LOGO_STYLE = 13, M_LOGO_WHAT = 14,
+            M_LOGO_CHANNEL = 15, M_LOGO_TAG = 16, M_LOGO_GROUND = 17, M_LOGO_COMP = 18, M_LOGO_LIVE = 19, M_LOGO_NEXT = 20,
+            M_LOGO_PRAYER = 21, M_LOGO_CLOCK = 22, M_LOGO_MARKS = 23, M_LOOK = 24,
+            M_LINEUPS = 25, M_MINE = 26, M_NEW = 27, M_TIMING = 28, M_USUAL = 29, M_NOW = 30, M_ASK = 31, M_ALERTS = 32, M_VAR = 33,
+            M_POPUPS = 34, M_GOAL = 35, M_SOUND = 36, M_SWISH = 37, M_FULLTIME = 38, M_RESET = 39;
+    static final int LINES = 40;
+
+    /** Whether a line sizes or places the scoreboard or the logo (the board or cover on the screen shows it live as it steps). */
+    static boolean sizeLine(int line) {
+        return line >= M_SIZE && line <= M_RESET_SIZE;
+    }
 
     /** Whether a line is about the logo's look (the previews under the cover show its looks either side then). */
     static boolean logoLine(int line) {
@@ -135,6 +144,15 @@ final class BoardMenu extends View {
     /** Pure: the menu's lines, as the switches stand. */
     static String[] menuLines(MenuState m) {
         return new String[]{
+                "Scoreboard size:  ‹  " + m.boardSize + "%  ›  ·  the whole board, as you step it",
+                "Scoreboard height:  ‹  " + m.boardHeight + "%  ›",
+                "Scoreboard width:  ‹  " + m.boardWidth + "%  ›",
+                "Scoreboard position  ·  OK: move it with the arrows",
+                "Logo's size:  ‹  " + m.logoSize + "%  ›  ·  the whole cover, as you step it",
+                "Logo's height:  ‹  " + m.logoHeight + "%  ›",
+                "Logo's width:  ‹  " + m.logoWidth + "%  ›",
+                "Logo's position  ·  OK: move it with the arrows",
+                "Reset size:  ‹  " + (m.every ? "Every channel" : "This channel") + "  ›  ·  OK: the sizes back, the places kept",
                 "Scoreboard:  ‹  " + onOff(m.boardShown) + "  ›",
                 "Logo's cover:  ‹  " + onOff(m.logoOn) + "  ›",
                 "Logo's look:  ‹  " + m.logoLook + "  ›",
@@ -151,8 +169,6 @@ final class BoardMenu extends View {
                 "Clock and weather on the logo (Event):  ‹  " + onOff(m.clock) + "  ›",
                 "Picture and sound marks on the logo (Event):  ‹  " + onOff(m.marks) + "  ›",
                 "Scoreboard look:  ‹  " + m.look + "  ›",
-                "Move and resize the scoreboard:  ‹  " + m.boardSize + "%  ›  ·  OK: move it with the arrows",
-                "Move and resize the logo's cover:  ‹  " + m.logoSize + "%  ›  ·  OK: move it with the arrows",
                 "Line-ups on screen:  ‹  " + onOff(m.lineups) + "  ›  ·  OK: show them now",
                 "My scoreboards:  ‹  " + (m.mine.isEmpty() ? "None (the look above)" : m.mine) + "  ›  ·  OK: the editor, Generate, Ask AI",
                 "New scoreboard  ·  OK: a new one in the editor",

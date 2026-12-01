@@ -24,8 +24,10 @@ final class BoardPrefs {
      */
     static final class Place {
         float bx, by, bh, lx, ly, lw, lh;
+        /** The board's width as a multiple of its natural one (1: as its words need), kept 8 to 18 tenths. */
+        float ww = 1f;
 
-        static final float MIN_H = 0.03f, MAX_H = 0.12f, MIN_W = 0.03f, MAX_W = 0.3f, MIN_LH = 0.02f, MAX_LH = 0.2f;
+        static final float MIN_H = 0.03f, MAX_H = 0.12f, MIN_W = 0.03f, MAX_W = 0.3f, MIN_LH = 0.02f, MAX_LH = 0.2f, MIN_WW = 0.8f, MAX_WW = 1.8f;
 
         static Place standard() {
             Place p = new Place();
@@ -39,11 +41,11 @@ final class BoardPrefs {
             return p;
         }
 
-        /** Pure: as kept, "bx,by,bh,lx,ly,lw,lh"; null for words that aren't one. */
+        /** Pure: as kept, "bx,by,bh,lx,ly,lw,lh" and, when stretched, ",ww"; null for words that aren't one. */
         static Place parse(String s) {
             if (s == null) return null;
             String[] f = s.split(",");
-            if (f.length != 7) return null;
+            if (f.length != 7 && f.length != 8) return null;
             try {
                 Place p = new Place();
                 p.bx = Float.parseFloat(f[0]);
@@ -53,6 +55,7 @@ final class BoardPrefs {
                 p.ly = Float.parseFloat(f[4]);
                 p.lw = Float.parseFloat(f[5]);
                 p.lh = Float.parseFloat(f[6]);
+                if (f.length == 8) p.ww = clamp(Float.parseFloat(f[7]), MIN_WW, MAX_WW);
                 return p;
             } catch (NumberFormatException e) {
                 return null;
@@ -60,7 +63,44 @@ final class BoardPrefs {
         }
 
         String words() {
-            return bx + "," + by + "," + bh + "," + lx + "," + ly + "," + lw + "," + lh;
+            return bx + "," + by + "," + bh + "," + lx + "," + ly + "," + lw + "," + lh + (ww == 1f ? "" : "," + ww);
+        }
+
+        /** Pure: the board's height times k alone (its width as it was: the stretch takes the change), kept on the screen. */
+        void heightBoard(float k, float aspect) {
+            float was = bh;
+            bh = clamp(bh * k, MIN_H, MAX_H);
+            ww = clamp(ww * was / bh, MIN_WW, MAX_WW);
+            moveBoard(0, 0, aspect);
+        }
+
+        /** Pure: the board's width times k alone, kept on the screen. */
+        void widthBoard(float k, float aspect) {
+            ww = clamp(ww * k, MIN_WW, MAX_WW);
+            moveBoard(0, 0, aspect);
+        }
+
+        /** Pure: the cover's height times k alone. */
+        void heightLogo(float k) {
+            lh = clamp(lh * k, MIN_LH, MAX_LH);
+            moveLogo(0, 0);
+        }
+
+        /** Pure: the cover's width times k alone. */
+        void widthLogo(float k) {
+            lw = clamp(lw * k, MIN_W, MAX_W);
+            moveLogo(0, 0);
+        }
+
+        /** Pure: every size back to the standard ones, the positions kept. */
+        void resetSizes() {
+            Place s = standard();
+            bh = s.bh;
+            ww = 1f;
+            lw = s.lw;
+            lh = s.lh;
+            moveBoard(0, 0, 3f);
+            moveLogo(0, 0);
         }
 
         /** Pure: the board moved by (dx, dy), kept on the screen (aspect: its width over its height as shares of the screen's). */
@@ -105,6 +145,21 @@ final class BoardPrefs {
     static void setPlace(Context c, String channelKey, Place pl) {
         SharedPreferences.Editor e = prefs(c).edit().putString("place.last", pl.words());
         if (channelKey != null && !channelKey.isEmpty()) e.putString("place." + channelKey, pl.words());
+        e.apply();
+    }
+
+    /** Every size back to the standard (the scoreboard's size, height and width, the logo's), the places kept: this channel's, or every channel's. */
+    static void resetSizes(Context c, String channelKey, boolean every) {
+        SharedPreferences p = prefs(c);
+        SharedPreferences.Editor e = p.edit();
+        for (String k : p.getAll().keySet()) {
+            if (!k.startsWith("place.")) continue;
+            if (!every && !k.equals("place.last") && !k.equals("place." + channelKey)) continue;
+            Place pl = Place.parse(p.getString(k, null));
+            if (pl == null) continue;
+            pl.resetSizes();
+            e.putString(k, pl.words());
+        }
         e.apply();
     }
 

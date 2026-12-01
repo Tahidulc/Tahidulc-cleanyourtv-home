@@ -288,6 +288,14 @@ public final class TilesBoard {
         }
     }
 
+    /**
+     * Pure: how far a player's cut-out stands up above a Tiles pop-out's top edge (px), for a strip stripH high with room px
+     * of picture above it: over half the strip's height, never more than the room (0: none).
+     */
+    public static int standUp(float stripH, float room) {
+        return Math.max(0, Math.round(Math.min(stripH * 0.55f, room)));
+    }
+
     /** Pure: how a pop-out joins a Tiles board a row u high. */
     public static Join join(float u) {
         return new Join(u);

@@ -1483,7 +1483,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
      */
     static int[] placeOf(BoardPrefs.Place p, int w, int h, float tall, java.util.function.IntUnaryOperator natural) {
         int bh = Math.max(8, Math.round(p.bh * h * tall));
-        int bw = Math.max(1, Math.min(Math.round(w * 0.5f), natural.applyAsInt(bh)));
+        int bw = Math.max(1, Math.min(Math.round(w * 0.5f), Math.round(natural.applyAsInt(bh) * p.ww)));
         int bx = Math.max(0, Math.min(Math.round(p.bx * w), w - bw)), by = Math.max(0, Math.min(Math.round(p.by * h), h - bh));
         return new int[]{bx, by, bw, bh};
     }
@@ -1743,7 +1743,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         queuedAt.remove(d);
         LayoutParams b = (LayoutParams) bug.getLayoutParams();
         int bh = b.height;
-        drop.place(bug.stripLook(), boardH * TEXT, tuck, sideLeft, 0);
+        drop.place(bug.stripLook(), boardH * TEXT, tuck, sideLeft, dropHead());
         BoardDrop.Drop out = drop.showing();
         boolean many = d.subs != null && Math.max(d.subs.on.length, d.subs.off.length) > 1;
         int dh = dropHeight(bh);
@@ -1777,6 +1777,23 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         drop.fold(this::nextDrop);
     }
 
+    /** How far the pop-outs' near end tucks under the board (tests). */
+    int dropTuck() {
+        return tuck;
+    }
+
+    /** Tiles: how far a player's cut-out stands up above the pop-out (the room above it on the screen; 0 for the other looks). */
+    private int dropHead(int stripTop, float stripH) {
+        return com.gathin.broadcast.TilesBoard.standUp(stripH, stripTop);
+    }
+
+    private int dropHead() {
+        if (bug.kind() != com.gathin.broadcast.CompBug.Kind.TILES) return 0;
+        LayoutParams b = (LayoutParams) bug.getLayoutParams();
+        com.gathin.broadcast.TilesBoard.Join j = com.gathin.broadcast.TilesBoard.join((b.height - 2 * edge) / com.gathin.broadcast.TilesBoard.TALL);
+        return dropHead(b.topMargin + edge + Math.round(j.top), j.height);
+    }
+
     /** The pop-out's height beside a board bh high: the board's, or a Tiles board's middle panel's. */
     private int dropHeight(int bh) {
         if (bug.kind() != com.gathin.broadcast.CompBug.Kind.TILES) return bh;
@@ -1791,7 +1808,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             com.gathin.broadcast.TilesBoard.Join j = com.gathin.broadcast.TilesBoard.join((b.height - 2 * edge) / com.gathin.broadcast.TilesBoard.TALL);
             int inset = Math.round(j.tileInset);
             int at = sideLeft ? b.leftMargin + edge + inset : b.leftMargin + b.width - edge - inset;
-            size(drop, w, Math.round(j.height), sideLeft ? at + tuck - w : at - tuck, b.topMargin + edge + Math.round(j.top));
+            int stripTop = b.topMargin + edge + Math.round(j.top), up = dropHead(stripTop, j.height);
+            size(drop, w, Math.round(j.height) + up, sideLeft ? at + tuck - w : at - tuck, stripTop - up);
             return;
         }
         int left = sideLeft ? b.leftMargin + tuck - sideGap - w : b.leftMargin + b.width - tuck + sideGap;
@@ -2383,6 +2401,21 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         return game == null ? line + "  ·  what you set here is kept for the next match" : line;
     }
 
+    /** The menu's size, height or width line stepped (the board or cover on the screen shows it as it steps). */
+    void resize(int line, int step, float aspect) {
+        float k = step > 0 ? SIZE_STEP : 1f / SIZE_STEP;
+        BoardPrefs.Place p = place();
+        switch (line) {
+            case BoardMenu.M_SIZE: p.sizeBoard(k, aspect); break;
+            case BoardMenu.M_HEIGHT: p.heightBoard(k, aspect); break;
+            case BoardMenu.M_WIDTH: p.widthBoard(k, aspect); break;
+            case BoardMenu.M_LOGO_SIZE: p.sizeLogo(k); break;
+            case BoardMenu.M_LOGO_HEIGHT: p.heightLogo(k); break;
+            case BoardMenu.M_LOGO_WIDTH: p.widthLogo(k); break;
+            default: break;
+        }
+    }
+
     /** The board's looks in the menu's order, the one step away from the look chosen (wrapping round). */
     private BoardBug.Style lookAt(int step) {
         BoardBug.Style[] all = BoardPrefs.looks();
@@ -2471,6 +2504,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             BoardPrefs.Place p = place(), std = BoardPrefs.Place.standard();
             m.boardSize = Math.round(p.bh / std.bh * 100);
             m.logoSize = Math.round(p.lw / std.lw * 100);
+            m.boardHeight = Math.round(p.bh / std.bh * 100);
+            m.boardWidth = Math.round(p.ww * 100);
+            m.logoHeight = Math.round(p.lh / std.lh * 100);
+            m.logoWidth = Math.round(p.lw / std.lw * 100);
             m.lineups = BoardPrefs.lineupsOn(c);
             int d = InStep.delay(c, chKey);
             m.timing = d <= 0 ? "Live" : d + " s behind";
@@ -2527,16 +2564,18 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     BoardPrefs.setStyle(c, lookAt(step));
                     restyle(null);
                     break;
-                case BoardMenu.M_MOVE: {
+                case BoardMenu.M_SIZE:
+                case BoardMenu.M_HEIGHT:
+                case BoardMenu.M_WIDTH:
+                case BoardMenu.M_LOGO_SIZE:
+                case BoardMenu.M_LOGO_HEIGHT:
+                case BoardMenu.M_LOGO_WIDTH: {
                     float aspect = boardRect.height() > 0 ? boardRect.width() / (float) boardRect.height() * getHeight() / (float) Math.max(1, getWidth()) : 3f;
-                    place().sizeBoard(step > 0 ? SIZE_STEP : 1f / SIZE_STEP, aspect);
+                    resize(line, step, aspect);
                     BoardPrefs.setPlace(c, chKey, place());
                     break;
                 }
-                case BoardMenu.M_MOVE_LOGO:
-                    place().sizeLogo(step > 0 ? SIZE_STEP : 1f / SIZE_STEP);
-                    BoardPrefs.setPlace(c, chKey, place());
-                    break;
+                case BoardMenu.M_RESET_SIZE: resetEvery = !resetEvery; return;
                 case BoardMenu.M_LINEUPS: BoardPrefs.setLineupsOn(c, !BoardPrefs.lineupsOn(c)); break;
                 case BoardMenu.M_FULLTIME: BoardPrefs.setFullTimeOn(c, !BoardPrefs.fullTimeOn(c)); break;
                 case BoardMenu.M_MINE: stepMine(step); break;
@@ -2578,6 +2617,14 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         @Override public boolean ok(int line) {
             Context c = getContext();
             // What needs the match itself, with none on this channel now.
+            if (line == BoardMenu.M_RESET_SIZE) {
+                BoardPrefs.resetSizes(c, chKey, resetEvery);
+                place = null;
+                if (started) update();
+                else layoutAll();
+                menu.refresh();
+                return true;
+            }
             if (game == null && (line == BoardMenu.M_NOW || line == BoardMenu.M_MOVE || line == BoardMenu.M_MOVE_LOGO
                     || line == BoardMenu.M_LINEUPS)) {
                 menu.close();
@@ -2718,7 +2765,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         layoutAll();
         if (d != null) {
             LayoutParams b = (LayoutParams) bug.getLayoutParams();
-            drop.place(bug.stripLook(), boardH * TEXT, tuck, sideLeft, 0);
+            drop.place(bug.stripLook(), boardH * TEXT, tuck, sideLeft, dropHead());
             beside(drop.widthFor(d, dropHeight(b.height), shortRoom(b.height, sideMax)));
             drop.showNow(d, 0, 0f, 1f);
         }

@@ -663,6 +663,11 @@ public final class CompBug {
         float sum = 0;
         for (float v : s) sum += v;
         float kx = sum > 0 ? w / sum : 1f;
+        if (k == Kind.TILES) {
+            // stretched or narrowed (the menu's width): the panel takes it, the tiles stay square at their own size
+            s[2] = Math.max(u * 1.2f, s[2] + (w - sum));
+            kx = 1f;
+        }
         float[] x = new float[s.length + 1];
         for (int i = 0; i < s.length; i++) x[i + 1] = x[i] + s[i] * kx;
         String[] sc = scores(d.score);

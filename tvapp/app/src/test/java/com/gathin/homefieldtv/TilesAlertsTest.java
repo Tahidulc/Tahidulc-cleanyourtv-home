@@ -1,0 +1,259 @@
+package com.gathin.homefieldtv;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.os.Looper;
+import android.view.View;
+import android.widget.FrameLayout;
+
+import com.gathin.broadcast.CompBug;
+import com.gathin.broadcast.TilesBoard;
+import com.gathin.homefieldtv.engine.Exec;
+import com.gathin.homefieldtv.sports.BoardClock;
+import com.gathin.homefieldtv.sports.Game;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.annotation.LooperMode;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.TreeSet;
+
+/**
+ * What pops out of the board, every kind of alert on every look the board offers: Tiles goes through the same pipeline as
+ * the rest (the same pop-outs shown, in the same places), each with its player's picture where the kind has one (a goal's
+ * scorer, a card's player, both players of a substitution on their pages), the cut-out standing up out of a Tiles strip.
+ */
+@RunWith(RobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@LooperMode(LooperMode.Mode.PAUSED)
+@Config(sdk = 34, qualifiers = "w1920dp-h1080dp-land-mdpi")
+public class TilesAlertsTest {
+    private ActivityController<TvActivity> tv;
+    private Context app;
+
+    @Before public void setUp() {
+        Exec.inline = true;
+        app = RuntimeEnvironment.getApplication();
+        app.getSharedPreferences("scoreboard", Context.MODE_PRIVATE).edit().clear().commit();
+        tv = Robolectric.buildActivity(TvActivity.class).setup();
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400));
+    }
+
+    @After public void after() {
+        if (tv != null) tv.pause().stop().destroy();
+        app.getSharedPreferences("scoreboard", Context.MODE_PRIVATE).edit().clear().commit();
+        tv = null;
+        Exec.inline = false;
+    }
+
+    private static Game game() {
+        Game g = new Game();
+        g.id = "770009";
+        g.slug = "esp.1";
+        g.league = "LaLiga";
+        g.leagueName = "LaLiga";
+        g.home = "WHI";
+        g.away = "RIV";
+        g.homeName = "Whitebrook";
+        g.awayName = "Riverside";
+        g.homeColor = "1b458f";
+        g.awayColor = "c8102e";
+        g.state = Game.LIVE;
+        g.kickoff = System.currentTimeMillis() - 70 * 60_000L;
+        return g;
+    }
+
+    /** A made-up player: a head and shoulders in a colour (no one's picture). */
+    static Bitmap silhouette(int colour) {
+        Bitmap b = Bitmap.createBitmap(200, 260, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(colour);
+        c.drawCircle(100, 80, 56, p);
+        c.drawRoundRect(10, 150, 190, 262, 60, 60, p);
+        return b;
+    }
+
+    private BoardLayer layer(BoardBug.Style st) {
+        BoardPrefs.setStyle(app, st);
+        BoardLayer l = new BoardLayer(tv.get());
+        l.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        l.layout(0, 0, 1920, 1080);
+        l.bug.style(st);
+        return l;
+    }
+
+    private static final String[] YELLOW = {"34'", "Yellow Card", "Rowan Hale", "home", "k1", "0"};
+    private static final String[] RED = {"61'", "Red Card", "Eli Brandt", "away", "k2", "0"};
+
+    /** Every kind of alert the board says, built as the board builds them, with a picture where the kind has one. */
+    private List<BoardDrop.Drop> kinds(BoardLayer l, boolean pictures) {
+        List<BoardDrop.Drop> out = new ArrayList<>();
+        BoardDrop.Drop goal = l.goalDrop(1, "Rowan Hale", "63'");
+        BoardDrop.Drop yellow = l.cardDrop("YELLOW CARD", BoardPrefs.YELLOW, YELLOW);
+        BoardDrop.Drop red = l.cardDrop("RED CARD", BoardLayer.RED, RED);
+        List<String[]> group = new ArrayList<>();
+        group.add(new String[]{"sub", "63", "home", "Mateo Voss", "11", "Eli Brandt", "12"});
+        BoardDrop.Drop sub = l.subsDrop(group);
+        if (pictures) {
+            goal.photo = silhouette(0xFF1B458F);
+            yellow.photo = silhouette(0xFFB89B1E);
+            red.photo = silhouette(0xFFC8102E);
+            sub.subs.offFaces = new Bitmap[]{silhouette(0xFF808890)};
+            sub.subs.onFaces = new Bitmap[]{silhouette(0xFF1B458F)};
+        }
+        out.add(goal);
+        out.add(l.momentDrop("HALF TIME", "1–0"));
+        out.add(l.momentDrop("FULL TIME", "2–1"));
+        out.add(yellow);
+        out.add(red);
+        out.add(sub);
+        out.add(l.addedDrop(4));
+        return out;
+    }
+
+    private void out(BoardLayer l, BoardDrop.Drop d) {
+        long now = System.currentTimeMillis();
+        l.preview(game(), Collections.singletonList(new BoardClock.Reading(now - 3_000L, 1, 0, Game.LIVE, false, 67 * 60, "68'")), now, 0, d, false, false);
+        l.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        l.layout(0, 0, 1920, 1080);
+    }
+
+    private static Bitmap draw(View v) {
+        Bitmap b = Bitmap.createBitmap(Math.max(1, v.getWidth()), Math.max(1, v.getHeight()), Bitmap.Config.ARGB_8888);
+        v.draw(new Canvas(b));
+        return b;
+    }
+
+    /** Whether anything is drawn in the rows above y (the picture standing up out of the strip). */
+    private static boolean drawnAbove(Bitmap b, int y) {
+        for (int yy = 0; yy < Math.min(y, b.getHeight()); yy++) {
+            for (int x = 0; x < b.getWidth(); x += 2) if ((b.getPixel(x, yy) >>> 24) > 0x60) return true;
+        }
+        return false;
+    }
+
+    @Test public void everyKindOfAlertIsShownOnEveryLookTheSameAsTheDefaultsSet() {
+        TreeSet<String> shownByClassic = null;
+        for (BoardBug.Style st : BoardPrefs.looks()) {
+            BoardLayer l = layer(st);
+            TreeSet<String> shown = new TreeSet<>();
+            for (BoardDrop.Drop d : kinds(l, true)) {
+                String name = d.chip.isEmpty() ? d.title : d.chip;
+                out(l, d);
+                FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) l.drop.getLayoutParams();
+                // out, laid out, with room, on the screen
+                if (l.drop.showing() != null && p.width > 0 && p.height > 0 && p.leftMargin + p.width > 0 && p.leftMargin < 1920 && p.topMargin + p.height > 0) {
+                    shown.add(name);
+                }
+            }
+            if (st == BoardBug.Style.CLASSIC) shownByClassic = shown;
+            assertTrue(st + " shows its alerts: " + shown, shown.size() == 7);
+        }
+        assertNotNull(shownByClassic);
+        // the same set on Tiles as on the default look, added time among them
+        BoardLayer tiles = layer(BoardBug.Style.TILES);
+        TreeSet<String> onTiles = new TreeSet<>();
+        for (BoardDrop.Drop d : kinds(tiles, true)) {
+            out(tiles, d);
+            if (tiles.drop.showing() != null) onTiles.add(d.chip.isEmpty() ? d.title : d.chip);
+        }
+        assertEquals(shownByClassic, onTiles);
+        assertTrue(onTiles.contains("ADDED TIME"));
+        assertTrue(onTiles.contains("YELLOW CARD") && onTiles.contains("RED CARD") && onTiles.contains("SUBSTITUTION") && onTiles.contains("GOAL"));
+    }
+
+    @Test public void aTilesAlertIsJoinedToTheBoardAsHighAsThePanelWithItsPlayerStandingUp() {
+        BoardLayer l = layer(BoardBug.Style.TILES);
+        int pictured = 0;
+        for (BoardDrop.Drop d : kinds(l, true)) {
+            out(l, d);
+            FrameLayout.LayoutParams b = (FrameLayout.LayoutParams) l.bug.getLayoutParams(), p = (FrameLayout.LayoutParams) l.drop.getLayoutParams();
+            TilesBoard.Join j = TilesBoard.join((b.height - 4) / TilesBoard.TALL);
+            int up = TilesBoard.standUp(j.height, b.topMargin + 2 + Math.round(j.top));
+            // as high as the panel (and the room for the player above it), its top where the panel's is
+            assertEquals(d.chip, Math.round(j.height) + up, p.height);
+            assertEquals(d.chip, b.topMargin + 2 + Math.round(j.top) - up, p.topMargin);
+            // the strip runs on under the right tile, which is where it starts
+            int tileRight = b.leftMargin + b.width - 2 - Math.round(j.tileInset);
+            assertTrue(d.chip + " " + p.leftMargin + " vs " + tileRight, Math.abs(p.leftMargin + l.dropTuck() - tileRight) <= 1);
+            boolean photo = d.photo != null || d.subs != null;
+            Bitmap bm = draw(l.drop);
+            if (photo) {
+                pictured++;
+                assertTrue(d.chip + ": the player stands up out of the strip", up > 0 && drawnAbove(bm, up - 2));
+            } else {
+                assertTrue(d.chip + ": nothing above the strip", !drawnAbove(bm, up - 2));
+            }
+        }
+        // goal, yellow, red, substitution
+        assertEquals(4, pictured);
+    }
+
+    @Test public void aSubstitutionShowsBothPlayersOnItsTwoPages() {
+        BoardLayer l = layer(BoardBug.Style.TILES);
+        BoardDrop.Drop sub = null;
+        for (BoardDrop.Drop d : kinds(l, true)) if (d.subs != null) sub = d;
+        assertNotNull(sub);
+        assertEquals(2, sub.subs.pages());
+        assertTrue(sub.subs.offPage(0) && !sub.subs.offPage(1));
+        assertEquals(1, sub.subs.off.length);
+        assertEquals(1, sub.subs.on.length);
+        out(l, sub);
+        int up = TilesBoard.standUp(TilesBoard.join((((FrameLayout.LayoutParams) l.bug.getLayoutParams()).height - 4) / TilesBoard.TALL).height,
+                200);
+        for (int page = 0; page < 2; page++) {
+            l.drop.showNow(sub, page, 0f, 1f);
+            l.drop.measure(View.MeasureSpec.makeMeasureSpec(l.drop.getWidth(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(l.drop.getHeight(), View.MeasureSpec.EXACTLY));
+            l.drop.layout(l.drop.getLeft(), l.drop.getTop(), l.drop.getRight(), l.drop.getBottom());
+            assertTrue("page " + page + ": the player is there", drawnAbove(draw(l.drop), Math.max(4, up / 2)));
+        }
+    }
+
+    @Test public void tilesKeepsTheWatchedCompetitionsColourAndEveryOtherLookItsOwn() {
+        BoardLayer tiles = layer(BoardBug.Style.TILES);
+        out(tiles, tiles.addedDrop(4));
+        int ground = tiles.bug.stripLook().ground;
+        assertEquals(TilesBoard.watchedColour(CompBug.forGame("esp.1", "LaLiga"), "LaLiga") & 0xFFFFFF, ground & 0xFFFFFF);
+    }
+
+    /** The scoreboard and logo menu open over a Tiles board with its size lines on top (written when PREVIEW_OUT names a folder). */
+    @Test public void theMenuOpenWithTheSizeLinesOnTop() throws Exception {
+        BoardLayer l = layer(BoardBug.Style.TILES);
+        long now = System.currentTimeMillis();
+        l.preview(game(), Collections.singletonList(new BoardClock.Reading(now - 3_000L, 1, 0, Game.LIVE, false, 67 * 60, "68'")), now, 0, null, true, false);
+        l.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        l.layout(0, 0, 1920, 1080);
+        assertTrue(l.menu.open);
+        assertEquals(BoardMenu.M_SIZE, l.menu.at);
+        String dir = System.getProperty("preview.out", "");
+        if (dir.isEmpty()) return;
+        Bitmap b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        cv.drawColor(0xFF2E5E3A);
+        l.draw(cv);
+        new java.io.File(dir).mkdirs();
+        try (java.io.FileOutputStream f = new java.io.FileOutputStream(new java.io.File(dir, "menu-resize.png"))) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, f);
+        }
+    }
+}
