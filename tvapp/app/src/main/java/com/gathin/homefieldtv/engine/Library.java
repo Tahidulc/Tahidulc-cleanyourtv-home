@@ -834,6 +834,13 @@ public final class Library {
     }
 
     /** The channel last watched on this TV, or the first one when none has been. */
+    /** When a channel was last watched (watched(): played a while; 0: not known, before this was kept). */
+    public long lastChannelAt() {
+        return prefs().getLong(LAST_AT, 0L);
+    }
+
+    private static final String LAST_AT = "last_at";
+
     public Channel lastChannel() {
         Channel c = byKey(prefs().getString("last", null));
         if (c != null) return c;
@@ -848,7 +855,7 @@ public final class Library {
     public void watched(Channel c) {
         if (c == null) return;
         List<String> recent = RecentChannels.add(recentPicks().keys, c.key);
-        prefs().edit().putString("last", c.key).putString("recent", RecentChannels.join(recent)).apply();
+        prefs().edit().putString("last", c.key).putLong(LAST_AT, System.currentTimeMillis()).putString("recent", RecentChannels.join(recent)).apply();
         com.gathin.homefieldtv.sync.TvSync.changed();
     }
 

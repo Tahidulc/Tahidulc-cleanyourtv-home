@@ -178,7 +178,7 @@ public final class TvActivity extends Activity {
         // Settings → General → Start on: Live TV, the guide, films or TV shows over Home (not over What's new, a cast or
         // the channel a reminder's card or the launcher's card was for, still waiting for the channels to be read).
         // (Not in the JVM tests, which drive the screens from Home themselves; StartUp is tested on its own.)
-        if (fresh && !asked && top() instanceof HomeScreen && reminderKey == null && !Guard.underTest()) StartUp.open(this);
+        if (StartUp.atStart(fresh, asked || reminderKey != null, top() instanceof HomeScreen) && !Guard.underTest()) StartUp.open(this);
     }
 
     // ---- the launcher's channel first (PlayChannel) -----------------------------------------------------------------

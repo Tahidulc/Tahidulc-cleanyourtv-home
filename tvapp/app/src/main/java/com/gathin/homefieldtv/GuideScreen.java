@@ -51,8 +51,9 @@ import java.util.Map;
  * ArchiveScreen). Play/pause shows the programme's description, Stop adds the channel to the favourites or takes it
  * off, Back held goes back to the player and Menu held opens Search (the family's TV's keys); the number keys go to a
  * channel, the channel keys page the rows, rewind and fast-forward page the times (into the archive), and Back first
- * comes back to the programmes on now. Back from the player opens a new guide (TvActivity.toGuide) on the list shown
- * last, the channel playing in its preview.
+ * comes back to the programmes on now. Back from the player opens a new guide (TvActivity.toGuide) on the channel
+ * playing (else the one watched last): its own playlist, its group lit in the groups column, the remote on its row at
+ * the time now (the list shown last when its group isn't listed), the channel playing in its preview.
  */
 final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Host, GuideMenu.Host, DialogCard.Host, LiveTv.Listener,
         GuideShelves.Host {
@@ -173,9 +174,17 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         f.addView(menu, new FrameLayout.LayoutParams(-1, -1));
         f.addView(dialog, new FrameLayout.LayoutParams(-1, -1));
         shown = startCategory == null ? lastShown : GENRE + startCategory;
-        choosePlaylist();
+        // The channel playing (else the one watched last): the guide opens on it, its playlist, its group (lit in the
+        // groups column) and its row at the time now (the family: "when I go onto the TV guide it shows the channel I
+        // was on, with its category").
+        Channel on = onChannel();
+        choosePlaylist(on);
         fillGroups();
-        load(shown, null);
+        if (startCategory == null && on != null && !on.group.isEmpty() && listed.contains(GROUP + on.group)) {
+            shown = GROUP + on.group;
+            fillGroups();
+        }
+        load(shown, on);
         // Nothing to show: the groups (and from them the menu, for Settings) rather than an empty grid.
         area = grid.count() == 0 ? GROUPS : GRID;
         waiting = area == GROUPS;
@@ -252,12 +261,32 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
 
     /**
      * The playlist to show: the one chosen last (kept on the TV) while it is in use, else the playlist of the channel
-     * playing (or to play), else the first; none with one playlist in use.
+     * playing (or to play), else the first; none with one playlist in use. Opening, the channel's own comes first
+     * (choosePlaylist(on)).
      */
     private void choosePlaylist() {
+        choosePlaylist(null);
+    }
+
+    /** The channel the guide opens on: the one playing, else the one watched last; null for none. */
+    private Channel onChannel() {
+        Channel c = tv.live.channel();
+        return c != null ? c : tv.channelToPlay();
+    }
+
+    /**
+     * As above, with the channel the guide opens on known: its own playlist first (ahead of the one chosen last), then as
+     * above.
+     */
+    private void choosePlaylist(Channel on) {
         List<Sources.Entry> in = Sources.inUse(tv);
         if (in.size() < 2) {
             playlistId = null;
+            return;
+        }
+        String own = on == null ? null : Library.playlistOf(on.key);
+        if (inUse(in, own)) {
+            playlistId = own;
             return;
         }
         String kept = keptPlaylist(tv), want = inUse(in, kept) ? kept : null;
@@ -1237,6 +1266,17 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
 
     boolean menuOpen() {
         return menu.isOpen();
+    }
+
+    /** Tests: the groups column's row the remote is on (its tag: "playlist", "fav", "all", "group:…"), or null. */
+    String groupsFocused() {
+        GroupsPanel.Entry e = groups.focused();
+        return e == null || !(e.tag instanceof String) ? null : (String) e.tag;
+    }
+
+    /** Tests: the groups column's row lit as the list on screen (its tag). */
+    Object groupsChosen() {
+        return groups.chosen();
     }
 
     /** Tests: the channels in the rows now. */

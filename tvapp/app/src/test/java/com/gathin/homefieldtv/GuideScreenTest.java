@@ -163,7 +163,14 @@ public class GuideScreenTest {
         assertEquals(1, g.area());
         assertEquals(504f, g.pushed(), 0.5f);
         assertEquals(new Rect(594, 136, 1180, 466), a.live.where());
-        // Down the groups: each shows at once (All channels, Recently watched, then the playlist's groups).
+        // Opened on the channel playing's own group (the family: "it shows the channel I was on, with its category");
+        // up the groups: each shows at once (the playlist's groups, Recently watched, All channels).
+        assertEquals("group:Sports", g.list());
+        press(a, KeyEvent.KEYCODE_DPAD_UP);
+        assertEquals("group:Entertainment", g.list());
+        press(a, KeyEvent.KEYCODE_DPAD_UP);
+        assertEquals("recent", g.list());
+        press(a, KeyEvent.KEYCODE_DPAD_UP);
         assertEquals("all", g.list());
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals("recent", g.list());
@@ -236,9 +243,11 @@ public class GuideScreenTest {
             // No preview window: nothing plays unseen.
             assertTrue(a.live.where().isEmpty());
             assertEquals(ch.get(1).key, g.focusedChannel().key);
+            // Opened on the channel's own group (Entertainment: Kestrel One, Kestrel Two, Harbour TV).
+            assertEquals("group:Entertainment", g.list());
             // Down a channel, Right a programme on, Back to now, Left to the groups and Right back: as in the grid.
             press(a, KeyEvent.KEYCODE_DPAD_DOWN);
-            assertEquals(ch.get(2).key, g.focusedChannel().key);
+            assertEquals(ch.get(5).key, g.focusedChannel().key);
             long now = System.currentTimeMillis();
             press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
             assertTrue(g.focusedTimes()[0] > now);
@@ -255,7 +264,7 @@ public class GuideScreenTest {
             // OK on what's on now watches it full screen.
             press(a, KeyEvent.KEYCODE_DPAD_CENTER);
             assertTrue(a.top() instanceof LiveScreen);
-            assertEquals(ch.get(2).key, a.live.channel().key);
+            assertEquals(ch.get(5).key, a.live.channel().key);
         } finally {
             com.gathin.homefieldtv.prefs.Look.setGuideStyle(app, com.gathin.homefieldtv.prefs.Look.GUIDE_GRID);
         }

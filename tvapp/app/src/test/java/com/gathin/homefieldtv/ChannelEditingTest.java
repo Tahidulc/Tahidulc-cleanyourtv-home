@@ -213,10 +213,9 @@ public class ChannelEditingTest {
     @Test public void aGroupsMenu() {
         TvActivity a = tv.get();
         GuideScreen g = guide();
-        // Left: the groups; down to Entertainment; OK held: its menu.
+        // Left: the groups (the guide opened on the channel's own); up to Entertainment; OK held: its menu.
         press(a, KeyEvent.KEYCODE_DPAD_LEFT);
-        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
-        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        for (int k = 0; k < 6 && !"group:Entertainment".equals(g.list()); k++) press(a, KeyEvent.KEYCODE_DPAD_UP);
         assertEquals("group:Entertainment", g.list());
         hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(g.menuOpen());

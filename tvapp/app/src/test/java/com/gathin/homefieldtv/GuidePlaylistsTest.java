@@ -133,10 +133,14 @@ public class GuidePlaylistsTest {
 
     /** Up the groups column to its heading, the playlist's name. */
     private void toHeading() {
+        toGroup("playlist");
+    }
+
+    /** Up the groups column to the row tagged tag (the heading "playlist", "fav", "all"). */
+    private void toGroup(String tag) {
         if (guide.area() != 1) press(KeyEvent.KEYCODE_DPAD_LEFT);
-        for (int k = 0; k < 2; k++) press(KeyEvent.KEYCODE_DPAD_UP);
-        // Up past the heading goes to the tab bar: back down to it.
-        if (a.tabs().active()) press(KeyEvent.KEYCODE_DPAD_DOWN);
+        for (int k = 0; k < 12 && !tag.equals(guide.groupsFocused()); k++) press(KeyEvent.KEYCODE_DPAD_UP);
+        assertEquals(tag, guide.groupsFocused());
         assertEquals(1, guide.area());
     }
 
@@ -209,13 +213,16 @@ public class GuidePlaylistsTest {
         assertEquals("all", guide.list());
         assertEquals(java.util.Collections.singleton(other), playlists(guide.previewChannels()));
 
-        // A new guide opens on the one chosen.
+        // Kept on the TV; but a new guide opens on the channel playing's own playlist, its group and its row.
+        assertEquals(other, GuideScreen.keptPlaylist(app));
         GuideScreen.forgetList();
         a.fromHome(new GuideScreen(a, null));
         idle();
         guide = (GuideScreen) a.top();
-        assertEquals("remembered", other, guide.playlistShown());
-        assertEquals(java.util.Collections.singleton(other), playlists(guide.previewChannels()));
+        Channel on = a.live.channel();
+        assertEquals("the channel playing's", Library.playlistOf(on.key), guide.playlistShown());
+        assertEquals("group:" + on.group, guide.list());
+        assertEquals(on.key, guide.focusedChannel().key);
     }
 
     @Test public void favouritesStayEveryonesEachNamed() {
@@ -231,10 +238,9 @@ public class GuidePlaylistsTest {
         lib.toggleFavourite(lib.byKey("r:2"));
         assertEquals(new HashSet<>(java.util.Arrays.asList("p1:h:2", "r:2")), new HashSet<>(keys(lib.list(Library.FAVOURITES, ""))));
         open();
-        assertEquals("p1", guide.playlistShown());
+        assertTrue(guide.playlistShown() != null);
         // To Favourites in the groups column: both playlists' favourites, each named.
-        press(KeyEvent.KEYCODE_DPAD_LEFT);
-        press(KeyEvent.KEYCODE_DPAD_UP);
+        toGroup("fav");
         assertEquals("fav", guide.list());
         assertEquals(2, guide.previewChannels().size());
         Set<String> named = new HashSet<>();
@@ -258,7 +264,10 @@ public class GuidePlaylistsTest {
         Library lib = Library.get(app);
         open();
         assertNull("one playlist in use: nothing to choose", guide.playlistShown());
-        assertEquals(lib.all().size(), guide.previewChannels().size());
+        // On the channel's own group (the one playing), as one playlist has it.
+        Channel on = a.live.channel();
+        assertEquals("group:" + on.group, guide.list());
+        assertEquals(lib.group(on.group).channels.size(), guide.previewChannels().size());
         Sources.setActive(app, Sources.ALL);
     }
 }

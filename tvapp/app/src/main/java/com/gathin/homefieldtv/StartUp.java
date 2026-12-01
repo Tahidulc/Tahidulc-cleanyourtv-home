@@ -16,11 +16,36 @@ final class StartUp {
 
     private static final long WAIT_MS = 60_000L;
 
+    /**
+     * Pure: whether a fresh start opens the screen Settings say (open): not when it was asked for something of its own
+     * (a deep link: the launcher's channel, a film's or a Debrid card's details, a reminder's channel, an update), nor over
+     * anything but Home.
+     */
+    static boolean atStart(boolean fresh, boolean askedForSomething, boolean homeOnTop) {
+        return fresh && !askedForSomething && homeOnTop;
+    }
+
+    /**
+     * Pure: whether Last channel plays it: the last thing watched was a live channel (a film or episode watched since:
+     * Home, as before; when the channel was watched isn't known, it plays).
+     */
+    static boolean liveWasLast(long channelAt, long filmAt) {
+        return channelAt <= 0 || filmAt <= channelAt;
+    }
+
+    /** When a film or episode was last watched (Continue watching's newest), 0 for none. */
+    static long filmAt(android.content.Context c) {
+        long at = 0;
+        for (com.gathin.homefieldtv.engine.Resume.Point p : com.gathin.homefieldtv.engine.Resume.all(c)) at = Math.max(at, p.at);
+        return at;
+    }
+
     /** Over Home, just made: the screen Settings say. */
     static void open(TvActivity tv) {
         switch (General.start(tv)) {
             case General.START_LIVE:
-                live(tv);
+                // The last thing watched a film or an episode: Home, as before.
+                if (liveWasLast(Library.get(tv).lastChannelAt(), filmAt(tv))) live(tv);
                 break;
             case General.START_GUIDE:
                 tv.openGuide(null);

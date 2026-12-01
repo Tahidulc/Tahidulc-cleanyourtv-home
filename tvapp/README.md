@@ -147,7 +147,9 @@ wordmark are Homefield; it carries no Sky logo or name.
   playlist's Favourites, All channels and Recently watched, its groups in the family's order and names (hidden and
   locked-away ones left out), then the guide's own categories; the guide shows a group as soon as the remote is on it.
   With more than one playlist, the guide shows one at a time, never one merged list ("make sure you separate playlists
-  rather than combining them as one"): that playlist's own channels (a channel two playlists have is each one's own
+  rather than combining them as one"): the guide opens on the channel playing, or the one watched last ("when I go onto
+  the TV guide it shows the channel I was on, with its category"): its playlist, its group lit in the groups column, the
+  remote on its row at the time now; that playlist's own channels (a channel two playlists have is each one's own
   copy, with its own name, group, guide and number), its own groups and categories; the playlist's name at the top of
   the groups column chooses it (OK lists the playlists, the one shown ticked; Left and Right go through them), the
   rows changing in place at the same times, the remote on the same channel's copy where it has one. The choice is kept

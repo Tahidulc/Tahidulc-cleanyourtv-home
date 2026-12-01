@@ -137,6 +137,11 @@ final class GroupsPanel extends View {
         invalidate();
     }
 
+    /** The group on screen (its selected pill's tag), or null. */
+    Object chosen() {
+        return current;
+    }
+
     /** The group on screen: its selected pill, and the remote on it. */
     void choose(Object tag) {
         current = tag;
