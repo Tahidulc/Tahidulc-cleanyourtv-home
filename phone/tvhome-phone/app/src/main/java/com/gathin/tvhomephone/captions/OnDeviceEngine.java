@@ -134,7 +134,7 @@ final class OnDeviceEngine implements CaptionEngine {
 
             @Override public void onResults(Bundle b) {
                 String t = first(b);
-                if (!t.isEmpty()) said(t);
+                if (!t.isEmpty() && sure(b)) said(t);
                 again();
             }
 
@@ -145,7 +145,7 @@ final class OnDeviceEngine implements CaptionEngine {
 
             @Override public void onSegmentResults(Bundle b) {
                 String t = first(b);
-                if (!t.isEmpty()) said(t);
+                if (!t.isEmpty() && sure(b)) said(t);
             }
 
             @Override public void onEndOfSegmentedSession() {
@@ -164,7 +164,7 @@ final class OnDeviceEngine implements CaptionEngine {
                 .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
                 .putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, Pcm.RATE)
                 .putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
-                .putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_LATENCY);
+                .putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY);
         sink = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]);
         startedAt = android.os.SystemClock.elapsedRealtime();
         try {
@@ -174,9 +174,13 @@ final class OnDeviceEngine implements CaptionEngine {
         }
     }
 
+    @Override public int partialLagMs() {
+        return 600;
+    }
+
     private void said(String t) {
         troubles = 0;
-        if (listener != null) listener.line(t);
+        if (listener != null) listener.line(t, -1, -1);
     }
 
     /** The session ended: another, sooner the first times, later after more (one that lasted counts for nothing). */
@@ -223,6 +227,15 @@ final class OnDeviceEngine implements CaptionEngine {
             }
             rec = null;
         }
+    }
+
+    /** Whether the recogniser stands by what it heard: a short line it is hardly sure of is music or a crowd. */
+    static boolean sure(Bundle b) {
+        if (b == null) return true;
+        float[] c = b.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES);
+        ArrayList<String> r = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        if (c == null || c.length == 0 || r == null || r.isEmpty() || r.get(0) == null) return true;
+        return c[0] >= 0.2f || r.get(0).trim().split("\\s+").length > 3;
     }
 
     private static String first(Bundle b) {

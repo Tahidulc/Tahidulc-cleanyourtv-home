@@ -107,8 +107,16 @@ final class LiveCaptions implements Captioner.Screen {
 
     // ---- what the captioner says ------------------------------------------------------------------------------
 
-    @Override public void words(String text) {
+    @Override public void words(CharSequence text) {
         view.setText(text);
+    }
+
+    @Override public int lineChars() {
+        return view.fitChars();
+    }
+
+    @Override public boolean yellow() {
+        return Subtitles.look(a) == 2;
     }
 
     @Override public void notice(String words) {

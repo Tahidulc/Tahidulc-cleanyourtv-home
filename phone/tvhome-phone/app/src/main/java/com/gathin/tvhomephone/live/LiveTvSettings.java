@@ -15,6 +15,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
 
 import com.gathin.tvhomephone.R;
+import com.gathin.tvhomephone.captions.CaptionPrefs;
 import com.google.android.material.button.MaterialButton;
 
 import java.util.List;
@@ -429,6 +430,16 @@ public final class LiveTvSettings {
         TextView capLine = Ui.text(c, c.getString(R.string.captions_setting_line), 13, Ui.DIM, false);
         capLine.setPadding(0, 0, 0, Ui.dp(c, 6));
         col.addView(capLine);
+        // Each speaker in their own colour, with a dash where it changes; and the timing against the picture.
+        col.addView(toggle(c, c.getString(R.string.captions_colours), CaptionPrefs.speakerColours(c), on -> CaptionPrefs.setSpeakerColours(c, on)));
+        col.addView(label(c, c.getString(R.string.captions_timing)));
+        String[] timing = new String[CaptionPrefs.TIMINGS.length];
+        int now = 0;
+        for (int i = 0; i < timing.length; i++) {
+            timing[i] = CaptionPrefs.timingWords(CaptionPrefs.TIMINGS[i]);
+            if (CaptionPrefs.TIMINGS[i] == CaptionPrefs.timingMs(c)) now = i;
+        }
+        col.addView(choices(c, timing, now, i -> CaptionPrefs.setTimingMs(c, CaptionPrefs.TIMINGS[i])));
     }
 
     /**

@@ -37,5 +37,7 @@
     <string name="captions_automatic">Automatic</string>
     <string name="captions_note">Automatic subtitles are made on this phone from what\'s said, as it\'s said. When a channel sends its own, those show instead.</string>
     <string name="captions_setting">Automatic subtitles on live TV</string>
+    <string name="captions_colours">Speaker colours (a dash where the speaker changes)</string>
+    <string name="captions_timing">Caption timing against the picture</string>
     <string name="captions_setting_line">Made on this phone from what\'s said on the channel. Nothing you watch or hear leaves the phone. When a channel sends its own subtitles, those show instead.</string>
 </resources>

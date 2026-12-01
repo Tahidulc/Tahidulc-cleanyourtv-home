@@ -9,8 +9,11 @@ interface CaptionEngine {
         /** The words of what is being said now, as far as they go (they may still change). */
         void partial(String text);
 
-        /** What was just said, finished. */
-        void line(String text);
+        /**
+         * What was just said, finished, with when it was said as far as the engine knows it: start and end in ms from
+         * the first sound it was given (-1 for both when it can't tell).
+         */
+        void line(String text, long startMs, long endMs);
 
         /** It can't go on: why, and whether the other engine should try instead. */
         void failed(String why, boolean tryOther);
@@ -21,4 +24,7 @@ interface CaptionEngine {
     void feed(short[] pcm, int n);
 
     void stop();
+
+    /** Roughly how long after a word is said the engine shows it in a partial result (ms). */
+    int partialLagMs();
 }

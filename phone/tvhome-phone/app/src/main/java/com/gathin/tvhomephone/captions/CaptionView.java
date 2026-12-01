@@ -7,6 +7,7 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.text.Layout;
+import android.text.Spanned;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.util.TypedValue;
@@ -27,7 +28,7 @@ public final class CaptionView extends View {
     private final TextPaint stroke = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Paint box = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
-    private String text = "";
+    private CharSequence text = "";
     private StaticLayout fillLayout, strokeLayout;
     private int look = LOOK_OUTLINE;
     private float scale = 1f;
@@ -60,14 +61,23 @@ public final class CaptionView extends View {
         invalidate();
     }
 
-    public void setText(String words) {
-        String t = words == null ? "" : words;
-        if (t.equals(text)) return;
-        boolean fresh = text.isEmpty() || !t.startsWith(text.substring(0, Math.min(text.length(), 12)));
+    /** The words; a colour on some of them (a speaker's) is kept, the outline round them staying black. */
+    public void setText(CharSequence words) {
+        CharSequence t = words == null ? "" : words;
+        String was = text.toString(), now = t.toString();
+        if (was.equals(now) && !(t instanceof Spanned) && !(text instanceof Spanned)) return;
+        boolean fresh = was.isEmpty() || !now.startsWith(was.substring(0, Math.min(was.length(), 12)));
         text = t;
-        if (!t.isEmpty()) lastWords = SystemClock.uptimeMillis();
+        if (!now.isEmpty() && !was.equals(now)) lastWords = SystemClock.uptimeMillis();
         relayout(fresh);
         postInvalidateOnAnimation();
+    }
+
+    /** How many letters of the usual kind fit on a line, for setting the subtitles' lines to it (18 to 42). */
+    public int fitChars() {
+        float avg = fill.measureText("The quick brown fox jumps over the lazy dog") / 43f;
+        if (getWidth() == 0 || avg <= 0) return 37;
+        return Math.max(18, Math.min(42, (int) (lineWidth() / avg * 0.96f)));
     }
 
     public void clear() {
@@ -86,15 +96,16 @@ public final class CaptionView extends View {
     }
 
     private void relayout(boolean jump) {
-        if (getWidth() == 0 || text.isEmpty()) {
+        if (getWidth() == 0 || text.length() == 0) {
             fillLayout = strokeLayout = null;
             scroll = target = 0;
             return;
         }
         int w = lineWidth();
+        String plain = text.toString();
         fillLayout = StaticLayout.Builder.obtain(text, 0, text.length(), fill, w)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).setLineSpacing(0f, 1.04f).build();
-        strokeLayout = look == LOOK_BOX ? null : StaticLayout.Builder.obtain(text, 0, text.length(), stroke, w)
+        strokeLayout = look == LOOK_BOX ? null : StaticLayout.Builder.obtain(plain, 0, plain.length(), stroke, w)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).setLineSpacing(0f, 1.04f).build();
         int lines = fillLayout.getLineCount();
         target = lines > 2 ? fillLayout.getLineTop(lines - 2) : 0;
@@ -113,22 +124,22 @@ public final class CaptionView extends View {
         float pad = fill.getTextSize() * 0.28f;
         float top = getHeight() - getPaddingBottom() - window - pad;
         float left = (getWidth() - l.getWidth()) / 2f;
-        c.save();
+        // Fading out: everything drawn at the fade's alpha together (the speakers' colours have their own).
+        int a = Math.round(alpha * 255);
+        if (a < 255) c.saveLayerAlpha(0, 0, getWidth(), getHeight(), a);
+        else c.save();
         c.clipRect(0, top - pad, getWidth(), top + window + pad);
         c.translate(left, top - scroll);
-        int a = Math.round(alpha * 255);
         if (look == LOOK_BOX) {
-            box.setAlpha(Math.round(alpha * 200));
+            box.setAlpha(200);
             for (int i = Math.max(0, first - 1); i < lines; i++) {
                 if (l.getLineEnd(i) <= l.getLineStart(i)) continue;
                 r.set(l.getLineLeft(i) - pad, l.getLineTop(i) - pad * 0.2f, l.getLineRight(i) + pad, l.getLineBottom(i) + pad * 0.2f);
                 c.drawRoundRect(r, pad * 0.5f, pad * 0.5f, box);
             }
         } else if (strokeLayout != null) {
-            stroke.setAlpha(a);
             strokeLayout.draw(c);
         }
-        fill.setAlpha(a);
         l.draw(c);
         c.restore();
         // Rolling up to the newest line, a little of the way each frame; then the fade, then nothing.
