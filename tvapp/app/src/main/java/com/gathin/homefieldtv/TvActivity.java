@@ -783,6 +783,11 @@ public final class TvActivity extends Activity {
         push(new SearchScreen(this));
     }
 
+    /** Search from the TV guide on one playlist (its id; null: every playlist's channels). */
+    void openSearch(String playlist) {
+        push(new SearchScreen(this, playlist));
+    }
+
     void openSettings() {
         // Settings → Parental control → Lock Settings: after the PIN.
         PinScreen.forSettings(this, () -> push(new SettingsScreen(this)));

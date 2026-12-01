@@ -30,8 +30,8 @@ import java.util.Map;
 
 /**
  * The TV guide's grid in the 07 look (the approved stills 05c and 06c, the family's own guide restyled), under the
- * programme's details (GuideBand): the date in Homefield's amber at the left of the times, the times every half hour
- * with a small tick under each (300 px a half hour from x 512, about 2 h 15 min across), and the now line, a short amber
+ * programme's details (GuideBand): no date at the left of the times (the family's "get rid of this": the date is
+ * beside the clock at the top right, TabBar), the times every half hour with a small tick under each (300 px a half hour from x 512, about 2 h 15 min across), and the now line, a short amber
  * stroke under its glowing dot; then a row a channel, 92 px apart:
  *
  * <pre>
@@ -87,7 +87,7 @@ final class GuideGrid extends View {
     /** The rows' glide and the times' page, as measured on the family's TV (§5: 200–230 ms and 300–330 ms, easing out). */
     static final long ROW_MS = 215, PAGE_MS = 315;
     // Where things go (design pixels): the 07 stills, the side panels closed.
-    static final float COLUMN = 512f, RIGHT = 1860f, DATE_X = 90f, LABELS_Y = 507f, TICK_Y = 518f, NOW_Y = 514f, ROWS_Y = 532f;
+    static final float COLUMN = 512f, RIGHT = 1860f, LABELS_Y = 507f, TICK_Y = 518f, NOW_Y = 514f, ROWS_Y = 532f;
     /** 300 px a half hour. */
     static final float PX_PER_MIN = 10f;
     /** How long the window shows: (1860 - 512) / 10 px a minute. */
@@ -129,7 +129,7 @@ final class GuideGrid extends View {
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), ring = new Paint(Paint.ANTI_ALIAS_FLAG), band = new Paint(Paint.ANTI_ALIAS_FLAG),
             nowLine = new Paint(Paint.ANTI_ALIAS_FLAG), nowGlow = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final TextPaint dateP = Type.paint(22f, Type.SEMIBOLD, Look07.AMBER), labelP = Type.clock(22f, Type.MEDIUM, Look07.L2);
+    private final TextPaint labelP = Type.clock(22f, Type.MEDIUM, Look07.L2);
     private final TextPaint cellP = Type.paint(21f, Type.SEMIBOLD, Look07.L1), subP = Type.clock(16f, Type.MEDIUM, Look07.L2);
     /** Titles and second lines measured once, cut from their kept widths each frame. */
     private final TextFit cells, subs;
@@ -161,10 +161,6 @@ final class GuideGrid extends View {
         art.generation++;
         invalidate();
     };
-    /** The day the window is on when it isn't today, and its words ("Wed, 18 Nov"). */
-    private long dayKey = Long.MIN_VALUE;
-    private String dayText = "";
-
     GuideGrid(Context c, Library lib) {
         super(c);
         this.lib = lib;
@@ -714,11 +710,11 @@ final class GuideGrid extends View {
         focusSpan[1] = n >= 0 ? s.start[n] : NONE_TO;
     }
 
-    /** The date in amber, a time every half hour with its tick (fading out under the channels), and the now line. */
+    /**
+     * A time every half hour with its tick (fading out under the channels), and the now line; no date at their left (the
+     * family: "where it has the date and time in yellow, get rid of this": the date is beside the clock, top right).
+     */
     private void drawTimes(Canvas c, long now, double ws) {
-        // The window on another day than today: its day (Homefield's), else the date and the clock as on the TV.
-        long day = (long) ws + 60_000L;
-        c.drawText(Words.sameDay(day, now) ? Words.dateClock(now) : dayOf(day), Ui.f(DATE_X), Ui.f(LABELS_Y), dateP);
         int a = 0xBD;
         fill.setColor(0x40FFFFFF);
         for (long t = half((long) ws); ; t += HALF) {
@@ -743,18 +739,6 @@ final class GuideGrid extends View {
             c.drawCircle(0, 0, Ui.f(7f), fill);
             c.restore();
         }
-    }
-
-    /** "Wed, 18 Nov": a day as the date at the guide's left shows it (kept for the day the window is on). */
-    private String dayOf(long t) {
-        long k = Words.dayIndex(t);
-        if (k != dayKey) {
-            dayKey = k;
-            String d = Ui.dateClock(t);
-            int cut = d.indexOf(',', d.indexOf(',') + 1);
-            dayText = cut > 0 ? d.substring(0, cut) : d;
-        }
-        return dayText;
     }
 
     private void drawRow(Canvas c, int index, float y, long now, double ws, boolean bells, Channel playing, boolean here) {

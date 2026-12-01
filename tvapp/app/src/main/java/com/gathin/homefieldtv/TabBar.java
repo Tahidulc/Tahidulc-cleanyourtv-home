@@ -65,6 +65,11 @@ final class TabBar extends View {
     private final Runnable rest = this::rested;
     private String time = "";
     private long timeFor = -1;
+    /** The screen on top shows the date beside the clock (the guide's), and the date and the clock as one ("Tue 1 Dec  10.45am"). */
+    private boolean dated, datedFor;
+    private String date = "";
+    /** Where the clock's words start (screen px), measured with them. */
+    private float timeX;
     private float madeFor = -1f;
 
     private TextPaint tabP, tabInk, brandP, clockP;
@@ -128,6 +133,7 @@ final class TabBar extends View {
         boolean want = s != null && s.shell();
         String line = s == null ? null : s.backLine();
         int tab = s == null ? NONE : s.tab();
+        dated = s != null && s.dateByClock();
         if (tab != NONE) page = tab;
         back = tab == NONE ? line : null;
         if (!active) focus = page;
@@ -340,15 +346,15 @@ final class TabBar extends View {
         int a = Math.round(255 * shown);
         moving |= pillX.step() | pillW.step() | lift.step();
         long minute = System.currentTimeMillis() / 60_000L;
-        if (minute != timeFor) {
+        if (minute != timeFor || dated != datedFor) {
             timeFor = minute;
-            time = Ui.cornerClock(System.currentTimeMillis());
-            timeW = clockP.measureText(time);
+            datedFor = dated;
+            clockWords(System.currentTimeMillis());
         }
         boolean tabs = back == null || active;
         // The mark, the name, the clock and the bar's glass don't move as the pill slides: kept (Cached), drawn in one call,
         // faded with the shell as the node's own opacity (nothing recorded again as it fades).
-        still.draw(c, getWidth(), getHeight(), null, Cached.key(minute, (tabs ? 1 : 2) + Math.round(Ui.s * 1000f) * 4L
+        still.draw(c, getWidth(), getHeight(), null, Cached.key(minute, (tabs ? 1 : 2) + (dated ? 4_000_000_000_000L : 0L) + Math.round(Ui.s * 1000f) * 4L
                 + (long) Math.round(barW) * 1_000_000L), paintStill, a / 255f, 0f);
         if (tabs) {
             moving |= drawTabs(c, a, t);
@@ -373,13 +379,38 @@ final class TabBar extends View {
         c.drawText("Homefield", mx + ms + Ui.f(Look07.BRAND_GAP), Type.centred(brandP, my + ms / 2f), brandP);
         if (!time.isEmpty()) {
             clockP.setAlpha(a);
-            c.drawText(time, Ui.f(1920f - Look07.CLOCK_RIGHT) - timeW, Ui.f(Look07.CLOCK_TOP + 31f), clockP);
+            c.drawText(time, timeX, Ui.f(Look07.CLOCK_TOP + 31f), clockP);
         }
         if (back == null || active) {
             float top = Ui.f(Look07.BAR_TOP), h = Ui.f(Look07.BAR_H);
             r.set(barX, top, barX + barW, top + h);
             Frost.glass(c, r, h / 2f, a / 255f);
         }
+    }
+
+    /** The room kept between the tab bar's glass and the date (design px), and the gap between the date and the clock. */
+    static final float DATE_ROOM = 24f, DATE_GAP = 16f;
+
+    /**
+     * The clock's words for the minute, at the top right: on the guide the date before them ("Tue 1 Dec", in the TV's
+     * language, the clock's font, colour and size, DATE_GAP between), shortened ("1 Dec") or left out where it would come
+     * within DATE_ROOM of the tab bar's glass. Made once a minute (or when the screen on top changes).
+     */
+    private void clockWords(long now) {
+        String clock = Ui.cornerClock(now);
+        float right = Ui.f(1920f - Look07.CLOCK_RIGHT), gap = Ui.f(DATE_GAP), cw = clock.isEmpty() ? 0f : clockP.measureText(clock);
+        String d = "";
+        if (dated) {
+            float room = right - cw - (clock.isEmpty() ? 0f : gap) - (barX + barW + Ui.f(DATE_ROOM));
+            d = Ui.shortDate(now, true);
+            if (clockP.measureText(d) > room) d = Ui.shortDate(now, false);
+            if (clockP.measureText(d) > room) d = "";
+        }
+        date = d;
+        time = d.isEmpty() ? clock : clock.isEmpty() ? d : d + "\u2002" + clock;
+        // One string drawn: the date, a gap (an en space, about DATE_GAP at the clock's size), the clock.
+        timeW = clockP.measureText(time);
+        timeX = right - timeW;
     }
 
     private boolean drawBack(Canvas c, int a) {
@@ -445,5 +476,19 @@ final class TabBar extends View {
 
     String backWords() {
         return back;
+    }
+
+    /** Tests: the date shown beside the clock ("" for none), the words drawn there, and where they and the bar's glass are. */
+    String dateShown() {
+        return date;
+    }
+
+    String clockShown() {
+        return time;
+    }
+
+    /** {the clock's words' left, their right, the bar's glass's right} (screen px). */
+    float[] clockPlace() {
+        return new float[]{timeX, timeX + timeW, barX + barW};
     }
 }

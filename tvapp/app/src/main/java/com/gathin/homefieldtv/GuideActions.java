@@ -271,7 +271,9 @@ final class GuideActions {
 
     /** Search, with the programme's title in it (what else there is like it). */
     static void search(TvActivity tv, String title) {
-        tv.openSearch();
+        // From the guide on one playlist: its channels alone.
+        Screen top = tv.top();
+        tv.openSearch(top instanceof GuideScreen ? ((GuideScreen) top).playlistShown() : null);
         Screen s = tv.top();
         if (s instanceof SearchScreen && title != null && !title.isEmpty()) ((SearchScreen) s).type(title);
     }

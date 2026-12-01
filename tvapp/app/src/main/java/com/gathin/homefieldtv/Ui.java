@@ -231,6 +231,17 @@ final class Ui {
                 com.gathin.homefieldtv.prefs.Look.clock == com.gathin.homefieldtv.prefs.Look.CLOCK_24);
     }
 
+    /**
+     * "Tue 1 Dec" (with its weekday) or "1 Dec": the date beside the clock in the guide's corner, the day's and the
+     * month's short names in the TV's own language.
+     */
+    static String shortDate(long t, boolean weekday) {
+        ZonedDateTime z = at(t);
+        Locale l = Locale.getDefault();
+        String d = z.getDayOfMonth() + " " + z.getMonth().getDisplayName(TextStyle.SHORT, l);
+        return weekday ? z.getDayOfWeek().getDisplayName(TextStyle.SHORT, l) + " " + d : d;
+    }
+
     /** The clock in a screen's corner: "" when Settings → Appearance → Clock is off. */
     static String cornerClock(long t) {
         return com.gathin.homefieldtv.prefs.Look.clock == com.gathin.homefieldtv.prefs.Look.CLOCK_OFF ? "" : clock(t);

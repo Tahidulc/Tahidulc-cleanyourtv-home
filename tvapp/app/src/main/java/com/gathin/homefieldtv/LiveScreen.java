@@ -1046,7 +1046,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         List<String> out = new ArrayList<>(4);
         if (live.formats().known()) return live.badges();
         String[] f = live.format();
-        if (!f[0].isEmpty()) out.add(f[0]);
+        // The player's badge (4K, FHD, HD, SD) as its lines (2160p, 1080p, 720p, 576p) or its name, as Settings says.
+        if (!f[0].isEmpty()) out.add(FormatMarks.quality(f[0], 0));
         if (f.length > 2 && !f[2].isEmpty()) out.add(f[2].toUpperCase(Locale.ROOT));
         Format a = live.audioFormat();
         if (a != null) {

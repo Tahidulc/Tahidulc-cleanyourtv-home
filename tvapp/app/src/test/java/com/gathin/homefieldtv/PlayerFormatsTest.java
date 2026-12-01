@@ -223,8 +223,8 @@ public class PlayerFormatsTest {
         Format a = sound(MimeTypes.AUDIO_TRUEHD, null, 8, "en", null);
         String name = "Glass.Harbour.2024.2160p.UHD.BluRay.REMUX.DV.HDR10.TrueHD.Atmos.7.1.mkv";
         TrackFormats.Shown s = TrackFormats.read(v, 0, 0, a, name, 40L << 30, 125 * 60_000L, everything());
-        assertEquals(Arrays.asList("4K UHD", "Dolby Vision", "Dolby Atmos 7.1"), s.words());
-        assertEquals("4K UHD  ·  Dolby Vision  ·  Dolby Atmos 7.1", s.line());
+        assertEquals(Arrays.asList("2160p", "Dolby Vision", "Dolby Atmos 7.1"), s.words());
+        assertEquals("2160p  ·  Dolby Vision  ·  Dolby Atmos 7.1", s.line());
         assertEquals("HEVC 10-bit  ·  3840 × 1608  ·  23.976 fps  ·  ≈ 45.8 Mb/s", s.picture);
         assertEquals("Dolby Vision profile 8", s.colour);
         assertEquals("Dolby Atmos (TrueHD)  ·  7.1  ·  English", s.sound);
@@ -254,15 +254,15 @@ public class PlayerFormatsTest {
         // UHD · HDR10 · 50 FPS · 5.1 · AD · S · LIVE, from the stream's real values.
         Format uhd = video(MimeTypes.VIDEO_H265, "hvc1.2.4.L153", 3840, 2160, C.COLOR_TRANSFER_ST2084);
         Format dd = sound(MimeTypes.AUDIO_E_AC3, null, 6, "en", null);
-        assertEquals("no LIVE box: the family's", Arrays.asList("UHD", "HDR10", "50 FPS", "DOLBY", "5.1", "AD", "S"),
+        assertEquals("no LIVE box: the family's", Arrays.asList("2160p", "HDR10", "50 FPS", "DOLBY", "5.1", "AD", "S"),
                 TrackFormats.badges(uhd, 0, 0, dd, "", 50, true, true));
-        assertEquals(Arrays.asList("HD", "DTS-HD MA", "7.1"),
+        assertEquals(Arrays.asList("720p", "DTS-HD MA", "7.1"),
                 TrackFormats.badges(video(MimeTypes.VIDEO_H264, null, 1280, 720, Format.NO_VALUE), 0, 0, sound(MimeTypes.AUDIO_DTS_HD, null, 8, "en", null), "", 0, false, false));
         // An HD channel in SDR with stereo, behind live: no HDR badge, no LIVE; nothing known, nothing said.
         Format hd = video(MimeTypes.VIDEO_H264, "avc1.640028", 1280, 720, Format.NO_VALUE);
-        assertEquals(Arrays.asList("HD", "25 FPS", "STEREO"),
+        assertEquals(Arrays.asList("720p", "25 FPS", "STEREO"),
                 TrackFormats.badges(hd, 0, 0, sound(MimeTypes.AUDIO_AAC, null, 2, "en", null), "", 25, false, false));
-        assertEquals(Arrays.asList("FHD", "DV", "ATMOS"), TrackFormats.badges(video(MimeTypes.VIDEO_DOLBY_VISION, "dvhe.08.06", 1920, 1080,
+        assertEquals(Arrays.asList("1080p", "DV", "ATMOS"), TrackFormats.badges(video(MimeTypes.VIDEO_DOLBY_VISION, "dvhe.08.06", 1920, 1080,
                 C.COLOR_TRANSFER_ST2084), 0, 0, sound(MimeTypes.AUDIO_E_AC3_JOC, null, 6, "en", null), "", 0, false, false));
         assertTrue(TrackFormats.badges(null, 0, 0, null, "", 0, false, false).isEmpty());
         // Drawn as marks: the formats' logos where the app has them, the rest in outlined boxes, subtitles as a glyph.
@@ -375,13 +375,13 @@ public class PlayerFormatsTest {
         // Before the tracks are known: the name's marks, as before.
         assertEquals(Arrays.asList("4K", "DOLBY VISION", "DOLBY ATMOS"), v.chips());
         v.previewTracks(dvFilm(), sound(MimeTypes.AUDIO_TRUEHD, null, 8, "en", null), 3840, 1608);
-        assertEquals(Arrays.asList("4K UHD", "DOLBY VISION", "DOLBY ATMOS 7.1"), v.chips());
+        assertEquals(Arrays.asList("2160p", "DOLBY VISION", "DOLBY ATMOS 7.1"), v.chips());
         assertTrue(v.overlayOn());
         // A copy whose name says nothing, its tracks say it all.
         v.previewSources(copies(), 1, false);
         v.previewTracks(video(MimeTypes.VIDEO_H265, "hvc1.2.4.L153", 3840, 2160, C.COLOR_TRANSFER_HLG),
                 sound(MimeTypes.AUDIO_AC3, null, 6, "en", null), 3840, 2160);
-        assertEquals(Arrays.asList("4K UHD", "HLG", "DOLBY DIGITAL 5.1"), v.chips());
+        assertEquals(Arrays.asList("2160p", "HLG", "DOLBY DIGITAL 5.1"), v.chips());
         // Info's Playing now.
         press(v, KeyEvent.KEYCODE_INFO);
         assertEquals(VodPanels.INFO, v.panels().kind());
@@ -400,7 +400,7 @@ public class PlayerFormatsTest {
         FormatTag tag = v.formatTag();
         assertNotNull(tag);
         assertTrue(tag.showing());
-        assertEquals(Arrays.asList("4K UHD", "Dolby Vision", "Dolby Atmos 7.1"), tag.words());
+        assertEquals(Arrays.asList("2160p", "Dolby Vision", "Dolby Atmos 7.1"), tag.words());
         // Under the overlay's clock while it is up, at the very top over the plain picture.
         assertEquals(Ui.f(FormatTag.UNDER_CLOCK - FormatTag.TOP), tag.getTranslationY(), 0.5f);
         press(v, KeyEvent.KEYCODE_BACK);
@@ -417,7 +417,7 @@ public class PlayerFormatsTest {
         // Another sound track chosen: the tag again, with its words.
         v.previewTracks(dvFilm(), sound(MimeTypes.AUDIO_AC3, null, 6, "fr", null), 3840, 1608);
         assertTrue(tag.showing());
-        assertEquals(Arrays.asList("4K UHD", "Dolby Vision", "Dolby Digital 5.1"), tag.words());
+        assertEquals(Arrays.asList("2160p", "Dolby Vision", "Dolby Digital 5.1"), tag.words());
         wait((int) FormatTag.SHOW_MS + 200);
         assertFalse(tag.showing());
         // Another source (chosen from the copies): the tag again once its tracks are known.
@@ -449,7 +449,7 @@ public class PlayerFormatsTest {
         LiveScreen screen = (LiveScreen) a.top();
         FormatTag tag = screen.formatTagView();
         // The channel's card at the foot has the chips from its tracks: no tag doubling them, nor after the card goes.
-        assertEquals(Arrays.asList("FHD", "STEREO"), LiveScreen.chips(a.live));
+        assertEquals(Arrays.asList("1080p", "STEREO"), LiveScreen.chips(a.live));
         assertFalse(tag.showing());
         press(a, KeyEvent.KEYCODE_BACK);
         assertFalse(tag.showing());

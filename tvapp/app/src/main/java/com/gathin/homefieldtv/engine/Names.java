@@ -246,7 +246,7 @@ public final class Names {
     private static final String SMALL_TO = "abcdefghijklmnoprstuvwyz";
 
     /** Small capitals and modifier letters as plain letters; accents gone. */
-    static String plain(String s) {
+    public static String plain(String s) {
         StringBuilder b = new StringBuilder(s.length());
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);

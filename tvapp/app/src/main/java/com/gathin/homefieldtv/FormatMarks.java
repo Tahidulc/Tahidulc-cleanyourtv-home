@@ -19,12 +19,14 @@ import java.util.regex.Pattern;
 
 /**
  * What really plays drawn as marks, each in its own box, all the same size (the family's "I want them in boxes … all
- * the same size as other boxes"): one thin outlined box BOX_W times its height wide for every mark, holding one thing
+ * the same size as other boxes"), tight round what they hold ("narrower and tighter"): one thin outlined box BOX_W
+ * times its height wide for every mark, holding one thing
  * centred and scaled to fit: the format's own logo where the app has it (Outfit.format: HDR10, HDR10+, Dolby Vision,
  * Dolby Atmos; Dolby's for Dolby Digital, Digital+, TrueHD and AC-4), else white letters (UHD, 4K UHD, HD, 50 FPS, 5.1,
  * 7.1, HLG, DTS, AD, DD+), or subtitles as the captions glyph. Never two things in one box ("Dolby Digital+ 5.1" is
  * three: Dolby's logo, DD+, 5.1), never a logo outside one; "Dolby Vision → HDR10" is two boxes with a small arrow
- * between. Used by the live card's badge row, the film player's chips and its tag; each word's pieces worked out once
+ * between. Used by the live card's badge row, the TV guide's programme panel (GuideBand: the same row, the same size),
+ * the film player's chips and its tag; each word's pieces worked out once
  * and kept, nothing made a frame.
  */
 final class FormatMarks {
@@ -128,6 +130,11 @@ final class FormatMarks {
 
     /** Words in a box, the channels at their end in a box of their own ("AAC STEREO": AAC, then STEREO). */
     private static void text(String u, List<Piece> out) {
+        // A line count keeps its small p or i ("1080p", "1080i").
+        if (LINES_WORD.matcher(u).matches()) {
+            out.add(new Piece(TEXT, u.toLowerCase(Locale.ROOT)));
+            return;
+        }
         Matcher m = CHANNELS.matcher(u);
         if (m.matches()) {
             out.add(new Piece(TEXT, m.group(1).trim()));
@@ -137,10 +144,102 @@ final class FormatMarks {
         }
     }
 
-    private static final Pattern CHANNELS = Pattern.compile("(.*\\S)\\s+(7\\.1|5\\.1|STEREO|MONO)");
+    private static final Pattern LINES_WORD = Pattern.compile("\\d{3,4}[PI]");
+    private static final Pattern CHANNELS =Pattern.compile("(.*\\S)\\s+(7\\.1|5\\.1|STEREO|MONO)");
 
-    /** Every box's width, as times its height: one width for all, wide enough for the widest (Dolby Atmos's logo). */
-    static final float BOX_W = 4f;
+    // ---- the picture's quality: its lines or its name (Settings › Playback › Picture) ----------------------------------
+
+    /** The usual picture heights: a height within SNAP of one is that one (1088 is 1080p). */
+    static final int[] LINES = {4320, 2160, 1440, 1080, 720, 576, 480, 360, 240};
+    static final int SNAP = 12;
+
+    /** Pure: a picture's height as its lines: the usual one it is (within SNAP), else its own (900, 540, 800). */
+    static int snap(int lines) {
+        for (int l : LINES) if (Math.abs(lines - l) <= SNAP) return l;
+        return lines;
+    }
+
+    /** Pure: whether a quality's name is 4K's (UHD, 4K, 4K UHD). */
+    static boolean uhd(String name) {
+        String u = name == null ? "" : name.toUpperCase(Locale.ROOT).trim();
+        return u.equals("UHD") || u.equals("4K") || u.equals("4K UHD") || u.equals("2160P");
+    }
+
+    /** Pure: the lines a quality's name says (UHD and 4K 2160, QHD 1440, FHD 1080, HD 720, SD 576); 0 for none. */
+    static int declared(String name) {
+        String u = name == null ? "" : name.toUpperCase(Locale.ROOT).trim();
+        if (uhd(u)) return 2160;
+        switch (u) {
+            case "QHD": return 1440;
+            case "FHD": return 1080;
+            case "HD": return 720;
+            case "SD": return 576;
+            default: return 0;
+        }
+    }
+
+    /**
+     * Pure: the quality's mark: for a picture of that name (UHD, QHD, FHD, HD, SD, or as the film player names it: 4K UHD,
+     * 1080p) lines high (0: not known, the lines its name says), interlaced or not: its lines ("1080p", "1080i", "900p",
+     * "2160p") unless the setting for its kind says names (hdNames: FHD, HD, SD; uhdNames: UHD), then the name as given.
+     */
+    static String quality(String name, int lines, boolean interlaced, boolean hdNames, boolean uhdNames) {
+        if (name == null || name.isEmpty()) return "";
+        if (uhd(name) ? uhdNames : hdNames) return name;
+        int l = lines > 0 ? snap(lines) : declared(name);
+        if (l <= 0 && name.matches("\\d{3,4}[pPiI]")) return name.toLowerCase(Locale.ROOT);
+        return l <= 0 ? name : l + (interlaced ? "i" : "p");
+    }
+
+    /** As above, as Settings has it now (progressive: the players don't say). */
+    static String quality(String name, int lines) {
+        return quality(name, lines, false, com.gathin.homefieldtv.prefs.Look.hdNames, com.gathin.homefieldtv.prefs.Look.uhdNames);
+    }
+
+    /**
+     * Pure: the marks a channel's own name (as the playlist gives it) says, in the badge row's order, for a channel whose
+     * stream isn't playing: its quality (UHD, 4K or 2160p: 2160p; FHD or 1080p: 1080p; 1080i; HD or 720p: 720p; SD: 576p;
+     * or their names, as Settings says), its HDR
+     * (HDR10+, HDR10, DV for Dolby Vision, HLG, else HDR), its frames a second (fps as last seen, else as the name says:
+     * "50FPS"), its sound (ATMOS, 7.1, 5.1); into out (cleared). "UK: Sky Cinema UHD HDR" gives UHD, HDR.
+     */
+    static void fromName(String name, int fps, List<String> out) {
+        out.clear();
+        String n = " " + (name == null ? "" : name).toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9+.]+", " ") + " ";
+        // Its quality as its lines (2160p, 1080p, 1080i, 720p, 576p) or its name, as Settings says.
+        if (has(n, "UHD") || has(n, "4K") || has(n, "2160P")) out.add(quality("UHD", 0));
+        else if (has(n, "1080I")) out.add(quality("FHD", 1080, true, com.gathin.homefieldtv.prefs.Look.hdNames, com.gathin.homefieldtv.prefs.Look.uhdNames));
+        else if (has(n, "FHD") || has(n, "1080P")) out.add(quality("FHD", 0));
+        else if (has(n, "HD") || has(n, "720P")) out.add(quality("HD", 0));
+        else if (has(n, "SD") || has(n, "576P") || has(n, "480P")) out.add(quality("SD", has(n, "480P") ? 480 : 0));
+        if (has(n, "HDR10+")) out.add("HDR10+");
+        else if (has(n, "HDR10")) out.add("HDR10");
+        else if (has(n, "DV") || n.contains(" DOLBY VISION ") || has(n, "DOVI")) out.add("DV");
+        else if (has(n, "HLG")) out.add("HLG");
+        else if (has(n, "HDR")) out.add("HDR");
+        if (fps <= 0) {
+            Matcher m = FPS.matcher(n);
+            if (m.find()) fps = Integer.parseInt(m.group(1));
+        }
+        if (fps > 0) out.add(fps + " FPS");
+        if (has(n, "ATMOS")) out.add("ATMOS");
+        else if (has(n, "7.1")) out.add("7.1");
+        else if (has(n, "5.1")) out.add("5.1");
+    }
+
+    private static boolean has(String spaced, String word) {
+        return spaced.contains(" " + word + " ");
+    }
+
+    private static final Pattern FPS = Pattern.compile(" (\\d{2,3}) ?FPS ");
+
+    /**
+     * Every box's width, as times its height: one width for all, tight round the widest words ("50 FPS"), 78 px on a box
+     * 30 high (the family: "the boxes … are too wide and have too much free space. Make the boxes narrower and
+     * tighter"); the room inside it (PAD_X each side, PAD_Y above and below: 64 x 22 on a box 30 high), and the gap
+     * between boxes, all as times its height.
+     */
+    static final float BOX_W = 2.6f, PAD_X = 7f / 30f, PAD_Y = 4f / 30f, GAP = 8f / 30f;
 
     /** A row's paints and sizes: the boxes' height and the gap between them (design px). */
     static final class Style {
@@ -152,7 +251,7 @@ final class FormatMarks {
         /** h: the boxes' height (design px), the words' colour, the outline's. */
         Style(float h, int ink, int outline) {
             this.h = h;
-            this.gap = Math.max(6f, h * 0.27f);
+            this.gap = Math.max(6f, h * GAP);
             text = Type.paint(h * 0.5f, Type.BOLD, ink);
             text.setLetterSpacing(0.05f);
             line.setStyle(Paint.Style.STROKE);
@@ -202,7 +301,8 @@ final class FormatMarks {
             s.line.setStrokeWidth(sw);
             s.r.set(x + sw / 2f, cy - h / 2f + sw / 2f, x + w - sw / 2f, cy + h / 2f - sw / 2f);
             c.drawRoundRect(s.r, Ui.f(s.h * 0.2f), Ui.f(s.h * 0.2f), s.line);
-            float roomW = w - Ui.f(s.h * 0.5f), roomH = h - Ui.f(s.h * 0.34f), mid = x + w / 2f;
+            // The room inside: a logo as tall as it (or as wide, the long Dolby ones), the words within it.
+            float roomW = w - Ui.f(s.h * PAD_X * 2f), roomH = h - Ui.f(s.h * PAD_Y * 2f), mid = x + w / 2f;
             Bitmap b = p.kind == LOGO ? Outfit.format(ctx, p.what) : null;
             if (b != null) {
                 float k = Math.min(roomW / b.getWidth(), roomH / b.getHeight());
@@ -210,7 +310,7 @@ final class FormatMarks {
                 s.r.set(mid - bw / 2f, cy - bh / 2f, mid + bw / 2f, cy + bh / 2f);
                 c.drawBitmap(b, null, s.r, s.pic);
             } else if (p.kind == SUBS) {
-                RoundButton.glyph(c, Dark.CAPTIONS, mid, cy, h * 0.72f, s.text.getColor());
+                RoundButton.glyph(c, Dark.CAPTIONS, mid, cy, roomH, s.text.getColor());
             } else {
                 float tw = s.text.measureText(p.what), k = tw > roomW ? roomW / tw : 1f;
                 c.save();

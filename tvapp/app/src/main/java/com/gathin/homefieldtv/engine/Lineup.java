@@ -17,13 +17,25 @@ public final class Lineup {
     private final Lists lists;
     private final int kind, genre;
     private final String group;
+    /** Each channel's number in this list (one playlist's own, Library.playlistLineup), or null: as the lists number them. */
+    private final int[] numbers;
 
     Lineup(Lists lists, int kind, String group, int genre, List<Channel> channels) {
+        this(lists, kind, group, genre, channels, null);
+    }
+
+    Lineup(Lists lists, int kind, String group, int genre, List<Channel> channels, int[] numbers) {
         this.lists = lists;
         this.kind = kind;
         this.group = group;
         this.genre = genre;
         this.channels = channels;
+        this.numbers = numbers;
+    }
+
+    /** The number of the channel at i in this list (its playlist's own), or 0 when the lists number it. */
+    public int numberAt(int i) {
+        return numbers != null && i >= 0 && i < numbers.length ? numbers[i] : 0;
     }
 
     /** Where a channel is in it (by its key; one of its versions: its row), or -1. */
@@ -50,6 +62,10 @@ public final class Lineup {
 
     /** Where the first channel with this number (or, one row per channel, one of its versions with it) is in it, or -1. */
     public int indexOfNumber(int number) {
+        if (numbers != null) {
+            for (int i = 0; i < numbers.length; i++) if (numbers[i] == number) return i;
+            return -1;
+        }
         if (kind == FEW) {
             for (int i = 0; i < channels.size(); i++) {
                 Channel c = channels.get(i);

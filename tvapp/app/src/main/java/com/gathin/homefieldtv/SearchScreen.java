@@ -112,8 +112,16 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
     /** The playlists in use, read once a search (each result asks which it comes from). */
     private List<Sources.Entry> sources = new ArrayList<>();
 
+    /** Opened from the TV guide on one playlist (its id): its channels alone among the channels found; null: every one. */
+    final String playlist;
+
     SearchScreen(TvActivity tv) {
+        this(tv, null);
+    }
+
+    SearchScreen(TvActivity tv, String playlist) {
         super(tv);
+        this.playlist = playlist;
     }
 
     /** Its page draws an opaque ground over the whole screen (the window's own isn't drawn under it). */
@@ -214,10 +222,12 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
         Catalog cat = Catalog.get(tv);
         boolean favFirst = OtherPrefs.favouritesFirst(tv);
         long now = System.currentTimeMillis();
+        // From the guide on one playlist: its own channels (made on the main thread, read on the other).
+        Library.Playlist pl = playlist == null ? null : lib.playlist(playlist);
         // Every channel, film and series and tonight's guide looked through off the main thread; the answer shown once
         // it comes, if the words are still the same.
         Exec.work(() -> {
-            List<Channel> ch = lib.search(q, MAX);
+            List<Channel> ch = pl == null ? lib.search(q, MAX) : inPlaylist(pl, q, MAX);
             if (favFirst) {
                 List<Channel> fav = new ArrayList<>(), rest = new ArrayList<>();
                 for (Channel c : ch) (lib.isFavourite(c) ? fav : rest).add(c);
@@ -229,7 +239,9 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
                 Guide.Schedule s = lib.schedule(c.key);
                 found.add(new Airing(c, s, s == null ? -1 : s.at(now)));
             }
-            found.addAll(tonight(lib, q, now, MAX));
+            for (Airing t : tonight(lib, q, now, MAX)) {
+                if (pl == null || pl.id.equals(Library.playlistOf(t.channel.key))) found.add(t);
+            }
             List<Catalog.Title> films = cat.search(q, false, MAX), shows = cat.search(q, true, MAX);
             Runnable show = () -> {
                 if (ask == asked) show(q, found, films, shows);
@@ -237,6 +249,21 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
             if (Exec.inline) show.run();
             else Exec.main(show);
         });
+    }
+
+    /** One playlist's channels whose names (or the family's names for them) have the words, at most max (any thread). */
+    static List<Channel> inPlaylist(Library.Playlist pl, String words, int max) {
+        String q = com.gathin.homefieldtv.engine.Names.plain(words).toLowerCase(Locale.ROOT).trim();
+        List<Channel> out = new ArrayList<>();
+        if (q.isEmpty()) return out;
+        for (Channel c : pl.all) {
+            if (out.size() >= max) break;
+            if (com.gathin.homefieldtv.engine.Names.plain(c.name).toLowerCase(Locale.ROOT).contains(q)
+                    || com.gathin.homefieldtv.engine.Names.plain(ChannelEdits.name(c)).toLowerCase(Locale.ROOT).contains(q)) {
+                out.add(c);
+            }
+        }
+        return out;
     }
 
     /**
