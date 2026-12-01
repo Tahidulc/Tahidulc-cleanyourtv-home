@@ -399,6 +399,11 @@ public final class LiveTvSettings {
         TextView note = Ui.text(c, c.getString(R.string.live3_quality_note), 13, Ui.DIM, false);
         note.setPadding(0, Ui.dp(c, 6), 0, 0);
         col.addView(note);
+        // How the picture's quality reads in its box: its lines (as it comes) or its name, HD and 4K each their own.
+        labelChoice(c, col, R.string.labels_hd, R.string.labels_hd_lines, R.string.labels_hd_names, QualityLabels.hdNames,
+                on -> QualityLabels.setHdNames(c, on));
+        labelChoice(c, col, R.string.labels_4k, R.string.labels_4k_lines, R.string.labels_4k_names, QualityLabels.uhdNames,
+                on -> QualityLabels.setUhdNames(c, on));
         col.addView(toggle(c, c.getString(R.string.live3_data_saver), Quality.saver(c), on -> {
             Quality.setSaver(c, on);
             Playback.get(c).requality(false);
@@ -577,6 +582,26 @@ public final class LiveTvSettings {
         t.setMaxWidth(Ui.dp(c, 220));
         t.setMinHeight(Ui.dp(c, 40));
         return t;
+    }
+
+    /** A quality label's two choices, lines or names, as pills under its name. */
+    private static void labelChoice(Context c, LinearLayout col, int title, int lines, int names, boolean namesOn, Flip set) {
+        col.addView(label(c, c.getString(title)));
+        LinearLayout row = new LinearLayout(c);
+        TextView a = pill(c, c.getString(lines), !namesOn), b = pill(c, c.getString(names), namesOn);
+        a.setOnClickListener(v -> {
+            set.set(false);
+            restyle(c, a, true);
+            restyle(c, b, false);
+        });
+        b.setOnClickListener(v -> {
+            set.set(true);
+            restyle(c, a, false);
+            restyle(c, b, true);
+        });
+        row.addView(a, chipParams(c));
+        row.addView(b, chipParams(c));
+        col.addView(row);
     }
 
     static LinearLayout.LayoutParams chipParams(Context c) {

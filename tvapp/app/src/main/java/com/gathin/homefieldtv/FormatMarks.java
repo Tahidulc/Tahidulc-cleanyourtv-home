@@ -241,12 +241,66 @@ final class FormatMarks {
      */
     static final float BOX_W = 2.6f, PAD_X = 7f / 30f, PAD_Y = 4f / 30f, GAP = 8f / 30f;
 
+    /** A logo longer than this (as times its height) is drawn as its mark and a word (iconWord). */
+    static final float LONG = 4f;
+    /** The mark's height and the gap after it (as times the box's height), the words' spacing then, the room kept each side of the two. */
+    static final float ICON_H = 17f / 30f, ICON_GAP = 2f / 30f, WORD_SPACING = -0.07f, PAD_WORD = 3f / 30f;
+
+    /** Pure: a long logo's word beside its mark: VISION, ATMOS, HDR10, HDR10+; null for one drawn whole. */
+    static String word(String logo) {
+        if (logo == null) return null;
+        switch (logo) {
+            case "DOLBY VISION": return "VISION";
+            case "DOLBY ATMOS": return "ATMOS";
+            case "HDR10": return "HDR10";
+            case "HDR10+": return "HDR10+";
+            default: return null;
+        }
+    }
+
+    /**
+     * Pure: how much of a long logo is its mark, as times the logo's height (at its left: Dolby's double D, 70 of 64;
+     * HDR10's colours, 129 of 106).
+     */
+    static float iconOf(String logo) {
+        return logo != null && logo.startsWith("DOLBY") ? 70f / 64f : 129f / 106f;
+    }
+
+    /**
+     * Pure: a long logo's mark and word in a box w wide and h high (screen px), PAD_WORD in from each side: {the mark's
+     * height, its width, the word's width, the scale both are drawn at (1: as they are; less only if they wouldn't fit)}.
+     */
+    static float[] iconWordLayout(String logo, String word, float w, float h, TextPaint p) {
+        float ih = h * ICON_H, iw = ih * iconOf(logo), tw = p.measureText(word), room = w - h * PAD_WORD * 2f;
+        float all = iw + h * ICON_GAP + tw;
+        return new float[]{ih, iw, tw, all > room ? room / all : 1f};
+    }
+
+    /** A long logo's mark (the left of its picture) and its word, centred in the box from x, w wide. */
+    private static void iconWord(Canvas c, Bitmap b, String logo, String word, float x, float w, float cy, Style s) {
+        float h = Ui.f(s.h);
+        float[] l = iconWordLayout(logo, word, w, h, s.word);
+        float ih = l[0] * l[3], iw = l[1] * l[3], gap = h * ICON_GAP * l[3], tw = l[2] * l[3];
+        float left = x + (w - iw - gap - tw) / 2f;
+        s.src.set(0, 0, Math.min(b.getWidth(), Math.round(b.getHeight() * iconOf(logo))), b.getHeight());
+        s.r.set(left, cy - ih / 2f, left + iw, cy + ih / 2f);
+        c.drawBitmap(b, s.src, s.r, s.pic);
+        float tx = left + iw + gap;
+        c.save();
+        c.scale(l[3], l[3], tx, cy);
+        c.drawText(word, tx, Type.centred(s.word, cy), s.word);
+        c.restore();
+    }
+
     /** A row's paints and sizes: the boxes' height and the gap between them (design px). */
     static final class Style {
         final float h, gap;
         final TextPaint text;
         final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG), pic = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
         final RectF r = new RectF();
+        final android.graphics.Rect src = new android.graphics.Rect();
+        /** A long logo's word beside its mark ("VISION", "ATMOS"): the words' size, a little condensed. */
+        final TextPaint word;
 
         /** h: the boxes' height (design px), the words' colour, the outline's. */
         Style(float h, int ink, int outline) {
@@ -254,6 +308,8 @@ final class FormatMarks {
             this.gap = Math.max(6f, h * GAP);
             text = Type.paint(h * 0.5f, Type.BOLD, ink);
             text.setLetterSpacing(0.05f);
+            word = Type.paint(h * 0.5f, Type.BOLD, ink);
+            word.setLetterSpacing(WORD_SPACING);
             line.setStyle(Paint.Style.STROKE);
             line.setColor(outline);
             pic.setColor(ink);
@@ -304,7 +360,11 @@ final class FormatMarks {
             // The room inside: a logo as tall as it (or as wide, the long Dolby ones), the words within it.
             float roomW = w - Ui.f(s.h * PAD_X * 2f), roomH = h - Ui.f(s.h * PAD_Y * 2f), mid = x + w / 2f;
             Bitmap b = p.kind == LOGO ? Outfit.format(ctx, p.what) : null;
-            if (b != null) {
+            String said = b != null && b.getWidth() > LONG * b.getHeight() ? word(p.what) : null;
+            if (said != null) {
+                // A long logo (Dolby Vision's, Atmos's, HDR10's): its mark alone, then its word, never squashed small.
+                iconWord(c, b, p.what, said, x, w, cy, s);
+            } else if (b != null) {
                 float k = Math.min(roomW / b.getWidth(), roomH / b.getHeight());
                 float bw = b.getWidth() * k, bh = b.getHeight() * k;
                 s.r.set(mid - bw / 2f, cy - bh / 2f, mid + bw / 2f, cy + bh / 2f);

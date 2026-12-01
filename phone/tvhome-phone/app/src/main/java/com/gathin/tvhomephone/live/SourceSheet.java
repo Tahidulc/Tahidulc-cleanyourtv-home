@@ -171,9 +171,9 @@ public final class SourceSheet {
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
         // The mark, then the logos beside it, on to a second line under it when the row is narrow (a phone upright).
-        Marks.Flow flow = new Marks.Flow(c, Ui.dp(c, 6), Ui.dp(c, 6));
+        Marks.Flow flow = new Marks.Flow(c, Ui.dp(c, 8), Ui.dp(c, 6));
         flow.addView(mark(c, s, Ui.dp(c, 26)));
-        for (Marks.Mark m : s.marks()) flow.addView(Marks.box(c, m, Ui.dp(c, 22), 11f));
+        for (Marks.Mark m : s.marks()) flow.addView(Marks.box(c, m, Ui.dp(c, 26), 11f));
         flow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         top.addView(flow, new LinearLayout.LayoutParams(0, -2, 1f));
         if (!status.isEmpty()) {
@@ -243,10 +243,10 @@ public final class SourceSheet {
      * second line when the page is narrow, centred on a phone.
      */
     private static View line(Context c, SourceInfo s, String more, boolean centre) {
-        Marks.Flow l = new Marks.Flow(c, Ui.dp(c, 6), Ui.dp(c, 5));
+        Marks.Flow l = new Marks.Flow(c, Ui.dp(c, 8), Ui.dp(c, 5));
         l.setCentre(centre);
         l.addView(mark(c, s, Ui.dp(c, 22)));
-        for (Marks.Mark m : s.marks()) l.addView(Marks.box(c, m, Ui.dp(c, 20), 10f));
+        for (Marks.Mark m : s.marks()) l.addView(Marks.box(c, m, Ui.dp(c, 26), 10f));
         if (!more.isEmpty()) {
             TextView m = Ui.text(c, more, 12, MUTED, false);
             m.setSingleLine(true);

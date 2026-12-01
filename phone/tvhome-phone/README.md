@@ -154,6 +154,12 @@ now, as Dolby's and HDR10's are: 4K Ultra HD, HD 1080p, HD 720p, HD (before the 
 white chip with its letters cut out and its words beside it, and HDR HLG the same way. They sit in the same outlined
 boxes as the rest, one height for all.
 
+Tighter boxes, the quality as its lines: every mark's box is the same size, 26 by 68 dp on the information panel and in
+the sources (the family: "make the boxes narrower and tighter"), its logo filling the room inside; a long logo is its mark
+and a short bold word (Dolby's double D and VISION or ATMOS, HDR10's colours and HDR10+), never a squashed wordmark. The
+picture's quality reads as its lines, as the TVs show it (2160p, 1080p, 720p, 576p; 720p for HD not known more closely),
+unless Live TV › How it plays › HD quality label or 4K quality label says names (the icons above), each its own choice.
+
 Picture in picture takes you off the app (4.8): the picture in picture button at the top right of full screen
 (and Picture in picture in the options) puts the channel in the small window and goes straight to the phone's home
 screen, so the picture shows over other apps without a swipe away. The film and episode player's button does the

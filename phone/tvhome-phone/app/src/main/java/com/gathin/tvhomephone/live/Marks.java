@@ -1,15 +1,9 @@
 package com.gathin.tvhomephone.live;
 
 import android.content.Context;
-import android.graphics.drawable.GradientDrawable;
-import android.text.TextUtils;
 import android.util.TypedValue;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import com.gathin.tvhomephone.R;
 
@@ -66,9 +60,15 @@ final class Marks {
         }
     }
 
-    /** The picture's mark: its logo (4K Ultra HD, HD 1080p, HD 720p, HD, SD), its words otherwise; null when not known. Pure. */
+    /**
+     * The picture's mark: its lines ("2160p", "1080p", "720p", "576p", as the TVs show them), or (QualityLabels: names
+     * chosen for its kind) its logo (4K Ultra HD, HD 1080p, HD 720p, HD, SD), its words otherwise; null when not known.
+     * Pure but for the choice.
+     */
     static Mark pictureMark(String video, boolean hd) {
         String words = picture(video, hd);
+        String lines = words.isEmpty() ? null : QualityLabels.lines(video, hd);
+        if (lines != null) return new Mark(0, lines, lines);
         switch (words) {
             case "": return null;
             case "4K UHD": return new Mark(R.drawable.fmt_4k, words, "4K Ultra HD");
@@ -178,50 +178,129 @@ final class Marks {
         return row;
     }
 
-    /** One mark in its outlined box, boxPx tall: its logo, or its words textSp in size. */
+    /**
+     * One mark in its outlined box, boxPx tall and BOX_W times that wide, every box the same (the family: "make the boxes
+     * narrower and tighter"): its logo filling the room inside (a long one, over LONG times its height, as its mark and a
+     * short bold word: Dolby's double D and VISION or ATMOS, never a squashed wordmark), or its words textSp in size (made
+     * smaller only to fit).
+     */
     static View box(Context c, Mark m, int boxPx, float textSp) {
-        LinearLayout b = new LinearLayout(c);
-        b.setOrientation(LinearLayout.HORIZONTAL);
-        b.setGravity(Gravity.CENTER);
-        b.setMinimumHeight(boxPx);
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(boxPx * 0.2f);
-        // A line 1.5dp wide on a box 22dp tall, in step with the box's size.
-        g.setStroke(Math.max(1, Math.round(boxPx * 0.068f)), 0xBFFFFFFF);
-        b.setBackground(g);
-        b.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        if (m.logo != 0) {
-            // Dolby's logos are long and low; the picture's chips a little taller, so their words read as large as
-            // Dolby's; HDR10's tallest, to carry their small "10".
-            int logoPx = Math.round(boxPx * logoHeight(m.logo));
-            b.setPadding(Math.round(boxPx * 0.3f), 0, Math.round(boxPx * 0.3f), 0);
-            ImageView v = new ImageView(c);
-            v.setImageResource(m.logo);
-            v.setAdjustViewBounds(true);
-            v.setMaxWidth(boxPx * 12);
-            v.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            b.addView(v, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, logoPx));
-        } else {
-            b.setPadding(Math.round(boxPx * 0.28f), 0, Math.round(boxPx * 0.28f), 0);
-            TextView t = new TextView(c);
-            t.setText(m.words);
-            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp);
-            t.setTextColor(0xFFFFFFFF);
-            t.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
-            t.setIncludeFontPadding(false);
-            t.setSingleLine(true);
-            t.setEllipsize(TextUtils.TruncateAt.END);
-            t.setLetterSpacing(0.04f);
-            b.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        }
+        MarkBox b = new MarkBox(c, m, boxPx, textSp);
+        b.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         return b;
     }
 
-    /** How much of the box's height a logo takes. */
-    private static float logoHeight(int logo) {
-        if (logo == R.drawable.fmt_hdr10 || logo == R.drawable.fmt_hdr10plus) return 0.8f;
-        if (logo == R.drawable.fmt_dolby || logo == R.drawable.fmt_dolby_atmos || logo == R.drawable.fmt_dolby_vision) return 0.6f;
-        return 0.7f;
+    /** Every box's width as times its height; the room inside (each side, above and below) as times its height. */
+    static final float BOX_W = 2.6f, PAD_X = 7f / 30f, PAD_Y = 4f / 30f;
+    /** A logo longer than this is drawn as its mark and a word; the mark's height and the gap after it (times the box's). */
+    static final float LONG = 4f, ICON_H = 18f / 30f, ICON_GAP = 2.5f / 30f;
+
+    /** Pure: a long logo's word beside its mark (VISION, ATMOS, HDR10, HDR10+, UHD); null for one drawn whole. */
+    static String word(int logo) {
+        if (logo == R.drawable.fmt_dolby_vision) return "VISION";
+        if (logo == R.drawable.fmt_dolby_atmos) return "ATMOS";
+        if (logo == R.drawable.fmt_hdr10) return "HDR10";
+        if (logo == R.drawable.fmt_hdr10plus) return "HDR10+";
+        if (logo == R.drawable.fmt_4k) return "UHD";
+        return null;
+    }
+
+    /** Pure: how much of a long logo is its mark at its left, as times its height (Dolby's double D, HDR's colours, 4K's chip). */
+    static float iconOf(int logo) {
+        if (logo == R.drawable.fmt_hdr10 || logo == R.drawable.fmt_hdr10plus) return 129f / 106f;
+        if (logo == R.drawable.fmt_4k) return 186f / 128f;
+        return 70f / 64f;
+    }
+
+    /** Pure: a box's width for its height. */
+    static int boxWidth(int boxPx) {
+        return Math.round(boxPx * BOX_W);
+    }
+
+    private static final java.util.Map<Integer, android.graphics.Bitmap> LOGOS = new java.util.HashMap<>();
+
+    private static synchronized android.graphics.Bitmap logo(Context c, int res) {
+        if (LOGOS.containsKey(res)) return LOGOS.get(res);
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inScaled = false;
+        android.graphics.Bitmap b = android.graphics.BitmapFactory.decodeResource(c.getResources(), res, o);
+        LOGOS.put(res, b);
+        return b;
+    }
+
+    /** One mark's box, drawn: its outline, then its logo, its mark and word, or its words. */
+    static final class MarkBox extends View {
+        final Mark mark;
+        private final int boxPx;
+        private final android.graphics.Paint line = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG),
+                pic = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+        private final android.text.TextPaint text = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF r = new android.graphics.RectF();
+        private final android.graphics.Rect src = new android.graphics.Rect();
+
+        MarkBox(Context c, Mark m, int boxPx, float textSp) {
+            super(c);
+            mark = m;
+            this.boxPx = boxPx;
+            line.setStyle(android.graphics.Paint.Style.STROKE);
+            // A line 1.5dp wide on a box 22dp tall, in step with the box's size.
+            line.setStrokeWidth(Math.max(1, Math.round(boxPx * 0.068f)));
+            line.setColor(0xBFFFFFFF);
+            text.setColor(0xFFFFFFFF);
+            text.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+            text.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, textSp, c.getResources().getDisplayMetrics()));
+            setContentDescription(m.spoken);
+        }
+
+        @Override protected void onMeasure(int w, int h) {
+            setMeasuredDimension(boxWidth(boxPx), boxPx);
+        }
+
+        /** Tests: whether it is drawn as a long logo's mark and word, and that word. */
+        String drawnWord() {
+            return mark.logo != 0 && longLogo() ? word(mark.logo) : null;
+        }
+
+        private boolean longLogo() {
+            android.graphics.Bitmap b = logo(getContext(), mark.logo);
+            return b != null && word(mark.logo) != null && b.getWidth() > LONG * b.getHeight();
+        }
+
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            float w = getWidth(), h = getHeight(), sw = line.getStrokeWidth();
+            r.set(sw / 2f, sw / 2f, w - sw / 2f, h - sw / 2f);
+            c.drawRoundRect(r, h * 0.2f, h * 0.2f, line);
+            float cy = h / 2f, mid = w / 2f;
+            android.graphics.Bitmap b = mark.logo != 0 ? logo(getContext(), mark.logo) : null;
+            if (b != null && longLogo()) {
+                // Its mark (the left of the logo), then its word at the words' size, condensed a little.
+                String word = word(mark.logo);
+                text.setLetterSpacing(-0.03f);
+                float ih = h * ICON_H, iw = ih * iconOf(mark.logo), gap = h * ICON_GAP, tw = text.measureText(word);
+                float room = w - h * PAD_Y * 2f, k = Math.min(1f, room / (iw + gap + tw));
+                float left = mid - (iw + gap + tw) * k / 2f;
+                src.set(0, 0, Math.min(b.getWidth(), Math.round(b.getHeight() * iconOf(mark.logo))), b.getHeight());
+                r.set(left, cy - ih * k / 2f, left + iw * k, cy + ih * k / 2f);
+                c.drawBitmap(b, src, r, pic);
+                float tx = left + (iw + gap) * k;
+                c.save();
+                c.scale(k, k, tx, cy);
+                c.drawText(word, tx, cy - (text.descent() + text.ascent()) / 2f, text);
+                c.restore();
+            } else if (b != null) {
+                float roomW = w - h * PAD_X * 2f, roomH = h - h * PAD_Y * 2f;
+                float k = Math.min(roomW / b.getWidth(), roomH / b.getHeight()), bw = b.getWidth() * k, bh = b.getHeight() * k;
+                r.set(mid - bw / 2f, cy - bh / 2f, mid + bw / 2f, cy + bh / 2f);
+                c.drawBitmap(b, null, r, pic);
+            } else {
+                text.setLetterSpacing(0.04f);
+                float roomW = w - h * PAD_X * 2f, tw = text.measureText(mark.words), k = tw > roomW ? roomW / tw : 1f;
+                c.save();
+                c.scale(k, k, mid, cy);
+                c.drawText(mark.words, mid - tw / 2f, cy - (text.descent() + text.ascent()) / 2f, text);
+                c.restore();
+            }
+        }
     }
 
     /** Its children side by side, gapX apart, on to the next line (gapY below) when the next doesn't fit. */

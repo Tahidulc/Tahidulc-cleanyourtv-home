@@ -136,6 +136,26 @@ public class GuideMarksTest {
         }
         assertEquals(8f, st.gap, 0.01f);
         assertEquals("[text:2160p]", FormatMarks.pieces("2160p").toString());
+        // The long logos (over 4:1) as their mark and a word at the words' size, whole in the box: never a squashed
+        // wordmark. Dolby Vision and Atmos at full size; HDR10+ at most a touch smaller.
+        Context ctx = RuntimeEnvironment.getApplication();
+        for (String logo : new String[]{"DOLBY VISION", "DOLBY ATMOS", "HDR10", "HDR10+"}) {
+            android.graphics.Bitmap b = com.gathin.broadcast.Outfit.format(ctx, logo);
+            assertTrue(logo + " is long", b.getWidth() > FormatMarks.LONG * b.getHeight());
+            assertFalse(FormatMarks.word(logo).isEmpty());
+        }
+        assertEquals("VISION", FormatMarks.word("DOLBY VISION"));
+        assertEquals("ATMOS", FormatMarks.word("DOLBY ATMOS"));
+        assertEquals(null, FormatMarks.word("DOLBY"));
+        float bw = 78f * Ui.s, bh = 30f * Ui.s;
+        for (String logo : new String[]{"DOLBY VISION", "DOLBY ATMOS"}) {
+            float[] l = FormatMarks.iconWordLayout(logo, FormatMarks.word(logo), bw, bh, st.word);
+            assertEquals(logo + ": the double D 17 tall", 17f * Ui.s, l[0], 0.5f);
+            assertEquals(logo + ": at full size", 1f, l[3], 0.001f);
+            assertEquals(logo + ": the words' size", st.text.getTextSize(), st.word.getTextSize(), 0.01f);
+        }
+        float[] plus = FormatMarks.iconWordLayout("HDR10+", "HDR10+", bw, bh, st.word);
+        assertTrue("HDR10+ near full size: " + plus[3], plus[3] >= 0.85f);
         assertEquals("[text:1080i]", FormatMarks.pieces("1080i").toString());
         assertTrue("50 FPS fits", st.text.measureText("50 FPS") <= (78f - 14f) * Ui.s);
         assertTrue("2160p fits", st.text.measureText("2160p") <= (78f - 14f) * Ui.s);
