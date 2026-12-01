@@ -180,13 +180,21 @@ public final class SkipTimes {
         return fromChapters(cs, durationMs);
     }
 
+    /** Every chapter kept (the player's Chapters tab shows them all; the parts are picked out of them as read), at most 120. */
     static String pack(List<Chapters.Chapter> cs) {
         StringBuilder b = new StringBuilder();
+        int n = 0;
         for (Chapters.Chapter c : cs) {
-            if (Chapters.kind(c.name) == Chapters.NONE) continue;
+            if (n++ >= 120) break;
             b.append(b.length() == 0 ? "" : "\n").append(c.startMs).append('\t').append(c.endMs).append('\t').append(c.name.replace('\t', ' ').replace('\n', ' '));
         }
         return b.toString();
+    }
+
+    /** A TorBox file's chapters as kept once read (chapters()), on the main thread; none for any other copy, or not yet read. */
+    public static List<Chapters.Chapter> keptChapters(Context c, Catalog.Play p) {
+        if (p == null || !p.torbox) return new java.util.ArrayList<>();
+        return unpack(kept(c).getString(p.url, null));
     }
 
     static List<Chapters.Chapter> unpack(String s) {

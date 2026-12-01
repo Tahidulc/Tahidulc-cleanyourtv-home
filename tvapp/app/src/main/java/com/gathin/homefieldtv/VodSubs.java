@@ -599,6 +599,14 @@ final class VodSubs {
         view.setCues(showing);
     }
 
+    /** Previews and tests: these as the stream's own tracks, as if the player had listed them. */
+    void previewOwn(List<Own> tracks) {
+        own.clear();
+        own.addAll(tracks);
+        apply();
+        changed();
+    }
+
     /** Previews: these results as if OpenSubtitles had answered. */
     void previewResults(List<OpenSubtitles.Result> rs) {
         results.clear();
