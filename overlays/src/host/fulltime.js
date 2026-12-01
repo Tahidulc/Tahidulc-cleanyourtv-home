@@ -13,7 +13,14 @@
     const c = [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
     return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   };
-  const ink = (bg) => (lum(bg) > 0.4 ? '#0B1020' : '#FFFFFF');
+  // the text on a ground: white or near-black by WCAG contrast (at least 4.5:1), a soft shade behind it on a mid-tone (ink.js)
+  const ink = (bg) => INK.pick(bg).ink;
+  const shade = (e, bg) => {
+    const p = INK.pick(bg);
+    e.style.color = p.ink;
+    if (p.scrim) { e.style.background = INK.css(p.scrim); e.style.borderRadius = '8px'; }
+    return p;
+  };
   const dist = (a, b) => ['1', '3', '5'].reduce((s, _, i) => s + Math.abs(parseInt(a.substr(1 + 2 * i, 2), 16) - parseInt(b.substr(1 + 2 * i, 2), 16)), 0);
   const el = (tag, cls, text) => {
     const e = document.createElement(tag);
@@ -75,7 +82,8 @@
         row.style.background = bg;
         row.style.color = ink(bg);
       }
-      row.appendChild(el('div', 'c', r.pos));
+      const cell = (e) => { if (bg) shade(e, bg); return e; };
+      row.appendChild(cell(el('div', 'c', r.pos)));
       const mv = el('div', 'mv');
       const m = el('span', r.moved > 0 ? 'up' : r.moved < 0 ? 'dn' : '', r.move);
       mv.appendChild(m);
@@ -88,10 +96,10 @@
       } else {
         row.appendChild(crest(r.crest, r.name, '#2B4486'));
       }
-      row.appendChild(el('div', 'nm', r.name));
-      row.appendChild(el('div', 'r', r.p));
-      row.appendChild(el('div', 'r', r.gd));
-      row.appendChild(el('div', 'r pts', r.pts));
+      row.appendChild(cell(el('div', 'nm', r.name)));
+      row.appendChild(cell(el('div', 'r', r.p)));
+      row.appendChild(cell(el('div', 'r', r.gd)));
+      row.appendChild(cell(el('div', 'r pts', r.pts)));
       lt.appendChild(row);
       rows.push(row);
     });
@@ -107,6 +115,8 @@
       t.style.background = colours[p[0]];
       t.style.color = ink(colours[p[0]]);
       const nm = el('span', '', up(p[1].name || p[1].short));
+      shade(nm, colours[p[0]]);
+      if (nm.style.background) nm.style.padding = '2px 12px';
       if (k === 0) { t.appendChild(nm); t.appendChild(crest(p[1].crest, p[1].short, ink(colours[p[0]]))); }
       else { t.appendChild(crest(p[1].crest, p[1].short, ink(colours[p[0]]))); t.appendChild(nm); }
       if (k === 1) band.appendChild(el('div', 's', (cfg.score || [0, 0])[0] + ' – ' + (cfg.score || [0, 0])[1]));

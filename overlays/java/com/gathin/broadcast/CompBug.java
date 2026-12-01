@@ -1542,36 +1542,49 @@ public final class CompBug {
             img.setColorFilter(null);
         }
         float span = foot - top, size = u * 0.46f;
-        int inkC = TilesBoard.light(colour) ? LAB_DARK : INK;
+        TextInk.Pick sInk = TilesBoard.scoreInk(colour), cInk = TilesBoard.clockInk(colour);
         // The score, then the clock under it, each fading in as it rises into place.
         if (ph.score > 0.01f && !d.figuresAway) {
-            int c = faded(inkC, ph.score);
+            int c = faded(sInk.ink, ph.score);
             float cy = top + span * 0.37f + ph.scoreRise * u * 0.16f;
             if (sc != null) {
                 wght = W800;
                 float num = numW(d, size), dash = lw("–", size, outfit, W800, 0f), half = dash / 2f + size * 0.3f + num / 2f;
-                words(cv, "–", cx, cy, size * 0.9f, 0, faded(inkC, ph.score * 0.85f), outfit, 0);
+                shade(cv, sInk.scrim, cx, cy, half * 2f + num + size * 0.5f, size * 1.08f, ph.score);
+                words(cv, "–", cx, cy, size * 0.9f, 0, faded(sInk.ink, ph.score), outfit, 0);
                 scoreOne(cv, d, sc[0], 1, cx - half, cy, size, c, outfit);
                 scoreOne(cv, d, sc[1], 2, cx + half, cy, size, c, outfit);
                 wght = W760;
             } else {
-                lwords(cv, splitClock(d, false), cx, cy, size * 0.8f, rr - l - u * 1.2f, c, outfit, 0, W800, 0.02f);
+                String when = splitClock(d, false);
+                shade(cv, sInk.scrim, cx, cy, lw(when, size * 0.8f, outfit, W800, 0.02f) + size * 0.5f, size * 0.95f, ph.score);
+                lwords(cv, when, cx, cy, size * 0.8f, rr - l - u * 1.2f, c, outfit, 0, W800, 0.02f);
             }
         }
         if (ph.clock > 0.01f && sc != null) {
             String clock = splitClock(d, false);
             if (!clock.isEmpty()) {
                 float cs = u * 0.27f, cy = top + span * 0.8f + ph.clockRise * u * 0.12f;
-                int c = faded(d.stoppage ? INK : inkC, ph.clock * 0.92f);
+                int c = faded(d.stoppage ? INK : cInk.ink, ph.clock);
                 if (d.stoppage) {
                     float w2 = lw(clock, cs, outfit, W800, 0.02f) + cs * 0.9f;
                     r.set(cx - w2 / 2f, cy - cs * 0.78f, cx + w2 / 2f, cy + cs * 0.78f);
                     fill.setColor(faded(RED, ph.clock));
                     cv.drawRoundRect(r, cs * 0.3f, cs * 0.3f, fill);
                 }
+                else shade(cv, cInk.scrim, cx, cy, lw(clock, cs, outfit, W800, 0.02f) + cs * 0.9f, cs * 1.4f, ph.clock);
                 lwords(cv, clock, cx, cy, cs, 0, c, outfit, 0, W800, 0.02f);
             }
         }
+    }
+
+    /** A soft shade behind text on a mid-tone panel (scrim 0: none), about (cx, cy), fading in with the text. */
+    private void shade(Canvas cv, int scrim, float cx, float cy, float w, float h, float a) {
+        if (scrim == 0 || a <= 0.01f) return;
+        r.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
+        fill.setShader(null);
+        fill.setColor(faded(scrim, a));
+        cv.drawRoundRect(r, h * 0.3f, h * 0.3f, fill);
     }
 
     /** One tile at (left, top), size across, scaled about its middle: shadow, the kit, a gloss, its crest (else its code). */
@@ -1611,6 +1624,15 @@ public final class CompBug {
         r.set(left + sw / 2f, top + sw / 2f, left + s - sw / 2f, top + s - sw / 2f);
         cv.drawRoundRect(r, rad, rad, rim);
         float pad = s * 0.14f;
+        int disc = TilesBoard.crestDisc(kit);
+        if (disc != 0) {
+            // over a busy kit: a soft disc behind the crest (and its code), light over dark stripes, dark over light ones
+            fill.setColor(0xFFFFFFFF);
+            fill.setShader(new android.graphics.RadialGradient(cx, cy, s * 0.46f, new int[]{disc, disc, disc & 0xFFFFFF},
+                    new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
+            cv.drawCircle(cx, cy, s * 0.46f, fill);
+            fill.setShader(null);
+        }
         if (crest != null && !crest.isRecycled() && fit(crest, left, top, left + s, top + s, pad, 0.5f)) {
             r2.set(r);
             img.setColorFilter(shadow);
@@ -1620,7 +1642,9 @@ public final class CompBug {
             cv.drawBitmap(crest, null, r2, img);
         } else {
             wght = W800;
-            words(cv, code, cx, cy, s * 0.34f, s * 0.8f, ink(body), outfit, 0);
+            TextInk.Pick ci = TilesBoard.codeInk(kit);
+            shade(cv, ci.scrim, cx, cy, Math.min(s * 0.84f, tw(code, s * 0.34f, outfit) + s * 0.2f), s * 0.44f, 1f);
+            words(cv, code, cx, cy, s * 0.34f, s * 0.8f, ci.ink, outfit, 0);
             wght = W760;
         }
         cv.restore();

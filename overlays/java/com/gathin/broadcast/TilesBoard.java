@@ -227,6 +227,36 @@ public final class TilesBoard {
         return light(panel) ? 0.10f : 0.17f;
     }
 
+    // ---- text that reads on any ground ---------------------------------------------------------------------------------
+
+    /**
+     * Pure: the ink (and a shade behind it where the panel is a mid-tone) for the score on a panel in a colour: it stands on
+     * the panel with the gloss and the faint logo laid over it, a little lighter than the panel.
+     */
+    public static TextInk.Pick scoreInk(int panel) {
+        return TextInk.pick(BoardColours.mix(0xFF000000 | panel, 0xFFFFFFFF, 0.20f), panel);
+    }
+
+    /** Pure: the same for the clock under it, where the panel is a little darker, with the logo still faintly behind. */
+    public static TextInk.Pick clockInk(int panel) {
+        return TextInk.pick(BoardColours.mix(0xFF000000 | panel, 0xFFFFFFFF, 0.17f), BoardColours.mix(0xFF000000 | panel, 0xFF000000, 0.13f));
+    }
+
+    /** Pure: the ink for a club's code on its tile (when its crest is not there): it reads on the body and on the pattern. */
+    public static TextInk.Pick codeInk(Kit k) {
+        return k.pattern == Pattern.PLAIN ? TextInk.pick(k.body) : TextInk.pick(k.body, k.second);
+    }
+
+    /**
+     * Pure: the soft disc behind a crest over a busy kit (stripes, hoops, halves, a sash), ARGB with its own alpha, 0 for a
+     * plain kit: light over dark kits, dark over light ones, so the crest's edge never sinks into the pattern.
+     */
+    public static int crestDisc(Kit k) {
+        if (k.pattern == Pattern.PLAIN) return 0;
+        double mean = (BoardColours.luminance(0xFF000000 | k.body) + BoardColours.luminance(0xFF000000 | k.second)) / 2;
+        return mean > 0.3 ? 0x80141A28 : 0x8CFFFFFF;
+    }
+
     // ---- coming and going ---------------------------------------------------------------------------------------------
 
     /** How long it takes to come in and to go out, on the full tier and on Lite (a plain fade and scale). */
