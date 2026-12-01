@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Live TV's top bar of two pills (TopPills): the playlist on the left, History, Search, the view, Cast and More on the right. -->
+<resources>
+    <string name="live_history">Recently watched</string>
+    <string name="live_playlist_pill">%1$s. Choose which playlist</string>
+</resources>

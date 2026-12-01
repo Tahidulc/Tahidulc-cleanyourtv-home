@@ -3,7 +3,9 @@ package com.gathin.tvhomephone.glass;
 import android.content.Context;
 import android.graphics.Outline;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -75,6 +77,20 @@ public final class Glass {
     /** A card of frosted glass, radius in dp. */
     public static GlassDrawable card(Context c, float radiusDp) {
         return new GlassDrawable(c, radiusDp, GlassDrawable.CARD);
+    }
+
+    /**
+     * A floating pill's fill: the tab bar's tint as it is with nothing blurred under it (as on Live TV), so white words
+     * and icons on it read over any ground, light or dark.
+     */
+    public static final int PILL_TINT = BlurBehind.deeper(BlurBehind.BAR_TINT);
+
+    /** A floating capsule of the tab bar's frosted glass: its tint, then its wash, sheen and 1dp rim. Radius in dp. */
+    public static Drawable pill(Context c, float radiusDp) {
+        GradientDrawable fill = new GradientDrawable();
+        fill.setColor(PILL_TINT);
+        fill.setCornerRadius(dp(c, radiusDp));
+        return new LayerDrawable(new Drawable[]{fill, new GlassDrawable(c, radiusDp, GlassDrawable.BAR)});
     }
 
     /** The bright rim alone, for over a picture (a poster's, a card's). */

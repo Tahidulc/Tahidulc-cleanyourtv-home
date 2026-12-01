@@ -26,6 +26,8 @@ import androidx.annotation.RequiresApi;
  * older phones the tint alone, a little deeper. Its sources must not hold it.
  */
 public class BlurBehind extends FrameLayout {
+    /** A bar's tint over what it blurs (the tab bar's). */
+    static final int BAR_TINT = 0x9E121318;
     private View[] sources = new View[0];
     private final float corner;
     private float blurPx;
@@ -47,7 +49,7 @@ public class BlurBehind extends FrameLayout {
         setWillNotDraw(false);
         corner = Glass.dp(c, cornerDp);
         blurPx = Glass.dp(c, 20);
-        tint = kind == GlassDrawable.BAR ? 0x9E121318 : 0x6612131A;
+        tint = kind == GlassDrawable.BAR ? BAR_TINT : 0x6612131A;
         glass = new GlassDrawable(c, cornerDp, kind);
         setBackground(glass);
         setOutlineProvider(new ViewOutlineProvider() {

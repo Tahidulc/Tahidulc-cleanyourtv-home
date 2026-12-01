@@ -51,8 +51,9 @@ import java.util.TimeZone;
 
 /**
  * Live TV as a TV guide: the family's own playlist as a grid of channels down and half hours across, with a red line at
- * now. Along the top: the title, Now (back to the current time), search (channels and programmes), the guide or list
- * view, and More (Manage favourites, Hidden channels, Refresh); then "Your channels" (the favourites' logos: tap one to
+ * now. Along the top two floating pills (TopPills): the playlist's mark and name (a tap picks the playlist), then History
+ * (Recently watched), search (channels and programmes), the guide or list view, Cast, and More (the channels' count, Back
+ * to now, Manage favourites, Hidden channels, Refresh); then "Your channels" (the favourites' logos: tap one to
  * watch). The categories are down the side (CategoryPanel): a button at the guide's top left, with their glyph and the
  * one showing, slides them in from the left over a scrim (Favourites first, chosen when there are any, then All, Recent,
  * Sport: SportGuide, today's games on the family's channels in place of the grid, and the playlist's own, its favourite
@@ -115,14 +116,11 @@ public class LiveTvFragment extends Fragment {
     private int shownGroupsVersion = -1;
     private boolean shownFavs, shownRecent;
 
-    private LinearLayout toolbar, searchBar, stripRow, band, side;
-    private TextView sub;
-    /** The top bar's title: the category chosen. */
-    private TextView titleView;
+    private LinearLayout searchBar, stripRow, band, side;
+    /** The top bar: the playlist's pill and the pill of icons (TopPills). */
+    private TopPills toolbar;
     private EditText search;
-    private MaterialButton nowButton;
     private ImageButton viewButton;
-    private TextView playlistPill;
     private RecyclerView strip, list, results;
     private final Strip stripAdapter = new Strip();
     private final Rows listAdapter = new Rows(), resultsAdapter = new Rows();
@@ -230,9 +228,7 @@ public class LiveTvFragment extends Fragment {
         buildStrip(c);
         if (mode == SIDE) {
             // On its side, Your channels sits in the top bar, leaving the height to the grid.
-            toolbar.addView(stripRow, 1, new LinearLayout.LayoutParams(0, Ui.dp(c, 52), 1f));
-            ((LinearLayout.LayoutParams) toolbar.getChildAt(0).getLayoutParams()).weight = 0;
-            toolbar.getChildAt(0).getLayoutParams().width = -2;
+            toolbar.setMiddle(stripRow);
         }
         // Upright, the order: the picture, the programme's details under it, then Your channels; all of it folds away
         // together (added after the details, below). No Recently watched here (the family, 25 Nov: "get rid of the recently
@@ -619,101 +615,39 @@ public class LiveTvFragment extends Fragment {
     // ---- the top bar ------------------------------------------------------------------------------------------
 
     private void buildToolbar(Context c, LinearLayout root) {
-        toolbar = new LinearLayout(c);
-        toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        toolbar.setPadding(Ui.dp(c, 16), Ui.dp(c, 6), Ui.dp(c, 4), 0);
-        LinearLayout titles = new LinearLayout(c);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        // Homefield's own mark and name in the corner (the category chosen is the lit chip under the picture), the name
-        // made smaller as it must to fit beside the buttons, never cut off.
-        LinearLayout brand = new LinearLayout(c);
-        brand.setGravity(Gravity.CENTER_VERTICAL);
-        android.widget.ImageView mark = new android.widget.ImageView(c);
-        mark.setImageResource(R.drawable.ic_app);
-        mark.setClipToOutline(true);
-        int markR = Ui.dp(c, 8);
-        mark.setOutlineProvider(new android.view.ViewOutlineProvider() {
-            @Override public void getOutline(View v, android.graphics.Outline o) {
-                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), markR);
+        // Two floating pills of the tab bar's glass (TopPills, the family's drawing): the playlist on the left (a tap
+        // picks it), History, Search, the guide or list view, Cast and More on the right. Back to now and the channels'
+        // count, which the bar had before, are in More.
+        toolbar = new TopPills(c, new TopPills.Actions() {
+            @Override public void playlist(View anchor) {
+                if (!Sources.list(c).isEmpty()) playlistMenu(anchor);
+            }
+
+            @Override public void history() {
+                showRecent();
+            }
+
+            @Override public void search() {
+                openSearch();
+            }
+
+            @Override public void toggleView() {
+                listView = !listView;
+                ui(c).edit().putBoolean("list", listView).apply();
+                showBody();
+                refreshRows();
+            }
+
+            @Override public void cast() {
+                CastSheet.show(requireActivity(), castChannel());
+            }
+
+            @Override public void more(View anchor) {
+                moreMenu(anchor);
             }
         });
-        mark.setContentDescription(getString(R.string.app_name));
-        brand.addView(mark, new LinearLayout.LayoutParams(Ui.dp(c, 30), Ui.dp(c, 30)));
-        // Sized to the room it is given as it is measured (FitName): smaller as it must, never cut off or under the
-        // buttons, and the mark alone where even a small name has no room.
-        titleView = new FitName(c, Ui.sp(c, NAME_SP), Ui.sp(c, MIN_NAME_SP));
-        titleView.setText(R.string.app_name);
-        titleView.setTextColor(Ui.TEXT);
-        titleView.setTypeface(TvLook.semi(c));
-        titleView.setLetterSpacing(-0.02f);
-        titleView.setMaxLines(1);
-        titleView.setIncludeFontPadding(false);
-        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, Ui.dp(c, 30), 1f);
-        tp.leftMargin = Ui.dp(c, 9);
-        titleView.setGravity(Gravity.CENTER_VERTICAL);
-        brand.addView(titleView, tp);
-        titles.addView(brand, new LinearLayout.LayoutParams(-1, -2));
-        LinearLayout under = new LinearLayout(c);
-        under.setGravity(Gravity.CENTER_VERTICAL);
-        // Which playlists: all together or one, switched here (shown only with two or more).
-        playlistPill = Ui.text(c, "", 12, Ui.TEXT, true);
-        playlistPill.setSingleLine(true);
-        playlistPill.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        playlistPill.setMaxWidth(Ui.dp(c, 140));
-        playlistPill.setBackground(TvLook.glass(c, 12));
-        playlistPill.setPadding(Ui.dp(c, 10), Ui.dp(c, 3), Ui.dp(c, 8), Ui.dp(c, 3));
-        playlistPill.setOnClickListener(this::playlistMenu);
-        LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-2, -2);
-        pp.rightMargin = Ui.dp(c, 8);
-        under.addView(playlistPill, pp);
-        // The channels' count as the name is: a little smaller if it must, else not drawn (never cut off).
-        sub = new FitName(c, Ui.sp(c, 12), Ui.sp(c, 10));
-        sub.setTextColor(TvLook.L3);
-        sub.setTypeface(TvLook.inter(c));
-        sub.setMaxLines(1);
-        under.addView(sub, new LinearLayout.LayoutParams(0, -2, 1f));
-        titles.addView(under);
-        toolbar.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
-        nowButton = new MaterialButton(c);
-        nowButton.setText(R.string.live_now_button);
-        nowButton.setAllCaps(false);
-        nowButton.setIconResource(R.drawable.live_ic_now);
-        nowButton.setIconSize(Ui.dp(c, 18));
-        nowButton.setIconPadding(Ui.dp(c, 6));
-        nowButton.setIconTint(ColorStateList.valueOf(Ui.TEXT));
-        nowButton.setTextColor(Ui.TEXT);
-        // A pill of glass (07's): its wash and a fine bright rim.
-        nowButton.setBackgroundTintList(ColorStateList.valueOf(TvLook.GLASS_ON));
-        nowButton.setStrokeColor(ColorStateList.valueOf(0x33FFFFFF));
-        nowButton.setStrokeWidth(Math.max(1, Ui.dp(c, 0.75f)));
-        nowButton.setTypeface(TvLook.semi(c));
-        nowButton.setCornerRadius(Ui.dp(c, 20));
-        nowButton.setInsetTop(Ui.dp(c, 4));
-        nowButton.setInsetBottom(Ui.dp(c, 4));
-        nowButton.setPadding(Ui.dp(c, 12), 0, Ui.dp(c, 14), 0);
-        nowButton.setMinWidth(0);
-        nowButton.setMinimumWidth(0);
-        nowButton.setContentDescription(getString(R.string.live_now_hint));
-        nowButton.setOnClickListener(v -> backToNow(true));
-        toolbar.addView(nowButton, new LinearLayout.LayoutParams(-2, Ui.dp(c, 48)));
-        ImageButton find = Ui.icon(c, R.drawable.live_ic_search, R.string.live_search);
-        find.setOnClickListener(v -> openSearch());
-        toolbar.addView(round(c, find), roundParams(c));
-        viewButton = Ui.icon(c, R.drawable.live_ic_list, R.string.live_view_list);
-        viewButton.setOnClickListener(v -> {
-            listView = !listView;
-            ui(c).edit().putBoolean("list", listView).apply();
-            showBody();
-            refreshRows();
-        });
-        toolbar.addView(round(c, viewButton), roundParams(c));
-        // Cast: the TVs and devices on the Wi-Fi; the channel playing (or chosen) goes to the one picked.
-        ImageButton cast = Ui.icon(c, R.drawable.live_ic_cast, R.string.cast_button);
-        cast.setOnClickListener(v -> CastSheet.show(requireActivity(), castChannel()));
-        toolbar.addView(round(c, cast), roundParams(c));
-        ImageButton more = Ui.icon(c, R.drawable.live_ic_more, R.string.live_more);
-        more.setOnClickListener(this::moreMenu);
-        toolbar.addView(round(c, more), roundParams(c));
+        viewButton = toolbar.view;
+        showPlaylistName(c);
         root.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
 
         searchBar = new LinearLayout(c);
@@ -777,36 +711,54 @@ public class LiveTvFragment extends Fragment {
         m.show();
     }
 
-    /** The pill's words: "All playlists ▾" or the chosen one's name; gone with only one playlist. */
-    private void showPlaylistPill(Context c) {
+    /**
+     * The left pill's words: the playlist chosen, "All playlists" when they are all together, the only one's name, or
+     * Homefield's with none yet.
+     */
+    private void showPlaylistName(Context c) {
         List<Sources.Entry> all = Sources.list(c);
-        if (all.size() < 2) {
-            playlistPill.setVisibility(View.GONE);
-            return;
-        }
         String active = Sources.active(c);
-        Sources.Entry e = active.isEmpty() ? null : Sources.get(c, active);
-        playlistPill.setText((e == null ? getString(R.string.live_all_playlists) : e.name) + "  ▾");
-        playlistPill.setContentDescription(getString(R.string.live_playlist_choose));
-        playlistPill.setVisibility(View.VISIBLE);
+        Sources.Entry e = all.size() == 1 ? all.get(0) : active.isEmpty() ? null : Sources.get(c, active);
+        String words = e != null ? e.name : getString(all.isEmpty() ? R.string.app_name : R.string.live_all_playlists);
+        toolbar.setName(words, getString(R.string.live_playlist_pill, words));
+    }
+
+    /** History: Recently watched (the side menu's Recent), shown in the guide. */
+    private void showRecent() {
+        if (searching) closeSearch();
+        pickGroup(Library.RECENT);
+    }
+
+    /** Back to now is in More while the guide shows (not the list, Sport or a search). */
+    private boolean nowShown() {
+        return state == null && lib.ready() && !searching && !listView && !sportShown();
     }
 
     private void moreMenu(View anchor) {
         Context c = requireContext();
         PopupMenu m = new PopupMenu(c, anchor);
         Menu menu = m.getMenu();
-        menu.add(0, 1, 0, R.string.live_manage_favourites);
+        // What the top bar showed before its pills: the channels' count (Loading while they are read again), Back to now.
+        if (lib.ready()) {
+            int shown = lib.visibleCount(), hid = lib.count() - shown;
+            String count = getString(R.string.live_count_short, hid > 0 ? shown : lib.count());
+            menu.add(1, 0, 0, count + (lib.busy() ? " · " + getString(R.string.live_loading) : "")).setEnabled(false);
+        }
+        if (nowShown()) menu.add(1, 6, 0, R.string.live_now_hint);
+        menu.add(2, 1, 0, R.string.live_manage_favourites);
         int hidden = Hidden.keys(c).size();
-        menu.add(0, 4, 1, hidden > 0 ? getString(R.string.live_hidden_menu_count, hidden) : getString(R.string.live_hidden_title));
+        menu.add(2, 4, 1, hidden > 0 ? getString(R.string.live_hidden_menu_count, hidden) : getString(R.string.live_hidden_title));
         int hiddenGroups = Groups.hidden(c).size();
-        menu.add(0, 5, 2, hiddenGroups > 0 ? getString(R.string.groups_menu_count, hiddenGroups) : getString(R.string.groups_title));
-        menu.add(0, 2, 3, listView ? R.string.live_view_grid : R.string.live_view_list);
-        menu.add(0, 3, 4, R.string.live_refresh);
+        menu.add(2, 5, 2, hiddenGroups > 0 ? getString(R.string.groups_menu_count, hiddenGroups) : getString(R.string.groups_title));
+        menu.add(2, 2, 3, listView ? R.string.live_view_grid : R.string.live_view_list);
+        menu.add(2, 3, 4, R.string.live_refresh);
         m.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 1) Sheets.favourites(c, lib);
             else if (item.getItemId() == 4) Sheets.hidden(c, lib);
             else if (item.getItemId() == 5) Sheets.categories(c, lib);
             else if (item.getItemId() == 2) viewButton.performClick();
+            else if (item.getItemId() == 6) backToNow(true);
+            else if (item.getItemId() == 0) return true;
             else lib.refresh(null);
             return true;
         });
@@ -960,61 +912,6 @@ public class LiveTvFragment extends Fragment {
         showCatsButton();
     }
 
-    /** The name's size beside the mark: at most NAME_SP, and not shown at all when even MIN_NAME_SP is too big. */
-    private static final float NAME_SP = 21f, MIN_NAME_SP = 14f;
-
-    /**
-     * Homefield's name beside its mark: as large as fits in the width it is given (at most max px), worked out as it is
-     * measured, so the first frame already has it right: never cut off, never under the Now button. With no room for
-     * it even at min px (a narrow phone, large display text), it is not drawn, and the mark stands alone.
-     */
-    static final class FitName extends androidx.appcompat.widget.AppCompatTextView {
-        private final float max, min;
-
-        FitName(android.content.Context c, float max, float min) {
-            super(c);
-            this.max = max;
-            this.min = min;
-            setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, max);
-        }
-
-        @Override protected void onMeasure(int widthSpec, int heightSpec) {
-            int room = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
-            if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED && room > 0) {
-                float px = fitSize(room, getPaint(), String.valueOf(getText()), max);
-                boolean show = px >= min;
-                float use = show ? px : min;
-                if (Math.abs(getTextSize() - use) > 0.5f) setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, use);
-                setAlpha(show ? 1f : 0f);
-            }
-            super.onMeasure(widthSpec, heightSpec);
-        }
-    }
-
-    /** Pure: the text size (px) at which words fit in room px, at most max px (sizes scale the width in step). */
-    static float fitSize(int room, android.graphics.Paint paint, String words, float max) {
-        android.text.TextPaint p = new android.text.TextPaint(paint);
-        p.setTextSize(max);
-        float w = p.measureText(words);
-        if (w <= 0 || w <= room) return max;
-        // A hair under, so rounding never leaves the last letter clipped.
-        return max * (room / w) * 0.98f;
-    }
-
-    /** A top-bar button as a circle of glass (07's). */
-    private static ImageButton round(Context c, ImageButton b) {
-        b.setBackground(TvLook.glass(c, com.gathin.tvhomephone.glass.Wide.tablet(c) ? 24 : 22));
-        return b;
-    }
-
-    private static LinearLayout.LayoutParams roundParams(Context c) {
-        // A little larger to touch on a tablet.
-        int s = Ui.dp(c, com.gathin.tvhomephone.glass.Wide.tablet(c) ? 48 : 44);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(s, s);
-        lp.leftMargin = Ui.dp(c, 6);
-        return lp;
-    }
-
     private void pickGroup(String g) {
         if (g.equals(group)) return;
         group = g;
@@ -1164,11 +1061,7 @@ public class LiveTvFragment extends Fragment {
         if (getView() == null) return;
         Context c = requireContext();
         boolean source = lib.hasSource(), ready = lib.ready();
-        int shown = lib.visibleCount(), hid = lib.count() - shown;
-        // Short enough to fit under the name: the channels shown (the hidden ones are in the categories' menu).
-        String count = getString(R.string.live_count_short, hid > 0 ? shown : lib.count());
-        sub.setText(ready ? count + (lib.busy() ? " · " + getString(R.string.live_loading) : "") : "");
-        showPlaylistPill(c);
+        showPlaylistName(c);
         if (state != null) {
             body.removeView(state);
             state = null;
@@ -1186,7 +1079,6 @@ public class LiveTvFragment extends Fragment {
             guideBar.setVisibility(View.GONE);
             if (cats.isOpen() && !dock) cats.close(false);
             layDock(false);
-            nowButton.setVisibility(View.GONE);
             details.setVisibility(View.GONE);
             if (band != null) pin.setVisibility(View.GONE);
             if (side != null) side.setVisibility(View.GONE);
@@ -1298,7 +1190,6 @@ public class LiveTvFragment extends Fragment {
         // The categories' bar over the guide, the list and Sport (not over a search); docked, the panel beside them.
         guideBar.setVisibility(searching ? View.GONE : View.VISIBLE);
         layDock(!searching);
-        nowButton.setVisibility(!searching && !listView && !sp ? View.VISIBLE : View.GONE);
         viewButton.setImageResource(listView ? R.drawable.live_ic_guide : R.drawable.live_ic_list);
         String label = getString(listView ? R.string.live_view_grid : R.string.live_view_list);
         viewButton.setContentDescription(label);
