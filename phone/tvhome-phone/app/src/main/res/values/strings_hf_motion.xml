@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The five animations the family chose from the mock-ups (glass/Motion). -->
+<resources>
+    <string name="hf_tuning_line">Tuning your playlist · %1$s channels</string>
+    <string name="hf_goal_bar">GOAL · %1$s %2$s</string>
+    <string name="hf_goal_bar_plain">GOAL · %1$s</string>
+</resources>

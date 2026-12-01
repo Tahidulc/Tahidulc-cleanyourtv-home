@@ -70,6 +70,13 @@ final class GuideGrid extends FrameLayout {
         void onDay(long leftTime);
     }
 
+    /** P5: the programme's card last tapped, in the window's pixels; false when none (out says nothing then). */
+    boolean tapped(android.graphics.Rect out) {
+        if (st.tapped.isEmpty()) return false;
+        out.set(st.tapped);
+        return true;
+    }
+
     private static final Object SELECTION = new Object();
 
     private final Library lib;
@@ -381,6 +388,8 @@ final class GuideGrid extends FrameLayout {
         long now = System.currentTimeMillis();
         String selKey;
         long selStart;
+        /** P5: the programme's card last tapped, in the window's pixels (GuideMorph grows it into the player). */
+        final android.graphics.Rect tapped = new android.graphics.Rect();
         /** The logo's tile over each row's start: the writing starts after it. */
         float tileW;
         final TimeZone tz = TimeZone.getDefault();
@@ -539,6 +548,14 @@ final class GuideGrid extends FrameLayout {
             if (ch == null || listener == null || st.tl == null) return;
             long t = st.tl.time(st.offset + x);
             int i = schedule == null ? -1 : schedule.at(t);
+            st.tapped.setEmpty();
+            if (i >= 0) {
+                float l = Math.max(st.tl.x(schedule.start[i]) - st.offset + st.gap, st.tileW + st.gap);
+                float r = Math.min(st.tl.x(schedule.stop[i]) - st.offset - st.gap, getWidth());
+                int[] at = new int[2];
+                getLocationInWindow(at);
+                if (r > l) st.tapped.set(at[0] + Math.round(l), at[1], at[0] + Math.round(r), at[1] + getHeight());
+            }
             listener.onProgramme(ch, i);
         }
 

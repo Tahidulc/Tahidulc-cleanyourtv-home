@@ -103,7 +103,17 @@ public final class ScoreBug extends LinearLayout {
         return v;
     }
 
+    /** What this box last showed (P4: a goal since then bursts). */
+    private String shownId;
+    private int shownHome = -1, shownAway = -1;
+
     public void show(Game g) {
+        boolean same = g.id != null && g.id.equals(shownId) && g.state == Game.LIVE && shownHome >= 0;
+        int side = same ? GoalBurst.side(shownHome, shownAway, g.homeScore, g.awayScore) : 0;
+        String was = shownHome + "–" + shownAway;
+        shownId = g.id;
+        shownHome = g.homeScore;
+        shownAway = g.awayScore;
         game = g;
         // The competition's logo for dark grounds (the scoreboard's, else ESPN's by its id); its tag when none loads.
         String logo = Competitions.logo(g);
@@ -121,8 +131,28 @@ public final class ScoreBug extends LinearLayout {
         homeCrest.setContentDescription(g.homeName);
         awayCrest.setContentDescription(g.awayName);
         words(g);
+        if (side > 0 && GoalBurst.wanted(getContext(), g)) burst(g, side, was);
         removeCallbacks(tick);
         if (GameClock.show(g, System.currentTimeMillis()) != null && isAttachedToWindow()) postDelayed(tick, 1000);
+    }
+
+    /** P4: the goal burst on the box (GoalBurst), its GOAL bar under it where it stands in a frame (Home's scores box). */
+    private void burst(Game g, int side, String was) {
+        GoalBurst.whenLaidOut(this, () -> {
+            GoalBurst.Spec s = new GoalBurst.Spec();
+            s.card = this;
+            s.score = plate;
+            s.oldScore = was;
+            if (getParent() instanceof FrameLayout) {
+                FrameLayout box = (FrameLayout) getParent();
+                s.dotsOver = box;
+                s.barParent = box;
+                FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+                bp.topMargin = getHeight() + Ui.dp(getContext(), 8);
+                s.barPlace = bp;
+            }
+            GoalBurst.play(getContext(), g, side, s);
+        });
     }
 
     /** The score (or kick-off time) and the line under it. */

@@ -63,6 +63,24 @@ public final class GameRow {
         r.addView(a, Ui.weight(1));
         r.addView(Ui.image(c, g.awayLogo != null ? g.awayLogo : Espn.crest(g.awayId), 30));
         card.addView(r);
+        // P4: a goal since this game's card was last shown (GoalBurst).
+        if (g.state == Game.LIVE) {
+            int side = GoalBurst.CARDS.scored(g.id, g.homeScore, g.awayScore);
+            if (side > 0 && GoalBurst.wanted(c, g)) {
+                String was = GoalBurst.CARDS.beforeHome + "–" + GoalBurst.CARDS.beforeAway;
+                GoalBurst.whenLaidOut(card, () -> {
+                    GoalBurst.Spec s = new GoalBurst.Spec();
+                    s.card = card;
+                    s.score = p;
+                    s.oldScore = was;
+                    s.barParent = card;
+                    LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+                    bp.topMargin = Ui.dp(c, 10);
+                    s.barPlace = bp;
+                    GoalBurst.play(c, g, side, s);
+                });
+            }
+        }
         card.setContentDescription((competition && g.leagueName != null && !g.leagueName.isEmpty() ? g.leagueName + ": " : "")
                 + g.homeName + " " + plate + " " + g.awayName + (under.isEmpty() ? "" : ", " + under));
         return card;
