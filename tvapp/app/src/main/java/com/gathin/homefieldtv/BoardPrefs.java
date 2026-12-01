@@ -336,6 +336,15 @@ final class BoardPrefs {
         return "strap".equals(style) ? "In my scoreboard's look" : "classic".equals(style) ? "Classic" : "Off";
     }
 
+    /** The full-time table and stats (lower thirds from the bottom of the picture, FullTime): on unless off. */
+    static boolean fullTimeOn(Context c) {
+        return prefs(c).getBoolean("fulltime", true);
+    }
+
+    static void setFullTimeOn(Context c, boolean on) {
+        prefs(c).edit().putBoolean("fulltime", on).apply();
+    }
+
     /** The classic line-ups before kick-off: on unless off. */
     static boolean lineupsOn(Context c) {
         return prefs(c).getBoolean("lineups", true);

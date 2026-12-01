@@ -68,6 +68,9 @@ final class PlayerIntro {
     private final Map<String, Long> tried = new HashMap<>();
     private BroadcastView view;
     private String viewKind = "";
+    /** The full-time lower thirds over the picture (the table, then the stats), and the run due for the game that just ended. */
+    private BroadcastView ftView;
+    private FtDue ftDue;
     private boolean fetching;
     /** The picture's place in the player (the overlay is put over it). */
     private float px, py, pw = -1, ph = -1;
@@ -298,6 +301,15 @@ final class PlayerIntro {
         return !"off".equals(lineupsStyle(c));
     }
 
+    /** The full-time table and stats over the picture (lower thirds from its bottom, FullTime): on unless off. */
+    static boolean fullTimeOn(Context c) {
+        return prefs(c).getBoolean("fulltime", true);
+    }
+
+    static void setFullTimeOn(Context c, boolean on) {
+        prefs(c).edit().putBoolean("fulltime", on).apply();
+    }
+
     /** Where the scoreboard is over the picture, on a 1920 x 1080 picture {x, y, w, h} (the strap folds into it); null: unknown. */
     private java.util.function.Supplier<float[]> boardAt = () -> null;
 
@@ -344,6 +356,10 @@ final class PlayerIntro {
         String now = phase(g, was);
         if (!now.isEmpty()) phases.put(g.id, now);
         String kind = was == null ? null : Moments.moment(was, now);
+        // The full-time graphics: the standings noted while the game is on, and the run due as full time reaches the picture
+        // (the scoreboard and the pop-up having no part in it).
+        if (!now.isEmpty() && !"ft".equals(now)) com.gathin.broadcast.FullTimeFeed.watch(g.id, g.slug, g.homeId, g.awayId);
+        if (com.gathin.broadcast.FullTime.due(kind, true)) fullTimeDue(g);
         if (kind != null && popupOn(a)) popup(g, kind, momentScore(kind, g), null, null);
         if ("pre".equals(now) && g.kickoff > 0 && lineupsOn(a) && Moments.lineupsDue(lineupsStyle(a), g.kickoff - screenNow)) lineups(g);
         if ("pre".equals(now) && g.kickoff > 0 && matchOn(a) && Moments.matchWarm(g.kickoff - screenNow)) warmMatch(g);
@@ -757,6 +773,18 @@ final class PlayerIntro {
         py = y;
         pw = w;
         ph = h;
+        BroadcastView ft = ftView;
+        if (ft != null) {
+            FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) ft.getLayoutParams();
+            int fw = w > 0 ? Math.round(w) : -1, fh = h > 0 ? Math.round(h) : -1;
+            if (flp.width != fw || flp.height != fh) {
+                flp.width = fw;
+                flp.height = fh;
+                ft.setLayoutParams(flp);
+            }
+            ft.setTranslationX(w > 0 ? x : 0);
+            ft.setTranslationY(h > 0 ? y : 0);
+        }
         if (view == null) return;
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) view.getLayoutParams();
         int ww = w > 0 ? Math.round(w) : -1, hh = h > 0 ? Math.round(h) : -1;
@@ -779,7 +807,95 @@ final class PlayerIntro {
     /** Taken down at once (the player stopping, the small window). */
     void stop() {
         if (view != null) view.stop();
+        endFullTime();
         restartUntil = 0;
+    }
+
+    // ---- the full-time table and stats ---------------------------------------------------------------------------------
+
+    /** The run due for a game: its clubs as they were at the whistle, the final score, the page's settings once made. */
+    private static final class FtDue {
+        Game g;
+        BroadcastData.Match m;
+        int[] score;
+        long at;
+        boolean making, failed;
+        JSONObject cfg;
+    }
+
+    /** Full time reached the picture: the table and stats made ready now, shown once the player is clear and no pop-up is on. */
+    private void fullTimeDue(Game g) {
+        if (ftDue != null || ftView != null || !com.gathin.broadcast.FullTime.wanted(fullTimeOn(a), null)) return;
+        FtDue d = new FtDue();
+        d.g = g;
+        d.m = match(g);
+        d.score = new int[]{g.homeScore, g.awayScore};
+        d.at = System.currentTimeMillis();
+        d.making = true;
+        ftDue = d;
+        io.execute(() -> {
+            JSONObject cfg = null;
+            try {
+                cfg = com.gathin.broadcast.FullTimeFeed.build(d.m, d.g.id, d.score, FotMob.raw(FotMob.find(d.g.id, d.g.homeName, d.g.awayName, d.g.kickoff)));
+            } catch (RuntimeException | OutOfMemoryError ignored) {
+                // none, then
+            }
+            JSONObject got = cfg;
+            h.post(() -> {
+                d.making = false;
+                d.cfg = got;
+                d.failed = got == null;
+            });
+        });
+        h.removeCallbacks(fullPoll);
+        h.postDelayed(fullPoll, 1_000L);
+    }
+
+    /** Each second while a run is due or up: shown when the player is clear (the full-time pop-up gone); let go when stale. */
+    private final Runnable fullPoll = new Runnable() {
+        @Override public void run() {
+            FtDue d = ftDue;
+            if (ftView != null) {
+                // up: taken down with the player (the small window, stopped)
+                if (!canShow.getAsBoolean() || a.isFinishing()) endFullTime();
+                else h.postDelayed(this, 1_000L);
+                return;
+            }
+            if (d == null) return;
+            if (d.failed || !com.gathin.broadcast.FullTime.fresh(d.at, System.currentTimeMillis())
+                    || !com.gathin.broadcast.FullTime.wanted(fullTimeOn(a), null) || a.isFinishing()) {
+                endFullTime();
+                return;
+            }
+            if (d.making || d.cfg == null || showing() || fetching || !canShow.getAsBoolean()) {
+                h.postDelayed(this, 1_000L);
+                return;
+            }
+            ftDue = null;
+            BroadcastView v = BroadcastView.page(a, "fulltime", d.cfg, PlayerIntro.this::ftGone);
+            ftView = v;
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(pw > 0 ? Math.round(pw) : -1, ph > 0 ? Math.round(ph) : -1);
+            root.addView(v, Gestures.over(root, 4), lp);
+            v.setTranslationX(pw > 0 ? px : 0);
+            v.setTranslationY(ph > 0 ? py : 0);
+            h.postDelayed(this, 1_000L);
+        }
+    };
+
+    private void ftGone(BroadcastView v) {
+        if (v == ftView) endFullTime();
+    }
+
+    /** The run over, covered or let go: the view away, nothing due. */
+    private void endFullTime() {
+        BroadcastView v = ftView;
+        ftView = null;
+        ftDue = null;
+        h.removeCallbacks(fullPoll);
+        if (v != null) {
+            v.stop();
+            root.removeView(v);
+        }
     }
 
     // ---- test notifications (the player's options, PlayerTests) ------------------------------------------------------

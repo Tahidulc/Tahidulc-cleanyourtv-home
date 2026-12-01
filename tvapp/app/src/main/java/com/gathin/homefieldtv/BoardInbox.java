@@ -26,6 +26,8 @@ final class BoardInbox {
     /** The board up to take an alert, its game (null: none), and whether its full time is late in its minute. */
     private static volatile boolean up, ftLate;
     private static volatile String game;
+    /** The game whose full-time graphics are due, up or just done (BoardLayer.fullTime): the launcher's full time and table for it are let go. */
+    private static volatile String ftHold;
     private static volatile BoardLayer board;
     private static final Handler main = new Handler(Looper.getMainLooper());
 
@@ -35,6 +37,16 @@ final class BoardInbox {
         up = takes;
         game = gameId;
         ftLate = late;
+    }
+
+    /** The full-time graphics for this game are due or up (null: none): the launcher's own full time and table for it are let go. */
+    static void hold(String gameId) {
+        ftHold = gameId;
+    }
+
+    /** The game the full-time graphics hold (null: none). */
+    static String holding() {
+        return ftHold;
     }
 
     /** The board gone (the live screen away): nothing taken until it is back. */
@@ -57,7 +69,10 @@ final class BoardInbox {
         if (a == null) return BoardAlert.answer(false, "nothing to say");
         BoardLayer b = board;
         boolean paged = a.pages != null && a.pages.length > 0;
-        int what = BoardAlert.decide(up && b != null, game, a.gameId, a.kind, paged, ftLate);
+        int what = BoardAlert.decide(up && b != null, game, a.gameId, a.kind, paged, ftLate, ftHold);
+        if (what == BoardAlert.SAID && com.gathin.broadcast.FullTime.holds(ftHold, a.gameId, a.kind)) {
+            return BoardAlert.answer(true, "the full-time graphics say it");
+        }
         if (what == BoardAlert.NOT_UP) return BoardAlert.answer(false, b == null || !up ? "the scoreboard isn't up over the channel" : "full time is nearly over");
         if (what == BoardAlert.SAID) return BoardAlert.answer(true, "the scoreboard says its own game's itself");
         main.post(() -> b.fromLauncher(a));

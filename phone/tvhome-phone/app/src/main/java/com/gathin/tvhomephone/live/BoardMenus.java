@@ -150,6 +150,8 @@ final class BoardMenus {
                         c.getString(R.string.live_style_studio), c.getString(R.string.live35_style_off)},
                 PlayerIntro.lineupsStyle(c), st -> PlayerIntro.setLineupsStyle(c, st));
         m.toggle(p, "Line-ups beside the board", "Before kick-off", ScoreBoard.lineupsOn(c), on -> ScoreBoard.setLineupsOn(c, on));
+        m.toggle(p, "Full-time table and stats", "Rise from the bottom of the picture when the game ends", PlayerIntro.fullTimeOn(c),
+                on -> PlayerIntro.setFullTimeOn(c, on));
         m.toggle(p, "VAR explained", "A check, then its decision with WHY", ScoreBoard.varExplained(c), on -> ScoreBoard.setVarExplained(c, on));
         m.toggle(p, "Penalty card", "Who won it, the likely taker and the keeper", ScoreBoard.penaltyCard(c), on -> ScoreBoard.setPenaltyCard(c, on));
         m.toggle(p, "Referee at kick-off", null, ScoreBoard.referee(c), on -> ScoreBoard.setReferee(c, on));

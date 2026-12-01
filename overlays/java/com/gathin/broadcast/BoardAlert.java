@@ -65,6 +65,16 @@ public final class BoardAlert {
     }
 
     /**
+     * Pure: as decide, and with the full-time graphics (FullTime) due, up or just done for ftHold's game (null: none): the
+     * launcher's own full-time and table alerts for that game are let go even with the board away (it goes at full time),
+     * so the lower thirds are the only full time and table over Homefield TV: no doubles.
+     */
+    public static int decide(boolean up, String boardGame, String alertGame, String kind, boolean paged, boolean ftLate, String ftHold) {
+        if (FullTime.holds(ftHold, alertGame, kind)) return SAID;
+        return decide(up, boardGame, alertGame, kind, paged, ftLate);
+    }
+
+    /**
      * Pure: whether Homefield TV's board says this kind itself for its own game (from its own reading, as the picture
      * reaches it): goals (a late one or a comeback too), red cards, full time, half time, the kick-off and its line-ups,
      * VAR and penalties.

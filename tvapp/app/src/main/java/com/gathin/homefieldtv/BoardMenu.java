@@ -75,7 +75,7 @@ final class BoardMenu extends View {
 
     /** What the menu's lines say: each switch and choice as it stands. */
     static final class MenuState {
-        boolean boardShown = true, logoOn = true, lineups = true, ask = true, alerts = true, var = true, swish = true;
+        boolean boardShown = true, logoOn = true, lineups = true, ask = true, alerts = true, var = true, swish = true, fullTime = true;
         /** Back to the standard places on every channel (else this channel's); the match on the channel live now. */
         boolean every, live;
         /** The board's and the cover's size, as a share of the standard ones. */
@@ -111,8 +111,8 @@ final class BoardMenu extends View {
             M_LOGO_CHANNEL = 6, M_LOGO_TAG = 7, M_LOGO_GROUND = 8, M_LOGO_COMP = 9, M_LOGO_LIVE = 10, M_LOGO_NEXT = 11,
             M_LOGO_PRAYER = 12, M_LOGO_CLOCK = 13, M_LOGO_MARKS = 14, M_LOOK = 15, M_MOVE = 16, M_MOVE_LOGO = 17,
             M_LINEUPS = 18, M_MINE = 19, M_NEW = 20, M_TIMING = 21, M_USUAL = 22, M_NOW = 23, M_ASK = 24, M_ALERTS = 25, M_VAR = 26,
-            M_POPUPS = 27, M_GOAL = 28, M_SOUND = 29, M_SWISH = 30, M_RESET = 31;
-    static final int LINES = 32;
+            M_POPUPS = 27, M_GOAL = 28, M_SOUND = 29, M_SWISH = 30, M_FULLTIME = 31, M_RESET = 32;
+    static final int LINES = 33;
 
     /** Whether a line is about the logo's look (the previews under the cover show its looks either side then). */
     static boolean logoLine(int line) {
@@ -166,6 +166,7 @@ final class BoardMenu extends View {
                 "Goal animation:  ‹  " + m.goalLook + "  ›",
                 "Goal sound:  ‹  " + m.sound + "  ›  ·  it plays as it is chosen",
                 "Swishes:  ‹  " + onOff(m.swish) + "  ›",
+                "Full-time table and stats:  ‹  " + onOff(m.fullTime) + "  ›",
                 "Back to the standard places:  ‹  " + (m.every ? "Every channel" : "This channel") + "  ›  ·  OK: put them back"};
     }
 

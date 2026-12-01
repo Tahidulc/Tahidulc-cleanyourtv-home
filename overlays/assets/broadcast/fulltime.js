@@ -1,0 +1,221 @@
+// The full-time lower thirds (FullTime.page gives it its settings): the league table around both clubs (position, the
+// places moved, club and crest, played, goal difference, points), then the match's stats as split bars and numbers in the
+// two clubs' colours. Each rises from the bottom of the picture, stays about twelve seconds (cfg.seq: kind, at, show, out in
+// ms) and slides down. Solid colours only: no stripes, gradients or sheens. window.FT.build(cfg) makes the elements,
+// window.FT.draw(ms) places everything at a time: the same function the app's run and the previews use.
+(function () {
+  const IN = 700;                       // the rise, ms
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const easeOut = (p) => 1 - Math.pow(1 - p, 3);
+  const easeIn = (p) => p * p * p;
+  const hexOk = (h, d) => (/^#[0-9a-f]{6}$/i.test(h || '') ? h : d);
+  const lum = (h) => {
+    const c = [1, 3, 5].map((i) => parseInt(h.substr(i, 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  };
+  const ink = (bg) => (lum(bg) > 0.4 ? '#0B1020' : '#FFFFFF');
+  const dist = (a, b) => ['1', '3', '5'].reduce((s, _, i) => s + Math.abs(parseInt(a.substr(1 + 2 * i, 2), 16) - parseInt(b.substr(1 + 2 * i, 2), 16)), 0);
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+  const up = (s) => String(s == null ? '' : s).toUpperCase();
+
+  let segs = [], len = 0;
+
+  function crest(src, name, colour) {
+    if (src) {
+      const i = el('img', 'crest');
+      i.src = src;
+      i.alt = '';
+      return i;
+    }
+    const c = el('div', 'coin', up(name).replace(/[^A-Z]/g, '').slice(0, 3));
+    c.style.background = colour;
+    c.style.color = ink(colour);
+    return c;
+  }
+
+  function header(title, cfg) {
+    const h = el('div', 'hd');
+    h.appendChild(el('div', 'tab', 'FULL TIME'));
+    h.appendChild(el('div', 'ttl', title));
+    const comp = el('div', 'comp');
+    if (cfg.compLogo) {
+      const i = el('img');
+      i.src = cfg.compLogo;
+      i.alt = '';
+      comp.appendChild(i);
+    }
+    comp.appendChild(el('span', '', up(cfg.compName)));
+    h.appendChild(comp);
+    return h;
+  }
+
+  function table(cfg, colours) {
+    const lt = el('div', 'lt');
+    lt.appendChild(header('·  LEAGUE TABLE', cfg));
+    const cols = el('div', 'cols');
+    ['#', '', '', 'CLUB', 'P', 'GD', 'PTS'].forEach((t, i) => {
+      const c = el('div', i === 3 ? 'nm' : i >= 4 ? 'r' : 'c', t);
+      cols.appendChild(c);
+    });
+    lt.appendChild(cols);
+    const rows = [];
+    (cfg.table || []).forEach((r) => {
+      if (r.gap) {
+        lt.appendChild(el('div', 'row gap'));
+        return;
+      }
+      const row = el('div', 'row' + (r.side ? ' me' : ''));
+      const bg = r.side === 1 ? colours.h : r.side === 2 ? colours.a : null;
+      if (bg) {
+        row.style.background = bg;
+        row.style.color = ink(bg);
+      }
+      row.appendChild(el('div', 'c', r.pos));
+      const mv = el('div', 'mv');
+      const m = el('span', r.moved > 0 ? 'up' : r.moved < 0 ? 'dn' : '', r.move);
+      mv.appendChild(m);
+      row.appendChild(mv);
+      // a lit row's crest on a white plate, so it never sinks into the club's own colour
+      if (bg) {
+        const plate = el('div', 'plate');
+        plate.appendChild(crest(r.crest, r.name, bg));
+        row.appendChild(plate);
+      } else {
+        row.appendChild(crest(r.crest, r.name, '#2B4486'));
+      }
+      row.appendChild(el('div', 'nm', r.name));
+      row.appendChild(el('div', 'r', r.p));
+      row.appendChild(el('div', 'r', r.gd));
+      row.appendChild(el('div', 'r pts', r.pts));
+      lt.appendChild(row);
+      rows.push(row);
+    });
+    return { el: lt, items: rows, bars: null };
+  }
+
+  function stats(cfg, colours) {
+    const lt = el('div', 'lt');
+    lt.appendChild(header('·  MATCH STATS', cfg));
+    const band = el('div', 'band');
+    [['h', cfg.home], ['a', cfg.away]].forEach((p, k) => {
+      const t = el('div', 't ' + p[0]);
+      t.style.background = colours[p[0]];
+      t.style.color = ink(colours[p[0]]);
+      const nm = el('span', '', up(p[1].name || p[1].short));
+      if (k === 0) { t.appendChild(nm); t.appendChild(crest(p[1].crest, p[1].short, ink(colours[p[0]]))); }
+      else { t.appendChild(crest(p[1].crest, p[1].short, ink(colours[p[0]]))); t.appendChild(nm); }
+      if (k === 1) band.appendChild(el('div', 's', (cfg.score || [0, 0])[0] + ' – ' + (cfg.score || [0, 0])[1]));
+      band.appendChild(t);
+    });
+    // the score sits between the clubs (the loop above put it before the away block)
+    lt.appendChild(band);
+    const grid = el('div', 'grid');
+    const colA = el('div', 'col'), colB = el('div', 'col');
+    grid.appendChild(colA);
+    grid.appendChild(colB);
+    const all = cfg.stats || [];
+    // the cards take a line of their own across the foot; the rest in two columns
+    const list = all.filter((x) => x.kind !== 'cards').concat(all.filter((x) => x.kind === 'cards'));
+    const items = [], bars = [];
+    let wide = null;
+    const half = Math.ceil(all.filter((x) => x.kind !== 'cards').length / 2);
+    list.forEach((s, i) => {
+      const st = el('div', 'st');
+      st.appendChild(el('div', 'lab', s.label));
+      const ln = el('div', 'ln');
+      if (s.kind === 'cards') {
+        ln.className = 'ln cards';
+        const side = (n, red) => {
+          const c = el('div', 'chips');
+          const y = el('span');
+          y.appendChild(el('b', 'y'));
+          y.appendChild(document.createTextNode(String(n)));
+          c.appendChild(y);
+          if (all.some((x) => x.kind === 'cards' && (x.hr > 0 || x.ar > 0))) {
+            const r = el('span');
+            r.appendChild(el('b', 'rd'));
+            r.appendChild(document.createTextNode(String(red)));
+            c.appendChild(r);
+          }
+          return c;
+        };
+        ln.appendChild(side(s.ht, s.hr));
+        ln.appendChild(side(s.at, s.ar));
+      } else {
+        const lead = s.h === s.a ? 0 : s.h > s.a ? 1 : 2;
+        const hv = el('div', 'v l' + (lead === 2 ? ' trail' : ''), s.ht);
+        const av = el('div', 'v' + (lead === 1 ? ' trail' : ''), s.at);
+        const bar = el('div', 'bar');
+        const bh = el('i'), ba = el('i');
+        bh.style.background = colours.h;
+        ba.style.background = colours.a;
+        bar.appendChild(bh);
+        bar.appendChild(ba);
+        ln.appendChild(hv);
+        ln.appendChild(bar);
+        ln.appendChild(av);
+        bars.push({ bh, ba, share: clamp(s.share == null ? 0.5 : s.share, 0.04, 0.96), from: items.length, i });
+      }
+      st.appendChild(ln);
+      if (s.kind === 'cards') { st.className = 'st wide'; wide = st; } else (i < half ? colA : colB).appendChild(st);
+      items.push(st);
+    });
+    lt.appendChild(grid);
+    if (wide) lt.appendChild(wide);
+    return { el: lt, items, bars };
+  }
+
+  window.FT = {
+    build(cfg) {
+      const stage = document.getElementById('stage');
+      stage.textContent = '';
+      let h = hexOk(cfg.home && cfg.home.color, '#C8102E'), a = hexOk(cfg.away && cfg.away.color, '#1B3F8F');
+      // two clubs in near the same colour: the away side in its second colour (or white) so both are told apart
+      if (dist(h, a) < 120) a = hexOk(cfg.away && cfg.away.color2, lum(h) > 0.4 ? '#1B3F8F' : '#F2F2F2');
+      const colours = { h, a };
+      segs = [];
+      (cfg.seq || []).forEach((s) => {
+        const o = s.kind === 'table' ? table(cfg, colours) : stats(cfg, colours);
+        stage.appendChild(o.el);
+        segs.push(Object.assign({ at: s.at, show: s.show, out: s.out }, o));
+      });
+      len = cfg.length || (segs.length ? segs[segs.length - 1].at + segs[segs.length - 1].show + segs[segs.length - 1].out : 0);
+      return len;
+    },
+    // everything at ms into the run: each lower third rises from the bottom (its parts following one after another),
+    // stays, then slides down
+    draw(ms) {
+      segs.forEach((s) => {
+        const t = ms - s.at;
+        const e = s.el;
+        if (t < 0 || t > s.show + s.out) { e.style.visibility = 'hidden'; return; }
+        e.style.visibility = 'visible';
+        const h = e.offsetHeight + 80;
+        let y = 0;
+        if (t < IN) y = (1 - easeOut(t / IN)) * h;
+        else if (t > s.show) y = easeIn(clamp((t - s.show) / s.out, 0, 1)) * h;
+        e.style.transform = 'translateY(' + y.toFixed(1) + 'px)';
+        // the rows follow the header, one after another
+        s.items.forEach((it, i) => {
+          const p = clamp((t - 350 - i * 70) / 280, 0, 1);
+          it.style.opacity = p.toFixed(3);
+          it.style.transform = 'translateX(' + ((1 - easeOut(p)) * -28).toFixed(1) + 'px)';
+        });
+        // the bars grow from an even split to their share once their row is in
+        if (s.bars) {
+          s.bars.forEach((b) => {
+            const p = easeOut(clamp((t - 700 - b.i * 70) / 650, 0, 1));
+            const f = 0.5 + (b.share - 0.5) * p;
+            b.bh.style.width = 'calc(' + (f * 100).toFixed(2) + '% - 1.5px)';
+            b.ba.style.width = 'calc(' + ((1 - f) * 100).toFixed(2) + '% - 1.5px)';
+          });
+        }
+      });
+    },
+  };
+})();

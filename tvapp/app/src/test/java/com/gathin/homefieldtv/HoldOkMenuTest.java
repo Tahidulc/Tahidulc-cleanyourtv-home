@@ -226,6 +226,7 @@ public class HoldOkMenuTest {
                 "Goal animation:  ‹  As today  ›",
                 "Goal sound:  ‹  Swoosh  ›  ·  it plays as it is chosen",
                 "Swishes:  ‹  On  ›",
+                "Full-time table and stats:  ‹  On  ›",
                 "Back to the standard places:  ‹  Every channel  ›  ·  OK: put them back"}, BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));
