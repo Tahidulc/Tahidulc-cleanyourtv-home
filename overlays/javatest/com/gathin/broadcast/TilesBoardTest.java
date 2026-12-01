@@ -178,8 +178,7 @@ public class TilesBoardTest {
     }
 
     @Test
-    public void theTilesPopTogetherThenSlideApartThenTheScoreAndClockRiseInOrder() {
-        // nothing at the start, everything at the end
+    public void opening_theTilesAreTogetherBeforeTheySeparateAndTheScoreWaitsForTheFullGap() {
         TilesBoard.Phase none = TilesBoard.phase(0f, false, false), all = TilesBoard.phase(1f, false, false);
         assertEquals(0f, none.tiles, 0f);
         assertEquals(0f, none.slide, 0f);
@@ -189,117 +188,100 @@ public class TilesBoardTest {
         assertEquals(1f, all.slide, 1e-4f);
         assertEquals(1f, all.score, 1e-4f);
         assertEquals(1f, all.clock, 1e-4f);
-        assertEquals(0f, all.scoreRise, 1e-4f);
-        assertEquals(0f, all.clockRise, 1e-4f);
-        // while they pop (the first 0.27 s of 0.9) they sit together: not slid, no score
-        TilesBoard.Phase popping = TilesBoard.phase(TilesBoard.SLIDE_FROM * 0.8f, false, false);
-        assertTrue(popping.tiles > 0.5f);
-        assertEquals(0f, popping.slide, 0f);
-        assertEquals(0f, popping.score, 0f);
-        // the spring overshoots a little, and settles at one
-        float top = 0f;
-        for (float f = 0f; f <= TilesBoard.POP_END; f += 0.005f) top = Math.max(top, TilesBoard.phase(f, false, false).tiles);
-        assertTrue(top > 1.03f && top < 1.15f);
-        // sliding: the gap opens after the pop, before the score
-        TilesBoard.Phase sliding = TilesBoard.phase((TilesBoard.SLIDE_FROM + TilesBoard.SLIDE_TO) / 2f, false, false);
-        assertTrue(sliding.slide > 0.3f && sliding.slide < 1f);
-        assertEquals(0f, sliding.clock, 0f);
-        // the score before the clock
-        float f = TilesBoard.SCORE_FROM + 0.5f * (TilesBoard.CLOCK_FROM - TilesBoard.SCORE_FROM) + 0.05f;
-        TilesBoard.Phase mid = TilesBoard.phase(f, false, false);
-        assertTrue(mid.score > mid.clock);
-        assertTrue(mid.scoreRise < mid.clockRise);
-        // the phases follow one another, in seconds of the 0.9: the order and the moments
-        assertTrue(TilesBoard.POP_END <= TilesBoard.SLIDE_FROM + 0.05f);
-        assertTrue(TilesBoard.SLIDE_FROM < TilesBoard.SLIDE_TO && TilesBoard.SLIDE_TO <= TilesBoard.SCORE_FROM + 0.03f);
-        assertTrue(TilesBoard.SCORE_FROM < TilesBoard.CLOCK_FROM && TilesBoard.SCORE_TO < TilesBoard.CLOCK_TO);
-        assertTrue(TilesBoard.CLOCK_TO <= 1f);
-        assertEquals(0.24, TilesBoard.SLIDE_FROM * TilesBoard.IN_MS / 1000.0, 0.02);
-        assertEquals(0.84, TilesBoard.CLOCK_TO * TilesBoard.IN_MS / 1000.0, 0.02);
-    }
-
-    @Test
-    public void theSlideAndTheScoreOnlyEverMoveOneWayAsItComesIn() {
-        float s = 0f, a = 0f, c = 0f;
-        for (float f = 0f; f <= 1.0001f; f += 0.01f) {
-            TilesBoard.Phase p = TilesBoard.phase(f, false, false);
-            assertTrue(p.slide >= s - 1e-5f && p.score >= a - 1e-5f && p.clock >= c - 1e-5f);
-            s = p.slide;
-            a = p.score;
-            c = p.clock;
-        }
-    }
-
-    @Test
-    public void goingOutIsTheReverseTheGapClosesFirstThenTheBoardGoesOff() {
-        // the same slide as coming in, run backwards
-        TilesBoard.Phase out = TilesBoard.phase(0.5f, true, false), in = TilesBoard.phase(0.5f, false, false);
-        assertEquals(in.slide, out.slide, 0f);
-        // the clock and the score gone before the tiles have met, the clock first
-        assertEquals(0f, TilesBoard.phase(0.44f, true, false).clock, 0f);
-        assertEquals(0f, TilesBoard.phase(0.36f, true, false).score, 0f);
-        assertEquals(1f, TilesBoard.phase(TilesBoard.SLIDE_TO, true, false).score, 0f);
-        TilesBoard.Phase some = TilesBoard.phase(0.5f, true, false);
-        assertTrue(some.clock < some.score);
-        assertEquals(0f, TilesBoard.phase(TilesBoard.SLIDE_FROM, true, false).slide, 0f);
-        // the order, f falling from 1 in steps: the gap shrinks to 0 before the board starts to go (the tiles shrinking)
-        boolean gone = false;
-        float was = 1f;
-        for (float f = 1f; f >= 0f; f -= 0.0025f) {
-            TilesBoard.Phase p = TilesBoard.phase(f, true, false);
-            assertTrue(p.slide <= was + 1e-6f);
-            was = p.slide;
-            if (p.tiles < 1f - 1e-6f || p.alpha < 1f - 1e-6f || p.scale < 1f - 1e-6f) {
-                gone = true;
-                assertEquals("the gap is shut when the board begins to go (f=" + f + ")", 0f, p.slide, 0f);
-                assertEquals(0f, p.score, 0f);
-                assertEquals(0f, p.clock, 0f);
+        assertEquals(1f, all.alpha, 0f);
+        assertEquals(1f, all.scale, 0f);
+        for (boolean lite : new boolean[]{false, true}) {
+            float slid = 0f, a = 0f, c = 0f;
+            boolean popped = false, separated = false;
+            for (float f = 0f; f <= 1.0001f; f += 0.0025f) {
+                TilesBoard.Phase p = TilesBoard.phase(f, false, lite);
+                // together (gap 0) while they pop, before they separate: the tiles are up before the slide begins
+                if (p.slide > 0f) {
+                    separated = true;
+                    assertTrue("up before they separate (f=" + f + ")", p.tiles > 0.9f);
+                }
+                if (p.tiles > 0f && p.slide == 0f) popped = true;
+                // the score's alpha stays 0 until the gap is full; the clock after the score
+                if (p.slide < 1f - 1e-6f) {
+                    assertEquals("score waits for the full gap (f=" + f + ")", 0f, p.score, 0f);
+                    assertEquals(0f, p.clock, 0f);
+                }
+                if (p.score > 0f) assertEquals(1f, p.slide, 1e-6f);
+                assertTrue(p.clock <= p.score + 1e-6f);
+                // one way only, the board itself all there throughout
+                assertTrue(p.slide >= slid - 1e-6f && p.score >= a - 1e-6f && p.clock >= c - 1e-6f);
+                slid = p.slide;
+                a = p.score;
+                c = p.clock;
+                assertEquals(1f, p.alpha, 0f);
+                assertEquals(1f, p.scale, 0f);
             }
-            // never over their size as they shrink, no spring
-            assertTrue(p.tiles <= 1f + 1e-6f);
+            assertTrue(popped && separated);
         }
-        assertTrue(gone);
-        // while the gap is still open the tiles are their full size
-        for (float f = TilesBoard.SLIDE_FROM + 0.001f; f <= 1f; f += 0.01f) assertEquals(1f, TilesBoard.phase(f, true, false).tiles, 0f);
-        assertEquals(0f, TilesBoard.phase(0f, true, false).tiles, 0f);
-        // time: the gap closes in the first three quarters of the 0.6 s, the board goes in the rest; the swish as it goes
+        // the pop is quick and springs a little on the full tier (none on Lite); then the slide; then the score, the clock a beat after
+        float top = 0f, liteTop = 0f;
+        for (float f = 0f; f <= TilesBoard.POP_END; f += 0.005f) {
+            top = Math.max(top, TilesBoard.phase(f, false, false).tiles);
+            liteTop = Math.max(liteTop, TilesBoard.phase(f, false, true).tiles);
+        }
+        assertTrue(top > 1.03f && top < 1.15f);
+        assertTrue(liteTop <= 1f);
+        assertTrue(TilesBoard.POP_END <= TilesBoard.SLIDE_FROM + 0.05f);
+        assertEquals(TilesBoard.SLIDE_TO, TilesBoard.SCORE_FROM, 0f);
+        assertTrue(TilesBoard.SCORE_FROM < TilesBoard.CLOCK_FROM && TilesBoard.SCORE_TO < TilesBoard.CLOCK_TO && TilesBoard.CLOCK_TO <= 1f);
+        assertEquals(0.24, TilesBoard.SLIDE_FROM * TilesBoard.IN_MS / 1000.0, 0.02);
+        assertEquals(0.56, TilesBoard.SCORE_FROM * TilesBoard.IN_MS / 1000.0, 0.02);
+    }
+
+    @Test
+    public void closing_theGapReachesZeroBeforeTheBoardFadesAndTheScaleStaysOne() {
+        for (boolean lite : new boolean[]{false, true}) {
+            boolean fading = false, scoreGone = false;
+            float slide = 1f;
+            for (float f = 1f; f >= 0f; f -= 0.0025f) {
+                TilesBoard.Phase p = TilesBoard.phase(f, true, lite);
+                // the scale stays one throughout, to the very end: nothing shrinks
+                assertEquals("scale (f=" + f + ")", 1f, p.scale, 0f);
+                assertEquals("tiles (f=" + f + ")", 1f, p.tiles, 0f);
+                assertTrue(p.slide <= slide + 1e-6f);
+                slide = p.slide;
+                // the score and clock are gone before the tiles start to slide together
+                if (p.slide < 1f - 1e-6f) {
+                    assertEquals(0f, p.score, 0f);
+                    assertEquals(0f, p.clock, 0f);
+                }
+                if (p.score < 1f) scoreGone = true;
+                if (p.score > 0f) assertEquals("the tiles stay apart while the score fades", 1f, p.slide, 1e-6f);
+                // the board's alpha begins to drop only when the gap has reached 0
+                if (p.alpha < 1f - 1e-6f) {
+                    fading = true;
+                    assertEquals("the gap is shut when the board begins to fade (f=" + f + ")", 0f, p.slide, 0f);
+                }
+                if (p.slide > 0f) assertEquals(1f, p.alpha, 0f);
+            }
+            assertTrue(fading && scoreGone);
+            assertEquals(0f, TilesBoard.phase(0f, true, lite).alpha, 0f);
+            assertEquals(1f, TilesBoard.phase(1f, true, lite).alpha, 0f);
+            assertEquals(1f, TilesBoard.phase(1f, true, lite).score, 1e-5f);
+        }
+        // the order in time on the full tier: score and clock out, the tiles together, then the board fades
         long met = Math.round((1f - TilesBoard.SLIDE_FROM) * TilesBoard.OUT_MS);
         assertTrue(met > 380 && met < 480);
         long at = TilesBoard.outSwishAt(false);
         assertTrue(at > 250 && at <= met && at + 100 >= met);
         assertTrue(TilesBoard.outSwishAt(true) < TilesBoard.duration(false, true));
-    }
-
-    @Test
-    public void liteGoingOutKeepsTheOrderTheGapClosesThenTheBoardFades() {
-        boolean fading = false;
-        for (float f = 1f; f >= 0f; f -= 0.005f) {
-            TilesBoard.Phase p = TilesBoard.phase(f, true, true);
-            if (p.alpha < 1f - 1e-6f || p.scale < 1f - 1e-6f) {
-                fading = true;
-                assertEquals("the gap is shut when the fade begins (f=" + f + ")", 0f, p.slide, 0f);
-                assertEquals(0f, p.score, 0f);
-            }
-            if (p.slide > 0f) assertEquals(1f, p.alpha, 0f);
-        }
-        assertTrue(fading);
-        assertEquals(0f, TilesBoard.phase(0f, true, true).alpha, 0f);
-        assertEquals(1f, TilesBoard.phase(1f, true, true).slide, 1e-5f);
         assertTrue(TilesBoard.duration(false, true) < TilesBoard.duration(false, false));
+        assertTrue(TilesBoard.duration(true, true) < TilesBoard.duration(true, false));
     }
 
     @Test
-    public void liteIsAFadeAndAScaleOfTheWholeBoard() {
-        TilesBoard.Phase none = TilesBoard.phase(0f, false, true), half = TilesBoard.phase(0.5f, false, true), all = TilesBoard.phase(1f, false, true);
-        assertEquals(0f, none.alpha, 0f);
-        assertTrue(half.alpha > 0f && half.alpha < 1f && half.scale > 0.9f && half.scale < 1f);
-        assertEquals(1f, all.alpha, 1e-5f);
-        assertEquals(1f, all.scale, 1e-5f);
-        // nothing else moves: tiles, panel, score and clock are all there from the first frame
-        assertEquals(1f, half.slide, 0f);
-        assertEquals(1f, half.tiles, 0f);
-        assertEquals(1f, half.score, 0f);
-        assertEquals(1f, half.clock, 0f);
+    public void goingOutIsTheOpeningBackwardsTheSameSlideAndFades() {
+        for (float f = 0f; f <= 1f; f += 0.01f) {
+            TilesBoard.Phase out = TilesBoard.phase(f, true, false), in = TilesBoard.phase(f, false, false);
+            assertEquals(in.slide, out.slide, 0f);
+            assertEquals(in.score, out.score, 0f);
+            assertEquals(in.clock, out.clock, 0f);
+        }
     }
 
     @Test
@@ -311,6 +293,26 @@ public class TilesBoardTest {
         assertTrue(peak >= TilesBoard.SLIDE_FROM && peak <= TilesBoard.SLIDE_TO + 0.05f);
         // under the programme: the board level the TV sets is a gain below one
         assertTrue(Sfx.UNDER_PROGRAMME < 0.5f);
+    }
+
+    @Test
+    public void aPopOutIsJoinedToTheBoardAsHighAsTheMiddlePanelWithTheTilesCorners() {
+        for (float u : new float[]{24f, 48f, 96f, 150f}) {
+            TilesBoard.Join j = TilesBoard.join(u);
+            // as high as the middle panel, in line with it
+            assertEquals(TilesBoard.PANEL_TOP * u, j.top, 1e-3f);
+            assertEquals((TilesBoard.PANEL_FOOT - TilesBoard.PANEL_TOP) * u, j.height, 1e-3f);
+            // its outer corners the tiles' radius, as a share of its own height
+            assertEquals(TilesBoard.RADIUS * u, j.radius, 1e-3f);
+            assertEquals(j.radius, j.round() * j.height, 1e-3f);
+            // flush with the tile: its visible left edge is the tile's right edge (within a pixel); it runs on under the tile
+            float boardRight = 500f;
+            assertEquals(boardRight - j.tileInset, TilesBoard.stripLeft(boardRight, u), 1f);
+            assertTrue(j.plug > j.radius * 0.5f && j.plug < u);
+            // within the board: inside the tiles' height
+            assertTrue(j.top > 0 && j.top + j.height < u);
+        }
+        assertEquals(CompBug.Kind.TILES.tall, TilesBoard.TALL, 0f);
     }
 
     private static int red(int c) { return (c >> 16) & 0xFF; }

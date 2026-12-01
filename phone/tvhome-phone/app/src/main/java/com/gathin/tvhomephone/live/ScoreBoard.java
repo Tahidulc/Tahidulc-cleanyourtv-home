@@ -649,6 +649,11 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         float dp = c.getResources().getDisplayMetrics().density;
         tuck = look.apart ? 0 : Math.round(Math.min(8 * dp, bh * look.round)) + 1;
         sideGap = look.apart ? Math.round(3 * dp) : 0;
+        // Tiles: the pop-out runs on under the tile, no gap, as high as the middle panel
+        if (bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES) {
+            tuck = Math.round(com.gathin.broadcast.TilesBoard.join(unit).plug);
+            sideGap = 0;
+        }
         sideLeft = outLeft(roomLeft, roomRight, unit);
         int room = Math.max(Math.round(unit * 3), Math.min(Math.round(unit * 15), sideLeft ? roomLeft : roomRight) - sideGap);
         sideMax = room + tuck;
@@ -700,6 +705,19 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         int bh = boardH(), bw = boardW();
         boolean onBoard = boardUp();
         FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) v.getLayoutParams();
+        if (onBoard && bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES) {
+            // Tiles: joined to the board, as high as the middle panel and in line with it, emerging from under the tile
+            com.gathin.broadcast.TilesBoard.Join j = com.gathin.broadcast.TilesBoard.join(unit());
+            int inset = Math.round(j.tileInset), at = sideLeft ? boardAt + inset : boardAt + bw - inset;
+            int tl = sideLeft ? at + tuck - w : at - tuck, th = Math.round(j.height), tt = head + Math.round(j.top);
+            if (l.width == w && l.height == th && l.leftMargin == tl && l.topMargin == tt) return;
+            l.width = w;
+            l.height = th;
+            l.leftMargin = tl;
+            l.topMargin = tt;
+            v.setLayoutParams(l);
+            return;
+        }
         int left = !onBoard ? boardAt : sideLeft ? boardAt + tuck - sideGap - w : boardAt + bw - nearTuck() + nearGap();
         int height = bh + (withHead ? head : 0) + (v == strip ? strip.strap : 0), top = withHead ? 0 : head;
         if (l.width == w && l.height == height && l.leftMargin == left && l.topMargin == top) return;
@@ -3183,6 +3201,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         // A player's picture standing up out of it (on any of its pages): the room above the strip for it.
         boolean pictured = d.photo != null || d.subs != null;
         if (d.turns != null) for (Drop t : d.turns) pictured |= t.photo != null;
+        // (a Tiles board's pop-out is joined to it, no picture standing up out of it)
+        if (bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES) pictured = false;
         // On its own (no board up): where the board would be, round at both ends.
         strip.place(bug.stripLook(), unit() * TEXT, onBoard ? nearTuck() : 0, onBoard && sideLeft, pictured ? head : 0);
         strip.alone(!onBoard);

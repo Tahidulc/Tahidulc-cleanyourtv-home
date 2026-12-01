@@ -73,6 +73,14 @@ public class FullTimeSkinLooksTest {
             b.competition(w[0], w[1]);
             assertEquals(w[1], s.ground, b.stripLook().ground);
         }
+        // joined to the board: flush, no bar on its end, its corners the tiles' radius, as high as the middle panel
+        OverlayBug t = new OverlayBug(c);
+        t.style(OverlayBug.Style.TILES);
+        t.competition("esp.1", "LaLiga");
+        OverlayBug.StripLook tl = t.stripLook();
+        assertTrue(tl.flush);
+        com.gathin.broadcast.TilesBoard.Join j = com.gathin.broadcast.TilesBoard.join(80f);
+        assertEquals(com.gathin.broadcast.TilesBoard.RADIUS * 80f, tl.round * j.height, 0.01f);
         // the four named: the panel colours
         OverlayBug b = new OverlayBug(c);
         b.style(OverlayBug.Style.TILES);

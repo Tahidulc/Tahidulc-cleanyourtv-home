@@ -284,7 +284,7 @@ abstract class BoardSide extends View {
             markPaint.setColorFilter(look.light ? null : markWhite);
             cv.drawBitmap(look.mark, null, box, markPaint);
         }
-        int top = stripe(), low = stripeLow();
+        int top = look.flush ? 0 : stripe(), low = look.flush ? 0 : stripeLow();
         float sw = top != 0 ? stripeW(unit) : 0f;
         if (top != 0) {
             float x = leftOf ? 0 : w - sw;

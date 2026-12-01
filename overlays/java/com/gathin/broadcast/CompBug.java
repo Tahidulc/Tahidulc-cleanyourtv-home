@@ -50,7 +50,7 @@ public final class CompBug {
          * the score over the clock on a panel in the competition's colour with its logo faint behind, the away crest on its
          * kit's tile; it pops in as two tiles that slide apart to open the panel (TilesBoard).
          */
-        TILES("Tiles", 1.14f);
+        TILES("Tiles", 1.14f);   // = TilesBoard.TALL
 
         public final String label;
         /** How much taller than one row it is drawn. */
@@ -1469,7 +1469,7 @@ public final class CompBug {
     // ---- Tiles ------------------------------------------------------------------------------------------------------
 
     /** The room either side for the tiles' shadow, in rows. */
-    private static final float TILES_PAD = 0.06f;
+    private static final float TILES_PAD = TilesBoard.PAD;
     private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     {
@@ -1495,12 +1495,10 @@ public final class CompBug {
         float h = u * Kind.TILES.tall, cx = (x[1] + x[4]) / 2f;
         if (ph.alpha <= 0.01f || ph.tiles <= 0.01f && ph.slide <= 0f) return;
         int saved = cv.save();
-        if (d.popLite) {
-            cv.scale(ph.scale, ph.scale, cx, u / 2f);
-            cv.saveLayerAlpha(0, 0, x[5], h, Math.round(255 * ph.alpha));
-        }
+        // going out, once the tiles have met the whole board fades (its scale stays 1)
+        if (ph.alpha < 1f) cv.saveLayerAlpha(0, 0, x[5], h, Math.round(255 * ph.alpha));
         int panelColour = TilesBoard.compColour(TilesBoard.compOf(d.compKind, d.comp));
-        float top = u * 0.07f, foot = u * 0.97f;
+        float top = u * TilesBoard.PANEL_TOP, foot = u * TilesBoard.PANEL_FOOT;
         float lLeft = cx - u + (x[1] - (cx - u)) * ph.slide, rLeft = cx + (x[3] - cx) * ph.slide;
         // The panel grows out from behind the tiles, to the gap between them.
         float from = lLeft + u * 0.5f, to = rLeft + u * 0.5f;
@@ -1546,7 +1544,7 @@ public final class CompBug {
         // The score, then the clock under it, each fading in as it rises into place.
         if (ph.score > 0.01f && !d.figuresAway) {
             int c = faded(sInk.ink, ph.score);
-            float cy = top + span * 0.37f + ph.scoreRise * u * 0.16f;
+            float cy = top + span * 0.37f ;
             if (sc != null) {
                 wght = W800;
                 float num = numW(d, size), dash = lw("–", size, outfit, W800, 0f), half = dash / 2f + size * 0.3f + num / 2f;
@@ -1564,7 +1562,7 @@ public final class CompBug {
         if (ph.clock > 0.01f && sc != null) {
             String clock = splitClock(d, false);
             if (!clock.isEmpty()) {
-                float cs = u * 0.27f, cy = top + span * 0.8f + ph.clockRise * u * 0.12f;
+                float cs = u * 0.27f, cy = top + span * 0.8f ;
                 int c = faded(d.stoppage ? INK : cInk.ink, ph.clock);
                 if (d.stoppage) {
                     float w2 = lw(clock, cs, outfit, W800, 0.02f) + cs * 0.9f;
@@ -1590,7 +1588,7 @@ public final class CompBug {
     /** One tile at (left, top), size across, scaled about its middle: shadow, the kit, a gloss, its crest (else its code). */
     private void tile(Canvas cv, float left, float top, float s, float scale, TilesBoard.Kit kit, Bitmap crest, String code) {
         if (scale <= 0.01f) return;
-        float rad = s * 0.22f, cx = left + s / 2f, cy = top + s / 2f;
+        float rad = s * TilesBoard.RADIUS, cx = left + s / 2f, cy = top + s / 2f;
         cv.save();
         cv.scale(scale, scale, cx, cy);
         // A soft shadow below it: a few widening, fainter copies.

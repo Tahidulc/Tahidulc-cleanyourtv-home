@@ -264,4 +264,26 @@ public class TilesPreviewTest {
         write(together, "tiles-close-2-together.png");
         write(gone, "tiles-close-3-gone.png");
     }
+
+    /** The tile's right edge, as drawn, is where a pop-out joined to the board starts (within a pixel). */
+    @Test
+    public void thePopOutStartsAtTheTilesRightEdge() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        CompBug bug = new CompBug(ctx);
+        for (int row : new int[]{60, 120, 200}) {
+            float bh = row * CompBug.Kind.TILES.tall;
+            CompBug.Data d = data(GAMES[0], false);
+            int bw = Math.round(bug.natural(CompBug.Kind.TILES, d, bh));
+            Bitmap b = Bitmap.createBitmap(bw, Math.round(bh), Bitmap.Config.ARGB_8888);
+            bug.draw(new Canvas(b), CompBug.Kind.TILES, d, bw, bh);
+            // along the middle of the panel's height, from the right: the first column the tile fills (opaque)
+            int y = Math.round(row * (TilesBoard.PANEL_TOP + TilesBoard.PANEL_FOOT) / 2f), x = bw - 1;
+            while (x > 0 && (b.getPixel(x, y) >>> 24) < 0xF0) x--;
+            float edge = x + 1, expect = TilesBoard.stripLeft(bw, row);
+            assertTrue("row " + row + ": tile edge " + edge + " vs " + expect, Math.abs(edge - expect) <= 1.5f);
+            // the middle of the panel at the same height is the panel: the pop-out's height is the panel's
+            TilesBoard.Join j = TilesBoard.join(row);
+            assertTrue(j.top >= 0 && j.top + j.height <= row);
+        }
+    }
 }

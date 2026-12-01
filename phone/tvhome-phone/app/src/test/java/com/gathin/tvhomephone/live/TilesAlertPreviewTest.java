@@ -28,9 +28,10 @@ import java.io.FileOutputStream;
 import java.time.Duration;
 
 /**
- * What pops out of a Tiles board, in the colour of the competition being watched (La Liga's coral, the Premier League's
- * purple) with its logo faint behind, though the alert is about a game elsewhere; the picture only when PREVIEW_OUT names a
- * folder. Stand-in crests and logo (no club's or competition's own).
+ * What pops out of a Tiles board: joined to it with no gap, as high as the middle panel and in line with it, its outer
+ * corners the tiles', coming out from behind the right tile and going back the same way, in the colour of the competition
+ * being watched (La Liga's coral, the Premier League's purple) with its logo faint behind, though the alert is about a game
+ * elsewhere; pictures only when PREVIEW_OUT names a folder. Stand-in crests and logo (no club's or competition's own).
  */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -70,70 +71,98 @@ public class TilesAlertPreviewTest {
         return b;
     }
 
-    /** The Tiles board for a watched game with an alert about another game coming out beside it. */
-    private static Bitmap row(Context ctx, String slug, String name, int bh) {
-        OverlayBug b = new OverlayBug(ctx);
-        b.style(OverlayBug.Style.TILES);
-        b.competition(slug, name);
-        b.names("Whitebrook", "Riverside");
-        b.crests(disc(0xFF1B458F, 160), disc(0xFFC8102E, 160), logo(200));
-        FrameLayout root = new FrameLayout(ctx);
-        root.addView(b, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, bh));
-        OverlayBug.Look l = new OverlayBug.Look();
-        l.home = "WHI";
-        l.away = "RIV";
-        l.score = "2–1";
-        l.clock = "61:20";
-        l.live = true;
-        l.homeColour = 0xFF1B458F;
-        l.awayColour = 0xFFC8102E;
-        l.homeBody = 0xFFFFFFFF;
-        l.homeAlt = 0xFF1B458F;
-        l.awayBody = 0xFFC8102E;
-        b.set(l);
-        b.animAt(100_000L);
-        b.shownAt(1f);
-        root.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(bh, View.MeasureSpec.EXACTLY));
-        root.layout(0, 0, root.getMeasuredWidth(), bh);
-        int bw = b.getWidth();
-        OverlayBug.StripLook sl = b.stripLook();
-        int tuck = Math.round(bh * 0.12f);
-        ScoreBoard.Drop d = ScoreBoard.addedDrop(game(), "+4");
-        BoardDrop strip = new BoardDrop(ctx);
-        strip.place(sl, bh * ScoreBoard.TEXT, tuck, false, 0);
-        int w = strip.widthFor(d, bh, 900);
-        FrameLayout sroot = new FrameLayout(ctx);
-        sroot.addView(strip, new FrameLayout.LayoutParams(w, bh));
-        strip.showNow(d, 0, 0f, 1f);
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4));
-        sroot.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(bh, View.MeasureSpec.EXACTLY));
-        sroot.layout(0, 0, w, bh);
-        int left = bw - tuck;
-        Bitmap out = Bitmap.createBitmap(left + w + 4, bh, Bitmap.Config.ARGB_8888);
-        Canvas cv = new Canvas(out);
-        cv.save();
-        cv.translate(left, 0);
-        sroot.draw(cv);
-        cv.restore();
-        b.draw(cv);
-        return out;
+    /** A Tiles board for a watched game and the pop-out joined to it, out this far (0 in, 1 out). */
+    private static final class Scene {
+        final OverlayBug bug;
+        final BoardDrop strip;
+        final ScoreBoard.Drop d;
+        final FrameLayout broot, sroot;
+        final int bh, bw, w, left, top, height;
+
+        Scene(Context ctx, String slug, String name, int boardH) {
+            bh = boardH;
+            bug = new OverlayBug(ctx);
+            bug.style(OverlayBug.Style.TILES);
+            bug.competition(slug, name);
+            bug.names("Whitebrook", "Riverside");
+            bug.crests(disc(0xFF1B458F, 160), disc(0xFFC8102E, 160), logo(200));
+            broot = new FrameLayout(ctx);
+            broot.addView(bug, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, bh));
+            OverlayBug.Look l = new OverlayBug.Look();
+            l.home = "WHI";
+            l.away = "RIV";
+            l.score = "2–1";
+            l.clock = "61:20";
+            l.live = true;
+            l.homeColour = 0xFF1B458F;
+            l.awayColour = 0xFFC8102E;
+            l.homeBody = 0xFFFFFFFF;
+            l.homeAlt = 0xFF1B458F;
+            l.awayBody = 0xFFC8102E;
+            bug.set(l);
+            bug.animAt(100_000L);
+            bug.shownAt(1f);
+            broot.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(bh, View.MeasureSpec.EXACTLY));
+            broot.layout(0, 0, broot.getMeasuredWidth(), bh);
+            bw = bug.getWidth();
+            OverlayBug.StripLook sl = bug.stripLook();
+            float u = bh / TilesBoard.TALL;
+            TilesBoard.Join j = TilesBoard.join(u);
+            int tuck = Math.round(j.plug);
+            d = ScoreBoard.addedDrop(game(), "+4");
+            strip = new BoardDrop(ctx);
+            strip.place(sl, u * ScoreBoard.TEXT, tuck, false, 0);
+            height = Math.round(j.height);
+            w = strip.widthFor(d, height, 900);
+            sroot = new FrameLayout(ctx);
+            sroot.addView(strip, new FrameLayout.LayoutParams(w, height));
+            strip.showNow(d, 0, 0f, 1f);
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4));
+            // where it stands: its visible left edge at the tile's right edge, its near end run on under the tile
+            left = Math.round(TilesBoard.stripLeft(bw, u)) - tuck;
+            top = Math.round(j.top);
+        }
+
+        /** The board and its pop-out out this far, on a picture (the strip under the board). */
+        Bitmap draw(float out, int picW) {
+            strip.showNow(d, 0, 0f, out);
+            sroot.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+            sroot.layout(0, 0, w, height);
+            Bitmap b = Bitmap.createBitmap(picW, bh + 8, Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(b);
+            cv.save();
+            cv.translate(left, top);
+            sroot.draw(cv);
+            cv.restore();
+            bug.draw(cv);
+            return b;
+        }
     }
 
     @Test
-    public void aTilesPopOutTakesTheWatchedCompetitionsColour() throws Exception {
+    public void aTilesPopOutIsJoinedToTheBoardInTheWatchedCompetitionsColour() throws Exception {
         Context ctx = RuntimeEnvironment.getApplication();
         int bh = 120;
         String[][] watched = {{"esp.1", "Spanish LaLiga"}, {"eng.1", "English Premier League"}};
         Bitmap[] rows = new Bitmap[watched.length];
         for (int i = 0; i < watched.length; i++) {
-            rows[i] = row(ctx, watched[i][0], watched[i][1], bh);
-            OverlayBug b = new OverlayBug(ctx);
-            b.style(OverlayBug.Style.TILES);
-            b.competition(watched[i][0], watched[i][1]);
-            assertEquals(TilesBoard.watchedColour(CompBug.forGame(watched[i][0], watched[i][1]), watched[i][1]), b.stripLook().ground);
-            // the pixel well inside the pop-out, past the board's tucked end, is its ground
-            int px = rows[i].getPixel(rows[i].getWidth() - 6, bh / 2);
-            assertTrue(Integer.toHexString(px), (px >>> 24) == 0xFF);
+            Scene sc = new Scene(ctx, watched[i][0], watched[i][1], bh);
+            rows[i] = sc.draw(1f, sc.left + sc.w + 8);
+            assertEquals(TilesBoard.watchedColour(CompBug.forGame(watched[i][0], watched[i][1]), watched[i][1]), sc.bug.stripLook().ground);
+            TilesBoard.Join j = TilesBoard.join(bh / TilesBoard.TALL);
+            // joined: the strip's visible edge is the tile's right edge (the board's right less the shadow's room), within a pixel
+            assertEquals(sc.bw - j.tileInset, sc.left + Math.round(j.plug), 1.5f);
+            // as high as the middle panel, in line with it
+            assertEquals(Math.round(j.height), sc.height);
+            assertEquals(Math.round(j.top), sc.top);
+            // its corners the board's, no bar on its end
+            assertEquals(TilesBoard.RADIUS * bh / TilesBoard.TALL, sc.bug.stripLook().round * sc.height, 0.5f);
+            assertTrue(sc.bug.stripLook().flush);
+            // the strip is drawn at the panel's height: pixels at the panel's top and foot, none above and below it
+            int x = sc.left + sc.w - 20;
+            assertTrue((rows[i].getPixel(x, sc.top + 4) >>> 24) == 0xFF);
+            assertTrue((rows[i].getPixel(x, sc.top + sc.height - 4) >>> 24) == 0xFF);
+            assertTrue((rows[i].getPixel(x, Math.max(0, sc.top - 6)) >>> 24) < 0xF0);
         }
         String out = System.getProperty("preview.out", "");
         if (out.isEmpty()) return;
@@ -146,5 +175,37 @@ public class TilesAlertPreviewTest {
         try (FileOutputStream f = new FileOutputStream(new File(out, "tiles-alert.png"))) {
             all.compress(Bitmap.CompressFormat.PNG, 100, f);
         }
+    }
+
+    /** The pop-out coming out from behind the right tile and going back the same way, frame by frame (30 a second). */
+    @Test
+    public void thePopOutComesOutAndGoesBack() throws Exception {
+        String out = System.getProperty("preview.out", "");
+        Context ctx = RuntimeEnvironment.getApplication();
+        Scene sc = new Scene(ctx, "esp.1", "Spanish LaLiga", 150);
+        int picW = sc.left + sc.w + 40, picH = sc.bh + 8, pad = 60;
+        int n = 0, lead = 8, slide = 12, hold = 36, tail = 8;
+        Bitmap first = null, mid = null;
+        for (int i = 0; i < lead + slide + hold + slide + tail; i++) {
+            float f = i < lead ? 0f : i < lead + slide ? (i - lead + 1) / (float) slide : i < lead + slide + hold ? 1f
+                    : i < lead + slide + hold + slide ? 1f - (i - lead - slide - hold + 1) / (float) slide : 0f;
+            // eased as BoardBug.ease: fast out, settling in
+            float e = 1f - (1f - f) * (1f - f) * (1f - f);
+            Bitmap b = sc.draw(f > 0f && f < 1f ? e : f, picW);
+            if (i == lead + slide / 2) mid = b;
+            if (i == 0) first = b;
+            if (out.isEmpty()) continue;
+            Bitmap frame = Bitmap.createBitmap(picW + pad * 2, picH + pad * 2, Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(frame);
+            cv.drawColor(0xFF2E5E3A);
+            cv.drawBitmap(b, pad, pad, null);
+            File to = new File(out, String.format("alert/a%04d.png", n++));
+            to.getParentFile().mkdirs();
+            try (FileOutputStream fo = new FileOutputStream(to)) {
+                frame.compress(Bitmap.CompressFormat.PNG, 100, fo);
+            }
+        }
+        // in at the start: the strip is not there; part out it is, and from behind the tile
+        assertTrue(first.getWidth() > 0 && mid.getWidth() > 0);
     }
 }

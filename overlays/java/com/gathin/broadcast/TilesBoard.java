@@ -257,6 +257,47 @@ public final class TilesBoard {
         return mean > 0.3 ? 0x80141A28 : 0x8CFFFFFF;
     }
 
+    // ---- the board's measures, and the pop-out joined to it ----------------------------------------------------------
+
+    /**
+     * The Tiles board's measures, in rows (u: one tile's height): the room either side for its shadow, the middle panel's top
+     * and foot, the corner radius of the tiles, the height of the whole board in rows.
+     */
+    public static final float PAD = 0.06f, PANEL_TOP = 0.07f, PANEL_FOOT = 0.97f, RADIUS = 0.22f, TALL = 1.14f;
+
+    /** Where a pop-out sits against a Tiles board a row u high (px, from the board's drawing area). */
+    public static final class Join {
+        /** The pop-out's top (the panel's), its height (the panel's) and its outer corners' radius (the tiles'). */
+        public final float top, height, radius;
+        /** How far the tile's edge is in from the board's drawing edge (the shadow's room): the pop-out's visible edge is there. */
+        public final float tileInset;
+        /** How far the pop-out's near end runs on under the tile (hidden by it), so the tile's rounded corners show no gap. */
+        public final float plug;
+
+        Join(float u) {
+            top = PANEL_TOP * u;
+            height = (PANEL_FOOT - PANEL_TOP) * u;
+            radius = RADIUS * u;
+            tileInset = PAD * u;
+            plug = 0.2f * u;
+        }
+
+        /** The pop-out's corner radius as a share of its own height (StripLook.round). */
+        public float round() {
+            return radius / height;
+        }
+    }
+
+    /** Pure: how a pop-out joins a Tiles board a row u high. */
+    public static Join join(float u) {
+        return new Join(u);
+    }
+
+    /** Pure: the tile's right edge for a board whose drawing area ends at boardRight (the pop-out's visible left edge: flush, no gap). */
+    public static float stripLeft(float boardRight, float u) {
+        return boardRight - PAD * u;
+    }
+
     // ---- what pops out of the board --------------------------------------------------------------------------------------
 
     /**
@@ -291,37 +332,34 @@ public final class TilesBoard {
     }
 
     /**
-     * The phases of coming in, as shares of the way in (0 to 1): the two tiles pop together at the middle (scaling in with a
-     * small spring), slide apart as the gap opens and the middle panel grows into it, then the score and the clock fade and
-     * rise into it, the clock a beat behind. Going out is the same backwards, in the same order: the clock and the score fade
-     * as the tiles slide together over the panel and squeeze it away (the gap shrinks to nothing), and only then, the two
-     * tiles side by side, the whole board goes off (shrinks away; on Lite, fades and scales).
+     * The phases, as shares of the way in (0 to 1). Coming in: the two tiles appear together side by side at the middle with
+     * a quick pop (0 to POP_END, scaling in), then expand apart to their places as the gap opens and the middle panel is
+     * revealed (SLIDE_FROM to SLIDE_TO); only when the gap is full do the score (SCORE_FROM, which is SLIDE_TO) and then the
+     * clock fade in. Going out, the same backwards in the same order: the clock and the score fade out, the tiles slide
+     * together and close over the panel, and once they meet the whole board fades to nothing (no scaling or shrinking).
+     * The same order on Lite, in less time (no overshoot in its pop).
      */
-    public static final float POP_END = 0.30f, SLIDE_FROM = 0.27f, SLIDE_TO = 0.62f, SCORE_FROM = 0.60f, SCORE_TO = 0.82f,
-            CLOCK_FROM = 0.70f, CLOCK_TO = 0.92f;
+    public static final float POP_END = 0.30f, SLIDE_FROM = 0.27f, SLIDE_TO = 0.62f, SCORE_FROM = 0.62f, SCORE_TO = 0.84f,
+            CLOCK_FROM = 0.72f, CLOCK_TO = 0.96f;
 
     /** What is drawn at a point of the coming in or going out. */
     public static final class Phase {
-        /** The tiles' scale (a spring over 1 as they come in; shrinking away as they go), 0 to about 1.1. */
+        /** The tiles' scale as they pop in (a small spring over 1, none on Lite); 1 from then on, and always 1 going out. */
         public float tiles;
         /** How far apart the tiles have slid, 0 (side by side at the middle) to 1 (in their places); the panel grows with it. */
         public float slide;
-        /** The score's and the clock's own opacity (0 to 1), and how far each still has to rise (1 to 0, in rises). */
-        public float score, clock, scoreRise, clockRise;
-        /** Lite: the whole board's opacity and scale, in place of the rest (tiles, slide, score and clock are then all there). */
+        /** The score's and the clock's own opacity (0 to 1): faded in, never moved. */
+        public float score, clock;
+        /** The whole board's opacity (1 until the tiles have met going out, then to 0) and its scale (always 1). */
         public float alpha = 1f, scale = 1f;
     }
 
-    /** Lite going out: where the tiles have closed and the board begins to fade (a share of the way). */
-    public static final float LITE_SPLIT = 0.4f;
-
     /**
-     * Pure: when the going out's swish starts, in ms into it: as the tiles have met and the board begins to go off, a little
-     * ahead so its swell is under that (the gap closes first, in silence but for the tiles' own sound).
+     * Pure: when the going out's swish starts, in ms into it: just before the tiles meet and the board begins to fade, so its
+     * swell is under that.
      */
     public static long outSwishAt(boolean lite) {
-        float met = lite ? 1f - LITE_SPLIT : 1f - SLIDE_FROM;
-        return Math.max(0L, Math.round(met * duration(false, lite)) - 100L);
+        return Math.max(0L, Math.round((1f - SLIDE_FROM) * duration(false, lite)) - 100L);
     }
 
     private static float clamp(float v) {
@@ -346,44 +384,23 @@ public final class TilesBoard {
     }
 
     /**
-     * Pure: what is drawn at f of the way in (0 gone, 1 all there); closing is going out (f falling): the moves of coming in
-     * backwards, in order: score and clock fade while the tiles slide together (SLIDE_TO down to SLIDE_FROM), and only from
-     * the moment the gap has closed do the tiles, side by side, shrink away (no spring). Lite coming in: the whole board fades
-     * and scales; Lite going out keeps the order (the tiles close first, then the board fades and scales away), in less time.
+     * Pure: what is drawn at f of the way in (0 gone, 1 all there); closing is going out (f falling), the same moves backwards:
+     * score and clock fade out (SCORE_TO down to SCORE_FROM), the tiles slide together (SLIDE_TO down to SLIDE_FROM), then,
+     * the gap shut, the whole board fades (SLIDE_FROM down to 0); its scale stays 1. Lite: the same, without the pop's spring.
      */
     public static Phase phase(float f, boolean closing, boolean lite) {
         f = clamp(f);
         Phase p = new Phase();
-        if (lite && closing) {
-            p.tiles = 1f;
-            p.slide = easeOut(span(f, LITE_SPLIT, 1f));
-            float a = span(f, 0.7f, 1f);
-            p.score = p.clock = a * a * (3f - 2f * a);
-            float e = easeOut(span(f, 0f, LITE_SPLIT));
-            p.alpha = e;
-            p.scale = 0.9f + 0.1f * e;
-            return p;
-        }
-        if (lite) {
-            float e = easeOut(f);
-            p.tiles = p.slide = p.score = p.clock = 1f;
-            p.alpha = e;
-            p.scale = 0.9f + 0.1f * e;
-            return p;
-        }
-        float t = span(f, 0f, closing ? SLIDE_FROM : POP_END);
-        p.tiles = closing ? t * t * (3f - 2f * t) : spring(t);
+        float t = span(f, 0f, POP_END);
+        p.tiles = closing ? 1f : lite ? easeOut(t) : spring(t);
         p.slide = easeOut(span(f, SLIDE_FROM, SLIDE_TO));
         float a = span(f, SCORE_FROM, SCORE_TO), c = span(f, CLOCK_FROM, CLOCK_TO);
-        if (closing) {
-            // fading as the tiles close over them: the clock (the last in) first, the score a little after
-            c = span(f, 0.44f, 0.64f);
-            a = span(f, 0.36f, 0.58f);
-        }
         p.score = a * a * (3f - 2f * a);
         p.clock = c * c * (3f - 2f * c);
-        p.scoreRise = 1f - easeOut(a);
-        p.clockRise = 1f - easeOut(c);
+        if (closing) {
+            float g = span(f, 0f, SLIDE_FROM);
+            p.alpha = g * g * (3f - 2f * g);
+        }
         return p;
     }
 }

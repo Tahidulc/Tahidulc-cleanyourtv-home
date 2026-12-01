@@ -1069,6 +1069,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         /** Tiles: the watched competition's logo, faint behind its pop-outs (null: none), and how strong. */
         android.graphics.Bitmap mark;
         float markAlpha;
+        /** Tiles: joined to the board with no gap, no club colour bar at its far end, its corners the tiles' (round below). */
+        boolean flush;
     }
 
     /** Its strips' look, made again only when its own look changes. */
@@ -1107,7 +1109,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         s.dim = c[2];
         s.block = c[3];
         s.light = c[1] == com.gathin.broadcast.TextInk.NEAR_BLACK;
-        s.round = 0.14f;
+        s.round = com.gathin.broadcast.TilesBoard.join(1f).round();
+        s.flush = true;
         return s;
     }
 
