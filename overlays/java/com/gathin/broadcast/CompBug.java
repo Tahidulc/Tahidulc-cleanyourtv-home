@@ -44,7 +44,13 @@ public final class CompBug {
          * tucked under), Split kit (each half in its club's colour), Ticker (one slim line), Duo pills (each side a pill of
          * its own, the clock between) and Stadium LED (amber dot matrix, as a ground's big screen).
          */
-        FLOODLIGHT("Floodlight", 1.6f), SPLITKIT("Split kit", 1f), TICKER("Ticker", 1f), DUO("Duo pills", 1f), LED("Stadium LED", 1f);
+        FLOODLIGHT("Floodlight", 1.6f), SPLITKIT("Split kit", 1f), TICKER("Ticker", 1f), DUO("Duo pills", 1f), LED("Stadium LED", 1f),
+        /**
+         * Tiles: the home crest on a rounded tile in the kit its club wears in this game (its stripes, hoops, halves or sash),
+         * the score over the clock on a panel in the competition's colour with its logo faint behind, the away crest on its
+         * kit's tile; it pops in as two tiles that slide apart to open the panel (TilesBoard).
+         */
+        TILES("Tiles", 1.14f);   // = TilesBoard.TALL
 
         public final String label;
         /** How much taller than one row it is drawn. */
@@ -96,6 +102,15 @@ public final class CompBug {
          * (GoalReveal.middleCovered), and nothing of the score may show round it until it uncovers the new one.
          */
         public boolean figuresAway;
+        /**
+         * Tiles: the kit each side wears in the game (TilesBoard.choose; null: a plain tile in the club's colour above), the
+         * look the game's competition has (its colour and logo behind the score), and how far it has come in (1 all there),
+         * whether it is going out, and whether it is the Lite tier (a plain fade and scale).
+         */
+        public TilesBoard.Kit homeKit, awayKit;
+        public Kind compKind;
+        public float pop = 1f;
+        public boolean popClosing, popLite;
     }
 
     /** How a goal's new score comes in (Data.move). */
@@ -186,6 +201,7 @@ public final class CompBug {
             case TICKER: return new int[]{0xFF080A10, INK, 0xFFCFD5E4, VIOLET};
             case DUO: return new int[]{0xFF080A10, INK, 0xFFB9BFCC, VIOLET};
             case LED: return new int[]{0xFF050505, AMBER, 0xFFC98A1A, LED_RED};
+            case TILES: return new int[]{0xFF14161F, INK, 0xFFB3B9C9, VIOLET};
             case LIGUE1: default: return new int[]{0xFF121418, INK, 0xFFB9BDC5, 0xFF2654D8};
         }
     }
@@ -310,7 +326,7 @@ public final class CompBug {
             case R2004: return new float[]{u * 0.2f, u * 1.22f};
             case R2008: case R2012: return new float[]{u * R8_TOP, u * (R8_TOP + 1f)};
             case R2016: return new float[]{u * R16_TOP, u * (R16_TOP + 1f)};
-            case FLOODLIGHT: return new float[]{0, u};
+            case FLOODLIGHT: case TILES: return new float[]{0, u};
             default: return new float[]{0, h};
         }
     }
@@ -575,6 +591,7 @@ public final class CompBug {
                 return new float[]{pill, u * 0.15f, Math.max(u * 1.5f, lw(duoClock(d, true), u * 0.36f, mono, W760, 0f) + u * 0.6f),
                         u * 0.15f, pill};
             }
+            case TILES: return new float[]{u * TILES_PAD, u, tilesPanel(d, u), u, u * TILES_PAD};
             case LED: {
                 float pad = u * 0.26f, gap = u * 0.3f;
                 float code = Math.max(lw(d.home, u * 0.44f, mono, W760, 0.12f), lw(d.away, u * 0.44f, mono, W760, 0.12f));
@@ -673,6 +690,7 @@ public final class CompBug {
             case TICKER: ticker(cv, d, x, u, sc); break;
             case DUO: duo(cv, d, x, u, sc); break;
             case LED: led(cv, d, x, u, sc); break;
+            case TILES: tiles(cv, d, x, u, sc); break;
             case LIGUE1: default: ligue1(cv, d, x, h, sc); break;
         }
     }
@@ -1446,6 +1464,219 @@ public final class CompBug {
         lwords(cv, minuteMark(d.clock), (x[3] + gap / 2f + right - pad) / 2f, cy, u * 0.44f, right - x[3] - pad, LED_RED, mono, 0, W760, 0.12f);
         text.clearShadowLayer();
         dotMatrix(cv, x[0], 0, right, u, u, rad);
+    }
+
+    // ---- Tiles ------------------------------------------------------------------------------------------------------
+
+    /** The room either side for the tiles' shadow, in rows. */
+    private static final float TILES_PAD = TilesBoard.PAD;
+    private final Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    {
+        rim.setStyle(Paint.Style.STROKE);
+    }
+
+    /** The middle panel's width in a row u high: its score and its clock with room round them. */
+    private float tilesPanel(Data d, float u) {
+        float size = u * 0.46f, num = numW(d, size), dash = lw("–", size, outfit, W800, 0f);
+        float score = dash + num * 2f + size * 0.7f;
+        float clock = lw(clockSample(d), u * 0.27f, outfit, W800, 0.02f);
+        return Math.max(u * 1.9f, Math.max(score, clock) + u * 0.8f);
+    }
+
+    /**
+     * Tiles: two rounded tiles, each its club's crest on the kit it wears in this game (body, and its stripes, hoops, halves
+     * or sash), with a soft gloss and a drop shadow; between them a panel in the competition's colour with its logo faint
+     * behind the score, the clock under it. Coming in (Data.pop): both tiles pop at the middle, slide apart, the panel
+     * grows out from behind them, then the score and the clock fade and rise into it; going out is the reverse.
+     */
+    private void tiles(Canvas cv, Data d, float[] x, float u, String[] sc) {
+        TilesBoard.Phase ph = TilesBoard.phase(d.pop, d.popClosing, d.popLite);
+        float h = u * Kind.TILES.tall, cx = (x[1] + x[4]) / 2f;
+        if (ph.alpha <= 0.01f || ph.tiles <= 0.01f && ph.slide <= 0f) return;
+        int saved = cv.save();
+        // going out, once the tiles have met the whole board fades (its scale stays 1)
+        if (ph.alpha < 1f) cv.saveLayerAlpha(0, 0, x[5], h, Math.round(255 * ph.alpha));
+        int panelColour = TilesBoard.compColour(TilesBoard.compOf(d.compKind, d.comp));
+        float top = u * TilesBoard.PANEL_TOP, foot = u * TilesBoard.PANEL_FOOT;
+        float lLeft = cx - u + (x[1] - (cx - u)) * ph.slide, rLeft = cx + (x[3] - cx) * ph.slide;
+        // The panel grows out from behind the tiles, to the gap between them.
+        float from = lLeft + u * 0.5f, to = rLeft + u * 0.5f;
+        if (to - from > 1f) {
+            cv.save();
+            cv.clipRect(from, 0, to, h);
+            panel(cv, d, x[2] - u * 0.5f, x[3] + u * 0.5f, cx, top, foot, panelColour, u, sc, ph);
+            cv.restore();
+        }
+        TilesBoard.Kit hk = d.homeKit != null ? d.homeKit : new TilesBoard.Kit("home", solid(d.homeColour), solid(d.homeColour), null, 0, false);
+        TilesBoard.Kit ak = d.awayKit != null ? d.awayKit : new TilesBoard.Kit("away", solid(d.awayColour), solid(d.awayColour), null, 0, false);
+        float lit = d.glowSide == 1 ? Math.max(0f, Math.min(1f, d.glow)) : 0f, lit2 = d.glowSide == 2 ? Math.max(0f, Math.min(1f, d.glow)) : 0f;
+        tile(cv, lLeft, 0, u, ph.tiles * (1f + 0.05f * lit), hk, d.homeCrest, d.home);
+        tile(cv, rLeft, 0, u, ph.tiles * (1f + 0.05f * lit2), ak, d.awayCrest, d.away);
+        cv.restoreToCount(saved);
+    }
+
+    /** The panel between the tiles, l to rr across (under the tiles' edges), its score and clock about cx. */
+    private void panel(Canvas cv, Data d, float l, float rr, float cx, float top, float foot, int colour, float u, String[] sc,
+            TilesBoard.Phase ph) {
+        fill.setColor(0xFFFFFFFF);
+        fill.setShader(new LinearGradient(0, top, 0, foot, new int[]{lighter(colour, 0.12f), colour, darker(colour, 0.2f)},
+                new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+        cv.drawRect(l, top, rr, foot, fill);
+        fill.setShader(new LinearGradient(0, top, 0, top + (foot - top) * 0.5f, 0x2EFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+        cv.drawRect(l, top, rr, top + (foot - top) * 0.5f, fill);
+        fill.setShader(null);
+        // The competition's logo, faint, larger than the panel is high so its edges are cut by the panel's.
+        boolean onLight = TilesBoard.logoOnLight(colour);
+        Bitmap logo = onLight && d.logoLight != null ? d.logoLight : d.logo;
+        if (logo != null && !logo.isRecycled() && logo.getHeight() > 0) {
+            float hh = (foot - top) * 1.18f, ww = Math.min(hh * logo.getWidth() / logo.getHeight(), (rr - l) * 0.8f);
+            hh = ww * logo.getHeight() / logo.getWidth();
+            r.set(cx - ww / 2f, (top + foot) / 2f - hh / 2f, cx + ww / 2f, (top + foot) / 2f + hh / 2f);
+            img.setColorFilter(onLight && d.logoLight != null ? null : white);
+            img.setAlpha(Math.round(255 * TilesBoard.watermark(colour)));
+            cv.drawBitmap(logo, null, r, img);
+            img.setAlpha(255);
+            img.setColorFilter(null);
+        }
+        float span = foot - top, size = u * 0.46f;
+        TextInk.Pick sInk = TilesBoard.scoreInk(colour), cInk = TilesBoard.clockInk(colour);
+        // The score, then the clock under it, each fading in as it rises into place.
+        if (ph.score > 0.01f && !d.figuresAway) {
+            int c = faded(sInk.ink, ph.score);
+            float cy = top + span * 0.37f ;
+            if (sc != null) {
+                wght = W800;
+                float num = numW(d, size), dash = lw("–", size, outfit, W800, 0f), half = dash / 2f + size * 0.3f + num / 2f;
+                shade(cv, sInk.scrim, cx, cy, half * 2f + num + size * 0.5f, size * 1.08f, ph.score);
+                words(cv, "–", cx, cy, size * 0.9f, 0, faded(sInk.ink, ph.score), outfit, 0);
+                scoreOne(cv, d, sc[0], 1, cx - half, cy, size, c, outfit);
+                scoreOne(cv, d, sc[1], 2, cx + half, cy, size, c, outfit);
+                wght = W760;
+            } else {
+                String when = splitClock(d, false);
+                shade(cv, sInk.scrim, cx, cy, lw(when, size * 0.8f, outfit, W800, 0.02f) + size * 0.5f, size * 0.95f, ph.score);
+                lwords(cv, when, cx, cy, size * 0.8f, rr - l - u * 1.2f, c, outfit, 0, W800, 0.02f);
+            }
+        }
+        if (ph.clock > 0.01f && sc != null) {
+            String clock = splitClock(d, false);
+            if (!clock.isEmpty()) {
+                float cs = u * 0.27f, cy = top + span * 0.8f ;
+                int c = faded(d.stoppage ? INK : cInk.ink, ph.clock);
+                if (d.stoppage) {
+                    float w2 = lw(clock, cs, outfit, W800, 0.02f) + cs * 0.9f;
+                    r.set(cx - w2 / 2f, cy - cs * 0.78f, cx + w2 / 2f, cy + cs * 0.78f);
+                    fill.setColor(faded(RED, ph.clock));
+                    cv.drawRoundRect(r, cs * 0.3f, cs * 0.3f, fill);
+                }
+                else shade(cv, cInk.scrim, cx, cy, lw(clock, cs, outfit, W800, 0.02f) + cs * 0.9f, cs * 1.4f, ph.clock);
+                lwords(cv, clock, cx, cy, cs, 0, c, outfit, 0, W800, 0.02f);
+            }
+        }
+    }
+
+    /** A soft shade behind text on a mid-tone panel (scrim 0: none), about (cx, cy), fading in with the text. */
+    private void shade(Canvas cv, int scrim, float cx, float cy, float w, float h, float a) {
+        if (scrim == 0 || a <= 0.01f) return;
+        r.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
+        fill.setShader(null);
+        fill.setColor(faded(scrim, a));
+        cv.drawRoundRect(r, h * 0.3f, h * 0.3f, fill);
+    }
+
+    /** One tile at (left, top), size across, scaled about its middle: shadow, the kit, a gloss, its crest (else its code). */
+    private void tile(Canvas cv, float left, float top, float s, float scale, TilesBoard.Kit kit, Bitmap crest, String code) {
+        if (scale <= 0.01f) return;
+        float rad = s * TilesBoard.RADIUS, cx = left + s / 2f, cy = top + s / 2f;
+        cv.save();
+        cv.scale(scale, scale, cx, cy);
+        // A soft shadow below it: a few widening, fainter copies.
+        fill.setShader(null);
+        for (int i = 0; i < 5; i++) {
+            float e = s * 0.014f * i;
+            fill.setColor(0x16000000);
+            r.set(left - e, top + s * 0.05f - e * 0.3f, left + s + e, top + s + s * 0.05f + e);
+            cv.drawRoundRect(r, rad + e, rad + e, fill);
+        }
+        path.reset();
+        r.set(left, top, left + s, top + s);
+        path.addRoundRect(r, rad, rad, Path.Direction.CW);
+        cv.save();
+        cv.clipPath(path);
+        int body = solid(kit.body);
+        fill.setColor(0xFFFFFFFF);
+        fill.setShader(new LinearGradient(0, top, 0, top + s, lighter(body, 0.1f), darker(body, 0.16f), Shader.TileMode.CLAMP));
+        cv.drawRect(left, top, left + s, top + s, fill);
+        pattern(cv, kit, left, top, s);
+        // The gloss over its top half, and a shade at its foot.
+        fill.setShader(new LinearGradient(0, top, 0, top + s * 0.55f, 0x52FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+        cv.drawRect(left, top, left + s, top + s * 0.55f, fill);
+        fill.setShader(new LinearGradient(0, top + s * 0.6f, 0, top + s, 0x00000000, 0x38000000, Shader.TileMode.CLAMP));
+        cv.drawRect(left, top + s * 0.6f, left + s, top + s, fill);
+        fill.setShader(null);
+        cv.restore();
+        float sw = Math.max(1f, s * 0.02f);
+        rim.setStrokeWidth(sw);
+        rim.setColor(0x3AFFFFFF);
+        r.set(left + sw / 2f, top + sw / 2f, left + s - sw / 2f, top + s - sw / 2f);
+        cv.drawRoundRect(r, rad, rad, rim);
+        float pad = s * 0.14f;
+        int disc = TilesBoard.crestDisc(kit);
+        if (disc != 0) {
+            // over a busy kit: a soft disc behind the crest (and its code), light over dark stripes, dark over light ones
+            fill.setColor(0xFFFFFFFF);
+            fill.setShader(new android.graphics.RadialGradient(cx, cy, s * 0.46f, new int[]{disc, disc, disc & 0xFFFFFF},
+                    new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
+            cv.drawCircle(cx, cy, s * 0.46f, fill);
+            fill.setShader(null);
+        }
+        if (crest != null && !crest.isRecycled() && fit(crest, left, top, left + s, top + s, pad, 0.5f)) {
+            r2.set(r);
+            img.setColorFilter(shadow);
+            r.offset(0, s * 0.02f);
+            cv.drawBitmap(crest, null, r, img);
+            img.setColorFilter(null);
+            cv.drawBitmap(crest, null, r2, img);
+        } else {
+            wght = W800;
+            TextInk.Pick ci = TilesBoard.codeInk(kit);
+            shade(cv, ci.scrim, cx, cy, Math.min(s * 0.84f, tw(code, s * 0.34f, outfit) + s * 0.2f), s * 0.44f, 1f);
+            words(cv, code, cx, cy, s * 0.34f, s * 0.8f, ci.ink, outfit, 0);
+            wght = W760;
+        }
+        cv.restore();
+    }
+
+    /** A kit's pattern over its body inside the tile (the caller has clipped to the tile's shape). */
+    private void pattern(Canvas cv, TilesBoard.Kit kit, float l, float t, float s) {
+        if (kit.pattern == TilesBoard.Pattern.PLAIN) return;
+        int c2 = solid(kit.second);
+        fill.setShader(new LinearGradient(0, t, 0, t + s, lighter(c2, 0.1f), darker(c2, 0.16f), Shader.TileMode.CLAMP));
+        int n = Math.max(1, kit.bands);
+        switch (kit.pattern) {
+            case STRIPES:
+                for (int i = 0; i < n; i++) if ((i % 2 == 0) == kit.edgeSecond) cv.drawRect(l + s * i / n, t, l + s * (i + 1) / n, t + s, fill);
+                break;
+            case HOOPS:
+                for (int i = 0; i < n; i++) if ((i % 2 == 0) == kit.edgeSecond) cv.drawRect(l, t + s * i / n, l + s, t + s * (i + 1) / n, fill);
+                break;
+            case HALVES:
+                cv.drawRect(l + s / 2f, t, l + s, t + s, fill);
+                break;
+            case SASH:
+                path.reset();
+                path.moveTo(l + s * 0.58f, t);
+                path.lineTo(l + s * 1.05f, t);
+                path.lineTo(l + s * 0.42f, t + s);
+                path.lineTo(l - s * 0.05f, t + s);
+                path.close();
+                cv.drawPath(path, fill);
+                break;
+            default:
+                break;
+        }
+        fill.setShader(null);
     }
 
     /** The LED board's score: the two figures with a plain dash ("2-1"), or the score as it is before kick-off. */

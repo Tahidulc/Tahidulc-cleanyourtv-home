@@ -45,6 +45,8 @@ final class BoardBug extends View {
     static final class Look {
         String home = "", away = "", score = "", clock = "", added = "", tag = "";
         int homeColour = INK, awayColour = INK;
+        /** Each side's kit as it is (body, second colour; 0 when not known): Tiles' background, not the toned colour above. */
+        int homeBody, homeAlt, awayBody, awayAlt;
         /** Each club's own colour as it shows on white (Card's ends); 0 when not known (its colour above instead). */
         int homeOwn, awayOwn;
         boolean live;
@@ -56,7 +58,8 @@ final class BoardBug extends View {
             Look l = (Look) o;
             return live == l.live && home.equals(l.home) && away.equals(l.away) && score.equals(l.score) && clock.equals(l.clock)
                     && added.equals(l.added) && tag.equals(l.tag) && homeColour == l.homeColour && awayColour == l.awayColour
-                    && homeOwn == l.homeOwn && awayOwn == l.awayOwn && stoppage == l.stoppage;
+                    && homeOwn == l.homeOwn && awayOwn == l.awayOwn && stoppage == l.stoppage
+                    && homeBody == l.homeBody && homeAlt == l.homeAlt && awayBody == l.awayBody && awayAlt == l.awayAlt;
         }
 
         @Override public int hashCode() {
@@ -73,6 +76,8 @@ final class BoardBug extends View {
         /** The Scoreboard Lab's five, drawn by CompBug as the competitions' looks are (every moment over them the same). */
         FLOODLIGHT(CompBug.Kind.FLOODLIGHT), SPLITKIT(CompBug.Kind.SPLITKIT), TICKER(CompBug.Kind.TICKER), DUO(CompBug.Kind.DUO),
         LED(CompBug.Kind.LED),
+        /** Two kit-coloured crest tiles round a panel in the competition's colour; they pop in together and slide apart. */
+        TILES(CompBug.Kind.TILES),
         /** Each game in its own competition's look, with its logo (CompBug); Classic for one with no look of its own. */
         COMPETITION("By competition"),
         PL_WORLD(CompBug.Kind.PL), PL_US(CompBug.Kind.PL_US), FA_CUP(CompBug.Kind.FACUP), EFL(CompBug.Kind.EFL),
@@ -478,7 +483,29 @@ final class BoardBug extends View {
         d.before = CompBug.scores(scoreWas);
         d.htFace = htFaceNow();
         d.figuresAway = figuresAway;
+        if (kind() == CompBug.Kind.TILES) {
+            d.homeKit = tileKits()[0];
+            d.awayKit = tileKits()[1];
+            d.compKind = gameKind;
+            d.pop = shown;
+            d.popClosing = closing;
+            d.popLite = Motion.lite();
+        }
         return d;
+    }
+
+    private com.gathin.broadcast.TilesBoard.Kit[] tileKits;
+    private String tileKey = "";
+
+    /** Tiles: the kit each side wears in this game (the kit named for it, else the clash rule), made again only when it changes. */
+    private com.gathin.broadcast.TilesBoard.Kit[] tileKits() {
+        String key = gameId + "|" + look.homeBody + "|" + look.homeAlt + "|" + look.awayBody + "|" + look.awayAlt + "|" + homeName + "|" + awayName;
+        if (tileKits == null || !key.equals(tileKey)) {
+            tileKey = key;
+            tileKits = com.gathin.broadcast.TilesBoard.choose(com.gathin.broadcast.Worn.typesOf(gameId), look.homeBody != 0 ? look.homeBody : look.homeColour,
+                    look.homeAlt, look.awayBody != 0 ? look.awayBody : look.awayColour, look.awayAlt, homeName, awayName);
+        }
+        return tileKits;
     }
 
     /** Its colours now: a competition look's own (it draws its grounds itself), else its look's. */
@@ -971,18 +998,30 @@ final class BoardBug extends View {
     void open() {
         closing = false;
         kitsAt = System.currentTimeMillis();
-        to(1f, 720, null);
+        boolean tiles = kind() == CompBug.Kind.TILES;
+        if (tiles) tilesSwish(true);
+        to(1f, tiles ? com.gathin.broadcast.TilesBoard.duration(true, Motion.lite()) : 720, null);
     }
 
     /** Out the same way, backwards: the rest wipes back into the first block, which closes to a line; after() once gone. */
     void close(Runnable after) {
         if (closing) return;
         closing = true;
-        to(0f, 460, after);
+        boolean tiles = kind() == CompBug.Kind.TILES;
+        // the swish as the board goes off (the tiles side by side), after the gap has closed
+        if (tiles) postDelayed(() -> tilesSwish(false), com.gathin.broadcast.TilesBoard.outSwishAt(Motion.lite()));
+        to(0f, tiles ? com.gathin.broadcast.TilesBoard.duration(false, Motion.lite()) : 460, after);
     }
 
     boolean closing() {
         return closing;
+    }
+
+    /** Tiles' swish as it pops in or out, softly (Sfx.level), panned to the board; none with the swish switched off. */
+    private void tilesSwish(boolean in) {
+        if (!BoardPrefs.heard(isAttachedToWindow() && isShown() || in, in ? 1f : getAlpha(), BoardPrefs.swishOn(getContext()))) return;
+        com.gathin.broadcast.Sfx.play(getContext(), in ? com.gathin.broadcast.Sfx.TILES_IN : com.gathin.broadcast.Sfx.TILES_OUT, panNow(),
+                0.7f);
     }
 
     /** Shown this far at once (0 to begin its coming in; previews). */
@@ -1058,13 +1097,20 @@ final class BoardBug extends View {
         boolean apart;
         /** Its corners' radius as a share of the board's height (the board's own). */
         float round = 0.14f;
+        /** Tiles: the watched competition's logo, faint behind its pop-outs (null: none), and how strong. */
+        android.graphics.Bitmap mark;
+        float markAlpha;
+        /** Tiles: joined to the board with no gap, no club colour bar at its far end, its corners the tiles' (round below). */
+        boolean flush;
     }
 
     /** Its strips' look, made again only when its own look changes. */
     StripLook stripLook() {
         CompBug.Kind k = kind();
-        if (strip == null || stripFor != style || stripKind != k || stripCustom != custom) {
-            strip = k != null ? compStrip(k) : strip(style, p);
+        String tiles = k == CompBug.Kind.TILES ? gameKind + "|" + compName : "";
+        if (strip == null || stripFor != style || stripKind != k || stripCustom != custom || !tiles.equals(stripTiles)) {
+            strip = k == CompBug.Kind.TILES ? tilesStrip() : k != null ? compStrip(k) : strip(style, p);
+            stripTiles = tiles;
             if (k == null && custom != null) {
                 // A custom board's pop-outs in its own panel, words and score cell.
                 strip.ground = custom.panel;
@@ -1075,10 +1121,31 @@ final class BoardBug extends View {
             stripKind = k;
             stripCustom = custom;
         }
+        if (k == CompBug.Kind.TILES) {
+            // the watched competition's logo faint behind them, the one for the ground they are on
+            strip.mark = strip.light && compLight != null ? compLight : comp;
+            strip.markAlpha = com.gathin.broadcast.TilesBoard.watermark(strip.ground);
+        }
         return strip;
     }
 
     private com.gathin.broadcast.BoardSpec stripCustom;
+
+    private String stripTiles = "";
+
+    /** Tiles' pop-outs: the colour of the competition being watched (TilesBoard.strip), its ink by the contrast rule. */
+    private StripLook tilesStrip() {
+        int[] c = com.gathin.broadcast.TilesBoard.strip(gameKind, compName);
+        StripLook s = new StripLook();
+        s.ground = c[0];
+        s.ink = c[1];
+        s.dim = c[2];
+        s.block = c[3];
+        s.light = c[1] == com.gathin.broadcast.TextInk.NEAR_BLACK;
+        s.round = com.gathin.broadcast.TilesBoard.join(1f).round();
+        s.flush = true;
+        return s;
+    }
 
     /** A competition look's strips: its own dark ground and its accent, square cornered. */
     private static StripLook compStrip(CompBug.Kind k) {
@@ -1194,7 +1261,8 @@ final class BoardBug extends View {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0 || shown <= 0f) return;
         int cw = w - 2 * inset, ch = h - 2 * inset;
-        boolean part = shown < 1f;
+        // Tiles come in on their own (its tiles pop and slide, the panel grows): never wiped out of a first block.
+        boolean part = shown < 1f && kind() != CompBug.Kind.TILES;
         float[] in = null;
         if (part) {
             // Its first block (the competition's square, Crests' first crest), never more than a third of it.
@@ -1246,7 +1314,7 @@ final class BoardBug extends View {
         // the GOAL band across the board (its own set, or the sequence's first part); the Lab's flip or burst, how far in
         boolean banding = goalOn && bandOn(set, gt);
         long lab = goalOn ? labAt(set, gt) : -1;
-        boolean layered = kind() != null && (lab >= 0 || meshing || weathering || revealing);
+        boolean layered = kind() != null && (lab >= 0 || meshing || weathering || revealing || banding && kind() == CompBug.Kind.TILES);
         int base = layered ? cv.saveLayer(0, 0, body, h, null) : -1;
         fill.setShader(null);
         fill.setColor(p.ground);
@@ -1306,7 +1374,11 @@ final class BoardBug extends View {
         }
         if (goalOn && style != Style.KITS) {
             // the sequence: the GOAL band first, the burst once it has gone, the net after (below)
-            if (banding) goalMoment(cv, body, mh, gt);
+            if (banding) {
+                int a = atop(cv, layered && ck == CompBug.Kind.TILES, body, mh);
+                goalMoment(cv, body, mh, gt);
+                if (a >= 0) cv.restoreToCount(a);
+            }
             if (lab >= 0) {
                 int a = atop(cv, layered, body, mh);
                 if (set == com.gathin.broadcast.BoardFx.GOAL_FLIP) flipMoment(cv, body, mh, lab);

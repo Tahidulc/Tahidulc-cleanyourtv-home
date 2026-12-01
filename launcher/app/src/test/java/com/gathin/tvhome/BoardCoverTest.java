@@ -392,6 +392,7 @@ public class BoardCoverTest {
         assertEquals(BoardBug.Style.UCL, BoardBug.Style.of("UCL"));
         assertTrue(BoardBug.Style.BUNDESLIGA.tall > 1.5f);
         for (com.gathin.broadcast.CompBug.Kind k : com.gathin.broadcast.CompBug.Kind.values()) {
+            if (k == com.gathin.broadcast.CompBug.Kind.TILES) continue;   // Homefield's and the phone's look, not the launcher's
             boolean has = false;
             for (BoardBug.Style st : BoardBug.Style.values()) if (st.kind == k) has = true;
             assertTrue(k.name(), has);

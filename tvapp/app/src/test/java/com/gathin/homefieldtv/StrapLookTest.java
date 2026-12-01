@@ -66,7 +66,9 @@ public class StrapLookTest {
         for (BoardBug.Style s : BoardBug.Style.values()) {
             String look = BoardLayer.strapLook(s, "eng.1", "English Premier League");
             assertTrue(s + ": strap.js has no S." + look.toLowerCase(Locale.ROOT), page.contains(look));
-            if (s != BoardBug.Style.COMPETITION) assertEquals(s.name(), look);
+            // Tiles has no strap page of its own: its pop-up is Classic's
+            if (s == BoardBug.Style.TILES) assertEquals("CLASSIC", look);
+            else if (s != BoardBug.Style.COMPETITION) assertEquals(s.name(), look);
         }
         // the looks offered here (all but the 3D kits, kept as By competition)
         for (BoardBug.Style s : BoardPrefs.looks()) assertTrue(s.name(), page.contains(BoardLayer.strapLook(s, null, null)));

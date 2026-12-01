@@ -947,6 +947,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         l.awayColour = BoardBug.colour(ac, aa);
         l.homeOwn = BoardBug.onWhite(hc, ha);
         l.awayOwn = BoardBug.onWhite(ac, aa);
+        l.homeBody = hc;
+        l.homeAlt = ha;
+        l.awayBody = ac;
+        l.awayAlt = aa;
         return l;
     }
 
@@ -1206,10 +1210,13 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         ftDue = d;
         // The launcher's own full time and table for this game are let go while these are due or up (BoardInbox).
         BoardInbox.hold(g.id);
+        // dressed as the scoreboard look chosen now (a family board in use: its base look)
+        com.gathin.broadcast.BoardSpec inUse = shownCustom;
+        String ftLook = inUse != null ? inUse.base.name() : BoardPrefs.style(getContext()).name();
         Exec.io(() -> {
             org.json.JSONObject cfg = null;
             try {
-                cfg = com.gathin.broadcast.FullTimeFeed.build(d.m, d.g.id, d.score, FotMob.detailsFor(d.g));
+                cfg = com.gathin.broadcast.FullTimeFeed.build(d.m, d.g.id, d.score, FotMob.detailsFor(d.g), ftLook);
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // none, then
             }
@@ -1739,7 +1746,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         drop.place(bug.stripLook(), boardH * TEXT, tuck, sideLeft, 0);
         BoardDrop.Drop out = drop.showing();
         boolean many = d.subs != null && Math.max(d.subs.on.length, d.subs.off.length) > 1;
-        int dw = drop.widthFor(d, bh, many ? Math.max(shortRoom(bh, sideMax), Math.min(sideMax, bh * 16)) : shortRoom(bh, sideMax));
+        int dh = dropHeight(bh);
+        int dw = drop.widthFor(d, dh, many ? Math.max(shortRoom(bh, sideMax), Math.min(sideMax, bh * 16)) : shortRoom(bh, sideMax));
         beside(dw);
         // A VAR check out now turns over into its decision.
         if (out != null && out.varCheck && "VAR".equals(d.chip) && !d.varCheck) drop.turnTo(d);
@@ -1769,9 +1777,23 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         drop.fold(this::nextDrop);
     }
 
+    /** The pop-out's height beside a board bh high: the board's, or a Tiles board's middle panel's. */
+    private int dropHeight(int bh) {
+        if (bug.kind() != com.gathin.broadcast.CompBug.Kind.TILES) return bh;
+        return Math.round(com.gathin.broadcast.TilesBoard.join((bh - 2 * edge) / com.gathin.broadcast.TilesBoard.TALL).height);
+    }
+
     /** What slides out w wide, as high as the board and beside it, its near end tucked under it. */
     private void beside(int w) {
         LayoutParams b = (LayoutParams) bug.getLayoutParams();
+        if (bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES) {
+            // Tiles: joined to the board, as high as the middle panel and in line with it, emerging from under the tile
+            com.gathin.broadcast.TilesBoard.Join j = com.gathin.broadcast.TilesBoard.join((b.height - 2 * edge) / com.gathin.broadcast.TilesBoard.TALL);
+            int inset = Math.round(j.tileInset);
+            int at = sideLeft ? b.leftMargin + edge + inset : b.leftMargin + b.width - edge - inset;
+            size(drop, w, Math.round(j.height), sideLeft ? at + tuck - w : at - tuck, b.topMargin + edge + Math.round(j.top));
+            return;
+        }
         int left = sideLeft ? b.leftMargin + tuck - sideGap - w : b.leftMargin + b.width - tuck + sideGap;
         size(drop, w, b.height, left, b.topMargin);
     }
@@ -1874,6 +1896,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         BoardBug.StripLook look = bug.stripLook();
         tuck = look.apart ? 0 : Math.max(2, Math.round(vh * look.round)) + 1;
         sideGap = look.apart ? Math.max(2, Math.round(boardH * 0.1f)) : 0;
+        // Tiles: the pop-out runs on under the tile, no gap, as high as the middle panel
+        if (bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES) {
+            tuck = Math.round(com.gathin.broadcast.TilesBoard.join(bh / com.gathin.broadcast.TilesBoard.TALL).plug);
+            sideGap = 0;
+        }
         int margin = Math.round(sw * 0.02f), left = bx - edge, right = bx + bw + edge;
         int roomR = sw - margin - right, roomL = left - margin;
         boolean level = ly < by + bh && ly + lh > by;
@@ -2692,7 +2719,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (d != null) {
             LayoutParams b = (LayoutParams) bug.getLayoutParams();
             drop.place(bug.stripLook(), boardH * TEXT, tuck, sideLeft, 0);
-            beside(drop.widthFor(d, b.height, shortRoom(b.height, sideMax)));
+            beside(drop.widthFor(d, dropHeight(b.height), shortRoom(b.height, sideMax)));
             drop.showNow(d, 0, 0f, 1f);
         }
         if (withMenu) {

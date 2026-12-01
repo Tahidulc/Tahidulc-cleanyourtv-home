@@ -483,6 +483,11 @@ public final class FullTime {
      * and the stats (null: none), with the run's timing. Crests are put in by the feed (BroadcastData.image).
      */
     public static JSONObject page(BroadcastData.Match m, int[] score, List<Club> slice, List<Stat> stats) throws JSONException {
+        return page(m, score, slice, stats, "");
+    }
+
+    /** As page, with the skin of a scoreboard look (its Style's name; none or unknown: the default skin) for the game's competition. */
+    public static JSONObject page(BroadcastData.Match m, int[] score, List<Club> slice, List<Stat> stats, String look) throws JSONException {
         JSONObject o = new JSONObject();
         o.put("kind", "fulltime");
         o.put("home", side(m.homeName, m.homeShort, m.homeColor, m.homeAlt));
@@ -505,6 +510,7 @@ public final class FullTime {
         for (Seg s : run) seq.put(new JSONObject().put("kind", s.kind).put("at", s.at).put("show", s.show).put("out", s.out));
         o.put("seq", seq);
         o.put("length", length(run));
+        FullTimeSkin.put(o, look, CompBug.forGame(m.compId, m.compName));
         return o;
     }
 

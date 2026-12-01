@@ -106,6 +106,11 @@ public final class FullTimeFeed {
      * null when there is nothing to show (no table and too few stats). Off the main thread.
      */
     public static JSONObject build(BroadcastData.Match m, String gameId, int[] score, JSONObject fotmob) {
+        return build(m, gameId, score, fotmob, "");
+    }
+
+    /** As build, dressed as the scoreboard look chosen (BoardBug.Style's or OverlayBug.Style's name: FullTimeSkin). */
+    public static JSONObject build(BroadcastData.Match m, String gameId, int[] score, JSONObject fotmob, String look) {
         if (m == null || score == null || score.length < 2) return null;
         String slug = m.compId == null ? "" : m.compId;
         List<FullTime.Club> slice = null;
@@ -130,7 +135,7 @@ public final class FullTimeFeed {
         }
         if (slice == null && stats == null) return null;
         try {
-            JSONObject o = FullTime.page(m, score, slice, stats);
+            JSONObject o = FullTime.page(m, score, slice, stats, look);
             crests(o, m, slice);
             return o;
         } catch (Exception | OutOfMemoryError e) {

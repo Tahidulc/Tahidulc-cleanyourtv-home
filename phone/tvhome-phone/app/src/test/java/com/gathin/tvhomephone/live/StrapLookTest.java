@@ -28,7 +28,9 @@ public class StrapLookTest {
                 String l = BroadcastData.strapLook(s.name(), g[0], g[1]);
                 assertTrue(s + " on " + g[1] + ": " + l + " is not in strap.js", page.contains(l));
                 // its own look, never another's (By competition aside)
-                if (s != OverlayBug.Style.COMPETITION) assertEquals(s.name(), l);
+                // Tiles has no strap page of its own: its pop-up is Classic's
+                if (s == OverlayBug.Style.TILES) assertEquals("CLASSIC", l);
+                else if (s != OverlayBug.Style.COMPETITION) assertEquals(s.name(), l);
             }
         }
     }
