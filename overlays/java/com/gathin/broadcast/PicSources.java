@@ -93,6 +93,60 @@ public final class PicSources {
         return "";
     }
 
+    // ---- at the size drawn --------------------------------------------------------------------------------------------
+
+    /** The widths Sky's and Virgin Media's pictures are asked for at (the first at or above the size drawn). */
+    public static final int[] SKY_WIDTHS = {320, 640, 1280, 1920}, VIRGIN_WIDTHS = {640, 1280, 1920};
+    private static final Pattern SKY_AT = Pattern.compile("^(https://images\\.metadata\\.sky\\.com/pd-image/[^/?#]+/16-9/)(\\d+)$");
+    private static final Pattern VIRGIN_AT = Pattern.compile("^(https://[^/]+/image-service/intent/[^?#]+/detailedBackground\\?w=)(\\d+)$");
+
+    /**
+     * Pure: how wide a 16:9 picture is drawn in a place w x h (PicPlace, its faces not known: covering a place of about
+     * its own shape, else whole at the place's height): a guide cell's 600 x 86 about 150, a panel's 1100 x 330 about 590.
+     */
+    public static int drawnWidth(int w, int h) {
+        if (w <= 0 || h <= 0) return Math.max(1, w);
+        float[] lay = new float[PicPlace.SIZE];
+        PicPlace.place(1920, 1080, PicPlace.NO_FACES, w, h, PicPlace.room(w, h), 1f, lay);
+        return Math.max(1, Math.round(Math.min(w, lay[PicPlace.PW])));
+    }
+
+    /**
+     * Pure: a picture's address asked for at the width it is drawn: Sky's and Virgin Media's at the first of their widths
+     * at or above it (the largest when none is), any other address as it is.
+     */
+    public static String atWidth(String url, int width) {
+        if (url == null || url.isEmpty() || !url.startsWith("https://")) return url;
+        Matcher m = SKY_AT.matcher(url);
+        int[] steps = SKY_WIDTHS;
+        if (!m.matches()) {
+            m = VIRGIN_AT.matcher(url);
+            steps = VIRGIN_WIDTHS;
+            if (!m.matches()) return url;
+        }
+        int w = steps[steps.length - 1];
+        for (int s : steps) {
+            if (s >= width) {
+                w = s;
+                break;
+            }
+        }
+        return m.group(1) + w;
+    }
+
+    /** Pure: the same picture at each width it can be asked for, its own first (one for an address that takes none). */
+    public static List<String> widths(String url) {
+        List<String> out = new ArrayList<>(4);
+        out.add(url);
+        if (url == null) return out;
+        int[] steps = SKY_AT.matcher(url).matches() ? SKY_WIDTHS : VIRGIN_AT.matcher(url).matches() ? VIRGIN_WIDTHS : new int[0];
+        for (int s : steps) {
+            String u = atWidth(url, s);
+            if (!out.contains(u)) out.add(u);
+        }
+        return out;
+    }
+
     // ---- the made-up pictures ----------------------------------------------------------------------------------------
 
     /** A game's picture: the home and away clubs' crests (their addresses, "" for none known) on their colours. */

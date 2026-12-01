@@ -1,6 +1,7 @@
 package com.gathin.homefieldtv.engine;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.util.JsonReader;
 import android.util.JsonToken;
 
@@ -45,6 +46,8 @@ import java.util.regex.Pattern;
  */
 public final class Catalog {
     static final long REFRESH_MS = 24 * 3600_000L;
+    /** REFRESH_MS as used (the timing tests make every catalogue due without touching its file). */
+    static volatile long refreshMs = REFRESH_MS;
     /** The category the family's own TorBox titles that no playlist has are listed under (its row, its grid). */
     public static final String TORBOX = "Your TorBox";
     private static Catalog instance;
@@ -102,9 +105,12 @@ public final class Catalog {
             this.url = Channel.own(url);
             this.userAgent = Channel.shared(userAgent);
             this.referrer = Channel.shared(referrer);
-            this.picture = Math.max(pictureOf(rawName), pictureOf(category) == PICTURE_4K ? PICTURE_4K : 0);
-            this.dolbyVision = dolbyVisionOf(rawName) || dolbyVisionOf(category);
-            this.atmos = atmosOf(rawName) || atmosOf(category);
+            // The name's words read once for all three; a category's (a few hundred, shared) once a category.
+            List<String> w = words(rawName);
+            int[] cat = said(this.category);
+            this.picture = Math.max(pictureOf(w), cat[0] == PICTURE_4K ? PICTURE_4K : 0);
+            this.dolbyVision = dolbyVisionOf(w) || cat[1] != 0;
+            this.atmos = w.contains("atmos") || cat[2] != 0;
             // Read only where its name or category may say it (most say neither): a playlist loads many thousands.
             String c = this.category;
             String h = dolbyVision ? "Dolby Vision" : "", s = atmos ? "Dolby Atmos" : "";
@@ -165,10 +171,28 @@ public final class Catalog {
     /** The pictures a name can say it has, best last. */
     public static final int PICTURE_SD = 1, PICTURE_720 = 2, PICTURE_1080 = 3, PICTURE_4K = 4;
 
+    /** What each category's name says (its picture, Dolby Vision, Atmos), worked out once a category. */
+    private static final Map<String, int[]> SAID = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** A category's name's {picture, Dolby Vision (1), Atmos (1)}, as pictureOf, dolbyVisionOf and atmosOf say. */
+    static int[] said(String category) {
+        String c = category == null ? "" : category;
+        int[] had = SAID.get(c);
+        if (had != null) return had;
+        List<String> w = words(c);
+        int[] s = {pictureOf(w), dolbyVisionOf(w) ? 1 : 0, w.contains("atmos") ? 1 : 0};
+        if (SAID.size() < 4096) SAID.put(c, s);
+        return s;
+    }
+
     /** Pure: the picture a name says ("Dune (2021) 4K", "[UHD] Dune", "Dune 1080p"), else 0. "HD" alone says no lines. */
     public static int pictureOf(String name) {
+        return pictureOf(words(name));
+    }
+
+    private static int pictureOf(List<String> words) {
         int best = 0;
-        for (String t : words(name)) {
+        for (String t : words) {
             switch (t) {
                 case "4k": case "uhd": case "2160p": case "2160": case "4kuhd": case "uhd4k": best = Math.max(best, PICTURE_4K); break;
                 case "1080p": case "1080": case "fhd": case "fullhd": best = Math.max(best, PICTURE_1080); break;
@@ -210,7 +234,10 @@ public final class Catalog {
 
     /** Pure: a name saying Dolby Vision ("DV", "DoVi", "Dolby Vision"). */
     public static boolean dolbyVisionOf(String name) {
-        List<String> w = words(name);
+        return dolbyVisionOf(words(name));
+    }
+
+    private static boolean dolbyVisionOf(List<String> w) {
         for (int i = 0; i < w.size(); i++) {
             String t = w.get(i);
             if (t.equals("dv") || t.equals("dovi") || t.equals("dolbyvision")) return true;
@@ -582,7 +609,10 @@ public final class Catalog {
                 synchronized (this) {
                     woke = asleep;
                     if (!read) {
-                        setBase(build(Sources.inUse(app)));
+                        List<Sources.Entry> in = Sources.inUse(app);
+                        String from = filesOf(in);
+                        setBase(build(in));
+                        builtFrom = from;
                         read = true;
                     }
                     asleep = false;
@@ -651,9 +681,30 @@ public final class Catalog {
         for (Sources.Entry e : Sources.inUse(app)) {
             if (!Source.XTREAM.equals(e.source.type)) continue;
             File f = file(app, e.id);
-            if (!f.exists() || System.currentTimeMillis() - f.lastModified() > REFRESH_MS) return true;
+            if (!f.exists() || System.currentTimeMillis() - readAt(e.id, f) > refreshMs) return true;
         }
         return false;
+    }
+
+    private SharedPreferences prefs() {
+        return app.getSharedPreferences("catalog", Context.MODE_PRIVATE);
+    }
+
+    /** When a playlist's catalogue was last read from its provider: its file's time, or later when it came back the same. */
+    private long readAt(String id, File f) {
+        return Math.max(f.lastModified(), prefs().getLong("read:" + id, 0));
+    }
+
+    /** What the catalogue in memory was made from: each playlist's file, its size and time (made again when one changes). */
+    private volatile String builtFrom = "";
+
+    private String filesOf(List<Sources.Entry> in) {
+        StringBuilder b = new StringBuilder();
+        for (Sources.Entry e : in) {
+            File f = file(app, e.id);
+            b.append(e.id).append(':').append(f.exists() ? f.length() + ":" + f.lastModified() : "-").append(';');
+        }
+        return b.toString();
     }
 
     /** The playlists' catalogues read again: an Xtream account's when a day old (or missing). */
@@ -663,35 +714,73 @@ public final class Catalog {
 
     /** As refresh(), every Xtream account's read again however new (Settings' Refresh now). */
     public void refresh(boolean force) {
-        if (!busy.compareAndSet(false, true)) return;
-        changed();
+        refresh(force, null);
+    }
+
+    /**
+     * As refresh(force), timed for a playlist update's log line (its films part, ended here). Each account's lists are read
+     * side by side and its file written only when they changed; the titles are made again only when a file did (those the
+     * same as before kept as they were), and not at all while they are let go for live TV (sleep: read back when a screen
+     * shows them). The screens are told only of a change.
+     */
+    void refresh(boolean force, UpdateLog log) {
+        if (!busy.compareAndSet(false, true)) {
+            if (log != null) log.end(Library.FILMS);
+            return;
+        }
+        // "Loading" only where there is nothing to show: the titles from before stay on screen meanwhile.
+        if (!ready()) changed();
         Exec.io(() -> {
             List<String> problems = new ArrayList<>();
+            boolean made = false;
+            String was = status;
+            long t0 = StreamGate.now();
             try {
                 List<Sources.Entry> in = Sources.inUse(app);
+                long[] bytes = {0};
+                int asked = 0;
                 for (Sources.Entry e : in) {
                     if (!Source.XTREAM.equals(e.source.type)) continue;
                     File f = file(app, e.id);
-                    if (!force && f.exists() && System.currentTimeMillis() - f.lastModified() < REFRESH_MS) continue;
+                    if (!force && f.exists() && System.currentTimeMillis() - readAt(e.id, f) < refreshMs) continue;
+                    asked++;
                     try {
-                        xtream(e.source, f);
+                        if (!xtream(e.source, f, f.exists(), bytes, log)) {
+                            prefs().edit().putLong("read:" + e.id, System.currentTimeMillis()).apply();
+                        }
                     } catch (IOException x) {
                         problems.add(e.name + ": " + (x.getMessage() == null ? "films and series didn't load" : x.getMessage()));
                     }
                 }
-                setBase(build(in));
-                read = true;
-                asleep = false;
-                synchronized (details) {
-                    details.clear();
+                if (log != null && asked > 0) log.step(Library.FILMS, "get", StreamGate.now() - t0, UpdateLog.size(bytes[0]));
+                String from = filesOf(in);
+                if (asleep) {
+                    // Let go while live TV plays: read back from the new files when a screen shows them.
+                    if (log != null) log.count(Library.FILMS, "asleep");
+                } else if (!read || !from.equals(builtFrom)) {
+                    long t = StreamGate.now();
+                    setBase(build(in));
+                    builtFrom = from;
+                    read = true;
+                    made = true;
+                    synchronized (details) {
+                        details.clear();
+                    }
+                    if (log != null) log.step(Library.FILMS, "build", StreamGate.now() - t, null);
+                } else if (log != null) {
+                    log.unchanged(Library.FILMS);
                 }
                 status = String.join("; ", problems);
             } catch (RuntimeException e) {
                 status = "Films and series didn't load";
             } finally {
                 busy.set(false);
+                if (log != null) {
+                    log.count(Library.FILMS, "n=" + size());
+                    log.end(Library.FILMS);
+                }
             }
-            changed();
+            if (made || !status.equals(was) || !ready()) changed();
             ownTitles();
         });
     }
@@ -706,6 +795,8 @@ public final class Catalog {
         ownFilms = Collections.emptyList();
         ownSeries = Collections.emptyList();
         asleep = false;
+        builtFrom = "";
+        prefs().edit().clear().apply();
         setBase(Model.empty());
         synchronized (details) {
             details.clear();
@@ -1041,46 +1132,136 @@ public final class Catalog {
         if (cat != null) cat.refresh();
     }
 
-    /** An Xtream account's categories, films and series into its file (ids and names: the addresses are made to play). */
-    private void xtream(Source s, File f) throws IOException {
+    /**
+     * An Xtream account's categories, films and series into its file (ids and names: the addresses are made to play), the
+     * four lists read side by side (ApiGate: a few at once), each into a part of its own, then put together in the file's
+     * order (the categories, the films, the series). ask: the file is there, so the server is asked with what it said last
+     * time and lists the same as then leave it as it is. True when the file was written (something changed).
+     */
+    private boolean xtream(Source s, File f, boolean ask, long[] bytes, UpdateLog log) throws IOException {
         String base = Xtream.base(s.server);
         if (base.isEmpty()) throw new IOException("No server address");
-        File tmp = new File(f.getPath() + ".part");
-        boolean any = false;
-        try (Writer w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8), 64 * 1024)) {
-            w.write("v1\txtream\t" + System.currentTimeMillis() + "\n");
-            any |= categories(Xtream.api(base, s.user, s.pass, "get_vod_categories"), "m", w);
-            any |= categories(Xtream.api(base, s.user, s.pass, "get_series_categories"), "s", w);
-            try (InputStream in = Fetch.open(Xtream.api(base, s.user, s.pass, "get_vod_streams"), null)) {
-                any |= readList(in, false, w) > 0;
+        String[] urls = {Xtream.api(base, s.user, s.pass, "get_vod_categories"), Xtream.api(base, s.user, s.pass, "get_series_categories"),
+                Xtream.api(base, s.user, s.pass, "get_vod_streams"), Xtream.api(base, s.user, s.pass, "get_series")};
+        File[] parts = {new File(f.getPath() + ".fc.part"), new File(f.getPath() + ".sc.part"), new File(f.getPath() + ".m.part"),
+                new File(f.getPath() + ".s.part")};
+        Part[] got = new Part[4];
+        try {
+            List<java.util.concurrent.Future<Part>> pending = new ArrayList<>();
+            for (int i = 0; i < 4; i++) {
+                int k = i;
+                pending.add(ApiGate.in(() -> part(k, urls[k], parts[k], ask)));
             }
-            try (InputStream in = Fetch.open(Xtream.api(base, s.user, s.pass, "get_series"), null)) {
-                any |= readList(in, true, w) > 0;
+            for (int i = 0; i < 4; i++) got[i] = wait(pending.get(i));
+            boolean any304 = false, all304 = true, same = ask;
+            for (Part p : got) {
+                any304 |= p.answer != null && p.answer.notModified;
+                all304 &= p.answer != null && p.answer.notModified;
+                same &= p.answer != null && Fetch.same(app, p.answer);
             }
-        } catch (IOException e) {
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
-            throw e;
-        }
-        if (!any) {
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
-            throw new IOException("No films or series in it");
-        }
-        if (!tmp.renameTo(f)) {
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
+            if (log != null) for (Part p : got) if (p.answer != null && p.answer.notModified) log.notModified();
+            for (Part p : got) if (p.answer != null) bytes[0] += p.answer.bytes();
+            // Every list the same as last time (or the server said so): the file stays, nothing is made again.
+            if (same || all304) {
+                for (Part p : got) Fetch.keep(app, p.answer);
+                return false;
+            }
+            // Some changed, some the server said are the same: those parts' rows kept from the file as it is (not read again).
+            if (any304) {
+                String[] starts = {"c\tm\t", "c\ts\t", "m\t", "s\t"};
+                for (int i = 0; i < 4; i++) {
+                    if (got[i].answer != null && got[i].answer.notModified) got[i] = new Part(rows(f, starts[i], parts[i]), got[i].answer);
+                }
+            }
+            if (got[0].rows + got[1].rows + got[2].rows + got[3].rows == 0) throw new IOException("No films or series in it");
+            File tmp = new File(f.getPath() + ".part");
+            try (Writer w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8), 64 * 1024)) {
+                w.write("v1\txtream\t" + System.currentTimeMillis() + "\n");
+                for (int i = 0; i < 4; i++) if (got[i].rows > 0) M3uSink.copy(parts[i], w);
+            } catch (IOException e) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+                throw e;
+            }
+            synchronized (Catalog.class) {
+                if (!tmp.renameTo(f)) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmp.delete();
+                }
+            }
+            for (Part p : got) Fetch.keep(app, p.answer);
+            return true;
+        } finally {
+            for (File p : parts) {
+                //noinspection ResultOfMethodCallIgnored
+                p.delete();
+            }
         }
     }
 
-    private static boolean categories(String url, String kind, Writer w) throws IOException {
-        String text;
-        try {
-            text = Library.text(url);
-        } catch (IOException e) {
-            return false;
+    /** The rows of a catalogue file starting with this (its film categories, its series, ...) copied into a part; how many. */
+    private static int rows(File from, String start, File out) throws IOException {
+        int n = 0;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(from), StandardCharsets.UTF_8), 64 * 1024);
+             Writer w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(out), StandardCharsets.UTF_8), 64 * 1024)) {
+            for (String line; (line = r.readLine()) != null; ) {
+                if (!line.startsWith(start)) continue;
+                w.write(line);
+                w.write('\n');
+                n++;
+            }
         }
-        return categoriesFrom(text, kind, w) > 0;
+        return n;
+    }
+
+    /** One of an account's four lists read into its part: how many rows it gave, and its answer (what to keep of it). */
+    private static final class Part {
+        final int rows;
+        final Fetch.Answer answer;
+
+        Part(int rows, Fetch.Answer answer) {
+            this.rows = rows;
+            this.answer = answer;
+        }
+    }
+
+    /** List k (the film or series categories, the films, the series) read into its part file. */
+    private Part part(int k, String url, File out, boolean ask) throws IOException {
+        try (Fetch.Answer a = Fetch.get(app, url, null, ask)) {
+            if (a.notModified) return new Part(0, a);
+            int n;
+            try (Writer w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(out), StandardCharsets.UTF_8), 64 * 1024)) {
+                if (k < 2) {
+                    StringBuilder b = new StringBuilder();
+                    java.io.Reader r = new InputStreamReader(a.body, StandardCharsets.UTF_8);
+                    char[] buf = new char[8192];
+                    for (int c; (c = r.read(buf)) > 0 && b.length() < 8_000_000; ) b.append(buf, 0, c);
+                    Fetch.finish(a);
+                    n = categoriesFrom(b.toString(), k == 0 ? "m" : "s", w);
+                } else {
+                    n = readList(a.body, k == 3, w);
+                }
+            }
+            return new Part(n, a);
+        } catch (IOException e) {
+            // A list of categories that can't be read: its titles under none (as before); the films or series can't do without.
+            if (k < 2) return new Part(0, null);
+            throw e;
+        }
+    }
+
+    private static <T> T wait(java.util.concurrent.Future<T> f) throws IOException {
+        try {
+            return f.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new java.io.InterruptedIOException("asked to stop");
+        } catch (java.util.concurrent.ExecutionException e) {
+            Throwable c = e.getCause();
+            if (c instanceof IOException) throw (IOException) c;
+            if (c instanceof RuntimeException) throw (RuntimeException) c;
+            throw new IOException("films and series didn't load");
+        }
     }
 
     /** get_vod_categories or get_series_categories' answer as rows (pure, for the tests). */
@@ -1148,6 +1329,10 @@ public final class Catalog {
                 n++;
             }
             jr.endArray();
+            // The answer's end read too (a newline after the list): its digest whole, its connection free again.
+            byte[] rest = new byte[8192];
+            //noinspection StatementWithEmptyBody
+            while (in.read(rest) > 0) { }
         } catch (IllegalStateException | NumberFormatException e) {
             if (n == 0) throw new IOException("That server didn't answer as Xtream Codes does");
         }
@@ -1336,14 +1521,16 @@ public final class Catalog {
         Map<String, List<Episode>> episodes = new HashMap<>();
         Map<String, Object[]> spans = new HashMap<>();
         LinkedHashMap<String, List<Title>> fc = new LinkedHashMap<>(), sc = new LinkedHashMap<>();
+        // A title is another playlist's copy by its name: with one playlist there are none to find (no name read).
+        boolean several = reads.size() > 1;
         for (Read r : reads) {
             for (String c : r.filmCats.values()) if (!fc.containsKey(c)) fc.put(c, new ArrayList<>());
             for (String c : r.seriesCats.values()) if (!sc.containsKey(c)) sc.put(c, new ArrayList<>());
             for (int pass = 0; pass < 2; pass++) {
                 boolean isSeries = pass == 1;
                 for (Title t : isSeries ? r.series : r.films) {
-                    String k = (isSeries ? "s|" : "m|") + key(t.name) + "|" + t.year;
-                    Title had = first.get(k);
+                    String k = several ? (isSeries ? "s|" : "m|") + key(t.name) + "|" + t.year : null;
+                    Title had = k == null ? null : first.get(k);
                     if (had != null && !had.source.equals(t.source)) {
                         List<Title> l = copies.get(had);
                         if (l == null) copies.put(had, l = new ArrayList<>(2));
@@ -1351,7 +1538,7 @@ public final class Catalog {
                         byKey.put(t.key, had);
                         continue;
                     }
-                    if (had == null) first.put(k, t);
+                    if (had == null && k != null) first.put(k, t);
                     (isSeries ? series : films).add(t);
                     byKey.put(t.key, t);
                     LinkedHashMap<String, List<Title>> cats = isSeries ? sc : fc;
@@ -1688,15 +1875,54 @@ public final class Catalog {
             lead = LEAD.matcher(n);
         }
         // The picture's and sound's tags after it ("(2024) 4K", "[UHD] [DV]", "1080p Atmos"), then the year.
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < 6 && endsWithTag(n); i++) {
             Matcher tail = TRAIL.matcher(n);
             if (!tail.find() || tail.start() == 0) break;
             n = n.substring(0, tail.start()).trim();
         }
-        String y = n.replaceAll("\\s*[\\[(](?:19|20)\\d{2}[\\])]\\s*$", "").trim();
-        if (!y.isEmpty()) n = y;
-        n = n.replaceAll("\\s+[-|]\\s*$", "").trim();
+        char end = lastChar(n);
+        if (end == ')' || end == ']') {
+            String y = YEAR_END.matcher(n).replaceAll("").trim();
+            if (!y.isEmpty()) n = y;
+        }
+        end = lastChar(n);
+        if (end == '-' || end == '|') n = DASH_END.matcher(n).replaceAll("").trim();
         return n.isEmpty() ? (raw == null ? "" : raw.trim()) : n;
+    }
+
+    /** The last runs of letters, digits and "+" a TRAIL tag can end a name with (TRAIL is only tried on these). */
+    private static final Set<String> TAG_ENDS = new HashSet<>(java.util.Arrays.asList("4k", "uhd", "2160p", "1080p", "1080i", "720p", "fhd",
+            "hd", "sd", "hdr10", "hdr10+", "hdr", "dv", "dovi", "vision", "dolbyvision", "atmos", "dolbyatmos", "hevc", "x264", "x265",
+            "h264", "h265", "sub", "multisub", "multi"));
+
+    /** Pure: whether a name may end with a picture or sound tag (its last word, past any closing bracket, one of TAG_ENDS). */
+    static boolean endsWithTag(String n) {
+        int e = n.length();
+        while (e > 0 && (Character.isWhitespace(n.charAt(e - 1)) || n.charAt(e - 1) == ')' || n.charAt(e - 1) == ']')) e--;
+        int s = e;
+        while (s > 0 && (Character.isLetterOrDigit(n.charAt(s - 1)) || n.charAt(s - 1) == '+')) s--;
+        return s < e && e - s <= 12 && TAG_ENDS.contains(n.substring(s, e).toLowerCase(Locale.ROOT));
+    }
+
+    /** The last character that isn't a space, or 0. */
+    private static char lastChar(String s) {
+        for (int i = s.length() - 1; i >= 0; i--) if (!Character.isWhitespace(s.charAt(i))) return s.charAt(i);
+        return 0;
+    }
+
+    // Made once, not for each of the 200,000 titles a catalogue reads (String.replaceAll and split make their own).
+    private static final Pattern YEAR_END = Pattern.compile("\\s*[\\[(](?:19|20)\\d{2}[\\])]\\s*$");
+    private static final Pattern DASH_END = Pattern.compile("\\s+[-|]\\s*$");
+    private static final Pattern MARKS = Pattern.compile("\\p{M}");
+    private static final Pattern YEAR_ANY = Pattern.compile("[\\[(]?(?:19|20)\\d{2}[\\])]?");
+    private static final Pattern NOT_WORD = Pattern.compile("[^a-z0-9]+");
+
+    /** Pure: s with its accents taken off (NFKD, the marks dropped); itself when it is plain ASCII (most names). */
+    static String unaccented(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) >= 0x80) return MARKS.matcher(Normalizer.normalize(s, Normalizer.Form.NFKD)).replaceAll("");
+        }
+        return s;
     }
 
     /**
@@ -1704,11 +1930,11 @@ public final class Catalog {
      * tags set aside, punctuation gone: "EN - The Matrix (1999) 4K" and "The Matrix" alike.
      */
     static String key(String name) {
-        String n = Normalizer.normalize(displayName(name), Normalizer.Form.NFKD).replaceAll("\\p{M}", "");
+        String n = unaccented(displayName(name));
         n = n.toLowerCase(Locale.ROOT).replace("&", " and ");
-        n = n.replaceAll("[\\[(]?(?:19|20)\\d{2}[\\])]?", " ");
+        n = YEAR_ANY.matcher(n).replaceAll(" ");
         StringBuilder b = new StringBuilder();
-        for (String w : n.split("[^a-z0-9]+")) {
+        for (String w : NOT_WORD.split(n)) {
             if (w.isEmpty() || PICTURE.contains(w)) continue;
             if (b.length() > 0) b.append(' ');
             b.append(w);
@@ -1720,8 +1946,8 @@ public final class Catalog {
 
     /** A name as the search reads it: lower case, accents and punctuation gone. */
     static String searchable(String s) {
-        String n = Normalizer.normalize(s == null ? "" : s, Normalizer.Form.NFKD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
-        return n.replaceAll("[^a-z0-9]+", " ").trim();
+        String n = unaccented(s == null ? "" : s).toLowerCase(Locale.ROOT);
+        return NOT_WORD.matcher(n).replaceAll(" ").trim();
     }
 
     /** A year in a name or a date ("The Matrix (1999)", "1999-03-31"), or "". */
@@ -1786,7 +2012,10 @@ public final class Catalog {
 
     /** Tests: the catalogue's files read again as the daily refresh reads them (TheFamilysSizeTest). */
     void rebuildForTests() {
-        setBase(build(Sources.inUse(app)));
+        List<Sources.Entry> in = Sources.inUse(app);
+        String from = filesOf(in);
+        setBase(build(in));
+        builtFrom = from;
         read = true;
         asleep = false;
     }

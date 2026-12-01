@@ -35,6 +35,8 @@ final class Streams {
 
     /** As source, with what it reads copied into tee too (the rewind's recording; null for none). */
     static MediaSource source(Channel c, boolean asHls, DataSink tee) {
+        // A stream starting: the playlists' and guide's reads wait a moment (ApiGate), so it has the line to itself.
+        ApiGate.streamStarting();
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
                 .setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(15_000)

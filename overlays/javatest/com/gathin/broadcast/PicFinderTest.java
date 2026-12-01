@@ -120,6 +120,22 @@ public class PicFinderTest {
         assertEquals(PicFinder.SKY_SERIES, got.source);
     }
 
+    @Test public void onARealSkyChannelSkysPictureComesBeforeTheGuidesOwn() {
+        PicFinder f = new PicFinder(null, null, 640, 640);
+        PicFinder.Found got = f.find(prog("UK: Sky Sports Main Event FHD", "Live: Test Cricket", T, T + 3 * H, "https://img.invalid/epg/c.jpg"));
+        assertEquals(Arrays.asList(skyPic("ep-cricket"), "https://img.invalid/epg/c.jpg"), parts(got));
+        assertEquals(PicFinder.SKY, got.source);
+        // Shown at once the same way (quick), before Sky's picture is checked.
+        got = new PicFinder(null, null, 640, 640).quick(prog("UK: Sky Sports Main Event FHD", "Live: Test Cricket", T, T + 3 * H,
+                "https://img.invalid/epg/c.jpg"));
+        assertEquals(skyPic("ep-cricket"), parts(got).get(0));
+        // Any other channel: the guide's own first, as before.
+        got = f.find(prog("UK: BBC One North West HD", "Bargain Hunt", T, T + H, "https://img.invalid/epg/bh.jpg"));
+        assertEquals("https://img.invalid/epg/bh.jpg", parts(got).get(0));
+        assertTrue(PicFinder.skyChannel(Catalogues.channelKey("Sky Atlantic HD")));
+        assertFalse(PicFinder.skyChannel(Catalogues.channelKey("BBC One")));
+    }
+
     @Test public void aPlusOneChannelIsItsOwnAnHourOn() {
         PicFinder.Found got = new PicFinder(null, null, 640, 640).find(prog("Channel 4+1 HD", "The Lantern House", T + H, T + 2 * H, ""));
         assertEquals(Arrays.asList(skyPic("ep-lantern")), parts(got));

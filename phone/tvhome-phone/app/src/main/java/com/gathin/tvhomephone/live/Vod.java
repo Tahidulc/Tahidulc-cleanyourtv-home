@@ -171,12 +171,26 @@ public final class Vod {
         if (all != null) for (File f : all) f.delete();
     }
 
+    /** When a playlist's index was last read from its provider: its file's time, or later when it came back the same. */
+    private static long readAt(Context c, String id, File f) {
+        return Math.max(f.lastModified(), c.getSharedPreferences("vod_index", Context.MODE_PRIVATE).getLong("read:" + id, 0));
+    }
+
+    /** DAY as used (the timing tests make every index due without touching its file). */
+    static volatile long dayMs = DAY;
+
     /** A playlist's index now: an Xtream account's read again when a day old (or missing). */
     static synchronized File index(Context c, Sources.Entry e) {
         File f = file(c, e.id);
         Source s = e.source;
         if (Source.XTREAM.equals(s.type)) {
-            if (!f.exists() || System.currentTimeMillis() - f.lastModified() > DAY || !header(f).equals(XTREAM)) xtream(c, s, f);
+            boolean ok = f.exists() && header(f).equals(XTREAM);
+            if (!ok || System.currentTimeMillis() - readAt(c, e.id, f) > dayMs) {
+                // The same as last time: the index stays as it is (Home's catalogue not read again), only when it was read.
+                if (!xtream(c, s, f, ok)) {
+                    c.getSharedPreferences("vod_index", Context.MODE_PRIVATE).edit().putLong("read:" + e.id, System.currentTimeMillis()).apply();
+                }
+            }
         } else if (!f.exists() || !header(f).equals(M3U)) {
             // Not read yet (Live TV reads it too, and keeps its films then): the playlist read for them now.
             try (InputStream in = Fetch.open(s.m3uUrl, null); Reader r = new InputStreamReader(in, StandardCharsets.UTF_8)) {
@@ -197,41 +211,121 @@ public final class Vod {
         }
     }
 
-    /** An Xtream account's films and series into the index (ids and names only; the addresses are made to play). */
-    private static void xtream(Context c, Source s, File f) {
+    /**
+     * An Xtream account's films and series into the index (ids and names only; the addresses are made to play): the
+     * categories read side by side, then the films and the series side by side (ApiGate: a few at once), each into a part
+     * of its own, put together in the index's order. ask: the index is there, so the server is asked with what it said
+     * last time and lists the same as then leave it as it is. True when the index was written (something changed).
+     */
+    private static boolean xtream(Context c, Source s, File f, boolean ask) {
         String base = Xtream.base(s.server);
-        if (base.isEmpty()) return;
-        File tmp = new File(f.getPath() + ".part");
-        try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8))) {
-            w.write(XTREAM + "\n");
-            list(Xtream.api(base, s.user, s.pass, "get_vod_streams"), w, false,
-                    categories(Xtream.api(base, s.user, s.pass, "get_vod_categories")));
-            list(Xtream.api(base, s.user, s.pass, "get_series"), w, true,
-                    categories(Xtream.api(base, s.user, s.pass, "get_series_categories")));
+        if (base.isEmpty()) return false;
+        File films = new File(f.getPath() + ".m.part"), shows = new File(f.getPath() + ".s.part"), tmp = new File(f.getPath() + ".part");
+        try {
+            // The categories (small) read whole each time: the rows carry their names, so they say whether the lists may stay.
+            java.util.concurrent.Future<Object[]> fc = ApiGate.in(() -> categories(c, Xtream.api(base, s.user, s.pass, "get_vod_categories"), false));
+            java.util.concurrent.Future<Object[]> sc = ApiGate.in(() -> categories(c, Xtream.api(base, s.user, s.pass, "get_series_categories"), false));
+            Object[] vc = done(fc), sh = done(sc);
+            boolean catsSame = ask && Fetch.same(c, (Fetch.Answer) vc[1]) && Fetch.same(c, (Fetch.Answer) sh[1]);
+            @SuppressWarnings("unchecked") java.util.Map<String, String> vcats = (java.util.Map<String, String>) vc[0];
+            @SuppressWarnings("unchecked") java.util.Map<String, String> scats = (java.util.Map<String, String>) sh[0];
+            java.util.concurrent.Future<Fetch.Answer> fl = ApiGate.in(() -> list(c, Xtream.api(base, s.user, s.pass, "get_vod_streams"), films, false,
+                    vcats, catsSame));
+            java.util.concurrent.Future<Fetch.Answer> sl = ApiGate.in(() -> list(c, Xtream.api(base, s.user, s.pass, "get_series"), shows, true,
+                    scats, catsSame));
+            Fetch.Answer la = done(fl), sa = done(sl);
+            boolean same = catsSame && Fetch.same(c, la) && Fetch.same(c, sa);
+            if (same) {
+                for (Object a : new Object[]{vc[1], sh[1], la, sa}) Fetch.keep(c, (Fetch.Answer) a);
+                return false;
+            }
+            // One list changed, the other the server said is the same: that one's rows kept from the index as it is.
+            if (la.notModified) rows(f, "movie\t", films);
+            if (sa.notModified) rows(f, "series\t", shows);
+            try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8))) {
+                w.write(XTREAM + "\n");
+                copy(films, w);
+                copy(shows, w);
+            }
+            if (!tmp.renameTo(f)) tmp.delete();
+            for (Object a : new Object[]{vc[1], sh[1], la, sa}) Fetch.keep(c, (Fetch.Answer) a);
+            return true;
         } catch (IOException e) {
             tmp.delete();
-            return;
+            return false;
+        } finally {
+            films.delete();
+            shows.delete();
         }
-        if (!tmp.renameTo(f)) tmp.delete();
     }
 
-    /** An Xtream account's categories, id → name ("4K UHD MOVIES"); none when they can't be read (the names alone then). */
-    private static java.util.Map<String, String> categories(String url) {
+    /** The rows of an index starting with this (its films, or its series) copied into a part, as they are. */
+    private static void rows(File index, String start, File out) throws IOException {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(index), StandardCharsets.UTF_8), 64 * 1024);
+             BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(out), StandardCharsets.UTF_8), 64 * 1024)) {
+            for (String line; (line = r.readLine()) != null; ) {
+                if (!line.startsWith(start)) continue;
+                w.write(line);
+                w.write('\n');
+            }
+        }
+    }
+
+    private static <T> T done(java.util.concurrent.Future<T> f) throws IOException {
+        try {
+            return f.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new java.io.InterruptedIOException("asked to stop");
+        } catch (java.util.concurrent.ExecutionException e) {
+            Throwable t = e.getCause();
+            if (t instanceof IOException) throw (IOException) t;
+            if (t instanceof RuntimeException) throw (RuntimeException) t;
+            throw new IOException("not read");
+        }
+    }
+
+    private static void copy(File from, java.io.Writer to) throws IOException {
+        if (!from.exists()) return;
+        try (Reader r = new InputStreamReader(new FileInputStream(from), StandardCharsets.UTF_8)) {
+            char[] buf = new char[32 * 1024];
+            for (int n; (n = r.read(buf)) > 0; ) to.write(buf, 0, n);
+        }
+    }
+
+    /**
+     * An Xtream account's categories, {id → name ("4K UHD MOVIES"), its answer}; none when they can't be read (the names
+     * alone then: an answer with nothing kept of it).
+     */
+    private static Object[] categories(Context c, String url, boolean ask) {
         java.util.Map<String, String> out = new java.util.HashMap<>();
-        try (InputStream in = Fetch.open(url, null)) {
-            JSONArray a = new JSONArray(new String(readAll(in), StandardCharsets.UTF_8));
-            for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.optJSONObject(i);
+        Fetch.Answer got = null;
+        try (Fetch.Answer a = Fetch.get(c, url, null, ask)) {
+            got = a;
+            if (a.notModified) return new Object[]{out, a};
+            JSONArray arr = new JSONArray(new String(readAll(a.body), StandardCharsets.UTF_8));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
                 if (o != null && !o.optString("category_id").isEmpty()) out.put(o.optString("category_id"), o.optString("category_name"));
             }
         } catch (Exception ignored) {
             // the names alone
         }
-        return out;
+        return new Object[]{out, got};
     }
 
-    private static void list(String url, BufferedWriter w, boolean series, java.util.Map<String, String> cats) throws IOException {
-        try (InputStream in = Fetch.open(url, null); JsonReader jr = new JsonReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+    /** One of an account's lists (films or series) read as it arrives into its part of the index; its answer. */
+    private static Fetch.Answer list(Context c, String url, File out, boolean series, java.util.Map<String, String> cats, boolean ask)
+            throws IOException {
+        try (Fetch.Answer a = Fetch.get(c, url, null, ask);
+             BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(out), StandardCharsets.UTF_8))) {
+            if (!a.notModified) list(a, w, series, cats);
+            return a;
+        }
+    }
+
+    private static void list(Fetch.Answer a, BufferedWriter w, boolean series, java.util.Map<String, String> cats) throws IOException {
+        try (JsonReader jr = new JsonReader(new InputStreamReader(a.body, StandardCharsets.UTF_8))) {
             jr.setLenient(true);
             if (jr.peek() != JsonToken.BEGIN_ARRAY) return;
             jr.beginArray();
@@ -268,6 +362,8 @@ public final class Vod {
                 else row(w, "movie", name, "", "", "", "x:movie:" + id + "." + (ext.isEmpty() ? "mp4" : ext), "", "", tmdb, year, "", group);
             }
             jr.endArray();
+            // The answer read to its end: its digest whole, its connection free again.
+            Fetch.finish(a);
         } catch (IllegalStateException | NumberFormatException e) {
             throw new IOException("not the player API's answer");
         }
@@ -675,7 +771,7 @@ public final class Vod {
      * tags set aside, punctuation gone: "EN - The Matrix (1999) 4K" and "The Matrix" alike.
      */
     static String key(String name) {
-        String n = Normalizer.normalize(name == null ? "" : name, Normalizer.Form.NFKD).replaceAll("\\p{M}", "");
+        String n = unaccented(name == null ? "" : name);
         // Tags before a separator at the start ("EN - ", "|UK| ", "[4K] ", "NF: "), but not a title's own first word
         // ("X-Men", "It - Chapter Two"): a known tag, or two capitals.
         Matcher lead = LEAD.matcher(n);
@@ -688,9 +784,9 @@ public final class Vod {
             lead = LEAD.matcher(n);
         }
         n = n.toLowerCase(Locale.ROOT).replace("&", " and ");
-        n = n.replaceAll("[\\[(]?(?:19|20)\\d{2}[\\])]?", " ");
+        n = YEAR_ANY.matcher(n).replaceAll(" ");
         StringBuilder b = new StringBuilder();
-        for (String w : n.split("[^a-z0-9]+")) {
+        for (String w : NOT_WORD.split(n)) {
             if (w.isEmpty() || PICTURE.contains(w)) continue;
             if (b.length() > 0) b.append(' ');
             b.append(w);
@@ -698,6 +794,19 @@ public final class Vod {
         String out = b.toString();
         if (out.startsWith("the ")) out = out.substring(4);
         return out;
+    }
+
+    // Made once, not for each of the 200,000 titles Home's catalogue reads (String.replaceAll and split make their own).
+    private static final Pattern MARKS = Pattern.compile("\\p{M}");
+    private static final Pattern YEAR_ANY = Pattern.compile("[\\[(]?(?:19|20)\\d{2}[\\])]?");
+    private static final Pattern NOT_WORD = Pattern.compile("[^a-z0-9]+");
+
+    /** Pure: s with its accents taken off (NFKD, the marks dropped); itself when it is plain ASCII (most names). */
+    static String unaccented(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            if (s.charAt(i) >= 0x80) return MARKS.matcher(Normalizer.normalize(s, Normalizer.Form.NFKD)).replaceAll("");
+        }
+        return s;
     }
 
     /** A year in a name ("The Matrix (1999)"), or "". */

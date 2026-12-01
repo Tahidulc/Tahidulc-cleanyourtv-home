@@ -296,6 +296,28 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         if (shelves != null) shelves.refresh();
     }
 
+    /**
+     * The guide shown: ahead of the remote, at low priority (ProgrammePictures), the catalogues' pages for the channels in
+     * view, the favourites and the recent channels from an hour ago to six hours on, and those favourites' and recent
+     * channels' pictures over the next hours.
+     */
+    private void warmPictures() {
+        Library lib = Library.get(tv);
+        if (!lib.ready() || Exec.inline) return;
+        long now = System.currentTimeMillis();
+        java.util.LinkedHashSet<Channel> mine = new java.util.LinkedHashSet<>();
+        for (String k : lib.favourites()) {
+            Channel c = lib.byKey(k);
+            if (c != null) mine.add(c);
+            if (mine.size() >= 24) break;
+        }
+        mine.addAll(lib.recent(null));
+        java.util.List<Channel> all = new java.util.ArrayList<>(grid.near(12));
+        all.addAll(mine);
+        ProgrammePictures.prefetch(tv, all, now - 3600_000L, now + 6 * 3600_000L);
+        ProgrammePictures.warm(tv, mine, now - 30 * 60_000L, now + 4 * 3600_000L);
+    }
+
     private void empty(int icon, String title, String line) {
         grid.emptyIcon = icon;
         grid.emptyTitle = title;
@@ -328,6 +350,7 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         place();
         moved();
         grid.refresh();
+        warmPictures();
         if (holdMenu) {
             // Back from Change logo: the channel's menu again, its logo line saying what it shows now.
             holdMenu = false;
@@ -503,6 +526,8 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
     // ---- the grid tells -----------------------------------------------------------------------------------------
 
     @Override public void moved() {
+        // The pictures' warm-up and checks wait while the remote moves fast.
+        ProgrammePictures.remoteMoved();
         Channel ch = grid.channel();
         band.show(ch, grid.programme(), grid.times(), ch != null && Library.get(tv).isFavourite(ch), ch == null ? "" : whereFrom(ch));
         shelves.invalidate();

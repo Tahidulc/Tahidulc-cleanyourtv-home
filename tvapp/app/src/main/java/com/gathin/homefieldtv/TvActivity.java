@@ -342,6 +342,7 @@ public final class TvActivity extends Activity {
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
             Library.get(this).trim(System.currentTimeMillis());
             com.gathin.homefieldtv.engine.SkyGuide.trim();
+            ProgrammePictures.trim(this);
             // Only live TV on screen: the films and series let go now, not in a while.
             if (onlyLiveTv()) Catalog.get(this).sleep();
         }

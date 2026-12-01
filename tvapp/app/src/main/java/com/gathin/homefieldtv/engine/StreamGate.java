@@ -16,12 +16,25 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>It also keeps the counts the play log writes (how many connections are open now, the most at once), and watches the
  * live connections that are reading: one that has had no data for NO_DATA_MS is told (LiveHttp connects it again). The
  * stream's address is never kept here: only whether two connections are the same stream's.
+ *
+ * <p>The player API's and the guide's reads (player_api.php, xmltv.php, an M3U) are no streams: a provider counts only
+ * streams, so they never come through here (they never close a stream, nor are closed for one). They do wait while a
+ * stream is starting (starting(): START_MS after its first connection asked to open), so nothing else is on the line as
+ * a channel starts (ApiGate).
  */
 public final class StreamGate {
     private StreamGate() {}
 
     /** The longest a new stream waits for the one before to close (it is told to close at once where it can be). */
     public static final long WAIT_MS = 1_500L;
+    /**
+     * A stream is starting for this long after its first connection asks to open: the playlists' and guides' reads
+     * (ApiGate: never a stream, never counted here) wait meanwhile, so nothing else is on the line as a channel starts.
+     */
+    public static final long START_MS = 3_000L;
+    /** The newest stream's number and when its first connection asked to open (now()); 0 for none yet. */
+    private static volatile int startedSession;
+    private static volatile long startedAt;
     /** A live connection reading with no data this long is taken as dead (LiveHttp connects it again). */
     public static final long NO_DATA_MS = 5_000L;
     /** NO_DATA_MS as used (the tests make it short). */
@@ -88,6 +101,10 @@ public final class StreamGate {
     public static Entry enter(int session, Closable closable) throws InterruptedException {
         Entry e = new Entry(session, closable);
         List<Closable> kill = new ArrayList<>();
+        if (session > startedSession) {
+            startedSession = session;
+            startedAt = now();
+        }
         synchronized (LOCK) {
             long start = now(), until = start + WAIT_MS;
             boolean waited = false;
@@ -124,6 +141,23 @@ public final class StreamGate {
             OPEN.remove(e);
             LOCK.notifyAll();
         }
+    }
+
+    /** Whether a stream is starting now (its first connection asked to open less than START_MS ago). */
+    public static boolean starting() {
+        long at = startedAt;
+        return at != 0 && now() - at < START_MS;
+    }
+
+    /** How much longer the stream starting now counts as starting (ms; 0 when none is). */
+    static long startingLeft() {
+        long at = startedAt;
+        return at == 0 ? 0 : Math.max(0, START_MS - (now() - at));
+    }
+
+    /** Tests: as if a stream had just asked to connect (its first connection), or (false) none for a while. */
+    static void startedNow(boolean now) {
+        startedAt = now ? now() : 0;
     }
 
     /** The newest stream so far (its session); streams made after it have higher numbers. */
@@ -215,5 +249,6 @@ public final class StreamGate {
             LOCK.notifyAll();
         }
         noData = NO_DATA_MS;
+        startedAt = 0;
     }
 }
