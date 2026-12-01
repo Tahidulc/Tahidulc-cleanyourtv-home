@@ -45,6 +45,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         boolean stoppage;
         String home = "", away = "", score = "", clock = "", added = "", tag = "";
         int homeColour = 0xFFFFFFFF, awayColour = 0xFFFFFFFF;
+        /** Each side's kit as it is (body, second colour; 0 when not known): Tiles' background, not the toned colour above. */
+        int homeBody, homeAlt, awayBody, awayAlt;
         /** F1: the session, the corner ({"LAP", "23"}, {"Q2", "08:31"}), the first drivers' codes and colours. */
         String label = "", cornerA = "", cornerB = "";
         final List<String> codes = new ArrayList<>();
@@ -57,7 +59,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
                     && score.equals(l.score)
                     && clock.equals(l.clock) && added.equals(l.added) && tag.equals(l.tag) && homeColour == l.homeColour
                     && awayColour == l.awayColour && label.equals(l.label) && cornerA.equals(l.cornerA)
-                    && cornerB.equals(l.cornerB) && codes.equals(l.codes) && colours.equals(l.colours);
+                    && cornerB.equals(l.cornerB) && codes.equals(l.codes) && colours.equals(l.colours)
+                    && homeBody == l.homeBody && homeAlt == l.homeAlt && awayBody == l.awayBody && awayAlt == l.awayAlt;
         }
 
         @Override public int hashCode() {
@@ -141,6 +144,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
          */
         FLOODLIGHT(CompBug.Kind.FLOODLIGHT), SPLITKIT(CompBug.Kind.SPLITKIT), TICKER(CompBug.Kind.TICKER), DUO(CompBug.Kind.DUO),
         LED(CompBug.Kind.LED),
+        /** Two kit-coloured crest tiles round a panel in the competition's colour; they pop in together and slide apart. */
+        TILES(CompBug.Kind.TILES),
         /** Each game in its own competition's look, with its logo (CompBug); Classic for one with no look of its own. */
         COMPETITION("By competition"),
         PL_WORLD(CompBug.Kind.PL), PL_US(CompBug.Kind.PL_US), FA_CUP(CompBug.Kind.FACUP), EFL(CompBug.Kind.EFL),
@@ -431,7 +436,28 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         d.before = CompBug.scores(scoreFrom);
         d.htFace = htFaceNow();
         d.figuresAway = figuresAway;
+        if (kind() == CompBug.Kind.TILES) {
+            d.homeKit = tileKits()[0];
+            d.awayKit = tileKits()[1];
+            d.compKind = gameKind;
+            d.pop = shown;
+            d.popClosing = closing;
+        }
         return d;
+    }
+
+    private com.gathin.broadcast.TilesBoard.Kit[] tileKits;
+    private String tileKey = "";
+
+    /** Tiles: the kit each side wears in this game (the kit named for it, else the clash rule), made again only when it changes. */
+    private com.gathin.broadcast.TilesBoard.Kit[] tileKits() {
+        String key = gameId + "|" + look.homeBody + "|" + look.homeAlt + "|" + look.awayBody + "|" + look.awayAlt + "|" + homeName + "|" + awayName;
+        if (tileKits == null || !key.equals(tileKey)) {
+            tileKey = key;
+            tileKits = com.gathin.broadcast.TilesBoard.choose(com.gathin.broadcast.Worn.typesOf(gameId), look.homeBody != 0 ? look.homeBody : look.homeColour,
+                    look.homeAlt, look.awayBody != 0 ? look.awayBody : look.awayColour, look.awayAlt, homeName, awayName);
+        }
+        return tileKits;
     }
 
     /** Its colours now: a competition look's own (it draws its grounds itself), else its look's. */
@@ -1192,18 +1218,32 @@ final class OverlayBug extends View implements BurnGuard.Dims {
     void open() {
         closing = false;
         kitsAt = System.currentTimeMillis();
-        to(1f, 720, null);
+        boolean tiles = kind() == CompBug.Kind.TILES;
+        if (tiles) tilesSwish(true);
+        to(1f, tiles ? com.gathin.broadcast.TilesBoard.duration(true, false) : 720, null);
     }
 
     /** Out the same way, backwards: the rest wipes back into the first block, which closes to a line; after() once gone. */
     void close(Runnable after) {
         if (closing) return;
         closing = true;
-        to(0f, 460, after);
+        boolean tiles = kind() == CompBug.Kind.TILES;
+        if (tiles) tilesSwish(false);
+        to(0f, tiles ? com.gathin.broadcast.TilesBoard.duration(false, false) : 460, after);
     }
 
     boolean closing() {
         return closing;
+    }
+
+    /** Tiles' swish as it pops in or out, softly, panned to the board; none with the swish switched off. */
+    private void tilesSwish(boolean in) {
+        if (!PlayerIntro.swishOn(getContext()) || !in && (!isAttachedToWindow() || getAlpha() < 0.05f)) return;
+        int[] at = new int[2];
+        getLocationOnScreen(at);
+        int sw = getResources().getDisplayMetrics().widthPixels;
+        float pan = sw > 0 ? Math.max(-0.6f, Math.min(0.6f, ((at[0] + getWidth() / 2f) / sw * 2f - 1f) * 0.6f)) : 0f;
+        com.gathin.broadcast.Sfx.play(getContext(), in ? com.gathin.broadcast.Sfx.TILES_IN : com.gathin.broadcast.Sfx.TILES_OUT, pan, 0.7f);
     }
 
     /** Previews and tests: shown this far at once. */
@@ -1264,7 +1304,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
     @Override protected void onDraw(Canvas cv) {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0 || shown <= 0f) return;
-        boolean part = shown < 1f;
+        // Tiles come in on their own (its tiles pop and slide, the panel grows): never wiped out of a first block.
+        boolean part = shown < 1f && kind() != CompBug.Kind.TILES;
         float[] in = null;
         if (part) {
             // Its first block (the competition's square, Crests' home crest, F1's red), never more than a third of it.
@@ -1314,7 +1355,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         // The Lab's moments over a competition's look are kept to its own shapes (Duo's pills, Floodlight's tab under its
         // row), never the gaps between: the look drawn on a layer of its own while one is on, each moment laid only where
         // the look has drawn.
-        boolean layered = kind() != null && (lab >= 0 || rippling || weathering || revealing);
+        boolean layered = kind() != null && (lab >= 0 || rippling || weathering || revealing || banding && kind() == CompBug.Kind.TILES);
         int base = layered ? cv.saveLayer(0, 0, w, h, null) : -1;
         fill.setShader(null);
         fill.setColor(p.ground);
@@ -1368,7 +1409,11 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         }
         if (goalOn && !look.f1 && style != Style.KITS) {
             // the sequence: the GOAL band first, the burst once it has gone, the net after (below)
-            if (banding) goalMoment(cv, w, mh, gt);
+            if (banding) {
+                int a = atop(cv, layered && kind() == CompBug.Kind.TILES, w, mh);
+                goalMoment(cv, w, mh, gt);
+                if (a >= 0) cv.restoreToCount(a);
+            }
             if (lab >= 0) {
                 int a = atop(cv, layered, w, mh);
                 labGoal(cv, w, mh, lab, ck != null);

@@ -30,6 +30,14 @@ public final class Sfx {
     /** Its loudest moment, in ms from its start: put on the new score's pop. */
     public static final long SCORE_PEAK_MS = 500;
     /**
+     * The Tiles board's swish as it pops in and as it pops out: the family's own swoosh (goal-swoosh), cut to 1 s from its
+     * 0.2 s for the coming in (its loudest moment 0.45 s in, as the tiles slide apart and the panel opens) and its swell
+     * reversed to 0.6 s for the going out. Played softly (QUIET), behind the swish's switch.
+     */
+    public static final String TILES_IN = "tiles-in", TILES_OUT = "tiles-out";
+    /** Its loudest moment, in ms from its start. */
+    public static final long TILES_IN_PEAK_MS = 450;
+    /**
      * The Scoreboard Lab moments' own sounds (overlays/tools/lab_synth.py, made from maths, nobody's audio): the net
      * shivering after a goal, the scorer's crest bursting, the score rolling up like an odometer, the new digit
      * flipping in, the red card swinging up, VAR checking, and a substitution's two players crossing over.

@@ -72,12 +72,12 @@ public class CompBugTest {
             }
             assertTrue(!k.label.isEmpty());
         }
-        assertEquals(25, CompBug.Kind.values().length);
+        assertEquals(26, CompBug.Kind.values().length);
     }
 
     @Test
     public void theLabsLooksAreForAnyGameNeverACompetitionsOwn() {
-        CompBug.Kind[] lab = {CompBug.Kind.FLOODLIGHT, CompBug.Kind.SPLITKIT, CompBug.Kind.TICKER, CompBug.Kind.DUO, CompBug.Kind.LED};
+        CompBug.Kind[] lab = {CompBug.Kind.FLOODLIGHT, CompBug.Kind.SPLITKIT, CompBug.Kind.TICKER, CompBug.Kind.DUO, CompBug.Kind.LED, CompBug.Kind.TILES};
         for (CompBug.Kind k : lab) assertTrue(k.lab());
         for (CompBug.Kind k : CompBug.Kind.values()) {
             if (!k.lab()) assertTrue(k.ordinal() < CompBug.Kind.FLOODLIGHT.ordinal());

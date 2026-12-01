@@ -947,6 +947,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         l.awayColour = BoardBug.colour(ac, aa);
         l.homeOwn = BoardBug.onWhite(hc, ha);
         l.awayOwn = BoardBug.onWhite(ac, aa);
+        l.homeBody = hc;
+        l.homeAlt = ha;
+        l.awayBody = ac;
+        l.awayAlt = aa;
         return l;
     }
 

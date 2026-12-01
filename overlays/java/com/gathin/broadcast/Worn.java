@@ -168,6 +168,7 @@ public final class Worn {
     /** Tests only: nothing known. */
     public static synchronized void forget() {
         games.clear();
+        inferred.clear();
         changed = false;
     }
 
@@ -202,6 +203,46 @@ public final class Worn {
             }
         }
         return new int[]{hf, hs, af, as};
+    }
+
+    /**
+     * Pure: which kit each side wears, {home side's, away side's}: the type ESPN names for it ("home", "away", "third",
+     * "fourth"), else "home", and "away" for the away side when neither side's kit is named and its colour clashed with the
+     * home side's (pick changed it): it wears its change kit.
+     */
+    public static String[] types(Kit[] kits, int homeClub, int homeAlt, int awayClub, int awayAlt) {
+        Kit h = kits == null ? null : kits[0], a = kits == null ? null : kits[1];
+        String ht = h != null && !h.type.isEmpty() ? h.type : "home";
+        String at = a != null && !a.type.isEmpty() ? a.type : "home";
+        if (a == null && awayClub != 0 && pick(kits, homeClub, homeAlt, awayClub, awayAlt)[2] != awayClub) at = "away";
+        return new String[]{ht, at};
+    }
+
+    private static final Map<String, String[]> inferred = new LinkedHashMap<String, String[]>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, String[]> eldest) {
+            return size() > KEEP;
+        }
+    };
+
+    /**
+     * A game's colours as the clubs' own, before the kits are put on them (Espn.wornOn): remembers a clash (the away side's
+     * change kit) for the game, which the coloured game no longer shows. Once away, away.
+     */
+    public static synchronized void infer(String gameId, int homeClub, int homeAlt, int awayClub, int awayAlt) {
+        if (gameId == null) return;
+        String[] t = types(games.get(gameId), homeClub, homeAlt, awayClub, awayAlt), was = inferred.get(gameId);
+        if (was != null && "away".equals(was[1]) && !"third".equals(t[1]) && !"fourth".equals(t[1])) t[1] = "away";
+        inferred.put(gameId, t);
+    }
+
+    /** The kits each side wears in a game: ESPN's names where it has them, else what infer worked out, else {home, home}. */
+    public static synchronized String[] typesOf(String gameId) {
+        Kit[] named = gameId == null ? null : games.get(gameId);
+        String[] was = gameId == null ? null : inferred.get(gameId);
+        String ht = named != null && named[0] != null && !named[0].type.isEmpty() ? named[0].type : "home";
+        String at = named != null && named[1] != null && !named[1].type.isEmpty() ? named[1].type : was != null ? was[1] : "home";
+        return new String[]{ht, at};
     }
 
     private static boolean light(int c) {

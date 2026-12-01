@@ -267,6 +267,8 @@ public final class Espn {
 
     /** The game coloured by the kits named for it (Worn), else its clubs' colours with the away side's second on a clash. */
     public static void wornOn(Game g) {
+        com.gathin.broadcast.Worn.infer(g.id, com.gathin.broadcast.Worn.hex(g.homeColor), com.gathin.broadcast.Worn.hex(g.homeAlt),
+                com.gathin.broadcast.Worn.hex(g.awayColor), com.gathin.broadcast.Worn.hex(g.awayAlt));
         int[] kit = com.gathin.broadcast.Worn.pick(com.gathin.broadcast.Worn.get(g.id), com.gathin.broadcast.Worn.hex(g.homeColor),
                 com.gathin.broadcast.Worn.hex(g.homeAlt), com.gathin.broadcast.Worn.hex(g.awayColor), com.gathin.broadcast.Worn.hex(g.awayAlt));
         g.homeColor = com.gathin.broadcast.Worn.hexOf(kit[0]);

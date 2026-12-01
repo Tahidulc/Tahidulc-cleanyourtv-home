@@ -2540,6 +2540,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         l.tag = g.league == null ? "" : g.league;
         l.homeColour = OverlayBug.colour(g.homeColor, g.homeAlt);
         l.awayColour = OverlayBug.colour(g.awayColor, g.awayAlt);
+        l.homeBody = com.gathin.broadcast.Worn.hex(g.homeColor);
+        l.homeAlt = com.gathin.broadcast.Worn.hex(g.homeAlt);
+        l.awayBody = com.gathin.broadcast.Worn.hex(g.awayColor);
+        l.awayAlt = com.gathin.broadcast.Worn.hex(g.awayAlt);
         if (g.state == Game.PRE) {
             l.score = "v";
             l.clock = g.kickoff > 0 ? java.time.Instant.ofEpochMilli(g.kickoff).atZone(java.time.ZoneId.systemDefault())
