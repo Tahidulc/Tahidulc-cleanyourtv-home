@@ -711,6 +711,11 @@ final class LiveTv {
         prepare();
     }
 
+    /** The picture's view (its SurfaceView on the TV): the frosted menus' copy of the picture is taken from it. */
+    View picture() {
+        return picture;
+    }
+
     /** Whether the channel changed to has drawn its first frame (its picture is up). */
     boolean framed() {
         return framedNow;

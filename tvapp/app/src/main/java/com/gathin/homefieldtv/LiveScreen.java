@@ -58,7 +58,9 @@ import java.util.Map;
  *                      menus too); no Scoreboard among them (the family's: hold OK on the plain picture for its menu)
  *   Left               the channel list over the picture (ChannelList.OVERLAY); held, the opaque one with the picture
  *                      in a window (ChannelListScreen)
- *   Up held            History (HistoryScreen); Right held: the programme's description; Down held: Search
+ *   Up / Down held     the channels stepped as the key repeats (REPEAT_MS a step at most), taken together, the last one
+ *                      played; History and Search are the settings' pills (OK then Down, or MENU)
+ *   Right held         the programme's description
  *   Back               the TV guide with this channel in its picture; held, the picture stops (Home, no mini TV)
  *   0–9                a channel by its number; the colour keys and Last as Settings → Remote say; rewind: from the
  *                      start, where the provider keeps the programme
@@ -111,6 +113,9 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
      * on played COALESCE_MS after the last (one connection, not one per tap). A single press plays at once.
      */
     static final long COALESCE_MS = 120;
+    /** Up or Down held: a channel a step this often at most (ms). */
+    static final long REPEAT_MS = 180, HELD_MS = REPEAT_MS + COALESCE_MS;
+    private long lastStepAt = Long.MIN_VALUE / 4;
     private Channel pendingTune;
     private long lastTune = Long.MIN_VALUE / 4;
     private final Runnable tunePending = () -> {
@@ -526,18 +531,29 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
 
     /** A channel now (after its PIN where it is locked): its card comes up. */
     private void tune(Channel c) {
+        tune(c, false);
+    }
+
+    /**
+     * A channel now; held (Up or Down repeating): its card at once and its stream only once the steps stop (HELD_MS
+     * after the last), so a held key plays the channel it lands on, not each one passed.
+     */
+    private void tune(Channel c, boolean held) {
         if (c == null) return;
         if (com.gathin.homefieldtv.prefs.Parental.blocks(tv, c)) {
             PinScreen.forChannel(tv, c, () -> tune(c));
             return;
         }
         long now = android.os.SystemClock.uptimeMillis();
-        boolean quick = now - lastTune < COALESCE_MS;
+        boolean quick = held || now - lastTune < COALESCE_MS;
         lastTune = now;
         h.removeCallbacks(tunePending);
         if (quick) {
+            // Taken together with the taps around it: its card shows at once (as CH+'s does), its stream once they stop.
             pendingTune = c;
-            h.postDelayed(tunePending, COALESCE_MS);
+            peek = c;
+            setMode(BANNER);
+            h.postDelayed(tunePending, held ? HELD_MS : COALESCE_MS);
             return;
         }
         pendingTune = null;
@@ -546,6 +562,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
 
     /** The channel started at once (its stream first, on the one player), then the wipe and the card over the change. */
     private void playNow(Channel c) {
+        peek = null;
         tv.live.play(c);
         switched(true);
     }
@@ -682,10 +699,10 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     @Override boolean holds(int code) {
         if (mode != NONE && mode != BANNER || dialog.showing() || board.takesKeys() || !digits.isEmpty()) return false;
         switch (code) {
+            // Up and Down change channel as they go down (the family: "almost instant"), so they aren't held keys: their
+            // History and Search are the settings' pills (OK, Down; or MENU).
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-            case KeyEvent.KEYCODE_DPAD_UP:
-            case KeyEvent.KEYCODE_DPAD_DOWN:
             case KeyEvent.KEYCODE_BACK:
                 return true;
             default:
@@ -698,15 +715,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
             case KeyEvent.KEYCODE_DPAD_LEFT:
                 openPreviewList();
                 return true;
-            case KeyEvent.KEYCODE_DPAD_UP:
-                openHistory();
-                return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 setMode(DESC);
-                return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-                setMode(NONE);
-                tv.openSearch();
                 return true;
             case KeyEvent.KEYCODE_BACK:
                 tv.stopPlayback();
@@ -757,6 +767,9 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
             case KeyEvent.KEYCODE_DPAD_UP:
             case KeyEvent.KEYCODE_DPAD_DOWN: {
                 int dir = code == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1;
+                // Held: the channels stepped at REPEAT_MS at most (the remote repeats faster), taken together as they go.
+                if (e.getRepeatCount() > 0 && (mode == NONE || mode == BANNER) && e.getEventTime() - lastStepAt < REPEAT_MS) return true;
+                lastStepAt = e.getEventTime();
                 if (mode == OVERLAY) {
                     poke();
                     return recents.key(code);
@@ -764,7 +777,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
                 if (mode == BROWSE) browseStep(dir);
                 else if (mode == DESC) setMode(NONE);
                 // Settings → Remote → Up and Down: change channel (as TiviMate), or the live screen's rows.
-                else if (RemoteKeys.upDown(tv) == 1) tune(step(pendingTune != null ? pendingTune : tv.live.channel(), RemoteKeys.zapDir(dir, reversed)));
+                else if (RemoteKeys.upDown(tv) == 1) tune(step(pendingTune != null ? pendingTune : tv.live.channel(), RemoteKeys.zapDir(dir, reversed)),
+                        e.getRepeatCount() > 0);
                 else openBrowse(dir);
                 return true;
             }
@@ -852,6 +866,12 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     }
 
     @Override void okLong() {
+        // On the settings' IMAX or Enhance pill: its frosted menu (IMAX Full is there), as the film player's.
+        if (mode == BAR && !dialog.showing()) {
+            poke();
+            bar.okLong();
+            return;
+        }
         if (dialog.showing() || mode == BAR || mode == LIST) return;
         // The scoreboard's menu, the editor or a move has the remote: held, OK does nothing more.
         if (board.takesKeys()) return;

@@ -74,7 +74,7 @@ final class InfoCard {
      * and the row together the bottom 40 % of the screen; with the settings' pills in the row's place (BAR_Y), higher,
      * clear of their line (PlayerBar.HEAD_TOP).
      */
-    static final float STACK_Y = 648f, BAR_Y = 432f;
+    static final float STACK_Y = 648f, BAR_Y = 480f;
     /** Where the words stand in the card (design pixels from its top): the title's baseline, its line's middle (the
      *  times, and the format marks after them), and the top of what it is about, wrapped over all the room left. */
     static final float TITLE_Y = 58f, LINE_Y = 92f, DESC_Y = 112f, DESC_FOOT = 10f;

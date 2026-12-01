@@ -150,6 +150,40 @@ public class ZapTest {
         }
     }
 
+    @Test public void upAndDownTuneAsTheyGoDownAndAHeldKeyStepsAtASaneRate() throws Exception {
+        List<Channel> ch = new ArrayList<>();
+        TvActivity a = open(ch);
+        int streams = a.live.streamsStarted;
+        String was = playing(a);
+        // The key down alone, not let go: the stream already prepared for the next channel.
+        long t = SystemClock.uptimeMillis();
+        a.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, 0));
+        assertEquals("prepared on the key going down", streams + 1, a.live.streamsStarted);
+        assertNotEquals(was, playing(a));
+        String first = playing(a);
+        // Held: the remote repeats every 50 ms; a step every REPEAT_MS at most, taken together, the last one played.
+        int repeats = 0;
+        for (int i = 1; i <= 12; i++) {
+            idle(50);
+            a.dispatchKeyEvent(new KeyEvent(t, SystemClock.uptimeMillis(), KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN, i));
+            repeats++;
+        }
+        assertEquals("the steps while held taken together: no stream for each one passed", streams + 1, a.live.streamsStarted);
+        a.dispatchKeyEvent(new KeyEvent(t, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_DOWN, 0));
+        idle(LiveScreen.HELD_MS + 50);
+        assertEquals("one stream for where it landed", streams + 2, a.live.streamsStarted);
+        assertNotEquals("moved on while held", first, playing(a));
+        assertTrue("still the live screen (no Search)", a.top() instanceof LiveScreen);
+        assertTrue(repeats > 0 && LiveScreen.REPEAT_MS >= LiveScreen.COALESCE_MS);
+        // Up held: no History either.
+        t = SystemClock.uptimeMillis();
+        a.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP, 0));
+        a.dispatchKeyEvent(new KeyEvent(t, t + TvActivity.LONG_MS + 100, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP, 1));
+        a.dispatchKeyEvent(new KeyEvent(t, t + TvActivity.LONG_MS + 120, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_UP, 0));
+        idle(400);
+        assertTrue(a.top() instanceof LiveScreen);
+    }
+
     @Test public void theWipesGroundHoldsTheScreenUntilTheFirstFrame() {
         Exec.inline = true;
         Context c = RuntimeEnvironment.getApplication();

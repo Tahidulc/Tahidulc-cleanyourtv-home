@@ -226,17 +226,20 @@ public class OkOverlayTest {
         press(a, KeyEvent.KEYCODE_DPAD_DOWN, 2);
         assertEquals(PlayerBar.EXIT, bar.focusedItem());
         press(a, KeyEvent.KEYCODE_DPAD_UP);
-        assertEquals(PlayerBar.SETTINGS, bar.focusedItem());
+        assertEquals(PlayerBar.IMAX, bar.focusedItem());
+        press(a, KeyEvent.KEYCODE_DPAD_UP);
+        assertEquals(PlayerBar.SHOWS, bar.focusedItem());
         press(a, KeyEvent.KEYCODE_DPAD_UP);
         assertEquals(LiveScreen.OVERLAY, mode(a));
         assertFalse(bar.isOpen());
         assertEquals(View.VISIBLE, recents.getVisibility());
-        assertEquals("the tile nearest the pill", 8, recents.focus());
+        assertEquals("the tile nearest the pill", 6, recents.focus());
 
         // A picture and sound pill opens its picker, the card staying; Back closes it all.
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
-        press(a, KeyEvent.KEYCODE_DPAD_LEFT, 4);
+        assertEquals(PlayerBar.IMAX, bar.focusedItem());
+        press(a, KeyEvent.KEYCODE_DPAD_LEFT, 1);
         assertEquals(PlayerBar.DISPLAY, bar.focusedItem());
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(bar.pickerOpen());
@@ -263,17 +266,18 @@ public class OkOverlayTest {
         assertTrue("over the picture's top", clear(b, 0, 0, 1920, Math.round(PlayerBar.SCRIM_TOP)));
         b.recycle();
         // Every button but the Scoreboard (held OK's now), and the TV guide first.
-        assertEquals(18, PlayerBar.ORDER.length);
+        assertEquals(20, PlayerBar.ORDER.length);
+        assertEquals(3, PlayerBar.ROWS);
         List<String> names = new ArrayList<>();
         for (int k = 0; k < PlayerBar.ORDER.length; k++) names.add(bar.words(k)[0]);
         assertFalse(names.toString(), names.contains("Scoreboard"));
         assertEquals("TV guide", names.get(0));
         for (String n : new String[]{"Search", "Channels list", "History", "Movies", "TV shows", "Recordings", "My list", "Settings",
-                "Picture", "Sound", "Audio offset", "Subtitles", "Display", "Sleep timer", "Favourites", "Channel", "Exit"}) {
+                "Picture", "Sound", "Audio offset", "Subtitles", "Display", "IMAX", "Enhance", "Sleep timer", "Favourites", "Channel", "Exit"}) {
             assertTrue(n, names.contains(n));
         }
         // Kept clean: only a setting says what it is set to (a channel not in the favourites says nothing; the TV guide neither).
-        assertEquals("", bar.words(15)[1]);
+        assertEquals("", bar.words(16)[1]);
         assertEquals("", bar.words(0)[1]);
         // MENU again: away (as the bar's MENU was); then OK on TV guide: the guide, the channel in its picture.
         press(a, KeyEvent.KEYCODE_MENU);
@@ -299,8 +303,8 @@ public class OkOverlayTest {
         assertTrue(InfoCard.BAR_Y > PlayerBar.SCRIM_TOP);
         assertEquals(200f, RecentGrid.CARD_W, 0f);
         assertTrue("its words readable from the sofa", InfoCard.DESC_SIZE >= 22f);
-        float pills = PlayerBar.TOP + 2 * PlayerBar.PILL_H + PlayerBar.GAP;
-        assertTrue(pills + PlayerBar.HINT_BELOW + 16f <= 1080f - 24f);
+        float pills = PlayerBar.TOP + PlayerBar.ROWS * PlayerBar.PILL_H + (PlayerBar.ROWS - 1) * PlayerBar.GAP;
+        assertTrue("three rows in the screen: " + pills, pills <= 1080f - 24f);
         assertEquals(1872f, RecentGrid.X + RecentGrid.W, 0f);
         assertEquals(RecentGrid.W, PlayerBar.ROW * PlayerBar.PILL_W + (PlayerBar.ROW - 1) * PlayerBar.GAP, 0.01f);
         // The pills' words (the longest each can say) whole in their room, never cut.

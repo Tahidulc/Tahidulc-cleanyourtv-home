@@ -53,7 +53,9 @@ final class VodMenu {
         }
     }
 
+    /** The film player (null for live TV's IMAX and Enhance menus), and what IMAX and Enhance work on. */
     private final VodActivity a;
+    private final GlassMarks.Picture pic;
     /** The button whose menu shows (VodActivity.B_*), or -1. */
     private int kind = -1;
     private boolean inside;
@@ -67,10 +69,22 @@ final class VodMenu {
 
     VodMenu(VodActivity a) {
         this.a = a;
+        this.pic = a;
+        pill.setColor(Look07.FOCUS_FILL);
+    }
+
+    /** Live TV's (PlayerBar): IMAX's and Enhance's menus only, for the channel playing. */
+    VodMenu(GlassMarks.Picture pic) {
+        this.a = null;
+        this.pic = pic;
         pill.setColor(Look07.FOCUS_FILL);
     }
 
     /** Whether a button has a menu (Sources opens its own list). */
+    boolean hasMenuHere(int button) {
+        return a != null ? hasMenu(button) : button == VodActivity.B_IMAX || button == VodActivity.B_ENHANCE;
+    }
+
     static boolean hasMenu(int button) {
         return button == VodActivity.B_SUBTITLES || button == VodActivity.B_AUDIO || button == VodActivity.B_SPEED
                 || button == VodActivity.B_PICTURE || button == VodActivity.B_IMAX || button == VodActivity.B_ENHANCE;
@@ -98,7 +112,7 @@ final class VodMenu {
 
     /** The menu of a button shown (seen, not entered); -1 or a button without one hides it. */
     void show(int button) {
-        if (!hasMenu(button)) {
+        if (!hasMenuHere(button)) {
             hide();
             return;
         }
@@ -212,7 +226,7 @@ final class VodMenu {
             }
             case VodActivity.B_IMAX: {
                 head = "IMAX";
-                int now = PlayerPrefs.vodAspectFor(a, a.title() == null ? null : a.title().key);
+                int now = pic.aspectNow();
                 rows.add(new Row("imax:off", "Off", !PlayerPrefs.isImax(now), true));
                 rows.add(new Row("imax:" + PlayerPrefs.IMAX, "IMAX", now == PlayerPrefs.IMAX, true));
                 rows.add(new Row("imax:" + PlayerPrefs.IMAX_FULL, "IMAX Full", now == PlayerPrefs.IMAX_FULL, true));
@@ -220,7 +234,7 @@ final class VodMenu {
             }
             case VodActivity.B_ENHANCE: {
                 head = "ENHANCE";
-                int now = PlayerPrefs.enhance(a);
+                int now = pic.enhanceNow();
                 for (int i = Enhance.OFF; i <= Enhance.STRONG; i++) rows.add(new Row("enhance:" + i, Enhance.NAMES[i], i == now, true));
                 break;
             }
@@ -239,6 +253,17 @@ final class VodMenu {
         if (!row.enabled) return;
         String tag = row.tag;
         int n = number(tag);
+        if (tag.startsWith("imax:") || tag.startsWith("enhance:")) {
+            if (tag.equals("imax:off")) {
+                if (PlayerPrefs.isImax(pic.aspectNow())) GlassMarks.toggleImax(pic);
+            } else if (tag.startsWith("imax:")) {
+                pic.chooseImax(n);
+            } else {
+                pic.chooseEnhance(n);
+            }
+            ticked(tag);
+            return;
+        }
         VodSubs s = a.subs();
         if (tag.equals("off")) {
             s.chooseOff();
@@ -256,13 +281,12 @@ final class VodMenu {
             if (n >= 0 && n < VodPanels.SPEEDS.length) a.setSpeed(VodPanels.SPEEDS[n]);
         } else if (tag.startsWith("aspect:")) {
             a.setAspect(n);
-        } else if (tag.equals("imax:off")) {
-            if (a.buttonOn(VodActivity.B_IMAX)) a.toggleImax();
-        } else if (tag.startsWith("imax:")) {
-            a.chooseImax(n);
-        } else if (tag.startsWith("enhance:")) {
-            a.chooseEnhance(n);
         }
+        ticked(tag);
+    }
+
+    /** The rows again after a choice, the tick (and the remote) where it was chosen. */
+    private void ticked(String tag) {
         refresh();
         // The tick where it is chosen.
         for (int i = 0; i < rows.size(); i++) {

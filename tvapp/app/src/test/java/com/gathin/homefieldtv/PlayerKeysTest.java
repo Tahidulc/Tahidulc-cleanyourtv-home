@@ -105,8 +105,14 @@ public class PlayerKeysTest {
         press(a, KeyEvent.KEYCODE_BACK);
         assertTrue(a.top() instanceof LiveScreen);
 
-        // Up held: History.
+        // Up held: the channels stepped as it repeats (the first on the press), the last one played; no History.
         hold(a, KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue(a.top() instanceof LiveScreen);
+        assertEquals(ch.get(6).key, playing(a));
+        // History is the settings' pill (MENU, then along to it).
+        press(a, KeyEvent.KEYCODE_MENU);
+        for (int i = 0; i < 3; i++) press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(a.top() instanceof HistoryScreen);
         press(a, KeyEvent.KEYCODE_BACK);
         assertTrue(a.top() instanceof LiveScreen);

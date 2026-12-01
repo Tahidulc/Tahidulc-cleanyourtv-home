@@ -26,11 +26,11 @@ public class PlaybackTest {
         assertEquals(0, RecentGrid.nearest(-500f, 5));
         assertEquals(4, RecentGrid.nearest(5000f, 5));
         // Down from a card to the pill under its middle, and Up from a pill to the card over its middle.
-        assertEquals(9, PlayerBar.ROW);
+        assertEquals(7, PlayerBar.ROW);
         assertEquals(0, RecentGrid.nearest(RecentGrid.middle(0, 5), PlayerBar.ROW));
-        assertEquals(4, RecentGrid.nearest(RecentGrid.middle(2, 5), PlayerBar.ROW));
-        assertEquals(8, RecentGrid.nearest(RecentGrid.middle(4, 5), PlayerBar.ROW));
-        assertEquals(2, RecentGrid.nearest(RecentGrid.middle(4, PlayerBar.ROW), 5));
+        assertEquals(3, RecentGrid.nearest(RecentGrid.middle(2, 5), PlayerBar.ROW));
+        assertEquals(6, RecentGrid.nearest(RecentGrid.middle(4, 5), PlayerBar.ROW));
+        assertEquals(3, RecentGrid.nearest(RecentGrid.middle(4, PlayerBar.ROW), 5));
         // A pill's colours part way to the remote's: white glass to white, white words to dark ink.
         assertEquals(PlayerBar.GLASS, PlayerBar.blend(PlayerBar.GLASS, PlayerBar.ON, 0f));
         assertEquals(PlayerBar.ON, PlayerBar.blend(PlayerBar.GLASS, PlayerBar.ON, 1f));

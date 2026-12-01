@@ -109,7 +109,7 @@ import java.util.Locale;
  * kept until what they say changes; subtitles are read and network asked off the main thread, with their timeouts.
  */
 @OptIn(markerClass = UnstableApi.class)
-public final class VodActivity extends Activity implements VodSubs.Listener {
+public final class VodActivity extends Activity implements VodSubs.Listener, GlassMarks.Picture {
     static final String TITLE = "title", EPISODE = "episode", START = "start", CHOOSE = "choose";
     /** What TvActivity is asked to open (View Details): a title's key. */
     static final String DETAILS = "vod.details";
@@ -988,33 +988,42 @@ public final class VodActivity extends Activity implements VodSubs.Listener {
         return false;
     }
 
-    /** OK on IMAX: Normal (the shape every film starts with, else Fit) and IMAX in turn; its menu has IMAX Full. */
+    /** OK on IMAX: Normal (the shape every film starts with, else Fit) and IMAX in turn; its menu has IMAX Full (GlassMarks). */
     void toggleImax() {
-        boolean on = PlayerPrefs.isImax(PlayerPrefs.vodAspectFor(this, titleKey()));
-        int normal = PlayerPrefs.isImax(PlayerPrefs.vodAspect(this)) ? PlayerPrefs.FIT : PlayerPrefs.vodAspect(this);
-        chooseImax(on ? normal : PlayerPrefs.IMAX);
+        GlassMarks.toggleImax(this);
+    }
+
+    @Override public int aspectNow() {
+        return PlayerPrefs.vodAspectFor(this, titleKey());
+    }
+
+    @Override public int aspectDefault() {
+        return PlayerPrefs.vodAspect(this);
+    }
+
+    @Override public int enhanceNow() {
+        return PlayerPrefs.enhance(this);
     }
 
     /** A shape chosen from IMAX's button or menu, with a word at the top. */
-    void chooseImax(int mode) {
+    @Override public void chooseImax(int mode) {
         setAspect(mode);
-        say(mode == PlayerPrefs.IMAX_FULL ? "IMAX Full on" : PlayerPrefs.isImax(mode) ? "IMAX on" : "IMAX off");
+        say(GlassMarks.imaxWords(mode));
     }
 
     /** OK on Enhance: Off, Auto, Strong in turn. */
     void cycleEnhance() {
-        chooseEnhance((PlayerPrefs.enhance(this) + 1) % (com.gathin.homefieldtv.prefs.Enhance.STRONG + 1));
+        chooseEnhance(GlassMarks.enhanceNext(PlayerPrefs.enhance(this)));
     }
 
     /** Enhance chosen from its button or menu, with a word at the top: its mode, or why it can't be on for this picture. */
-    void chooseEnhance(int mode) {
+    @Override public void chooseEnhance(int mode) {
         setEnhance(mode);
         say(enhanceWords(mode));
     }
 
     /** "Enhance: Auto", or why it isn't applied ("Enhance not available for HDR"). */
     String enhanceWords(int mode) {
-        if (mode <= com.gathin.homefieldtv.prefs.Enhance.OFF) return "Enhance: Off";
         String why;
         if (enhance != null) {
             why = enhance.on() ? "" : EnhanceControl.why();
@@ -1022,9 +1031,9 @@ public final class VodActivity extends Activity implements VodSubs.Listener {
             // No player (previews): decided from what is known to play, as EnhanceControl decides it.
             TrackFormats.Shown s = playing();
             boolean hdr = s != null && s.known() && !s.hdr.isEmpty() && !s.hdr.startsWith("SDR");
-            why = com.gathin.homefieldtv.prefs.Enhance.decide(mode, 1280, 720, 1920, 1080, hdr, false, false, false).why;
+            why = GlassMarks.whyFor(mode, hdr);
         }
-        return why == null || why.isEmpty() ? "Enhance: " + com.gathin.homefieldtv.prefs.Enhance.NAMES[mode] : why;
+        return GlassMarks.enhanceWords(mode, why);
     }
 
     static int buttonIcon(int b) {
