@@ -154,12 +154,12 @@ final class FormatWatch implements Player.Listener, AnalyticsListener {
     }
 
     /**
-     * The live card's badge row from what really plays (TrackFormats.badges: UHD · HDR10 · 50 FPS · 5.1 · AD · S ·
+     * The live card's badge row from what really plays (TrackFormats.badges: UHD · HDR10 · 50 FPS · 5.1 · AD · S);
      * LIVE); empty until its tracks are known.
      */
-    List<String> badges(int fps, boolean live) {
+    List<String> badges(int fps) {
         if (!heard) return new java.util.ArrayList<>();
-        return TrackFormats.badges(video, decodedW, decodedH, audio, says, fps, ad, subs, live);
+        return TrackFormats.badges(video, decodedW, decodedH, audio, says, fps, ad, subs);
     }
 
     @Override public void onVideoSizeChanged(@NonNull VideoSize size) {

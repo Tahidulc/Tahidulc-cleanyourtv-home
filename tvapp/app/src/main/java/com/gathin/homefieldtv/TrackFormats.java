@@ -441,11 +441,12 @@ final class TrackFormats {
     /**
      * Pure: the classic guide's badge row for what really plays, from the same reading: its quality (UHD, QHD, FHD, HD,
      * SD), its HDR as the stream has it (DV, HDR10+, HDR10, HLG; none for SDR), its frames a second ("50 FPS"), its sound
-     * (ATMOS, 7.1, 5.1, STEREO, MONO), AD where an audio-described track is offered, S where subtitles are, and LIVE;
-     * each left out where not known.
+     * (ATMOS; Dolby's or DTS's mark, then 7.1, 5.1, STEREO, MONO), AD where an audio-described track is offered and S
+     * where subtitles are; each left out where not known (no LIVE: the family's "get rid of the live box"). Drawn as
+     * marks (FormatMarks: the formats' logos where there are some).
      */
     static List<String> badges(Format video, int decodedW, int decodedH, Format audio, String says, int fps, boolean ad,
-                               boolean subs, boolean live) {
+                               boolean subs) {
         List<String> out = new ArrayList<>(7);
         if (video != null) {
             int w = decodedW > 0 ? decodedW : video.width, h = decodedH > 0 ? decodedH : video.height;
@@ -461,13 +462,15 @@ final class TrackFormats {
             if (atmos(audio.sampleMimeType, audio.codecs, label, says)) {
                 out.add("ATMOS");
             } else {
+                String name = soundName(audio.sampleMimeType, audio.codecs, label, says);
+                if (name.startsWith("Dolby")) out.add("DOLBY");
+                else if (name.startsWith("DTS")) out.add(name.toUpperCase(Locale.ROOT));
                 String ch = channels(audio.channelCount);
                 if (!ch.isEmpty()) out.add(ch.toUpperCase(Locale.ROOT));
             }
         }
         if (ad) out.add("AD");
         if (subs) out.add("S");
-        if (live) out.add("LIVE");
         return out;
     }
 

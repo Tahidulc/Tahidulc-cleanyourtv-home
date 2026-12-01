@@ -72,6 +72,8 @@ final class VodOverlay extends View {
     private final TextPaint noteP = Type.paint(22f, Type.MEDIUM, Look07.L1), errorP = Type.paint(32f, Type.MEDIUM, Look07.L1);
     private final Frost card = new Frost(Look07.MAT_DARK);
     private final Shaders previews = new Shaders();
+    /** The foot's chips as marks, 26 high as the chips were. */
+    private final FormatMarks.Style chipMarks = new FormatMarks.Style(Pills.CHIP_H, Look07.L1, 0x8CEBEBF5);
     private final Paint previewFill = new Paint(Paint.ANTI_ALIAS_FLAG), previewRing = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint previewTimeP = Type.clock(34f, Type.BOLD, Look07.L1);
     private final SourcePicker.Mark mark = new SourcePicker.Mark();
@@ -179,7 +181,8 @@ final class VodOverlay extends View {
         if (p == null) return;
         float cy = Ui.f(SOURCE_Y), x = Ui.f(SEEK_X0);
         x += mark.draw(c, x, cy, Ui.f(34), p.torbox, p.playlist, Ui.f(320));
-        for (String m : a.chips()) x += Ui.f(12) + Pills.chip(c, x + Ui.f(12), cy, m);
+        // As marks (FormatMarks: HDR10, Dolby Vision, Dolby Atmos as their logos), as the live card's badges.
+        for (String m : a.chips()) x += Ui.f(12) + FormatMarks.draw(c, getContext(), x + Ui.f(12), cy, m, chipMarks);
         String n = a.copiesWords();
         if (!n.isEmpty()) c.drawText(n, x + Ui.f(20), Type.centred(countP, cy), countP);
     }

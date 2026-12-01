@@ -263,10 +263,10 @@ final class LiveTv {
 
     /**
      * The info card's badge row for the channel playing, from its real tracks (TrackFormats.badges: UHD · HDR10 · 50 FPS
-     * · 5.1 · AD · S · LIVE; LIVE only at the live edge); empty until they are known.
+     * · 5.1 · AD · S); empty until they are known.
      */
     List<String> badges() {
-        return formats.badges(fps(), cur != null && !behind());
+        return formats.badges(fps());
     }
 
     /** Previews: the stand-in stream offers an audio-described track and subtitles. */

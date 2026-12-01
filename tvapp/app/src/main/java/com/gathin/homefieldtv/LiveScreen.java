@@ -1039,7 +1039,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
 
     /**
      * The info card's badge row for the channel playing (mock-up Q1): what really plays, from its tracks, by the same
-     * reading as the film player's chips and the tag (TrackFormats.badges): UHD · HDR10 · 50 FPS · 5.1 · AD · S · LIVE;
+     * reading as the film player's chips and the tag (TrackFormats.badges): UHD · HDR10 · 50 FPS · 5.1 · AD · S as marks;
      * before the tracks are known, the player's badge, frames a second and channels as before (FHD, 50 FPS, STEREO).
      */
     static List<String> chips(LiveTv live) {

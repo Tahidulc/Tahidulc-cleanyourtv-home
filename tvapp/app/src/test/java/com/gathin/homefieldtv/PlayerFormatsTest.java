@@ -254,15 +254,30 @@ public class PlayerFormatsTest {
         // UHD · HDR10 · 50 FPS · 5.1 · AD · S · LIVE, from the stream's real values.
         Format uhd = video(MimeTypes.VIDEO_H265, "hvc1.2.4.L153", 3840, 2160, C.COLOR_TRANSFER_ST2084);
         Format dd = sound(MimeTypes.AUDIO_E_AC3, null, 6, "en", null);
-        assertEquals(Arrays.asList("UHD", "HDR10", "50 FPS", "5.1", "AD", "S", "LIVE"),
-                TrackFormats.badges(uhd, 0, 0, dd, "", 50, true, true, true));
+        assertEquals("no LIVE box: the family's", Arrays.asList("UHD", "HDR10", "50 FPS", "DOLBY", "5.1", "AD", "S"),
+                TrackFormats.badges(uhd, 0, 0, dd, "", 50, true, true));
+        assertEquals(Arrays.asList("HD", "DTS-HD MA", "7.1"),
+                TrackFormats.badges(video(MimeTypes.VIDEO_H264, null, 1280, 720, Format.NO_VALUE), 0, 0, sound(MimeTypes.AUDIO_DTS_HD, null, 8, "en", null), "", 0, false, false));
         // An HD channel in SDR with stereo, behind live: no HDR badge, no LIVE; nothing known, nothing said.
         Format hd = video(MimeTypes.VIDEO_H264, "avc1.640028", 1280, 720, Format.NO_VALUE);
         assertEquals(Arrays.asList("HD", "25 FPS", "STEREO"),
-                TrackFormats.badges(hd, 0, 0, sound(MimeTypes.AUDIO_AAC, null, 2, "en", null), "", 25, false, false, false));
+                TrackFormats.badges(hd, 0, 0, sound(MimeTypes.AUDIO_AAC, null, 2, "en", null), "", 25, false, false));
         assertEquals(Arrays.asList("FHD", "DV", "ATMOS"), TrackFormats.badges(video(MimeTypes.VIDEO_DOLBY_VISION, "dvhe.08.06", 1920, 1080,
-                C.COLOR_TRANSFER_ST2084), 0, 0, sound(MimeTypes.AUDIO_E_AC3_JOC, null, 6, "en", null), "", 0, false, false, false));
-        assertEquals(Arrays.asList("LIVE"), TrackFormats.badges(null, 0, 0, null, "", 0, false, false, true));
+                C.COLOR_TRANSFER_ST2084), 0, 0, sound(MimeTypes.AUDIO_E_AC3_JOC, null, 6, "en", null), "", 0, false, false));
+        assertTrue(TrackFormats.badges(null, 0, 0, null, "", 0, false, false).isEmpty());
+        // Drawn as marks: the formats' logos where the app has them, the rest in outlined boxes, subtitles as a glyph.
+        assertEquals("[logo:HDR10]", FormatMarks.pieces("HDR10").toString());
+        assertEquals("[logo:HDR10+]", FormatMarks.pieces("HDR10+").toString());
+        assertEquals("[logo:DOLBY VISION]", FormatMarks.pieces("DV").toString());
+        assertEquals("[logo:DOLBY VISION, →, logo:HDR10]", FormatMarks.pieces("DOLBY VISION → HDR10").toString());
+        assertEquals("[logo:DOLBY ATMOS, text:7.1]", FormatMarks.pieces("Dolby Atmos 7.1").toString());
+        assertEquals("[logo:DOLBY ATMOS, →, text:5.1]", FormatMarks.pieces("Atmos (decoded to 5.1)").toString());
+        assertEquals("[logo:DOLBY, text:DD+ 5.1]", FormatMarks.pieces("DOLBY DIGITAL+ 5.1").toString());
+        assertEquals("[logo:DOLBY]", FormatMarks.pieces("DOLBY").toString());
+        assertEquals("[text:UHD]", FormatMarks.pieces("UHD").toString());
+        assertEquals("[text:HLG]", FormatMarks.pieces("HLG").toString());
+        assertEquals("[text:DTS-HD MA 7.1]", FormatMarks.pieces("DTS-HD MA 7.1").toString());
+        assertEquals("[subs]", FormatMarks.pieces("S").toString());
         // An audio-described track by its role or its label.
         assertTrue(TrackFormats.describes(new Format.Builder().setRoleFlags(C.ROLE_FLAG_DESCRIBES_VIDEO).build()));
         assertTrue(TrackFormats.describes(sound(MimeTypes.AUDIO_AAC, null, 2, "en", "English (AD)")));
@@ -428,7 +443,7 @@ public class PlayerFormatsTest {
         LiveScreen screen = (LiveScreen) a.top();
         FormatTag tag = screen.formatTagView();
         // The channel's card at the foot has the chips from its tracks: no tag doubling them, nor after the card goes.
-        assertEquals(Arrays.asList("FHD", "STEREO", "LIVE"), LiveScreen.chips(a.live));
+        assertEquals(Arrays.asList("FHD", "STEREO"), LiveScreen.chips(a.live));
         assertFalse(tag.showing());
         press(a, KeyEvent.KEYCODE_BACK);
         assertFalse(tag.showing());
