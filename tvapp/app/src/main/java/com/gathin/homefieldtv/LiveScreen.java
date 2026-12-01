@@ -92,6 +92,10 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     private BrowseRows rows;
     /** The scoreboard over a match (BoardLayer): it takes the remote first while its menu or its card is up. */
     private BoardLayer board;
+    /** The channel change's colour wipe (T1): a band of the new channel's colour sweeping across as it starts. */
+    private ChannelWipe wipe;
+    /** The information panel springing up once the band has gone by. */
+    private final Runnable cardUp = this::cardUp;
     /** The live screen's rows (the playlist's groups) and where the remote is in them. */
     private final List<Row> groups = new ArrayList<>();
     private final Map<String, Integer> rowOf = new HashMap<>();
@@ -182,7 +186,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         PinScreen.forChannel(tv, c, () -> {
             if (tv.showing(this)) {
                 tv.live.play(c);
-                switched();
+                switched(true);
             } else {
                 start = c;
                 seen = false;
@@ -236,6 +240,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         dialog = new DialogCard(tv);
         dialog.setHost(this);
         root.addView(board, new FrameLayout.LayoutParams(-1, -1));
+        wipe = new ChannelWipe(tv);
+        root.addView(wipe, new FrameLayout.LayoutParams(Math.round(Ui.f(ChannelWipe.BAND_W)), -1));
         root.addView(browse, new FrameLayout.LayoutParams(-1, -1));
         // The panels (the card and the overlay's scrim) under the recent channels and the settings' pills.
         root.addView(panels, new FrameLayout.LayoutParams(-1, -1));
@@ -260,6 +266,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         tv.live.subs.asker = asker;
         tv.live.place(tv.fullScreen());
         boolean fresh = start != null || !seen;
+        Channel before = tv.live.channel();
         if (start != null) {
             tv.live.play(start);
             start = null;
@@ -269,7 +276,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         seen = true;
         // The card comes up on a channel changed to (TiviMate's "Show info panel at the bottom when switching
         // channels"), not when a screen over this one closes.
-        if (fresh) switched();
+        Channel now = tv.live.channel();
+        if (fresh) switched(before != null && now != null && !before.key.equals(now.key));
         else setMode(NONE);
         board.start();
         // A while into watching: what the screens under it hold that playback doesn't need is let go (Guard.watching).
@@ -285,6 +293,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         h.removeCallbacks(hide);
         h.removeCallbacks(digitsDone);
         h.removeCallbacks(askPicture);
+        h.removeCallbacks(cardUp);
+        wipe.stop();
         mode = NONE;
         peek = null;
         Fade.show(panels, false, 0);
@@ -405,8 +415,30 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
      * A channel changed to: the information panel pops up from the foot for Settings › Live TV › Information panel stays
      * for (5 seconds as it comes; each further change starting it again), then drops away; or until Back.
      */
-    private void switched() {
+    private void switched(boolean changed) {
+        boolean up = mode == BANNER;
+        // T1: the stream has started already; the band only covers the change (none while zapping, one short band where
+        // it lands), the card springing up as the band leaves.
+        long wait = changed && fullScreen() ? wipe.changed(tv.live.channel()) : 0;
         setMode(BANNER);
+        h.removeCallbacks(cardUp);
+        if (wait > 0 && !up && !Exec.inline) {
+            pop.jump(0f);
+            h.postDelayed(cardUp, wait);
+        }
+    }
+
+    private void cardUp() {
+        if (mode == BANNER && !dropping) {
+            pop.to(1f);
+            panels.invalidate();
+        }
+    }
+
+    /** The picture on the whole screen, live (not moved back behind catch-up or a film). */
+    private boolean fullScreen() {
+        android.graphics.Rect w = tv.live.where(), f = tv.fullScreen();
+        return w != null && !w.isEmpty() && w.width() >= f.width() - 1 && w.height() >= f.height() - 1 && !tv.live.behind();
     }
 
     private Channel step(Channel from, int dir) {
@@ -424,7 +456,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
             return;
         }
         tv.live.play(c);
-        switched();
+        switched(true);
     }
 
     /**

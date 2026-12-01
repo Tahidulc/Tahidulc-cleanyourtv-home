@@ -93,6 +93,8 @@ public final class TvActivity extends Activity {
         Theme.apply(this);
         // Settings → Appearance → Animations: Full or Lite (Automatic: Lite on a slower TV), before any screen draws.
         Motion.load(this);
+        // The scoreboard's pop-up and goal sounds under the commentary (about -8 dB), never ducking the programme.
+        com.gathin.broadcast.Sfx.level = com.gathin.broadcast.Sfx.UNDER_PROGRAMME;
         getWindow().setBackgroundDrawable(windowGround = new WindowGround(Dark.GROUND));
         Dark.init(this);
         PosterArt.init(this);
@@ -526,6 +528,8 @@ public final class TvActivity extends Activity {
             v.setAlpha(1f);
             v.setVisibility(View.VISIBLE);
             s.opening();
+        } else if (was != null && was.built() && !Exec.inline && enterOver(s, v, was.view())) {
+            // Its own way in over the page under it (T3: the poster flying into its cover).
         } else {
             crossFade(v, was == null || !was.built() ? null : was.view(), false);
         }
@@ -559,6 +563,16 @@ public final class TvActivity extends Activity {
         gone.animate().cancel();
         if (Exec.inline) {
             detach(gone);
+        } else if (s.leavesOver(() -> {
+            detach(gone);
+            gone.setVisibility(View.VISIBLE);
+            covered();
+        })) {
+            // Its own way out over the page under it (T3: the poster flying home).
+            covered();
+            if (resumed) t.shown();
+            catalogueFollows();
+            return;
         } else if (s.overlay() && s.closing(() -> detach(gone))) {
             // The overlay goes its own way (its panel sliding out), then is taken away.
             covered();
@@ -577,6 +591,24 @@ public final class TvActivity extends Activity {
         if (resumed) t.shown();
         covered();
         catalogueFollows();
+    }
+
+    /** s takes itself in over out (whole under it until s says it is in, then hidden): false when it doesn't. */
+    private boolean enterOver(Screen s, View in, View out) {
+        in.animate().cancel();
+        out.animate().cancel();
+        boolean took = s.entersOver(() -> {
+            if (top() == s && out.getParent() != null) {
+                out.setAlpha(1f);
+                out.setVisibility(View.GONE);
+                covered();
+            }
+        });
+        if (!took) return false;
+        in.setAlpha(1f);
+        in.setVisibility(View.VISIBLE);
+        out.setAlpha(1f);
+        return true;
     }
 
     /** Back to Home, then s over it, fading in over the screen that was on top. */

@@ -51,6 +51,19 @@ abstract class Screen {
     /** An overlay put on top: its own way in (the panel sliding in). */
     void opening() {}
 
+    /**
+     * Takes itself in over the screen under it (a poster flying into its cover), that one staying on screen until done
+     * runs; false for the usual cross-fade.
+     */
+    boolean entersOver(Runnable done) {
+        return false;
+    }
+
+    /** Takes itself out over the screen under it (back to the poster it flew from), then done (true); false: the fade. */
+    boolean leavesOver(Runnable done) {
+        return false;
+    }
+
     /** An overlay closed: its own way out, then done (true); false for the usual fade. */
     boolean closing(Runnable done) {
         return false;

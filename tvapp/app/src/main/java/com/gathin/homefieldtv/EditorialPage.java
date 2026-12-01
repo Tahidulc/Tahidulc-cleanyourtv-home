@@ -350,6 +350,11 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
             }
             rows.add(r);
         }
+        if (CategorySet.HOME.equals(page)) {
+            // Home's Live now among the films and series, after the first row (Continue Watching).
+            if (!LiveNowRow.fresh(liveRow, System.currentTimeMillis())) liveRow = LiveNowRow.make(tv, liveKnown);
+            if (liveRow != null) rows.add(Math.min(1, rows.size()), liveRow);
+        }
         Shelves.Shelf hs = heroEntry == null ? null : shelves.get(heroEntry.id);
         if (hs != heroFrom) {
             heroFrom = hs;
@@ -359,6 +364,13 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
         if (rows.isEmpty() && heroCards.isEmpty()) view.note(emptyHead(), emptyWhy());
         else view.note("", "");
     }
+
+    /** Home's Live now row (LiveNowRow), made again as a programme's picture comes. */
+    private Editorial.Row liveRow;
+    private final Runnable liveKnown = () -> {
+        liveRow = null;
+        publish();
+    };
 
     private Editorial.Row row(CategorySet.Entry e, Shelves.Shelf s) {
         List<Editorial.Card> cards = new ArrayList<>(s.picks.size());
@@ -488,7 +500,8 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
         // titles the remote only passes (the logos looked for ahead wait too).
         boolean passing = view.holding();
         MarksAhead.hold(passing);
-        if (!passing) view.ground(card.wide);
+        // (Live now's cards keep the page's picture: a channel's logo is no page ground.)
+        if (!passing && card.channel == null) view.ground(card.wide);
         restingOn = card;
         // Its trailer, after a rest, the remote in the page (the carousel's behind its words).
         if (!view.active()) trailer.moved();
@@ -514,7 +527,7 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
     @Override public void landed(Editorial.Row row, Editorial.Card card) {
         MarksAhead.hold(false);
         if (view == null || card == null) return;
-        view.ground(card.wide);
+        if (card.channel == null) view.ground(card.wide);
         readAhead(row == null);
         marksAhead();
     }
@@ -815,6 +828,12 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
     // ---- OK -----------------------------------------------------------------------------------------------------------
 
     @Override public void chosen(Editorial.Row row, Editorial.Card card) {
+        if (card.channel != null) {
+            // Live now: the channel full screen.
+            tv.watch(card.channel);
+            return;
+        }
+        CoverFlight.arm(view.flight());
         Shelves.Pick p = card.pick;
         if (p.point != null && carryOn(p.point)) return;
         if (p.title != null) {
