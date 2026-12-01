@@ -922,3 +922,5 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 **IMAX and Enhance for films and TV shows only (5.50).** Live TV no longer has the IMAX and Enhance buttons, IMAX aspect or the every-channel switch; the film player keeps both.
 
 **Live TV without buffering (5.51).** The TV's one-stream-at-a-time gate and fast reconnect, a steadier live buffer, the Wi-Fi held at full speed while playing, Live TV stopped before a film opens, and the guide refresh and picture look-ups waiting until playback stops.
+
+**A new Live TV top bar and the scoreboard work (5.52).** Two glass pills (the playlist, and History, Search, List, Cast, More); Tiles pop-outs with player pictures and its added-time tab; the full-time table and stats in the competition's colour with moving rows and a swish.
