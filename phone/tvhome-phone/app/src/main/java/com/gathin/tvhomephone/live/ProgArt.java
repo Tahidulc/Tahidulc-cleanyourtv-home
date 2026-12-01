@@ -66,16 +66,17 @@ final class ProgArt {
     static final int WIDTH = 1280;
     static final long SEASON_KEEP_MS = 14L * 24 * 3600_000L;
 
-    /** One programme's look: the programme as the finder takes it, and the one always there. */
+    /** One programme's look: the programme as the finder takes it, the one always there, and its key in the kept file. */
     static final class Look {
         final PicFinder.Programme p;
-        final String always;
+        final String always, id;
         volatile String url;
-        boolean queued;
+        boolean queued, warm;
 
-        Look(PicFinder.Programme p, String always) {
+        Look(PicFinder.Programme p, String always, String id) {
             this.p = p;
             this.always = always;
+            this.id = id;
         }
     }
 
@@ -86,18 +87,34 @@ final class ProgArt {
             return size() > KEEP_MAX;
         }
     };
-    private static final ArrayDeque<Look> QUEUE = new ArrayDeque<>();
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
+    /** What each programme's pictures were (this run or the last), by its key (Look.id), kept on disk (pictures.tsv). */
+    private static final Map<String, String> KEPT = new LinkedHashMap<String, String>(256, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, String> e) {
+            return size() > KEEP_MAX;
+        }
+    };
+    /** The look-ups at once, and the warm-up's most waiting. */
+    static final int THREADS = 3, WARM_MAX = 300;
+    /** The guide scrolled this recently: moving fast (the warm-up and the checks wait). */
+    static final long MOVING_MS = 500;
+    private static final ArrayDeque<Look> QUEUE = new ArrayDeque<>(), WARM = new ArrayDeque<>();
+    private static final ArrayDeque<Runnable> CHECKS = new ArrayDeque<>();
+    private static final ExecutorService WORKER = Executors.newFixedThreadPool(THREADS, r -> {
         Thread t = new Thread(r, "prog-art");
         t.setDaemon(true);
         t.setPriority(Thread.NORM_PRIORITY - 1);
         return t;
     });
     private static final List<Runnable> LISTENERS = new CopyOnWriteArrayList<>();
-    private static boolean running, loaded;
-    private static int unsaved;
+    private static int running;
+    private static volatile boolean loaded;
+    private static int unsaved, keptUnsaved;
     private static volatile boolean told;
     private static long lastSearch;
+    private static volatile long movedAt;
+    /** A screenful's look-ups timed for the phone's timing log: from the first asked to the last found. */
+    private static long batchAt;
+    private static int batchAsked, batchKept;
     /** The application's context (never an activity's). */
     @android.annotation.SuppressLint("StaticFieldLeak")
     private static volatile Context app;
@@ -127,13 +144,70 @@ final class ProgArt {
         if (a == null) art[i] = a = resolve(c, ch, s, i);
         if (a instanceof String) return (String) a;
         Look k = (Look) a;
+        // The look is kept (not its address): a picture shown before it was checked may yet be replaced (check()).
         String u = k.url;
-        if (u != null) {
-            art[i] = u;
-            return u;
-        }
+        if (u != null) return u;
         ask(k);
         return null;
+    }
+
+    /** Pure: a programme's key in the kept file: its channel's key, its start and its title (the same across starts). */
+    static String keyOf(Channel ch, Guide.Schedule s, int i) {
+        return ch.key + "|" + s.start[i] + "|" + Integer.toHexString(s.title[i].hashCode());
+    }
+
+    /** In the JVM tests: nothing read ahead (the screens' tests draw the guide with no catalogues to ask). */
+    static final boolean UNDER_TEST = "robolectric".equals(android.os.Build.FINGERPRINT);
+
+    /** The guide scrolled: the warm-up and the checks wait while it moves fast. */
+    static void moved() {
+        movedAt = System.currentTimeMillis();
+    }
+
+    /** Whether the work that can wait waits now: a stream starting, or the guide moving fast. */
+    static boolean paused() {
+        return ApiGate.starting() || System.currentTimeMillis() - movedAt < MOVING_MS;
+    }
+
+    /**
+     * Ahead of being drawn: the pictures of these channels' programmes from from to to, at low priority (after what is
+     * drawn, paused while a stream starts or the guide moves fast), each once. Main thread.
+     */
+    static void warm(Context c, List<Channel> channels, long from, long to) {
+        if (UNDER_TEST) return;
+        if (app == null) app = c.getApplicationContext();
+        Library lib = Library.get(c);
+        synchronized (LOCK) {
+            for (Channel ch : channels) {
+                Guide.Schedule s = ch == null ? null : lib.schedule(ch.key);
+                if (s == null || s.start.length == 0) continue;
+                Object[] art = s.art;
+                if (art == null || art.length != s.start.length) s.art = art = new Object[s.start.length];
+                for (int i = 0; i < s.start.length; i++) {
+                    if (s.stop[i] <= from || s.start[i] >= to || art[i] != null) continue;
+                    Object a = resolve(c, ch, s, i, false);
+                    art[i] = a;
+                    if (!(a instanceof Look)) continue;
+                    Look k = (Look) a;
+                    k.queued = k.warm = true;
+                    WARM.addLast(k);
+                    while (WARM.size() > WARM_MAX) WARM.removeFirst().queued = false;
+                }
+            }
+            kick();
+        }
+    }
+
+    /** The catalogues' pages for these channels from from to to read ahead (PicFinder.prefetch), at low priority. */
+    static void prefetch(Context c, List<Channel> channels, long from, long to) {
+        if (UNDER_TEST) return;
+        if (app == null) app = c.getApplicationContext();
+        List<String> names = new ArrayList<>();
+        for (Channel ch : channels) if (ch != null) names.add(ch.name);
+        synchronized (LOCK) {
+            CHECKS.addFirst(() -> finder(app).prefetch(names, from, to));
+            kick();
+        }
     }
 
     /**
@@ -150,12 +224,28 @@ final class ProgArt {
     }
 
     private static Object resolve(Context c, Channel ch, Guide.Schedule s, int i) {
+        return resolve(c, ch, s, i, true);
+    }
+
+    /** Programme i's look; found before (kept, this run or the last) its address at once; asked for when ask. */
+    private static Object resolve(Context c, Channel ch, Guide.Schedule s, int i, boolean ask) {
         if (ch == null) return s.pic(i);
         if (app == null) app = c.getApplicationContext();
         PicFinder.Programme p = new PicFinder.Programme(ch.name, ch.group, s.title[i], s.desc == null ? "" : s.desc[i], s.category(i),
                 s.start[i], s.stop[i], s.pic(i), ch.logo);
-        Look k = new Look(p, fallback(ch, s, i));
-        ask(k);
+        Look k = new Look(p, fallback(ch, s, i), keyOf(ch, s, i));
+        if (loaded) {
+            String last;
+            synchronized (LOCK) {
+                last = KEPT.get(k.id);
+            }
+            if (last != null) {
+                // The pictures found last time: shown at once, nothing asked.
+                k.url = last;
+                return k;
+            }
+        }
+        if (ask) ask(k);
         return k;
     }
 
@@ -174,41 +264,137 @@ final class ProgArt {
 
     private static void ask(Look k) {
         synchronized (LOCK) {
-            if (k.queued || k.url != null) return;
+            if (k.url != null) return;
+            if (k.queued && k.warm) WARM.remove(k);
+            else if (k.queued) return;
             k.queued = true;
+            k.warm = false;
             QUEUE.addFirst(k);
             while (QUEUE.size() > WAITING_MAX) QUEUE.removeLast().queued = false;
-            if (!running) {
-                running = true;
-                WORKER.execute(ProgArt::work);
+            if (batchAsked == 0) {
+                batchAt = System.currentTimeMillis();
+                batchKept = 0;
             }
+            batchAsked++;
+            kick();
         }
     }
 
-    /** The looks waiting, newest first. */
+    /** More workers started while there is work for them (THREADS at most). LOCK held. */
+    private static void kick() {
+        int want = Math.min(THREADS, QUEUE.size() + WARM.size() + CHECKS.size());
+        while (running < want) {
+            running++;
+            WORKER.execute(ProgArt::work);
+        }
+        LOCK.notifyAll();
+    }
+
+    /** What a worker does next: what is drawn first (the newest), then (unless paused) the warm-up, then the checks. */
+    private static Object next() {
+        Look k = QUEUE.pollFirst();
+        if (k != null) return k;
+        if (paused()) return null;
+        k = WARM.pollFirst();
+        if (k != null) return k;
+        return CHECKS.pollFirst();
+    }
+
+    /** The looks waiting, newest first; the warm-up and the checks after them. */
     private static void work() {
         Context c = app;
         if (!loaded) read(c);
         PicFinder f = finder(c);
         while (true) {
-            Look k;
+            Object job;
             synchronized (LOCK) {
-                k = QUEUE.pollFirst();
-                if (k == null) {
-                    running = false;
+                job = next();
+                while (job == null && (!WARM.isEmpty() || !CHECKS.isEmpty())) {
+                    // Only what waits for the pause: a moment, then again.
+                    try {
+                        LOCK.wait(150);
+                    } catch (InterruptedException e) {
+                        break;
+                    }
+                    job = next();
+                }
+                if (job == null) {
+                    running--;
+                    if (running == 0 && batchAsked > 0) batchDone(c, f);
                     break;
                 }
             }
-            String found;
-            try {
-                found = f.find(k.p).chain;
-            } catch (RuntimeException e) {
-                found = k.p.epg;
+            if (job instanceof Runnable) {
+                try {
+                    ((Runnable) job).run();
+                } catch (RuntimeException ignored) {
+                    // asked again when wanted
+                }
+                continue;
             }
-            done(k, PicSources.chain(found, k.always));
+            Look k = (Look) job;
+            String last;
+            synchronized (LOCK) {
+                last = KEPT.get(k.id);
+                if (last != null && !k.warm) batchKept++;
+            }
+            if (last != null) {
+                done(k, last);
+                continue;
+            }
+            PicFinder.Found found;
+            try {
+                found = f.quick(k.p);
+            } catch (RuntimeException e) {
+                found = null;
+            }
+            String use = PicSources.chain(found == null ? k.p.epg : found.chain, k.always);
+            done(k, use);
+            if (found != null && !found.later) keep(c, k.id, use);
+            if (found != null && !found.unvetted.isEmpty()) check(k, found);
             if (unsaved >= 20) write(c);
         }
         if (unsaved > 0) write(c);
+        if (keptUnsaved > 0) writeKept(c);
+    }
+
+    /** A picture shown before it was checked, checked in the background; a placeholder replaced (the screens told). */
+    private static void check(Look k, PicFinder.Found found) {
+        Runnable job = () -> {
+            PicFinder.Found again;
+            try {
+                again = finder(app).vet(found, k.p);
+            } catch (RuntimeException e) {
+                again = null;
+            }
+            if (again == null) return;
+            String use = PicSources.chain(again.chain, k.always);
+            keep(app, k.id, use);
+            done(k, use);
+        };
+        synchronized (LOCK) {
+            CHECKS.addLast(job);
+            while (CHECKS.size() > 200) CHECKS.removeFirst();
+            kick();
+        }
+    }
+
+    /** A screenful's look-ups all done: its line in the phone's timing log (how many, how long, where they came from). */
+    private static void batchDone(Context c, PicFinder f) {
+        long took = System.currentTimeMillis() - batchAt;
+        String line = String.format(java.util.Locale.ROOT, "pictures screen=%d at-once=%d found=%.2fs %s", batchAsked, batchKept,
+                took / 1000.0, f.stats.take());
+        batchAsked = 0;
+        PerfLog.note(c, line);
+    }
+
+    /** A programme's pictures kept (written out every so often, by the workers). */
+    private static void keep(Context c, String id, String url) {
+        synchronized (LOCK) {
+            KEPT.put(id, url);
+            keptUnsaved++;
+        }
+        if (keptUnsaved >= 20) writeKept(c);
     }
 
     /**
@@ -288,24 +474,90 @@ final class ProgArt {
     }
 
     private static void read(Context c) {
-        Map<String, String> got = new LinkedHashMap<>();
+        Map<String, String> got = new LinkedHashMap<>(), pics = new LinkedHashMap<>();
         if (c != null) {
-            File f = file(c);
-            if (f.isFile()) {
-                try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8), 16 * 1024)) {
-                    for (String line; (line = r.readLine()) != null; ) {
-                        int tab = line.indexOf('\t');
-                        if (tab > 0) got.put(line.substring(0, tab), line.substring(tab + 1));
-                    }
-                } catch (IOException ignored) {
-                    // looked for again
-                }
-            }
+            readInto(file(c), got, 0);
+            // The pictures found last time, for programmes not long past.
+            readInto(picturesFile(c), pics, System.currentTimeMillis() - 36 * 3600_000L);
         }
         synchronized (LOCK) {
+            if (loaded) return;
             for (Map.Entry<String, String> e : got.entrySet()) if (!FOUND.containsKey(e.getKey())) FOUND.put(e.getKey(), e.getValue());
+            for (Map.Entry<String, String> e : pics.entrySet()) if (!KEPT.containsKey(e.getKey())) KEPT.put(e.getKey(), e.getValue());
             loaded = true;
         }
+    }
+
+    /** A kept file's lines (key, tab, the rest) into out; with since, only programmes starting since then (their key's time). */
+    private static void readInto(File f, Map<String, String> out, long since) {
+        if (!f.isFile()) return;
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8), 16 * 1024)) {
+            for (String line; (line = r.readLine()) != null; ) {
+                int tab = line.indexOf('\t');
+                if (tab <= 0) continue;
+                String key = line.substring(0, tab);
+                if (since > 0 && startOf(key) < since) continue;
+                out.put(key, line.substring(tab + 1));
+            }
+        } catch (IOException ignored) {
+            // looked for again
+        }
+    }
+
+    /** Pure: a kept picture's programme start (its key's second part), 0 when it can't be read. */
+    static long startOf(String key) {
+        int a = key.indexOf('|'), b = a < 0 ? -1 : key.indexOf('|', a + 1);
+        if (a < 0 || b < 0) return 0;
+        try {
+            return Long.parseLong(key.substring(a + 1, b));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private static File picturesFile(Context c) {
+        File dir = new File(c.getFilesDir(), "live");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        return new File(dir, "pictures.tsv");
+    }
+
+    /** The pictures found, written to the app's files (the next start shows them at once). */
+    private static void writeKept(Context c) {
+        if (c == null) return;
+        List<String> lines;
+        synchronized (LOCK) {
+            lines = new ArrayList<>(KEPT.size());
+            for (Map.Entry<String, String> e : KEPT.entrySet()) lines.add(e.getKey() + "\t" + e.getValue());
+            keptUnsaved = 0;
+        }
+        File f = picturesFile(c), tmp = new File(f.getPath() + ".tmp");
+        try (Writer w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8), 16 * 1024)) {
+            for (String l : lines) {
+                w.write(l.replace('\n', ' '));
+                w.write('\n');
+            }
+        } catch (IOException e) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            return;
+        }
+        //noinspection ResultOfMethodCallIgnored
+        tmp.renameTo(f);
+    }
+
+    /** Tests: as a new start of the app has it: what was found written to its file, and let go from memory. */
+    static void newSessionForTests(Context c) {
+        if (loaded) writeKept(c);
+        synchronized (LOCK) {
+            KEPT.clear();
+            QUEUE.clear();
+            WARM.clear();
+            CHECKS.clear();
+            loaded = false;
+            batchAsked = 0;
+        }
+        finder = null;
     }
 
     private static void write(Context c) {

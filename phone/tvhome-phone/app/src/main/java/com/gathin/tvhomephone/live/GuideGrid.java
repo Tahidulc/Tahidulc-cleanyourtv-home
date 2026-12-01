@@ -135,6 +135,12 @@ final class GuideGrid extends FrameLayout {
         rows.setLayoutManager(new LinearLayoutManager(c));
         rows.setHasFixedSize(true);
         rows.setItemAnimator(null);
+        // The pictures' warm-up and checks wait while the guide moves fast (ProgArt).
+        rows.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(@androidx.annotation.NonNull RecyclerView v, int dx, int dy) {
+                if (dy != 0) ProgArt.moved();
+            }
+        });
         rows.setAdapter(adapter);
         rows.setClipToPadding(false);
         rows.setPadding(0, Ui.dp(c, 2), 0, Ui.dp(c, 16));
@@ -149,7 +155,15 @@ final class GuideGrid extends FrameLayout {
     void setChannels(List<Channel> list) {
         channels = list;
         adapter.notifyDataSetChanged();
+        // Ahead of being drawn, at low priority: the catalogues' pages and the first screenfuls' pictures over the next hours.
+        long now = System.currentTimeMillis();
+        List<Channel> first = new ArrayList<>(list.subList(0, Math.min(list.size(), WARM_ROWS)));
+        ProgArt.prefetch(getContext(), first, now - 3600_000L, now + 6 * 3600_000L);
+        ProgArt.warm(getContext(), first, now - 30 * 60_000L, now + 4 * 3600_000L);
     }
+
+    /** The rows whose pictures are found ahead as the guide's channels are put in (ProgArt.warm). */
+    static final int WARM_ROWS = 16;
 
     List<Channel> channels() { return channels; }
 
@@ -233,6 +247,7 @@ final class GuideGrid extends FrameLayout {
         float v = st.tl.clamp(o, Math.max(1, viewport()));
         if (v == st.offset) return;
         st.offset = v;
+        ProgArt.moved();
         invalidateAll();
         long left = st.tl.time(v);
         long day = Math.floorDiv(left + st.tz.getOffset(left), Timeline.DAY);

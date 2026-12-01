@@ -273,7 +273,8 @@ final class ProgPics {
                 Bitmap src = madeUp(url, k.w, k.h);
                 return src == null ? null : fill(src, url, k.w, k.h, k.mode);
             }
-            File f = file(url);
+            // Sky's and Virgin Media's pictures fetched at the width drawn here (PicSources.atWidth), not the largest.
+            File f = file(k.mode == LOGO ? url : PicSources.atWidth(url, PicSources.drawnWidth(k.w, k.h)));
             if (f == null || !f.isFile()) throw new java.io.IOException("not read");
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
@@ -354,7 +355,7 @@ final class ProgPics {
         if (url.startsWith("file:")) return new File(url.startsWith("file://") ? url.substring(7) : url.substring(5));
         Context c = app;
         if (c == null) return null;
-        return Glide.with(c).asFile().load(url).submit().get(25, TimeUnit.SECONDS);
+        return Glide.with(c).asFile().load(com.gathin.broadcast.PicFetch.routed(url)).submit().get(25, TimeUnit.SECONDS);
     }
 
     /** Where a mode's words end at its place's left (its free part from there to its right). */
