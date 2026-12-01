@@ -28,7 +28,8 @@ import com.gathin.homefieldtv.engine.Exec;
  *
  * The material's fill is a gradient made when the panel's height changes (not each frame). In Motion's Lite tier, while
  * the ground shows its picture's colour (the remote moving), a panel has that colour behind its fill rather than a new
- * picture each move.
+ * picture each move. Over a solid ground (the guide's: Ground.solid) a panel has that ground's one colour behind its fill
+ * (Settings › Colour theme's, under the dim's middle), on either tier, whatever the remote is on.
  */
 final class Frost {
     /** The mock-ups' materials: Look07.GLASS, MAT or MAT_DARK. */

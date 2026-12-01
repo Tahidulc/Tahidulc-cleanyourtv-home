@@ -36,7 +36,8 @@ import com.gathin.homefieldtv.prefs.ChannelEdits;
  *   its picture     on the panel's right (587 x 330): covering the box when it is of its shape, else the whole picture at
  *                   the box's height on its own colour (PicPlace: never zoomed in, faces whole, never enlarged past 1.5
  *                   times), its left edge faded into the panel and nothing over it (PanelArt, Pics.PANEL), cross-fading
- *                   as the remote moves; with no picture the words take the whole panel
+ *                   as the remote moves (calm: held through a run of presses, then the one it rests on); with no
+ *                   picture the words take the whole panel
  * </pre>
  *
  * The channel number being typed shows in a frosted box at the panel's top right. GuideScreen asks for the picture once
@@ -81,6 +82,8 @@ final class GuideBand extends View {
         art = new PanelArt(this, ART_W, PREVIEW_H, 1f);
         art.mode = Pics.PANEL;
         art.standIn = false;
+        // Held through a run of presses down the channels, as the page's ground is (no picture after picture).
+        art.calm = true;
         Shadows.prepare(SH_PREVIEW, PREVIEW_R);
     }
 

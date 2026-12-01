@@ -36,8 +36,19 @@ import java.lang.ref.WeakReference;
  * rested REST_MS on something (Frost's panels take that colour meanwhile, so nothing is sampled while moving; once the
  * ground has come to rest, the views over it are drawn again so their panels are frosted glass over the picture again).
  *
+ * <p>Every cross-fade starts from exactly what is on screen: a new picture that comes while one is still fading in takes
+ * over from the mix as it is then (caught into a picture of its own at the small size, Mixer), never from either picture
+ * drawn whole, so nothing snaps.
+ *
+ * <p>Solid (the TV guide, solid()): one colour, Settings › Colour theme's ground (Palette.GROUND) under the page's dim,
+ * whatever the remote is on: no picture, no tint and nothing fading as it moves (the family: "get rid of the colour change
+ * in the background depending on what programme I go over on the tv guide. Just have one colour for the background that
+ * I can pick in the settings"). Read as it draws, so a new theme shows at once; the frosted panels over it take that
+ * same colour (tintBehind).
+ *
  * <pre>
  *   Ground ground = new Ground(view);                 one per screen, made with its view
+ *   ground.solid()                                    one colour, the theme's (the guide)
  *   ground.set(url)                                   the picture of what the remote is on ("" or null: none, the
  *                                                     plain ground; the last one stays while the next is read)
  *   if (ground.draw(c, w, h)) postInvalidateOnAnimation();   first in the view's onDraw (screen px)
@@ -106,9 +117,20 @@ final class Ground {
          * it, the dim over both. False (nothing drawn) when it can't be: pictures of two sizes, or the ground not placed.
          */
         boolean draw(Canvas c, int w, int h, Bitmap under, int colour, Bitmap over, int a) {
+            return draw(c, w, h, under, colour, over, 0, over != null ? a : 0);
+        }
+
+        /**
+         * One frame of a cross-fade from one end to the other at a (0-255) over the screen (w x h): the two mixed into one
+         * picture at the small size, drawn once with the dim. False when it can't be (the ground not placed).
+         */
+        boolean draw(Canvas c, int w, int h, End from, End to, int a) {
+            return draw(c, w, h, from.pic, from.colour, to.pic, to.colour, a);
+        }
+
+        private boolean draw(Canvas c, int w, int h, Bitmap under, int colour, Bitmap over, int overColour, int a) {
             if (dim == null || w <= 0 || h <= 0) return false;
             Bitmap sized = over != null ? over : under;
-            if (under != null && over != null && (under.getWidth() != over.getWidth() || under.getHeight() != over.getHeight())) return false;
             int bw = sized != null ? sized.getWidth() : Math.max(2, Math.round(w / (float) Look07.BLUR_DOWNSCALE));
             int bh = sized != null ? sized.getHeight() : Math.max(2, Math.round(h / (float) Look07.BLUR_DOWNSCALE));
             if (bitmap == null || bitmap.getWidth() != bw || bitmap.getHeight() != bh) {
@@ -117,26 +139,117 @@ final class Ground {
                 canvas = new Canvas(bitmap);
                 layer.set(bitmap, dst, dim);
             }
-            if (under != null) canvas.drawBitmap(under, 0, 0, null);
-            else canvas.drawColor(colour | 0xFF000000);
-            if (over != null && a > 0) {
-                this.over.setAlpha(Math.min(255, a));
-                canvas.drawBitmap(over, 0, 0, this.over);
-            }
-            // A canvas's drawing leaves the picture's mark of change as it was: a pixel set again (to itself: it is opaque)
-            // gives it a new one, so the graphics chip's copy follows (sent again at the frame's sync, before it is drawn).
-            bitmap.setPixel(0, 0, bitmap.getPixel(0, 0));
+            mix(canvas, this.over, under, colour, over, overColour, a);
+            touched(bitmap);
             layer.paint.setAlpha(255);
             c.drawRect(0, 0, w, h, layer.paint);
             return true;
         }
     }
 
+    /**
+     * Into canvas (a picture of the small size): under (a picture, else the colour) with over (a picture, else the colour
+     * overColour) at alpha a (0-255) over it, using paint p. Pictures of another size are drawn to fill it.
+     */
+    static void mix(Canvas canvas, Paint p, Bitmap under, int colour, Bitmap over, int overColour, int a) {
+        int bw = canvas.getWidth(), bh = canvas.getHeight();
+        if (under != null) {
+            if (under.getWidth() == bw && under.getHeight() == bh) canvas.drawBitmap(under, 0, 0, null);
+            else canvas.drawBitmap(under, null, FULL.set0(bw, bh), FILTER);
+        } else {
+            canvas.drawColor(colour | 0xFF000000);
+        }
+        if (a <= 0) return;
+        if (over != null) {
+            p.setAlpha(Math.min(255, a));
+            if (over.getWidth() == bw && over.getHeight() == bh) canvas.drawBitmap(over, 0, 0, p);
+            else canvas.drawBitmap(over, null, FULL.set0(bw, bh), p);
+            p.setAlpha(255);
+        } else {
+            canvas.drawColor(Palette.alpha(overColour, Math.min(255, a)));
+        }
+    }
+
+    /** A rectangle from the origin (kept: nothing made a frame; main thread only). */
+    private static final class Box extends RectF {
+        RectF set0(int w, int h) {
+            set(0, 0, w, h);
+            return this;
+        }
+    }
+
+    private static final Box FULL = new Box();
+    private static final Paint FILTER = new Paint(Paint.FILTER_BITMAP_FLAG);
+
+    /**
+     * A picture drawn into on the processor marked changed. A canvas's drawing leaves the picture's mark of change as it
+     * was: a pixel set again (to itself: it is opaque) gives it a new one, so the graphics chip's copy follows (sent again
+     * at the frame's sync, before it is drawn).
+     */
+    static void touched(Bitmap b) {
+        b.setPixel(0, 0, b.getPixel(0, 0));
+    }
+
+    /**
+     * One end of a cross-fade: a blurred picture at its small size (null: a colour, the plain ground or one caught
+     * between two), the colour it is under the dim and the paints that draw it. A picture of its own (the mix caught as
+     * it was) is kept in buf.
+     */
+    static final class End {
+        Bitmap pic, src, buf;
+        Canvas bufCanvas;
+        String url = "";
+        int colour = Look07.GROUND;
+        boolean plain = true;
+        final Layer layer = new Layer();
+        /** The colour under the dim as one opaque gradient (made as the colour changes, never a frame). */
+        final Paint flat = new Paint(Paint.DITHER_FLAG);
+        private int flatFor, flatH = -1;
+
+        /** Its own picture, w x h (made once for the size). */
+        Bitmap buf(int bw, int bh) {
+            if (buf == null || buf.getWidth() != bw || buf.getHeight() != bh) {
+                buf = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+                bufCanvas = new Canvas(buf);
+            }
+            return buf;
+        }
+
+        /** The colour under the page's dim, h tall: the paint made again only when either changes. */
+        Paint flat(int h) {
+            if (flatFor != colour || flatH != h || flat.getShader() == null) {
+                flatFor = colour;
+                flatH = h;
+                int[] over = new int[Look07.DIM.length];
+                for (int i = 0; i < over.length; i++) over[i] = Palette.over(colour | 0xFF000000, Look07.DIM[i]);
+                flat.setShader(new LinearGradient(0, 0, 0, Math.max(1, h), over, Look07.DIM_AT, Shader.TileMode.CLAMP));
+            }
+            return flat;
+        }
+
+        /** Nothing held: a picture let go (the collector may have it once Pics does). */
+        void release() {
+            pic = null;
+            src = null;
+            layer.set(null, null, null);
+        }
+    }
+
     private final View owner;
     private final Runnable redraw;
     private String url = "";
-    private Layer shown = new Layer(), leaving = new Layer();
-    private long shownAt = -100_000L, changedAt = -100_000L;
+    /** Lite: the picture brought in over the colour. */
+    private final Layer shown = new Layer();
+    private long changedAt = -100_000L;
+    /**
+     * The cross-fade (Full): from one end to the other since fadeAt over fadeMs; the third end is kept for the next (its
+     * picture of its own reused). aim: the address faded to.
+     */
+    private End fadeFrom = new End(), fadeTo = new End(), fadeSpare = new End();
+    private long fadeAt = -100_000L, fadeMs = Look07.GROUND_FADE_MS;
+    private String aim = "";
+    /** One colour, the theme's (solid()): no picture. */
+    private boolean solid;
     private int w, h;
     private LinearGradient dim;
     private final Paint plain = new Paint(Paint.DITHER_FLAG);
@@ -161,9 +274,21 @@ final class Ground {
         this.rested = owner::invalidate;
     }
 
-    /** The picture of what the remote is on (its address; "" or null for none). */
+    /** One colour, Settings › Colour theme's ground under the dim, whatever the remote is on (set() is let be). */
+    void solid() {
+        solid = true;
+        url = "";
+        owner.invalidate();
+    }
+
+    /** Whether it is one colour (solid()). */
+    boolean isSolid() {
+        return solid;
+    }
+
+    /** The picture of what the remote is on (its address; "" or null for none). A solid ground keeps its colour. */
     void set(String u) {
-        String next = u == null ? "" : u;
+        String next = u == null || solid ? "" : u;
         if (next.equals(url)) return;
         // The page's first picture comes at once; the next ones (the remote moving) after it rests (Lite).
         boolean first = url.isEmpty() && shown.bitmap == null;
@@ -176,13 +301,19 @@ final class Ground {
         owner.invalidate();
     }
 
+    /** What the remote is on (the address last given). */
     String url() {
         return url;
     }
 
-    /** The blurred picture on screen now (null: none yet). */
+    /** The blurred picture on screen now (null: none yet, or a solid ground). */
     Bitmap picture() {
-        return shown.bitmap;
+        return solid ? null : lites() ? shown.bitmap : fadeTo.pic;
+    }
+
+    /** Whether it draws as Lite does (the colour while moving, the picture at rest). */
+    private boolean lites() {
+        return Motion.lite() && !Exec.inline;
     }
 
     /** Whether this ground's screen is on screen (Frost takes its blur only from one that is). */
@@ -192,7 +323,8 @@ final class Ground {
 
     /** The ground (screen px, the view's size); true while it still cross-fades. */
     boolean draw(Canvas c, int width, int height) {
-        if (width != w || height != h) {
+        if (width != w || height != h || plainColour != Palette.GROUND) {
+            // (Also when Settings › Colour theme gives the ground another colour: the plain ground is that at once.)
             w = width;
             h = height;
             float spill = Ui.f(90f);
@@ -203,9 +335,11 @@ final class Ground {
             plainColour = Palette.GROUND;
             for (int i = 0; i < over.length; i++) over[i] = Palette.over(plainColour, Look07.DIM[i]);
             plain.setShader(new LinearGradient(0, 0, 0, h, over, Look07.DIM_AT, Shader.TileMode.CLAMP));
-            Bitmap s = shown.bitmap, l = leaving.bitmap;
-            shown.set(s, dst, dim);
-            leaving.set(l, dst, dim);
+            shown.set(shown.bitmap, dst, dim);
+            for (End e : new End[]{fadeFrom, fadeTo, fadeSpare}) {
+                if (e.plain) e.colour = plainColour;
+                e.layer.set(e.pic, dst, dim);
+            }
             mixer.placed(dst, dim);
             if (dimmedFor != h) {
                 tintNow.setShader(null);
@@ -213,46 +347,113 @@ final class Ground {
             }
         }
         if (current.get() != this) current = new WeakReference<>(this);
-        return Motion.lite() && !Exec.inline ? lite(c) : full(c);
-    }
-
-    /** Full: the picture cross-fading from the one before (the two mixed into one picture, drawn once with the dim). */
-    private boolean full(Canvas c) {
-        Bitmap b = url.isEmpty() || w <= 0 ? null : Pics.get(url, w, h, Pics.BLUR, redraw);
-        if (b != shown.bitmap && (b != null || url.isEmpty() || Pics.failed(url))) {
-            Layer t = leaving;
-            leaving = shown;
-            shown = t;
-            shown.set(b, dst, dim);
-            shownAt = SystemClock.uptimeMillis();
-        }
-        float k = Exec.inline ? 1f : Fade.ease((SystemClock.uptimeMillis() - shownAt) / (float) Look07.GROUND_FADE_MS);
-        boolean moving = k < 1f;
-        if (!moving && leaving.bitmap != null) leaving.set(null, dst, dim);
-        int a = Math.round(255 * k);
-        if (shown.bitmap != null && a >= 255) {
-            // Settled: one draw (the picture with its dim) covers the screen.
-            shown.paint.setAlpha(255);
-            c.drawRect(0, 0, w, h, shown.paint);
+        if (solid) {
+            // One colour under the dim: one opaque gradient over the screen, never moving.
+            c.drawRect(0, 0, w, h, plain);
             return false;
         }
-        // Under the one coming in: the one leaving (whole), else the plain ground; the two mixed into one picture first
-        // (one screen of fill), else drawn one over the other.
-        if (shown.bitmap != null && a > 0 && mixer.draw(c, w, h, leaving.bitmap != null && moving ? leaving.bitmap : null,
-                plainColour, shown.bitmap, a)) {
-            return moving;
+        return lites() ? lite(c) : blend(c);
+    }
+
+    /** How far the cross-fade is at now (0-1, eased out): 1 once it is done (or in previews). */
+    private float progress(long now) {
+        if (Exec.inline) return 1f;
+        return Fade.ease((now - fadeAt) / (float) Math.max(1L, fadeMs));
+    }
+
+    /**
+     * Full: the picture of what the remote is on, cross-fading from exactly what is on screen (the two ends mixed into one
+     * picture at the small size, drawn once with the dim).
+     */
+    private boolean blend(Canvas c) {
+        long now = SystemClock.uptimeMillis();
+        aim = url;
+        Bitmap b = aim.isEmpty() || w <= 0 ? null : Pics.get(aim, w, h, Pics.BLUR, redraw);
+        boolean none = aim.isEmpty() || b == null && Pics.failed(aim);
+        if (b != null ? b != fadeTo.src : none && !fadeTo.plain) retarget(now, b);
+        float e = progress(now);
+        boolean fading = e < 1f;
+        if (!fading && fadeFrom.pic != null) fadeFrom.release();
+        int a = Math.round(255 * e);
+        if (!fading) {
+            // Settled: one draw (the picture with its dim, or the colour under it) covers the screen.
+            if (fadeTo.pic != null) {
+                fadeTo.layer.paint.setAlpha(255);
+                c.drawRect(0, 0, w, h, fadeTo.layer.paint);
+            } else {
+                c.drawRect(0, 0, w, h, fadeTo.plain ? plain : fadeTo.flat(h));
+            }
+        } else if (!mixer.draw(c, w, h, fadeFrom, fadeTo, a)) {
+            // (Not placed yet: one over the other.)
+            c.drawRect(0, 0, w, h, fadeFrom.pic != null ? fadeFrom.layer.paint : fadeFrom.plain ? plain : fadeFrom.flat(h));
+            Paint p = fadeTo.pic != null ? fadeTo.layer.paint : fadeTo.plain ? plain : fadeTo.flat(h);
+            p.setAlpha(a);
+            c.drawRect(0, 0, w, h, p);
+            p.setAlpha(255);
         }
-        if (leaving.bitmap != null && moving) {
-            leaving.paint.setAlpha(255);
-            c.drawRect(0, 0, w, h, leaving.paint);
+        return fading;
+    }
+
+    /**
+     * A new end to cross-fade to (the picture b, or the plain ground for null), from exactly what is on screen now: the
+     * end it was going to once there, the one it came from before it began, else the two as they are mixed now (caught
+     * into a picture of its own, or one colour), so nothing snaps.
+     */
+    private void retarget(long now, Bitmap b) {
+        float e = progress(now);
+        End next;
+        if (e >= 1f) {
+            next = fadeSpare;
+            fadeSpare = fadeFrom;
+            fadeFrom = fadeTo;
+        } else if (e <= 0f) {
+            next = fadeSpare;
+            fadeSpare = fadeTo;
         } else {
-            c.drawRect(0, 0, w, h, plain);
+            End caught = fadeSpare;
+            catchMix(caught, fadeFrom, fadeTo, Math.round(255 * e));
+            next = fadeFrom;
+            fadeSpare = fadeTo;
+            fadeFrom = caught;
         }
-        if (shown.bitmap != null && a > 0) {
-            shown.paint.setAlpha(a);
-            c.drawRect(0, 0, w, h, shown.paint);
+        fadeSpare.release();
+        fill(next, b);
+        fadeTo = next;
+        fadeMs = Look07.GROUND_FADE_MS;
+        // (In previews it is there at once: done already when they stop being previews.)
+        fadeAt = Exec.inline ? now - fadeMs - 1 : now;
+    }
+
+    /** Into caught: from with to over it at a (0-255), as one picture at the small size or one colour. */
+    private void catchMix(End caught, End from, End to, int a) {
+        caught.url = "";
+        caught.src = null;
+        if (from.pic == null && to.pic == null) {
+            caught.pic = null;
+            caught.plain = from.plain && to.plain;
+            caught.colour = caught.plain ? plainColour : Theme.mix(from.colour | 0xFF000000, to.colour | 0xFF000000, a / 255f);
+            caught.layer.set(null, dst, dim);
+            return;
         }
-        return moving;
+        Bitmap sized = to.pic != null ? to.pic : from.pic;
+        Bitmap into = caught.buf(sized.getWidth(), sized.getHeight());
+        mix(caught.bufCanvas, catching, from.pic, from.colour, to.pic, to.colour, a);
+        touched(into);
+        caught.pic = into;
+        caught.plain = false;
+        caught.layer.set(into, dst, dim);
+    }
+
+    private final Paint catching = new Paint(Paint.FILTER_BITMAP_FLAG);
+
+    /** An end made the picture b, or the plain ground for null. */
+    private void fill(End end, Bitmap b) {
+        end.url = aim;
+        end.src = b;
+        end.pic = b;
+        end.plain = b == null;
+        if (b == null) end.colour = plainColour;
+        end.layer.set(b, dst, dim);
     }
 
     /**
@@ -380,9 +581,10 @@ final class Ground {
 
     /**
      * Lite: the colour Frost puts behind its panels while the picture isn't fully in (0 when the picture is, or in Full):
-     * the ground's colour as it is now, under the dim's middle.
+     * the ground's colour as it is now, under the dim's middle. A solid ground's: its one colour there, on either tier.
      */
     int tintBehind() {
+        if (solid) return Palette.over(Palette.GROUND | 0xFF000000, Look07.DIM[1]);
         if (!Motion.lite() || Exec.inline) return 0;
         int t = behindNow(SystemClock.uptimeMillis());
         // Kept, so the panel is drawn again once the ground rests on something else (handBack).
@@ -396,8 +598,9 @@ final class Ground {
         return Palette.over(tint(now), Look07.DIM[1]);
     }
 
-    /** The shown picture as a shader placed where the ground draws it (for Frost); null: none. */
+    /** The picture on screen as a shader placed where the ground draws it (for Frost, the guide's corners); null: none. */
     BitmapShader shader() {
-        return shown.shader;
+        if (solid) return null;
+        return lites() ? shown.shader : fadeTo.layer.shader;
     }
 }

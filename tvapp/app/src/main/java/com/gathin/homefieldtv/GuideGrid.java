@@ -980,38 +980,64 @@ final class GuideGrid extends View {
         }
     }
 
-    /** Lift07 for a cell known by its row and its start, as Lift07 does it (nothing made a frame). */
-    private static final class CellLift {
-        private int onRow = -1, wasRow = -1;
-        private long onAt = Long.MIN_VALUE, wasAt = Long.MIN_VALUE;
-        private Glide up = spring(), down = spring();
+    /**
+     * Lift07 for a cell known by its row and its start, as Lift07 does it: up to Lift07.TRAIL cells left settle back at
+     * once, each from where it was, so a run of presses never drops one flat mid-way (nothing made a frame).
+     */
+    static final class CellLift {
+        private static final long NONE = Long.MIN_VALUE;
+        private int onRow = -1;
+        private long onAt = NONE;
+        private Glide up = Lift07.spring();
+        /** The cells left, still settling (at NONE: a free place), each with its glide. */
+        private final int[] rows = new int[Lift07.TRAIL];
+        private final long[] ats = new long[Lift07.TRAIL];
+        private final Glide[] down = new Glide[Lift07.TRAIL];
+        private final Object[] used = new Object[Lift07.TRAIL];
 
-        private static Glide spring() {
-            Glide g = new Glide(Look07.LIFT_MS, 100f).springy(Look07.BOUNCE, Look07.BOUNCE_KICK);
-            g.jump(0f);
-            return g;
+        CellLift() {
+            for (int i = 0; i < Lift07.TRAIL; i++) {
+                down[i] = Lift07.spring();
+                ats[i] = NONE;
+            }
         }
 
-        /** The frame's step with the remote's cell (at: Long.MIN_VALUE for none); true while either still moves. */
+        /** The frame's step with the remote's cell (at: Long.MIN_VALUE for none); true while any still moves. */
         boolean step(int row, long at) {
             if (row != onRow || at != onAt) {
-                Glide t = down;
-                down = up;
-                up = t;
-                if (!(at != Long.MIN_VALUE && row == wasRow && at == wasAt)) up.jump(0f);
-                wasRow = onRow;
-                wasAt = onAt;
+                int s = -1;
+                if (at != NONE) for (int i = 0; i < Lift07.TRAIL; i++) if (ats[i] == at && rows[i] == row) s = i;
+                Glide g;
+                if (s >= 0) {
+                    g = down[s];
+                } else {
+                    for (int i = 0; i < Lift07.TRAIL; i++) used[i] = ats[i] == NONE ? null : this;
+                    s = Lift07.place(used, down);
+                    g = down[s];
+                    g.jump(0f);
+                }
+                down[s] = up;
+                rows[s] = onRow;
+                ats[s] = onAt;
+                if (onAt != NONE) up.to(0f);
+                up = g;
                 onRow = row;
                 onAt = at;
-                up.to(at == Long.MIN_VALUE ? 0f : 1f);
-                down.to(0f);
+                up.to(at == NONE ? 0f : 1f);
             }
-            return up.step() | down.step();
+            boolean moving = up.step();
+            for (int i = 0; i < Lift07.TRAIL; i++) {
+                if (ats[i] == NONE) continue;
+                if (down[i].step()) moving = true;
+                else if (Math.abs(down[i].value()) < 0.001f) ats[i] = NONE;
+            }
+            return moving;
         }
 
         float of(int row, long at) {
-            if (row == onRow && at == onAt && onAt != Long.MIN_VALUE) return up.value();
-            if (row == wasRow && at == wasAt) return down.value();
+            if (at == NONE) return 0f;
+            if (row == onRow && at == onAt) return up.value();
+            for (int i = 0; i < Lift07.TRAIL; i++) if (ats[i] == at && rows[i] == row) return down[i].value();
             return 0f;
         }
     }

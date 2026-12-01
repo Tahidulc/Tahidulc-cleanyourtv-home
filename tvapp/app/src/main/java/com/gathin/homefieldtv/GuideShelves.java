@@ -272,9 +272,26 @@ final class GuideShelves extends View {
         return 0f;
     }
 
+    /**
+     * The header's room (design px): the pills' glass from HEAD_RIGHT leftwards, at most PILLS_W wide, each pill's name cut
+     * to PILL_W at most (a playlist's long group name); "what it shows" keeps SUB_MIN of the width from HEAD_X and stops
+     * HEAD_GAP short of the pills, cut with an ellipsis if it is longer (a long playlist name): nothing overlaps or runs
+     * off the screen.
+     */
+    static final float HEAD_X = 90f, HEAD_RIGHT = 1830f, PILLS_W = 900f, PILL_W = 320f, SUB_MIN = 560f, HEAD_GAP = 36f;
+
+    /** The pills drawn (their names cut to fit) and how many, worked out when the lists or the remote's list change. */
+    private final java.util.ArrayList<String> pillsCut = new java.util.ArrayList<>();
+    /** The pills' names they were laid out for (a copy: the host's list changes in place). */
+    private final java.util.ArrayList<String> pillsCutFor = new java.util.ArrayList<>();
+    private int pillsCutOn = -1, pillsN;
+    private float pillsTotal;
+    private String subCut = "";
+    private float subCutFor = -1f;
+
     /** "Live Guide", what it shows, and the lists as glass pills at the right. */
     private void drawHead(Canvas c, long now) {
-        c.drawText("Live Guide", Ui.f(90f), Ui.f(180f), titleP);
+        c.drawText("Live Guide", Ui.f(HEAD_X), Ui.f(180f), titleP);
         String list = host == null ? "" : host.listName();
         long day = Words.dayIndex(now);
         String key = list + "|" + day;
@@ -283,24 +300,77 @@ final class GuideShelves extends View {
             java.time.LocalDate d = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate();
             headSub = "Tonight · " + list + " · " + d.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.UK) + " " + d.getDayOfMonth() + " "
                     + d.getMonth().getDisplayName(TextStyle.FULL, Locale.UK);
+            subCutFor = -1f;
         }
-        c.drawText(headSub, Ui.f(90f), Ui.f(218f), subP);
         List<String> pills = host == null ? null : host.pills();
-        if (pills == null || pills.isEmpty()) return;
-        int on = host.pillOn();
-        float h = 52f, pad = 6f, total = pad * 2;
-        int n = 0;
-        for (String p : pills) {
-            float w = Pills.pillWidth(p, false) / Ui.s;
-            if (total + w + 2f > 900f) break;
-            total += w + 2f;
-            n++;
+        int on = host == null ? 0 : host.pillOn();
+        float h = 52f, pad = 6f;
+        if (on != pillsCutOn || (pills == null ? !pillsCutFor.isEmpty() : !pills.equals(pillsCutFor))) layPills(pills, on, pad);
+        // What it shows: up to the pills, cut with an ellipsis where a long name would run under them.
+        float subW = (pillsN > 0 ? HEAD_RIGHT - pillsTotal - HEAD_GAP : HEAD_RIGHT) - HEAD_X;
+        if (subW != subCutFor) {
+            subCutFor = subW;
+            subCut = cut(headSub, subP, Ui.f(subW));
         }
-        float right = 1830f, x = right - total, cy = 150f + 32f;
-        r.set(Ui.f(x), Ui.f(150f), Ui.f(right), Ui.f(150f + h + pad * 2));
+        c.drawText(subCut, Ui.f(HEAD_X), Ui.f(218f), subP);
+        if (pillsN == 0) return;
+        float x = HEAD_RIGHT - pillsTotal, cy = 150f + 32f;
+        r.set(Ui.f(x), Ui.f(150f), Ui.f(HEAD_RIGHT), Ui.f(150f + h + pad * 2));
         Frost.glass(c, r, r.height() / 2f, 1f);
         float px = Ui.f(x + pad);
-        for (int i = 0; i < n; i++) px += Pills.pill(c, px, Ui.f(cy), pills.get(i), null, i == on, false, h) + Ui.f(2f);
+        for (int i = 0; i < pillsN; i++) px += Pills.pill(c, px, Ui.f(cy), pillsCut.get(i), null, i == on, false, h) + Ui.f(2f);
+    }
+
+    /**
+     * The pills that fit: each name cut to PILL_W, as many as fit in PILLS_W (and leave "what it shows" SUB_MIN), each
+     * measured as it is drawn (the remote's list in its bolder ink).
+     */
+    private void layPills(List<String> pills, int on, float pad) {
+        pillsCutFor.clear();
+        if (pills != null) pillsCutFor.addAll(pills);
+        pillsCutOn = on;
+        pillsCut.clear();
+        pillsN = 0;
+        pillsTotal = pad * 2;
+        if (pills == null || pills.isEmpty()) return;
+        float room = Math.min(PILLS_W, HEAD_RIGHT - HEAD_X - SUB_MIN - HEAD_GAP);
+        for (int i = 0; i < pills.size(); i++) {
+            String p = fitPill(pills.get(i), i == on);
+            float w = Pills.pillWidth(p, i == on) / Ui.s;
+            if (pillsTotal + w + 2f > room) break;
+            pillsCut.add(p);
+            pillsTotal += w + 2f;
+            pillsN++;
+        }
+    }
+
+    /** Words cut (with an ellipsis) to be at most w wide in p (screen px): the longest start that fits, found by halves. */
+    static String cut(String s, TextPaint p, float w) {
+        if (p.measureText(s) <= w) return s;
+        int lo = 0, hi = s.length();
+        while (lo < hi) {
+            int mid = (lo + hi + 1) / 2;
+            if (p.measureText(s.substring(0, mid).trim() + "…") <= w) lo = mid;
+            else hi = mid - 1;
+        }
+        return lo == 0 ? "" : s.substring(0, lo).trim() + "…";
+    }
+
+    /** Pure-ish: a pill's name cut (with an ellipsis) so the pill is at most PILL_W wide. */
+    static String fitPill(String name, boolean on) {
+        if (Pills.pillWidth(name, on) / Ui.s <= PILL_W) return name;
+        String s = name.trim();
+        while (s.length() > 1 && Pills.pillWidth(s + "…", on) / Ui.s > PILL_W) s = s.substring(0, s.length() - 1).trim();
+        return s + "…";
+    }
+
+    /** Tests: the header's pills as drawn (their names), and where "what it shows" ends and the pills begin (design px). */
+    List<String> previewPills() {
+        return new java.util.ArrayList<>(pillsCut.subList(0, pillsN));
+    }
+
+    float[] previewHead() {
+        return new float[]{HEAD_X + subP.measureText(subCut) / Ui.s, pillsN > 0 ? HEAD_RIGHT - pillsTotal : HEAD_RIGHT};
     }
 
     /** A shelf: its channel's label, then its cards; shelves under the remote's darker, the one above leaving. */

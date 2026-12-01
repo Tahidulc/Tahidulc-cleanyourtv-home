@@ -27,6 +27,11 @@ import com.gathin.homefieldtv.engine.LogoPack;
  * is ready, the last picture stays for another programme on the same channel, and another channel's panel is left
  * plain rather than showing the wrong picture.
  *
+ * <p>Calm (the guide's panel: restFor): a press on its own changes the picture at once, as above,
+ * but in a run of presses no new picture is brought in for the programmes passed; what is there for another channel
+ * fades out from where it is (never one picture after another), and the picture of where the remote rests comes in
+ * once it has rested. Its fades are eased in and out over CALM_FADE_MS.
+ *
  * <pre>
  *   PanelArt art = new PanelArt(view, 840f, 360f, 0.75f);   its box (design pixels) and the share it is read at
  *   art.show(channel, schedule, i, settled)                  what the panel is about; settled: the remote has rested, so
@@ -36,7 +41,26 @@ import com.gathin.homefieldtv.engine.LogoPack;
  * </pre>
  */
 final class PanelArt {
-    static final long FADE_MS = 200;
+    static final long FADE_MS = 200, CALM_FADE_MS = 300;
+    /**
+     * Calm: the rest the remote takes before a new picture comes in, after a press on its own; after a run of presses
+     * (each within RUN_GAP_MS of the one before), a quarter longer than the run's own pace, up to RUN_REST_MS (restFor).
+     */
+    static final long REST_MS = 280, RUN_GAP_MS = 600, RUN_REST_MS = 450;
+
+    /** Pure: the rest after a move that came gap ms after the one before (calm). */
+    static long restFor(long gap) {
+        if (gap >= RUN_GAP_MS || gap < 0) return REST_MS;
+        return Math.max(REST_MS, Math.min(RUN_REST_MS, gap + gap / 4));
+    }
+
+    /** Pure: the calm fades' curve, eased in and out (0 to 1). */
+    static float inOut(float x) {
+        float t = Math.max(0f, Math.min(1f, x));
+        if (t < 0.5f) return 4f * t * t * t;
+        float u = 1f - t;
+        return 1f - 4f * u * u * u;
+    }
 
     private final View owner;
     private final Runnable redraw;
@@ -67,10 +91,24 @@ final class PanelArt {
      */
     int mode = Pics.ART;
     boolean standIn = true;
+    /** Calm (the guide's panel): held through a run of presses, its fades eased in and out (see the class note). */
+    boolean calm;
+    /** Calm: the programme last moved to (its channel and start), when, and the gap before that move. */
+    private Channel movedCh;
+    private long movedStart = Long.MIN_VALUE, movedAt = -100_000L, moveGap = Long.MAX_VALUE;
+    /** Calm: the whole picture going (true) from where it was (goneFrom, since goneAt), or coming back. */
+    private boolean goneTo;
+    private float goneFrom;
+    private long goneAt;
+    /** Calm: a redraw once the remote has rested. */
+    private final Runnable restCheck;
+    /** Tests: how many pictures have begun to fade in. */
+    int brought;
 
     PanelArt(View owner, float w, float h, float read) {
         this.owner = owner;
         this.redraw = owner::invalidate;
+        this.restCheck = owner::invalidate;
         this.w = w;
         this.h = h;
         this.pw = Math.max(1, Ui.px(w * read));
@@ -88,6 +126,21 @@ final class PanelArt {
 
     /** As show(), drawing again only when redraw says (not from inside the owner's own drawing). */
     void show(Channel ch, Guide.Schedule s, int i, boolean settled, boolean redraw) {
+        if (calm) {
+            long start = ch == null || s == null || i < 0 || i >= s.start.length ? Long.MIN_VALUE : s.start[i];
+            if (ch != movedCh || start != movedStart) {
+                // A move: how long since the last one tells a run of presses from a press on its own.
+                long now = AnimationUtils.currentAnimationTimeMillis();
+                moveGap = now - movedAt;
+                movedAt = now;
+                movedCh = ch;
+                movedStart = start;
+                if (!Exec.inline) {
+                    owner.removeCallbacks(restCheck);
+                    owner.postDelayed(restCheck, restFor(moveGap) + 8);
+                }
+            }
+        }
         channel = ch;
         askedS = s;
         askedI = i;
@@ -184,6 +237,7 @@ final class PanelArt {
             incomingFor = forKey;
             fading = true;
             inAt = now;
+            if (b != null) brought++;
         } else {
             next = b;
             nextFor = forKey;
@@ -193,7 +247,45 @@ final class PanelArt {
 
     /** Whether a cross-fade is going on (the owner draws again next frame). */
     boolean busy() {
-        return fading;
+        return fading || goneTo || goneFrom > 0f;
+    }
+
+    /** Calm: whether the remote is in a run of presses and hasn't rested yet (nothing new is brought in). */
+    boolean running(long now) {
+        return calm && !Exec.inline && moveGap < RUN_GAP_MS && now - movedAt < restFor(moveGap);
+    }
+
+    /** Calm: whether anything drawn (or waiting) is another channel's than the one the remote is on. */
+    private boolean another() {
+        String k = channel == null ? "" : channel.key;
+        return base != null && !baseFor.equals(k) || fading && incoming != null && !incomingFor.equals(k)
+                || queued && next != null && !nextFor.equals(k);
+    }
+
+    /** Calm: how far the whole picture has gone (0 there, 1 gone) at now; once gone, everything let go. */
+    private float gone(long now) {
+        if (!goneTo && goneFrom <= 0f) return 0f;
+        float p = Exec.inline ? 1f : inOut((now - goneAt) / (float) CALM_FADE_MS);
+        float g = goneFrom + ((goneTo ? 1f : 0f) - goneFrom) * p;
+        if (p >= 1f) {
+            if (goneTo) {
+                base = incoming = next = null;
+                baseFor = incomingFor = nextFor = "";
+                fading = queued = false;
+            }
+            goneTo = false;
+            goneFrom = 0f;
+            return 0f;
+        }
+        return g;
+    }
+
+    /** Calm: the whole picture sent away (or back) from where it is now. */
+    private void go(boolean away, long now) {
+        if (goneTo == away) return;
+        goneFrom = gone(now);
+        goneTo = away;
+        goneAt = now;
     }
 
     /**
@@ -202,9 +294,25 @@ final class PanelArt {
      */
     boolean draw(Canvas c, float x, float y) {
         long now = Exec.inline ? 0 : AnimationUtils.currentAnimationTimeMillis();
-        decide();
-        if (!keep) offer(want, channel == null ? "" : channel.key, now);
-        float k = !fading || Exec.inline ? 1f : (now - inAt) / (float) FADE_MS;
+        boolean going = goneTo;
+        if (running(now)) {
+            // A run of presses: nothing new read or brought in; another channel's picture goes, from where it is.
+            if (another()) go(true, now);
+        } else {
+            decide();
+            if (goneTo) {
+                // Rested while it was going: back again if it is this one's after all, else the new one once it has gone.
+                String key = channel == null ? "" : channel.key;
+                if (want != null && (want == base && baseFor.equals(key) || want == incoming && incomingFor.equals(key))) go(false, now);
+            } else if (!keep) {
+                offer(want, channel == null ? "" : channel.key, now);
+            }
+        }
+        float g = calm ? gone(now) : 0f;
+        // Gone this frame: another frame, for the picture of where the remote rests to come in.
+        boolean again = going && !goneTo;
+        long len = calm ? CALM_FADE_MS : FADE_MS;
+        float k = !fading || Exec.inline ? 1f : (now - inAt) / (float) len;
         if (fading && k >= 1f) {
             base = incoming;
             baseFor = incomingFor;
@@ -222,6 +330,7 @@ final class PanelArt {
                     incomingFor = f;
                     fading = true;
                     inAt = now;
+                    if (n != null) brought++;
                     k = Exec.inline ? 1f : 0f;
                 }
                 if (Exec.inline && fading) {
@@ -233,16 +342,18 @@ final class PanelArt {
             }
         }
         dst.set(x, y, x + Ui.f(w), y + Ui.f(h));
-        float in = fading ? Fade.ease(k) : 1f;
+        float in = fading ? calm ? inOut(k) : Fade.ease(k) : 1f;
+        // (Calm: the whole picture going as it is, base and incoming alike, so nothing jumps.)
+        float there = 1f - g;
         if (base != null) {
-            paint.setAlpha(fading && incoming == null ? Math.round(255 * (1f - in)) : 255);
+            paint.setAlpha(Math.round(255 * there * (fading && incoming == null ? 1f - in : 1f)));
             c.drawBitmap(base, null, dst, paint);
         }
         if (fading && incoming != null) {
-            paint.setAlpha(Math.round(255 * in));
+            paint.setAlpha(Math.round(255 * there * in));
             c.drawBitmap(incoming, null, dst, paint);
         }
         paint.setAlpha(255);
-        return fading;
+        return fading || goneTo || goneFrom > 0f || again;
     }
 }

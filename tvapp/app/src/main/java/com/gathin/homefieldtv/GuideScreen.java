@@ -21,7 +21,6 @@ import com.gathin.homefieldtv.engine.Genres;
 import com.gathin.homefieldtv.engine.Guide;
 import com.gathin.homefieldtv.engine.Library;
 import com.gathin.homefieldtv.engine.Lineup;
-import com.gathin.homefieldtv.engine.LogoPack;
 import com.gathin.homefieldtv.engine.Sources;
 import com.gathin.homefieldtv.prefs.Categories;
 import com.gathin.homefieldtv.prefs.ChannelEdits;
@@ -35,7 +34,7 @@ import java.util.Map;
  * The TV guide, the family's own (as their TiviMate shows it: DEVICE.md §2.7, §2.8, §2.10, §2.11) in the 07 look (the
  * approved stills 05c, 06c and 08c), the page of the tab bar's Guide: under the bar, the preview at the left playing the
  * channel last watched, the programme the remote is on to its right (GuideBand), the times and the rows under them
- * (GuideGrid), all over the blurred picture of what the remote is on (Ground, changed once the remote rests).
+ * (GuideGrid), all over one colour, Settings › Colour theme's ground under the page's dim (Ground.solid).
  *
  * <p>Left from the programme on now (or Back) brings in the groups column, pushing the guide right (it is never
  * covered): Homefield's playlist with Favourites, All channels and Recently watched, then the playlist's groups in
@@ -72,7 +71,7 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
     private GuideShelves shelves;
     private GroupsPanel groups;
     private GuideMenu menu;
-    /** The page's blurred picture (the programme the remote rests on), and the preview's frame over the live picture. */
+    /** The page's ground (one colour, Ground.solid), and the preview's frame over the live picture. */
     private GroundView groundView;
     private PreviewFrame frame;
     /** Change logo is open over the channel's menu, which stays (the remote comes back to it). */
@@ -121,7 +120,7 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         this.startCategory = category;
     }
 
-    /** Its page draws an opaque ground (its blurred picture) over the whole screen: the window's own isn't drawn under it. */
+    /** Its page draws an opaque ground (its one colour) over the whole screen: the window's own isn't drawn under it. */
     @Override boolean opaque() {
         return true;
     }
@@ -139,6 +138,10 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         grid.setHost(this);
         shelves = new GuideShelves(tv, lib, grid);
         shelves.setHost(this);
+        // One colour, Settings › Colour theme's, whatever the remote is on (the family: "get rid of the colour change in
+        // the background depending on what programme I go over on the tv guide. Just have one colour for the background
+        // that I can pick in the settings"); the frosted panels over it take the same colour.
+        groundView.ground.solid();
         content.addView(band, new FrameLayout.LayoutParams(-1, -1));
         content.addView(grid, new FrameLayout.LayoutParams(-1, -1));
         content.addView(shelves, new FrameLayout.LayoutParams(-1, -1));
@@ -522,7 +525,6 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         long t = grid.cursor();
         Guide.Schedule s = lib.schedule(ch.key);
         int i = s == null ? -1 : s.at(t);
-        groundFor(ch, s, i);
         if (i >= 0) {
             band.art.prefetch(ch, s, i + 1);
             band.art.prefetch(ch, s, i - 1);
@@ -533,14 +535,6 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
             Guide.Schedule ns = lib.schedule(n.key);
             band.art.prefetch(n, ns, ns == null ? -1 : ns.at(t));
         }
-    }
-
-    /** The page's blurred picture: the programme's own once known (asked for now), else its channel's logo. */
-    private void groundFor(Channel ch, Guide.Schedule s, int i) {
-        String pic = i < 0 || Exec.inline ? ProgrammePictures.peek(ch, s, i) : ProgrammePictures.get(tv, ch, s, i, () -> {
-            if (grid.channel() == ch) groundFor(ch, s, i);
-        });
-        groundView.ground.set(pic != null && !pic.isEmpty() ? pic : LogoPack.url(ch));
     }
 
     @Override public void leftEdge() {
@@ -1061,9 +1055,22 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         return groundView.ground.url();
     }
 
+    /** Tests: the page's ground, and the programme's panel over it. */
+    Ground previewGround() {
+        return groundView.ground;
+    }
+
+    GuideBand previewBand() {
+        return band;
+    }
+
+    GuideShelves previewShelves() {
+        return shelves;
+    }
+
     // ---- the ground and the preview's frame ------------------------------------------------------------------------
 
-    /** The page's ground: the blurred picture of what the remote rests on (Ground), under everything. */
+    /** The page's ground: one colour under the dim (Ground.solid), under everything. */
     private static final class GroundView extends View {
         final Ground ground = new Ground(this);
 
@@ -1078,7 +1085,7 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
 
     /**
      * The preview's frame, over the live picture (its surface can't be rounded): its corners filled with the page's ground
-     * as it lies there (the blurred picture under its dim) and a hairline round it; nothing over the picture itself (3.6:
+     * as it lies there (its colour under its dim) and a hairline round it; nothing over the picture itself (3.6:
      * the family's "get rid of the playing text box", the "102 Riverside · playing" pill there before). With a menu's scrim
      * over the guide, the scrim over the preview too. Placed with the live picture.
      */

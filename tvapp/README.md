@@ -94,8 +94,7 @@ wordmark are Homefield; it carries no Sky logo or name.
 
 - **TV guide:** as the family's other app has it. At the top left the preview, 640 by 360, playing the channel last
   watched (or the programme from the archive Back came from), its picture clean: no name or "playing" box over it (3.6);
-  to its right, on a frosted panel of its own (frosted glass over the page's blurred picture: in the Lite tier too,
-  once the remote rests), the programme the
+  to its right, on a frosted panel of its own (frosted glass over the page's one colour), the programme the
   remote is on: its title, a star for a favourite channel, its times ("10:00 — 11:00") with a bar and the minutes left
   for one on now ("16 min"), the picture's frames a second for the channel playing ("50 FPS", or as last seen on a
   channel watched before), the playlist and the group at the right, and all it says about it; behind the words, across
@@ -114,7 +113,13 @@ wordmark are Homefield; it carries no Sky logo or name.
   covering a place close to its own shape, else the whole picture (or nearly) at the place's height beside the words,
   its faces whole, the place's own colour from its edges continuing smoothly behind it, never zoomed into a long cell
   or a short card; faded into the panel from the left, cross-fading to the next programme's as
-  the remote moves (Left, Right, Up, Down), the pictures either side read ahead. Under it the date and the clock in the light
+  the remote moves (Left, Right, Up, Down), the pictures either side read ahead; going quickly down the channels, the
+  panel's picture is held through the run (another channel's fading out from where it is) and the one the remote rests
+  on comes in once it has rested, and the cells the remote leaves settle back smoothly however quickly it goes. The
+  page behind it all is one colour, Settings › Colour theme's ground under the page's dim, whatever programme or channel
+  the remote is on ("get rid of the colour change in the background depending on what programme I go over on the tv
+  guide. Just have one colour for the background that I can pick in the settings"): no picture, no tint, nothing fading
+  as it moves; the frosted panels take the same colour. Under it the date and the clock in the light
   accent, the times every half hour and a dot at the time now; then a row a channel, 88 high: its cell the channel's
   logo alone (no number, no tile round it and no name), as large as the cell allows with the same room all round and its
   own shape kept, read sharp at that size, on the logo's own colour in a deep, opaque shade (Behind logos: None, the logo
