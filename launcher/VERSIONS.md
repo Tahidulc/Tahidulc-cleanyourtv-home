@@ -308,3 +308,4 @@ have it.
 | 5.49 | The goal and football alerts and pop-ups in solid colours: the white and pale grounds and the navy and blue bands without their stripes or streaks, and nothing drifting across them (the score cards, the goal and incident pop-ups, the line-ups and stats pages, the live table and milestones, the ad break, fight night, the widgets, and F1's red and black too). With 5.48's hand-over. |
 | 5.50 | The logo's extras (Up next, the prayer pill) drawn only while one is out, on a layer the size of the cover's corner rather than the whole screen (shared with Homefield TV). |
 | 5.51 | Shared with Homefield TV: the football alerts' hand-over for the full-time table and stats, quicker programme pictures, Sky's first on Sky channels. |
+| 5.52 | Shared with Homefield TV: the club and generic goal animations in one solid club colour throughout |

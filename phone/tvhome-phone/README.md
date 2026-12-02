@@ -928,3 +928,5 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 **Competition logos (5.53).** The full-time header is one big logo with the name once; Tiles' middle panel shows the competition's icon only; a bigger added-time panel.
 
 **Whole names on Tiles pop-outs (5.54).** The strip fits the scorer's whole name, and the competition logo never covers the words.
+
+**One-colour goal animations (5.55).** The club and generic goal animations are one solid club colour throughout.

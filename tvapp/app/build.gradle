@@ -10,8 +10,8 @@ android {
         applicationId 'com.gathin.homefieldtv'
         minSdk 26
         targetSdk 34
-        versionCode 70
-        versionName '4.31'
+        versionCode 71
+        versionName '4.32'
         // TVs: the ARM builds of the sound decoder only.
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a'
