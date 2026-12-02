@@ -309,3 +309,4 @@ have it.
 | 5.50 | The logo's extras (Up next, the prayer pill) drawn only while one is out, on a layer the size of the cover's corner rather than the whole screen (shared with Homefield TV). |
 | 5.51 | Shared with Homefield TV: the football alerts' hand-over for the full-time table and stats, quicker programme pictures, Sky's first on Sky channels. |
 | 5.52 | Shared with Homefield TV: the club and generic goal animations in one solid club colour throughout |
+| 5.53 | Shared with Homefield TV: the goal animation's strip slides off right to left when it is done |

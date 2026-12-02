@@ -930,3 +930,5 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 **Whole names on Tiles pop-outs (5.54).** The strip fits the scorer's whole name, and the competition logo never covers the words.
 
 **One-colour goal animations (5.55).** The club and generic goal animations are one solid club colour throughout.
+
+**Goal animations slide off (5.56).** When a goal animation is done its strip slides off right to left, uncovering the board with the new score.
