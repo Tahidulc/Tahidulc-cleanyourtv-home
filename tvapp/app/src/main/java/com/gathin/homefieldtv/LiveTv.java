@@ -259,9 +259,8 @@ final class LiveTv {
         note.setGravity(Gravity.CENTER);
         note.setVisibility(View.GONE);
         layer.addView(note, new FrameLayout.LayoutParams(1, 1));
+        // A plain small spinner, only for a picture genuinely stuck (no logo, nothing for a change: LoadingRing).
         ring = new LoadingRing(c);
-        // Live TV's rule: no ring for a channel change, only a real stall (LoadingRing.live).
-        ring.live();
         layer.addView(ring, new FrameLayout.LayoutParams(1, 1));
         subs = new LiveSubs(c, layer);
         formats = new FormatWatch(app, (now, tag) -> {

@@ -51,10 +51,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The ring in place of "Reconnecting…" and "Loading…" (the family: "when a channel is loading and it says reconnecting.
- * Don't have that"): it comes only after SHOW_AFTER_MS of waiting, goes at the first frame, never shows while the picture
- * plays on (LiveHttp's silent reconnect), real failures keep their words, and no player says it is loading. Invented
- * channels and titles.
+ * The plain spinner in place of "Reconnecting…" and "Loading…" (the family: no Homefield logo, "just have a normal loading
+ * circle"): small and thin, nothing for a change of channel or a slow first frame before 4 s, only for a picture genuinely
+ * stuck (no first frame after 4 s, a stall over 1.5 s), gone the moment frames flow; never while the picture plays on
+ * (LiveHttp's silent reconnect); real failures keep their words, and no player says it is loading. Invented channels and
+ * titles.
  */
 @RunWith(RobolectricTestRunner.class)
 @LooperMode(LooperMode.Mode.PAUSED)
@@ -113,13 +114,12 @@ public class LoadingRingTest {
 
     // ---- the ring itself ----------------------------------------------------------------------------------------------
 
-    @Test public void itsSizesAndTimesAreTheOnesAskedFor() throws Exception {
-        assertEquals(112f, LoadingRing.RING, 0f);
-        assertEquals(48f, LoadingRing.MARK, 0f);
-        assertTrue("between 350 and 400 ms", LoadingRing.SHOW_AFTER_MS >= 350 && LoadingRing.SHOW_AFTER_MS <= 400);
-        // Full screen at 1080p: the halo its whole size; over a small picture (the guide's), a share of its height.
-        assertEquals(240, LoadingRing.across(1920, 1080, 240f));
-        assertEquals(162, LoadingRing.across(640, 360, 240f));
+    @Test public void itIsAPlainSmallSpinnerWithNoLogo() throws Exception {
+        assertEquals(48f, LoadingRing.RING, 0f);
+        assertEquals(150, LoadingRing.FADE_IN_MS);
+        // Full screen at 1080p: 48 across; over a small picture (the guide's), a share of its height.
+        assertEquals(48, LoadingRing.across(1920, 1080, 48f));
+        assertEquals(30, LoadingRing.across(160, 100, 48f));
         // The turn and the stretch as the drawable runs them: once round in 0.9 s, the tail's lag 1.2 s each way, for ever.
         Context c = RuntimeEnvironment.getApplication();
         ObjectAnimator turn = (ObjectAnimator) AnimatorInflater.loadAnimator(c, R.animator.loading_ring_turn);
@@ -127,20 +127,31 @@ public class LoadingRingTest {
         assertTrue(xml("animator/loading_ring_turn.xml").contains("android:repeatCount=\"-1\""));
         ObjectAnimator stretch = (ObjectAnimator) AnimatorInflater.loadAnimator(c, R.animator.loading_ring_stretch);
         assertEquals(LoadingRing.STRETCH_MS, stretch.getDuration());
-        assertTrue(xml("animator/loading_ring_stretch.xml").contains("android:repeatCount=\"-1\""));
         assertTrue(c.getDrawable(R.drawable.loading_ring) instanceof AnimatedVectorDrawable);
+        // A thin arc 48 across, and nothing else: no Homefield logo, no halo, no words.
+        String arc = xml("drawable/loading_ring_arc.xml");
+        assertTrue(arc.contains("android:viewportWidth=\"48\""));
+        assertTrue(arc.contains("android:strokeWidth=\"3\""));
+        File src = new File("src/main/java/com/gathin/homefieldtv/LoadingRing.java");
+        if (!src.exists()) src = new File("app/src/main/java/com/gathin/homefieldtv/LoadingRing.java");
+        String code = new String(Files.readAllBytes(src.toPath()), StandardCharsets.UTF_8);
+        assertFalse("no logo", code.contains("Dark.mark("));
+        assertFalse("no halo", code.contains("RadialGradient"));
+        assertFalse("draws nothing of its own", code.contains("onDraw("));
+        LoadingRing r = new LoadingRing(c);
+        assertEquals("the arc alone", 1, r.getChildCount());
     }
 
-    @Test public void itComesOnlyAfterTheDelayAndGoesAtTheFirstFrame() {
+    @Test public void aStartShowsNothingForFourSecondsThenItComesAndGoesAtTheFirstFrame() {
         Exec.inline = false;
         LoadingRing r = new LoadingRing(RuntimeEnvironment.getApplication());
         Object stream = new Object();
         r.follow(stream, true, false, false);
         assertTrue(r.wanted());
-        idle(370);
-        assertFalse("nothing in the first 370 ms", r.up());
+        idle(LoadingRing.SWITCH_QUIET_MS - 50);
+        assertFalse("nothing for a slow first frame before 4 s", r.up());
         assertEquals(View.GONE, r.getVisibility());
-        idle(30);
+        idle(60);
         assertTrue(r.up());
         assertEquals(View.VISIBLE, r.getVisibility());
         // The first frame: gone at once (faded out, then stopped).
@@ -149,31 +160,48 @@ public class LoadingRingTest {
         assertFalse(r.up());
         idle(LoadingRing.FADE_OUT_MS + 50);
         assertEquals(View.GONE, r.getVisibility());
-        // Still loading after its first frame (the buffer filling to start): it stays away.
-        r.follow(stream, true, false, false);
-        idle(1000);
-        assertFalse(r.up());
     }
 
     @Test public void aQuickChangeOfChannelShowsNothing() {
         Exec.inline = false;
         LoadingRing r = new LoadingRing(RuntimeEnvironment.getApplication());
-        // Five channels a quarter of a second apart, each still loading when the next is chosen: no ring at all.
+        // Five channels a second apart, each still loading when the next is chosen: nothing at all.
         for (int i = 0; i < 5; i++) {
             r.follow(new Object(), true, false, false);
-            idle(250);
+            idle(1000);
             assertFalse("channel " + i, r.up());
         }
-        // The last one keeps loading: its own wait, then the ring.
-        idle(150);
-        assertTrue(r.up());
         // A channel started quickly (its first frame within the wait) never shows it.
         LoadingRing q = new LoadingRing(RuntimeEnvironment.getApplication());
         q.follow(new Object(), true, false, false);
-        idle(200);
+        idle(800);
         q.firstFrame();
-        idle(1000);
+        idle(5000);
         assertFalse(q.up());
+    }
+
+    @Test public void aLongStallShowsItAndItGoesWhenPlaybackResumes() {
+        Exec.inline = false;
+        LoadingRing r = new LoadingRing(RuntimeEnvironment.getApplication());
+        Object stream = new Object();
+        r.follow(stream, true, false, false);
+        idle(300);
+        r.firstFrame();
+        r.follow(stream, false, false, false);
+        idle(LoadingRing.SWITCH_QUIET_MS);
+        // Stalled while it plays: nothing for 1.5 s, then the spinner.
+        r.follow(stream, true, false, false);
+        idle(LoadingRing.STALL_SHOW_MS - 50);
+        assertFalse(r.up());
+        idle(60);
+        assertTrue(r.up());
+        assertTrue(r.spinning());
+        // Frames flowing again: gone.
+        r.follow(stream, false, false, false);
+        assertFalse(r.wanted());
+        idle(LoadingRing.FADE_OUT_MS + 50);
+        assertEquals(View.GONE, r.getVisibility());
+        assertFalse(r.spinning());
     }
 
     @Test public void aStallAndATryAgainWaitButNotPausedFailedOrPlaying() {
@@ -181,8 +209,6 @@ public class LoadingRingTest {
         assertTrue(LoadingRing.waits(true, false, false, false, false, false));
         assertFalse(LoadingRing.waits(true, false, true, false, false, false));
         assertTrue(LoadingRing.waits(false, true, false, false, false, false));
-        // Playing (the silent reconnect under a picture still playing from the buffer, a step between versions), paused,
-        // put away, failed (its words say so): no ring.
         assertFalse(LoadingRing.waits(false, false, false, false, false, false));
         assertFalse(LoadingRing.waits(true, false, false, true, false, false));
         assertFalse(LoadingRing.waits(false, true, false, false, false, true));
@@ -191,22 +217,21 @@ public class LoadingRingTest {
         assertTrue(LoadingRing.waiting("Looking in your TorBox…"));
         assertFalse(LoadingRing.waiting("It didn't play. OK to try again."));
         assertFalse(LoadingRing.waiting(""));
+        // When: 1.5 s of stall, never within 4 s of a change or a start unless it failed outright.
+        assertEquals(LoadingRing.SWITCH_QUIET_MS, LoadingRing.showAfter(0, false));
+        assertEquals(LoadingRing.SWITCH_QUIET_MS - 1000, LoadingRing.showAfter(1000, false));
+        assertEquals(LoadingRing.STALL_SHOW_MS, LoadingRing.showAfter(10_000, false));
+        assertEquals("failed outright: the quiet is over", LoadingRing.STALL_SHOW_MS, LoadingRing.showAfter(0, true));
+        assertEquals(1500, LoadingRing.STALL_SHOW_MS);
+        assertEquals(4000, LoadingRing.SWITCH_QUIET_MS);
     }
 
     @Test public void itStopsTurningWhenHidden() {
         Exec.inline = false;
         LoadingRing r = new LoadingRing(RuntimeEnvironment.getApplication());
         r.follow(new Object(), false, true, false);
-        idle(400);
+        idle(LoadingRing.SWITCH_QUIET_MS + 50);
         assertTrue(r.up());
-        assertTrue(r.spinning());
-        r.follow(r, false, false, false);
-        idle(LoadingRing.FADE_OUT_MS + 50);
-        assertEquals(View.GONE, r.getVisibility());
-        assertFalse(r.spinning());
-        // Put away at once (the picture hidden): no fade.
-        r.follow(r, false, true, false);
-        idle(400);
         assertTrue(r.spinning());
         r.hide();
         assertEquals(View.GONE, r.getVisibility());
@@ -218,8 +243,10 @@ public class LoadingRingTest {
         LoadingRing r = new LoadingRing(RuntimeEnvironment.getApplication());
         Player.Listener l = r.follower();
         l.onPlaybackStateChanged(Player.STATE_BUFFERING);
-        idle(400);
-        assertTrue(r.up());
+        idle(1000);
+        assertFalse("a film starting: nothing yet", r.up());
+        idle(LoadingRing.SWITCH_QUIET_MS);
+        assertTrue("its first frame not come after 4 s", r.up());
         l.onRenderedFirstFrame();
         assertFalse(r.wanted());
         // Moved on in it (a seek): buffering again until its picture, then ready.
@@ -228,13 +255,12 @@ public class LoadingRingTest {
         assertTrue(r.wanted());
         l.onPlaybackStateChanged(Player.STATE_READY);
         assertFalse(r.wanted());
-        // An error (idle) isn't the wait's end by itself: the next copy may follow at once; words end it.
+        // Words: a failure's put it away; words that only say it is on its way are a wait.
         l.onPlaybackStateChanged(Player.STATE_BUFFERING);
         l.onPlaybackStateChanged(Player.STATE_IDLE);
         assertTrue(r.wanted());
         r.words("It didn't play. OK to try again.", false);
         assertFalse(r.wanted());
-        // Words that only say it is on its way: the ring; a page over the picture: none.
         LoadingRing f = new LoadingRing(RuntimeEnvironment.getApplication());
         f.words("Finding it…", false);
         assertTrue(f.wanted());
@@ -252,17 +278,6 @@ public class LoadingRingTest {
             if (v instanceof TextView && v.getVisibility() == View.VISIBLE) return ((TextView) v).getText().toString();
         }
         return "";
-    }
-
-    @Test public void liveTvsRingWaitsForARealStallAndNeverComesSoonAfterAChange() {
-        // Pure: the film player's wait as it was; live TV's 1.5 s of stall, never within 4 s of a change unless it failed.
-        assertEquals(LoadingRing.SHOW_AFTER_MS, LoadingRing.showAfter(false, 0, false));
-        assertEquals(LoadingRing.SWITCH_QUIET_MS, LoadingRing.showAfter(true, 0, false));
-        assertEquals(LoadingRing.SWITCH_QUIET_MS - 1000, LoadingRing.showAfter(true, 1000, false));
-        assertEquals(LoadingRing.STALL_SHOW_MS, LoadingRing.showAfter(true, 10_000, false));
-        assertEquals("failed outright: the quiet is over", LoadingRing.STALL_SHOW_MS, LoadingRing.showAfter(true, 0, true));
-        assertEquals(1500, LoadingRing.STALL_SHOW_MS);
-        assertEquals(4000, LoadingRing.SWITCH_QUIET_MS);
     }
 
     @Test public void aChannelChangeNeverShowsTheRing() {
@@ -409,7 +424,7 @@ public class LoadingRingTest {
             overlay.draw(w);
             assertFalse(w.said.toString(), w.said.contains("Finding it…"));
             assertTrue(v.ring.wanted());
-            idle(400);
+            idle(LoadingRing.SWITCH_QUIET_MS + 50);
             assertTrue(v.ring.up());
             // It didn't play after every copy: the words, the ring gone.
             field(VodActivity.class, "error").set(v, "It didn't play. OK to try again.");

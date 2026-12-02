@@ -1,32 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The loading ring's arc (LoadingRing), 112 across: a thin white head with a round end, and behind it the tail fading
-     out. "turn" spins the whole arc; "stretch" lets the tail lag up to 50° behind the head and catch up again, so the
-     arc's length eases in and out while the head turns evenly (loading_ring.xml). -->
+<!-- The plain spinner's arc (LoadingRing), 48 across: a thin white head with a round end, and behind it the tail fading
+     out; no logo and nothing behind it. "turn" spins the whole arc; "stretch" lets the tail lag up to 50° behind the head
+     and catch up again, so the arc's length eases in and out while the head turns evenly (loading_ring.xml). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="112dp"
-    android:height="112dp"
-    android:viewportWidth="112"
-    android:viewportHeight="112">
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
     <group
         android:name="turn"
-        android:pivotX="56"
-        android:pivotY="56">
+        android:pivotX="24"
+        android:pivotY="24">
         <group
             android:name="stretch"
-            android:pivotX="56"
-            android:pivotY="56">
+            android:pivotX="24"
+            android:pivotY="24">
             <path
                 android:name="tail"
-                android:pathData="M 109,56 A 53,53 0 1 1 29.5,10.101"
+                android:pathData="M 46,24 A 22,22 0 1 1 13,4.947"
                 android:strokeColor="@color/loading_ring_tail"
-                android:strokeWidth="5"
+                android:strokeWidth="3"
                 android:strokeLineCap="butt" />
         </group>
         <path
             android:name="head"
-            android:pathData="M 3.202,51.381 A 53,53 0 0 1 29.5,10.101"
+            android:pathData="M 2.083,22.082 A 22,22 0 0 1 13,4.947"
             android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="5"
+            android:strokeWidth="3"
             android:strokeLineCap="round" />
     </group>
 </vector>

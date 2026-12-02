@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The loading ring's arc, turning and stretching (LoadingRing). On a hardware canvas Android runs both on the
+<!-- The plain spinner's arc, turning and stretching (LoadingRing). On a hardware canvas Android runs both on the
      RenderThread (API 25 on), so the UI thread does nothing frame by frame while it turns. -->
 <animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:drawable="@drawable/loading_ring_arc">
