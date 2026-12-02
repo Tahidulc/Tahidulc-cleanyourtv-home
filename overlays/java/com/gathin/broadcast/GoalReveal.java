@@ -208,7 +208,7 @@ public final class GoalReveal {
     private boolean right;
     private float w, h;
     private Typeface face;
-    private LinearGradient sweep, lit, panelShade;
+    private LinearGradient sweep, lit;
     private float stripW, codeC, codeSize, crestS, crestC, crestBig, regionL, regionR, regionC, goalSize, panelL;
     /**
      * Where the crest settles and the motif and GOAL! stand, up and down; the top of GOAL!'s panel; the room's height for
@@ -224,7 +224,7 @@ public final class GoalReveal {
     private float shapeW, shapeH, emojiS, phraseSize;
     private String[] phrase = new String[0];
     private float[] phraseX = new float[0];
-    private int stripColour, shade;
+    private int main, motifColour, shade;
     private String initial = "";
 
     /**
@@ -248,17 +248,16 @@ public final class GoalReveal {
         text.setTypeface(face);
         text.setTextAlign(Paint.Align.CENTER);
         initial = l.isEmpty() ? "" : l.substring(0, 1);
-        // the sweep, from the scorers' end across: the club's two colours; GOAL!'s panel lit in them
+        // One solid colour from the sweep to the end: the club's main colour (its first), with a gloss of the same hue; its
+        // ink (GOAL!'s, which reads on it) for the letters, and the motif's own colour where that reads too.
         float x0 = right ? w : 0f, x1 = right ? 0f : w;
-        sweep = new LinearGradient(x0, 0, x1, 0, new int[]{c.sweep0, BoardColours.mix(c.sweep0, c.sweep1, 0.5f), c.sweep1}, null,
-                Shader.TileMode.CLAMP);
-        lit = new LinearGradient(0, 0, 0, h, new int[]{0x33FFFFFF, 0x00FFFFFF, 0x00000000, 0x33000000},
+        main = BoardColours.opaque(c.sweep0);
+        sweep = new LinearGradient(x0, 0, x1, 0, new int[]{main, main, main}, null, Shader.TileMode.CLAMP);
+        lit = new LinearGradient(0, 0, 0, h, new int[]{0x26FFFFFF, 0x00FFFFFF, 0x00000000, 0x1F000000},
                 new float[]{0f, 0.45f, 0.6f, 1f}, Shader.TileMode.CLAMP);
-        stripColour = BoardColours.contrast(c.sweep0, c.ground) >= BoardColours.contrast(c.sweep1, c.ground) ? c.sweep0 : c.sweep1;
-        shade = BoardColours.mix(c.motifInk, c.ground, 0.55f);
+        motifColour = BoardColours.contrast(BoardColours.opaque(c.motifInk), main) >= 4.5 ? BoardColours.opaque(c.motifInk) : c.ink;
+        shade = BoardColours.mix(motifColour, main, 0.55f);
         layout();
-        float pl = X(right ? w : panelL), pr = X(right ? panelL : w);
-        panelShade = new LinearGradient(right ? pr : pl, 0, right ? pl : pr, 0, c.sweep0, c.sweep1, Shader.TileMode.CLAMP);
         motif();
     }
 
@@ -409,7 +408,7 @@ public final class GoalReveal {
         cv.drawText(s, size / 2f, size / 2f - (pm.ascent + pm.descent) / 2f, p);
         int[] px = new int[size * size];
         b.getPixels(px, 0, size, 0, 0, size, size);
-        int any = 0, ink = club.motifInk, deep = shade;
+        int any = 0, ink = motifColour, deep = shade;
         for (int i = 0; i < px.length; i++) {
             int a = px[i] >>> 24;
             if (a == 0) continue;
@@ -443,17 +442,17 @@ public final class GoalReveal {
         cv.clipRect(0, 0, w, h);
         boolean settled = t >= DARK_FROM + DARK_MS;
         if (dark(t)) {
+            // the club's colour, solid, across the whole width (its gloss the same hue)
             fill.setShader(null);
-            fill.setColor(club.ground);
+            fill.setColor(main);
             cv.drawRect(0, 0, w, h, fill);
-            // the club's colour at its end, as the board's own strip
-            fill.setColor(stripColour);
-            r.set(X(right ? stripW : 0), 0, X(right ? 0 : stripW), h);
-            cv.drawRect(r, fill);
+            fill.setShader(lit);
+            cv.drawRect(0, 0, w, h, fill);
+            fill.setShader(null);
             if (showCode && t >= DARK_FROM) {
                 text.setTextSize(codeSize);
                 text.setLetterSpacing(0.02f);
-                text.setColor(WHITE);
+                text.setColor(club.ink);
                 text.setAlpha(Math.round(255 * codeAlpha(t)));
                 words(cv, code, X(codeC), h / 2f);
                 text.setAlpha(255);
@@ -470,8 +469,11 @@ public final class GoalReveal {
             r.set(right ? w - b : a, 0, right ? w - a : b, h);
             fill.setShader(sweep);
             cv.drawRect(r, fill);
-            fill.setShader(lit);
-            cv.drawRect(r, fill);
+            // the gloss once (the solid ground has its own while it is under)
+            if (!dark(t)) {
+                fill.setShader(lit);
+                cv.drawRect(r, fill);
+            }
             fill.setShader(null);
             boolean leaving = from > 0.001f;
             boolean moving = leaving || to < 0.999f;
@@ -521,6 +523,12 @@ public final class GoalReveal {
         cv.save();
         cv.concat(m);
         if (crest != null) {
+            // a white disc under it: a crest in the club's own colour (Liverpool's red on red) still shows
+            fill.setShader(null);
+            fill.setColor(WHITE);
+            fill.setAlpha(235);
+            cv.drawCircle(cx, cy, half * 0.98f, fill);
+            fill.setAlpha(255);
             float k = s / Math.max(crest.getWidth(), crest.getHeight());
             float bw = crest.getWidth() * k, bh = crest.getHeight() * k;
             r.set(cx - bw / 2f, cy - bh / 2f, cx + bw / 2f, cy + bh / 2f);
@@ -528,40 +536,32 @@ public final class GoalReveal {
         } else {
             // a disc in the club's colours with its initial
             fill.setShader(null);
-            fill.setColor(club.sweep0);
+            fill.setColor(WHITE);
             cv.drawCircle(cx, cy, half * 0.94f, fill);
             line.setShader(null);
             line.setStyle(Paint.Style.STROKE);
             line.setStrokeWidth(half * 0.12f);
-            line.setColor(club.sweep1 == club.sweep0 ? WHITE : club.sweep1);
+            line.setColor(main);
             cv.drawCircle(cx, cy, half * 0.86f, line);
             line.setStyle(Paint.Style.FILL);
             text.setTextSize(s * 0.5f);
             text.setLetterSpacing(0f);
-            text.setColor(club.ink);
+            text.setColor(main);
             words(cv, initial, cx, cy);
         }
         cv.restore();
     }
 
-    /** GOAL!'s panel, lit in the club's colours out from its middle; its flash at the burst. */
+    /** GOAL!'s burst: a flash of white across the whole strip (the colour stays one throughout). */
     private void goalPanel(Canvas cv, long t) {
-        float p = panel(t);
-        if (p <= 0f) return;
-        float l = X(panelL), rr = X(w), mid = (l + rr) / 2f, half = Math.abs(rr - l) / 2f * p;
-        r.set(mid - half, panelTop, mid + half, h);
-        fill.setShader(panelShade);
-        cv.drawRect(r, fill);
-        fill.setShader(lit);
-        cv.drawRect(r, fill);
-        fill.setShader(null);
         float b = burst(t);
-        if (b >= 0f) {
-            fill.setColor(WHITE);
-            fill.setAlpha(Math.round(90 * (1f - b)));
-            cv.drawRect(r, fill);
-            fill.setAlpha(255);
-        }
+        if (b < 0f) return;
+        r.set(0, panelTop, w, h);
+        fill.setShader(null);
+        fill.setColor(WHITE);
+        fill.setAlpha(Math.round(70 * (1f - b)));
+        cv.drawRect(r, fill);
+        fill.setAlpha(255);
     }
 
     /** The motif: coming in from the far side, held with a little life, then going (bigger, fading) into GOAL!. */
@@ -573,7 +573,7 @@ public final class GoalReveal {
         float away = (right ? -1f : 1f) * (1f - ease) * regionW * 0.45f;
         float held = t > MOTIF_FROM + MOTIF_MS ? (float) Math.sin((t - MOTIF_FROM - MOTIF_MS) / 160.0) * 0.025f : 0f;
         float scale = (0.86f + 0.14f * back(in)) * (1f + 0.22f * gone) + held;
-        int colour = BoardColours.mix(club.motifInk, WHITE, gone);
+        int colour = BoardColours.mix(motifColour, club.ink, gone);
         if (kind == 'p') {
             text.setTextSize(phraseSize);
             text.setLetterSpacing(0f);
