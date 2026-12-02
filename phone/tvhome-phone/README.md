@@ -936,3 +936,5 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 **Goal animations over the whole board (5.57).** The goal animation covers the whole board again with the crest inside, from and back to the scoring team's edge.
 
 **No logo loader (5.58).** Nothing shows on a channel change; a plain small spinner only when a picture is truly stuck, in Live TV and films.
+
+**A wider preview and smoother lists (5.59).** The Live TV preview nearly edge to edge with a shorter programme panel; no Homefield icon while starting or loading channels; the film player's own buffer; stable, fixed-size lists and a lighter guide row.
