@@ -128,6 +128,8 @@ public class TilesAlertPreviewTest {
         final int bh, bw;
         final Context ctx;
         final OverlayBug.Style style;
+        /** The widest its pop-out may be (the room beside the board). */
+        int maxW = 900;
 
         Scene(Context ctx, OverlayBug.Style style, String slug, String name, int boardH) {
             this.ctx = ctx;
@@ -187,7 +189,7 @@ public class TilesAlertPreviewTest {
             int height = tiles() ? Math.round(j.height) : bh, top = tiles() ? Math.round(j.top) : 0;
             strip = new BoardDrop(ctx);
             strip.place(sl, u * ScoreBoard.TEXT, tuck, false, head);
-            int w = strip.widthFor(d, height, 900);
+            int w = strip.widthFor(d, height, maxW);
             sroot = new FrameLayout(ctx);
             sroot.addView(strip, new FrameLayout.LayoutParams(w, height + head));
             strip.showNow(d, page, 0f, 1f);
@@ -294,6 +296,56 @@ public class TilesAlertPreviewTest {
         assertEquals(5, pictured);
     }
 
+    private static final String LONG = "Bartholomew Featherstonehaugh-Wetherby";
+
+    /** Every kind of alert with a very long name: the words fit inside the strip, and the logo never covers them. */
+    @Test
+    public void aLongNameFitsInsideATilesPopOutAndTheLogoNeverCoversIt() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        int bh = 120, room = 70;
+        Game g = game();
+        g.homeName = "Wolverhampton Wanderers";
+        g.awayName = "Brighton and Hove Albion";
+        List<ScoreBoard.Drop> all = new ArrayList<>();
+        ScoreBoard.Drop goal = ScoreBoard.goalDrop(g, new String[]{"k-goal", LONG, "63'", "home", ""});
+        goal.photo = silhouette(0xFF1B458F);
+        all.add(goal);
+        all.add(ScoreBoard.drop(new Events.Alert("goal", "A|1", "GOAL \u00b7 Wolverhampton Wanderers 2\u20131 Brighton and Hove Albion", LONG + " 77'", g)));
+        all.add(ScoreBoard.yellowDrop(g, new String[]{"34'", "Yellow Card", LONG, "home"}, 0));
+        all.add(ScoreBoard.drop(new Events.Alert("red", "R|1", "RED CARD \u00b7 " + LONG, LONG + " 61'", g)));
+        ScoreBoard.Drop sub = ScoreBoard.subDrop(g, Collections.singletonList(new String[]{"sub", "63", "1", LONG, "11", LONG + " Junior", "12"}));
+        sub.subs.offFaces = new Bitmap[]{silhouette(0xFF808890)};
+        sub.subs.onFaces = new Bitmap[]{silhouette(0xFF1B458F)};
+        all.add(sub);
+        all.add(ScoreBoard.drop(new Events.Alert("var", "V|1", "VAR \u00b7 Goal checked", "Checking " + LONG + " for offside", g)));
+        all.add(ScoreBoard.addedDrop(g, "+4"));
+        int logos = 0, none = 0;
+        for (int maxW : new int[]{640, 900}) {
+            Scene sc = new Scene(ctx, OverlayBug.Style.TILES, "eng.1", "English Premier League", bh);
+            sc.maxW = maxW;
+            for (ScoreBoard.Drop d : all) {
+                for (int page = 0; page < BoardDrop.pages(d); page++) {
+                    sc.draw(d, page, 1f, 1100, room);
+                    String name = d.chip + " page " + page + " in " + maxW;
+                    float end = sc.strip.wordsEnd();
+                    android.graphics.RectF mark = sc.strip.markDrawn();
+                    // the words end inside the strip, short of its far end, however long the name
+                    assertTrue(name + ": words end " + end + " of " + sc.at[2], end >= 0f && end <= sc.at[2] - 1f);
+                    assertTrue(name + ": no wider than its room " + sc.at[2], sc.at[2] <= maxW);
+                    // the logo has a place of its own: it never covers the words
+                    if (!mark.isEmpty()) {
+                        logos++;
+                        assertTrue(name + ": logo at " + mark.left + " words to " + end, mark.left >= end - 0.5f);
+                    } else {
+                        none++;
+                    }
+                }
+            }
+        }
+        assertTrue("the logo is shown where there is room: " + logos, logos > 0);
+        assertTrue("and left out where there is not: " + none, none > 0);
+    }
+
     /** Tiles' alerts on a contact sheet: a goal, another game's score, a substitution (off, on), yellow and red; silhouettes. */
     @Test
     public void theAlertsContactSheet() throws Exception {
@@ -308,11 +360,11 @@ public class TilesAlertPreviewTest {
         for (int i = 0; i < pick.length; i++) {
             ScoreBoard.Drop d = all.get(pick[i]);
             names.add(i == 0 ? "Goal" : i == 1 ? "Another game's score" : i == 2 ? "Substitution: off" : i == 3 ? "Substitution: on" : i == 4 ? "Yellow card" : "Red card");
-            rows.add(sc.draw(d, i == 3 ? 1 : 0, 1f, 1000, room));
+            rows.add(sc.draw(d, i == 3 ? 1 : 0, 1f, 1500, room));
         }
         if (out.isEmpty()) return;
         int gap = 28, label = 26, h = rows.get(0).getHeight();
-        Bitmap sheet = Bitmap.createBitmap(1000 + gap * 2, rows.size() * (h + label + gap) + gap, Bitmap.Config.ARGB_8888);
+        Bitmap sheet = Bitmap.createBitmap(1500 + gap * 2, rows.size() * (h + label + gap) + gap, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(sheet);
         cv.drawColor(0xFF2E5E3A);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);

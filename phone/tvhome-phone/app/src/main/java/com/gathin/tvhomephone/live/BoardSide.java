@@ -247,6 +247,25 @@ abstract class BoardSide extends View {
     private final Paint markPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final android.graphics.PorterDuffColorFilter markWhite = new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN);
 
+    /** Where the logo mark was drawn last (in the strip's own coordinates; empty: none), for tests. */
+    protected final RectF markBox = new RectF();
+
+    /** Whether the logo mark may be drawn at all (a pop-out turns it off where it has no room beside its words). */
+    protected boolean marksAllowed() {
+        return true;
+    }
+
+    /** The room (px) kept at the far end for the logo mark so the words never run over it (0: none kept, the mark where it was). */
+    protected float markRoom(float h) {
+        return 0f;
+    }
+
+    /** The logo mark's width in a strip h high (as high as most of the strip, at its own shape, not wider than 1.8 h). */
+    protected float markWidth(float h) {
+        if (look.mark == null || look.mark.isRecycled() || look.mark.getHeight() <= 0) return 0f;
+        return Math.min(h * 0.9f * look.mark.getWidth() / look.mark.getHeight(), h * 1.8f);
+    }
+
     protected abstract void content(Canvas cv, int w, int h);
 
     /** What stands up out of its strip into the room above it (the canvas at the strip's top, nothing over the board). */
@@ -274,12 +293,24 @@ abstract class BoardSide extends View {
         cv.drawPath(shape, ground);
         cv.save();
         cv.clipPath(shape);
-        if (look.mark != null && !look.mark.isRecycled() && look.mark.getHeight() > 0) {
-            // Tiles: the watched competition's logo, faint, at the far end where the words are not (if it fits)
-            float mh = h * 1.15f, mw = Math.min(mh * look.mark.getWidth() / look.mark.getHeight(), w * 0.3f);
-            mh = mw * look.mark.getHeight() / look.mark.getWidth();
-            float mx = leftOf ? 0f + mw * 0.1f : w - mw * 1.1f;
+        float markRes = markRoom(h);
+        markBox.setEmpty();
+        if (look.mark != null && !look.mark.isRecycled() && look.mark.getHeight() > 0 && marksAllowed()) {
+            // Tiles: the watched competition's logo, faint. Where the words keep clear of it (markRoom: a place of its own at
+            // the far end) it sits there; else at the far end as it was.
+            float mh, mw, mx;
+            if (markRes > 0f) {
+                mw = markRes - unit * 0.3f;
+                mh = mw * look.mark.getHeight() / look.mark.getWidth();
+                mx = leftOf ? unit * 0.15f : w - markRes + unit * 0.15f;
+            } else {
+                mh = h * 1.15f;
+                mw = Math.min(mh * look.mark.getWidth() / look.mark.getHeight(), w * 0.3f);
+                mh = mw * look.mark.getHeight() / look.mark.getWidth();
+                mx = leftOf ? 0f + mw * 0.1f : w - mw * 1.1f;
+            }
             box.set(mx, (h - mh) / 2f, mx + mw, (h + mh) / 2f);
+            markBox.set(box);
             markPaint.setAlpha(Math.round(255 * look.markAlpha));
             markPaint.setColorFilter(look.light ? null : markWhite);
             cv.drawBitmap(look.mark, null, box, markPaint);
@@ -296,8 +327,8 @@ abstract class BoardSide extends View {
             }
         }
         float pad = look.apart ? h * 0.42f : unit * 0.3f;
-        start = leftOf ? sw + pad : tuck + pad;
-        end = leftOf ? w - tuck - pad : w - sw - pad;
+        start = leftOf ? sw + pad + markRes : tuck + pad;
+        end = leftOf ? w - tuck - pad : w - sw - pad - markRes;
         content(cv, w, h);
         cv.restore();
         over(cv, w, h);

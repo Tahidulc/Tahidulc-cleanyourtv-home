@@ -131,7 +131,11 @@ final class BoardDrop extends BoardSide {
         }
         drop = was;
         givenH = h;
-        givenW = Math.round(Math.min(room, most + ends(look, unit, h, tuck, true)));
+        nameCap = 0f;
+        float natural = most + ends(look, unit, h, tuck, true), res = look.flush ? markWidth(h) + unit * 0.3f : 0f;
+        // the logo only where it has a place of its own beside the words: never over them
+        markOn = res > unit * 0.3f && natural + res <= room;
+        givenW = Math.round(Math.min(room, natural + (markOn ? res : 0f)));
         return givenW;
     }
 
@@ -526,6 +530,10 @@ final class BoardDrop extends BoardSide {
         // Where the first row's parts end (no gap left after a chip or crest that ends it).
         float firstEnd = rx > x && o.head.isEmpty() && o.crestB == null
                 ? rx - (o.crestA != null ? unit * 0.16f : unit * 0.22f) : rx;
+        if (cv != null) {
+            lineSpan[0] = lineSpan[1] = 0f;
+            headEnd = firstEnd;
+        }
         float tw = tagW(o), tg = tw > 0 ? unit * 0.24f : 0f;
         if (o.line.isEmpty()) {
             // A tag with no line: after the first row's words.
@@ -541,11 +549,25 @@ final class BoardDrop extends BoardSide {
         float lineY = two ? h * 0.5f : 0f, lineH = two ? h * 0.42f : h;
         Paint p = o.lineBold ? bold : plain;
         float ls = two ? unit * 0.4f : o.lineBold ? headSize : unit * 0.38f;
-        float lw = measure(p, o.line, ls);
+        String lineText = o.line;
+        float tagRoom = tw > 0 ? tg + tw : 0f;
+        if (look.flush && o.mark == null && !drop.lineups) {
+            // Tiles: the whole line in its room, cut smaller by up to 15 % and then ended with an ellipsis, never run or clipped
+            float[] sz = new float[1];
+            lineText = fitLine(p, o.line, ls, x0 + room - lx - tagRoom, sz);
+            ls = sz[0];
+            if (lineText != o.line) runBy = 0f;
+        }
+        float lw = measure(p, lineText, ls);
+        if (cv != null) {
+            lineSpan[0] = lx;
+            lineSpan[1] = lx + lw;
+            headEnd = firstEnd;
+        }
         if (cv != null) {
             cv.save();
             cv.clipRect(lx, dy + lineY, x0 + room, dy + lineY + lineH);
-            words(cv, p, o.line, lx - runBy, dy + lineY, lineH, ls, o.lineColour, a);
+            words(cv, p, lineText, lx - runBy, dy + lineY, lineH, ls, o.lineColour, a);
             // The milestone's tag at the line's end, running along with it.
             if (tw > 0) tag(cv, o, lx - runBy + lw + tg, dy + lineY, lineH, a);
             cv.restore();
@@ -689,6 +711,22 @@ final class BoardDrop extends BoardSide {
     private float subsFit(int h, float room) {
         float most = 0;
         for (int p = 0; p < pages(drop); p++) most = Math.max(most, subsLay(null, p, 0, h, 0, 255, false));
+        nameCap = 0f;
+        if (look.flush && most > room && most > 0) {
+            // Tiles: smaller by up to 15 %, then the players' names ended with an ellipsis
+            float k = Math.max(0.85f, room / most), over = most * k - room;
+            if (over > 0f) {
+                int n = 1;
+                for (int p = 0; p < pages(drop); p++) {
+                    SubsPage.Subs s0 = drop.subs;
+                    n = Math.max(n, (s0.offPage(p) ? s0.off : s0.on).length);
+                }
+                float widest = 0f;
+                for (String[] set : new String[][]{drop.subs.off, drop.subs.on}) for (String nm0 : set) widest = Math.max(widest, measure(bold, nm0, unit * 0.44f));
+                nameCap = Math.max(unit * 1.2f, widest - over / k / n);
+            }
+            return k;
+        }
         return most > room && most > 0 ? Math.max(0.4f, room / most) : 1f;
     }
 
@@ -755,14 +793,20 @@ final class BoardDrop extends BoardSide {
             if (i > 0) x += unit * 0.45f;
             if (pictures) face(cv, i < pics.length ? pics[i] : null, names[i], x + shift, dy, pw, h, pa);
             x += pw + unit * 0.12f;
-            if (words) words(cv, bold, names[i], x + shift, dy, h, size, look.ink, pa);
-            x += measure(bold, names[i], size);
+            String nm = nameCap > 0f ? ellipsize(bold, names[i], size, nameCap) : names[i];
+            if (words) words(cv, bold, nm, x + shift, dy, h, size, look.ink, pa);
+            x += measure(bold, nm, size);
         }
         if (!s.minute.isEmpty()) {
             String m = s.minute + "'";
             x += unit * 0.32f;
             if (words) words(cv, plain, m, x, dy, h, unit * 0.38f, look.dim, a);
             x += measure(plain, m, unit * 0.38f);
+        }
+        if (words) {
+            lineSpan[0] = x0;
+            lineSpan[1] = x;
+            headEnd = 0f;
         }
         return x - x0;
     }
@@ -789,6 +833,54 @@ final class BoardDrop extends BoardSide {
         chipText.setTextAlign(Paint.Align.CENTER);
         Paint.FontMetrics fm = chipText.getFontMetrics();
         cv.drawText(SubsPage.initials(name), cx, cy - (fm.ascent + fm.descent) / 2f, chipText);
+    }
+
+    /** Pure: s cut to fit max at size with "…" after it (s itself when it fits). */
+    static String ellipsize(Paint p, String s, float size, float max) {
+        if (s == null || measure(p, s, size) <= max) return s;
+        for (int n = s.length() - 1; n > 0; n--) {
+            String t = s.substring(0, n).trim() + "\u2026";
+            if (measure(p, t, size) <= max) return t;
+        }
+        return measure(p, "\u2026", size) <= max ? "\u2026" : "";
+    }
+
+    /** The logo mark has a place beside the words (the strip is wide enough for both); else it is left out. */
+    private boolean markOn = true;
+    /** Where the line's words were drawn last ({left, right} in the strip's own coordinates; for tests). */
+    final float[] lineSpan = {0f, 0f};
+    /** Where the first row's words ended last (in the strip's own coordinates; for tests). */
+    float headEnd;
+    /** The width each substitution name is cut to when they do not fit even smaller (0: none cut). */
+    private float nameCap;
+
+    /** Where the drawn words end (right edge in the strip's own coordinates, after its own scaling), as last drawn; for tests. */
+    float wordsEnd() {
+        return start + (Math.max(lineSpan[1], headEnd) - start) * (drop != null && drop.subs != null ? subsK : fitK);
+    }
+
+    /** Where the logo mark was drawn last (strip coordinates; empty when it was not); for tests. */
+    android.graphics.RectF markDrawn() {
+        return markBox;
+    }
+
+    @Override protected boolean marksAllowed() {
+        return markOn;
+    }
+
+    @Override protected float markRoom(float h) {
+        float mw = markWidth(h);
+        return markOn && mw > 0f && look.flush ? mw + unit * 0.3f : 0f;
+    }
+
+    /** Pure: the line's text size and text for the room it has (Tiles): the size cut up to 15 %, then the words ellipsised. */
+    private String fitLine(Paint p, String line, float size, float avail, float[] outSize) {
+        outSize[0] = size;
+        float lw = measure(p, line, size);
+        if (lw <= avail) return line;
+        if (avail <= 0f) return "";
+        outSize[0] = size * Math.max(0.85f, avail / lw);
+        return ellipsize(p, line, outSize[0], avail);
     }
 
     private static float measure(Paint p, String s, float size) {
