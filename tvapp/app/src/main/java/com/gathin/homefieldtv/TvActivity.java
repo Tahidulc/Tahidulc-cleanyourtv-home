@@ -360,6 +360,8 @@ public final class TvActivity extends Activity {
         super.onTrimMemory(level);
         Pics.trim(level);
         if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            // The trailers' WebView, unless one is playing now (made again for the next).
+            if (!Trailer.onScreen()) Trailer.release();
             Library.get(this).trim(System.currentTimeMillis());
             com.gathin.homefieldtv.engine.SkyGuide.trim();
             ProgrammePictures.trim(this);

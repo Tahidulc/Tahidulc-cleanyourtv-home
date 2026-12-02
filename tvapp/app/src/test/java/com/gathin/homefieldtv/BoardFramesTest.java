@@ -227,6 +227,92 @@ public class BoardFramesTest {
         check("then the board's part only: " + after.damagePerFrame(), after.damagePerFrame() < 0.02);
     }
 
+    /** The Java heap in use once collected (as far as the JVM will: a few passes), bytes. */
+    static long retained() {
+        Runtime r = Runtime.getRuntime();
+        long best = Long.MAX_VALUE;
+        for (int i = 0; i < 4; i++) {
+            System.gc();
+            System.runFinalization();
+            best = Math.min(best, r.totalMemory() - r.freeMemory());
+        }
+        return best;
+    }
+
+    /** A watch measured: what the main thread made a second on its own, what the frames made, what was kept. */
+    static final class Heap {
+        long tickBytes, frameBytes, frames, retainedGrowth, nanos;
+        int seconds;
+
+        long bytesPerFrame() {
+            return frames == 0 ? 0 : frameBytes / frames;
+        }
+    }
+
+    /**
+     * minutes of the board and the cover up over a live game, as on the TV: its clock ticking each second, another game's
+     * goal out beside it once a minute; the bytes its frames made, what the main thread made each second with nothing
+     * drawn (its handlers: the board's tick, the player's, the cover's extras), and what was still held once collected.
+     */
+    private Heap watch(int minutes) throws Exception {
+        boardUp();
+        TvActivity a = tv.get();
+        Exec.inline = false;
+        View root = a.getWindow().getDecorView();
+        FrameMeter.layout(root);
+        FrameMeter meter = new FrameMeter(root);
+        for (int i = 0; i < 300; i++) meter.tick();
+        // A first minute, so whatever is read or made once (the fonts' weights, the board's shades, the cover) is made.
+        meter.frames(new FrameMeter.Run("warm"), LiveFramesTest.MINUTE);
+        long before = retained();
+        Heap h = new Heap();
+        for (int m = 0; m < minutes; m++) {
+            BoardInbox.offer(BoardLikeTiviMateTest.otherGoal("heap-" + m, (m + 1) + "–0", "Alex Player " + (10 + m) + "'"));
+            FrameMeter.Run run = new FrameMeter.Run("minute " + m);
+            meter.frames(run, LiveFramesTest.MINUTE);
+            h.frameBytes += run.bytes;
+            h.frames += run.frames;
+            for (long n : run.nanos) h.nanos += n;
+            h.seconds += LiveFramesTest.MINUTE * 16 / 1000;
+        }
+        h.retainedGrowth = retained() - before;
+        long a0 = FrameMeter.allocated();
+        for (int i = 0; i < 60; i++) shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1000));
+        h.tickBytes = (FrameMeter.allocated() - a0) / 60;
+        return h;
+    }
+
+    /** The most a board's frame may make on the heap, on average, and the main thread a second with nothing drawn. */
+    static final long FRAME_BYTES = 8 * 1024, SECOND_BYTES = 64 * 1024;
+    /** The most the heap may hold more after the minutes watched (a leak of 40 MB an hour would be 2 MB in three minutes). */
+    static final long KEPT_BYTES = 2L << 20;
+
+    /**
+     * An hour's watch in little: the board and the cover up for three minutes with the clock ticking and goals out beside
+     * it, in the family's look (By competition, with the Event logo and its extras), Tiles and Classic. The streamer's
+     * memory log had live TV's frames at 100 ms with the board up while its graphics chip took 7, and native memory swinging
+     * by 100 MB: Tiles made 14.7 KB a frame here (4.6 ms), two new native typefaces for every word it drew (CompBug's
+     * weights set on the paint each time); now a few KB, nothing kept from one minute to the next.
+     */
+    @Test public void theBoardUpForMinutesKeepsNothingAndMakesLittle() throws Exception {
+        for (BoardBug.Style s : new BoardBug.Style[]{BoardBug.Style.COMPETITION, BoardBug.Style.TILES, BoardBug.Style.CLASSIC}) {
+            fresh(s, true);
+            if (s == BoardBug.Style.COMPETITION) {
+                BoardPrefs.setLogoLook(app, "EVENT_NAVY");
+                com.gathin.broadcast.LogoExtras.set(app, com.gathin.broadcast.LogoExtras.NEXT, false);
+                com.gathin.broadcast.LogoExtras.set(app, com.gathin.broadcast.LogoExtras.PRAYER, false);
+                com.gathin.broadcast.LogoExtras.set(app, com.gathin.broadcast.LogoExtras.CLOCK, false);
+            }
+            Heap h = watch(3);
+            System.out.printf(java.util.Locale.ROOT, "HEAP %s: %d frames in %d s, %d B and %d us each; the main thread %d B a second; kept %+d KB%n",
+                    s, h.frames, h.seconds, h.bytesPerFrame(), h.frames == 0 ? 0 : h.nanos / 1000 / h.frames, h.tickBytes,
+                    h.retainedGrowth / 1024);
+            check(s + ": a frame made " + h.bytesPerFrame() + " B", h.bytesPerFrame() <= FRAME_BYTES);
+            check(s + ": the main thread made " + h.tickBytes + " B a second", h.tickBytes <= SECOND_BYTES);
+            check(s + ": the heap kept " + h.retainedGrowth + " B more", h.retainedGrowth <= KEPT_BYTES);
+        }
+    }
+
     /** Every look the boards have, ten seconds each, on Full and on Lite: about a frame a second, small parts only. */
     @Test public void everyLookStillWhenNothingHappens() throws Exception {
         int n = 625;

@@ -77,6 +77,7 @@ final class Guard {
     static void relieve() {
         try {
             Pics.trim(ComponentCallbacks2.TRIM_MEMORY_COMPLETE);
+            Trailer.release();
             if (app != null) Library.get(app).trim(System.currentTimeMillis());
             SkyGuide.trim();
             if (app != null) ProgrammePictures.trim(app);
@@ -89,12 +90,19 @@ final class Guard {
 
     /** How long a channel plays full screen before the pictures the screens under it hold are let go. */
     static final long WATCHING_MS = 30_000L;
-    private static final Runnable LET_GO = () -> {
+    private static final Runnable LET_GO = Guard::letGo;
+
+    /** What playback doesn't need, let go once a channel has played full screen WATCHING_MS. */
+    static void letGo() {
         // Half the pictures (those drawn longest ago: Home's, the guide's), read again from disk when wanted; the screen's
         // own come back in a moment. The title pages' details too.
         Pics.trim(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW);
         if (app != null) com.gathin.homefieldtv.engine.Catalog.get(app).forgetPages();
-    };
+        // The trailers' YouTube page (a WebView: its page, its scripts and its video player, native memory of the app's own,
+        // all of it on a TV whose WebView runs in the app) kept since Home or a title page: made again for the next trailer
+        // (a second or so), not held for hours under live TV.
+        Trailer.release();
+    }
 
     /** A channel full screen (on), or not any more: after WATCHING_MS of it, what playback doesn't need let go once. */
     static void watching(boolean on) {

@@ -921,12 +921,19 @@ final class BoardBug extends View {
         return Math.min(1f, a + b);
     }
 
+    private final LinearGradient scanShader = new LinearGradient(0, 0, 1, 0, new int[]{0x00FFFFFF, 0x55FFFFFF, 0x00FFFFFF}, null,
+            Shader.TileMode.CLAMP);
+    private final Matrix scanAt = new Matrix();
+
     /** VAR checking: a bright white line sweeping back and forth across the board, a soft glow either side. */
     private void varScan(Canvas cv, int w, int h, long now) {
         float x = (float) ((now % 1600L) / 1600.0), along = x < 0.5f ? x * 2f : 2f - x * 2f;
         float lx = along * w, lw = Math.max(2f, h * 0.06f);
-        fill.setShader(new LinearGradient(lx - h * 0.6f, 0, lx + h * 0.6f, 0, new int[]{0x00FFFFFF, 0x55FFFFFF, 0x00FFFFFF}, null,
-                Shader.TileMode.CLAMP));
+        // One glow, made once (0 to 1 across), moved and stretched to the line each frame: not a new shader a frame.
+        scanAt.setScale(h * 1.2f, 1f);
+        scanAt.postTranslate(lx - h * 0.6f, 0);
+        scanShader.setLocalMatrix(scanAt);
+        fill.setShader(scanShader);
         cv.drawRect(lx - h * 0.6f, 0, lx + h * 0.6f, h, fill);
         fill.setShader(null);
         fill.setColor(0xFFFFFFFF);
