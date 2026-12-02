@@ -146,27 +146,6 @@ public class GoalRevealTest {
     }
 
     @Test
-    public void theTileCatchesTheStripWithASmallPulseAsItGoesIn() {
-        long end = GoalReveal.TOTAL_MS;
-        assertEquals(0f, GoalReveal.catchPulse(end - GoalReveal.PULSE_MS - 1, end), 1e-6);
-        assertEquals(0f, GoalReveal.catchPulse(end - GoalReveal.PULSE_MS, end), 1e-6);
-        assertEquals(1f, GoalReveal.catchPulse(end - GoalReveal.PULSE_MS / 2, end), 1e-5);
-        assertEquals(0f, GoalReveal.catchPulse(end, end), 1e-6);
-        assertEquals(200, GoalReveal.PULSE_MS);
-        // 1.0 up to 1.08 and back: the pulse's top is 8 % of the tile's size
-        float most = 0f;
-        for (long t = end - GoalReveal.PULSE_MS; t < end; t += 5) most = Math.max(most, GoalReveal.catchPulse(t, end));
-        assertEquals(1f, most, 1e-3f);
-        // for each set of goals that cover the board; none for the ones that do not
-        long band = 3800;
-        assertEquals(1f, GoalSide.pulse(BoardFx.GOAL_REVEAL, end - GoalReveal.PULSE_MS / 2, band), 1e-5);
-        assertEquals(1f, GoalSide.pulse(BoardFx.GOAL_BAND, band - GoalReveal.PULSE_MS / 2, band), 1e-5);
-        assertEquals(1f, GoalSide.pulse(BoardFx.GOAL_SEQUENCE, band - GoalReveal.PULSE_MS / 2, band), 1e-5);
-        assertEquals(0f, GoalSide.pulse(BoardFx.GOAL_FLIP, band - GoalReveal.PULSE_MS / 2, band), 0f);
-        assertEquals(0f, GoalSide.pulse(BoardFx.GOAL_BURST, band - GoalReveal.PULSE_MS / 2, band), 0f);
-    }
-
-    @Test
     public void theStripSlidesBackInHalfASecondEasedAndShorterOnLite() {
         assertTrue(GoalReveal.exitMs(false) >= 450 && GoalReveal.exitMs(false) <= 550);
         assertTrue(GoalReveal.exitMs(true) >= 250 && GoalReveal.exitMs(true) <= 350);

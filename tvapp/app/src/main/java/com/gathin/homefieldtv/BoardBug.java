@@ -319,13 +319,9 @@ final class BoardBug extends View {
     private String goalLook = com.gathin.broadcast.GoalLooks.DEFAULT, homeId = "", awayId = "", drawnScore;
     private com.gathin.broadcast.ClubGoals.Club revealClub;
     private final com.gathin.broadcast.GoalReveal reveal = new com.gathin.broadcast.GoalReveal();
-    /** The scoring tile's catch pulse (Tiles) as the strip goes back into it: its side (0 none) and how far (0 to 1 to 0). */
-    private int catchSide, tileSkip;
-    private float catchK;
-
-    /** The strip's area {left, right} for a goal's side: out of the scoring tile (Tiles), else the scorers' end. */
+    /** The strip's area {left, right} for a goal: the whole board, from the scorers' edge. */
     private float[] stripArea(int side, int w, int mh) {
-        return com.gathin.broadcast.GoalSide.area(comp(), kind(), compData(), side, w - 2f * inset, mh, inset, null, 0f, w);
+        return new float[]{0f, w};
     }
     private final RectF[] part = {new RectF(), new RectF()};
     private final boolean[] partSet = new boolean[2], partRight = new boolean[2];
@@ -502,9 +498,6 @@ final class BoardBug extends View {
             d.homeKit = tileKits()[0];
             d.awayKit = tileKits()[1];
             d.compKind = gameKind;
-            d.catchSide = catchSide;
-            d.catchK = catchK;
-            d.tileSkip = tileSkip;
             d.pop = shown;
             d.popClosing = closing;
             d.popLite = Motion.lite();
@@ -1333,10 +1326,6 @@ final class BoardBug extends View {
         // the look has drawn (as the phone's).
         // the GOAL band across the board (its own set, or the sequence's first part); the Lab's flip or burst, how far in
         boolean banding = goalOn && bandOn(set, gt);
-        catchSide = flashSide == 2 ? 2 : 1;
-        // Tiles: while a strip is out of the scoring tile the tile is drawn over it, not in the board's own drawing
-        tileSkip = (banding || revealing) && kind() == CompBug.Kind.TILES ? catchSide : 0;
-        catchK = goalOn && kind() == CompBug.Kind.TILES ? com.gathin.broadcast.GoalSide.pulse(set, gt, BAND_OUT + BAND_MS) : 0f;
         long lab = goalOn ? labAt(set, gt) : -1;
         boolean layered = kind() != null && (lab >= 0 || meshing || weathering || revealing || banding && kind() == CompBug.Kind.TILES);
         int base = layered ? cv.saveLayer(0, 0, body, h, null) : -1;
@@ -1415,13 +1404,6 @@ final class BoardBug extends View {
             int a = atop(cv, layered && revealOnShape(ck), body, mh);
             revealMoment(cv, body, mh, gt);
             if (a >= 0) cv.restoreToCount(a);
-        }
-        // Tiles: the strip came out from behind the scoring tile and goes back behind it, the tile staying on top
-        if (ck == CompBug.Kind.TILES && (banding || revealing)) {
-            cv.save();
-            cv.translate(inset, 0f);
-            comp().tileAgain(cv, compData(), bw, ch, catchSide);
-            cv.restore();
         }
         if (meshing) {
             int a = atop(cv, layered, body, mh);
@@ -1617,10 +1599,6 @@ final class BoardBug extends View {
         boolean whole = revealWhole(k, partSet[side - 1], a.width(), a.height());
         float x = whole ? 0 : a.left + inset, y = whole ? 0 : a.top + inset, aw = whole ? w : a.width(), ah = whole ? h : a.height();
         boolean right = whole ? side == 2 : partRight[side - 1];
-        // out of the scoring tile (Tiles: behind the tile, which stays on top of it), the strip's area starting there
-        float[] sa = com.gathin.broadcast.GoalSide.area(comp(), k, compData(), side, w - 2f * inset, h, inset, null, x, x + aw);
-        x = sa[0];
-        aw = sa[1] - sa[0];
         reveal.prepare(revealClub, side == 2 ? look.away : look.home, side == 2 ? awayCrest : homeCrest, right, aw, ah,
                 text.getTypeface());
         reveal.lite(Motion.lite());
