@@ -108,12 +108,12 @@ public class GoalRevealTest {
         assertTrue(GoalReveal.DARK_FROM + GoalReveal.DARK_MS <= GoalReveal.MOTIF_FROM + 200);
         assertTrue(GoalReveal.MOTIF_FROM + GoalReveal.MOTIF_MS < GoalReveal.MORPH_FROM);
         assertTrue(GoalReveal.LETTERS_FROM + GoalReveal.LETTERS_MS <= GoalReveal.BURST_FROM + 50);
-        assertTrue(GoalReveal.BURST_FROM + GoalReveal.BURST_MS <= GoalReveal.DIM_FROM);
-        assertTrue(GoalReveal.DIM_FROM + GoalReveal.DIM_MS <= GoalReveal.SWEEP2_FROM);
+        assertTrue(GoalReveal.BURST_FROM + GoalReveal.BURST_MS <= GoalReveal.EXIT_FROM);
+        assertEquals(GoalReveal.EXIT_FROM + GoalReveal.EXIT_MS, GoalReveal.TOTAL_MS);
     }
 
     @Test
-    public void theSweepCoversTheStripThenMovesOffTwice() {
+    public void theSweepCoversTheStripThenItSlidesOffOnceToTheLeft() {
         // in from the scorers' name: covering more and more, all of it by SWEEP_IN
         assertEquals(0f, GoalReveal.bandTo(0), 1e-6);
         float was = 0f;
@@ -126,43 +126,68 @@ public class GoalRevealTest {
         // held over it while the crest turns
         assertEquals(1f, GoalReveal.bandTo(GoalReveal.CREST_FACED), 1e-6);
         assertEquals(0f, GoalReveal.bandFrom(GoalReveal.CREST_FACED), 1e-6);
-        // off along it: the dark strip behind
+        // off along it: the strip behind
         long mid = GoalReveal.DARK_FROM + GoalReveal.DARK_MS / 2;
         assertTrue(GoalReveal.bandFrom(mid) > 0.2f && GoalReveal.bandFrom(mid) < 0.8f);
         assertEquals(0f, GoalReveal.bandTo(GoalReveal.MOTIF_FROM + 150) - GoalReveal.bandFrom(GoalReveal.MOTIF_FROM + 150), 1e-6);
         assertEquals(0f, GoalReveal.bandTo(GoalReveal.BURST_FROM), 1e-6);
-        // again over it all as the score changes, then off to show it
-        assertEquals(1f, GoalReveal.bandTo(GoalReveal.SCORE_AT), 1e-6);
-        assertEquals(0f, GoalReveal.bandFrom(GoalReveal.SCORE_AT), 1e-6);
-        long out = GoalReveal.OUT_FROM + GoalReveal.OUT_MS / 2;
-        assertTrue(GoalReveal.bandFrom(out) > 0.2f && GoalReveal.bandFrom(out) < 0.8f);
+        // no second sweep: nothing runs along it again at the end
+        for (long t = GoalReveal.BURST_FROM; t < GoalReveal.TOTAL_MS; t += 10) assertEquals(0f, GoalReveal.bandFrom(t), 1e-6);
         assertEquals(0f, GoalReveal.bandTo(GoalReveal.TOTAL_MS), 1e-6);
         assertEquals(0f, GoalReveal.bandTo(-5), 1e-6);
     }
 
     @Test
-    public void theScoreChangesOnlyOnceTheSecondSweepCoversIt() {
+    public void theStripSlidesOffToTheLeftInHalfASecondEasedAndShorterOnLite() {
+        assertTrue(GoalReveal.exitMs(false) >= 450 && GoalReveal.exitMs(false) <= 550);
+        assertTrue(GoalReveal.exitMs(true) >= 250 && GoalReveal.exitMs(true) <= 350);
+        for (boolean lite : new boolean[]{false, true}) {
+            long from = GoalReveal.EXIT_FROM, ms = GoalReveal.exitMs(lite);
+            // covering the board until it goes, gone by the end, never back
+            assertEquals(0f, GoalReveal.exit(from - 1, lite), 1e-6);
+            assertEquals(0f, GoalReveal.exit(from, lite), 1e-6);
+            assertEquals(1f, GoalReveal.exit(from + ms, lite), 1e-6);
+            assertEquals(1f, GoalReveal.exit(GoalReveal.TOTAL_MS - 1, lite), 1e-6);
+            float was = 0f;
+            for (long t = from; t <= from + ms; t += 5) {
+                float e = GoalReveal.exit(t, lite);
+                assertTrue(e >= was);
+                was = e;
+            }
+            // eased: a fast start (past a half in the first third), a gentle stop (under a twentieth in the last)
+            assertTrue(GoalReveal.exit(from + ms / 3, lite) > 0.5f);
+            assertTrue(1f - GoalReveal.exit(from + ms - ms / 10, lite) < 0.05f);
+        }
+        assertTrue(GoalReveal.exitMs(true) < GoalReveal.exitMs(false));
+        // the letters never fade on the way
+        for (long t = 0; t < GoalReveal.TOTAL_MS; t += 25) assertEquals(1f, GoalReveal.codeAlpha(t), 1e-6);
+    }
+
+    @Test
+    public void theScoreIsTheNewOneUnderTheStripFromTheStartOfItsSlide() {
         assertTrue(GoalReveal.newScore(-1));
         assertFalse(GoalReveal.newScore(0));
         assertFalse(GoalReveal.newScore(GoalReveal.MORPH_FROM));
         assertFalse(GoalReveal.newScore(GoalReveal.SCORE_AT - 1));
         assertTrue(GoalReveal.newScore(GoalReveal.SCORE_AT));
+        assertEquals(GoalReveal.EXIT_FROM, GoalReveal.SCORE_AT);
         assertTrue(GoalReveal.newScore(GoalReveal.TOTAL_MS));
         // covered whole at that moment, so the change is never seen
-        assertEquals(1f, GoalReveal.bandTo(GoalReveal.SCORE_AT - 1), 0.01f);
-        assertEquals(0f, GoalReveal.bandFrom(GoalReveal.SCORE_AT - 1), 1e-6);
-        // the dark strip down from the first sweep's covering to the second's
+        assertTrue(GoalReveal.dark(GoalReveal.SCORE_AT - 1));
+        assertEquals(0f, GoalReveal.exit(GoalReveal.SCORE_AT - 1, false), 1e-6);
+        // the strip down from the sweep's covering until it has slid off
         assertFalse(GoalReveal.dark(GoalReveal.SWEEP_IN - 1));
         assertTrue(GoalReveal.dark(GoalReveal.SWEEP_IN));
-        assertTrue(GoalReveal.dark(GoalReveal.SCORE_AT - 1));
-        assertFalse(GoalReveal.dark(GoalReveal.SCORE_AT));
-        // the family's swish peaks as the new score is uncovered
+        assertTrue(GoalReveal.dark(GoalReveal.TOTAL_MS - 1));
+        assertFalse(GoalReveal.dark(GoalReveal.TOTAL_MS));
+        // the family's swish peaks as the strip finishes sliding off
         long peak = GoalReveal.swishAt() + Sfx.SCORE_PEAK_MS;
-        assertTrue(peak > GoalReveal.OUT_FROM && peak < GoalReveal.TOTAL_MS);
+        assertEquals(GoalReveal.EXIT_FROM + GoalReveal.EXIT_MS, peak);
+        assertTrue(GoalReveal.swishAt() >= GoalReveal.EXIT_FROM && peak <= GoalReveal.TOTAL_MS);
     }
 
     @Test
-    public void theMiddleIsCoveredFromTheFirstSweepOverItToTheLastSweepPastIt() {
+    public void theMiddleIsCoveredFromTheSweepOverItUntilTheSlidingStripLeavesIt() {
         assertFalse(GoalReveal.middleCovered(-1));
         assertFalse(GoalReveal.middleCovered(0));
         // the first sweep reaches the middle early, and covers it from then
@@ -174,8 +199,8 @@ public class GoalRevealTest {
             if (from >= 0 && to < 0) assertTrue(t + " ms", GoalReveal.bandFrom(t) <= 0.5f || GoalReveal.dark(t));
         }
         assertTrue(from > 0 && from < GoalReveal.SWEEP_IN);
-        // through the dark strip and the second sweep, until the last one passes the middle
-        assertTrue(to > GoalReveal.OUT_FROM && to < GoalReveal.TOTAL_MS);
+        // through the strip, until it begins to slide off (the board's own score is drawn under it from then)
+        assertEquals(GoalReveal.EXIT_FROM, to);
         for (long t = from; t < to; t += 5) assertTrue(t + " ms", GoalReveal.middleCovered(t));
         for (long t = to; t <= GoalReveal.TOTAL_MS + 100; t += 5) assertFalse(t + " ms", GoalReveal.middleCovered(t));
         // the new score is under it by the time it is uncovered
@@ -214,9 +239,6 @@ public class GoalRevealTest {
         assertEquals(-1f, GoalReveal.burst(GoalReveal.BURST_FROM - 1), 1e-6);
         assertEquals(0f, GoalReveal.burst(GoalReveal.BURST_FROM), 1e-6);
         assertEquals(-1f, GoalReveal.burst(GoalReveal.BURST_FROM + GoalReveal.BURST_MS), 1e-6);
-        // the letters dim before the second sweep
-        assertEquals(1f, GoalReveal.codeAlpha(GoalReveal.DIM_FROM), 1e-6);
-        assertEquals(0.35f, GoalReveal.codeAlpha(GoalReveal.SWEEP2_FROM), 1e-6);
     }
 
     @Test

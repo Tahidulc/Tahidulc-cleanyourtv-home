@@ -171,18 +171,20 @@ public class ScoreBoardTest {
         float[] held = OverlayBug.goalBand(2000, true);
         assertEquals(0f, held[0], 0.001f);
         assertEquals(1f, held[1], 0.001f);
+        // Going: the whole strip slides off to the left, its right edge crossing the board, its left held at the board's.
         float[] going = OverlayBug.goalBand(OverlayBug.BAND_OUT + OverlayBug.BAND_MS / 3, true);
-        assertTrue(going[0] > 0f && going[0] < 1f);
-        assertEquals(1f, going[1], 0.001f);
+        assertEquals(0f, going[0], 0.001f);
+        assertTrue(going[1] > 0f && going[1] < 1f);
         float[] gone = OverlayBug.goalBand(OverlayBug.BAND_OUT + OverlayBug.BAND_MS, true);
         assertEquals(0f, gone[1] - gone[0], 0f);
-        // The away side's from the right, out to the left.
+        // The away side's from the right, and goes the same way: out to the left.
         float[] away = OverlayBug.goalBand(OverlayBug.BAND_IN + OverlayBug.BAND_MS / 3, false);
         assertEquals(1f, away[1], 0.001f);
         assertTrue(away[0] > 0f && away[0] < 1f);
         float[] awayGoing = OverlayBug.goalBand(OverlayBug.BAND_OUT + OverlayBug.BAND_MS / 3, false);
         assertEquals(0f, awayGoing[0], 0.001f);
         assertTrue(awayGoing[1] > 0f && awayGoing[1] < 1f);
+        assertEquals(going[1], awayGoing[1], 0.001f);
         // Always more of it coming in, less going out.
         float last = -1;
         for (long t = OverlayBug.BAND_IN; t <= OverlayBug.BAND_IN + OverlayBug.BAND_MS; t += 25) {
