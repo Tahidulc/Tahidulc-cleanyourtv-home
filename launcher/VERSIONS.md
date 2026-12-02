@@ -310,3 +310,4 @@ have it.
 | 5.51 | Shared with Homefield TV: the football alerts' hand-over for the full-time table and stats, quicker programme pictures, Sky's first on Sky channels. |
 | 5.52 | Shared with Homefield TV: the club and generic goal animations in one solid club colour throughout |
 | 5.53 | Shared with Homefield TV: the goal animation comes out of the scoring team's side and goes back into its crest |
+| 5.54 | Shared with Homefield TV: the goal animation covers the whole board again, from and back to the scoring team's edge |

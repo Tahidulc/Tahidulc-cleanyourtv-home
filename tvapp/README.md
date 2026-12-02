@@ -896,3 +896,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.31 | Tiles pop-outs fit the whole name (sized to it, shrunk a little, then cut short); the competition logo in its own room at the end, never over the words |
 | 4.32 | The club and generic goal animations in one solid club colour from the sweep to GOAL!, with the club's ink and the crest on a disc |
 | 4.33 | The goal animation comes out of the scoring team's side and goes back into its crest (home from the left, away from the right), the tile catching it with a small pulse; the board never moves |
+| 4.34 | The goal animation covers the whole board again (the crest inside it, no tile kept on top), growing from and shrinking back to the scoring team's edge |
