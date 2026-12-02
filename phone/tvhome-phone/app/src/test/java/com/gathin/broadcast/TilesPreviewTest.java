@@ -1,5 +1,7 @@
 package com.gathin.broadcast;
 
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
@@ -293,10 +295,10 @@ public class TilesPreviewTest {
         Context ctx = RuntimeEnvironment.getApplication();
         CompBug bug = new CompBug(ctx);
         int w = 1000, h = 330;
-        Bitmap sheet = Bitmap.createBitmap(w, h * 2, Bitmap.Config.ARGB_8888);
+        Bitmap sheet = Bitmap.createBitmap(w, h * 3, Bitmap.Config.ARGB_8888);
         Canvas sc = new Canvas(sheet);
         int row = 0;
-        for (int g : new int[]{0, 1}) {
+        for (int g : new int[]{0, 1, 2}) {
             CompBug.Data plain = data(GAMES[g], false), tabbed = data(GAMES[g], false);
             plain.clock = tabbed.clock = "90:41";
             plain.stoppage = tabbed.stoppage = true;
@@ -309,5 +311,110 @@ public class TilesPreviewTest {
             sc.drawBitmap(b, 0, row++ * h, null);
         }
         write(sheet, "tiles-added-time.png");
+    }
+
+    // ---- the middle panel shows the competition's icon mark, never its name in words ------------------------------------------
+
+    private static final String[][] COMPS = {
+            {"Premier League", "eng.1", "pl"}, {"Championship", "eng.2", "championship"}, {"FA Cup", "eng.fa", "facup"},
+            {"League Cup", "eng.league_cup", "leaguecup"}, {"La Liga", "esp.1", "laliga"}, {"Serie A", "ita.1", "seriea"},
+            {"Bundesliga", "ger.1", "bundesliga"}, {"Ligue 1", "fra.1", "ligue1"}, {"Eredivisie", "ned.1", "eredivisie"},
+            {"Scottish Premiership", "sco.1", "spfl"}, {"Liga Portugal", "por.1", "ligaportugal"}, {"MLS", "usa.1", "mls"},
+            {"Champions League", "uefa.champions", "ucl"}, {"Europa League", "uefa.europa", "uel"},
+            {"Conference League", "uefa.europa.conf", "uecl"}, {"Nations League", "uefa.nations", "nations"}};
+
+    private static Bitmap mark(Context ctx, String key) throws Exception {
+        try (java.io.InputStream in = ctx.getAssets().open("broadcast/marks/" + key + ".png")) {
+            return android.graphics.BitmapFactory.decodeStream(in);
+        }
+    }
+
+    /** The bounding box {l, t, r, b} of what two same-sized pictures differ in, in the rows between top and foot; null for none. */
+    private static int[] differBox(Bitmap a, Bitmap b, int x0, int x1, int y0, int y1) {
+        int l = Integer.MAX_VALUE, t = Integer.MAX_VALUE, r = -1, bt = -1;
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                if (a.getPixel(x, y) != b.getPixel(x, y)) {
+                    l = Math.min(l, x);
+                    r = Math.max(r, x);
+                    t = Math.min(t, y);
+                    bt = Math.max(bt, y);
+                }
+            }
+        }
+        return r < 0 ? null : new int[]{l, t, r, bt};
+    }
+
+    @Test
+    public void theMiddlePanelDrawsTheCompetitionsIconAloneAndNeverItsWords() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        CompBug bug = new CompBug(ctx);
+        StringBuilder none = new StringBuilder();
+        int icons = 0;
+        for (String[] c : COMPS) {
+            CompBug.Data with = data(GAMES[0], false), without = data(GAMES[0], false);
+            for (CompBug.Data d : new CompBug.Data[]{with, without}) {
+                d.comp = c[0];
+                d.compKind = CompBug.forGame(c[1], c[0]);
+                d.score = "0–0";
+                d.clock = "";
+            }
+            with.logo = mark(ctx, c[2]);
+            without.logo = null;
+            float bh = ROW * CompBug.Kind.TILES.tall;
+            int bw = Math.round(bug.natural(CompBug.Kind.TILES, with, bh));
+            Bitmap a = Bitmap.createBitmap(bw, Math.round(bh), Bitmap.Config.ARGB_8888), b = Bitmap.createBitmap(bw, Math.round(bh), Bitmap.Config.ARGB_8888);
+            bug.draw(new Canvas(a), CompBug.Kind.TILES, with, bw, bh);
+            bug.draw(new Canvas(b), CompBug.Kind.TILES, without, bw, bh);
+            // the panel between the tiles, its height from top to foot
+            float u = bh / TilesBoard.TALL;
+            int x0 = Math.round(u * (TilesBoard.PAD + 1f) + u * 0.5f), x1 = Math.round(bw - u * (TilesBoard.PAD + 1f) - u * 0.5f);
+            int y0 = Math.round(u * TilesBoard.PANEL_TOP) + 1, y1 = Math.round(u * TilesBoard.PANEL_FOOT) - 1;
+            int[] box = differBox(a, b, x0, x1, y0, y1);
+            if (box == null) {
+                none.append(c[0]).append('\n');
+                continue;
+            }
+            icons++;
+            // an icon: about as wide as it is high (never the wide band of a wordmark), within the panel's height, centred
+            float bwid = box[2] - box[0] + 1, bhei = box[3] - box[1] + 1, panel = y1 - y0;
+            assertTrue(c[0] + " is an icon, not words: " + bwid + " x " + bhei, bwid / bhei < TilesBoard.ICON_ASPECT + 0.3f);
+            assertTrue(c[0] + " fits the panel: " + bhei + " of " + panel, bhei <= panel * 0.96f && bhei >= panel * 0.3f);
+            assertTrue(c[0] + " centred", Math.abs((box[0] + box[2]) / 2f - (x0 + x1) / 2f) < (x1 - x0) * 0.12f);
+        }
+        assertTrue("some competitions have an icon: " + icons, icons >= 6);
+        String out = System.getProperty("preview.out", "");
+        if (!out.isEmpty()) {
+            new File(out).mkdirs();
+            try (java.io.FileWriter w = new java.io.FileWriter(new File(out, "tiles-competitions-no-icon.txt"))) {
+                w.write(none.toString());
+            }
+        }
+        // an emblem alone is drawn; a wide wordmark with nothing separable to cut is not drawn at all
+        CompBug.Data emblem = data(GAMES[0], false), plain = data(GAMES[0], false), words = data(GAMES[0], false);
+        Bitmap round = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888);
+        Canvas rc = new Canvas(round);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFFFFFFFF);
+        rc.drawCircle(60, 60, 54, p);
+        Bitmap band = Bitmap.createBitmap(700, 100, Bitmap.Config.ARGB_8888);
+        new Canvas(band).drawRect(0, 38, 700, 62, p);
+        emblem.logo = round;
+        words.logo = band;
+        plain.logo = null;
+        float bh = ROW * CompBug.Kind.TILES.tall;
+        int bw = Math.round(bug.natural(CompBug.Kind.TILES, plain, bh));
+        Bitmap[] got = new Bitmap[3];
+        CompBug.Data[] ds = {plain, emblem, words};
+        for (int k = 0; k < 3; k++) {
+            ds[k].score = "0–0";
+            ds[k].clock = "";
+            got[k] = Bitmap.createBitmap(bw, Math.round(bh), Bitmap.Config.ARGB_8888);
+            bug.draw(new Canvas(got[k]), CompBug.Kind.TILES, ds[k], bw, bh);
+        }
+        float u2 = bh / TilesBoard.TALL;
+        int ax0 = Math.round(u2 * 1.6f), ax1 = Math.round(bw - u2 * 1.6f), ay0 = Math.round(u2 * 0.1f), ay1 = Math.round(u2 * 0.95f);
+        assertNotNull("the emblem is drawn", differBox(got[0], got[1], ax0, ax1, ay0, ay1));
+        assertNull("a wordmark with no icon in it is not drawn", differBox(got[0], got[2], ax0, ax1, ay0, ay1));
     }
 }

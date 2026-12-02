@@ -315,6 +315,49 @@ public class TilesBoardTest {
         assertEquals(CompBug.Kind.TILES.tall, TilesBoard.TALL, 0f);
     }
 
+    @Test
+    public void theAddedTimeTabIsAsWideAsThePanelAndAboutFortyPercentOfItsHeight() {
+        float u = 100f, panelH = (TilesBoard.PANEL_FOOT - TilesBoard.PANEL_TOP) * u;
+        float share = TilesBoard.TAB_H * u / panelH;
+        assertTrue("height share " + share, share >= 0.40f && share <= 0.46f);
+        // the whole board is tall enough for the tab and its shadow under the panel
+        assertTrue(TilesBoard.TALL * u >= TilesBoard.PANEL_FOOT * u + TilesBoard.TAB_H * u + 0.02f * u);
+        // about as wide as the panel, a touch wider, never past the tiles' outer edges
+        float gap = 190f, outer = gap + 2f * u;
+        float w = TilesBoard.tabWidth(gap, outer, u);
+        assertTrue(w >= gap && w <= gap * 1.15f);
+        assertTrue(w <= outer - 0.3f * u);
+        assertEquals(gap + 0.1f * u, TilesBoard.tabWidth(gap, gap + 0.5f * u, u), 1e-3f);
+        // deeper than the panel, so it reads as hanging from it
+        int panel = TilesBoard.compColour(TilesBoard.compOf(CompBug.Kind.PL, "Premier League"));
+        assertTrue(BoardColours.luminance(TilesBoard.addedTabColour(panel)) < BoardColours.luminance(panel));
+    }
+
+    @Test
+    public void theAddedTimeTabSlidesDownWhenAnnouncedAndBackUpWhenItEnds() {
+        TilesBoard.TabState t = new TilesBoard.TabState();
+        // a board that is already in added time when first seen shows the tab out
+        assertFalse(t.set("", 1000));
+        assertEquals(0f, t.slide(1000), 0f);
+        assertTrue(t.set("+4", 2000));
+        assertEquals("+4", t.text);
+        assertEquals(0f, t.slide(2000), 1e-3f);
+        float mid = t.slide(2000 + TilesBoard.TAB_MS / 3);
+        assertTrue(mid > 0.2f && mid < 0.95f);
+        assertEquals(1f, t.slide(2000 + TilesBoard.TAB_MS), 1e-3f);
+        assertFalse(t.set("+4", 2000 + TilesBoard.TAB_MS + 5000));
+        // half time or full time: it goes back up under the panel, its text kept while it does
+        assertTrue(t.set("", 9000));
+        assertEquals("+4", t.text);
+        assertEquals(1f, t.slide(9000), 1e-3f);
+        assertTrue(t.slide(9000 + TilesBoard.TAB_MS / 2) < 1f && t.slide(9000 + TilesBoard.TAB_MS / 2) > 0f);
+        assertEquals(0f, t.slide(9000 + TilesBoard.TAB_MS), 1e-3f);
+        // first seen already in added time: out at once, no slide
+        TilesBoard.TabState late = new TilesBoard.TabState();
+        assertFalse(late.set("+2", 5000));
+        assertEquals(1f, late.slide(5000), 1e-3f);
+    }
+
     private static int red(int c) { return (c >> 16) & 0xFF; }
     private static int green(int c) { return (c >> 8) & 0xFF; }
     private static int blue(int c) { return c & 0xFF; }

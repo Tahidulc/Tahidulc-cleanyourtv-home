@@ -213,4 +213,94 @@ public class FullTimeBoxTest {
         assertEquals("0 ", out.get(2));
         assertTrue(out.get(3), out.get(3).startsWith("2 "));
     }
+
+    // ---- the header: the logo, big, and the name once ------------------------------------------------------------------
+
+    @Test
+    public void theHeaderIsTheLogoBigAndTheNameOnceNeverTwice() throws Exception {
+        String html = page("fulltime.html"), js = page("fulltime.js");
+        // nothing else in it: no pill, no label, no watermark, no small wordmark
+        String header = js.substring(js.indexOf("function header(cfg)"), js.indexOf("function table("));
+        for (String gone : new String[]{"FULL TIME", "LEAGUE TABLE", "MATCH STATS", "'tab'", "'ttl'", "'wm", "watermark"}) {
+            assertFalse(gone, header.contains(gone));
+        }
+        assertFalse(js.contains("'FULL TIME'") || js.contains("LEAGUE TABLE") || js.contains("MATCH STATS"));
+        for (String gone : new String[]{".tab {", ".ttl {", ".wm {", ".hd .wm"}) assertFalse(gone, html.contains(gone));
+        // the logo large and fully opaque, at least 56 px tall on the 1080p stage (scaled with it on the phone); the name bold, 30 to 34
+        Matcher m = Pattern.compile("\\.comp img\\.lg \\{([^}]*)\\}").matcher(html);
+        assertTrue(m.find());
+        Matcher hh = Pattern.compile("height: (\\d+)px").matcher(m.group(1));
+        assertTrue(hh.find());
+        int logo = Integer.parseInt(hh.group(1));
+        assertTrue("logo " + logo, logo >= 56 && logo <= 64);
+        assertFalse(m.group(1).contains("opacity"));
+        Matcher nm = Pattern.compile("\\.comp \\.cn \\{([^}]*)\\}").matcher(html);
+        assertTrue(nm.find());
+        Matcher fs = Pattern.compile("font-size: (\\d+)px").matcher(nm.group(1));
+        assertTrue(fs.find());
+        int size = Integer.parseInt(fs.group(1));
+        assertTrue("name " + size, size >= 30 && size <= 34);
+        assertTrue(nm.group(1).contains("font-weight: 800"));
+        assertTrue(nm.group(1).contains("color: var(--ink-head)"));
+        // the header is tall enough for the logo, the logo and the name centred on each other, in the one box for both
+        Matcher hd = Pattern.compile("\\.hd \\{([^}]*)\\}").matcher(html);
+        assertTrue(hd.find());
+        Matcher hdh = Pattern.compile("height: (\\d+)px").matcher(hd.group(1));
+        assertTrue(hdh.find());
+        assertTrue(Integer.parseInt(hdh.group(1)) >= logo + 8);
+        assertTrue(hd.group(1).contains("justify-content: center") && hd.group(1).contains("align-items: center"));
+        assertEquals(3, count(js, "header(cfg)"));
+        // a wordmark is the name; an emblem gets the name beside it
+        assertTrue(FullTime.wordmark(600, 105));      // the Premier League's
+        assertTrue(FullTime.wordmark(349, 92));       // La Liga's
+        assertTrue(FullTime.wordmark(970, 100));      // the Champions League's
+        assertFalse(FullTime.wordmark(100, 100));
+        assertFalse(FullTime.wordmark(120, 100));
+        assertFalse(FullTime.wordmark(0, 0));
+        assertTrue(js.contains("WORDMARK_ASPECT = " + FullTime.WORDMARK_ASPECT));
+    }
+
+    @Test
+    public void theHeaderHoldsTheNameAtMostOnceCountingAWordmarkAsTheName() throws Exception {
+        File ft = StrapLooksTest.overlays("src/host/fulltime.js"), ink = StrapLooksTest.overlays("src/host/ink.js");
+        Process probe;
+        try {
+            probe = new ProcessBuilder("node", "--version").redirectErrorStream(true).start();
+        } catch (IOException e) {
+            Assume.assumeNoException("no Node to run the page's own sums", e);
+            return;
+        }
+        probe.waitFor();
+        String script = "global.window=global;global.INK=require(process.argv[1]);global.document={documentElement:{classList:{contains:()=>false}}};"
+                + "require(process.argv[2]);const P=window.FT.headerPlan;"
+                + "const show=(c)=>{const p=P(c);const words=(p.logo&&p.name!==false&&false?1:0);"
+                + "return [c.compLogoAspect,p.logo,p.name, (p.logo&&c.compLogoAspect>=1.7?1:0)+(p.name===true?1:0)].join(' ');};"
+                + "const base={compName:'Premier League',compLogo:'x'};"
+                + "console.log(show(Object.assign({},base,{compLogoAspect:5.7})));"      // a wordmark: the logo alone
+                + "console.log(show(Object.assign({},base,{compLogoAspect:2.6})));"
+                + "console.log(show(Object.assign({},base,{compLogoAspect:1.0})));"      // an emblem: the name beside it
+                + "console.log(show(Object.assign({},base,{compLogoAspect:0.9})));"
+                + "console.log(JSON.stringify(P({compName:'Serie A'})));"                 // no logo: the name alone
+                + "console.log(JSON.stringify(P({compName:'Serie A',compLogo:''})));"
+                + "console.log(JSON.stringify(P(base)));"                                  // shape not known yet: decided on load
+                + "console.log(JSON.stringify(P({compLogo:'x',compLogoAspect:1})));"       // no name to give
+                + "console.log(JSON.stringify(P({})));";
+        Process p = new ProcessBuilder("node", "-e", script, ink.getAbsolutePath(), ft.getAbsolutePath()).redirectErrorStream(true).start();
+        List<String> out = new ArrayList<>();
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = r.readLine()) != null) out.add(line);
+        }
+        assertEquals(String.join("\n", out), 0, p.waitFor());
+        // logo, name, how many times the wording appears (a wordmark counts as the name): always one
+        assertEquals("5.7 true false 1", out.get(0));
+        assertEquals("2.6 true false 1", out.get(1));
+        assertEquals("1 true true 1", out.get(2));
+        assertEquals("0.9 true true 1", out.get(3));
+        assertEquals("{\"logo\":false,\"name\":true}", out.get(4));
+        assertEquals("{\"logo\":false,\"name\":true}", out.get(5));
+        assertEquals("{\"logo\":true,\"name\":null}", out.get(6));
+        assertEquals("{\"logo\":true,\"name\":false}", out.get(7));
+        assertEquals("{\"logo\":false,\"name\":false}", out.get(8));
+    }
 }

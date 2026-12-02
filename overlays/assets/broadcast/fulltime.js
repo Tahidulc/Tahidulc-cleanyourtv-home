@@ -54,39 +54,49 @@
     return c;
   }
 
-  function header(title, cfg) {
+  // A logo drawn from a wordmark (wide: the Premier League's, La Liga's) already says the competition's name; one that is an
+  // emblem alone (squarish) has the name set beside it. The wording is never twice, nothing else is in the header.
+  const WORDMARK_ASPECT = 1.7;
+  // Pure: what the header holds: its logo, and its name (never both saying it: a wordmark logo is the name);
+  // name null where the logo's shape is not known yet (the page decides when the picture has loaded).
+  function headerPlan(cfg) {
+    const hasLogo = !!cfg.compLogo, name = !!cfg.compName;
+    if (!hasLogo) return { logo: false, name };
+    if (cfg.compLogoAspect != null) return { logo: true, name: name && !(cfg.compLogoAspect >= WORDMARK_ASPECT) };
+    return { logo: true, name: null };
+  }
+
+  function header(cfg) {
     const h = el('div', 'hd');
     if (SK.split) h.classList.add('split');
-    // the competition's logo faint behind the header's words (Tiles, the competitions' looks)
-    if (SK.mark && cfg.compLogo) {
-      const wm = el('img', 'wm' + (PAL && PAL.inkHead === INK.WHITE ? ' dark' : ''));
-      wm.src = cfg.compLogo;
-      wm.alt = '';
-      if (PAL && PAL.inkHead !== INK.WHITE) wm.style.opacity = '.10';
-      h.appendChild(wm);
-    }
-    const tab = el('div', 'tab', 'FULL TIME');
-    if (PAL && PAL.scrim.tab) { tab.style.boxShadow = 'inset 0 0 0 100px ' + INK.css(PAL.scrim.tab); }
-    h.appendChild(tab);
-    const ttl = el('div', 'ttl', title);
-    if (PAL && PAL.scrim.head) { ttl.style.background = INK.css(PAL.scrim.head); }
-    h.appendChild(ttl);
+    const plan = headerPlan(cfg);
     const comp = el('div', 'comp');
-    if (PAL && PAL.scrim.head) { comp.style.background = INK.css(PAL.scrim.head); comp.style.margin = '10px 12px 10px auto'; comp.style.padding = '0 14px'; comp.style.borderRadius = '8px'; }
-    if (cfg.compLogo) {
-      const i = el('img');
+    let named = false;
+    const addName = () => {
+      if (named || !cfg.compName) return;
+      named = true;
+      const nm = el('span', 'cn', cfg.compName);
+      if (PAL && PAL.scrim.head) { nm.style.background = INK.css(PAL.scrim.head); nm.style.padding = '2px 12px'; nm.style.borderRadius = '8px'; }
+      comp.appendChild(nm);
+    };
+    if (plan.logo) {
+      const i = el('img', 'lg');
       i.src = cfg.compLogo;
-      i.alt = '';
+      i.alt = cfg.compName || '';
       comp.appendChild(i);
+      if (plan.name === null) {
+        const decide = () => { if (i.naturalWidth / Math.max(1, i.naturalHeight) < WORDMARK_ASPECT) addName(); };
+        if (i.complete && i.naturalWidth) decide(); else i.addEventListener('load', decide);
+      }
     }
-    comp.appendChild(el('span', '', up(cfg.compName)));
+    if (plan.name) addName();
     h.appendChild(comp);
     return h;
   }
 
   function table(cfg, colours) {
     const lt = el('div', 'lt');
-    lt.appendChild(header('·  LEAGUE TABLE', cfg));
+    lt.appendChild(header(cfg));
     const cols = el('div', 'cols');
     ['', '', '', '', 'Pld', 'GD', 'Pts'].forEach((t, i) => {
       const c = el('div', i === 3 ? 'nm' : i >= 4 ? 'r' : 'c', t);
@@ -142,7 +152,7 @@
 
   function stats(cfg, colours) {
     const lt = el('div', 'lt');
-    lt.appendChild(header('·  MATCH STATS', cfg));
+    lt.appendChild(header(cfg));
     const band = el('div', 'band');
     [['h', cfg.home], ['a', cfg.away]].forEach((p, k) => {
       const t = el('div', 't ' + p[0]);
@@ -230,7 +240,7 @@
     // the box: softly rounded whatever the skin's own corners, the same for the table and the stats
     v('--pr', Math.max(16, SK.radius) + 'px');
     const rowsN = Math.max(cfg.boxRows || 7, (cfg.table || []).length);
-    v('--boxh', (54 + 22 + rowsN * 31 + 10 + 16) + 'px');
+    v('--boxh', (76 + 22 + rowsN * 31 + 10 + 16) + 'px');
     v('--tint', PAL.inkRow === INK.WHITE || INK.lum(PAL.inkRow) > 0.5 ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.07)');
     v('--ink', PAL.ink); v('--ink-row', PAL.inkRow); v('--ink-head', PAL.inkHead);
     v('--dim', PAL.dim); v('--dim-row', PAL.dimRow); v('--dim-head', PAL.dimHead);
@@ -295,6 +305,7 @@
   window.FT = {
     skin() { return SK; },
     plan: planSound,
+    headerPlan,
     soundStep,
     palette() { return PAL; },
     build(cfg) {

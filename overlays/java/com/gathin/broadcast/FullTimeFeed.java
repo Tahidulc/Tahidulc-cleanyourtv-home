@@ -165,6 +165,8 @@ public final class FullTimeFeed {
             put(o.getJSONObject("home"), "crest", hc.get(20, TimeUnit.SECONDS));
             put(o.getJSONObject("away"), "crest", ac.get(20, TimeUnit.SECONDS));
             put(o, "compLogo", cl.get(20, TimeUnit.SECONDS));
+            // the logo's shape: a wordmark already says the competition's name, an emblem is given it beside it
+            if (m.compLogo != null && !m.compLogo.isRecycled() && m.compLogo.getHeight() > 0) o.put("compLogoAspect", m.compLogo.getWidth() / (double) m.compLogo.getHeight());
             for (int i = 0; i < row.length; i++) if (row[i] != null) put(rows.getJSONObject(i), "crest", (String) row[i].get(20, TimeUnit.SECONDS));
         } catch (java.util.concurrent.TimeoutException | java.util.concurrent.ExecutionException ignored) {
             // what was fetched is in; the rest drawn without a crest

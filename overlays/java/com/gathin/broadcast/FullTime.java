@@ -335,6 +335,14 @@ public final class FullTime {
         return new long[]{run.get(0).at, last.at + last.show};
     }
 
+    /** A logo this wide for its height (width over height) is a wordmark: it says the competition's name itself. */
+    public static final double WORDMARK_ASPECT = 1.7;
+
+    /** Pure: whether a logo of this shape is a wordmark (the header then shows it alone, never with the name beside it). */
+    public static boolean wordmark(int w, int h) {
+        return h > 0 && w / (double) h >= WORDMARK_ASPECT;
+    }
+
     /** The rows the box is made for (its table and its stats fit the same box). */
     public static final int BOX_ROWS = 7;
 

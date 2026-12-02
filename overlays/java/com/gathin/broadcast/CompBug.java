@@ -50,7 +50,7 @@ public final class CompBug {
          * the score over the clock on a panel in the competition's colour with its logo faint behind, the away crest on its
          * kit's tile; it pops in as two tiles that slide apart to open the panel (TilesBoard).
          */
-        TILES("Tiles", 1.24f);   // = TilesBoard.TALL
+        TILES("Tiles", 1.40f);   // = TilesBoard.TALL
 
         public final String label;
         /** How much taller than one row it is drawn. */
@@ -113,6 +113,8 @@ public final class CompBug {
         public boolean popClosing, popLite;
         /** The minutes added ("+4"), in Tiles a small tab under its panel; empty for none. */
         public String added = "";
+        /** How far the added-time tab is out from under Tiles' panel (0 tucked away, 1 out). */
+        public float addedSlide = 1f;
     }
 
     /** How a goal's new score comes in (Data.move). */
@@ -1592,7 +1594,7 @@ public final class CompBug {
         float top = u * TilesBoard.PANEL_TOP, foot = u * TilesBoard.PANEL_FOOT;
         // The minutes added: a small rounded tab dropping out from under the middle panel (under it in the drawing), in the
         // competition's colour with its ink, there from when they are announced until half time or full time.
-        if (d.added != null && !d.added.isEmpty() && ph.clock > 0.01f) addedTab(cv, d, cx, foot, u, panelColour, ph.clock);
+        if (d.added != null && !d.added.isEmpty() && ph.clock > 0.01f && d.addedSlide > 0.01f) addedTab(cv, d, cx, foot, u, panelColour, ph.clock, d.addedSlide, x[3] - (x[1] + u), x[3] + u - x[1]);
         float lLeft = cx - u + (x[1] - (cx - u)) * ph.slide, rLeft = cx + (x[3] - cx) * ph.slide;
         // The panel grows out from behind the tiles, to the gap between them.
         float from = lLeft + u * 0.5f, to = rLeft + u * 0.5f;
@@ -1619,11 +1621,12 @@ public final class CompBug {
         fill.setShader(vgradient(top, top + (foot - top) * 0.5f, 0x2EFFFFFF, 0x00FFFFFF));
         cv.drawRect(l, top, rr, top + (foot - top) * 0.5f, fill);
         fill.setShader(null);
-        // The competition's logo, faint, larger than the panel is high so its edges are cut by the panel's.
+        // The competition's logo mark alone (its icon, never its name in words): centred behind the score and the clock, about
+        // 88 % of the panel's height, at a fifth of its strength; none where the artwork has no icon of its own to show.
         boolean onLight = TilesBoard.logoOnLight(colour);
-        Bitmap logo = onLight && d.logoLight != null ? d.logoLight : d.logo;
+        Bitmap logo = tilesIcon(onLight && d.logoLight != null ? d.logoLight : d.logo, TilesBoard.compOf(d.compKind, d.comp));
         if (logo != null && !logo.isRecycled() && logo.getHeight() > 0) {
-            float hh = (foot - top) * 1.18f, ww = Math.min(hh * logo.getWidth() / logo.getHeight(), (rr - l) * 0.8f);
+            float hh = (foot - top) * TilesBoard.MARK_HEIGHT, ww = Math.min(hh * logo.getWidth() / logo.getHeight(), (rr - l) * 0.5f);
             hh = ww * logo.getHeight() / logo.getWidth();
             r.set(cx - ww / 2f, (top + foot) / 2f - hh / 2f, cx + ww / 2f, (top + foot) / 2f + hh / 2f);
             img.setColorFilter(onLight && d.logoLight != null ? null : white);
@@ -1669,28 +1672,79 @@ public final class CompBug {
         }
     }
 
-    /** Tiles' tab for the minutes added, hanging from the panel's foot about cx. */
-    private void addedTab(Canvas cv, Data d, float cx, float foot, float u, int panelColour, float a) {
-        float th = u * TilesBoard.TAB_H, size = th * 0.62f;
-        float w = Math.max(u * 0.95f, lwm(d.added, size, 0.02f) + th * 0.9f);
+    /** Which cut of a competition's logo is its icon (as that competition's own look cuts it: the starball, the lion, the trophy). */
+    static int tilesHow(Kind k) {
+        if (k == null) return E_MARK;
+        switch (k) {
+            case SERIEA: return E_COLOUR_MARK;
+            case FACUP: return E_WHITE_MARK;
+            case LIGAMX: return E_MARK_LEFT;
+            case BUNDESLIGA: return E_MARK_WHITE;
+            default: return E_MARK;
+        }
+    }
+
+    private static final Object NO_ICON = new Object();
+    private final java.util.WeakHashMap<Bitmap, Object> icons = new java.util.WeakHashMap<>();
+
+    /**
+     * The icon of a competition's logo, cut once and kept: the logo itself where it is an emblem already (not wide), else its
+     * emblem cut from the wordmark; null where nothing icon-like is left (a wordmark with no separable icon: no logo then,
+     * never the words).
+     */
+    private Bitmap tilesIcon(Bitmap b, Kind k) {
+        if (b == null || b.isRecycled() || b.getHeight() <= 0) return null;
+        Object got = icons.get(b);
+        if (got == null) {
+            Bitmap icon = null;
+            if (b.getWidth() / (float) b.getHeight() < TilesBoard.ICON_ASPECT) {
+                icon = b;
+            } else {
+                // the competition's own cut first, then the part on the left where a gap parts it from a wordmark beside it
+                for (int how : new int[]{tilesHow(k), E_MARK_LEFT, E_COLOUR_MARK}) {
+                    Bitmap cut = cut(b, how);
+                    if (cut != null && cut.getHeight() > 0 && cut.getWidth() / (float) cut.getHeight() < TilesBoard.ICON_ASPECT
+                            && cut.getHeight() >= b.getHeight() * 0.45f) {
+                        icon = cut;
+                        break;
+                    }
+                }
+            }
+            got = icon == null ? NO_ICON : icon;
+            icons.put(b, got);
+        }
+        return got == NO_ICON ? null : (Bitmap) got;
+    }
+
+    /**
+     * Tiles' tab for the minutes added: hangs from the middle panel's foot, centred on it, as wide as the panel (a touch wider),
+     * 40 % of its height, square where it joins the panel and round at its foot (the tiles' corner radius), in the competition's
+     * colour a little deeper; "+4" bold at about the clock's size. It slides down from under the panel (slide 0 to 1).
+     */
+    private void addedTab(Canvas cv, Data d, float cx, float foot, float u, int panelColour, float a, float slide, float gap, float outer) {
+        float th = u * TilesBoard.TAB_H, size = u * 0.29f;
+        float w = Math.max(TilesBoard.tabWidth(gap, outer, u), lwm(d.added, size, 0.02f) + th * 0.8f);
+        w = Math.min(w, outer - u * 0.4f);
         int ground = TilesBoard.addedTabColour(panelColour);
         TextInk.Pick ink = TextInk.pick(ground);
-        float top = foot - th * 0.35f, rad = th * 0.4f;
-        // a soft shadow under it, then the tab: square where it comes out of the panel, round at its foot
+        float rad = u * TilesBoard.RADIUS, top = foot - th * (1f - slide);
+        a = a * Math.min(1f, slide * 3f);
+        cv.save();
+        cv.clipRect(cx - w, foot - 1f, cx + w, foot + th + u * 0.2f);
         fill.setShader(null);
+        // a soft shadow under it, then the tab, its top running up under the panel so no seam shows
         for (int i = 0; i < 3; i++) {
-            float e = th * 0.06f * i;
+            float e = th * 0.05f * i;
             fill.setColor(faded(0x18000000, a));
-            r.set(cx - w / 2f - e, top + th * 0.1f, cx + w / 2f + e, top + th + th * 0.12f + e);
+            r.set(cx - w / 2f - e, top - rad, cx + w / 2f + e, top + th + th * 0.06f + e);
             cv.drawRoundRect(r, rad + e, rad + e, fill);
         }
         fill.setColor(faded(ground, a));
-        r.set(cx - w / 2f, top, cx + w / 2f, top + th);
+        r.set(cx - w / 2f, top - rad, cx + w / 2f, top + th);
         cv.drawRoundRect(r, rad, rad, fill);
-        fill.setColor(faded(0x33FFFFFF, a));
-        cv.drawRect(cx - w / 2f + th * 0.3f, top + th * 0.3f, cx + w / 2f - th * 0.3f, top + th * 0.3f + Math.max(1f, th * 0.04f), fill);
-        shade(cv, ink.scrim, cx, top + th * 0.62f, w * 0.8f, th * 0.62f, a);
-        lwords(cv, d.added, cx, top + th * 0.62f, size, w - th * 0.4f, faded(ink.ink, a), outfit, 0, W800, 0.02f);
+        shade(cv, ink.scrim, cx, top + th * 0.5f, w * 0.7f, th * 0.7f, a);
+        lwords(cv, d.added, cx, top + th * 0.5f, size, w - th * 0.4f, faded(ink.ink, a), outfit, 0, W800, 0.02f);
+        cv.restore();
     }
 
     /** A soft shade behind text on a mid-tone panel (scrim 0: none), about (cx, cy), fading in with the text. */

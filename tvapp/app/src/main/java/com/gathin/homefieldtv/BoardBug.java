@@ -398,6 +398,7 @@ final class BoardBug extends View {
     private Bitmap compLight;
     private CompBug compBug;
     private final CompBug.Data compData = new CompBug.Data();
+    private final com.gathin.broadcast.TilesBoard.TabState tilesTab = new com.gathin.broadcast.TilesBoard.TabState();
 
     /** The game's competition (ESPN's slug and its name): By competition takes its look, and its logo with it. */
     void competition(String slug, String name) {
@@ -484,7 +485,12 @@ final class BoardBug extends View {
         d.htFace = htFaceNow();
         d.figuresAway = figuresAway;
         if (kind() == CompBug.Kind.TILES) {
-            d.added = look.added;
+            // the minutes added: a tab sliding down from under the panel when announced, back up when they end
+            long tabNow = android.os.SystemClock.uptimeMillis();
+            boolean tabMoving = tilesTab.set(look.added, tabNow);
+            d.added = tilesTab.text;
+            d.addedSlide = animFrozen >= 0 ? (tilesTab.on ? 1f : 0f) : tilesTab.slide(tabNow);
+            if (tabMoving && animFrozen < 0) postInvalidateOnAnimation();
             d.homeKit = tileKits()[0];
             d.awayKit = tileKits()[1];
             d.compKind = gameKind;

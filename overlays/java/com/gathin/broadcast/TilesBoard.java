@@ -222,9 +222,15 @@ public final class TilesBoard {
         return light(panel);
     }
 
-    /** Pure: the watermark's strength behind the score (0 to 1 of the logo's opacity): faint, fainter on a light panel. */
+    /**
+     * The logo mark behind the score: about this share of the panel's height, at a fifth of its strength (a little less on a
+     * light panel); an icon is as wide as high or not much wider (under ICON_ASPECT: wider is a wordmark, which is never shown).
+     */
+    public static final float MARK_HEIGHT = 0.88f, ICON_ASPECT = 1.6f;
+
+    /** Pure: the logo mark's strength behind the score (0 to 1 of its opacity): 18 to 25 %. */
     public static float watermark(int panel) {
-        return light(panel) ? 0.10f : 0.17f;
+        return light(panel) ? 0.18f : 0.22f;
     }
 
     // ---- text that reads on any ground ---------------------------------------------------------------------------------
@@ -234,12 +240,12 @@ public final class TilesBoard {
      * the panel with the gloss and the faint logo laid over it, a little lighter than the panel.
      */
     public static TextInk.Pick scoreInk(int panel) {
-        return TextInk.pick(BoardColours.mix(0xFF000000 | panel, 0xFFFFFFFF, 0.20f), panel);
+        return TextInk.pick(BoardColours.mix(0xFF000000 | panel, 0xFFFFFFFF, 0.25f), panel);
     }
 
     /** Pure: the same for the clock under it, where the panel is a little darker, with the logo still faintly behind. */
     public static TextInk.Pick clockInk(int panel) {
-        return TextInk.pick(BoardColours.mix(0xFF000000 | panel, 0xFFFFFFFF, 0.17f), BoardColours.mix(0xFF000000 | panel, 0xFF000000, 0.13f));
+        return TextInk.pick(BoardColours.mix(0xFF000000 | panel, 0xFFFFFFFF, 0.22f), BoardColours.mix(0xFF000000 | panel, 0xFF000000, 0.13f));
     }
 
     /** Pure: the ink for a club's code on its tile (when its crest is not there): it reads on the body and on the pattern. */
@@ -263,7 +269,49 @@ public final class TilesBoard {
      * The Tiles board's measures, in rows (u: one tile's height): the room either side for its shadow, the middle panel's top
      * and foot, the corner radius of the tiles, the height of the whole board in rows.
      */
-    public static final float PAD = 0.06f, PANEL_TOP = 0.07f, PANEL_FOOT = 0.97f, RADIUS = 0.22f, TALL = 1.24f, TAB_H = 0.27f;
+    public static final float PAD = 0.06f, PANEL_TOP = 0.07f, PANEL_FOOT = 0.97f, RADIUS = 0.22f, TALL = 1.40f, TAB_H = 0.40f;
+
+    /** The added-time tab: about as wide as the middle panel (a touch wider), its slide in and out (ms). */
+    public static final float TAB_WIDE = 1.08f;
+    public static final long TAB_MS = 380;
+
+    /** Pure: how wide the tab is, for a middle panel panelW across and the tiles' outer edges boardW apart (never past them). */
+    public static float tabWidth(float panelW, float boardW, float u) {
+        return Math.min(panelW * TAB_WIDE, boardW - u * 0.4f);
+    }
+
+    /** Pure: the tab's slide, 0 (tucked under the panel) to 1 (out), t ms after it was asked for, easing out (in: coming down; else going up). */
+    public static float tabSlide(long t, boolean in) {
+        float p = Math.max(0f, Math.min(1f, t / (float) TAB_MS)), e = 1f - (1f - p) * (1f - p) * (1f - p);
+        return in ? e : 1f - e;
+    }
+
+    /** What the tab is doing: the text it shows, whether it is out, and since when (kept by the board that draws it). */
+    public static final class TabState {
+        public String text = "";
+        public boolean on;
+        public long at = -TAB_MS * 2;
+        private boolean known;
+
+        /** Tell it the minutes added now (empty: none), at time now (ms); true while it is still moving. */
+        public boolean set(String added, long now) {
+            if (added != null && !added.isEmpty()) {
+                if (!on) at = known ? now : -TAB_MS * 2;
+                on = true;
+                text = added;
+            } else if (on) {
+                on = false;
+                at = now;
+            }
+            known = true;
+            return now - at < TAB_MS;
+        }
+
+        public float slide(long now) {
+            return tabSlide(now - at, on);
+        }
+    }
+
 
     /** Where a pop-out sits against a Tiles board a row u high (px, from the board's drawing area). */
     public static final class Join {
@@ -308,7 +356,7 @@ public final class TilesBoard {
 
     /** Pure: the tab for the minutes added: the competition's colour, deeper, so it reads as hanging from the panel. */
     public static int addedTabColour(int panel) {
-        return BoardColours.mix(0xFF000000 | panel, 0xFF000000, 0.32f);
+        return BoardColours.mix(0xFF000000 | panel, 0xFF000000, 0.22f);
     }
 
     // ---- what pops out of the board --------------------------------------------------------------------------------------

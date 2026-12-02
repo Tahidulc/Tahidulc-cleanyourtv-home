@@ -29,17 +29,11 @@
   .lt { position: absolute; left: 96px; bottom: 60px; width: 1016px; height: var(--boxh); visibility: hidden; will-change: transform;
     background: linear-gradient(180deg, var(--ptop), var(--pfoot)); border-radius: var(--pr); overflow: hidden; box-sizing: border-box;
     display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
-  .hd { position: relative; display: flex; align-items: center; flex: none; height: 54px; color: var(--ink-head); overflow: hidden; }
+  .hd { position: relative; display: flex; align-items: center; justify-content: center; flex: none; height: 76px; color: var(--ink-head); overflow: hidden; }
   .hd.split { background: linear-gradient(90deg, var(--ha) 50%, var(--hb) 50%); }
-  .hd .wm { position: absolute; right: 120px; top: -30px; height: 110px; width: auto; max-width: 220px; object-fit: contain; opacity: .16; pointer-events: none; }
-  .hd .wm.dark { filter: brightness(0) invert(1); }
-  .tab, .ttl, .comp { position: relative; z-index: 1; }
-  .tab { margin-left: 16px; padding: 4px 12px; background: var(--tab); color: var(--tab-ink); font-weight: 800; font-size: 15px;
-    letter-spacing: .08em; white-space: nowrap; border-radius: 999px; }
-  .ttl { padding: 0 12px; font-weight: 700; font-size: 15px; letter-spacing: .1em; white-space: nowrap; color: var(--dim-head); }
-  .comp { position: absolute; left: 50%; top: 0; bottom: 0; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
-    padding: 0 14px; font-weight: 800; font-size: 26px; letter-spacing: .01em; color: var(--ink-head); white-space: nowrap; }
-  .comp img { height: 34px; width: auto; max-width: 110px; object-fit: contain; display: block; }
+  .comp { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 0 20px; max-width: 100%; box-sizing: border-box; }
+  .comp img.lg { height: 60px; width: auto; max-width: 600px; object-fit: contain; display: block; }
+  .comp .cn { font-weight: 800; font-size: 32px; letter-spacing: .01em; color: var(--ink-head); white-space: nowrap; }
   .cols, .row { display: grid; grid-template-columns: 46px 70px 42px 1fr 54px 70px 70px; align-items: center; margin: 0 14px; }
   .cols { flex: none; height: 22px; color: var(--dim-row); font-weight: 600; font-size: 14px; letter-spacing: .02em; }
   .row { flex: none; box-sizing: border-box; height: 31px; color: var(--ink-row); font-size: 20px; font-weight: var(--w); opacity: 0; border-radius: 6px; overflow: hidden; }
