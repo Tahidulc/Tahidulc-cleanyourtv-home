@@ -261,7 +261,8 @@ public final class Lists {
             t.title = r.name;
             t.year = r.year;
             t.poster = r.poster.isEmpty() ? null : r.poster;
-            t.foot = r.year.isEmpty() ? null : r.year;
+            // No foot line: the card's year is already under it (never said twice).
+            t.foot = null;
             out.add(t);
         }
         return out;

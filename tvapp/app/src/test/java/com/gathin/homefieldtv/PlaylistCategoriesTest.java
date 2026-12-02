@@ -149,6 +149,71 @@ public class PlaylistCategoriesTest {
         assertTrue(there);
     }
 
+    /** A canvas that counts the times a word is written on it. */
+    private static final class Counting extends android.graphics.Canvas {
+        private final String word;
+        int times;
+
+        Counting(String word) {
+            super(android.graphics.Bitmap.createBitmap(1920, 1080, android.graphics.Bitmap.Config.ARGB_8888));
+            this.word = word;
+        }
+
+        private void saw(CharSequence s) {
+            if (s != null && s.toString().contains(word)) times++;
+        }
+
+        @Override public void drawText(String s, float x, float y, android.graphics.Paint p) {
+            saw(s);
+            super.drawText(s, x, y, p);
+        }
+
+        @Override public void drawText(String s, int a, int b, float x, float y, android.graphics.Paint p) {
+            saw(s.substring(a, b));
+            super.drawText(s, a, b, x, y, p);
+        }
+
+        @Override public void drawText(CharSequence s, int a, int b, float x, float y, android.graphics.Paint p) {
+            saw(s.subSequence(a, b));
+            super.drawText(s, a, b, x, y, p);
+        }
+
+        @Override public void drawText(char[] s, int i, int n, float x, float y, android.graphics.Paint p) {
+            saw(new String(s, i, n));
+            super.drawText(s, i, n, x, y, p);
+        }
+    }
+
+    /** How many times the page writes a word in one frame. */
+    private static int written(EditorialPage page, String word) {
+        idle();
+        Counting c = new Counting(word);
+        page.view().draw(c);
+        return c.times;
+    }
+
+    /**
+     * A title with no logo (none of these has one) has its name written once on its card: the wide card the remote is
+     * on its lettering only (not the poster's name under it too), a poster card its own name, the carousel its own.
+     */
+    @Test public void aCardWithNoLogoHasItsNameOnce() throws Exception {
+        TvActivity a = start();
+        EditorialPage movies = open(a, false);
+        assertEquals("the carousel's title", 1, written(movies, "Ember Road") - rowCards(movies, "Ember Road"));
+        movies.previewFocus(0, 1);
+        idle();
+        assertEquals("Iron Bay", movies.view().card().name);
+        assertEquals("the wide card the remote is on", 1, written(movies, "Iron Bay"));
+        assertEquals("a poster card beside it", 1, written(movies, "Northbound"));
+    }
+
+    /** How many of a page's row cards are this title (each a card of its own, its name on it once). */
+    private static int rowCards(EditorialPage page, String name) {
+        int n = 0;
+        for (Editorial.Row r : page.view().rows()) for (Editorial.Card c : r.cards) if (name.equals(c.name)) n++;
+        return n;
+    }
+
     /** Previews (PREVIEW_OUT set): Movies with the made-up categories, the remote in its rows, and a film's page's sources. */
     @Test public void previews() throws Exception {
         String dir = System.getProperty("preview.out", "");
