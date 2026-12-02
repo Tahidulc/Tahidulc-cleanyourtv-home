@@ -34,6 +34,8 @@ final class LogoHere {
     private static volatile long readAt;
     private static volatile android.graphics.drawable.Drawable icon;
     private static volatile int iconCode = -1;
+    /** The launcher's answer the icon was read from. */
+    private static volatile Bundle iconFrom;
 
     private static Bundle ask(Context c, Bundle q) {
         try {
@@ -99,7 +101,10 @@ final class LogoHere {
         @Override public android.graphics.drawable.Drawable icon(Context c, int code, boolean day) {
             Bundle b = last;
             int k = code * 2 + (day ? 1 : 0);
-            if (icon != null && iconCode == k) return icon;
+            // Read once for the launcher's answer and the weather it gives (the clock asks each second it is out), none
+            // read again for an answer that has none.
+            if (iconCode == k && iconFrom == b) return icon;
+            iconFrom = b;
             byte[] png = b == null ? null : b.getByteArray("icon");
             android.graphics.Bitmap bm = png == null ? null : android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
             icon = bm == null ? null : new android.graphics.drawable.BitmapDrawable(c.getResources(), bm);
@@ -114,5 +119,6 @@ final class LogoHere {
         readAt = 0;
         icon = null;
         iconCode = -1;
+        iconFrom = null;
     }
 }

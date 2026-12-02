@@ -47,6 +47,32 @@ public final class Outfit {
         return t;
     }
 
+    /** Outfit at a weight given as its settings ("'wght' 760"), made once for each: see varied(). */
+    private static final Map<String, Typeface> VARIED = new HashMap<>();
+
+    /**
+     * Outfit (base, read from broadcast/fonts/outfit.ttf) at the weight its variation settings give ("'wght' 760"), made
+     * once for each and kept: the board's words are drawn at a handful of weights. Setting them on a Paint instead
+     * (Paint.setFontVariationSettings, and back to none after) makes two new typefaces each time, native ones let go only
+     * when the Java heap is next collected: the Tiles board made dozens a frame, each costing the TV's main thread a
+     * build of the font, and a steady trickle of native memory. Null settings: base as it is.
+     */
+    public static synchronized Typeface varied(Context c, Typeface base, String settings) {
+        if (settings == null || settings.isEmpty() || c == null) return base;
+        Typeface t = VARIED.get(settings);
+        if (t != null) return t;
+        try {
+            t = new Typeface.Builder(c.getAssets(), "broadcast/fonts/outfit.ttf").setFontVariationSettings(settings).build();
+        } catch (RuntimeException e) {
+            t = null;
+        }
+        if (t == null) t = base;
+        // A few weights in use; never more than a few dozen kept.
+        if (VARIED.size() >= 32) VARIED.clear();
+        VARIED.put(settings, t);
+        return t;
+    }
+
     /** Pure: a format mark's picture in the assets ("HDR10+": broadcast/formats/fmt_hdr10plus.png); null for one in letters. */
     public static String formatAsset(String mark) {
         if (mark == null) return null;

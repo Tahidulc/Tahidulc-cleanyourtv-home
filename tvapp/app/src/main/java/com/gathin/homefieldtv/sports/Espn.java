@@ -42,7 +42,15 @@ public final class Espn {
             {"sco.1", "Scottish Premiership"}, {"esp.1", "LaLiga"}, {"ita.1", "Serie A"}, {"ger.1", "Bundesliga"},
             {"fra.1", "Ligue 1"}, {"uefa.europa", "Europa League"}, {"uefa.europa.conf", "Conference League"}};
 
-    private static final Map<String, Object[]> CACHE = new HashMap<>();
+    /**
+     * The answers kept, {when, body}, by address, the one used longest ago first: at most CACHE_CHARS characters of them
+     * together and CACHE_MOST of them. A day's scoreboards, summaries and tables were kept until there were 200 of them,
+     * tens of MB of the Java heap, most of them old enough to be read again anyway.
+     */
+    private static final java.util.LinkedHashMap<String, Object[]> CACHE = new java.util.LinkedHashMap<>(64, 0.75f, true);
+    static final long CACHE_CHARS = 6_000_000L;
+    static final int CACHE_MOST = 200;
+    private static long cacheChars;
 
     private static String cached(String url, long freshMs) throws Exception {
         synchronized (CACHE) {
@@ -50,11 +58,30 @@ public final class Espn {
             if (had != null && System.currentTimeMillis() - (Long) had[0] < freshMs) return (String) had[1];
         }
         String body = Net.get(url);
-        synchronized (CACHE) {
-            CACHE.put(url, new Object[]{System.currentTimeMillis(), body});
-            if (CACHE.size() > 200) CACHE.clear();
-        }
+        keep(url, body, System.currentTimeMillis());
         return body;
+    }
+
+    /** An answer kept, the oldest let go past the budget. */
+    static void keep(String url, String body, long at) {
+        if (body == null) return;
+        synchronized (CACHE) {
+            Object[] was = CACHE.put(url, new Object[]{at, body});
+            if (was != null) cacheChars -= ((String) was[1]).length();
+            cacheChars += body.length();
+            java.util.Iterator<Object[]> it = CACHE.values().iterator();
+            while ((cacheChars > CACHE_CHARS || CACHE.size() > CACHE_MOST) && CACHE.size() > 1 && it.hasNext()) {
+                cacheChars -= ((String) it.next()[1]).length();
+                it.remove();
+            }
+        }
+    }
+
+    /** The characters of the answers kept now (tests). */
+    static long cacheChars() {
+        synchronized (CACHE) {
+            return cacheChars;
+        }
     }
 
     public static String tag(String slug) {

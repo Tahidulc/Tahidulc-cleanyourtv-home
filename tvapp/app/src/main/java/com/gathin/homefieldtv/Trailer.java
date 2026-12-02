@@ -586,7 +586,26 @@ final class Trailer {
         }
     }
 
-    /** The one player let go of whole (the app out of sight): made again when a trailer is next to play. */
+    /** Whether the one player is on the screen now (a trailer showing, or loading in its window). */
+    static boolean onScreen() {
+        Player p = shared;
+        return p != null && p.view().isShown();
+    }
+
+    /** Tests: whether the one player is made (its WebView held). */
+    static boolean made() {
+        return shared != null;
+    }
+
+    /** Tests: p as the one player, as a trailer played on Home would have left it. */
+    static void shareForTests(Player p) {
+        shared = p;
+    }
+
+    /**
+     * The one player let go of whole (the app out of sight, a channel playing full screen a while, or memory short): made
+     * again when a trailer is next to play.
+     */
     static void release() {
         Player p = shared;
         shared = null;
@@ -889,8 +908,12 @@ final class Trailer {
             main.removeCallbacks(pause);
             l = null;
             want = null;
+            // Nothing more said to its page (a Trailer that still holds it only stops it).
+            ready = false;
+            loaded = true;
             try {
                 w.stopLoading();
+                w.removeJavascriptInterface("Homefield");
                 w.loadUrl("about:blank");
                 w.destroy();
             } catch (RuntimeException ignored) {
