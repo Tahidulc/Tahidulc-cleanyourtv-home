@@ -91,8 +91,8 @@ public class InkTest {
         for (int g : GROUNDS) panels.add(g);
         for (int panel : panels) {
             // the grounds the score stands on (gloss and faint logo laid over), and the clock's
-            int[] score = {BoardColours.mix(panel | 0xFF000000, WHITE, 0.25f), panel, BoardColours.mix(panel | 0xFF000000, WHITE, 0.10f)};
-            int[] clock = {BoardColours.mix(panel | 0xFF000000, WHITE, 0.22f), BoardColours.mix(panel | 0xFF000000, BLACK, 0.13f), panel};
+            int[] score = {BoardColours.mix(panel | 0xFF000000, WHITE, 0.36f), BoardColours.mix(panel | 0xFF000000, BLACK, 0.27f), panel, BoardColours.mix(panel | 0xFF000000, WHITE, 0.10f)};
+            int[] clock = {BoardColours.mix(panel | 0xFF000000, WHITE, 0.33f), BoardColours.mix(panel | 0xFF000000, BLACK, 0.27f), BoardColours.mix(panel | 0xFF000000, BLACK, 0.13f), panel};
             TextInk.Pick s = TilesBoard.scoreInk(panel), c = TilesBoard.clockInk(panel);
             for (int g : score) assertTrue(Integer.toHexString(panel) + " score on " + Integer.toHexString(g),
                     BoardColours.contrast(s.ink, TextInk.under(g, s.scrim)) >= TextInk.MIN);

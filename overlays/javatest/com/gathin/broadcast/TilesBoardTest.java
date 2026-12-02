@@ -4,6 +4,7 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -162,8 +163,10 @@ public class TilesBoardTest {
             assertFalse(k.name(), TilesBoard.logoOnLight(TilesBoard.compColour(k)));
         }
         assertTrue(TilesBoard.logoOnLight(0xFFF4F5FA));
-        // faint either way, fainter on a light panel
-        assertTrue(TilesBoard.watermark(TilesBoard.compColour(CompBug.Kind.PL)) > 0.1f && TilesBoard.watermark(TilesBoard.compColour(CompBug.Kind.PL)) < 0.25f);
+        // noticeable either way: 30 to 35 % on a dark panel, about 25 % on a light one
+        float dark = TilesBoard.watermark(TilesBoard.compColour(CompBug.Kind.PL)), light = TilesBoard.watermark(0xFFF4F5FA);
+        assertTrue(dark >= 0.30f && dark <= 0.35f);
+        assertTrue(light >= 0.23f && light <= 0.27f);
         assertTrue(TilesBoard.watermark(0xFFF4F5FA) < TilesBoard.watermark(TilesBoard.compColour(CompBug.Kind.PL)));
     }
 
@@ -356,6 +359,40 @@ public class TilesBoardTest {
         TilesBoard.TabState late = new TilesBoard.TabState();
         assertFalse(late.set("+2", 5000));
         assertEquals(1f, late.slide(5000), 1e-3f);
+    }
+
+    private static void box(int[] px, int w, int x0, int y0, int x1, int y1) {
+        for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) px[y * w + x] = 0xFFFFFFFF;
+    }
+
+    @Test
+    public void aLogosIconIsItsTallPieceAtOneEndAndNeverALetter() {
+        int w = 600, h = 100;
+        // a ball (pieces inside it, a dotted edge) at the left, then letters just over half its height
+        int[] left = new int[w * h];
+        box(left, w, 2, 2, 90, 98);
+        for (int y = 30; y < 70; y += 20) for (int x = 20; x < 70; x += 20) { box(left, w, x, y, x + 6, y + 6); }
+        for (int k = 0; k < 8; k++) box(left, w, 130 + k * 55, 22, 130 + k * 55 + 40, 78);
+        int[] a = CompBug.iconBox(left, w, h);
+        assertNotNull(a);
+        assertEquals(2, a[0]);
+        assertTrue(a[2] <= 92);
+        // a shield at the right end, the word before it
+        int[] right = new int[w * h];
+        for (int k = 0; k < 4; k++) box(right, w, 5 + k * 50, 30, 5 + k * 50 + 35, 70);
+        box(right, w, 300, 5, 370, 95);
+        int[] b = CompBug.iconBox(right, w, h);
+        assertNotNull(b);
+        assertEquals(300, b[0]);
+        // horns wider than the badge are still an icon (a little wider than high); a whole word is not
+        int[] horns = new int[w * h];
+        box(horns, w, 2, 2, 155, 96);
+        box(horns, w, 200, 22, 560, 76);
+        assertNotNull(CompBug.iconBox(horns, w, h));
+        int[] word = new int[w * h];
+        for (int k = 0; k < 8; k++) box(word, w, 10 + k * 70, 20, 10 + k * 70 + 50, 80);
+        assertNull(CompBug.iconBox(word, w, h));
+        assertNull(CompBug.iconBox(new int[w * h], w, h));
     }
 
     private static int red(int c) { return (c >> 16) & 0xFF; }

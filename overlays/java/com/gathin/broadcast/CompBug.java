@@ -1672,6 +1672,111 @@ public final class CompBug {
         }
     }
 
+    /**
+     * The icon of a wordmark logo: its pieces (connected parts of the picture) grouped where their boxes touch, then the
+     * largest group that is tall (most of the logo's height) and not wide (a ball, a shield, a trophy, a lion: never a word),
+     * alone, in its place; null where there is none.
+     */
+    static Bitmap iconCut(Bitmap b) {
+        try {
+            Bitmap src = b;
+            float k = Math.min(1f, 1200f / Math.max(b.getWidth(), b.getHeight()));
+            if (k < 1f) src = Bitmap.createScaledBitmap(b, Math.max(1, Math.round(b.getWidth() * k)), Math.max(1, Math.round(b.getHeight() * k)), true);
+            if (src.getConfig() == Bitmap.Config.HARDWARE) src = src.copy(Bitmap.Config.ARGB_8888, false);
+            int w = src.getWidth(), h = src.getHeight();
+            int[] px = new int[w * h];
+            src.getPixels(px, 0, w, 0, 0, w, h);
+            if (src != b) src.recycle();
+            int[] bb = iconBox(px, w, h);
+            if (bb == null) return null;
+            int cw = bb[2] - bb[0], ch = bb[3] - bb[1];
+            int[] part = new int[cw * ch];
+            for (int y = 0; y < ch; y++) System.arraycopy(px, (bb[1] + y) * w + bb[0], part, y * cw, cw);
+            return Bitmap.createBitmap(part, cw, ch, Bitmap.Config.ARGB_8888);
+        } catch (RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
+    }
+
+    /** Pure: the box {left, top, right, bottom (past)} of a picture's icon (see iconCut), or null. */
+    static int[] iconBox(int[] px, int w, int h) {
+        if (px == null || w <= 0 || h <= 0 || px.length < w * h) return null;
+        int[] label = new int[w * h];
+        int[] stack = new int[w * h];
+        java.util.ArrayList<int[]> boxes = new java.util.ArrayList<>();   // {l, t, r, b (inclusive), pixels}
+        for (int i = 0; i < w * h; i++) {
+            if ((px[i] >>> 24) <= 40 || label[i] != 0) continue;
+            int id = boxes.size() + 1, sp = 0, n = 0, l = w, t = h, r = -1, bt = -1;
+            stack[sp++] = i;
+            label[i] = id;
+            while (sp > 0) {
+                int p = stack[--sp], x = p % w, y = p / w;
+                n++;
+                if (x < l) l = x;
+                if (x > r) r = x;
+                if (y < t) t = y;
+                if (y > bt) bt = y;
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                        int q = ny * w + nx;
+                        if ((px[q] >>> 24) > 40 && label[q] == 0) {
+                            label[q] = id;
+                            stack[sp++] = q;
+                        }
+                    }
+                }
+            }
+            if (n >= 3) boxes.add(new int[]{l, t, r, bt, n});
+        }
+        if (boxes.isEmpty()) return null;
+        int top = h, foot = -1;
+        for (int[] q : boxes) {
+            top = Math.min(top, q[1]);
+            foot = Math.max(foot, q[3]);
+        }
+        int total = foot - top + 1, near = Math.max(2, Math.round(total * 0.04f));
+        // group the pieces whose boxes touch (a little apart counts: the dots of a ball, the parts of a trophy)
+        boolean merged = true;
+        while (merged) {
+            merged = false;
+            for (int i = 0; i < boxes.size() && !merged; i++) {
+                for (int j = i + 1; j < boxes.size(); j++) {
+                    int[] p = boxes.get(i), q = boxes.get(j);
+                    if (p[0] - near <= q[2] && q[0] - near <= p[2] && p[1] - near <= q[3] && q[1] - near <= p[3]) {
+                        p[0] = Math.min(p[0], q[0]);
+                        p[1] = Math.min(p[1], q[1]);
+                        p[2] = Math.max(p[2], q[2]);
+                        p[3] = Math.max(p[3], q[3]);
+                        p[4] += q[4];
+                        boxes.remove(j);
+                        merged = true;
+                        break;
+                    }
+                }
+            }
+        }
+        int left = w, right = -1;
+        for (int[] q : boxes) {
+            left = Math.min(left, q[0]);
+            right = Math.max(right, q[2]);
+        }
+        int[] best = null;
+        for (int[] q : boxes) {
+            float cw = q[2] - q[0] + 1, ch = q[3] - q[1] + 1, aspect = cw / ch;
+            // an icon stands at one end of its wordmark
+            if (ch < total * 0.9f || aspect < 0.12f || aspect >= TilesBoard.ICON_ASPECT || q[0] != left && q[2] != right) continue;
+            if (best == null || q[4] > best[4]) best = q;
+        }
+        if (best == null) return null;
+        // it must stand out from the rest: a word's letters are all of one height, and none of them is an icon
+        for (int[] q : boxes) {
+            if (q != best && q[3] - q[1] + 1 > total * 0.9f) return null;
+        }
+        return new int[]{best[0], best[1], best[2] + 1, best[3] + 1};
+    }
+
     /** Which cut of a competition's logo is its icon (as that competition's own look cuts it: the starball, the lion, the trophy). */
     static int tilesHow(Kind k) {
         if (k == null) return E_MARK;
@@ -1700,15 +1805,7 @@ public final class CompBug {
             if (b.getWidth() / (float) b.getHeight() < TilesBoard.ICON_ASPECT) {
                 icon = b;
             } else {
-                // the competition's own cut first, then the part on the left where a gap parts it from a wordmark beside it
-                for (int how : new int[]{tilesHow(k), E_MARK_LEFT, E_COLOUR_MARK}) {
-                    Bitmap cut = cut(b, how);
-                    if (cut != null && cut.getHeight() > 0 && cut.getWidth() / (float) cut.getHeight() < TilesBoard.ICON_ASPECT
-                            && cut.getHeight() >= b.getHeight() * 0.45f) {
-                        icon = cut;
-                        break;
-                    }
-                }
+                icon = iconCut(b);
             }
             got = icon == null ? NO_ICON : icon;
             icons.put(b, got);

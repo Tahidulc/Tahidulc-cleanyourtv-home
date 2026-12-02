@@ -223,14 +223,14 @@ public final class TilesBoard {
     }
 
     /**
-     * The logo mark behind the score: about this share of the panel's height, at a fifth of its strength (a little less on a
+     * The logo mark behind the score: about this share of the panel's height, at a third of its strength (a quarter on a
      * light panel); an icon is as wide as high or not much wider (under ICON_ASPECT: wider is a wordmark, which is never shown).
      */
-    public static final float MARK_HEIGHT = 0.88f, ICON_ASPECT = 1.6f;
+    public static final float MARK_HEIGHT = 0.88f, ICON_ASPECT = 1.7f;
 
-    /** Pure: the logo mark's strength behind the score (0 to 1 of its opacity): 18 to 25 %. */
+    /** Pure: the logo mark's strength behind the score (0 to 1 of its opacity): about 33 %, 25 % on a light panel. */
     public static float watermark(int panel) {
-        return light(panel) ? 0.18f : 0.22f;
+        return light(panel) ? 0.25f : 0.33f;
     }
 
     // ---- text that reads on any ground ---------------------------------------------------------------------------------
@@ -240,12 +240,12 @@ public final class TilesBoard {
      * the panel with the gloss and the faint logo laid over it, a little lighter than the panel.
      */
     public static TextInk.Pick scoreInk(int panel) {
-        return TextInk.pick(BoardColours.mix(0xFF000000 | panel, 0xFFFFFFFF, 0.25f), panel);
+        return TextInk.pick(BoardColours.mix(0xFF000000 | panel, 0xFFFFFFFF, 0.36f), BoardColours.mix(0xFF000000 | panel, 0xFF000000, 0.27f), panel);
     }
 
     /** Pure: the same for the clock under it, where the panel is a little darker, with the logo still faintly behind. */
     public static TextInk.Pick clockInk(int panel) {
-        return TextInk.pick(BoardColours.mix(0xFF000000 | panel, 0xFFFFFFFF, 0.22f), BoardColours.mix(0xFF000000 | panel, 0xFF000000, 0.13f));
+        return TextInk.pick(BoardColours.mix(0xFF000000 | panel, 0xFFFFFFFF, 0.33f), BoardColours.mix(0xFF000000 | panel, 0xFF000000, 0.27f), panel);
     }
 
     /** Pure: the ink for a club's code on its tile (when its crest is not there): it reads on the body and on the pattern. */
