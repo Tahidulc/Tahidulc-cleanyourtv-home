@@ -311,3 +311,4 @@ have it.
 | 5.52 | Shared with Homefield TV: the club and generic goal animations in one solid club colour throughout |
 | 5.53 | Shared with Homefield TV: the goal animation comes out of the scoring team's side and goes back into its crest |
 | 5.54 | Shared with Homefield TV: the goal animation covers the whole board again, from and back to the scoring team's edge |
+| 5.55 | Shared with Homefield TV: the scoreboards' fonts, patterns and gradients built once, not on every draw |

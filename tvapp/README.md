@@ -898,3 +898,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.33 | The goal animation comes out of the scoring team's side and goes back into its crest (home from the left, away from the right), the tile catching it with a small pulse; the board never moves |
 | 4.34 | The goal animation covers the whole board again (the crest inside it, no tile kept on top), growing from and shrinking back to the scoring team's edge |
 | 4.35 | No Homefield-logo loader: nothing on a channel change, and only a plain small spinner when a picture is truly stuck (no first frame after 4 s, or a 1.5 s stall); films the same |
+| 4.36 | Smooth with the scoreboard up: fonts built once instead of on every word (a board draw 8 ms → 0.3 ms), name patterns and gradients built once, the trailer page let go during live TV, the scores cache capped |
