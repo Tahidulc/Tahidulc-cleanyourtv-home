@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.TvHome" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Base.Theme.TvHome" parent="Theme.Material3.Dark.NoActionBar">
         <item name="colorPrimary">@color/movies</item>
         <item name="colorOnPrimary">@color/text</item>
         <item name="colorSecondary">@color/shows</item>
@@ -10,4 +10,7 @@
         <item name="android:navigationBarColor">@color/ground_deep</item>
         <item name="android:windowBackground">@color/ground</item>
     </style>
+
+    <!-- Before Android 12 there is no system splash: the window's own dark ground shows while the app starts. -->
+    <style name="Theme.TvHome" parent="Base.Theme.TvHome" />
 </resources>

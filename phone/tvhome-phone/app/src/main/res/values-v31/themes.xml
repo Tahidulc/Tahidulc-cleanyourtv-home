@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12 and later: the system's splash as the app starts is the plain dark ground, with no Homefield icon
+         (the family, 2 Dec: "have no Homefield icon for when it loads"): a see-through icon on no icon ground. -->
+    <style name="Theme.TvHome" parent="Base.Theme.TvHome">
+        <item name="android:windowSplashScreenBackground">@color/ground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_none</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@android:color/transparent</item>
+    </style>
+</resources>

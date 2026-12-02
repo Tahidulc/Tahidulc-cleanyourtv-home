@@ -42,6 +42,10 @@ final class Details extends LinearLayout {
         void more(Channel ch, int index);
     }
 
+    /** Under the phone's picture: the title's size (sp; 17 before 2 Dec) and the description's most lines. */
+    static final float TITLE_SP = 15f;
+    static final int DESC_LINES = 3;
+
     private final boolean compact;
     private final Library lib;
     private final TextView channel, title, when, desc;
@@ -89,7 +93,7 @@ final class Details extends LinearLayout {
         channel.setPadding(compact ? 0 : Ui.dp(c, 10), 0, 0, 0);
         head.addView(channel, new LinearLayout.LayoutParams(0, -2, 1f));
 
-        title = TvLook.guideText(c, "", compact ? 17 : 21, Ui.TEXT, TvLook.TITLE);
+        title = TvLook.guideText(c, "", compact ? TITLE_SP : 21, Ui.TEXT, TvLook.TITLE);
         title.setLetterSpacing(-0.02f);
         title.setLineSpacing(0, 1.05f);
         title.setMaxLines(compact ? 1 : 2);
@@ -101,7 +105,8 @@ final class Details extends LinearLayout {
         progress.setMax(1000);
         TvLook.line(progress);
         desc = TvLook.guideText(c, "", compact ? 13 : 13.5f, TvLook.L2, TvLook.WORDS);
-        // The whole description (the family's ask, 24 Nov): no Watch button taking its room, nothing cut short.
+        // In the pane, the whole description (the family's ask, 24 Nov); under the phone's picture at most DESC_LINES,
+        // ending "…" (2 Dec: the picture wider and bigger, the description smaller), all of it a tap away (more()).
         desc.setMaxLines(descLines);
         if (descLines < 50) desc.setEllipsize(TextUtils.TruncateAt.END);
         desc.setLineSpacing(0, 1.1f);
@@ -118,7 +123,7 @@ final class Details extends LinearLayout {
             // The programme's picture fills the panel (Homefield TV's), its faces in the part on the right: the title,
             // time and channel, how far in, the description and the button down the left, over the picture's shade.
             setOrientation(HORIZONTAL);
-            setPadding(Ui.dp(c, 16), Ui.dp(c, 12), 0, Ui.dp(c, 12));
+            setPadding(Ui.dp(c, 14), Ui.dp(c, 8), 0, Ui.dp(c, 8));
             header = null;
             texts = new LinearLayout(c);
             texts.setOrientation(VERTICAL);
@@ -127,17 +132,17 @@ final class Details extends LinearLayout {
             wp.topMargin = Ui.dp(c, 2);
             texts.addView(when, wp);
             LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(-1, Ui.dp(c, 3));
-            pp.topMargin = Ui.dp(c, 8);
+            pp.topMargin = Ui.dp(c, 6);
             texts.addView(progress, pp);
             LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-1, -2);
-            dp.topMargin = Ui.dp(c, 6);
+            dp.topMargin = Ui.dp(c, 5);
             texts.addView(desc, dp);
             LinearLayout buttons = new LinearLayout(c);
             buttonRow = buttons;
             buttons.setGravity(Gravity.CENTER_VERTICAL);
-            buttons.addView(remind, new LinearLayout.LayoutParams(-2, Ui.dp(c, 44)));
+            buttons.addView(remind, new LinearLayout.LayoutParams(-2, Ui.dp(c, 40)));
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-1, -2);
-            bl.topMargin = Ui.dp(c, 10);
+            bl.topMargin = Ui.dp(c, 6);
             texts.addView(buttons, bl);
             addView(texts, new LinearLayout.LayoutParams(0, -2, PicFill.PANEL_ROOM));
             addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f - PicFill.PANEL_ROOM));

@@ -488,7 +488,8 @@ public final class TwoGamesActivity extends AppCompatActivity {
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(getApplicationContext())
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 .setEnableDecoderFallback(true);
-        ExoPlayer p = new ExoPlayer.Builder(getApplicationContext(), renderers).build();
+        // Live TV's own buffer (Playback.liveLoad), as the guide's picture and the full screen have it.
+        ExoPlayer p = new ExoPlayer.Builder(getApplicationContext(), renderers).setLoadControl(Playback.liveLoad()).build();
         // The side with the sound takes the phone's audio focus; the other plays muted without asking for it.
         p.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
                 s.index == sound);

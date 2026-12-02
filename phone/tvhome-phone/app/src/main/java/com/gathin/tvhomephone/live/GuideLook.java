@@ -139,10 +139,15 @@ final class GuideLook {
     /** Pure: the name as the guide writes it over the title: its quality tag and country tag left out, in capitals. */
     static String shortName(String name) {
         if (name == null) return "";
-        String s = name.trim().replaceAll("^\\s*(\\|[^|]*\\||[A-Za-z]{2,3}\\s*[:|]\\s*)", "");
-        s = s.replaceAll("(?i)\\s*\\b(f?hd|uhd|4k|8k|sd|hevc|1080p?|720p?|ᴴᴰ)\\b\\s*", " ").trim();
+        String s = COUNTRY_PREFIX.matcher(name.trim()).replaceAll("");
+        s = QUALITY_WORD.matcher(s).replaceAll(" ").trim();
         return s.toUpperCase(Locale.UK);
     }
+
+    /** shortName's two expressions, made once (not on each call, as String.replaceAll would). */
+    private static final java.util.regex.Pattern COUNTRY_PREFIX =
+            java.util.regex.Pattern.compile("^\\s*(\\|[^|]*\\||[A-Za-z]{2,3}\\s*[:|]\\s*)"),
+            QUALITY_WORD = java.util.regex.Pattern.compile("(?i)\\s*\\b(f?hd|uhd|4k|8k|sd|hevc|1080p?|720p?|ᴴᴰ)\\b\\s*");
 
     private static final Map<String, String> COUNTRIES = new HashMap<>();
     static {

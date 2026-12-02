@@ -147,6 +147,8 @@ public class LiveTvFragment extends Fragment {
     private Details details;
     private Inline inline;
     private View state, favHint;
+    /** The playlist's wait as last made (kept while it still loads). */
+    private View loadingView;
     /** The Sport choice: today's games on the family's channels, in place of the guide while it is chosen. */
     private SportGuide sport;
     /** On its side: the scrolling details beside the grid. */
@@ -258,12 +260,13 @@ public class LiveTvFragment extends Fragment {
         body = pull;
         Details.Actions actions = actions();
         if (mode == COMPACT) {
-            details = new Details(c, lib, true, Integer.MAX_VALUE);
-            // A rounded panel with the programme's picture, a little in from the edges as the picture above it; with
-            // Recently watched gone, it takes that room (at least DETAILS_MIN_DP high, its picture showing more).
+            // At most Details.DESC_LINES of the description (the rest a tap away), so the wider picture keeps the guide's room.
+            details = new Details(c, lib, true, Details.DESC_LINES);
+            // A rounded panel with the programme's picture, in from the edges as the picture above it (Pin.SIDE_DP); at
+            // least DETAILS_MIN_DP high, its picture showing.
             details.setMinimumHeight(Ui.dp(c, DETAILS_MIN_DP));
             LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-1, -2);
-            dp.setMargins(Ui.dp(c, 12), Ui.dp(c, 6), Ui.dp(c, 12), Ui.dp(c, 6));
+            dp.setMargins(Ui.dp(c, Pin.SIDE_DP), Ui.dp(c, 4), Ui.dp(c, Pin.SIDE_DP), Ui.dp(c, 4));
             head.addView(details, dp);
             headTail(c, head);
         } else if (mode == TOP) {
@@ -272,10 +275,10 @@ public class LiveTvFragment extends Fragment {
             band.setBackground(TvLook.mat(c, 24));
             band.setElevation(Ui.dp(c, 4));
             band.setPadding(Ui.dp(c, 14), Ui.dp(c, 14), 0, Ui.dp(c, 6));
-            // The picture over half the tablet's width (288 to 540dp), 16:9, the details beside it: the room Recently
-            // watched had, given to the picture and the panel.
-            int iw = Math.min(Ui.dp(c, TABLET_PICTURE_MAX_DP), Math.max(Ui.dp(c, 288),
-                    getResources().getDisplayMetrics().widthPixels * 66 / 100 - Ui.dp(c, 12)));
+            // The picture over two thirds of the tablet's width, 16:9, the details beside it; wider than before (2 Dec)
+            // but capped (TABLET_PICTURE_MAX_DP, and its height a share of the screen's) so the guide keeps its room.
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            int iw = tabletPicture(dm.widthPixels, dm.heightPixels, dm.density);
             band.addView(inline, new LinearLayout.LayoutParams(iw, iw * 9 / 16));
             details = new Details(c, lib, false, Integer.MAX_VALUE);
             band.addView(details, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -387,9 +390,26 @@ public class LiveTvFragment extends Fragment {
 
     /**
      * Upright on a phone, the programme's panel at least this high (dp); on a tablet upright, the picture at most this wide
-     * (the family, 1 Dec: the panel a bit smaller, the preview a bit bigger: the phone's picture is Inline.TALLER).
+     * (the family, 1 Dec: the panel a bit smaller, the preview a bit bigger: the phone's picture is Inline.TALLER; 2 Dec:
+     * the picture wider still, nearly edge to edge (Pin.SIDE_DP), the panel 172 to 160 with its description in at most
+     * Details.DESC_LINES, so the guide under them keeps the room it had).
      */
-    static final int DETAILS_MIN_DP = 172, TABLET_PICTURE_MAX_DP = 620;
+    static final int DETAILS_MIN_DP = 160, TABLET_PICTURE_MAX_DP = 620;
+    /** A tablet upright: the picture's share of the width (it was 66 %), its least width (dp), its most height's share. */
+    static final float TABLET_PICTURE_SHARE = 0.70f, TABLET_PICTURE_TALL_SHARE = 0.40f;
+    static final int TABLET_PICTURE_MIN_DP = 288;
+
+    /**
+     * Pure: a tablet's picture across (px) on a screen w by h (px) at density: TABLET_PICTURE_SHARE of the width less
+     * Pin.SIDE_DP, at least TABLET_PICTURE_MIN_DP, at most TABLET_PICTURE_MAX_DP and never taller (16:9) than
+     * TABLET_PICTURE_TALL_SHARE of the height, so the guide under it stays usable.
+     */
+    static int tabletPicture(int w, int h, float density) {
+        int wide = Math.round(w * TABLET_PICTURE_SHARE - Pin.SIDE_DP * density);
+        int tall = Math.round(h * TABLET_PICTURE_TALL_SHARE * 16f / 9f);
+        int most = Math.round(TABLET_PICTURE_MAX_DP * density), least = Math.round(TABLET_PICTURE_MIN_DP * density);
+        return Math.min(most, Math.max(least, Math.min(wide, tall)));
+    }
 
     /** A tablet's pane beside the guide on its side (the picture and the details), and the least the guide keeps. */
     private static final int SIDE_TABLET_DP = 380, GUIDE_MIN_DP = 560;
@@ -607,6 +627,10 @@ public class LiveTvFragment extends Fragment {
         r.setClipToPadding(false);
         int pad = Ui.dp(c, 12);
         r.setPadding(pad, Ui.dp(c, 4), pad, Ui.dp(c, 16));
+        // Its size is its place's, never its rows' (no measuring the list again as they change); each row keeps its view
+        // when the list is put in again (RowIds).
+        r.setHasFixedSize(true);
+        if (!adapter.hasObservers()) adapter.setHasStableIds(true);
         r.setAdapter(adapter);
         r.setItemAnimator(null);
         return r;
@@ -781,6 +805,8 @@ public class LiveTvFragment extends Fragment {
         }
         strip = new RecyclerView(c);
         strip.setLayoutManager(new LinearLayoutManager(c, LinearLayoutManager.HORIZONTAL, false));
+        strip.setHasFixedSize(true);
+        if (!stripAdapter.hasObservers()) stripAdapter.setHasStableIds(true);
         strip.setAdapter(stripAdapter);
         strip.setClipToPadding(false);
         strip.setPadding(Ui.dp(c, 4), 0, Ui.dp(c, 12), 0);
@@ -791,8 +817,11 @@ public class LiveTvFragment extends Fragment {
 
     private final class Strip extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         List<Channel> favs = new ArrayList<>();
+        final RowIds ids = new RowIds();
 
         @Override public int getItemCount() { return favs.size() + 1; }
+
+        @Override public long getItemId(int position) { return ids.at(position); }
 
         @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
             Context c = parent.getContext();
@@ -1062,13 +1091,17 @@ public class LiveTvFragment extends Fragment {
         Context c = requireContext();
         boolean source = lib.hasSource(), ready = lib.ready();
         showPlaylistName(c);
-        if (state != null) {
+        boolean loadingNow = source && !ready && (lib.busy() || lib.status().isEmpty());
+        // Still loading: the same wait kept (its spinner's quiet time isn't started again by each change on the way).
+        if (state != null && !(loadingNow && state == loadingView)) {
             body.removeView(state);
             state = null;
         }
         if (!source || !ready) {
-            state = !source ? empty(c) : lib.busy() || lib.status().isEmpty() ? loading(c) : failed(c);
-            body.addView(state, new FrameLayout.LayoutParams(-1, -1));
+            if (state == null) {
+                state = !source ? empty(c) : loadingNow ? (loadingView = loadingState(c)) : failed(c);
+                body.addView(state, new FrameLayout.LayoutParams(-1, -1));
+            }
             centre(state);
             grid.setVisibility(View.GONE);
             list.setVisibility(View.GONE);
@@ -1122,6 +1155,11 @@ public class LiveTvFragment extends Fragment {
     @SuppressLint("NotifyDataSetChanged")
     private void setStrip(List<Channel> favs) {
         stripAdapter.favs = favs;
+        List<String> keys = new ArrayList<>(favs.size() + 1);
+        for (Channel ch : favs) keys.add(ch.key);
+        // The last tile, Manage favourites: its own key, never a channel's.
+        keys.add("\u0000manage");
+        stripAdapter.ids.set(keys);
         stripAdapter.notifyDataSetChanged();
         // Upright phones with the picture open: the room goes to the guide (the Favourites chip has them).
         boolean show = !favs.isEmpty() && !searching && !(mode == COMPACT && inlineShown());
@@ -1676,14 +1714,18 @@ public class LiveTvFragment extends Fragment {
 
     private final class Rows extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         List<Object> items = Collections.emptyList();
+        final RowIds ids = new RowIds();
 
         @SuppressLint("NotifyDataSetChanged")
         void set(List<Object> list) {
             items = list;
+            ids.set(rowKeys(list));
             notifyDataSetChanged();
         }
 
         @Override public int getItemCount() { return items.size(); }
+
+        @Override public long getItemId(int position) { return ids.at(position); }
 
         @Override public int getItemViewType(int position) {
             Object o = items.get(position);
@@ -1713,6 +1755,23 @@ public class LiveTvFragment extends Fragment {
             else if (o instanceof Integer) ((TextView) holder.itemView).setText((Integer) o);
             else ((TextView) holder.itemView).setText((String) o);
         }
+    }
+
+    /**
+     * Pure: the list's rows' keys for their stable ids (RowIds): a channel by its key, a programme found by its channel
+     * and start, a heading by its words; the type in front, so a channel and a heading never share one.
+     */
+    static List<String> rowKeys(List<Object> items) {
+        List<String> keys = new ArrayList<>(items.size());
+        for (Object o : items) {
+            if (o instanceof Channel) keys.add("c" + ((Channel) o).key);
+            else if (o instanceof ProgrammeSearch.Hit) {
+                ProgrammeSearch.Hit h = (ProgrammeSearch.Hit) o;
+                keys.add("p" + h.channel.key + "|" + h.start);
+            } else if (o instanceof Integer) keys.add("r" + o);
+            else keys.add(o == null ? null : "t" + o);
+        }
+        return keys;
     }
 
     /** A channel with its logo, the guide's now (with how far in) and next, and the star. */
@@ -2008,14 +2067,22 @@ public class LiveTvFragment extends Fragment {
         return v;
     }
 
-    private View loading(Context c) {
+    /**
+     * The playlist on its way: the players' plain thin white spinner (LoadingRing, no Homefield logo), and its words under
+     * it, only once it has taken longer than LoadingRing.SWITCH_QUIET_MS; before that nothing at all.
+     */
+    static View loadingState(Context c) {
         LinearLayout v = centred(c);
-        ProgressBar p = new ProgressBar(c);
-        p.setIndeterminateTintList(ColorStateList.valueOf(Ui.TEXT));
-        v.addView(p);
-        TextView t = Ui.text(c, getString(R.string.live_loading), 15, Ui.SOFT, false);
-        t.setPadding(0, Ui.dp(c, 14), 0, 0);
+        LoadingRing ring = new LoadingRing(c);
+        // Room for the ring at its full size (it is a share of what it is given, at most LoadingRing.RING).
+        int box = Math.round(Ui.dp(c, LoadingRing.RING) / LoadingRing.FIT) + 1;
+        v.addView(ring, new LinearLayout.LayoutParams(box, box));
+        TextView t = Ui.text(c, c.getString(R.string.live_loading), 15, Ui.SOFT, false);
+        t.setGravity(Gravity.CENTER);
+        t.setAlpha(0f);
         v.addView(t);
+        ring.onChange(() -> t.animate().alpha(ring.up() ? 1f : 0f).setDuration(LoadingRing.FADE_IN_MS).start());
+        ring.follow(v, true, false, false);
         return v;
     }
 

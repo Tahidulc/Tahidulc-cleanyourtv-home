@@ -42,6 +42,11 @@ import com.gathin.tvhomephone.R;
  */
 @SuppressLint("ViewConstructor")
 final class Pin extends FrameLayout implements Fold.Shrinking {
+    /**
+     * The picture in from the screen's sides this much (dp), on a phone and on a tablet: nearly edge to edge (the family,
+     * 2 Dec: "make the channel preview screen a bit bigger, but wider"; it was 12), its rounded corners kept.
+     */
+    static final int SIDE_DP = 8;
     /** The small picture's width: of the screen's, on a phone and on a tablet. */
     static final float PHONE_SHARE = 0.45f, TABLET_SHARE = 0.30f;
     /** How far it has shrunk when a tap on the picture is full screen (and its controls are put away). */
@@ -95,14 +100,14 @@ final class Pin extends FrameLayout implements Fold.Shrinking {
 
     /** A phone held upright: the picture across the top. open: what a tap on the channel beside the small one does. */
     Pin(Context c, Library lib, Inline picture, Runnable open) {
-        this(c, lib, picture, null, null, open, 12, 6, 12, 4);
+        this(c, lib, picture, null, null, open, SIDE_DP, 6, SIDE_DP, 4);
         addView(picture, new LayoutParams(-1, -2));
         addView(info, new LayoutParams(0, 0));
     }
 
     /** A tablet held upright: band (the picture and details beside it, a panel of glass) across the top. */
     Pin(Context c, Library lib, Inline picture, LinearLayout band, View details, Runnable open) {
-        this(c, lib, picture, band, details, open, 12, 6, 12, 8);
+        this(c, lib, picture, band, details, open, SIDE_DP, 6, SIDE_DP, 8);
         // The band's glass under it, its own view, so it can give way to the programme's picture as it shrinks (only its
         // alpha changing); the band over it at the same height, casting no shadow of its own.
         glass.setBackground(band.getBackground());
@@ -283,6 +288,11 @@ final class Pin extends FrameLayout implements Fold.Shrinking {
         float b = Math.max(0f, Math.min(1f, by));
         float seen = full + (small - full) * b;
         return k <= 0f ? seen : seen / k;
+    }
+
+    /** Pure: the picture's width on a phone screenDp across (dp): all of it but SIDE_DP either side. */
+    static int phonePictureDp(int screenDp) {
+        return Math.max(0, screenDp - 2 * SIDE_DP);
     }
 
     // ---- measuring and laying out ----------------------------------------------------------------------------------

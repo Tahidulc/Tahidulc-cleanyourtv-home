@@ -95,6 +95,12 @@ final class GuideGrid extends FrameLayout {
     private boolean dragging, vertical;
     private long pending = -1, shownDay = Long.MIN_VALUE;
     private List<Channel> channels = new ArrayList<>();
+    private final RowIds ids = new RowIds();
+    /**
+     * The rows' names as the guide writes them (GuideLook.shortName and quality: two regular expressions and the name's
+     * words each), worked out once per name rather than on every bind while the guide scrolls.
+     */
+    private final java.util.Map<String, String[]> labels = new java.util.HashMap<>();
     private Listener listener;
     private final Runnable fling = new Runnable() {
         @Override public void run() {
@@ -148,6 +154,8 @@ final class GuideGrid extends FrameLayout {
                 if (dy != 0) ProgArt.moved();
             }
         });
+        // Each channel's row keeps its view when the channels are put in again (RowIds).
+        adapter.setHasStableIds(true);
         rows.setAdapter(adapter);
         rows.setClipToPadding(false);
         rows.setPadding(0, Ui.dp(c, 2), 0, Ui.dp(c, 16));
@@ -161,6 +169,9 @@ final class GuideGrid extends FrameLayout {
     @SuppressLint("NotifyDataSetChanged")
     void setChannels(List<Channel> list) {
         channels = list;
+        List<String> keys = new ArrayList<>(list.size());
+        for (Channel ch : list) keys.add(ch.key);
+        ids.set(keys);
         adapter.notifyDataSetChanged();
         // Ahead of being drawn, at low priority: the catalogues' pages and the first screenfuls' pictures over the next hours.
         long now = System.currentTimeMillis();
@@ -887,6 +898,8 @@ final class GuideGrid extends FrameLayout {
     private final class Rows extends RecyclerView.Adapter<Row> {
         @Override public int getItemCount() { return channels.size(); }
 
+        @Override public long getItemId(int position) { return ids.at(position); }
+
         @NonNull @Override public Row onCreateViewHolder(@NonNull ViewGroup parent, int type) {
             return new Row(parent.getContext());
         }
@@ -970,8 +983,10 @@ final class GuideGrid extends FrameLayout {
             blocks.key = c.key;
             blocks.listener = listener;
             blocks.schedule = lib.schedule(c.key);
-            blocks.name = GuideLook.shortName(c.name);
-            blocks.quality = GuideLook.quality(c.name);
+            String[] label = labels.get(c.name);
+            if (label == null) labels.put(c.name, label = new String[]{GuideLook.shortName(c.name), GuideLook.quality(c.name)});
+            blocks.name = label[0];
+            blocks.quality = label[1];
             initials.setText(Ui.initials(c.name));
             String url = c.logo;
             Context ctx = itemView.getContext();

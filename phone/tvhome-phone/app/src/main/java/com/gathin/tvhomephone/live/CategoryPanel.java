@@ -118,6 +118,8 @@ final class CategoryPanel extends FrameLayout {
 
         list = new RecyclerView(c);
         list.setLayoutManager(new LinearLayoutManager(c));
+        // The panel's height, never its rows': no measuring the list again as they change.
+        list.setHasFixedSize(true);
         list.setItemAnimator(null);
         list.setClipToPadding(false);
         list.setVerticalScrollBarEnabled(false);

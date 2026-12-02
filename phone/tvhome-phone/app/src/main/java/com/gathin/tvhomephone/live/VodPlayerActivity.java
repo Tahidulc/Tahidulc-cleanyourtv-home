@@ -294,7 +294,8 @@ public final class VodPlayerActivity extends AppCompatActivity {
                 .setEnableDecoderFallback(true);
         // One stream at a time: Live TV's (in its small window, or about to be let go) stops for the film.
         Playback.get(this).stop();
-        player = new ExoPlayer.Builder(this, renderers).build();
+        // A film's buffer (Playback.filmLoad: 2.5 s to start, up to a minute ahead), the Wi-Fi held while it plays.
+        player = new ExoPlayer.Builder(this, renderers).setLoadControl(Playback.filmLoad()).build();
         lock = new PlayLock(this, "film");
         player.addListener(lock.follow(player));
         player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)

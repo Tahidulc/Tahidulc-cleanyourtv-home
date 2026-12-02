@@ -55,6 +55,14 @@ final class Playback {
     static final int LIVE_MIN_MS = 15_000, LIVE_MAX_MS = 50_000, LIVE_START_MS = 1_000, LIVE_REBUFFER_MS = 2_500,
             LIVE_BACK_MS = 0;
     static final boolean LIVE_TIME_OVER_SIZE = true;
+    /**
+     * Films' and episodes' buffer (VodPlayerActivity; ms): playing starts once FILM_START_MS is in (FILM_REBUFFER_MS after
+     * a stall), and it reads on up to FILM_MAX_MS ahead whenever it is under FILM_MIN_MS, seconds before bytes (a 4K
+     * film's minute is past Media3's byte target); FILM_BACK_MS kept behind, from a key frame, so a skip back of ten
+     * seconds plays at once. Media3's own was 50 s at most and 5 s after a stall, with nothing kept behind.
+     */
+    static final int FILM_MIN_MS = 30_000, FILM_MAX_MS = 60_000, FILM_START_MS = 2_500, FILM_REBUFFER_MS = 4_000,
+            FILM_BACK_MS = 15_000;
     /** How long a stream plays on with no one showing it (a turn of the screen, a hand back) before it is let go. */
     private static final long ORPHAN_MS = 3000;
 
@@ -395,6 +403,15 @@ final class Playback {
                 .setBufferDurationsMs(LIVE_MIN_MS, LIVE_MAX_MS, LIVE_START_MS, LIVE_REBUFFER_MS)
                 .setPrioritizeTimeOverSizeThresholds(LIVE_TIME_OVER_SIZE)
                 .setBackBuffer(LIVE_BACK_MS, false)
+                .build();
+    }
+
+    /** A film's buffer (FILM_MIN_MS and the rest): a new one for each player. */
+    static DefaultLoadControl filmLoad() {
+        return new DefaultLoadControl.Builder()
+                .setBufferDurationsMs(FILM_MIN_MS, FILM_MAX_MS, FILM_START_MS, FILM_REBUFFER_MS)
+                .setPrioritizeTimeOverSizeThresholds(true)
+                .setBackBuffer(FILM_BACK_MS, true)
                 .build();
     }
 
