@@ -924,3 +924,5 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 **Live TV without buffering (5.51).** The TV's one-stream-at-a-time gate and fast reconnect, a steadier live buffer, the Wi-Fi held at full speed while playing, Live TV stopped before a film opens, and the guide refresh and picture look-ups waiting until playback stops.
 
 **A new Live TV top bar and the scoreboard work (5.52).** Two glass pills (the playlist, and History, Search, List, Cast, More); Tiles pop-outs with player pictures and its added-time tab; the full-time table and stats in the competition's colour with moving rows and a swish.
+
+**Competition logos (5.53).** The full-time header is one big logo with the name once; Tiles' middle panel shows the competition's icon only; a bigger added-time panel.
