@@ -28,32 +28,24 @@ wordmark are Homefield; it carries no Sky logo or name.
   card, then to the sections, then opens the menu, and Back from the menu goes back to the TV. Home doesn't play
   anything itself.
 
-- **Home, Movies and TV Shows (Home style Editorial, as it comes):** rows that change with the day ("the categories for
-  all this should be fluid and ever changing and the catalogue for these categories should always be changing and
-  updated"), picked each day by engine/DayRows from one table (engine/CategorySet: each row's id, title, source and when
-  it shows), the same all day so nothing moves while the family browses. Home: its carousel, then Continue Watching; Top 10 Today,
-  New This Week (what the playlists added in the last week) and Because you watched (the title watched last), in the
-  day's order; while in season, Christmas Films (December), Halloween Frights (October), Valentine's Romance (February's
-  first fortnight) or Summer Blockbusters (21 June to August); the row for the part of the day (Easy Morning Watching
-  from 5, Afternoon Adventures from 12, Tonight's Big Films from 17, Late-Night Thrillers from 21, as the page was made:
-  it changes when the page is next come back to); a Genre of the Day and a Mood of the Day, going round all of them; and
-  a dozen of the rest, a different dozen each day (each comes up within three days): the family's other film app's rows
-  (Latest Releases, Trending Movies, Latest TV Shows, We think you will like these, Based on True Story, Critically
-  Acclaimed, Oscar Winners: Best Picture, Crazy Plot Twists, Cult Classics and the rest, all still there), Trending TV
-  Shows, Hidden Gems, Coming Soon and New in Your TorBox. Movies: a carousel, then Top 10 Films Today, Trending This
-  Week and New This Week, and its rows the same way (the other app's 21 themed rows among them). TV Shows: a carousel,
-  Top 10 Shows Today, Trending This Week and New Episodes This Week, then the same way a row for each streaming service
-  TMDB names (HBO Max's, Prime Video's and Disney+'s; never Apple's or Netflix's), Binge-Worthy, Limited Series, Crime
-  Dramas, Hidden Gem Series, New in Your Playlist and the rest. A themed row's titles turn with the day too, so it starts
-  with others tomorrow. The titles come only from the family's playlists (and their own TorBox titles): TMDB's lists
-  (trending, a genre, a keyword found by its name, a list, a network's shows, the recommendations for what was watched)
-  are matched to them by name and year off the main thread (engine/MatchIndex, about 1.6 MB for 200,000 titles), a page
-  at a time as the remote goes along; a row with nothing in the playlists is left out, and without TMDB the rows are the
-  playlists' own (the newest, the categories named for a genre). The one exception is Coming Soon: its titles may not be
-  out yet, each saying when it comes ("Coming 18 Dec"; OK plays its trailer full screen in the app). A row's titles are
-  kept a few hours (today's lists three, what is new or coming four, the rest six) and asked for again off the main
-  thread when the app comes back to the front after that, or while the page is open for the rows the remote isn't on;
-  only the day's rows are kept. One row in focus at a time, under the tab bar: the title the remote is on grows from
+- **Home, Movies and TV Shows (Home style Editorial, as it comes):** the IPTV playlists' own categories and nothing
+  else ("for movies and TV shows and the home section, just get all the categories from the IPTV playlist";
+  engine/PlaylistRows, with the shared rules in overlays' VodRows). Movies: a carousel of the playlists' newest films,
+  then a row for every film category the playlist gives (Xtream's get_vod_categories, an M3U's group-title), in the
+  provider's order and with its names; TV Shows the same with the series categories; Home its carousel, Continue
+  Watching, My List and Live now, then a mix of the same categories, a film one and a series one in turn. With several
+  playlists, one playlist's categories after the other's, each row named for its playlist ("Riverside · Action"). A
+  category whose name says it is for adults ("XXX", "Adult", "18+") is never a row, nor one hidden or locked for the
+  live channels by the same name; Classic's pills and Search are as they were. The family's own TorBox titles that no
+  playlist has keep their row (Your TorBox) at the foot. TMDB decides no row: it gives the cards' backdrops, logos,
+  words and trailers only, matched by name and year off the main thread as before. Each category's row is made off the
+  main thread, the first few as the page opens and the next as the remote goes down to them, its first 40 titles at
+  first and 40 more as the remote nears its end (at most 400); only a row's count is kept, never its category's list,
+  so nothing holds the catalogue once it is let go for live TV. A film or episode from a category plays from its
+  playlist and from the family's TorBox: its page lists the playlist's stream and TorBox's copies of the same title
+  (by its name and year, with their picture, sound and size), the best first as before, and TorBox is looked in only as
+  a title's page opens or it plays, never for a row. A row's titles are made again when the playlists change, or a few
+  hours on while the page is open for the rows the remote isn't on. One row in focus at a time, under the tab bar: the title the remote is on grows from
   its poster into a wide card (its backdrop, TMDB's logo, how far it was watched and its episode), the one
   it left shrinking back as the row slides it to the left (Lite: no cross-fade of the pictures); under the row its score,
   year, genre and length, and three lines of its story; the next row dimmed under it. Down past the last row goes back

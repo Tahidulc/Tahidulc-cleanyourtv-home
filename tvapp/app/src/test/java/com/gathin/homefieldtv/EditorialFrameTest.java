@@ -127,6 +127,12 @@ public class EditorialFrameTest {
         idle();
     }
 
+    /** A page's first row of the playlist's own categories (PlaylistRows). */
+    static String firstCategory(EditorialPage page) {
+        for (Editorial.Row r : page.view().rows()) if (r.id.startsWith("cat.")) return r.id;
+        return "";
+    }
+
     /** The remote on a page's row by its id (CategorySet), its first card. */
     private void onRow(EditorialPage page, String id) {
         int i = page.previewRow(id);
@@ -140,7 +146,7 @@ public class EditorialFrameTest {
         Motion.force(false);
         // Once along a row before anything is measured: the JVM's first calls of each drawing path make garbage.
         leaveBar();
-        onRow(a.homeScreen().editorial(), "top10");
+        onRow(a.homeScreen().editorial(), firstCategory(a.homeScreen().editorial()));
         warm(() -> keys(KeyEvent.KEYCODE_DPAD_RIGHT, 8), () -> keys(KeyEvent.KEYCODE_DPAD_LEFT, 8));
         a.tabs().enter();
         idle();
@@ -198,7 +204,7 @@ public class EditorialFrameTest {
         Trailer.standIn = stub;
         MarksAhead.lookup = (c, t) -> null;
         try {
-            onRow(home, "top10");
+            onRow(home, firstCategory(home));
             Editorial view = home.view();
             Editorial.Card card = view.card();
             home.previewExtras(card.title(), TrailerTest.extras(card.title()));
@@ -244,7 +250,7 @@ public class EditorialFrameTest {
         leaveBar();
         EditorialPage home = a.homeScreen().editorial();
         assertNotNull("Home is Editorial as it comes", home);
-        onRow(home, "top10");
+        onRow(home, firstCategory(home));
         measure("Editorial Home: a row" + tier, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT, 6);
         onRow(home, "continue");
         measure("Editorial Home: Continue Watching" + tier, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT, 2);
@@ -260,7 +266,7 @@ public class EditorialFrameTest {
         measure("Editorial Movies: carousel" + tier, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT, 4);
         movies.previewFocus(-1, 0);
         measure("Editorial Movies: carousel to rows" + tier, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP, 1);
-        onRow(movies, "trending");
+        onRow(movies, firstCategory(movies));
         measure("Editorial Movies: a row" + tier, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT, 6);
         measure("Editorial Movies: rows down" + tier, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_UP, 3);
 
@@ -273,7 +279,7 @@ public class EditorialFrameTest {
         EditorialPage shows = ((BrowseScreen) a.top()).editorial();
         shows.previewFocus(-1, 0);
         measure("Editorial TV Shows: carousel" + tier, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT, 3);
-        onRow(shows, "top10");
+        onRow(shows, firstCategory(shows));
         measure("Editorial TV Shows: a row" + tier, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT, 4);
         a.home();
         idle();

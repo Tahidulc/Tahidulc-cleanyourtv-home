@@ -134,6 +134,24 @@ public final class TorBox {
     private static final Object READING = new Object();
     private static final AtomicBoolean WARMING = new AtomicBoolean();
 
+    /**
+     * How many times a film's or episode's copies have been looked for (plays): only ever as a title's page opens or it
+     * plays, one title at a time, never for a row or a whole category.
+     */
+    static final java.util.concurrent.atomic.AtomicInteger LOOKUPS = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Tests and previews: how many look-ups so far (LOOKUPS). */
+    public static int lookups() {
+        return LOOKUPS.get();
+    }
+
+    /** Tests and previews: the account's files as if TorBox had just answered for the key saved (never asked). */
+    static void useLibraryForPreview(Context c, List<File> files) {
+        library = Collections.unmodifiableList(new ArrayList<>(files));
+        libraryAt = System.currentTimeMillis();
+        libraryFor = key(c);
+    }
+
     static void forgetLibrary() {
         library = null;
         libraryAt = 0;
@@ -954,6 +972,7 @@ public final class TorBox {
     public static List<Catalog.Play> plays(Context c, Catalog.Title t, Catalog.Episode e) {
         List<Catalog.Play> out = new ArrayList<>();
         if (t == null || !on(c) || t.series && e == null) return out;
+        LOOKUPS.incrementAndGet();
         List<File> lib;
         try {
             lib = library(c, false);

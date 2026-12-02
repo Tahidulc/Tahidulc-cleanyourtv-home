@@ -18,6 +18,7 @@ import com.gathin.homefieldtv.engine.DayRows;
 import com.gathin.homefieldtv.engine.EditorialData;
 import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Library;
+import com.gathin.homefieldtv.engine.PlaylistRows;
 import com.gathin.homefieldtv.engine.Resume;
 import com.gathin.homefieldtv.engine.Source;
 import com.gathin.homefieldtv.engine.Sources;
@@ -42,8 +43,8 @@ import java.util.Map;
 
 /**
  * The Editorial Home, Movies and TV Shows as the family's remote finds them: Editorial as it comes and Classic when
- * chosen (Settings › Appearance › Home style); the rows in the day's order (DayRows), a row with nothing in the playlists left
- * out; the first rows asked for as the page opens and the next as the remote goes down; the title the remote is on wide
+ * chosen (Settings › Appearance › Home style); the rows the playlist's own categories (PlaylistRows), made off the main
+ * thread as the page opens; the title the remote is on wide
  * and the one it left a poster again; its line under the row; Down past the last row back to the first; Back to the tab
  * bar; OK opening a title, Continue Watching carrying on, the carousel's View Details; the title page's menu down the left.
  */
@@ -181,54 +182,39 @@ public class EditorialPageTest {
         }
     }
 
-    @Test public void theRowsAreInTheDaysOrderAndEmptyOnesAreLeftOut() {
-        TvActivity a = start(true);
-        EditorialPage home = a.homeScreen().editorial();
-        List<String> shown = ids(home), table = new ArrayList<>();
-        for (CategorySet.Entry e : DayRows.today(CategorySet.HOME)) if (e.kind == CategorySet.ROW) table.add(e.id);
-        assertEquals(DayRows.key(DayRows.local(DayRows.now())), home.previewDayKey());
-        assertFalse(shown.isEmpty());
-        assertEquals("continue", shown.get(0));
-        int last = -1;
-        for (String id : shown) {
-            int at = table.indexOf(id);
-            assertTrue(id + " in the day's order", at > last);
-            last = at;
+    /** The series category's row (its titles have their stories). */
+    private static final String SHOW_ROW = "cat.s.p0.Drama and crime";
+
+    @Test public void theRowsAreThePlaylistsOwnCategoriesWithTmdbOrWithout() {
+        for (boolean tmdb : new boolean[]{true, false}) {
+            if (tv != null) tv.pause().stop().destroy();
+            TvActivity a = start(tmdb);
+            EditorialPage home = a.homeScreen().editorial();
+            List<String> shown = ids(home);
+            assertEquals(PlaylistRows.CONTINUE, shown.get(0));
+            // Films and series in turn, in the provider's order: nothing TMDB made (Top 10, Trending, a genre of the day).
+            List<String> cats = new ArrayList<>();
+            for (String id : shown) if (id.startsWith("cat.")) cats.add(id);
+            assertEquals(java.util.Arrays.asList("cat.m.p0.UK | Comedy Movies", SHOW_ROW, "cat.m.p0.Drama and mystery"), cats);
+            assertFalse(shown.contains("top10"));
+            assertFalse(shown.contains("trending.movies"));
+            for (String id : shown) assertFalse(id, id.startsWith("genre.") || id.startsWith("mood."));
         }
-        // Rows with no title in them are never shown: here, TMDB knows only one list.
-        tv.pause().stop().destroy();
-        Map<String, TmdbLists.Page> pages = new HashMap<>();
-        List<TmdbLists.Item> items = new ArrayList<>();
-        for (Catalog.Title t : Catalog.get(app).films()) items.add(new TmdbLists.Item(t.name.length(), false, t.name, t.name, t.year, "", "", "", "7", null));
-        pages.put("trending/all/day#1", new TmdbLists.Page(items, 1, 1));
-        EditorialData.only(pages);
-        tv = Robolectric.buildActivity(TvActivity.class).setup();
-        idle();
-        List<String> now = ids(tv.get().homeScreen().editorial());
-        assertTrue("Top 10 Today, every day", now.contains("top10"));
-        assertTrue("New This Week: the playlists' own", now.contains("fresh"));
-        assertFalse(now.contains("acclaimed"));
-        assertFalse(now.contains("oscars"));
-        assertFalse(now.contains("because.0"));
     }
 
-    @Test public void theFirstRowsAreAskedForAsThePageOpensAndTheNextOnTheWayDown() {
+    @Test public void theCategoriesRowsAreMadeOffTheMainThreadAsThePageOpens() {
         TvActivity a = start(true);
         EditorialPage home = a.homeScreen().editorial();
-        int first = home.previewAsked();
-        assertEquals("the first rows, and the carousel's", EditorialPage.FIRST + 1, first);
-        int rows = home.view().rows().size();
-        home.previewFocus(rows - 1, 0);
-        idle();
-        assertTrue("more asked on the way down", home.previewAsked() > first);
-        assertTrue(home.view().rows().size() > rows);
+        // The carousel's and the three categories' (all within the first FIRST).
+        assertEquals(1 + 3, home.previewAsked());
+        assertEquals(3, home.view().rows().size() - 1 - (home.previewRow(LiveNowRow.ID) >= 0 ? 1 : 0));
     }
 
     @Test public void theTitleTheRemoteIsOnIsWideAndTheOneItLeftAPoster() {
         TvActivity a = start(true);
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         EditorialPage home = a.homeScreen().editorial();
-        int i = home.previewRow("top10");
+        int i = home.previewRow(SHOW_ROW);
         home.previewFocus(i, 0);
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         float[] w = home.view().previewWidths();
@@ -260,7 +246,7 @@ public class EditorialPageTest {
         TvActivity a = start(true);
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         EditorialPage home = a.homeScreen().editorial();
-        home.previewFocus(home.previewRow("top10"), 1);
+        home.previewFocus(home.previewRow(SHOW_ROW), 1);
         assertNotNull(home.view().card().title());
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(a.top() instanceof TitleScreen);

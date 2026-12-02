@@ -12,6 +12,7 @@ import com.gathin.homefieldtv.engine.DayRows;
 import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Library;
 import com.gathin.homefieldtv.engine.MyList;
+import com.gathin.homefieldtv.engine.PlaylistRows;
 import com.gathin.homefieldtv.engine.Resume;
 import com.gathin.homefieldtv.engine.Shelves;
 import com.gathin.homefieldtv.engine.Sources;
@@ -29,22 +30,21 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The Editorial page of Home, Movies or TV Shows (Settings › Appearance › Home style: Editorial): the day's rows as
- * DayRows picks them from CategorySet's (which show and their order change with the day, the same all day; the row for
- * the part of the day as the page was made), each made by Shelves and drawn by Editorial. HomeScreen and BrowseScreen hand
- * it their screen's work when Editorial is chosen.
+ * The Editorial page of Home, Movies or TV Shows (Settings › Appearance › Home style: Editorial): the IPTV playlists' own
+ * categories as PlaylistRows makes them (Movies every film category, TV Shows every series category, in each provider's
+ * order and with its names; Home a mix of the two after Continue Watching, My List and Live now), each made by Shelves
+ * and drawn by Editorial. No row is made up from TMDB's lists: TMDB gives the cards' pictures, logos, words and trailers.
+ * HomeScreen and BrowseScreen hand it their screen's work when Editorial is chosen.
  *
- * <p>Living: as the page is shown again (the app back in front, a film over) on a new day or part of the day, its rows
- * are picked again; a row's titles past their expiry (a few hours: DayRows.expiry) are asked for again off the main
- * thread, and while the page is open the minute's tick does the same for the rows the remote isn't on, so the rows
- * change under the family without anything jumping under the remote. A Coming Soon card that no playlist has yet says
- * when it comes; OK plays its trailer in the TV's YouTube app (it has nothing else to play).
+ * <p>As the page is shown again (the app back in front, a film over) with the playlists' categories changed, its rows
+ * are made again; a row's titles past their expiry (DayRows.expiry) are asked for again off the main thread, and while
+ * the page is open the minute's tick does the same for the rows the remote isn't on, so nothing jumps under the remote.
  *
  * <p>Built lazily and in pages, so the main thread never goes through the catalogue: the rows from the family's own
- * lists (Continue Watching, the newest) are made at once from the lists the catalogue keeps; a TMDB row is made off the
- * main thread and comes in when it is ready (a row with nothing in it never does), the first few as the page opens and
- * the next ones as the remote goes down to them; a TMDB row reads its next page as the remote nears its end. What was
- * made is kept (Shelves), so the page comes back at once. The card the remote rests on has its page's details read (its
+ * lists (Continue Watching, My List) are made at once; a category's row (and any TMDB row) is made off the main thread
+ * and comes in when it is ready (an empty one never does), the first few as the page opens and the next ones as the
+ * remote goes down to them, its first titles at first and the next as the remote nears its end. What was made is kept
+ * (Shelves), so the page comes back at once. The card the remote rests on has its page's details read (its
  * length, genre and age) and TMDB's logo; the backdrops either side of it are read ahead at the size they are drawn. OK on
  * a card opens its page (Continue Watching carries on); OK on the carousel is View Details; OK held puts it on My List or
  * takes it off; Back, or Up past the top, goes up to the tab bar.
@@ -68,7 +68,7 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
     private final String page;
     private final List<CategorySet.Entry> entries = new ArrayList<>();
     private CategorySet.Entry heroEntry;
-    /** The day (and part of it) the rows were picked for (DayRows.key). */
+    /** What the rows were made from (PlaylistRows.key: the categories' rows in order). */
     private String dayKey = "";
     private Editorial view;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -97,14 +97,14 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
         pick();
     }
 
-    /** The day's rows picked (DayRows), the rows kept for other days let go of. */
+    /** The page's rows from the playlists' categories as they are now (PlaylistRows), the rows kept for others let go of. */
     private void pick() {
-        java.time.LocalDateTime now = DayRows.local(DayRows.now());
-        dayKey = DayRows.key(now);
+        List<CategorySet.Entry> now = PlaylistRows.of(tv, page);
+        dayKey = PlaylistRows.key(now);
         entries.clear();
         heroEntry = null;
         Set<String> ids = new HashSet<>();
-        for (CategorySet.Entry e : DayRows.of(page, now)) {
+        for (CategorySet.Entry e : now) {
             ids.add(e.id);
             if (e.kind == CategorySet.HERO) heroEntry = e;
             else entries.add(e);
@@ -112,9 +112,9 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
         Shelves.keepOnly(page, ids);
     }
 
-    /** Whether the day (or its part) has moved on since the rows were picked. */
+    /** Whether the playlists' categories (or which may show) have changed since the rows were made. */
     private boolean newDay() {
-        return !DayRows.key(DayRows.local(DayRows.now())).equals(dayKey);
+        return !PlaylistRows.key(PlaylistRows.of(tv, page)).equals(dayKey);
     }
 
     View build() {
@@ -189,14 +189,14 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
             return;
         }
         if (newDay()) {
-            // Another day (or part of it): the day's rows picked again, the remote's place kept where its row still is.
+            // The categories changed: the rows made again, the remote's place kept where its row still is.
             pick();
             reload();
             return;
         }
         // Continue Watching may have changed while a film played: made again (quick); old TMDB rows asked again.
         for (CategorySet.Entry e : entries) {
-            if (!e.tmdb()) shelves.put(e.id, Shelves.local(tv, e));
+            if (!e.lazy()) shelves.put(e.id, Shelves.local(tv, e));
             else if (asked.contains(e.id) && Shelves.stale(shelves.get(e.id))) {
                 asked.remove(e.id);
                 request(e);
@@ -221,7 +221,7 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
             request(heroEntry);
         }
         for (CategorySet.Entry e : entries) {
-            if (!e.tmdb() || !asked.contains(e.id) || on != null && on.id.equals(e.id)) continue;
+            if (!e.lazy() || !asked.contains(e.id) || on != null && on.id.equals(e.id)) continue;
             Shelves.Shelf s = shelves.get(e.id);
             if (s != null && Shelves.expired(s, now)) {
                 asked.remove(e.id);
@@ -247,6 +247,7 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
 
     void catalogChanged() {
         Shelves.forget();
+        pick();
         reload();
     }
 
@@ -273,7 +274,7 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
             Shelves.Shelf kept = Shelves.kept(tv, e);
             if (kept != null) {
                 shelves.put(e.id, kept);
-                if (e.tmdb()) {
+                if (e.lazy()) {
                     asked.add(e.id);
                     if (Shelves.stale(kept)) {
                         asked.remove(e.id);
@@ -282,6 +283,8 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
                 }
                 continue;
             }
+            // A category's row only off the main thread (ahead()), never through the catalogue here.
+            if (e.category()) continue;
             // The family's own lists at once; a row's own local choice too (the newest) while TMDB's is read.
             Shelves.Shelf local = Shelves.local(tv, e);
             if (!e.tmdb() || !local.isEmpty()) shelves.put(e.id, local);
@@ -291,19 +294,19 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
         publish();
     }
 
-    /** The TMDB rows from the first to AHEAD past the table's place of the remote's row (at least the first FIRST). */
+    /** The lazy rows from the first to AHEAD past the table's place of the remote's row (at least the first FIRST). */
     private void ahead(int at) {
         int until = Math.max(FIRST, at + AHEAD), n = 0;
         for (int i = 0; i < entries.size(); i++) {
             CategorySet.Entry e = entries.get(i);
-            if (!e.tmdb()) continue;
+            if (!e.lazy()) continue;
             if (i > until && n >= FIRST) break;
             n++;
             request(e);
         }
     }
 
-    /** A TMDB row made off the main thread, once; the page made again with it. */
+    /** A lazy row (a category's, TMDB's) made off the main thread, once; the page made again with it. */
     private void request(CategorySet.Entry e) {
         if (!asked.add(e.id)) return;
         int was = round;

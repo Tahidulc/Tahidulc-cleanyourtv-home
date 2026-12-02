@@ -39,6 +39,8 @@ public final class Shelves {
     static final int TOP = 10;
     /** A themed row's titles turn among this many of its first. */
     static final int TURN = 12;
+    /** A playlist category's row: at most this many cards, ROW more each time the remote nears its end (more()). */
+    public static final int CATEGORY_MOST = 400;
 
     /** One card of a row: a title (with TMDB's word on it, where from a list), and where it was left. */
     public static final class Pick {
@@ -92,9 +94,20 @@ public final class Shelves {
          */
         final long at;
         final java.lang.ref.WeakReference<List<Catalog.Title>> madeFor;
+        /**
+         * A playlist category's row: how many titles its category has (-1 for any other row). Only the count is kept, never
+         * the category's list, so a row kept for a page never holds the catalogue once it has been let go (Catalog.sleep).
+         */
+        final int whole;
 
         Shelf(CategorySet.Entry entry, String title, List<Pick> picks, List<Catalog.Title> all, String[] paths, int[] next,
               int[] pages, Set<String> skip, java.lang.ref.WeakReference<List<Catalog.Title>> madeFor) {
+            this(entry, title, picks, all, paths, next, pages, skip, madeFor, -1);
+        }
+
+        Shelf(CategorySet.Entry entry, String title, List<Pick> picks, List<Catalog.Title> all, String[] paths, int[] next,
+              int[] pages, Set<String> skip, java.lang.ref.WeakReference<List<Catalog.Title>> madeFor, int whole) {
+            this.whole = whole;
             this.entry = entry;
             this.title = title == null ? "" : title;
             this.picks = Collections.unmodifiableList(picks);
@@ -111,8 +124,9 @@ public final class Shelves {
             return picks.isEmpty();
         }
 
-        /** Whether a TMDB row has more pages to read (more()). */
+        /** Whether a TMDB row has more pages to read, or a playlist category's row more of its titles (more()). */
         public boolean more() {
+            if (whole >= 0) return picks.size() < Math.min(whole, CATEGORY_MOST);
             if (picks.size() >= MOST) return false;
             for (int i = 0; i < next.length; i++) if (next[i] <= pages[i]) return true;
             return false;
@@ -120,6 +134,7 @@ public final class Shelves {
 
         /** How many its whole list has (its "All" card), else its cards. */
         public int total() {
+            if (whole >= 0) return whole;
             return all != null ? all.size() : picks.size();
         }
     }
@@ -202,6 +217,7 @@ public final class Shelves {
         List<String> paths = new ArrayList<>();
         List<Integer> next = new ArrayList<>(), pages = new ArrayList<>();
         Set<String> skip = new HashSet<>();
+        int whole = -1;
         for (String part : parts) {
             int colon = part.indexOf(':');
             String kind = colon < 0 ? part : part.substring(0, colon), arg = colon < 0 ? "" : part.substring(colon + 1);
@@ -209,6 +225,14 @@ public final class Shelves {
                 case "continue":
                     streams.add(going(c, arg));
                     break;
+                case "cat": {
+                    // One of a playlist's own categories, in its provider's order: its first ROW, the rest as the remote goes.
+                    Catalog.Category k = category(cat, arg);
+                    if (k == null) break;
+                    whole = k.titles.size();
+                    streams.add(titles(k.titles, ROW));
+                    break;
+                }
                 case "mylist":
                     streams.add(mine(c, arg));
                     break;
@@ -339,7 +363,8 @@ public final class Shelves {
             n[i] = next.get(i);
             p[i] = pages.get(i);
         }
-        return new Shelf(e, title, picks, all, paths.toArray(new String[0]), n, p, skip, new java.lang.ref.WeakReference<>(cat.films()));
+        return new Shelf(e, title, picks, all, paths.toArray(new String[0]), n, p, skip, new java.lang.ref.WeakReference<>(cat.films()),
+                whole);
     }
 
     /**
@@ -348,6 +373,7 @@ public final class Shelves {
      */
     public static Shelf more(Context c, Shelf s) {
         if (!s.more()) return s;
+        if (s.whole >= 0) return moreOf(c, s);
         MatchIndex index = MatchIndex.of(Catalog.get(c));
         List<Pick> picks = new ArrayList<>(s.picks);
         Set<String> seen = new HashSet<>(s.skip);
@@ -376,6 +402,41 @@ public final class Shelves {
         Shelf out = new Shelf(s.entry, s.title, picks, s.all, s.paths, next, s.pages, s.skip, s.madeFor);
         KEPT.put(s.entry.toString(), out);
         return out;
+    }
+
+    /** A playlist category's row with its next ROW titles (the category read again: it may have changed). */
+    private static Shelf moreOf(Context c, Shelf s) {
+        Catalog.Category k = category(Catalog.get(c), s.entry.source.substring("cat:".length()));
+        if (k == null) return s;
+        List<Pick> picks = new ArrayList<>(s.picks);
+        int until = Math.min(k.titles.size(), Math.min(CATEGORY_MOST, picks.size() + ROW));
+        for (int i = picks.size(); i < until; i++) picks.add(new Pick(k.titles.get(i), null, null));
+        Shelf out = new Shelf(s.entry, s.title, picks, null, null, null, null, null, s.madeFor, k.titles.size());
+        KEPT.put(s.entry.toString(), out);
+        return out;
+    }
+
+    /**
+     * Pure but for the catalogue: a "cat:" source's category: "m:p0:Action" (films) or "s:p1:Drama" (series) of a
+     * playlist, by its id and its provider's name; null when it has none by that name now.
+     */
+    static Catalog.Category category(Catalog cat, String arg) {
+        String[] p = arg.split(":", 3);
+        if (p.length < 3) return null;
+        return cat.playlistCategory(p[0].equals("s"), p[1], unescape(p[2]));
+    }
+
+    /**
+     * Pure: a playlist category's source ("cat:m:p0:Action"), its name's "|", "+" and "%" written %7C, %2B and %25 (a
+     * source's "|" and "+" join its parts: "UK | Comedy" is one category).
+     */
+    public static String categorySource(boolean series, String playlist, String name) {
+        String n = name.replace("%", "%25").replace("|", "%7C").replace("+", "%2B");
+        return "cat:" + (series ? "s" : "m") + ":" + playlist + ":" + n;
+    }
+
+    private static String unescape(String n) {
+        return n.replace("%7C", "|").replace("%2B", "+").replace("%25", "%");
     }
 
     // ---- the parts ---------------------------------------------------------------------------------------------------
