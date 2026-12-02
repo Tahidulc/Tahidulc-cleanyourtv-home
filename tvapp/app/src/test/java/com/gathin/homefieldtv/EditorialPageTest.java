@@ -97,21 +97,33 @@ public class EditorialPageTest {
         idle();
     }
 
-    /** The made-up family playlist (and TMDB as EditorialData makes it, unless tmdb is false), then the app. */
+    /**
+     * A day whose Home rows suit the Down-wrap test: four rows, and the last one asks for no more as the remote reaches it
+     * (on some days only Continue Watching shows, on others reaching the last row adds the next one).
+     */
+    private static final long A_DAY = java.time.LocalDateTime.of(2026, 12, 4, 12, 0)
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+
+    /** The made-up family playlist (and TMDB as EditorialData makes it, unless tmdb is false), then the app, on today's rows. */
     private TvActivity start(boolean tmdb) {
+        return start(tmdb, System.currentTimeMillis());
+    }
+
+    /** The same, at a time of the test's own (the day's rows, the titles' added times and Continue Watching from it). */
+    private TvActivity start(boolean tmdb, long now) {
         drain();
         app = RuntimeEnvironment.getApplication();
         EditorialData.freshCatalog();
         Exec.inline = true;
         // The day's rows for now, the same all through the test.
-        DayRows.now = System.currentTimeMillis();
+        DayRows.now = now;
         Sources.clear(app);
         Sources.put(app, "p0", "Home", new Source(Source.XTREAM, null, null, "http://provider.invalid:8080", "family", "test"));
         List<String> rows = new ArrayList<>();
         rows.add("c\tm\t1\tUK | Comedy Movies");
         rows.add("c\tm\t2\tDrama and mystery");
         rows.add("c\ts\t1\tDrama and crime");
-        long added = System.currentTimeMillis() / 1000;
+        long added = now / 1000;
         for (int i = 0; i < FILMS.length; i++) {
             String year = FILMS[i].substring(FILMS[i].length() - 5, FILMS[i].length() - 1);
             // A poster's address that is never there: drawn as a card in a colour of its own.
@@ -130,7 +142,7 @@ public class EditorialPageTest {
                 44, eps.toArray(new String[0][])));
         Catalog.get(app).useForPreview(rows, details);
         Resume.clear(app);
-        Resume.save(app, new Resume.Point("p0|m|3", "", "Ember Road", "", "", 20 * 60_000L, 100 * 60_000L, System.currentTimeMillis()));
+        Resume.save(app, new Resume.Point("p0|m|3", "", "Ember Road", "", "", 20 * 60_000L, 100 * 60_000L, now));
         if (tmdb) EditorialData.load(Catalog.get(app).films(), Catalog.get(app).series());
         else EditorialData.none();
         tv = Robolectric.buildActivity(TvActivity.class).setup();
@@ -242,7 +254,8 @@ public class EditorialPageTest {
     }
 
     @Test public void downPastTheLastRowGoesBackToTheFirstAndBackGoesToTheTabBar() {
-        TvActivity a = start(false);
+        // A fixed day: which rows show (and whether the last asks for more) changes with the day (DayRows).
+        TvActivity a = start(false, A_DAY);
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         EditorialPage home = a.homeScreen().editorial();
         int rows = home.view().rows().size();
