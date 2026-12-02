@@ -942,3 +942,5 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 **Rounded preview (5.60).** The Live TV preview's video has rounded corners matching the panel below it.
 
 **Lighter scoreboards (5.61).** The scoreboards' fonts and patterns are built once rather than on every draw.
+
+**Flat Tiles (5.62).** Tiles is flat with no shadow; the added-time tab spans the board; competition icons never show words.
