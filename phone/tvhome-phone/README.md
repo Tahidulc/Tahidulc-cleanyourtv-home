@@ -934,3 +934,5 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 **Goal animations from the scorer's side (5.56).** A goal animation comes out of the scoring team's side and goes back into its crest, home from the left and away from the right.
 
 **Goal animations over the whole board (5.57).** The goal animation covers the whole board again with the crest inside, from and back to the scoring team's edge.
+
+**No logo loader (5.58).** Nothing shows on a channel change; a plain small spinner only when a picture is truly stuck, in Live TV and films.
