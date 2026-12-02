@@ -931,4 +931,4 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 
 **One-colour goal animations (5.55).** The club and generic goal animations are one solid club colour throughout.
 
-**Goal animations slide off (5.56).** When a goal animation is done its strip slides off right to left, uncovering the board with the new score.
+**Goal animations from the scorer's side (5.56).** A goal animation comes out of the scoring team's side and goes back into its crest, home from the left and away from the right.
