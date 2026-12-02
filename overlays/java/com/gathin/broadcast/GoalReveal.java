@@ -23,8 +23,9 @@ import android.graphics.Typeface;
  *   emoji font and tinted, or one of GoalShapes), or a phrase, letter by letter;</li>
  *   <li>it turns into GOAL!: the motif goes as the letters come in spread wide and pull together over a panel lit in the
  *   club's colours, a small burst, held;</li>
- *   <li>the letters dim, the sweep runs along again, and as it moves off the board is back with the new score (the board
- *   draws the old one under the animation until the sweep covers it: newScore).</li>
+ *   <li>the whole strip slides off to the left (right to left, its trailing edge moving across the board), uncovering the
+ *   board as it was, already showing the new score (the board draws the old one under the animation until the slide
+ *   begins: newScore); no fade, no second sweep.</li>
  * </ol>
  * The timeline is data (the constants below, pure functions of t for the tests); one instance per board, its paints,
  * shaders, paths, the motif's picture and every word's measure made once per goal (prepare), nothing made per frame.
@@ -44,11 +45,13 @@ public final class GoalReveal {
     /** Stage 4: the motif going, GOAL!'s letters coming in spread and pulling together, its panel lighting, the burst. */
     public static final long MORPH_FROM = 2750, MORPH_MS = 300, LETTERS_FROM = 2900, LETTERS_MS = 440, PANEL_MS = 380,
             BURST_FROM = 3300, BURST_MS = 450;
-    /** Stage 5: the letters dimming, the sweep along again (the board's new score under it from SCORE_AT), then off. */
-    public static final long DIM_FROM = 3750, DIM_MS = 200, SWEEP2_FROM = 3950, SWEEP2_MS = 450, SCORE_AT = SWEEP2_FROM + SWEEP2_MS,
-            OUT_FROM = 4450, OUT_MS = 450;
+    /**
+     * Stage 5: once GOAL! and its burst are done the whole strip slides off to the left over EXIT_MS (EXIT_LITE_MS on a Lite
+     * tier), the board's new score under it from the slide's start (SCORE_AT).
+     */
+    public static final long EXIT_FROM = 3750, EXIT_MS = 500, EXIT_LITE_MS = 300, DIM_FROM = EXIT_FROM, SCORE_AT = EXIT_FROM;
     /** The whole animation. */
-    public static final long TOTAL_MS = OUT_FROM + OUT_MS;
+    public static final long TOTAL_MS = EXIT_FROM + EXIT_MS;
 
     /** The stages, and where each begins. */
     public static final int STAGE_SWEEP = 0, STAGE_CREST = 1, STAGE_MOTIF = 2, STAGE_GOAL = 3, STAGE_OUT = 4, STAGE_DONE = 5;
@@ -67,7 +70,7 @@ public final class GoalReveal {
         return STAGES[Math.max(0, Math.min(STAGES.length - 1, stage))];
     }
 
-    /** Pure: whether the board shows the new score t ms in: not under the animation until the second sweep covers it. */
+    /** Pure: whether the board shows the new score t ms in: not under the animation until the strip begins to slide off. */
     public static boolean newScore(long t) {
         return t < 0 || t >= SCORE_AT;
     }
@@ -79,19 +82,29 @@ public final class GoalReveal {
      */
     public static boolean middleCovered(long t) {
         if (t < 0 || t >= TOTAL_MS) return false;
-        if (dark(t)) return true;
+        // the strip covers it until it begins to slide off, the board's own score under it from then (uncovered as it goes)
+        if (dark(t)) return t < EXIT_FROM;
         return bandFrom(t) <= 0.5f && bandTo(t) >= 0.5f;
     }
 
-    /** Pure: whether the dark strip is down (the first sweep has covered it all, the second not yet). */
+    /** Pure: how far the strip has slid off to the left (0 covering the board, 1 gone), eased out: a fast start, a gentle stop. */
+    public static float exit(long t, boolean lite) {
+        return out(span(t, EXIT_FROM, EXIT_FROM + exitMs(lite)));
+    }
+
+    /** Pure: how long the slide off takes. */
+    public static long exitMs(boolean lite) {
+        return lite ? EXIT_LITE_MS : EXIT_MS;
+    }
+
+    /** Pure: whether the strip is down (the sweep has covered the board all) until it has slid off. */
     public static boolean dark(long t) {
-        return t >= SWEEP_IN && t < SCORE_AT;
+        return t >= SWEEP_IN && t < TOTAL_MS;
     }
 
     /** Pure: where the sweep starts, as a share of the area from the scorers' end, t ms in (0 to 1). */
     public static float bandFrom(long t) {
         if (t >= DARK_FROM && t < DARK_FROM + DARK_MS) return inOut(span(t, DARK_FROM, DARK_FROM + DARK_MS));
-        if (t >= OUT_FROM && t < OUT_FROM + OUT_MS) return inOut(span(t, OUT_FROM, OUT_FROM + OUT_MS));
         return 0f;
     }
 
@@ -100,9 +113,6 @@ public final class GoalReveal {
         if (t < 0) return 0f;
         if (t < SWEEP_IN) return out(span(t, 0, SWEEP_IN));
         if (t < DARK_FROM + DARK_MS) return 1f;
-        if (t < SWEEP2_FROM) return 0f;
-        if (t < SCORE_AT) return out(span(t, SWEEP2_FROM, SCORE_AT));
-        if (t < OUT_FROM + OUT_MS) return 1f;
         return 0f;
     }
 
@@ -152,14 +162,14 @@ public final class GoalReveal {
         return t >= BURST_FROM && t < BURST_FROM + BURST_MS ? span(t, BURST_FROM, BURST_FROM + BURST_MS) : -1f;
     }
 
-    /** Pure: the scorers' letters' strength on the dark strip: full, then dimming before the second sweep. */
+    /** Pure: the scorers' letters' strength on the strip: full (they slide off with it, never fading). */
     public static float codeAlpha(long t) {
-        return 1f - 0.65f * inOut(span(t, DIM_FROM, DIM_FROM + DIM_MS));
+        return 1f;
     }
 
-    /** Pure: when the family's swish (on its own switch) starts, so its loudest moment lands as the new score is uncovered. */
+    /** Pure: when the family's swish (on its own switch) starts, so its loudest moment lands as the strip finishes sliding off. */
     public static long swishAt() {
-        return Math.max(0, OUT_FROM + 150 - Sfx.SCORE_PEAK_MS);
+        return Math.max(0, EXIT_FROM + EXIT_MS - Sfx.SCORE_PEAK_MS);
     }
 
     static float span(long t, long a, long b) {
@@ -219,7 +229,7 @@ public final class GoalReveal {
     private boolean tall;
     private final float[] goalX = new float[GOAL.length];
     private float goalHalf;
-    private boolean showCode;
+    private boolean showCode, lite;
     private char kind;
     private float shapeW, shapeH, emojiS, phraseSize;
     private String[] phrase = new String[0];
@@ -434,12 +444,24 @@ public final class GoalReveal {
         return right ? w - u : u;
     }
 
+    /** The slide off in its shorter time (a Lite tier). */
+    public void lite(boolean on) {
+        lite = on;
+    }
+
     /** Drawn into the area at (x, y), t ms into the goal (prepare first); nothing outside it. */
     public void draw(Canvas cv, float x, float y, long t) {
         if (club == null || t < 0 || t >= TOTAL_MS) return;
         cv.save();
         cv.translate(x, y);
         cv.clipRect(0, 0, w, h);
+        // the end: the whole strip slides off to the left, its right edge crossing the board and uncovering it as it was
+        float ex = exit(t, lite);
+        if (ex >= 1f) {
+            cv.restore();
+            return;
+        }
+        if (ex > 0f) cv.translate(-ex * w, 0f);
         boolean settled = t >= DARK_FROM + DARK_MS;
         if (dark(t)) {
             // the club's colour, solid, across the whole width (its gloss the same hue)

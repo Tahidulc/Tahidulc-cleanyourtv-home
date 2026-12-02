@@ -923,12 +923,14 @@ final class BoardBug extends View {
 
     /**
      * Pure: where the goal's band is t ms into the goal, {left, right} as shares of the board's width: in from the
-     * scorers' side (home's the left), held across it all, then on out the far side; {0, 0} before and after.
+     * scorers' side (home's the left), held across it all, then sliding off to the left (right to left); {0, 0} before and after.
      */
     static float[] goalBand(long t, boolean home) {
         if (t < BAND_IN || t >= BAND_OUT + BAND_MS) return new float[]{0f, 0f};
         float in = ease((t - BAND_IN) / (float) BAND_MS), out = t < BAND_OUT ? 0f : ease((t - BAND_OUT) / (float) BAND_MS);
-        return home ? new float[]{out, in} : new float[]{1f - in, 1f - out};
+        // going: the whole strip slides off to the left, its right edge crossing the board (the board never moves)
+        if (out > 0f) return new float[]{0f, 1f - out};
+        return home ? new float[]{0f, in} : new float[]{1f - in, 1f};
     }
 
     /** Pure: the new score's glow t ms into the goal, from the band's going: 1 down to 0 over GLOW_MS; 0 otherwise. */
@@ -1406,7 +1408,7 @@ final class BoardBug extends View {
             fill.setShader(null);
             // The crest and GOAL in the middle, drifting in with the band and on out with it.
             float in = ease((t - BAND_IN) / (float) BAND_MS), out = t < BAND_OUT ? 0f : ease((t - BAND_OUT) / (float) BAND_MS);
-            float drift = (home ? 1 : -1) * (in - 1f + out) * h * 1.2f;
+            float drift = (home ? 1 : -1) * (in - 1f) * h * 1.2f - out * w;
             Bitmap crest = home ? homeCrest : awayCrest;
             text.setLetterSpacing(0.16f);
             float size = h * 0.5f, word = measure("GOAL", size), cs = crest != null ? h * 0.72f : 0f, gap = cs > 0 ? h * 0.24f : 0f;
