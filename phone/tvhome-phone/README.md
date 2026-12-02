@@ -926,3 +926,5 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 **A new Live TV top bar and the scoreboard work (5.52).** Two glass pills (the playlist, and History, Search, List, Cast, More); Tiles pop-outs with player pictures and its added-time tab; the full-time table and stats in the competition's colour with moving rows and a swish.
 
 **Competition logos (5.53).** The full-time header is one big logo with the name once; Tiles' middle panel shows the competition's icon only; a bigger added-time panel.
+
+**Whole names on Tiles pop-outs (5.54).** The strip fits the scorer's whole name, and the competition logo never covers the words.
