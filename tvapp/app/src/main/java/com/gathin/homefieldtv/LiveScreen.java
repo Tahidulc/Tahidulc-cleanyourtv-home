@@ -440,7 +440,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         }
         boolean card = m == BANNER || m == DESC || stack;
         Fade.show(panels, card || !digits.isEmpty(), card ? 130 : 110);
-        clock.show(card);
+        // Only with the OK panel (the card and Recently Watched): not on the card a channel change brings, nor zapping.
+        clock.show(m == OVERLAY);
         Fade.show(recents, m == OVERLAY, m == OVERLAY ? 130 : 110);
         Fade.show(list, m == LIST, m == LIST ? 0 : 110);
         Fade.show(browse, m == BROWSE, 220);

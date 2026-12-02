@@ -76,6 +76,12 @@ public class OkPanelRulesTest {
         shadowOf(Looper.getMainLooper()).idle();
     }
 
+    private static Object field(Object o, String name) throws Exception {
+        java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(o);
+    }
+
     private static void press(TvActivity a, int code) {
         long t = SystemClock.uptimeMillis();
         a.dispatchKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0));
@@ -199,15 +205,20 @@ public class OkPanelRulesTest {
         // The card that came with the channel gone by itself: no panel, no clock.
         idle(10_000);
         assertFalse("no panel, no clock", clock.shown());
-        // A channel change: the card pops up, the clock with it.
+        // Zapping: the card pops up on each change, with no clock on it.
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         idle(300);
-        assertTrue(clock.shown());
-        assertTrue(clock.said(), clock.said().matches("[A-Z][a-z]+ \\d{1,2} [A-Z][a-z]+.*"));
-        // OK: the panel with Recently Watched, the clock still there; Back: both gone.
+        assertEquals(LiveScreen.BANNER, (int) (Integer) field(a.top(), "mode"));
+        assertFalse("not on the change's card", clock.shown());
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        idle(300);
+        assertFalse("not while zapping", clock.shown());
+        // OK: the panel with Recently Watched, the date and the clock with it; Back: both gone.
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         idle(300);
+        assertEquals(LiveScreen.OVERLAY, (int) (Integer) field(a.top(), "mode"));
         assertTrue(clock.shown());
+        assertTrue(clock.said(), clock.said().matches("[A-Z][a-z]+ \\d{1,2} [A-Z][a-z]+.*"));
         press(a, KeyEvent.KEYCODE_BACK);
         idle(400);
         assertFalse(clock.shown());
