@@ -55,7 +55,11 @@ public final class LabMarks {
     private BitmapShader dotShader;
     private int dotCell;
 
+    /** The app's context, for Outfit's weights. */
+    private final Context app;
+
     public LabMarks(Context c) {
+        app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
         synchronized (LabMarks.class) {
             if (outfit == null) {
                 try {
@@ -340,27 +344,27 @@ public final class LabMarks {
 
     private float tw(String s, float size, Typeface tf, String weight, float em) {
         if (s == null || s.isEmpty()) return 0f;
-        text.setTypeface(tf);
+        text.setTypeface(face(tf, weight));
         text.setTextSize(size);
         text.setLetterSpacing(em);
-        if (tf == outfit && weight != null) text.setFontVariationSettings(weight);
-        float w = text.measureText(s);
-        if (tf == outfit && weight != null) text.setFontVariationSettings(null);
-        return w;
+        return text.measureText(s);
     }
 
     /** Words from x (align -1), up to x (1) or about it (0), their capitals' middle on cy. */
     private void words(Canvas cv, String s, float x, float cy, float size, int colour, Typeface tf, String weight, float em, int align) {
         if (s == null || s.isEmpty() || size <= 1f) return;
-        text.setTypeface(tf);
+        text.setTypeface(face(tf, weight));
         text.setTextSize(size);
         text.setLetterSpacing(em);
-        if (tf == outfit && weight != null) text.setFontVariationSettings(weight);
         float w = text.measureText(s);
         text.getTextBounds("H", 0, 1, bounds);
         text.setColor(colour);
         float left = align < 0 ? x : align > 0 ? x - w : x - w / 2f;
         cv.drawText(s, left, cy - bounds.top / 2f, text);
-        if (tf == outfit && weight != null) text.setFontVariationSettings(null);
+    }
+
+    /** Outfit at weight (made once for each: Outfit.varied, not a new typeface each time it is drawn), any other as it is. */
+    private Typeface face(Typeface tf, String weight) {
+        return tf == outfit && weight != null ? Outfit.varied(app, outfit, weight) : tf;
     }
 }

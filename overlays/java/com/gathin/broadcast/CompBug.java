@@ -144,7 +144,7 @@ public final class CompBug {
             case "mex.1": return Kind.LIGAMX;
             default: break;
         }
-        String n = name == null ? "" : " " + name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ") + " ";
+        String n = name == null ? "" : " " + NOT_WORD.matcher(name.toLowerCase(Locale.ROOT)).replaceAll(" ") + " ";
         if (n.contains(" champions league ") && !n.contains(" afc ") && !n.contains(" caf ") && !n.contains(" concacaf ")) return Kind.UCL;
         if (n.contains(" conference league ")) return Kind.UECL;
         if (n.contains(" europa league ")) return Kind.UEL;
@@ -217,7 +217,7 @@ public final class CompBug {
     public static String shortName(String name, String code) {
         String c = code == null ? "" : code.toUpperCase(Locale.ROOT);
         if (name == null || name.trim().isEmpty()) return c;
-        String n = name.trim().replaceAll("(?i)^(afc|fc|cf|ac|ssc|as|sc)\\s+", "").replaceAll("(?i)\\s+(fc|afc|cf)$", "");
+        String n = CLUB_TAIL.matcher(CLUB_HEAD.matcher(name.trim()).replaceAll("")).replaceAll("");
         String low = n.toLowerCase(Locale.ROOT);
         if (low.startsWith("manchester united") || low.equals("man united") || low.equals("man utd")) return "MAN UTD";
         if (low.startsWith("manchester city") || low.equals("man city")) return "MAN CITY";
@@ -233,7 +233,7 @@ public final class CompBug {
         if (low.startsWith("bayern")) return "BAYERN";
         if (low.startsWith("borussia dortmund")) return "DORTMUND";
         if (low.startsWith("atletico madrid") || low.startsWith("atlético madrid")) return "ATLÉTICO";
-        String t = n.replaceAll("(?i)\\s+(united|city|town|rovers|albion|wanderers|hotspur|athletic|county)$", "");
+        String t = CLUB_WORD.matcher(n).replaceAll("");
         String u = t.toUpperCase(Locale.ROOT);
         return u.length() <= 13 ? u : (c.isEmpty() ? u.substring(0, 13).trim() : c);
     }
@@ -257,6 +257,7 @@ public final class CompBug {
             shadow = new PorterDuffColorFilter(0x59000000, PorterDuff.Mode.SRC_IN);
 
     public CompBug(Context c) {
+        app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
         synchronized (CompBug.class) {
             if (barlow == null) barlow = font(c, "broadcast/fonts/BarlowCondensed-700.ttf", Typeface.create("sans-serif-condensed", Typeface.BOLD));
             if (khand == null) khand = font(c, "broadcast/fonts/Khand-700.ttf", barlow);
@@ -342,8 +343,8 @@ public final class CompBug {
      */
     public static String compShort(String comp) {
         if (comp == null || comp.trim().isEmpty()) return "";
-        String plain = java.text.Normalizer.normalize(comp, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
-        String n = " " + plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ") + " ";
+        String plain = MARKS.matcher(java.text.Normalizer.normalize(comp, java.text.Normalizer.Form.NFD)).replaceAll("");
+        String n = " " + NOT_WORD.matcher(plain.toLowerCase(Locale.ROOT)).replaceAll(" ") + " ";
         // The internationals and the cups first (a European Championship is no EFL Championship).
         if (n.contains(" nations league ")) return "UNL";
         if (n.contains(" club world cup ")) return "CWC";
@@ -394,11 +395,21 @@ public final class CompBug {
         String c = clock.trim();
         Matcher m = MINUTE.matcher(c);
         if (m.matches()) return m.group(1) + "'";
-        if (c.matches("\\d+\\s*\\+\\s*\\d+")) return c.replaceAll("\\s+", "") + "'";
+        if (ADDED.matcher(c).matches()) return SPACES.matcher(c).replaceAll("") + "'";
         return c;
     }
 
     private static final Pattern MINUTE = Pattern.compile("(\\d+):\\d\\d");
+    /**
+     * The names' patterns, compiled once: the board is drawn again each second for its clock, and its names and its
+     * competition's are worked out as it is (String.replaceAll compiled each of them again every time).
+     */
+    private static final Pattern NOT_WORD = Pattern.compile("[^a-z0-9]+"), MARKS = Pattern.compile("\\p{M}+"),
+            CLUB_HEAD = Pattern.compile("(?i)^(afc|fc|cf|ac|ssc|as|sc)\\s+"), CLUB_TAIL = Pattern.compile("(?i)\\s+(fc|afc|cf)$"),
+            CLUB_WORD = Pattern.compile("(?i)\\s+(united|city|town|rovers|albion|wanderers|hotspur|athletic|county)$"),
+            ADDED = Pattern.compile("\\d+\\s*\\+\\s*\\d+"), SPACES = Pattern.compile("\\s+"),
+            NATION = Pattern.compile("(?i)^(english|spanish|italian|german|french|dutch|portuguese|mexican|scottish|american|"
+                    + "brazilian|argentine|belgian|turkish|saudi|uefa|fifa)\\s+");
 
     /** Pure: how far a rolling figure is on its way up (0 to 1, a touch past 1 as it lands), from its move's progress. */
     public static float rollEase(float at) {
@@ -469,8 +480,7 @@ public final class CompBug {
                 default: break;
             }
         }
-        String t = name.trim().replaceAll("(?i)^(english|spanish|italian|german|french|dutch|portuguese|mexican|scottish|american|"
-                + "brazilian|argentine|belgian|turkish|saudi|uefa|fifa)\\s+", "");
+        String t = NATION.matcher(name.trim()).replaceAll("");
         return t.toUpperCase(Locale.ROOT);
     }
 
@@ -631,13 +641,18 @@ public final class CompBug {
     }
 
     private float tw(String s, float size, Typeface tf) {
-        text.setTypeface(tf);
+        text.setTypeface(face(tf));
         text.setTextSize(size);
         text.setLetterSpacing(spacing);
-        if (tf == outfit) text.setFontVariationSettings(wght);
-        float w = text.measureText(s == null ? "" : s);
-        if (tf == outfit) text.setFontVariationSettings(null);
-        return w;
+        return text.measureText(s == null ? "" : s);
+    }
+
+    /** The app's context, for Outfit's weights (Outfit.varied). */
+    private final Context app;
+
+    /** A typeface as drawn: Outfit at the weight now (made once for each weight: Outfit.varied), any other as it is. */
+    private Typeface face(Typeface tf) {
+        return tf == outfit ? Outfit.varied(app, outfit, wght) : tf;
     }
 
     /** A Lab look's words measured at their own weight and letter spacing (em). */
@@ -1140,7 +1155,7 @@ public final class CompBug {
         cv.drawPath(path, fill);
         fill.setShader(null);
         arrow(cv, x[0], h, u * 0.42f, u * 0.66f, u * 1.28f, u * 1.04f);
-        fill.setShader(new LinearGradient(x[0] + u * 0.42f, 0, x[0] + u * 1.28f, 0, 0xFF1D2A69, 0xFF2F45A3, Shader.TileMode.CLAMP));
+        fill.setShader(lgradient(x[0] + u * 0.42f, 0, x[0] + u * 1.28f, 0, 0xFF1D2A69, 0xFF2F45A3));
         cv.drawPath(path, fill);
         fill.setShader(null);
     }
@@ -1175,7 +1190,7 @@ public final class CompBug {
         if (y2012) {
             fill.setShader(new LinearGradient(0, bt, 0, bb, new int[]{0xFFFCFDFE, 0xFFE9ECF1, 0xFFC9CFD9}, null, Shader.TileMode.CLAMP));
         } else {
-            fill.setShader(new LinearGradient(0, bt, 0, bb, 0xFF28377A, 0xFF101A48, Shader.TileMode.CLAMP));
+            fill.setShader(lgradient(0, bt, 0, bb, 0xFF28377A, 0xFF101A48));
         }
         cv.drawPath(path, fill);
         fill.setShader(null);
@@ -1185,7 +1200,7 @@ public final class CompBug {
         slashes(cv, x[2] + u * 0.08f, bt, bb, hc, y2012);
         slashes(cv, x[4] + u * 0.04f, bt, bb, ac, y2012);
         r.set(x[3], bt + u * 0.1f, x[4], bb - u * 0.1f);
-        fill.setShader(new LinearGradient(0, r.top, 0, r.bottom, 0xFFD42A38, 0xFF931521, Shader.TileMode.CLAMP));
+        fill.setShader(lgradient(0, r.top, 0, r.bottom, 0xFFD42A38, 0xFF931521));
         float rad = y2012 ? u * 0.16f : u * 0.03f;
         cv.drawRoundRect(r, rad, rad, fill);
         fill.setShader(null);
@@ -1224,7 +1239,7 @@ public final class CompBug {
         path.lineTo(x[0] + u * 1.95f, bb + u * 0.6f);
         path.lineTo(x[0] + u * 0.95f, bb + u * 0.6f);
         path.close();
-        fill.setShader(new LinearGradient(x[0], 0, x[0] + u * 1.95f, 0, 0xFF2D3E8F, 0xFF121C4E, Shader.TileMode.CLAMP));
+        fill.setShader(lgradient(x[0], 0, x[0] + u * 1.95f, 0, 0xFF2D3E8F, 0xFF121C4E));
         cv.drawPath(path, fill);
         fill.setShader(null);
         float bx = x[0] + u * 1.78f, by = (bt + bb + u * 0.6f) / 2f, br = u * 0.84f;
@@ -1392,7 +1407,7 @@ public final class CompBug {
         fill.setShader(null);
         fill.setColor(0xDB080A10);
         cv.drawRoundRect(r, rad, rad, fill);
-        fill.setShader(new LinearGradient(x[0], 0, x[1], 0, VIOLET, CORAL, Shader.TileMode.CLAMP));
+        fill.setShader(lgradient(x[0], 0, x[1], 0, VIOLET, CORAL));
         r.set(x[0], 0, x[1], u);
         cv.drawRoundRect(r, rad, rad, fill);
         cv.drawRect(Math.max(x[0], x[1] - rad), 0, x[1], u, fill);
@@ -1494,14 +1509,37 @@ public final class CompBug {
     private int shadeCount;
 
     private LinearGradient vgradient(float y0, float y1, int c0, int c1) {
-        long key = (((long) Float.floatToIntBits(y0) * 31L + Float.floatToIntBits(y1)) * 1000003L + c0 * 7919L + c1) | 1L;
-        for (int i = 0; i < shadeCount; i++) if (shadeKeys[i] == key) return shades[i];
+        return lgradient(0f, y0, 0f, y1, c0, c1);
+    }
+
+    /**
+     * A two-colour gradient from (x0, y0) to (x1, y1), made once and kept with the others (the looks' blocks lit from their
+     * top, their soft shadows, their bands): the board is drawn again each second for its clock, and every frame while a
+     * goal moves, each time with the same ones.
+     */
+    private LinearGradient lgradient(float x0, float y0, float x1, float y1, int c0, int c1) {
+        long key = (((((long) Float.floatToIntBits(x0) * 31L + Float.floatToIntBits(y0)) * 31L + Float.floatToIntBits(x1)) * 31L
+                + Float.floatToIntBits(y1)) * 1000003L + c0 * 7919L + c1) | 1L;
+        for (int i = 0; i < shadeCount; i++) {
+            if (shadeKeys[i] == key && shadeAt[i * 4] == x0 && shadeAt[i * 4 + 1] == y0 && shadeAt[i * 4 + 2] == x1 && shadeAt[i * 4 + 3] == y1
+                    && shadeInk[i * 2] == c0 && shadeInk[i * 2 + 1] == c1) return shades[i];
+        }
         if (shadeCount == shadeKeys.length) shadeCount = 0;
-        LinearGradient g = new LinearGradient(0, y0, 0, y1, c0, c1, Shader.TileMode.CLAMP);
+        LinearGradient g = new LinearGradient(x0, y0, x1, y1, c0, c1, Shader.TileMode.CLAMP);
         shadeKeys[shadeCount] = key;
+        shadeAt[shadeCount * 4] = x0;
+        shadeAt[shadeCount * 4 + 1] = y0;
+        shadeAt[shadeCount * 4 + 2] = x1;
+        shadeAt[shadeCount * 4 + 3] = y1;
+        shadeInk[shadeCount * 2] = c0;
+        shadeInk[shadeCount * 2 + 1] = c1;
         shades[shadeCount++] = g;
         return g;
     }
+
+    /** Each kept gradient's ends and colours (lgradient): a key alike is never taken for another. */
+    private final float[] shadeAt = new float[64 * 4];
+    private final int[] shadeInk = new int[64 * 2];
 
     private static final float[] PANEL_STOPS = {0f, 0.45f, 1f};
     private LinearGradient panelShade;
@@ -1789,7 +1827,8 @@ public final class CompBug {
         }
     }
 
-    private static final Object NO_ICON = new Object();
+    /** The logo has no icon, or is its own icon (kept as a mark: a weak map's value holding its own key keeps it for ever). */
+    private static final Object NO_ICON = new Object(), SELF = new Object();
     private final java.util.WeakHashMap<Bitmap, Object> icons = new java.util.WeakHashMap<>();
 
     /**
@@ -1807,10 +1846,10 @@ public final class CompBug {
             } else {
                 icon = iconCut(b);
             }
-            got = icon == null ? NO_ICON : icon;
+            got = icon == null ? NO_ICON : icon == b ? SELF : icon;
             icons.put(b, got);
         }
-        return got == NO_ICON ? null : (Bitmap) got;
+        return got == NO_ICON ? null : got == SELF ? b : (Bitmap) got;
     }
 
     /**
@@ -1979,7 +2018,7 @@ public final class CompBug {
     /** A soft shadow falling under a block's foot (t), depth deep. */
     private void softShadow(Canvas cv, float l, float t, float rr, float depth) {
         if (depth <= 0f) return;
-        fill.setShader(new LinearGradient(0, t, 0, t + depth, 0x47000000, 0x00000000, Shader.TileMode.CLAMP));
+        fill.setShader(lgradient(0, t, 0, t + depth, 0x47000000, 0x00000000));
         cv.drawRect(l + depth * 0.3f, t, rr - depth * 0.3f, t + depth, fill);
         fill.setShader(null);
     }
@@ -2045,14 +2084,14 @@ public final class CompBug {
 
     /** A block lit from its top: top colour to foot colour. */
     private void vgrad(Canvas cv, float l, float t, float rr, float b, int top, int foot) {
-        fill.setShader(new LinearGradient(0, t, 0, b, top, foot, Shader.TileMode.CLAMP));
+        fill.setShader(lgradient(0, t, 0, b, top, foot));
         cv.drawRect(l, t, rr, b, fill);
         fill.setShader(null);
     }
 
     /** A block from one colour on its left to another on its right. */
     private void hgrad(Canvas cv, float l, float t, float rr, float b, int left, int right) {
-        fill.setShader(new LinearGradient(l, 0, rr, 0, left, right, Shader.TileMode.CLAMP));
+        fill.setShader(lgradient(l, 0, rr, 0, left, right));
         cv.drawRect(l, t, rr, b, fill);
         fill.setShader(null);
     }
@@ -2079,14 +2118,14 @@ public final class CompBug {
         path.lineTo(rr, b);
         path.lineTo(l, b);
         path.close();
-        fill.setShader(new LinearGradient(0, t, 0, b, top, foot, Shader.TileMode.CLAMP));
+        fill.setShader(lgradient(0, t, 0, b, top, foot));
         cv.drawPath(path, fill);
         fill.setShader(null);
     }
 
     /** The path drawn in a colour lit from its top. */
     private void fillPath(Canvas cv, int colour, float t, float b) {
-        fill.setShader(new LinearGradient(0, t, 0, b, lighter(colour, 0.12f), colour, Shader.TileMode.CLAMP));
+        fill.setShader(lgradient(0, t, 0, b, lighter(colour, 0.12f), colour));
         cv.drawPath(path, fill);
         fill.setShader(null);
     }
@@ -2118,7 +2157,7 @@ public final class CompBug {
         path.lineTo(x, b);
         path.lineTo(x + tip * dir, cy);
         path.close();
-        fill.setShader(new LinearGradient(0, t, 0, b, top, foot, Shader.TileMode.CLAMP));
+        fill.setShader(lgradient(0, t, 0, b, top, foot));
         cv.drawPath(path, fill);
         fill.setShader(null);
     }
@@ -2306,10 +2345,9 @@ public final class CompBug {
      */
     private void words(Canvas cv, String s, float x, float cy, float size, float maxW, int colour, Typeface tf, int align) {
         if (s == null || s.isEmpty() || size <= 1f) return;
-        text.setTypeface(tf);
+        text.setTypeface(face(tf));
         text.setTextSize(size);
         text.setLetterSpacing(spacing);
-        if (tf == outfit) text.setFontVariationSettings(wght);
         float tw = text.measureText(s);
         if (maxW > 1f && tw > maxW) {
             text.setTextSize(size * maxW / tw);
@@ -2320,7 +2358,6 @@ public final class CompBug {
         text.setColor(colour);
         float left = align < 0 ? x : align > 0 ? x - tw : x - tw / 2f;
         cv.drawText(s, left, base, text);
-        if (tf == outfit) text.setFontVariationSettings(null);
     }
 
     /** Words in small capitals (each word's first letter full height, the rest smaller), from x: the 2004 board's names. */
