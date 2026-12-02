@@ -894,3 +894,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.37 | Recently Watched always the last 10 channels (searched through all 20, merged with the phone's, counted after 5 s); the date and time at the top right with the info card and OK panel; format boxes from what really plays, remembered per channel, the same in the guide, Atmos only when it is |
 | 4.38 | Tiles flat (no shadow or gloss); the added-time tab the board's full width; the Premier League lion only, no words, from ESPN's logo too; substitutes' pictures on the pop-outs (both players' ids read, their headshots fetched) |
 | 4.39 | The date and clock only with the OK panel and the settings bar, never while changing channel |
+| 4.40 | Home, Movies and TV Shows built only from the IPTV playlist's own categories, in its order (adult ones hidden), with TorBox's copies beside each title on its page; a card's name drawn once |
