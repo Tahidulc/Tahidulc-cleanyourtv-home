@@ -447,6 +447,9 @@ final class OverlayBug extends View implements BurnGuard.Dims {
             d.homeKit = tileKits()[0];
             d.awayKit = tileKits()[1];
             d.compKind = gameKind;
+            d.catchSide = catchSide;
+            d.catchK = catchK;
+            d.tileSkip = tileSkip;
             d.pop = shown;
             d.popClosing = closing;
         }
@@ -612,6 +615,14 @@ final class OverlayBug extends View implements BurnGuard.Dims {
     private String goalLook = com.gathin.broadcast.GoalLooks.DEFAULT, homeId = "", awayId = "", drawnScore;
     private com.gathin.broadcast.ClubGoals.Club revealClub;
     private final com.gathin.broadcast.GoalReveal reveal = new com.gathin.broadcast.GoalReveal();
+    /** The scoring tile's catch pulse (Tiles) as the strip goes back into it: its side (0 none) and how far (0 to 1 to 0). */
+    private int catchSide, tileSkip;
+    private float catchK;
+
+    /** The strip's area {left, right} for a goal's side: out of the scoring tile (Tiles) or crest, else the scorers' end. */
+    private float[] stripArea(int side, int w, int mh) {
+        return com.gathin.broadcast.GoalSide.area(comp(), kind(), compData(), side, w, mh, 0f, crestSeen[side - 1], 0f, w);
+    }
     private final RectF revealArea = new RectF();
     /** A competition's look leaving out its score figures standing out of its row this frame (figuresAway). */
     private boolean figuresAway;
@@ -702,6 +713,10 @@ final class OverlayBug extends View implements BurnGuard.Dims {
             revealArea.set(0, 0, w, h);
             right = side == 2;
         }
+        // out of the scoring tile or crest (Tiles: behind the tile, which stays on top of it), the strip's area starting there
+        float[] sa = com.gathin.broadcast.GoalSide.area(comp(), kind, compData(), side, w, h, 0f, crestSeen[side - 1], revealArea.left, revealArea.right);
+        revealArea.left = sa[0];
+        revealArea.right = sa[1];
         reveal.prepare(revealClub, side == 2 ? look.away : look.home, side == 2 ? awayCrest : homeCrest, right, revealArea.width(),
                 revealArea.height(), text.getTypeface());
         reveal.draw(cv, revealArea.left, revealArea.top, t);
@@ -1047,13 +1062,13 @@ final class OverlayBug extends View implements BurnGuard.Dims {
 
     /**
      * Pure: where the goal's band is t ms into the goal, {left, right} as shares of the board's width: in from the
-     * scorers' side (home's the left), held across it all, then sliding off to the left (right to left); {0, 0} before and after.
+     * scorers' side (home's the left) as a share of the strip's area, held across it all, then sliding back into it (the way it came); {0, 0} before and after.
      */
     static float[] goalBand(long t, boolean home) {
         if (t < BAND_IN || t >= BAND_OUT + BAND_MS) return new float[]{0f, 0f};
         float in = ease((t - BAND_IN) / (float) BAND_MS), out = t < BAND_OUT ? 0f : ease((t - BAND_OUT) / (float) BAND_MS);
-        // going: the whole strip slides off to the left, its right edge crossing the board (the board never moves)
-        if (out > 0f) return new float[]{0f, 1f - out};
+        // going: the whole strip slides back into the scorers' side (a home goal's to the left, an away goal's to the right)
+        if (out > 0f) return home ? new float[]{0f, 1f - out} : new float[]{out, 1f};
         return home ? new float[]{0f, in} : new float[]{1f - in, 1f};
     }
 
@@ -1366,6 +1381,10 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         figuresAway = revealing && figuresAway(goalSet, gt);
         // The GOAL band across the board (its own set, or the sequence's first part); the Lab's flip or burst, how far in.
         boolean banding = goalOn && bandOn(goalSet, gt);
+        catchSide = flashSide == 2 ? 2 : 1;
+        // Tiles: while a strip is out of the scoring tile the tile is drawn over it, not in the board's own drawing
+        tileSkip = (banding || revealing) && kind() == CompBug.Kind.TILES ? catchSide : 0;
+        catchK = goalOn && kind() == CompBug.Kind.TILES ? com.gathin.broadcast.GoalSide.pulse(goalSet, gt, BAND_OUT + BAND_MS) : 0f;
         long lab = goalOn ? labAt(goalSet, gt) : -1;
         // The scorers' side lit: the band's glow once it goes, the flip's wash, the burst's glow (the sequence's in its burst).
         flash = !goalOn ? 0f : band ? glow(gt) : lab < 0 ? 0f : goalSet == com.gathin.broadcast.BoardFx.GOAL_FLIP
@@ -1464,6 +1483,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
             revealMoment(cv, w, mh, gt, ck);
             if (a >= 0) cv.restoreToCount(a);
         }
+        // Tiles: the strip came out from behind the scoring tile and goes back behind it, the tile staying on top
+        if (ck == CompBug.Kind.TILES && (banding || revealing)) comp().tileAgain(cv, compData(), w, h, catchSide);
         // The net shivering across the board after every goal (the Lab's net); VAR checking; FULL TIME stamped.
         if (rippling) {
             int a = atop(cv, layered, w, mh);
@@ -1603,7 +1624,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
     private void goalMoment(Canvas cv, int w, int h, long t) {
         boolean home = flashSide != 2;
         float[] b = goalBand(t, home);
-        float left = b[0] * w, right = b[1] * w;
+        float[] ar = stripArea(home ? 1 : 2, w, h);
+        float aW = ar[1] - ar[0], left = ar[0] + b[0] * aW, right = ar[0] + b[1] * aW;
         if (right - left >= 0.5f) {
             int colour = home ? look.homeColour : look.awayColour;
             cv.save();
@@ -1622,12 +1644,12 @@ final class OverlayBug extends View implements BurnGuard.Dims {
             fill.setShader(null);
             // The crest and GOAL in the middle, drifting in with the band and on out with it.
             float in = ease((t - BAND_IN) / (float) BAND_MS), out = t < BAND_OUT ? 0f : ease((t - BAND_OUT) / (float) BAND_MS);
-            float drift = (home ? 1 : -1) * (in - 1f) * h * 1.2f - out * w;
+            float slide = home ? right - ar[1] : left - ar[0];
             Bitmap crest = home ? homeCrest : awayCrest;
             text.setLetterSpacing(0.16f);
             float size = Math.min(h * 0.5f, 28 * dp), word = measure("GOAL", size), cs = crest != null ? h * 0.72f : 0f, gap = cs > 0 ? h * 0.24f : 0f;
-            float need = cs + gap + word, k = Math.min(1f, w * 0.84f / Math.max(1f, need));
-            float x = (w - need * k) / 2f + drift;
+            float need = cs + gap + word, k = Math.min(1f, aW * 0.84f / Math.max(1f, need));
+            float x = ar[0] + (aW - need * k) / 2f + slide;
             if (crest != null) drawImage(cv, crest, x, (h - cs * k) / 2f, cs * k);
             wordsFrom(cv, "GOAL", x + (cs + gap) * k, 0, h, size * k, ink(colour));
             text.setLetterSpacing(0f);

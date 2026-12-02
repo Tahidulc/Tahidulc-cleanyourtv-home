@@ -299,6 +299,11 @@ final class BoardBug extends View {
     private String goalLook = com.gathin.broadcast.GoalLooks.DEFAULT, homeId = "", awayId = "", drawnScore;
     private com.gathin.broadcast.ClubGoals.Club revealClub;
     private final com.gathin.broadcast.GoalReveal reveal = new com.gathin.broadcast.GoalReveal();
+
+    /** The strip's area {left, right} for a goal's side: the board's, from the scorers' end. */
+    private float[] stripArea(int side, int w, int mh) {
+        return new float[]{0f, w};
+    }
     private final RectF[] part = {new RectF(), new RectF()};
     private final boolean[] partSet = new boolean[2], partRight = new boolean[2];
     /** A competition's look leaving out its score figures standing out of its row this frame (figuresAway). */
@@ -923,13 +928,13 @@ final class BoardBug extends View {
 
     /**
      * Pure: where the goal's band is t ms into the goal, {left, right} as shares of the board's width: in from the
-     * scorers' side (home's the left), held across it all, then sliding off to the left (right to left); {0, 0} before and after.
+     * scorers' side (home's the left) as a share of the strip's area, held across it all, then sliding back into it (the way it came); {0, 0} before and after.
      */
     static float[] goalBand(long t, boolean home) {
         if (t < BAND_IN || t >= BAND_OUT + BAND_MS) return new float[]{0f, 0f};
         float in = ease((t - BAND_IN) / (float) BAND_MS), out = t < BAND_OUT ? 0f : ease((t - BAND_OUT) / (float) BAND_MS);
-        // going: the whole strip slides off to the left, its right edge crossing the board (the board never moves)
-        if (out > 0f) return new float[]{0f, 1f - out};
+        // going: the whole strip slides back into the scorers' side (a home goal's to the left, an away goal's to the right)
+        if (out > 0f) return home ? new float[]{0f, 1f - out} : new float[]{out, 1f};
         return home ? new float[]{0f, in} : new float[]{1f - in, 1f};
     }
 
@@ -1389,7 +1394,8 @@ final class BoardBug extends View {
     private void goalMoment(Canvas cv, int w, int h, long t) {
         boolean home = flashSide != 2;
         float[] b = goalBand(t, home);
-        float left = b[0] * w, right = b[1] * w;
+        float[] ar = stripArea(home ? 1 : 2, w, h);
+        float aW = ar[1] - ar[0], left = ar[0] + b[0] * aW, right = ar[0] + b[1] * aW;
         if (right - left >= 0.5f) {
             int colour = home ? look.homeColour : look.awayColour;
             cv.save();
@@ -1408,12 +1414,12 @@ final class BoardBug extends View {
             fill.setShader(null);
             // The crest and GOAL in the middle, drifting in with the band and on out with it.
             float in = ease((t - BAND_IN) / (float) BAND_MS), out = t < BAND_OUT ? 0f : ease((t - BAND_OUT) / (float) BAND_MS);
-            float drift = (home ? 1 : -1) * (in - 1f) * h * 1.2f - out * w;
+            float slide = home ? right - ar[1] : left - ar[0];
             Bitmap crest = home ? homeCrest : awayCrest;
             text.setLetterSpacing(0.16f);
             float size = h * 0.5f, word = measure("GOAL", size), cs = crest != null ? h * 0.72f : 0f, gap = cs > 0 ? h * 0.24f : 0f;
-            float need = cs + gap + word, k = Math.min(1f, w * 0.84f / Math.max(1f, need));
-            float x = (w - need * k) / 2f + drift;
+            float need = cs + gap + word, k = Math.min(1f, aW * 0.84f / Math.max(1f, need));
+            float x = ar[0] + (aW - need * k) / 2f + slide;
             if (crest != null) drawImage(cv, crest, x, (h - cs * k) / 2f, cs * k);
             wordsFrom(cv, "GOAL", x + (cs + gap) * k, 0, h, size * k, ink(colour));
             text.setLetterSpacing(0f);

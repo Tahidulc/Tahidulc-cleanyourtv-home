@@ -57,9 +57,9 @@ public class GoalRevealColourTest {
             g.draw(new Canvas(b), 0, 0, t);
             // rows near the top and the foot, where no letters or crest stand: one colour from end to end (but for the moving
             // edge's light, and what the sweep has yet to cover)
-            float from = GoalReveal.bandFrom(t), to = GoalReveal.bandTo(t), edge = (from > 0.001f ? from : to) * W, gw = H * 1.2f;
-            boolean moving = from > 0.001f || to < 0.999f;
-            int covered = to < 0.999f ? Math.round(to * W - gw) : W - 4;
+            float edge = GoalReveal.out(t, false) * W, gw = 4f;
+            boolean moving = false;
+            int covered = Math.min(W - 4, Math.round(edge - gw));
             for (int y : new int[]{3, H - 4}) {
                 int first = b.getPixel(4, y);
                 if (moving && Math.abs(4 - edge) < gw) first = b.getPixel(Math.min(W - 5, Math.round(edge + gw + 2)), y);

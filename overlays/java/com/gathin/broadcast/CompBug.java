@@ -115,6 +115,12 @@ public final class CompBug {
         public String added = "";
         /** How far the added-time tab is out from under Tiles' panel (0 tucked away, 1 out). */
         public float addedSlide = 1f;
+        /**
+         * A goal's strip coming out of the scoring tile (Tiles): the side (1 home, 2 away; 0 none) whose tile is left to be drawn over the
+         * strip (tileAgain: only its shadow in the board's own drawing), and the catch pulse of that tile (0 to 1 to 0, up to 8 % bigger).
+         */
+        public int tileSkip, catchSide;
+        public float catchK;
     }
 
     /** How a goal's new score comes in (Data.move). */
@@ -1607,9 +1613,52 @@ public final class CompBug {
         TilesBoard.Kit hk = d.homeKit != null ? d.homeKit : new TilesBoard.Kit("home", solid(d.homeColour), solid(d.homeColour), null, 0, false);
         TilesBoard.Kit ak = d.awayKit != null ? d.awayKit : new TilesBoard.Kit("away", solid(d.awayColour), solid(d.awayColour), null, 0, false);
         float lit = d.glowSide == 1 ? Math.max(0f, Math.min(1f, d.glow)) : 0f, lit2 = d.glowSide == 2 ? Math.max(0f, Math.min(1f, d.glow)) : 0f;
-        tile(cv, lLeft, 0, u, ph.tiles * (1f + 0.05f * lit), hk, d.homeCrest, d.home);
-        tile(cv, rLeft, 0, u, ph.tiles * (1f + 0.05f * lit2), ak, d.awayCrest, d.away);
+        float k1 = d.catchSide == 1 ? 0.08f * d.catchK : 0f, k2 = d.catchSide == 2 ? 0.08f * d.catchK : 0f;
+        shadowOnly = d.tileSkip == 1;
+        tile(cv, lLeft, 0, u, ph.tiles * (1f + 0.05f * lit + k1), hk, d.homeCrest, d.home);
+        shadowOnly = d.tileSkip == 2;
+        tile(cv, rLeft, 0, u, ph.tiles * (1f + 0.05f * lit2 + k2), ak, d.awayCrest, d.away);
+        shadowOnly = false;
         cv.restoreToCount(saved);
+    }
+
+    /** The Tiles board's tiles' places on a board w by h: {home tile's left, its right, away tile's left, its right, a row's height}. */
+    public float[] tileEdges(Data d, float w, float h) {
+        float u = row(Kind.TILES, h);
+        float[] s = segs(Kind.TILES, d, u);
+        float sum = 0;
+        for (float v : s) sum += v;
+        s[2] = Math.max(u * 1.2f, s[2] + (w - sum));
+        float[] x = new float[s.length + 1];
+        for (int i = 0; i < s.length; i++) x[i + 1] = x[i] + s[i];
+        return new float[]{x[1], x[1] + u, x[3], x[3] + u, u};
+    }
+
+    /**
+     * One tile drawn again, over a goal's strip that came out from behind it (side 1 home, 2 away): where it stands, its kit and
+     * crest, its catch pulse as the strip goes back in; the strip passes behind it, the tile staying on top.
+     */
+    public void tileAgain(Canvas cv, Data d, float w, float h, int side) {
+        if (side != 1 && side != 2) return;
+        float u = row(Kind.TILES, h);
+        float[] s = segs(Kind.TILES, d, u);
+        float sum = 0;
+        for (float v : s) sum += v;
+        s[2] = Math.max(u * 1.2f, s[2] + (w - sum));
+        float[] x = new float[s.length + 1];
+        for (int i = 0; i < s.length; i++) x[i + 1] = x[i] + s[i];
+        TilesBoard.Phase ph = TilesBoard.phase(d.pop, d.popClosing, d.popLite);
+        if (ph.alpha <= 0.01f || ph.tiles <= 0.01f) return;
+        float cx = (x[1] + x[4]) / 2f, lLeft = cx - u + (x[1] - (cx - u)) * ph.slide, rLeft = cx + (x[3] - cx) * ph.slide;
+        TilesBoard.Kit hk = d.homeKit != null ? d.homeKit : new TilesBoard.Kit("home", solid(d.homeColour), solid(d.homeColour), null, 0, false);
+        TilesBoard.Kit ak = d.awayKit != null ? d.awayKit : new TilesBoard.Kit("away", solid(d.awayColour), solid(d.awayColour), null, 0, false);
+        float k = d.catchSide == side ? 0.08f * d.catchK : 0f;
+        float lit = d.glowSide == side ? Math.max(0f, Math.min(1f, d.glow)) : 0f;
+        // no shadow again (the board's own is under the strip's edge already): the tile alone, as it was drawn
+        noShadow = true;
+        if (side == 1) tile(cv, lLeft, 0, u, ph.tiles * (1f + 0.05f * lit + k), hk, d.homeCrest, d.home);
+        else tile(cv, rLeft, 0, u, ph.tiles * (1f + 0.05f * lit + k), ak, d.awayCrest, d.away);
+        noShadow = false;
     }
 
     /** The panel between the tiles, l to rr across (under the tiles' edges), its score and clock about cx. */
@@ -1853,6 +1902,8 @@ public final class CompBug {
         cv.drawRoundRect(r, h * 0.3f, h * 0.3f, fill);
     }
 
+    private boolean noShadow, shadowOnly;
+
     /** One tile at (left, top), size across, scaled about its middle: shadow, the kit, a gloss, its crest (else its code). */
     private void tile(Canvas cv, float left, float top, float s, float scale, TilesBoard.Kit kit, Bitmap crest, String code) {
         if (scale <= 0.01f) return;
@@ -1861,11 +1912,15 @@ public final class CompBug {
         cv.scale(scale, scale, cx, cy);
         // A soft shadow below it: a few widening, fainter copies.
         fill.setShader(null);
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < (noShadow ? 0 : 5); i++) {
             float e = s * 0.014f * i;
             fill.setColor(0x16000000);
             r.set(left - e, top + s * 0.05f - e * 0.3f, left + s + e, top + s + s * 0.05f + e);
             cv.drawRoundRect(r, rad + e, rad + e, fill);
+        }
+        if (shadowOnly) {
+            cv.restore();
+            return;
         }
         path.reset();
         r.set(left, top, left + s, top + s);

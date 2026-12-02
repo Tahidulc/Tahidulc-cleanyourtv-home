@@ -11,21 +11,17 @@ import android.graphics.Shader;
 import android.graphics.Typeface;
 
 /**
- * The new goal animations (GoalLooks' Club animations and Generic), drawn inside the scoreboard over the scorers' part of
- * it (their name, the score and on to the board's far end, the competition's block and the clock left as they are; or
- * the whole board where a part makes no sense), in five stages:
+ * The new goal animations (GoalLooks' Club animations and Generic), one solid colour (the scoring club's main colour) in
+ * a strip that comes out of the scoring team's side (from behind their tile or crest, the area the board gives it
+ * starting there; a home goal's slides out to the right, an away goal's to the left), in five stages:
  * <ol>
- *   <li>a bright sweep of the club's own two colours runs along the strip from the scorers' name, covering name and
- *   score;</li>
- *   <li>their crest appears edge-on in the middle and turns round to face us, then slides beside their letters as the
- *   sweep moves off and the strip goes dark again (a dark of the club's colour);</li>
+ *   <li>the strip slides out of the scorers' side across its area;</li>
+ *   <li>their crest appears edge-on in the middle and turns round to face us, then slides beside their letters;</li>
  *   <li>what the club is known by comes in on the rest of the strip: a silhouette (an emoji drawn in the device's own
  *   emoji font and tinted, or one of GoalShapes), or a phrase, letter by letter;</li>
- *   <li>it turns into GOAL!: the motif goes as the letters come in spread wide and pull together over a panel lit in the
- *   club's colours, a small burst, held;</li>
- *   <li>the whole strip slides off to the left (right to left, its trailing edge moving across the board), uncovering the
- *   board as it was, already showing the new score (the board draws the old one under the animation until the slide
- *   begins: newScore); no fade, no second sweep.</li>
+ *   <li>it turns into GOAL!: the motif goes as the letters come in spread wide and pull together, a small burst, held;</li>
+ *   <li>the whole strip slides back into the scorers' side (the way it came), uncovering the board as it was, already
+ *   showing the new score (the board draws the old one under the animation until it begins to go: newScore).</li>
  * </ol>
  * The timeline is data (the constants below, pure functions of t for the tests); one instance per board, its paints,
  * shaders, paths, the motif's picture and every word's measure made once per goal (prepare), nothing made per frame.
@@ -34,8 +30,11 @@ import android.graphics.Typeface;
 public final class GoalReveal {
     // ---- the timeline, in ms from the goal ------------------------------------------------------------------------------
 
-    /** Stage 1: the sweep in from the scorers' name, across it all by SWEEP_IN. */
-    public static final long SWEEP_IN = 520;
+    /**
+     * Stage 1: the strip comes out of the scorers' side (from behind their tile or crest), sliding across the board by
+     * ENTER_MS (ENTER_LITE_MS on a Lite tier).
+     */
+    public static final long ENTER_MS = 450, ENTER_LITE_MS = 300;
     /** Stage 2: the crest edge-on from CREST_FROM, a line growing to its height by CREST_EDGE, then turning to face us by CREST_FACED. */
     public static final long CREST_FROM = 300, CREST_EDGE = 520, CREST_FACED = 1100;
     /** The sweep moving off as the strip goes dark again, the crest sliding beside the letters meanwhile. */
@@ -82,38 +81,48 @@ public final class GoalReveal {
      */
     public static boolean middleCovered(long t) {
         if (t < 0 || t >= TOTAL_MS) return false;
-        // the strip covers it until it begins to slide off, the board's own score under it from then (uncovered as it goes)
-        if (dark(t)) return t < EXIT_FROM;
-        return bandFrom(t) <= 0.5f && bandTo(t) >= 0.5f;
+        // the strip is across the middle (and the score's room) once it has come out most of the way, and until it begins to slide back (the board's own
+        // score is drawn under it from then, uncovered as it goes)
+        return t < EXIT_FROM && enter(t, false) >= 0.8f;
     }
 
-    /** Pure: how far the strip has slid off to the left (0 covering the board, 1 gone), eased out: a fast start, a gentle stop. */
+    /** Pure: how far the strip has gone back into the scorers' side (0 across the board, 1 gone), eased out: a fast start, a gentle stop. */
     public static float exit(long t, boolean lite) {
         return out(span(t, EXIT_FROM, EXIT_FROM + exitMs(lite)));
     }
 
-    /** Pure: how long the slide off takes. */
+    /** Pure: how long the strip takes to go back in. */
     public static long exitMs(boolean lite) {
         return lite ? EXIT_LITE_MS : EXIT_MS;
     }
 
-    /** Pure: whether the strip is down (the sweep has covered the board all) until it has slid off. */
+    /** Pure: how far the strip is out of the scorers' side at t (0 hidden, 1 across), eased out: a fast start, a gentle stop. */
+    public static float enter(long t, boolean lite) {
+        return out(span(t, 0, enterMs(lite)));
+    }
+
+    /** Pure: how long the strip takes to come out. */
+    public static long enterMs(boolean lite) {
+        return lite ? ENTER_LITE_MS : ENTER_MS;
+    }
+
+    /** Pure: how far the strip is out at t in all (0 hidden, 1 across the area): coming out, held, then going back in. */
+    public static float out(long t, boolean lite) {
+        return t < EXIT_FROM ? enter(t, lite) : 1f - exit(t, lite);
+    }
+
+    /** The catch pulse a scoring tile gives as the strip goes in: 0 to 1 to 0 over its last PULSE_MS before endAt (else 0). */
+    public static final long PULSE_MS = 200;
+
+    /** Pure: the pulse t ms in for a strip that has gone in by endAt: a smooth bump, 1 at its middle. */
+    public static float catchPulse(long t, long endAt) {
+        if (t < endAt - PULSE_MS || t >= endAt) return 0f;
+        return (float) Math.sin(Math.PI * (t - (endAt - PULSE_MS)) / PULSE_MS);
+    }
+
+    /** Pure: how far GOAL!'s strip is down: from the start until it has gone back in. */
     public static boolean dark(long t) {
-        return t >= SWEEP_IN && t < TOTAL_MS;
-    }
-
-    /** Pure: where the sweep starts, as a share of the area from the scorers' end, t ms in (0 to 1). */
-    public static float bandFrom(long t) {
-        if (t >= DARK_FROM && t < DARK_FROM + DARK_MS) return inOut(span(t, DARK_FROM, DARK_FROM + DARK_MS));
-        return 0f;
-    }
-
-    /** Pure: where the sweep ends, as a share of the area from the scorers' end (bandFrom to this is covered; none when equal). */
-    public static float bandTo(long t) {
-        if (t < 0) return 0f;
-        if (t < SWEEP_IN) return out(span(t, 0, SWEEP_IN));
-        if (t < DARK_FROM + DARK_MS) return 1f;
-        return 0f;
+        return t >= 0 && t < TOTAL_MS;
     }
 
     /** Pure: how far the edge-on crest's line has grown (0 to 1). */
@@ -218,7 +227,7 @@ public final class GoalReveal {
     private boolean right;
     private float w, h;
     private Typeface face;
-    private LinearGradient sweep, lit;
+    private LinearGradient lit;
     private float stripW, codeC, codeSize, crestS, crestC, crestBig, regionL, regionR, regionC, goalSize, panelL;
     /**
      * Where the crest settles and the motif and GOAL! stand, up and down; the top of GOAL!'s panel; the room's height for
@@ -260,9 +269,7 @@ public final class GoalReveal {
         initial = l.isEmpty() ? "" : l.substring(0, 1);
         // One solid colour from the sweep to the end: the club's main colour (its first), with a gloss of the same hue; its
         // ink (GOAL!'s, which reads on it) for the letters, and the motif's own colour where that reads too.
-        float x0 = right ? w : 0f, x1 = right ? 0f : w;
         main = BoardColours.opaque(c.sweep0);
-        sweep = new LinearGradient(x0, 0, x1, 0, new int[]{main, main, main}, null, Shader.TileMode.CLAMP);
         lit = new LinearGradient(0, 0, 0, h, new int[]{0x26FFFFFF, 0x00FFFFFF, 0x00000000, 0x1F000000},
                 new float[]{0f, 0.45f, 0.6f, 1f}, Shader.TileMode.CLAMP);
         motifColour = BoardColours.contrast(BoardColours.opaque(c.motifInk), main) >= 4.5 ? BoardColours.opaque(c.motifInk) : c.ink;
@@ -455,60 +462,41 @@ public final class GoalReveal {
         cv.save();
         cv.translate(x, y);
         cv.clipRect(0, 0, w, h);
-        // the end: the whole strip slides off to the left, its right edge crossing the board and uncovering it as it was
-        float ex = exit(t, lite);
-        if (ex >= 1f) {
+        // out of the scorers' side and back into it: the strip's leading edge crosses the area (a home goal's to the right, an
+        // away goal's to the left), its body going with it, clipped so that it comes from and goes into that end
+        float vis = out(t, lite);
+        if (vis <= 0f) {
             cv.restore();
             return;
         }
-        if (ex > 0f) cv.translate(-ex * w, 0f);
+        float edge = Math.min(1f, vis) * w;
+        if (!right) {
+            cv.clipRect(0, 0, edge, h);
+            cv.translate(edge - w, 0f);
+        } else {
+            cv.clipRect(w - edge, 0, w, h);
+            cv.translate(w - edge, 0f);
+        }
         boolean settled = t >= DARK_FROM + DARK_MS;
-        if (dark(t)) {
-            // the club's colour, solid, across the whole width (its gloss the same hue)
-            fill.setShader(null);
-            fill.setColor(main);
-            cv.drawRect(0, 0, w, h, fill);
-            fill.setShader(lit);
-            cv.drawRect(0, 0, w, h, fill);
-            fill.setShader(null);
-            if (showCode && t >= DARK_FROM) {
-                text.setTextSize(codeSize);
-                text.setLetterSpacing(0.02f);
-                text.setColor(club.ink);
-                text.setAlpha(Math.round(255 * codeAlpha(t)));
-                words(cv, code, X(codeC), h / 2f);
-                text.setAlpha(255);
-            }
-            if (settled) crestAt(cv, t);
-            goalPanel(cv, t);
-            motifAt(cv, t);
-            goalWord(cv, t);
+        // the club's colour, solid, across the whole strip (its gloss the same hue)
+        fill.setShader(null);
+        fill.setColor(main);
+        cv.drawRect(0, 0, w, h, fill);
+        fill.setShader(lit);
+        cv.drawRect(0, 0, w, h, fill);
+        fill.setShader(null);
+        if (showCode && t >= DARK_FROM) {
+            text.setTextSize(codeSize);
+            text.setLetterSpacing(0.02f);
+            text.setColor(club.ink);
+            text.setAlpha(Math.round(255 * codeAlpha(t)));
+            words(cv, code, X(codeC), h / 2f);
+            text.setAlpha(255);
         }
-        // the sweep, and the light on its moving edge
-        float from = bandFrom(t), to = bandTo(t);
-        if (to - from > 0.001f) {
-            float a = from * w, b = to * w;
-            r.set(right ? w - b : a, 0, right ? w - a : b, h);
-            fill.setShader(sweep);
-            cv.drawRect(r, fill);
-            // the gloss once (the solid ground has its own while it is under)
-            if (!dark(t)) {
-                fill.setShader(lit);
-                cv.drawRect(r, fill);
-            }
-            fill.setShader(null);
-            boolean leaving = from > 0.001f;
-            boolean moving = leaving || to < 0.999f;
-            if (moving) {
-                float edge = X(leaving ? a : b), gw = h * 1.1f;
-                edgeAt.setScale(gw, 1f);
-                edgeAt.postTranslate(edge - gw / 2f, 0f);
-                edgeGlow.setLocalMatrix(edgeAt);
-                line.setShader(edgeGlow);
-                cv.drawRect(edge - gw / 2f, 0, edge + gw / 2f, h, line);
-                line.setShader(null);
-            }
-        }
+        if (settled) crestAt(cv, t);
+        goalPanel(cv, t);
+        motifAt(cv, t);
+        goalWord(cv, t);
         if (!settled && t >= CREST_FROM) crestAt(cv, t);
         cv.restore();
     }
