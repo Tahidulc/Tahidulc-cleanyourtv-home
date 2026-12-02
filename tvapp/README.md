@@ -899,3 +899,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.34 | The goal animation covers the whole board again (the crest inside it, no tile kept on top), growing from and shrinking back to the scoring team's edge |
 | 4.35 | No Homefield-logo loader: nothing on a channel change, and only a plain small spinner when a picture is truly stuck (no first frame after 4 s, or a 1.5 s stall); films the same |
 | 4.36 | Smooth with the scoreboard up: fonts built once instead of on every word (a board draw 8 ms → 0.3 ms), name patterns and gradients built once, the trailer page let go during live TV, the scores cache capped |
+| 4.37 | Recently Watched always the last 10 channels (searched through all 20, merged with the phone's, counted after 5 s); the date and time at the top right with the info card and OK panel; format boxes from what really plays, remembered per channel, the same in the guide, Atmos only when it is |
