@@ -52,6 +52,11 @@ final class Inline extends FrameLayout implements Playback.Host {
     private static final long CONTROLS_MS = 3500;
     /** Upright, the picture this much taller than 16:9 (the family, 1 Dec: a bigger preview, the panel under it smaller). */
     static final float TALLER = 1.18f;
+    /**
+     * Its corners (dp), on a phone and a tablet: the programme's panel's (Details.PANEL_RADIUS_DP), so the picture and the
+     * panel under it are rounded alike (the family, 2 Dec: "the corners should be curved on the channel preview").
+     */
+    static final float CORNER_DP = Details.PANEL_RADIUS_DP;
 
     private final Library lib;
     private final Playback pb;
@@ -91,8 +96,8 @@ final class Inline extends FrameLayout implements Playback.Host {
         pb = Playback.get(c);
         store = Aspect.prefs(c);
         // A rounded picture that stands off the ground (07's cards), black behind the stream.
-        setBackground(Ui.round(c, 0xFF000000, upright ? 18 : 16));
-        corner = Ui.dp(c, upright ? 18 : 16);
+        setBackground(Ui.round(c, 0xFF000000, CORNER_DP));
+        corner = Ui.dp(c, CORNER_DP);
         setOutlineProvider(new ViewOutlineProvider() {
             @Override public void getOutline(View v, Outline o) {
                 o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), corner);
@@ -101,7 +106,10 @@ final class Inline extends FrameLayout implements Playback.Host {
         setClipToOutline(true);
         setElevation(Ui.dp(c, 6));
 
-        video = new Video(c);
+        // On a TextureView (live_preview_video), so the outline above rounds the video too: a SurfaceView is a window of
+        // its own that a parent's outline doesn't clip (its corners came out square). Everything over it (the top line,
+        // the buttons, the spinner) is a child here, clipped the same.
+        video = Video.texture(c, this);
         addView(video, new LayoutParams(-1, -1));
         veil = new View(c);
         veil.setBackgroundColor(0xFF000000);

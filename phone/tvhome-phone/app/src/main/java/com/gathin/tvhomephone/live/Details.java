@@ -45,6 +45,8 @@ final class Details extends LinearLayout {
     /** Under the phone's picture: the title's size (sp; 17 before 2 Dec) and the description's most lines. */
     static final float TITLE_SP = 15f;
     static final int DESC_LINES = 3;
+    /** The panel's corners (dp); the picture over it is rounded the same (Inline.CORNER_DP). */
+    static final float PANEL_RADIUS_DP = Art.RADIUS_DP;
 
     private final boolean compact;
     private final Library lib;

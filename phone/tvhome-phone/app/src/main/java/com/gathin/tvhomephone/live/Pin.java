@@ -158,7 +158,7 @@ final class Pin extends FrameLayout implements Fold.Shrinking {
         padB = Ui.dp(c, b);
         gap = Ui.dp(c, band == null ? 12 : 16);
         slide = Ui.dp(c, 14);
-        cornerFull = Ui.dp(c, band == null ? 18 : 16);
+        cornerFull = Ui.dp(c, Inline.CORNER_DP);
         cornerSmall = Ui.dp(c, CORNER_SMALL_DP);
         setClipChildren(false);
         setClipToPadding(false);

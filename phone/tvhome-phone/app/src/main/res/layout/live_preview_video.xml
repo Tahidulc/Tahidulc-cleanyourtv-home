@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Live TV preview's picture (Inline): drawn on a TextureView, which, unlike a SurfaceView, is clipped by its rounded
+     parent's outline on every Android version, so the video's corners are as round as the panel under it. The full
+     screen and the film player keep their SurfaceView (cheaper, and needed for PixelCopy and IMAX's scan). -->
+<com.gathin.tvhomephone.live.Video xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    app:surface_type="texture_view" />

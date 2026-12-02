@@ -20,7 +20,15 @@ final class Video extends PlayerView {
         this(c, null);
     }
 
-    Video(Context c, AttributeSet a) {
+    /**
+     * The guide's small picture: on a TextureView (live_preview_video), which its rounded parent's outline clips on every
+     * version, where a SurfaceView would show square corners. Not for the full screen (it keeps its SurfaceView).
+     */
+    static Video texture(Context c, android.view.ViewGroup parent) {
+        return (Video) android.view.LayoutInflater.from(c).inflate(com.gathin.tvhomephone.R.layout.live_preview_video, parent, false);
+    }
+
+    public Video(Context c, AttributeSet a) {
         super(c, a);
         setUseController(false);
         setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);

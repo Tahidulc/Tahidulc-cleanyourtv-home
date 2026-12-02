@@ -80,6 +80,44 @@ public class WiderPreviewTest {
         assertTrue(ph > before);
     }
 
+    @Test public void thePreviewsVideoIsRoundedAsThePanelUnderIt() throws Exception {
+        Context c = new android.view.ContextThemeWrapper(c(), R.style.Theme_TvHome);
+        assertEquals(Details.PANEL_RADIUS_DP, Inline.CORNER_DP, 0f);
+        for (boolean upright : new boolean[]{true, false}) {
+            Inline in = new Inline(c, Library.get(c), upright);
+            int w = Ui.dp(c, 377), h = Math.round(w * 9 / 16f * Inline.TALLER);
+            in.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+            in.layout(0, 0, w, h);
+            // Clipped to a rounded outline at the panel's radius, phone and tablet alike.
+            assertTrue(in.getClipToOutline());
+            android.graphics.Outline o = new android.graphics.Outline();
+            in.getOutlineProvider().getOutline(in, o);
+            assertEquals(Ui.dp(c, Details.PANEL_RADIUS_DP), o.getRadius(), 0.5f);
+            android.graphics.Rect r = new android.graphics.Rect();
+            assertTrue(o.getRect(r));
+            assertEquals(new android.graphics.Rect(0, 0, w, h), r);
+            // The video on a TextureView, which that outline clips (a SurfaceView's corners stay square), and every
+            // overlay (the top line, the buttons, the spinner) inside the same rounded view.
+            androidx.media3.ui.PlayerView video = in.view();
+            assertTrue(video.getVideoSurfaceView() instanceof android.view.TextureView);
+            List<View> all = new ArrayList<>();
+            walk(in, all);
+            boolean ring = false;
+            for (View x : all) {
+                assertFalse(x instanceof android.view.SurfaceView);
+                ring |= x instanceof LoadingRing;
+            }
+            assertTrue(ring);
+        }
+        // The full screen and the film player keep their SurfaceView: only the preview is made on a TextureView.
+        String dir = "java/com/gathin/tvhomephone/live/";
+        assertTrue(read(dir + "Inline.java").contains("Video.texture(c, this)"));
+        assertTrue(read("res/layout/live_preview_video.xml").contains("app:surface_type=\"texture_view\""));
+        for (String p : new String[]{"PlayerActivity.java", "VodPlayerActivity.java", "TwoGamesActivity.java"}) {
+            assertFalse(p, read(dir + p).contains("Video.texture") || read(dir + p).contains("texture_view"));
+        }
+    }
+
     @Test public void theProgrammesPanelIsSmallerWithThreeLinesOfDescriptionAtMost() throws Exception {
         Context c = new android.view.ContextThemeWrapper(c(), R.style.Theme_TvHome);
         Details d = new Details(c, Library.get(c), true, Details.DESC_LINES);
