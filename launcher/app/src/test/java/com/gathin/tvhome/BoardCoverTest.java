@@ -441,7 +441,7 @@ public class BoardCoverTest {
         float[] held = BoardBug.goalBand(2000, true);
         assertEquals(0f, held[0], 0.001f);
         assertEquals(1f, held[1], 0.001f);
-        // going: the whole strip slides off to the left, its right edge crossing the board, its left held at the board's
+        // going: the whole strip slides back into the scorers' side (a home goal's to the left)
         float[] going = BoardBug.goalBand(BoardBug.BAND_OUT + BoardBug.BAND_MS / 3, true);
         assertEquals(0f, going[0], 0.001f);
         assertTrue(going[1] > 0f && going[1] < 1f);

@@ -145,9 +145,10 @@ public class GoalAnimationsTest {
     public void aCompetitionsScoreStandingOutOfItsRowIsLeftOutWhileTheAnimationCoversIt() {
         int set = BoardFx.GOAL_REVEAL;
         assertFalse(BoardBug.figuresAway(set, -1));
-        assertTrue(BoardBug.figuresAway(set, GoalReveal.SWEEP_IN));
+        assertTrue(BoardBug.figuresAway(set, GoalReveal.ENTER_MS));
         assertTrue(BoardBug.figuresAway(set, GoalReveal.MORPH_FROM));
-        assertTrue(BoardBug.figuresAway(set, GoalReveal.SCORE_AT));
+        assertTrue(BoardBug.figuresAway(set, GoalReveal.SCORE_AT - 1));
+        assertFalse(BoardBug.figuresAway(set, GoalReveal.SCORE_AT));
         assertFalse(BoardBug.figuresAway(set, GoalReveal.TOTAL_MS));
         // the boards' own animations never leave it out
         for (int other : new int[]{BoardFx.GOAL_BAND, BoardFx.GOAL_FLIP, BoardFx.GOAL_BURST, BoardFx.GOAL_SEQUENCE}) {

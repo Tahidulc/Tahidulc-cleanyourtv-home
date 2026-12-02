@@ -113,32 +113,61 @@ public class GoalRevealTest {
     }
 
     @Test
-    public void theSweepCoversTheStripThenItSlidesOffOnceToTheLeft() {
-        // in from the scorers' name: covering more and more, all of it by SWEEP_IN
-        assertEquals(0f, GoalReveal.bandTo(0), 1e-6);
-        float was = 0f;
-        for (long t = 10; t <= GoalReveal.SWEEP_IN; t += 10) {
-            assertEquals(0f, GoalReveal.bandFrom(t), 1e-6);
-            assertTrue(GoalReveal.bandTo(t) >= was);
-            was = GoalReveal.bandTo(t);
+    public void theStripComesOutOfTheScorersSideInAboutHalfASecondEasedAndShorterOnLite() {
+        assertTrue(GoalReveal.enterMs(false) >= 400 && GoalReveal.enterMs(false) <= 500);
+        assertTrue(GoalReveal.enterMs(true) >= 250 && GoalReveal.enterMs(true) <= 350);
+        for (boolean lite : new boolean[]{false, true}) {
+            long ms = GoalReveal.enterMs(lite);
+            assertEquals(0f, GoalReveal.enter(0, lite), 1e-6);
+            assertEquals(1f, GoalReveal.enter(ms, lite), 1e-6);
+            float was = 0f;
+            for (long t = 0; t <= ms; t += 5) {
+                float e = GoalReveal.enter(t, lite);
+                assertTrue(e >= was);
+                was = e;
+            }
+            // eased: a fast start, a gentle stop
+            assertTrue(GoalReveal.enter(ms / 3, lite) > 0.5f);
+            assertTrue(1f - GoalReveal.enter(ms - ms / 10, lite) < 0.05f);
+            // out, held across, then back in: one shape from nothing to the whole and back to nothing
+            assertEquals(0f, GoalReveal.out(0, lite), 1e-6);
+            assertEquals(1f, GoalReveal.out(ms, lite), 1e-6);
+            assertEquals(1f, GoalReveal.out(GoalReveal.EXIT_FROM - 1, lite), 1e-6);
+            assertEquals(1f, GoalReveal.out(GoalReveal.EXIT_FROM, lite), 1e-6);
+            assertEquals(0f, GoalReveal.out(GoalReveal.EXIT_FROM + GoalReveal.exitMs(lite), lite), 1e-6);
+            float mid = GoalReveal.out(GoalReveal.EXIT_FROM + GoalReveal.exitMs(lite) / 5, lite);
+            assertTrue(mid > 0.2f && mid < 0.8f);
         }
-        assertEquals(1f, GoalReveal.bandTo(GoalReveal.SWEEP_IN), 1e-6);
-        // held over it while the crest turns
-        assertEquals(1f, GoalReveal.bandTo(GoalReveal.CREST_FACED), 1e-6);
-        assertEquals(0f, GoalReveal.bandFrom(GoalReveal.CREST_FACED), 1e-6);
-        // off along it: the strip behind
-        long mid = GoalReveal.DARK_FROM + GoalReveal.DARK_MS / 2;
-        assertTrue(GoalReveal.bandFrom(mid) > 0.2f && GoalReveal.bandFrom(mid) < 0.8f);
-        assertEquals(0f, GoalReveal.bandTo(GoalReveal.MOTIF_FROM + 150) - GoalReveal.bandFrom(GoalReveal.MOTIF_FROM + 150), 1e-6);
-        assertEquals(0f, GoalReveal.bandTo(GoalReveal.BURST_FROM), 1e-6);
-        // no second sweep: nothing runs along it again at the end
-        for (long t = GoalReveal.BURST_FROM; t < GoalReveal.TOTAL_MS; t += 10) assertEquals(0f, GoalReveal.bandFrom(t), 1e-6);
-        assertEquals(0f, GoalReveal.bandTo(GoalReveal.TOTAL_MS), 1e-6);
-        assertEquals(0f, GoalReveal.bandTo(-5), 1e-6);
+        assertTrue(GoalReveal.enterMs(true) < GoalReveal.enterMs(false));
+        // the entrance is done before the crest has turned, the motif and GOAL! after it
+        assertTrue(GoalReveal.ENTER_MS <= GoalReveal.CREST_EDGE + 100 && GoalReveal.ENTER_MS < GoalReveal.CREST_FACED);
+        // no second sweep, and the letters never fade
+        for (long t = 0; t < GoalReveal.TOTAL_MS; t += 25) assertEquals(1f, GoalReveal.codeAlpha(t), 1e-6);
     }
 
     @Test
-    public void theStripSlidesOffToTheLeftInHalfASecondEasedAndShorterOnLite() {
+    public void theTileCatchesTheStripWithASmallPulseAsItGoesIn() {
+        long end = GoalReveal.TOTAL_MS;
+        assertEquals(0f, GoalReveal.catchPulse(end - GoalReveal.PULSE_MS - 1, end), 1e-6);
+        assertEquals(0f, GoalReveal.catchPulse(end - GoalReveal.PULSE_MS, end), 1e-6);
+        assertEquals(1f, GoalReveal.catchPulse(end - GoalReveal.PULSE_MS / 2, end), 1e-5);
+        assertEquals(0f, GoalReveal.catchPulse(end, end), 1e-6);
+        assertEquals(200, GoalReveal.PULSE_MS);
+        // 1.0 up to 1.08 and back: the pulse's top is 8 % of the tile's size
+        float most = 0f;
+        for (long t = end - GoalReveal.PULSE_MS; t < end; t += 5) most = Math.max(most, GoalReveal.catchPulse(t, end));
+        assertEquals(1f, most, 1e-3f);
+        // for each set of goals that cover the board; none for the ones that do not
+        long band = 3800;
+        assertEquals(1f, GoalSide.pulse(BoardFx.GOAL_REVEAL, end - GoalReveal.PULSE_MS / 2, band), 1e-5);
+        assertEquals(1f, GoalSide.pulse(BoardFx.GOAL_BAND, band - GoalReveal.PULSE_MS / 2, band), 1e-5);
+        assertEquals(1f, GoalSide.pulse(BoardFx.GOAL_SEQUENCE, band - GoalReveal.PULSE_MS / 2, band), 1e-5);
+        assertEquals(0f, GoalSide.pulse(BoardFx.GOAL_FLIP, band - GoalReveal.PULSE_MS / 2, band), 0f);
+        assertEquals(0f, GoalSide.pulse(BoardFx.GOAL_BURST, band - GoalReveal.PULSE_MS / 2, band), 0f);
+    }
+
+    @Test
+    public void theStripSlidesBackInHalfASecondEasedAndShorterOnLite() {
         assertTrue(GoalReveal.exitMs(false) >= 450 && GoalReveal.exitMs(false) <= 550);
         assertTrue(GoalReveal.exitMs(true) >= 250 && GoalReveal.exitMs(true) <= 350);
         for (boolean lite : new boolean[]{false, true}) {
@@ -175,9 +204,9 @@ public class GoalRevealTest {
         // covered whole at that moment, so the change is never seen
         assertTrue(GoalReveal.dark(GoalReveal.SCORE_AT - 1));
         assertEquals(0f, GoalReveal.exit(GoalReveal.SCORE_AT - 1, false), 1e-6);
-        // the strip down from the sweep's covering until it has slid off
-        assertFalse(GoalReveal.dark(GoalReveal.SWEEP_IN - 1));
-        assertTrue(GoalReveal.dark(GoalReveal.SWEEP_IN));
+        // the strip down from the start until it has gone back in
+        assertFalse(GoalReveal.dark(-1));
+        assertTrue(GoalReveal.dark(0));
         assertTrue(GoalReveal.dark(GoalReveal.TOTAL_MS - 1));
         assertFalse(GoalReveal.dark(GoalReveal.TOTAL_MS));
         // the family's swish peaks as the strip finishes sliding off
@@ -196,9 +225,9 @@ public class GoalRevealTest {
             boolean on = GoalReveal.middleCovered(t);
             if (on && from < 0) from = t;
             if (!on && from >= 0 && to < 0) to = t;
-            if (from >= 0 && to < 0) assertTrue(t + " ms", GoalReveal.bandFrom(t) <= 0.5f || GoalReveal.dark(t));
+            if (from >= 0 && to < 0) assertTrue(t + " ms", GoalReveal.dark(t));
         }
-        assertTrue(from > 0 && from < GoalReveal.SWEEP_IN);
+        assertTrue(from > 0 && from < GoalReveal.ENTER_MS);
         // through the strip, until it begins to slide off (the board's own score is drawn under it from then)
         assertEquals(GoalReveal.EXIT_FROM, to);
         for (long t = from; t < to; t += 5) assertTrue(t + " ms", GoalReveal.middleCovered(t));
