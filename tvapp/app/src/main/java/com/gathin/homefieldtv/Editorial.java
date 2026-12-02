@@ -1197,8 +1197,14 @@ final class Editorial extends View {
         } else if (poster == null && wide == null) {
             fill.setColor(Palette.alpha(PosterArt.blank(card.name), a));
             c.drawRoundRect(0, 0, w, h, rad, rad, fill);
-            nameP.setAlpha(a);
-            c.drawText(card.shortName, Ui.f(16f), h - Ui.f(24f), nameP);
+            // A poster's own name, only while the card is a poster: it fades out as the card grows (by half-way it has
+            // gone) and the wide card's mark (its logo, or its name in lettering) fades in after it, so the name is drawn
+            // once, never twice over each other.
+            int na = Math.round(a * Math.max(0f, 1f - 2f * g));
+            if (na > 0) {
+                nameP.setAlpha(na);
+                c.drawText(card.shortName, Ui.f(16f), h - Ui.f(24f), nameP);
+            }
         }
         // Grown and whole: its backdrop with its foot darkened over it, in one draw.
         boolean footed = wide != null && wideA >= 0.999f && a >= 255 && g >= 0.999f && Math.abs(w - ww) < 0.5f && Composed.able();

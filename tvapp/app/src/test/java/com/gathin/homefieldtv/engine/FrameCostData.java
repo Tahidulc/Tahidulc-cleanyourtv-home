@@ -41,6 +41,9 @@ public final class FrameCostData {
     public static final List<Channel> MADE = new ArrayList<>();
 
     /** Loads it all (pictures drawn into dir); the keys {a series, a film}. */
+    /** Tests: this many films more, in a category of their own ("Film club"); none as it comes. */
+    public static int extraFilms;
+
     public static String[] load(Context c, File dir) throws IOException {
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
@@ -82,6 +85,15 @@ public final class FrameCostData {
                     + "\t" + (6.5 + i % 4 * 0.4) + "\t" + (added - i * 3600L) * 1000L + "\tmkv\t" + (2015 + i) + "\t\t\t");
             pages.put("p0|m|" + id, Catalog.previewDetails("A family on the coast has one autumn to bring the boat home.", "Drama, Adventure",
                     "Rowan Vale, Iris Penn, Tom Ashby", "Ada Holt", (2015 + i) + "-05-14", backdrop(dir, "fb" + i, i), "7.4", "12A", 110, null, ""));
+        }
+        if (extraFilms > 0) {
+            // A long category (HeldKeysTest: a key held along a row of more than a dozen).
+            rows.add("c\tm\t3\tFilm club");
+            for (int i = 0; i < extraFilms; i++) {
+                String id = String.valueOf(100 + i);
+                rows.add("m\t" + id + "\t" + FILMS[i % FILMS.length] + " " + (i / FILMS.length + 2) + " (" + (2000 + i) + ")\t3\t"
+                        + poster(dir, "x" + i, i) + "\t7.0\t" + (added - (20 + i) * 3600L) * 1000L + "\tmkv\t" + (2000 + i) + "\t\t\t");
+            }
         }
         for (int i = 0; i < SERIES.length; i++) {
             String id = String.valueOf(i + 1);

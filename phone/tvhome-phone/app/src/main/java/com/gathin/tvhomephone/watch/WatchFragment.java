@@ -43,7 +43,8 @@ import java.io.IOException;
 import java.util.List;
 
 /**
- * Watch, in glass as the family's reference picture has it: the list's first picture glowing softly behind the page;
+ * Watch, its lists the family's IPTV playlists' own categories (Lists, VodShelves: Movies the film categories, TV shows
+ * the series ones, Discover Continue watching, My list and a mix of the two), in glass as the family's reference picture has it: the list's first picture glowing softly behind the page;
  * the greeting and a pill along the top (search, Discover, Movies, TV shows) that stay as the page scrolls under them,
  * frosted; the section's lists as glass cards with three of their posters fanned in each (tap one to show it below);
  * what was left part-way from the family's own playlist as landscape cards; then the list's posters, three across on a
@@ -337,6 +338,7 @@ public class WatchFragment extends Fragment {
 
     @Override public void onStart() {
         super.onStart();
+        refreshCategories();
         Tvs.addListener(onSync);
         SyncStore.addListener(onSync);
         resume.show(section, searching());
@@ -409,12 +411,38 @@ public class WatchFragment extends Fragment {
         else buildCards();
     }
 
+    /**
+     * The playlists' categories read again in the background (their indexes: an Xtream account's asked once a day); the
+     * cards made again when they changed, the one chosen kept by its name.
+     */
+    private void refreshCategories() {
+        Context app = requireContext().getApplicationContext();
+        App.io.execute(() -> {
+            if (!com.gathin.tvhomephone.live.VodShelves.refresh(app)) return;
+            App.main.post(() -> {
+                if (!isAdded() || searching()) return;
+                String was = shown == null ? null : shown.name;
+                List<Lists.Spec> now = Lists.section(requireContext(), section);
+                for (int i = 0; was != null && i < now.size(); i++) if (now.get(i).name.equals(was)) chosen = i;
+                buildCards();
+            });
+        });
+    }
+
     /** The section's lists as cards, the chosen one showing below. */
     private void buildCards() {
         Context c = requireContext();
         specs = Lists.section(c, section);
         if (chosen >= specs.size()) chosen = 0;
         cards.set(section, specs, chosen);
+        if (specs.isEmpty()) {
+            // No playlist's categories read yet (or none in use).
+            posters.set(null);
+            heading.setText("");
+            note.setVisibility(View.VISIBLE);
+            note.setText(section == 2 ? "Your playlists' TV show categories come up here." : "Your playlists' film categories come up here.");
+            return;
+        }
         cardRow.scrollToPosition(chosen);
         showList(chosen);
     }
@@ -450,7 +478,7 @@ public class WatchFragment extends Fragment {
         pairBox.removeAllViews();
         // What the TVs and this phone keep shows without TMDB; everything else needs its key, which a TV gives.
         boolean local = s.special != null && (s.special.equals("@mylist") || s.special.equals("@resume")
-                || s.special.equals("@yourshows") || s.special.equals("@newepisodes"));
+                || s.special.equals("@yourshows") || s.special.equals("@newepisodes")) || Lists.category(s);
         if (!Tmdb.ready(c) && !local) {
             posters.set(null);
             note.setVisibility(View.GONE);
@@ -516,6 +544,11 @@ public class WatchFragment extends Fragment {
         if (shown != null && shown.name.equals("Coming up")) {
             boolean off = ComingUp.toggleMute(c, t);
             Toast.makeText(c, (off ? "Pop-up off for " : "Pop-up on for ") + t.title + " on every device", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (t.id <= 0) {
+            // A playlist's title TMDB hasn't been asked about yet: its page finds it, and has My list.
+            Toast.makeText(c, "Open " + t.title + " to put it on My list", Toast.LENGTH_SHORT).show();
             return;
         }
         boolean in = SyncStore.get(c, "mylist", t.key()) != null;

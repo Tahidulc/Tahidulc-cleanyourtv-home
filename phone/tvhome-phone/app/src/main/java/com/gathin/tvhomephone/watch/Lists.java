@@ -5,6 +5,8 @@ import android.content.Context;
 import com.gathin.tvhomephone.SyncStore;
 import com.gathin.tvhomephone.live.Catalogue;
 import com.gathin.tvhomephone.live.SourceQuality;
+import com.gathin.tvhomephone.live.VodShelves;
+import com.gathin.broadcast.VodRows;
 import com.gathin.tvhomephone.sync.Tvs;
 
 import org.json.JSONArray;
@@ -21,9 +23,12 @@ import java.util.Set;
 import java.util.concurrent.Future;
 
 /**
- * The Watch tab's lists, the TVs' own tabs (PagesV2's discover, movies and shows): TMDB paths, and the ones made here
- * from what the TVs and this phone keep (Continue watching, My list, Because you watched, Fits tonight, Your shows,
- * New episodes, Coming up). Each list's titles carry their poster's foot line, as the TVs draw them.
+ * The Watch tab's lists, as the TVs' Home, Movies and TV Shows have them now: the family's IPTV playlists' own
+ * categories (VodShelves, VodRows), Movies every film category and TV shows every series category in each provider's
+ * order and with its names, Discover Continue watching and My list then a mix of the two; nothing made up from TMDB's
+ * lists (TMDB gives a title's pictures and words once it is opened). Search still looks in TMDB. The TMDB lists and
+ * the ones made from what the TVs keep (Because you watched, Fits tonight, Your shows, Coming up) stay here for Home's
+ * picks and for any that ask for them. Each list's titles carry their poster's foot line, as the TVs draw them.
  */
 public final class Lists {
     private Lists() {}
@@ -62,8 +67,28 @@ public final class Lists {
 
     private static String today() { return LocalDate.now().toString(); }
 
-    /** A section's lists: 0 Discover, 1 Movies, 2 TV shows. */
+    /** A playlist category's list (VodShelves): "@cat:" its playlist's id, "m" or "s", its name, tab-separated. */
+    static final String CAT = "@cat:";
+
+    /**
+     * A section's lists, from the playlists' categories last read (VodShelves.cached: at once): 0 Discover (Continue
+     * watching, My list, then films' and series' categories in turn), 1 Movies, 2 TV shows. Quick: the main thread.
+     */
     public static List<Spec> section(Context c, int section) {
+        List<Spec> s = new ArrayList<>();
+        if (section == 0) {
+            s.add(special("Continue watching", "@resume"));
+            s.add(special("My list", "@mylist"));
+        }
+        List<VodRows.Cat> shown = VodShelves.shown(c);
+        List<VodRows.Cat> cats = section == 0 ? VodRows.home(shown, VodRows.HOME_MAX) : VodRows.page(shown, section == 2);
+        boolean several = VodRows.several(cats);
+        for (VodRows.Cat k : cats) s.add(special(VodRows.label(k, several), CAT + k.playlist + "\t" + (k.series ? "s" : "m") + "\t" + k.name));
+        return s;
+    }
+
+    /** The TMDB-made lists the Watch tab had before (Discover, Movies, TV shows): Home's picks and tests may ask for them. */
+    public static List<Spec> tmdbSection(Context c, int section) {
         List<Spec> s = new ArrayList<>();
         if (section == 0) {
             s.add(special("Continue watching", "@resume"));
@@ -165,6 +190,12 @@ public final class Lists {
     /** A list's titles, with their foot lines and their posters' corners (decorate). Off the main thread. */
     public static List<Title> load(Context c, Spec s) throws IOException {
         List<Title> out = read(c, s);
+        if (category(s)) {
+            // A playlist's category: what its names say of it, its playlists'; TorBox is looked in only as a title opens.
+            Catalogue cat = Catalogue.ifRead(c);
+            for (Title t : out) if (cat != null) t.quality = cat.quality(t.id, t.tv, t.title, null, t.year);
+            return out;
+        }
         decorate(c, out);
         return out;
     }
@@ -197,6 +228,7 @@ public final class Lists {
             // The poster says the genre and the rating itself ("Drama • ★ 7.8"), its year under it.
             return out;
         }
+        if (s.special.startsWith(CAT)) return category(c, s.special.substring(CAT.length()));
         if (s.special.equals("@mylist")) return myList(c);
         if (s.special.equals("@resume")) return resume(c);
         if (s.special.equals("@fits")) return fits(c);
@@ -207,6 +239,33 @@ public final class Lists {
         if (s.special.startsWith("@search:")) return Tmdb.list(c, "search/multi?include_adult=false&query="
                 + java.net.URLEncoder.encode(s.special.substring(8), "UTF-8"), null, 1);
         return new ArrayList<>();
+    }
+
+    /** Whether a list is one of the playlists' categories (shown without TMDB). */
+    static boolean category(Spec s) {
+        return s.special != null && s.special.startsWith(CAT);
+    }
+
+    /**
+     * A playlist's category's titles ("p0\tm\tAction"), in the provider's order: TMDB's id where the provider gave it
+     * (else found when the title is opened), the playlist's poster, the year under it. Off the main thread.
+     */
+    static List<Title> category(Context c, String arg) {
+        String[] p = arg.split("\t", 3);
+        List<Title> out = new ArrayList<>();
+        if (p.length < 3) return out;
+        for (VodShelves.Row r : VodShelves.titles(c, p[0], p[1].equals("s"), p[2])) {
+            Title t = new Title();
+            t.id = r.tmdb;
+            t.tv = r.series;
+            t.title = r.name;
+            t.year = r.year;
+            t.poster = r.poster.isEmpty() ? null : r.poster;
+            // No foot line: the card's year is already under it (never said twice).
+            t.foot = null;
+            out.add(t);
+        }
+        return out;
     }
 
     public static Spec search(String q) {

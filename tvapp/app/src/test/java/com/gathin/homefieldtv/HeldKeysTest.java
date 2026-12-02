@@ -63,6 +63,7 @@ public class HeldKeysTest {
         }
         EditorialData.clear();
         DayRows.now = null;
+        FrameCostData.extraFilms = 0;
         Exec.inline = false;
         EditorialData.freshCatalog();
     }
@@ -73,6 +74,8 @@ public class HeldKeysTest {
         EditorialData.freshCatalog();
         Exec.inline = true;
         DayRows.now = System.currentTimeMillis();
+        // A category longer than a dozen, to hold a key along.
+        FrameCostData.extraFilms = 16;
         FrameCostData.load(app, new File(app.getCacheDir(), "frame-cost"));
         EditorialData.load(Catalog.get(app).films(), Catalog.get(app).series());
         HomeStyle.set(app, HomeStyle.EDITORIAL);

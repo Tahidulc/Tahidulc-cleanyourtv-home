@@ -271,10 +271,17 @@ public final class Catalog {
 
     /** One of a provider's categories with its titles, in the provider's order. */
     public static final class Category {
+        /** The playlist it is one playlist's own category of (its id), "" for the playlists' together (categories()). */
+        public final String playlist;
         public final String name;
         public final List<Title> titles;
 
         Category(String name, List<Title> titles) {
+            this("", name, titles);
+        }
+
+        Category(String playlist, String name, List<Title> titles) {
+            this.playlist = playlist == null ? "" : playlist;
             this.name = name;
             this.titles = Collections.unmodifiableList(titles);
         }
@@ -442,6 +449,11 @@ public final class Catalog {
         final TitleIndex.Names filmNames, seriesNames;
         /** The titles the provider dated, newest first: sorted once as the catalogue is read, never as a screen opens. */
         final List<Title> datedFilms, datedSeries;
+        /**
+         * Each playlist's own categories, playlist by playlist, each in its provider's order (Movies, TV Shows and Home's
+         * rows): views of the categories' lists above (a playlist's titles in one are side by side), never a copy.
+         */
+        volatile List<Category> filmByPlaylist = Collections.emptyList(), seriesByPlaylist = Collections.emptyList();
 
         /** Tests and previews: from a map of keys and one of episodes. */
         Model(List<Title> films, List<Title> series, List<Category> fc, List<Category> sc, Map<String, Title> byKey,
@@ -536,6 +548,21 @@ public final class Catalog {
     public List<Category> categories(boolean series) {
         Model m = model;
         return series ? m.seriesCategories : m.filmCategories;
+    }
+
+    /**
+     * Each playlist's own film (or series) categories, playlist by playlist in the order they are in use, each in its
+     * provider's order with its provider's names (Movies, TV Shows and Home's rows). Quick: kept as the catalogue is read.
+     */
+    public List<Category> playlistCategories(boolean series) {
+        Model m = model;
+        return series ? m.seriesByPlaylist : m.filmByPlaylist;
+    }
+
+    /** One playlist's category by its playlist's id and its name, or null when there is none now. */
+    public Category playlistCategory(boolean series, String playlist, String name) {
+        for (Category k : playlistCategories(series)) if (k.playlist.equals(playlist) && k.name.equals(name)) return k;
+        return null;
     }
 
     public Title title(String key) {
@@ -831,8 +858,11 @@ public final class Catalog {
         Map<String, Title> own = new HashMap<>();
         for (Title t : films) own.put(t.key, t);
         for (Title t : series) own.put(t.key, t);
-        return new Model(f, s, fc, sc, TitleIndex.Keys.over(m.byKey, own), m.episodes, m.filmNames.plus(films), m.seriesNames.plus(series),
-                Model.newestOf(m.datedFilms, Model.dated(films)), Model.newestOf(m.datedSeries, Model.dated(series)));
+        Model out = new Model(f, s, fc, sc, TitleIndex.Keys.over(m.byKey, own), m.episodes, m.filmNames.plus(films),
+                m.seriesNames.plus(series), Model.newestOf(m.datedFilms, Model.dated(films)), Model.newestOf(m.datedSeries, Model.dated(series)));
+        out.filmByPlaylist = m.filmByPlaylist;
+        out.seriesByPlaylist = m.seriesByPlaylist;
+        return out;
     }
 
     /** The family's own TorBox titles that no playlist has (films or series), newest first; empty without TorBox. */
@@ -1523,9 +1553,12 @@ public final class Catalog {
         LinkedHashMap<String, List<Title>> fc = new LinkedHashMap<>(), sc = new LinkedHashMap<>();
         // A title is another playlist's copy by its name: with one playlist there are none to find (no name read).
         boolean several = reads.size() > 1;
+        List<Category> fby = new ArrayList<>(), sby = new ArrayList<>();
         for (Read r : reads) {
             for (String c : r.filmCats.values()) if (!fc.containsKey(c)) fc.put(c, new ArrayList<>());
             for (String c : r.seriesCats.values()) if (!sc.containsKey(c)) sc.put(c, new ArrayList<>());
+            // Where this playlist's titles start in each category's list (its own come side by side, after the others').
+            Map<String, Integer> fAt = sizes(fc), sAt = sizes(sc);
             for (int pass = 0; pass < 2; pass++) {
                 boolean isSeries = pass == 1;
                 for (Title t : isSeries ? r.series : r.films) {
@@ -1548,6 +1581,8 @@ public final class Catalog {
                     l.add(t);
                 }
             }
+            spans(r.source, r.filmCats.values(), "Movies", fc, fAt, fby);
+            spans(r.source, r.seriesCats.values(), "TV shows", sc, sAt, sby);
             for (Map.Entry<String, List<Episode>> e : r.episodes.entrySet()) {
                 List<Episode> l = new ArrayList<>(e.getValue());
                 l.sort((a, b) -> a.season != b.season ? Integer.compare(a.season, b.season) : Integer.compare(a.number, b.number));
@@ -1575,8 +1610,35 @@ public final class Catalog {
             long[] span = (long[]) s[2];
             return episodesFrom((File) s[0], (String) s[1], span[0], span[1]);
         };
-        return new Model(films, series, fcs, scs, byKey, eps, TitleIndex.Names.of(films), TitleIndex.Names.of(series),
+        Model out = new Model(films, series, fcs, scs, byKey, eps, TitleIndex.Names.of(films), TitleIndex.Names.of(series),
                 Model.dated(films), Model.dated(series));
+        out.filmByPlaylist = Collections.unmodifiableList(fby);
+        out.seriesByPlaylist = Collections.unmodifiableList(sby);
+        return out;
+    }
+
+    /** How long each category's list is now. */
+    private static Map<String, Integer> sizes(Map<String, List<Title>> cats) {
+        Map<String, Integer> out = new HashMap<>(cats.size() * 2);
+        for (Map.Entry<String, List<Title>> e : cats.entrySet()) out.put(e.getKey(), e.getValue().size());
+        return out;
+    }
+
+    /**
+     * One playlist's own categories into out, in its provider's order (its uncategorised titles last, under "Movies" or
+     * "TV shows"): each the part of its category's list its titles were put in (a view, never a copy); none left empty.
+     */
+    private static void spans(String source, java.util.Collection<String> names, String none, Map<String, List<Title>> cats,
+                              Map<String, Integer> at, List<Category> out) {
+        java.util.LinkedHashSet<String> order = new java.util.LinkedHashSet<>(names);
+        order.add(none);
+        for (String name : order) {
+            List<Title> l = cats.get(name);
+            if (l == null) continue;
+            Integer from = at.get(name);
+            int a = from == null ? 0 : from;
+            if (l.size() > a) out.add(new Category(source, name, l.subList(a, l.size())));
+        }
     }
 
     // ---- a title's details ----------------------------------------------------------------------------------------

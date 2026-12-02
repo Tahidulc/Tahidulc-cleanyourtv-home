@@ -25,6 +25,8 @@ import java.util.List;
  *   new:movie|tv|all         the playlists' newest (by when the provider added them)
  *   fresh:movie|tv|all       the playlists' titles added in the last week, newest first
  *   torbox:movie|tv|all      the family's own TorBox titles that no playlist has
+ *   cat:m|s:PLAYLIST:NAME    one of a playlist's own film (m) or series (s) categories, in its provider's order
+ *                            (PlaylistRows: the rows Home, Movies and TV Shows show now)
  *   tmdb:PATH                one of TMDB's lists ("trending/movie/day", "movie/top_rated", "discover/movie?with_genres=35"),
  *                            matched to what the playlists hold. In PATH, {today} is today's date, {today-365} a year ago,
  *                            {today+30} a month on, and {a/b} TMDB's keywords named a or b (their ids found by their
@@ -82,6 +84,19 @@ public final class CategorySet {
         /** Whether its titles come from TMDB (asked off the main thread), rather than from the family's own lists. */
         public boolean tmdb() {
             return CategorySet.tmdb(source);
+        }
+
+        /** Whether it is one of a playlist's own categories (PlaylistRows: "cat:m:p0:Action"). */
+        public boolean category() {
+            return source.startsWith("cat:");
+        }
+
+        /**
+         * Whether it is made off the main thread and only as the remote comes near it (TMDB's rows, a playlist's
+         * categories), rather than at once from the family's own lists.
+         */
+        public boolean lazy() {
+            return tmdb() || category();
         }
 
         @Override public String toString() {

@@ -141,6 +141,23 @@ public final class Tmdb {
         return out;
     }
 
+    /**
+     * A playlist's title found on TMDB by its name and year (a year either side when the year finds nothing): the first
+     * answer's id, 0 for none. For its pictures and words only; it plays from the playlists whatever TMDB says.
+     */
+    public static int match(Context c, String name, String year, boolean tv) throws IOException {
+        if (name == null || name.trim().isEmpty()) return 0;
+        String q = java.net.URLEncoder.encode(name.trim(), "UTF-8");
+        String base = (tv ? "search/tv?query=" : "search/movie?query=") + q + "&include_adult=false";
+        String withYear = year == null || year.isEmpty() ? null : base + (tv ? "&first_air_date_year=" : "&year=") + year;
+        for (String path : withYear == null ? new String[]{base} : new String[]{withYear, base}) {
+            JSONArray r = get(c, path).optJSONArray("results");
+            JSONObject first = r == null ? null : r.optJSONObject(0);
+            if (first != null && first.optInt("id") > 0) return first.optInt("id");
+        }
+        return 0;
+    }
+
     /** A title's details with its credits, videos, logos and UK providers in one read. */
     public static JSONObject details(Context c, int id, boolean tv) throws IOException {
         return get(c, (tv ? "tv/" : "movie/") + id

@@ -105,9 +105,11 @@ public final class Vod {
     private static final long DAY = 24 * 3600_000L;
     /**
      * The index's first line: which kind of playlist it is and its columns' version. "2": each row's category too (its
-     * 12th column), for what a category says of its titles' picture ("4K UHD MOVIES"); an older index is read again.
+     * 12th column), for what a category says of its titles' picture ("4K UHD MOVIES"); an Xtream account's "3": its
+     * poster too (13th), and its categories in the provider's order first ("cat", "m" or "s", the name), for Watch's
+     * Movies and TV shows (VodShelves); an older index is read again.
      */
-    private static final String XTREAM = "#xtream2", M3U = "#m3u2";
+    static final String XTREAM = "#xtream3", M3U = "#m3u2";
     private static final Pattern EPISODE = Pattern.compile("(?i)^(.*?)[\\s._-]*S(\\d{1,2})[\\s._-]*E(\\d{1,3})\\b[\\s._-]*(.*)$");
     private static final Pattern LEAD = Pattern.compile("^\\s*[\\[(|]?\\s*([A-Za-z0-9+]{1,6})\\s*[\\])|:\\-]+\\s*");
     private static final Pattern YEAR = Pattern.compile("(?:^|[\\s(\\[._-])((?:19|20)\\d{2})(?:$|[\\s)\\]._-])");
@@ -169,6 +171,9 @@ public final class Vod {
     static synchronized void clear(Context c) {
         File[] all = c.getFilesDir().listFiles((d, n) -> n.startsWith("vod") && (n.endsWith(".tsv") || n.endsWith(".part")));
         if (all != null) for (File f : all) f.delete();
+        // Watch's categories too (VodShelves).
+        new File(c.getFilesDir(), "vod_categories.json").delete();
+        VodShelves.forget();
     }
 
     /** When a playlist's index was last read from its provider: its file's time, or later when it came back the same. */
@@ -244,6 +249,9 @@ public final class Vod {
             if (sa.notModified) rows(f, "series\t", shows);
             try (BufferedWriter w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8))) {
                 w.write(XTREAM + "\n");
+                // The categories in the provider's order (its names), for Watch's rows.
+                for (String name : new java.util.LinkedHashSet<>(vcats.values())) row(w, "cat", "m", name);
+                for (String name : new java.util.LinkedHashSet<>(scats.values())) row(w, "cat", "s", name);
                 copy(films, w);
                 copy(shows, w);
             }
@@ -298,7 +306,8 @@ public final class Vod {
      * alone then: an answer with nothing kept of it).
      */
     private static Object[] categories(Context c, String url, boolean ask) {
-        java.util.Map<String, String> out = new java.util.HashMap<>();
+        // In the provider's order: Watch's Movies and TV shows show them so.
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
         Fetch.Answer got = null;
         try (Fetch.Answer a = Fetch.get(c, url, null, ask)) {
             got = a;
@@ -334,7 +343,7 @@ public final class Vod {
                     jr.skipValue();
                     continue;
                 }
-                String id = "", name = "", tmdb = "", ext = "", year = "", cat = "";
+                String id = "", name = "", tmdb = "", ext = "", year = "", cat = "", poster = "";
                 jr.beginObject();
                 while (jr.hasNext()) {
                     String k = jr.nextName();
@@ -351,6 +360,7 @@ public final class Vod {
                         case "container_extension": ext = v; break;
                         case "releaseDate": case "release_date": case "year": if (year.isEmpty()) year = year(v); break;
                         case "category_id": cat = v; break;
+                        case "stream_icon": case "cover": if (poster.isEmpty()) poster = v; break;
                         default: break;
                     }
                 }
@@ -358,8 +368,8 @@ public final class Vod {
                 if (id.isEmpty() || name.isEmpty()) continue;
                 if (year.isEmpty()) year = year(name);
                 String group = cats.get(cat);
-                if (series) row(w, "series", name, "", "", "", "", "", "", tmdb, year, id, group);
-                else row(w, "movie", name, "", "", "", "x:movie:" + id + "." + (ext.isEmpty() ? "mp4" : ext), "", "", tmdb, year, "", group);
+                if (series) row(w, "series", name, "", "", "", "", "", "", tmdb, year, id, group, poster);
+                else row(w, "movie", name, "", "", "", "x:movie:" + id + "." + (ext.isEmpty() ? "mp4" : ext), "", "", tmdb, year, "", group, poster);
             }
             jr.endArray();
             // The answer read to its end: its digest whole, its connection free again.

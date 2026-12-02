@@ -142,6 +142,16 @@ public final class TorBox {
     /** One read of the library at a time (forgetting it never waits on one, so Settings' main thread never does). */
     private static final Object READING = new Object();
 
+    /** How many times a title's copies were looked for (find): only as a title's page opens or it plays, never a list. */
+    static final java.util.concurrent.atomic.AtomicInteger LOOKUPS = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Tests: the account's files as if TorBox had just answered for the key saved (never asked). */
+    static void useLibraryForTests(Context c, List<File> files) {
+        library = java.util.Collections.unmodifiableList(new ArrayList<>(files));
+        libraryAt = System.currentTimeMillis();
+        libraryFor = key(c);
+    }
+
     static void forgetLibrary() {
         library = null;
         libraryAt = 0;
@@ -601,6 +611,7 @@ public final class TorBox {
     static List<Vod.Item> find(Context c, String title, String alt, String year, boolean tv) {
         List<Vod.Item> out = new ArrayList<>();
         if (!on(c)) return out;
+        LOOKUPS.incrementAndGet();
         List<File> lib;
         try {
             lib = library(c, false);
