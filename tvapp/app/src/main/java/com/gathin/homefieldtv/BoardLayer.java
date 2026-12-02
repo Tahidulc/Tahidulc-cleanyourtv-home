@@ -755,11 +755,15 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             if (first) continue;
             changeSeen = seen;
             String what = e[1] == null ? "" : e[1].toLowerCase(Locale.ROOT);
-            if (what.contains("substitution")) subs.add(new String[]{"sub", e[0], e[3], e[2], "", e[5], ""});
+            if (what.contains("substitution")) subs.add(new String[]{"sub", e[0], e[3], e[2], e.length > 6 ? e[6] : "", e[5], e.length > 7 ? e[7] : ""});
             else if (what.contains("red card")) pend(seen, cardDrop("RED CARD", RED, e), e[0]);
             else if (what.contains("yellow card")) pend(seen, cardDrop("YELLOW CARD", BoardPrefs.YELLOW, e), e[0]);
         }
-        for (List<String[]> grp : SubsPage.group(subs)) pend(seen, subsDrop(grp), grp.get(0)[1]);
+        for (List<String[]> grp : SubsPage.group(subs)) {
+            BoardDrop.Drop sd = subsDrop(grp);
+            faces(sd);
+            pend(seen, sd, grp.get(0)[1]);
+        }
         if (BoardPrefs.varExplainedOn(getContext())) {
             List<VarExplained.Seen> seenVar = VarExplained.scan(s.varLines);
             // The commentary gone on past a check read before (its next line is not VAR's): once the picture reaches this
@@ -862,6 +866,47 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         d.title = d.line;
         d.what = chip + " " + d.line;
         return d;
+    }
+
+    /** A player's picture by ESPN's id (its head and shoulders, on no background). */
+    static String faceUrl(String espnId) {
+        return espnId == null || espnId.isEmpty() ? null : "https://a.espncdn.com/i/headshots/soccer/players/full/" + espnId + ".png";
+    }
+
+    /** The pictures a substitution's players need, by address (the ON players', then the OFF ones'; none for a player with no id). */
+    static List<String> faceUrls(SubsPage.Subs s) {
+        List<String> out = new ArrayList<>();
+        if (s == null) return out;
+        for (String id : s.onIds) if (faceUrl(id) != null) out.add(faceUrl(id));
+        for (String id : s.offIds) if (faceUrl(id) != null) out.add(faceUrl(id));
+        return out;
+    }
+
+    /**
+     * A substitution's players' pictures (the one coming on, the one going off), asked for as it is made and kept (Pics keeps them):
+     * each stands in its page as it arrives, the board's alert drawn again then; a player with none shows his initials.
+     */
+    private void faces(BoardDrop.Drop d) {
+        if (d == null || d.subs == null) return;
+        SubsPage.Subs s = d.subs;
+        Runnable again = new Runnable() {
+            @Override public void run() {
+                load(s, this);
+                drop.invalidate();
+            }
+        };
+        load(s, again);
+    }
+
+    private static void load(SubsPage.Subs s, Runnable again) {
+        for (int i = 0; i < s.onIds.length && i < s.onFaces.length; i++) {
+            String u = faceUrl(s.onIds[i]);
+            if (u != null && s.onFaces[i] == null) s.onFaces[i] = Pics.get(u, 240, 320, Pics.FIT, again);
+        }
+        for (int i = 0; i < s.offIds.length && i < s.offFaces.length; i++) {
+            String u = faceUrl(s.offIds[i]);
+            if (u != null && s.offFaces[i] == null) s.offFaces[i] = Pics.get(u, 240, 320, Pics.FIT, again);
+        }
     }
 
     /** One club's substitutions at once ({type, minute, side, on, on id, off, off id}): OFF, then ON. */

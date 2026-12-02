@@ -292,6 +292,109 @@ public class TilesAlertsTest {
         assertTrue("and left out where there is not: " + none, none > 0);
     }
 
+    /** ESPN's Premier League logo as the TV gets it (the league's logo address: a square), made up: a lion's head and crown over "Premier League". */
+    private static Bitmap espnLikePremierLeague() {
+        Bitmap b = Bitmap.createBitmap(500, 500, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFF3D0845);
+        c.drawCircle(250, 190, 105, p);
+        for (int k = 0; k < 5; k++) {
+            android.graphics.Path t = new android.graphics.Path();
+            t.moveTo(185 + k * 32, 85);
+            t.lineTo(200 + k * 32, 40);
+            t.lineTo(215 + k * 32, 85);
+            t.close();
+            c.drawPath(t, p);
+        }
+        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        p.setTextSize(92);
+        c.drawText("Premier", 110, 395, p);
+        c.drawText("League", 110, 485, p);
+        return b;
+    }
+
+    /** The Premier League's middle panel on the TV's own path (the board's competition logo): the lion alone, never its name. */
+    @Test public void thePremierLeaguePanelDrawsTheLionAloneNeverItsName() {
+        BoardLayer l = layer(BoardBug.Style.TILES);
+        out(l, l.addedDrop(4));
+        // no figures or clock over it: only what the logo adds shows
+        BoardBug.Look lk = l.bug.look();
+        lk.score = "";
+        lk.clock = "";
+        l.bug.set(lk);
+        l.bug.competition("eng.1", "English Premier League");
+        l.bug.images(null, null, null);
+        Bitmap without = draw(l.bug);
+        l.bug.images(null, null, espnLikePremierLeague());
+        Bitmap with = draw(l.bug);
+        int lo = Integer.MAX_VALUE, hi = -1, top = Integer.MAX_VALUE, foot = -1;
+        for (int x = 0; x < with.getWidth(); x++) {
+            for (int y = 0; y < with.getHeight(); y++) {
+                if (with.getPixel(x, y) != without.getPixel(x, y)) {
+                    lo = Math.min(lo, x);
+                    hi = Math.max(hi, x);
+                    top = Math.min(top, y);
+                    foot = Math.max(foot, y);
+                }
+            }
+        }
+        assertTrue("the logo is drawn", hi > lo && foot > top);
+        float aspect = (hi - lo + 1f) / (foot - top + 1f);
+        assertTrue("the lion's own shape, not the square with its name: " + aspect, aspect < 0.95f && aspect > 0.55f);
+    }
+
+    private static Bitmap solid(int colour) {
+        Bitmap b = Bitmap.createBitmap(200, 260, Bitmap.Config.ARGB_8888);
+        b.eraseColor(colour);
+        return b;
+    }
+
+    private static int count(Bitmap b, int colour) {
+        int n = 0;
+        for (int y = 0; y < b.getHeight(); y++) {
+            for (int x = 0; x < b.getWidth(); x++) {
+                int p = b.getPixel(x, y);
+                if (Math.abs(((p >> 16) & 0xFF) - ((colour >> 16) & 0xFF)) < 12 && Math.abs(((p >> 8) & 0xFF) - ((colour >> 8) & 0xFF)) < 12
+                        && Math.abs((p & 0xFF) - (colour & 0xFF)) < 12 && (p >>> 24) > 200) n++;
+            }
+        }
+        return n;
+    }
+
+    /** A substitution (made up, as ESPN's summary has them): both players' pictures are asked for by id, and Tiles draws them, not initials. */
+    @Test public void aSubstitutionAsksForBothPlayersPicturesAndTilesDrawsThemInTheirPages() {
+        BoardLayer l = layer(BoardBug.Style.TILES);
+        List<String[]> group = new ArrayList<>();
+        group.add(new String[]{"sub", "63'", "home", "Mateo Voss", "301744", "Eli Brandt", "254019"});
+        BoardDrop.Drop d = l.subsDrop(group);
+        assertEquals("301744", d.subs.onIds[0]);
+        assertEquals("254019", d.subs.offIds[0]);
+        // both pictures asked for, by ESPN's address for each id
+        List<String> asked = BoardLayer.faceUrls(d.subs);
+        assertEquals(2, asked.size());
+        assertTrue(asked.toString(), asked.contains("https://a.espncdn.com/i/headshots/soccer/players/full/301744.png"));
+        assertTrue(asked.toString(), asked.contains("https://a.espncdn.com/i/headshots/soccer/players/full/254019.png"));
+        // a player with no id asks for nothing (his initials stand in)
+        group.set(0, new String[]{"sub", "63'", "home", "Mateo Voss", "", "Eli Brandt", ""});
+        assertTrue(BoardLayer.faceUrls(l.subsDrop(group).subs).isEmpty());
+        // Tiles draws the picture that arrived: the one going off on its OFF page, the one coming on on its ON page
+        d.subs.offFaces[0] = solid(0xFFFF00FF);
+        d.subs.onFaces[0] = solid(0xFF00FFFF);
+        out(l, d);
+        l.drop.showNow(d, 0, 0f, 1f);
+        Bitmap off = draw(l.drop);
+        l.drop.showNow(d, 1, 0f, 1f);
+        Bitmap on = draw(l.drop);
+        assertTrue("OFF page shows the off player's picture: " + count(off, 0xFFFF00FF), count(off, 0xFFFF00FF) > 400 && count(off, 0xFF00FFFF) == 0);
+        assertTrue("ON page shows the on player's picture: " + count(on, 0xFF00FFFF), count(on, 0xFF00FFFF) > 400 && count(on, 0xFFFF00FF) == 0);
+        // with no picture there is none of that colour (initials on a disc)
+        d.subs.offFaces[0] = null;
+        d.subs.onFaces[0] = null;
+        l.drop.showNow(d, 0, 0f, 1f);
+        assertEquals(0, count(draw(l.drop), 0xFFFF00FF));
+    }
+
     @Test public void tilesKeepsTheWatchedCompetitionsColourAndEveryOtherLookItsOwn() {
         BoardLayer tiles = layer(BoardBug.Style.TILES);
         out(tiles, tiles.addedDrop(4));

@@ -271,13 +271,12 @@ public final class TilesBoard {
      */
     public static final float PAD = 0.06f, PANEL_TOP = 0.07f, PANEL_FOOT = 0.97f, RADIUS = 0.22f, TALL = 1.40f, TAB_H = 0.40f;
 
-    /** The added-time tab: about as wide as the middle panel (a touch wider), its slide in and out (ms). */
-    public static final float TAB_WIDE = 1.08f;
+    /** The added-time tab's slide in and out (ms). */
     public static final long TAB_MS = 380;
 
-    /** Pure: how wide the tab is, for a middle panel panelW across and the tiles' outer edges boardW apart (never past them). */
-    public static float tabWidth(float panelW, float boardW, float u) {
-        return Math.min(panelW * TAB_WIDE, boardW - u * 0.4f);
+    /** Pure: how wide the tab is: the board's whole width, from the left tile's outer edge to the right tile's (boardW apart). */
+    public static float tabWidth(float boardW) {
+        return boardW;
     }
 
     /** Pure: the tab's slide, 0 (tucked under the panel) to 1 (out), t ms after it was asked for, easing out (in: coming down; else going up). */

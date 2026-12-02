@@ -1,5 +1,6 @@
 package com.gathin.broadcast;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -416,5 +417,130 @@ public class TilesPreviewTest {
         int ax0 = Math.round(u2 * 1.6f), ax1 = Math.round(bw - u2 * 1.6f), ay0 = Math.round(u2 * 0.1f), ay1 = Math.round(u2 * 0.95f);
         assertNotNull("the emblem is drawn", differBox(got[0], got[1], ax0, ax1, ay0, ay1));
         assertNull("a wordmark with no icon in it is not drawn", differBox(got[0], got[2], ax0, ax1, ay0, ay1));
+    }
+
+    // ---- flat: the tiles and the board have no shadow, gloss, shading or rim ----------------------------------------------------
+
+    @Test
+    public void theTilesAreCompletelyFlatAndTheBoardCastsNoShadow() {
+        Context ctx = RuntimeEnvironment.getApplication();
+        CompBug bug = new CompBug(ctx);
+        int body = 0xFF1B458F, second = 0xFFFFFFFF;
+        float bh = ROW * CompBug.Kind.TILES.tall;
+        for (int pattern = 0; pattern < 2; pattern++) {
+            CompBug.Data d = data(GAMES[0], false);
+            d.homeKit = pattern == 0 ? new TilesBoard.Kit("home", body, body, null, 0, false)
+                    : new TilesBoard.Kit("home", body, second, TilesBoard.Pattern.STRIPES, 5, true);
+            d.homeCrest = null;
+            d.awayCrest = null;
+            d.score = "0–0";
+            d.clock = "";
+            int bw = Math.round(bug.natural(CompBug.Kind.TILES, d, bh)), hh = Math.round(bh);
+            Bitmap b = Bitmap.createBitmap(bw, hh, Bitmap.Config.ARGB_8888);
+            bug.draw(new Canvas(b), CompBug.Kind.TILES, d, bw, bh);
+            float u = bh / TilesBoard.TALL;
+            int left = Math.round(TilesBoard.PAD * u), size = Math.round(u);
+            // no shadow: clear (nothing drawn) just below the tile, beside it and above it
+            assertEquals("below", 0, b.getPixel(left + size / 5, size + 3) >>> 24);
+            assertEquals("below, further", 0, b.getPixel(left + size / 5, size + Math.round(u * 0.1f)) >>> 24);
+            assertEquals("left", 0, b.getPixel(Math.max(0, left - 3), size / 2) >>> 24);
+            // no shading, gloss or rim: one colour from the top of the tile's body to its foot, and at its very edge
+            // (plain: the body's own; striped: the body's stripes at the same column are the same colour top to foot)
+            int x = left + Math.round(size * 0.035f), top = Math.round(size * 0.18f), mid = Math.round(size * 0.5f), foot = Math.round(size * 0.84f);
+            int c0 = b.getPixel(x, top);
+            assertEquals("top and middle", c0, b.getPixel(x, mid));
+            assertEquals("top and foot", c0, b.getPixel(x, foot));
+            assertEquals("the edge", c0, b.getPixel(left + 2, mid));
+            if (pattern == 0) assertEquals("the kit's own colour", body, c0);
+            else assertTrue("a stripe's flat colour", c0 == body || c0 == second);
+            // the middle panel flat too: the same colour at its top and its foot, beside the score
+            int px = Math.round(bw / 2f - u * 0.7f);
+            int pt = Math.round(u * TilesBoard.PANEL_TOP) + 3, pf = Math.round(u * TilesBoard.PANEL_FOOT) - 3;
+            assertEquals("panel flat", b.getPixel(px, pt), b.getPixel(px, pf));
+        }
+    }
+
+    @Test
+    public void theAddedTimeTabSpansTheBoardsWholeWidthUnderIt() {
+        Context ctx = RuntimeEnvironment.getApplication();
+        CompBug bug = new CompBug(ctx);
+        float bh = ROW * CompBug.Kind.TILES.tall;
+        for (int game : new int[]{0, 1}) {
+            CompBug.Data plain = data(GAMES[game], false), tabbed = data(GAMES[game], false);
+            tabbed.added = "+4";
+            int bw = Math.round(bug.natural(CompBug.Kind.TILES, plain, bh)), hh = Math.round(bh);
+            Bitmap a = Bitmap.createBitmap(bw, hh, Bitmap.Config.ARGB_8888), b = Bitmap.createBitmap(bw, hh, Bitmap.Config.ARGB_8888);
+            bug.draw(new Canvas(a), CompBug.Kind.TILES, plain, bw, bh);
+            bug.draw(new Canvas(b), CompBug.Kind.TILES, tabbed, bw, bh);
+            float u = bh / TilesBoard.TALL;
+            // under the tiles (below their feet), in the tab's straight part: from the left tile's outer edge to the right tile's
+            int y = Math.round(u * 1.1f), lo = -1, hi = -1;
+            for (int x = 0; x < bw; x++) {
+                if ((a.getPixel(x, y) != b.getPixel(x, y))) {
+                    if (lo < 0) lo = x;
+                    hi = x;
+                }
+            }
+            assertTrue("drawn", lo >= 0);
+            float left = TilesBoard.PAD * u, right = bw - TilesBoard.PAD * u;
+            assertEquals("left edge " + lo, left, lo, 1.5f);
+            assertEquals("right edge " + hi, right, hi + 1, 1.5f);
+        }
+    }
+
+    /** ESPN's Premier League logo as the TV gets it (the league's logo address: a square), made up: a lion's head and crown over "Premier League". */
+    static Bitmap espnLikePremierLeague() {
+        Bitmap b = Bitmap.createBitmap(500, 500, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFF3D0845);
+        c.drawCircle(250, 190, 105, p);
+        for (int k = 0; k < 5; k++) {
+            android.graphics.Path t = new android.graphics.Path();
+            t.moveTo(185 + k * 32, 85);
+            t.lineTo(200 + k * 32, 40);
+            t.lineTo(215 + k * 32, 85);
+            t.close();
+            c.drawPath(t, p);
+        }
+        p.setTypeface(Typeface.DEFAULT_BOLD);
+        p.setTextSize(92);
+        c.drawText("Premier", 110, 395, p);
+        c.drawText("League", 110, 485, p);
+        return b;
+    }
+
+    @Test
+    public void thePremierLeaguePanelDrawsTheLionAloneNeverItsName() {
+        Context ctx = RuntimeEnvironment.getApplication();
+        CompBug bug = new CompBug(ctx);
+        Bitmap logo = espnLikePremierLeague();
+        // the cut: the lion with its crown, nothing of the letters (a head and its crown: taller than wide, well short of the whole)
+        Bitmap icon = CompBug.iconCut(logo);
+        assertNotNull(icon);
+        assertTrue("icon " + icon.getWidth() + "x" + icon.getHeight(), icon.getHeight() < 330 && icon.getHeight() > 200 && icon.getWidth() < icon.getHeight());
+        // drawn in the middle panel, with and without it: what the logo adds is that icon's shape (a square drawn whole would add its name too)
+        CompBug.Data with = data(GAMES[0], false), without = data(GAMES[0], false);
+        for (CompBug.Data d : new CompBug.Data[]{with, without}) {
+            d.comp = "English Premier League";
+            d.compKind = CompBug.forGame("eng.1", "English Premier League");
+            d.score = "";   // no figures over it: only what the logo adds shows
+            d.clock = "";
+        }
+        with.logo = logo;
+        without.logo = null;
+        float bh = ROW * CompBug.Kind.TILES.tall;
+        int bw = Math.round(bug.natural(CompBug.Kind.TILES, with, bh)), hh = Math.round(bh);
+        Bitmap a = Bitmap.createBitmap(bw, hh, Bitmap.Config.ARGB_8888), b = Bitmap.createBitmap(bw, hh, Bitmap.Config.ARGB_8888);
+        bug.draw(new Canvas(a), CompBug.Kind.TILES, with, bw, bh);
+        bug.draw(new Canvas(b), CompBug.Kind.TILES, without, bw, bh);
+        float u = bh / TilesBoard.TALL;
+        int x0 = Math.round(u * (TilesBoard.PAD + 1f) + u * 0.5f), x1 = Math.round(bw - u * (TilesBoard.PAD + 1f) - u * 0.5f);
+        int y0 = Math.round(u * TilesBoard.PANEL_TOP) + 1, y1 = Math.round(u * TilesBoard.PANEL_FOOT) - 1;
+        int[] box = differBox(a, b, x0, x1, y0, y1);
+        assertNotNull("drawn", box);
+        float bwid = box[2] - box[0] + 1, bhei = box[3] - box[1] + 1;
+        // the lion's own shape (about 0.8 wide for high), not a square's (1.0 and more, its name in it)
+        assertTrue("aspect " + bwid + " x " + bhei + " box " + box[0] + "," + box[1] + " icon " + icon.getWidth() + "x" + icon.getHeight() + " bw " + bw + " u " + u, bwid / bhei < 0.95f && bwid / bhei > 0.55f);
     }
 }

@@ -373,8 +373,11 @@ public final class Espn {
                 String side = team == null ? "" : homeId.equals(team.optString("id")) ? "home" : "away";
                 String player = athlete == null ? "" : athlete.optString("displayName");
                 if (player.isEmpty()) player = k.optString("shortText", k.optString("text", ""));
+                // {minute, what, player, side, key, second player, first player's id, second player's id}: a substitution's two
+                // players (participants[0] comes on, [1] goes off) with their ESPN ids, for their pictures
                 s.events.add(new String[]{minute, what, player, side, "E|" + id + "|" + k.optString("id", what + minute),
-                        second == null ? "" : second.optString("displayName", "")});
+                        second == null ? "" : second.optString("displayName", ""),
+                        athlete == null ? "" : athlete.optString("id", ""), second == null ? "" : second.optString("id", "")});
             }
             JSONArray rosters = root.optJSONArray("rosters");
             for (int i = 0; rosters != null && i < rosters.length(); i++) {

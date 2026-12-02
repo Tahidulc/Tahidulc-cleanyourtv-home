@@ -319,18 +319,14 @@ public class TilesBoardTest {
     }
 
     @Test
-    public void theAddedTimeTabIsAsWideAsThePanelAndAboutFortyPercentOfItsHeight() {
+    public void theAddedTimeTabIsTheBoardsWholeWidthAndAboutFortyPercentOfThePanelsHeight() {
         float u = 100f, panelH = (TilesBoard.PANEL_FOOT - TilesBoard.PANEL_TOP) * u;
         float share = TilesBoard.TAB_H * u / panelH;
         assertTrue("height share " + share, share >= 0.40f && share <= 0.46f);
         // the whole board is tall enough for the tab and its shadow under the panel
         assertTrue(TilesBoard.TALL * u >= TilesBoard.PANEL_FOOT * u + TilesBoard.TAB_H * u + 0.02f * u);
-        // about as wide as the panel, a touch wider, never past the tiles' outer edges
-        float gap = 190f, outer = gap + 2f * u;
-        float w = TilesBoard.tabWidth(gap, outer, u);
-        assertTrue(w >= gap && w <= gap * 1.15f);
-        assertTrue(w <= outer - 0.3f * u);
-        assertEquals(gap + 0.1f * u, TilesBoard.tabWidth(gap, gap + 0.5f * u, u), 1e-3f);
+        // the board's whole width: from the left tile's outer edge to the right tile's
+        for (float boardW : new float[]{300f, 433f, 900f}) assertEquals(boardW, TilesBoard.tabWidth(boardW), 1f);
         // deeper than the panel, so it reads as hanging from it
         int panel = TilesBoard.compColour(TilesBoard.compOf(CompBug.Kind.PL, "Premier League"));
         assertTrue(BoardColours.luminance(TilesBoard.addedTabColour(panel)) < BoardColours.luminance(panel));
@@ -393,6 +389,28 @@ public class TilesBoardTest {
         for (int k = 0; k < 8; k++) box(word, w, 10 + k * 70, 20, 10 + k * 70 + 50, 80);
         assertNull(CompBug.iconBox(word, w, h));
         assertNull(CompBug.iconBox(new int[w * h], w, h));
+    }
+
+    @Test
+    public void aSquareLogoWithItsNameUnderItIsCutToItsIconAlone() {
+        // ESPN's Premier League logo as the TV gets it: a square, the lion (a crown over a head) above "Premier / League"
+        int w = 500, h = 500;
+        int[] px = new int[w * h];
+        box(px, w, 150, 80, 360, 300);        // the head
+        for (int k = 0; k < 5; k++) box(px, w, 185 + k * 40, 20, 205 + k * 40, 70);   // the crown's points, a little above it
+        for (int k = 0; k < 7; k++) box(px, w, 118 + k * 38, 340, 118 + k * 38 + 30, 400);   // "Premier"
+        for (int k = 0; k < 6; k++) box(px, w, 118 + k * 45, 425, 118 + k * 45 + 36, 485);   // "League"
+        int[] b = CompBug.iconBox(px, w, h);
+        assertNotNull(b);
+        // the lion with its crown, from the crown's top to the head's foot, and nothing of the letters under it
+        assertEquals(20, b[1]);
+        assertEquals(300, b[3]);
+        assertTrue("x " + b[0] + ".." + b[2], b[0] >= 149 && b[2] <= 367);
+        // and a picture of the name alone has no icon at all
+        int[] words = new int[w * h];
+        for (int k = 0; k < 7; k++) box(words, w, 118 + k * 38, 340, 118 + k * 38 + 30, 400);
+        for (int k = 0; k < 6; k++) box(words, w, 118 + k * 45, 425, 118 + k * 45 + 36, 485);
+        assertNull(CompBug.iconBox(words, w, h));
     }
 
     private static int red(int c) { return (c >> 16) & 0xFF; }

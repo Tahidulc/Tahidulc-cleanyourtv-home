@@ -1653,12 +1653,10 @@ public final class CompBug {
     /** The panel between the tiles, l to rr across (under the tiles' edges), its score and clock about cx. */
     private void panel(Canvas cv, Data d, float l, float rr, float cx, float top, float foot, int colour, float u, String[] sc,
             TilesBoard.Phase ph) {
-        fill.setColor(0xFFFFFFFF);
-        fill.setShader(panelGradient(colour, top, foot));
-        cv.drawRect(l, top, rr, foot, fill);
-        fill.setShader(vgradient(top, top + (foot - top) * 0.5f, 0x2EFFFFFF, 0x00FFFFFF));
-        cv.drawRect(l, top, rr, top + (foot - top) * 0.5f, fill);
+        // flat: the competition's colour, solid
         fill.setShader(null);
+        fill.setColor(0xFF000000 | colour);
+        cv.drawRect(l, top, rr, foot, fill);
         // The competition's logo mark alone (its icon, never its name in words): centred behind the score and the clock, about
         // 88 % of the panel's height, at a fifth of its strength; none where the artwork has no icon of its own to show.
         boolean onLight = TilesBoard.logoOnLight(colour);
@@ -1807,11 +1805,26 @@ public final class CompBug {
             if (ch < total * 0.9f || aspect < 0.12f || aspect >= TilesBoard.ICON_ASPECT || q[0] != left && q[2] != right) continue;
             if (best == null || q[4] > best[4]) best = q;
         }
-        if (best == null) return null;
+        if (best == null) return dominant(boxes, total);
         // it must stand out from the rest: a word's letters are all of one height, and none of them is an icon
         for (int[] q : boxes) {
             if (q != best && q[3] - q[1] + 1 > total * 0.9f) return null;
         }
+        return new int[]{best[0], best[1], best[2] + 1, best[3] + 1};
+    }
+
+    /**
+     * The icon of a logo that is not a wordmark with its icon at one end (a lion over its name, a ball over its words): the piece
+     * holding most of the picture (at least half of it), tall enough and not wide; everything else (the name's letters) left out.
+     */
+    private static int[] dominant(java.util.List<int[]> boxes, int total) {
+        long all = 0;
+        for (int[] q : boxes) all += q[4];
+        int[] best = null;
+        for (int[] q : boxes) if (best == null || q[4] > best[4]) best = q;
+        if (best == null || best[4] < all * 0.5f) return null;
+        float cw = best[2] - best[0] + 1, ch = best[3] - best[1] + 1, aspect = cw / ch;
+        if (ch < total * 0.45f || aspect < 0.3f || aspect >= TilesBoard.ICON_ASPECT) return null;
         return new int[]{best[0], best[1], best[2] + 1, best[3] + 1};
     }
 
@@ -1841,11 +1854,9 @@ public final class CompBug {
         Object got = icons.get(b);
         if (got == null) {
             Bitmap icon = null;
-            if (b.getWidth() / (float) b.getHeight() < TilesBoard.ICON_ASPECT) {
-                icon = b;
-            } else {
-                icon = iconCut(b);
-            }
+            // every logo is cut to its icon, whatever its shape (ESPN's Premier League logo is square: the lion with its name
+            // under it): nothing of a name's letters is ever kept, and no icon found means none drawn
+            icon = iconCut(b);
             got = icon == null ? NO_ICON : icon == b ? SELF : icon;
             icons.put(b, got);
         }
@@ -1859,8 +1870,8 @@ public final class CompBug {
      */
     private void addedTab(Canvas cv, Data d, float cx, float foot, float u, int panelColour, float a, float slide, float gap, float outer) {
         float th = u * TilesBoard.TAB_H, size = u * 0.29f;
-        float w = Math.max(TilesBoard.tabWidth(gap, outer, u), lwm(d.added, size, 0.02f) + th * 0.8f);
-        w = Math.min(w, outer - u * 0.4f);
+        // the board's whole width, tile's outer edge to tile's outer edge (it covers whatever the channel has under the board)
+        float w = TilesBoard.tabWidth(outer);
         int ground = TilesBoard.addedTabColour(panelColour);
         TextInk.Pick ink = TextInk.pick(ground);
         float rad = u * TilesBoard.RADIUS, top = foot - th * (1f - slide);
@@ -1868,13 +1879,7 @@ public final class CompBug {
         cv.save();
         cv.clipRect(cx - w, foot - 1f, cx + w, foot + th + u * 0.2f);
         fill.setShader(null);
-        // a soft shadow under it, then the tab, its top running up under the panel so no seam shows
-        for (int i = 0; i < 3; i++) {
-            float e = th * 0.05f * i;
-            fill.setColor(faded(0x18000000, a));
-            r.set(cx - w / 2f - e, top - rad, cx + w / 2f + e, top + th + th * 0.06f + e);
-            cv.drawRoundRect(r, rad + e, rad + e, fill);
-        }
+        // the tab, flat (no shadow), its top running up under the panel so no seam shows
         fill.setColor(faded(ground, a));
         r.set(cx - w / 2f, top - rad, cx + w / 2f, top + th);
         cv.drawRoundRect(r, rad, rad, fill);
@@ -1898,55 +1903,27 @@ public final class CompBug {
         float rad = s * TilesBoard.RADIUS, cx = left + s / 2f, cy = top + s / 2f;
         cv.save();
         cv.scale(scale, scale, cx, cy);
-        // A soft shadow below it: a few widening, fainter copies.
+        // Flat: no shadow, no gloss, no shading, no rim: the kit's colour and its pattern, each one solid fill.
         fill.setShader(null);
-        for (int i = 0; i < 5; i++) {
-            float e = s * 0.014f * i;
-            fill.setColor(0x16000000);
-            r.set(left - e, top + s * 0.05f - e * 0.3f, left + s + e, top + s + s * 0.05f + e);
-            cv.drawRoundRect(r, rad + e, rad + e, fill);
-        }
         path.reset();
         r.set(left, top, left + s, top + s);
         path.addRoundRect(r, rad, rad, Path.Direction.CW);
         cv.save();
         cv.clipPath(path);
-        int body = solid(kit.body);
-        fill.setColor(0xFFFFFFFF);
-        fill.setShader(vgradient(top, top + s, lighter(body, 0.1f), darker(body, 0.16f)));
+        fill.setColor(solid(kit.body));
         cv.drawRect(left, top, left + s, top + s, fill);
         pattern(cv, kit, left, top, s);
-        // The gloss over its top half, and a shade at its foot.
-        fill.setShader(vgradient(top, top + s * 0.55f, 0x52FFFFFF, 0x00FFFFFF));
-        cv.drawRect(left, top, left + s, top + s * 0.55f, fill);
-        fill.setShader(vgradient(top + s * 0.6f, top + s, 0x00000000, 0x38000000));
-        cv.drawRect(left, top + s * 0.6f, left + s, top + s, fill);
-        fill.setShader(null);
         cv.restore();
-        float sw = Math.max(1f, s * 0.02f);
-        rim.setStrokeWidth(sw);
-        rim.setColor(0x3AFFFFFF);
-        r.set(left + sw / 2f, top + sw / 2f, left + s - sw / 2f, top + s - sw / 2f);
-        cv.drawRoundRect(r, rad, rad, rim);
         float pad = s * 0.14f;
         int disc = TilesBoard.crestDisc(kit);
         if (disc != 0) {
-            // over a busy kit: a soft disc behind the crest (and its code), light over dark stripes, dark over light ones
-            fill.setColor(0xFFFFFFFF);
-            fill.setShader(crestDisc(disc, s * 0.46f));
-            cv.save();
-            cv.translate(cx, cy);
-            cv.drawCircle(0, 0, s * 0.46f, fill);
-            cv.restore();
+            // over a busy kit: a flat disc behind the crest (and its code), light over dark stripes, dark over light ones
             fill.setShader(null);
+            fill.setColor(disc);
+            cv.drawCircle(cx, cy, s * 0.46f, fill);
         }
         if (crest != null && !crest.isRecycled() && fit(crest, left, top, left + s, top + s, pad, 0.5f)) {
-            r2.set(r);
-            img.setColorFilter(shadow);
-            r.offset(0, s * 0.02f);
             cv.drawBitmap(crest, null, r, img);
-            img.setColorFilter(null);
-            cv.drawBitmap(crest, null, r2, img);
         } else {
             wght = W800;
             TextInk.Pick ci = TilesBoard.codeInk(kit);
@@ -1961,7 +1938,8 @@ public final class CompBug {
     private void pattern(Canvas cv, TilesBoard.Kit kit, float l, float t, float s) {
         if (kit.pattern == TilesBoard.Pattern.PLAIN) return;
         int c2 = solid(kit.second);
-        fill.setShader(vgradient(t, t + s, lighter(c2, 0.1f), darker(c2, 0.16f)));
+        fill.setShader(null);
+        fill.setColor(c2);
         int n = Math.max(1, kit.bands);
         switch (kit.pattern) {
             case STRIPES:

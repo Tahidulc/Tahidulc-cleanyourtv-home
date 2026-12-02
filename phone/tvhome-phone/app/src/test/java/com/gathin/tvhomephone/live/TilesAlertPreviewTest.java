@@ -346,6 +346,41 @@ public class TilesAlertPreviewTest {
         assertTrue("and left out where there is not: " + none, none > 0);
     }
 
+    private static Bitmap solid(int colour) {
+        Bitmap b = Bitmap.createBitmap(200, 260, Bitmap.Config.ARGB_8888);
+        b.eraseColor(colour);
+        return b;
+    }
+
+    private static int count(Bitmap b, int colour) {
+        int n = 0;
+        for (int y = 0; y < b.getHeight(); y++) {
+            for (int x = 0; x < b.getWidth(); x++) {
+                int p = b.getPixel(x, y);
+                if (Math.abs(((p >> 16) & 0xFF) - ((colour >> 16) & 0xFF)) < 12 && Math.abs(((p >> 8) & 0xFF) - ((colour >> 8) & 0xFF)) < 12
+                        && Math.abs((p & 0xFF) - (colour & 0xFF)) < 12 && (p >>> 24) > 200) n++;
+            }
+        }
+        return n;
+    }
+
+    /** A substitution (made up, as FotMob's match data has them): both players' ids are read, and Tiles draws their pictures, not initials. */
+    @Test
+    public void aSubstitutionKeepsBothPlayersIdsAndTilesDrawsTheirPictures() throws Exception {
+        Context ctx = RuntimeEnvironment.getApplication();
+        Game g = game();
+        // {type, minute, home ("1"), on, on id, off, off id}
+        ScoreBoard.Drop d = ScoreBoard.subDrop(g, Collections.singletonList(new String[]{"Substitution", "63", "1", "Mateo Voss", "301744", "Eli Brandt", "254019"}));
+        assertEquals("301744", d.subs.onIds[0]);
+        assertEquals("254019", d.subs.offIds[0]);
+        d.subs.offFaces[0] = solid(0xFFFF00FF);
+        d.subs.onFaces[0] = solid(0xFF00FFFF);
+        Scene sc = new Scene(ctx, OverlayBug.Style.TILES, "eng.1", "English Premier League", 120);
+        Bitmap off = sc.draw(d, 0, 1f, 1100, 70), on = sc.draw(d, 1, 1f, 1100, 70);
+        assertTrue("OFF page: " + count(off, 0xFFFF00FF), count(off, 0xFFFF00FF) > 300 && count(off, 0xFF00FFFF) == 0);
+        assertTrue("ON page: " + count(on, 0xFF00FFFF), count(on, 0xFF00FFFF) > 300 && count(on, 0xFFFF00FF) == 0);
+    }
+
     /** Tiles' alerts on a contact sheet: a goal, another game's score, a substitution (off, on), yellow and red; silhouettes. */
     @Test
     public void theAlertsContactSheet() throws Exception {
