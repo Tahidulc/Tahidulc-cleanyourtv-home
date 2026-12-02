@@ -656,6 +656,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         }
         sideLeft = outLeft(roomLeft, roomRight, unit);
         int room = Math.max(Math.round(unit * 3), Math.min(Math.round(unit * 15), sideLeft ? roomLeft : roomRight) - sideGap);
+        // Tiles: a pop-out is no wider than about 45 % of the screen (its words shrink up to 15 %, then end with an ellipsis)
+        if (bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES) room = Math.min(room, Math.max(Math.round(unit * 3), Math.round(c.getResources().getDisplayMetrics().widthPixels * 0.45f)));
         sideMax = room + tuck;
         int at = sideLeft ? room + sideGap : 0, up = Math.min(Math.round(bh * 0.55f), roomAbove);
         if (at != boardAt || up != head) {

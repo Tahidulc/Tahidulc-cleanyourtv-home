@@ -1978,6 +1978,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (logo.getVisibility() == VISIBLE && level && lx + lw <= left) roomL = Math.min(roomL, left - lx - lw - margin / 2);
         sideLeft = roomR < boardH * 6 && roomL > roomR;
         int room = Math.max(boardH * 3, Math.min(Math.round(boardH * STRIP_W), sideLeft ? roomL : roomR) - sideGap);
+        // Tiles: a pop-out is no wider than about 45 % of the screen (its words shrink up to 15 %, then end with an ellipsis)
+        if (bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES) room = Math.min(room, Math.max(boardH * 3, Math.round(sw * 0.45f)));
         sideMax = room + tuck;
         if (drop.isOut()) beside(drop.getLayoutParams().width);
     }

@@ -229,6 +229,69 @@ public class TilesAlertsTest {
         }
     }
 
+    private static final String LONG = "Bartholomew Featherstonehaugh-Wetherby";
+
+    /** Every kind of alert with a very long name: the words fit inside the strip, and the logo never covers them. */
+    @Test public void aLongNameFitsInsideATilesPopOutAndTheLogoNeverCoversIt() {
+        BoardLayer l = layer(BoardBug.Style.TILES);
+        // a stand-in competition logo (a white ring): the faint mark behind the words where it has a place
+        Bitmap ring = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888);
+        Paint rp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        rp.setStyle(Paint.Style.STROKE);
+        rp.setStrokeWidth(14);
+        rp.setColor(0xFFFFFFFF);
+        new Canvas(ring).drawCircle(60, 60, 46, rp);
+        l.bug.images(null, null, ring);
+        List<BoardDrop.Drop> all = new ArrayList<>();
+        all.add(l.goalDrop(1, LONG, "63'"));
+        all.add(l.cardDrop("YELLOW CARD", BoardPrefs.YELLOW, new String[]{"34'", "Yellow Card", LONG, "home", "k1", "0"}));
+        all.add(l.cardDrop("RED CARD", BoardLayer.RED, new String[]{"61'", "Red Card", LONG, "away", "k2", "0"}));
+        List<String[]> group = new ArrayList<>();
+        group.add(new String[]{"sub", "63", "home", LONG, "11", LONG + " Junior", "12"});
+        all.add(l.subsDrop(group));
+        all.add(l.momentDrop("HALF TIME", "1\u20130"));
+        all.add(l.addedDrop(4));
+        // a pop-out of its own beside the Tiles board, as the layer places it: as high as the middle panel, the room for the player above
+        out(l, l.addedDrop(4));
+        l.bug.images(null, null, ring);
+        FrameLayout.LayoutParams bp = (FrameLayout.LayoutParams) l.bug.getLayoutParams();
+        float unit = (bp.height - 4) / TilesBoard.TALL;
+        TilesBoard.Join j = TilesBoard.join(unit);
+        int head = TilesBoard.standUp(j.height, 200), sh = Math.round(j.height), tuck = Math.round(j.plug);
+        int marks = 0, none = 0;
+        for (int variant = 0; variant < 3; variant++) {
+            for (BoardDrop.Drop d : all) {
+                if (d.chip.startsWith("GOAL") && d.photo == null) d.photo = silhouette(0xFF1B458F);
+                BoardDrop strip = new BoardDrop(app);
+                strip.place(l.bug.stripLook(), unit * BoardLayer.TEXT, tuck, false, d.photo != null || d.subs != null ? head : 0);
+                // its room: the most the screen allows, then a little less than the words and the logo need, then well under
+                int full = strip.widthFor(d, sh, 100_000);
+                int maxW = variant == 0 ? Math.round(1920 * 0.45f) : variant == 1 ? Math.max(1, full - Math.round(unit * 0.8f)) : Math.max(1, Math.round(full * 0.88f));
+                int w = strip.widthFor(d, sh, maxW);
+                for (int page = 0; page < BoardDrop.pageCount(d); page++) {
+                    strip.layout(0, 0, w, sh + (d.photo != null || d.subs != null ? head : 0));
+                    strip.showNow(d, page, 0f, 1f);
+                    draw(strip);
+                    float end = strip.wordsEnd();
+                    android.graphics.RectF mark = strip.markDrawn();
+                    String name = d.chip + " page " + page + " in " + maxW;
+                    // the words end inside the strip, short of its far end, however long the name
+                    assertTrue(name + ": words end " + end + " of " + w, end >= 0f && end <= w - 1f);
+                    assertTrue(name + ": no wider than its room " + w, w <= maxW);
+                    // the logo has a place of its own: it never covers the words
+                    if (!mark.isEmpty()) {
+                        marks++;
+                        assertTrue(name + ": logo at " + mark.left + " words to " + end, mark.left >= end - 0.5f);
+                    } else {
+                        none++;
+                    }
+                }
+            }
+        }
+        assertTrue("the logo is shown where there is room: " + marks, marks > 0);
+        assertTrue("and left out where there is not: " + none, none > 0);
+    }
+
     @Test public void tilesKeepsTheWatchedCompetitionsColourAndEveryOtherLookItsOwn() {
         BoardLayer tiles = layer(BoardBug.Style.TILES);
         out(tiles, tiles.addedDrop(4));
