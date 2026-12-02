@@ -219,9 +219,29 @@ public class OkPanelRulesTest {
         assertEquals(LiveScreen.OVERLAY, (int) (Integer) field(a.top(), "mode"));
         assertTrue(clock.shown());
         assertTrue(clock.said(), clock.said().matches("[A-Z][a-z]+ \\d{1,2} [A-Z][a-z]+.*"));
+        // Down from Recently Watched (its second row, then past it) to the settings bar: the clock stays.
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        idle(300);
+        if ((Integer) field(a.top(), "mode") == LiveScreen.OVERLAY) {
+            press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+            idle(300);
+        }
+        assertEquals(LiveScreen.BAR, (int) (Integer) field(a.top(), "mode"));
+        assertTrue("on the settings bar", clock.shown());
         press(a, KeyEvent.KEYCODE_BACK);
         idle(400);
         assertFalse(clock.shown());
+        // MENU straight to the settings: with it too; and a channel change's card again: none.
+        press(a, KeyEvent.KEYCODE_MENU);
+        idle(300);
+        assertEquals(LiveScreen.BAR, (int) (Integer) field(a.top(), "mode"));
+        assertTrue(clock.shown());
+        press(a, KeyEvent.KEYCODE_BACK);
+        idle(400);
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        idle(300);
+        assertEquals(LiveScreen.BANNER, (int) (Integer) field(a.top(), "mode"));
+        assertFalse("not on the change's card", clock.shown());
         assertEquals("Tue 2 Dec 14:50", CornerClock.words("Tue 2 Dec", "14:50"));
     }
 
