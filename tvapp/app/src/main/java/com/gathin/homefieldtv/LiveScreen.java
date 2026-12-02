@@ -15,7 +15,6 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 
-import androidx.media3.common.Format;
 
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Exec;
@@ -27,7 +26,6 @@ import com.gathin.homefieldtv.prefs.ChannelEdits;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -103,6 +101,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
      * channel start (LiveTv.formatsStarted) it was shown or passed over for.
      */
     private FormatTag tag;
+    /** The date and the clock at the top right while the information panel is up (the OK panel, or the card's pop-up). */
+    private CornerClock clock;
     private int tagFor = -1;
     /**
      * Presses come this close together (a remote's quick taps): the later ones are taken together, the channel landed
@@ -268,6 +268,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         root.addView(browse, new FrameLayout.LayoutParams(-1, -1));
         // The panels (the card and the overlay's scrim) under the recent channels and the settings' pills.
         root.addView(panels, new FrameLayout.LayoutParams(-1, -1));
+        clock = new CornerClock(tv);
+        root.addView(clock, new FrameLayout.LayoutParams(-1, -1));
         root.addView(recents, new FrameLayout.LayoutParams(-1, -1));
         root.addView(list, new FrameLayout.LayoutParams(-1, -1));
         root.addView(bar, new FrameLayout.LayoutParams(-1, -1));
@@ -322,6 +324,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         mode = NONE;
         peek = null;
         Fade.show(panels, false, 0);
+        clock.show(false);
         recents.setVisibility(View.GONE);
         list.setVisibility(View.GONE);
         browse.setVisibility(View.GONE);
@@ -437,6 +440,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         }
         boolean card = m == BANNER || m == DESC || stack;
         Fade.show(panels, card || !digits.isEmpty(), card ? 130 : 110);
+        clock.show(card);
         Fade.show(recents, m == OVERLAY, m == OVERLAY ? 130 : 110);
         Fade.show(list, m == LIST, m == LIST ? 0 : 110);
         Fade.show(browse, m == BROWSE, 220);
@@ -1049,10 +1053,14 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     private Channel chipsFor;
 
     private List<String> keptChips() {
+        return keptChips(tv.live.channel());
+    }
+
+    /** Channel ch's boxes (the one playing's real ones, or remembered, or its name's: ChannelMarks), as the guide's. */
+    private List<String> keptChips(Channel ch) {
         long now = android.os.SystemClock.uptimeMillis();
-        Channel ch = tv.live.channel();
         if (chipsKept == null || ch != chipsFor || now - chipsAt >= 500 || Exec.inline) {
-            chipsKept = chips(tv.live);
+            chipsKept = ChannelMarks.of(tv, tv.live, ch);
             chipsAt = now;
             chipsFor = ch;
         }
@@ -1060,23 +1068,12 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     }
 
     /**
-     * The info card's badge row for the channel playing (mock-up Q1): what really plays, from its tracks, by the same
-     * reading as the film player's chips and the tag (TrackFormats.badges): UHD · HDR10 · 50 FPS · 5.1 · AD · S as marks;
-     * before the tracks are known, the player's badge, frames a second and channels as before (FHD, 50 FPS, STEREO).
+     * The info card's badge row for the channel playing (mock-up Q1), as the guide's (ChannelMarks): what really plays,
+     * from its selected tracks (TrackFormats.badges: UHD · HDR10 · 50 FPS · DD+ · 5.1 · AD · S); before they are known,
+     * what it played as last time, or what its name says. Never the player's last sound format (the channel before's).
      */
     static List<String> chips(LiveTv live) {
-        List<String> out = new ArrayList<>(4);
-        if (live.formats().known()) return live.badges();
-        String[] f = live.format();
-        // The player's badge (4K, FHD, HD, SD) as its lines (2160p, 1080p, 720p, 576p) or its name, as Settings says.
-        if (!f[0].isEmpty()) out.add(FormatMarks.quality(f[0], 0));
-        if (f.length > 2 && !f[2].isEmpty()) out.add(f[2].toUpperCase(Locale.ROOT));
-        Format a = live.audioFormat();
-        if (a != null) {
-            String[] w = PlayerBar.audioWords(a.language, null, a.channelCount);
-            if (w[1] != null) out.add(w[1].toUpperCase(Locale.ROOT));
-        }
-        return out;
+        return ChannelMarks.of(live.context(), live, live.channel());
     }
 
     // ---- the cards: at the foot, the overlay's, the description, the number typed ---------------------------------
@@ -1119,7 +1116,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
                     c.translate(0f, Ui.f(POP_RISE) * (1f - k));
                     c.scale(sc, sc, getWidth() / 2f, Ui.f(1080f));
                 }
-                moving = card.draw(c, InfoCard.FOOT_Y, ch, now, false, ch == playing ? keptChips() : null);
+                moving = card.draw(c, InfoCard.FOOT_Y, ch, now, false, keptChips(ch));
                 c.restoreToCount(saved);
                 moving |= popping;
                 // No key hints over the card (the family: "I don't want the overlay, channel list, options buttons"):

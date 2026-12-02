@@ -250,11 +250,15 @@ public class GuideMarksTest {
         assertEquals(name, guide.focusedChannel().name);
     }
 
-    /** What the panel should show for a channel: what really plays on the one playing, else what its name says. */
+    /**
+     * What the panel should show for a channel: what really plays on the one playing, else what it played as before
+     * (remembered), else what its name says (ChannelMarks, the info card's rule).
+     */
     private List<String> expected(Channel c) {
         Channel playing = a.live.channel();
         List<String> out = new ArrayList<>();
-        if (playing != null && playing.key.equals(c.key)) out.addAll(LiveScreen.chips(a.live));
+        if (playing != null && playing.key.equals(c.key) && a.live.formats().known()) out.addAll(a.live.badges());
+        if (out.isEmpty()) out.addAll(ChannelMarks.remembered(app, c.key));
         if (out.isEmpty()) FormatMarks.fromName(c.name, FrameRates.of(app, c), out);
         return out;
     }

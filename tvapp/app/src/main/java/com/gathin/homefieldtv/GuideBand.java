@@ -243,21 +243,21 @@ final class GuideBand extends View {
      * last seen. Worked out again only when the channel, whether it plays, its frames a second or the stream's formats
      * change (compared, nothing made); kept in one list.
      */
+    private int marksVersion = -1;
+
     private List<String> marksFor(Channel c) {
         boolean playing = live != null && live.channel() != null && live.channel().key.equals(c.key);
         int fps = playing ? live.fps() : 0;
         Object formats = playing ? live.formats() : null;
-        if (c.key.equals(marksKey) && playing == marksPlaying && fps == marksFps && formats == marksFormats) return marksShown;
+        if (c.key.equals(marksKey) && playing == marksPlaying && fps == marksFps && formats == marksFormats
+                && marksVersion == ChannelMarks.version) return marksShown;
         marksKey = c.key;
         marksPlaying = playing;
         marksFps = fps;
         marksFormats = formats;
-        marksShown.clear();
-        if (playing) marksShown.addAll(LiveScreen.chips(live));
-        if (marksShown.isEmpty()) {
-            int f = fps > 0 ? fps : FrameRates.of(getContext(), c);
-            FormatMarks.fromName(ChannelEdits.name(c), f, marksShown);
-        }
+        marksVersion = ChannelMarks.version;
+        // The same boxes as the info card's for the channel (ChannelMarks: real, remembered, or the name's).
+        ChannelMarks.of(getContext(), live, c, marksShown);
         return marksShown;
     }
 

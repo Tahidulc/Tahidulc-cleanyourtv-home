@@ -152,7 +152,7 @@ public class ThreeSixTest {
         List<Channel> ch = new ArrayList<>();
         TvActivity a = open(ch);
         Library lib = Library.get(a);
-        assertEquals(10_000L, RecentChannels.COUNT_MS);
+        assertEquals("about five seconds", 5_000L, RecentChannels.COUNT_MS);
         // Watched a while: counted.
         a.watch(ch.get(1));
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(RecentChannels.COUNT_MS + 500));

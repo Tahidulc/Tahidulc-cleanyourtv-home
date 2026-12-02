@@ -219,6 +219,11 @@ public final class TvLiveSync {
     }
 
     /** Pure: a list then what another has that it hasn't, in order, at most max. */
+    /** Pure: the family's recently watched merged into this TV's: theirs first, then this TV's own, KEEP at most. */
+    public static List<String> mergedRecent(List<String> theirs, List<String> had) {
+        return union(theirs, had, RecentChannels.KEEP);
+    }
+
     static List<String> union(List<String> first, List<String> then, int max) {
         List<String> out = new ArrayList<>();
         for (String s : first) if (out.size() < max && !out.contains(s)) out.add(s);
@@ -439,7 +444,9 @@ public final class TvLiveSync {
         if (theirs == null) return;
         List<String> had = favourites ? Library.get(c).favourites() : recent(c);
         int max = favourites ? FAVS_MAX : RecentChannels.KEEP;
-        List<String> now = fresh ? union(theirs, had, max) : union(theirs, new ArrayList<>(), max);
+        // Recently watched is merged, never shrunk: the phone's (often shorter, its own playlists only) on top of what
+        // this TV has kept, so a sync can't take the row below its ten (the family's: "make sure it shows the last 10").
+        List<String> now = !favourites ? mergedRecent(theirs, had) : fresh ? union(theirs, had, max) : union(theirs, new ArrayList<>(), max);
         if (now.equals(had)) return;
         if (favourites) Library.get(c).setPicks(now, null);
         else Library.get(c).setPicks(null, now);

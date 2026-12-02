@@ -254,7 +254,7 @@ public class PlayerFormatsTest {
         // UHD · HDR10 · 50 FPS · 5.1 · AD · S · LIVE, from the stream's real values.
         Format uhd = video(MimeTypes.VIDEO_H265, "hvc1.2.4.L153", 3840, 2160, C.COLOR_TRANSFER_ST2084);
         Format dd = sound(MimeTypes.AUDIO_E_AC3, null, 6, "en", null);
-        assertEquals("no LIVE box: the family's", Arrays.asList("2160p", "HDR10", "50 FPS", "DOLBY", "5.1", "AD", "S"),
+        assertEquals("no LIVE box: the family's", Arrays.asList("2160p", "HDR10", "50 FPS", "DOLBY DIGITAL+", "5.1", "AD", "S"),
                 TrackFormats.badges(uhd, 0, 0, dd, "", 50, true, true));
         assertEquals(Arrays.asList("720p", "DTS-HD MA", "7.1"),
                 TrackFormats.badges(video(MimeTypes.VIDEO_H264, null, 1280, 720, Format.NO_VALUE), 0, 0, sound(MimeTypes.AUDIO_DTS_HD, null, 8, "en", null), "", 0, false, false));
