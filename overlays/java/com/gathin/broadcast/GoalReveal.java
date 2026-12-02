@@ -111,15 +111,6 @@ public final class GoalReveal {
         return t < EXIT_FROM ? enter(t, lite) : 1f - exit(t, lite);
     }
 
-    /** The catch pulse a scoring tile gives as the strip goes in: 0 to 1 to 0 over its last PULSE_MS before endAt (else 0). */
-    public static final long PULSE_MS = 200;
-
-    /** Pure: the pulse t ms in for a strip that has gone in by endAt: a smooth bump, 1 at its middle. */
-    public static float catchPulse(long t, long endAt) {
-        if (t < endAt - PULSE_MS || t >= endAt) return 0f;
-        return (float) Math.sin(Math.PI * (t - (endAt - PULSE_MS)) / PULSE_MS);
-    }
-
     /** Pure: how far GOAL!'s strip is down: from the start until it has gone back in. */
     public static boolean dark(long t) {
         return t >= 0 && t < TOTAL_MS;

@@ -447,9 +447,6 @@ final class OverlayBug extends View implements BurnGuard.Dims {
             d.homeKit = tileKits()[0];
             d.awayKit = tileKits()[1];
             d.compKind = gameKind;
-            d.catchSide = catchSide;
-            d.catchK = catchK;
-            d.tileSkip = tileSkip;
             d.pop = shown;
             d.popClosing = closing;
         }
@@ -615,13 +612,9 @@ final class OverlayBug extends View implements BurnGuard.Dims {
     private String goalLook = com.gathin.broadcast.GoalLooks.DEFAULT, homeId = "", awayId = "", drawnScore;
     private com.gathin.broadcast.ClubGoals.Club revealClub;
     private final com.gathin.broadcast.GoalReveal reveal = new com.gathin.broadcast.GoalReveal();
-    /** The scoring tile's catch pulse (Tiles) as the strip goes back into it: its side (0 none) and how far (0 to 1 to 0). */
-    private int catchSide, tileSkip;
-    private float catchK;
-
-    /** The strip's area {left, right} for a goal's side: out of the scoring tile (Tiles) or crest, else the scorers' end. */
+    /** The strip's area {left, right} for a goal: the whole board, from the scorers' edge. */
     private float[] stripArea(int side, int w, int mh) {
-        return com.gathin.broadcast.GoalSide.area(comp(), kind(), compData(), side, w, mh, 0f, crestSeen[side - 1], 0f, w);
+        return new float[]{0f, w};
     }
     private final RectF revealArea = new RectF();
     /** A competition's look leaving out its score figures standing out of its row this frame (figuresAway). */
@@ -713,10 +706,6 @@ final class OverlayBug extends View implements BurnGuard.Dims {
             revealArea.set(0, 0, w, h);
             right = side == 2;
         }
-        // out of the scoring tile or crest (Tiles: behind the tile, which stays on top of it), the strip's area starting there
-        float[] sa = com.gathin.broadcast.GoalSide.area(comp(), kind, compData(), side, w, h, 0f, crestSeen[side - 1], revealArea.left, revealArea.right);
-        revealArea.left = sa[0];
-        revealArea.right = sa[1];
         reveal.prepare(revealClub, side == 2 ? look.away : look.home, side == 2 ? awayCrest : homeCrest, right, revealArea.width(),
                 revealArea.height(), text.getTypeface());
         reveal.draw(cv, revealArea.left, revealArea.top, t);
@@ -1381,10 +1370,6 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         figuresAway = revealing && figuresAway(goalSet, gt);
         // The GOAL band across the board (its own set, or the sequence's first part); the Lab's flip or burst, how far in.
         boolean banding = goalOn && bandOn(goalSet, gt);
-        catchSide = flashSide == 2 ? 2 : 1;
-        // Tiles: while a strip is out of the scoring tile the tile is drawn over it, not in the board's own drawing
-        tileSkip = (banding || revealing) && kind() == CompBug.Kind.TILES ? catchSide : 0;
-        catchK = goalOn && kind() == CompBug.Kind.TILES ? com.gathin.broadcast.GoalSide.pulse(goalSet, gt, BAND_OUT + BAND_MS) : 0f;
         long lab = goalOn ? labAt(goalSet, gt) : -1;
         // The scorers' side lit: the band's glow once it goes, the flip's wash, the burst's glow (the sequence's in its burst).
         flash = !goalOn ? 0f : band ? glow(gt) : lab < 0 ? 0f : goalSet == com.gathin.broadcast.BoardFx.GOAL_FLIP
@@ -1483,8 +1468,6 @@ final class OverlayBug extends View implements BurnGuard.Dims {
             revealMoment(cv, w, mh, gt, ck);
             if (a >= 0) cv.restoreToCount(a);
         }
-        // Tiles: the strip came out from behind the scoring tile and goes back behind it, the tile staying on top
-        if (ck == CompBug.Kind.TILES && (banding || revealing)) comp().tileAgain(cv, compData(), w, h, catchSide);
         // The net shivering across the board after every goal (the Lab's net); VAR checking; FULL TIME stamped.
         if (rippling) {
             int a = atop(cv, layered, w, mh);
