@@ -894,9 +894,14 @@ public final class Library {
         Channel now = row(playing);
         Set<String> seen = new HashSet<>();
         if (now != null) seen.add(now.key);
-        for (String k : RecentChannels.shown(recentPicks().keys, playing == null ? null : playing.key)) {
+        // Every key kept is looked through (not only the first ten): one no longer in the playlists, hidden, or another
+        // version of a channel already in the row doesn't take a place, so the row still has its ten.
+        String playingKey = playing == null ? null : playing.key;
+        for (String k : recentPicks().keys) {
+            if (out.size() >= RecentChannels.MAX) break;
+            if (k == null || k.isEmpty() || k.equals(playingKey)) continue;
             Channel c = byKey(k);
-            if (c != null && l.filter != null && l.filter.kept(c) && seen.add(c.key)) out.add(c);
+            if (c != null && (l.filter == null || l.filter.kept(c)) && seen.add(c.key)) out.add(c);
         }
         return out;
     }

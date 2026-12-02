@@ -329,15 +329,16 @@ final class TrackFormats {
     }
 
     /**
-     * Pure: Dolby Atmos: E-AC-3 JOC (its mime, or codecs ec+3 or naming JOC); E-AC-3 or TrueHD whose track's label or the
-     * copy says Atmos (the player can't tell those apart itself).
+     * Pure: Dolby Atmos, only when it genuinely is: E-AC-3 JOC (its mime, or codecs ec+3 or naming JOC), or TrueHD whose
+     * track's label or the copy says Atmos (the player can't tell TrueHD's Atmos itself). A plain E-AC-3 or AC-3 track is
+     * never Atmos, whatever a channel's or a copy's name says (a channel called "… ATMOS" sending DD+ 5.1 is DD+ 5.1).
      */
     static boolean atmos(String mime, String codecs, String label, String says) {
         if (MimeTypes.AUDIO_E_AC3_JOC.equals(mime)) return true;
         String c = codecs == null ? "" : codecs.toLowerCase(Locale.ROOT);
         boolean eac3 = MimeTypes.AUDIO_E_AC3.equals(mime), truehd = MimeTypes.AUDIO_TRUEHD.equals(mime);
-        if (eac3 && (c.contains(MimeTypes.CODEC_E_AC3_JOC) || c.contains("joc"))) return true;
-        if (!eac3 && !truehd) return false;
+        if (eac3) return c.contains(MimeTypes.CODEC_E_AC3_JOC) || c.contains("joc");
+        if (!truehd) return false;
         return mentions(label, "atmos") || Formats.sound(says).contains("Atmos");
     }
 
@@ -469,18 +470,33 @@ final class TrackFormats {
         if (fps > 0) out.add(fps + " FPS");
         if (audio != null) {
             String label = audio.label == null ? "" : audio.label;
-            if (atmos(audio.sampleMimeType, audio.codecs, label, says)) {
-                out.add("ATMOS");
-            } else {
-                String name = soundName(audio.sampleMimeType, audio.codecs, label, says);
-                if (name.startsWith("Dolby")) out.add("DOLBY");
-                else if (name.startsWith("DTS")) out.add(name.toUpperCase(Locale.ROOT));
-                String ch = channels(audio.channelCount);
-                if (!ch.isEmpty()) out.add(ch.toUpperCase(Locale.ROOT));
-            }
+            out.addAll(soundBoxes(audio.sampleMimeType, audio.codecs, label, says, audio.channelCount));
         }
         if (ad) out.add("AD");
         if (subs) out.add("S");
+        return out;
+    }
+
+    /**
+     * Pure: the selected sound track's boxes, as it really is: Atmos (only JOC or TrueHD Atmos); Dolby's own kinds by name
+     * ("DOLBY DIGITAL" for AC-3, "DOLBY DIGITAL+" for E-AC-3: Dolby's mark and DD or DD+; TrueHD, AC-4), DTS's; AAC, MP2
+     * and the rest no box of their own; then its channels when known ("STEREO" 2, "5.1" 6, "7.1" 8; nothing while a TS
+     * stream hasn't said them yet).
+     */
+    static List<String> soundBoxes(String mime, String codecs, String label, String says, int channelCount) {
+        List<String> out = new ArrayList<>(2);
+        if (atmos(mime, codecs, label, says)) {
+            out.add("ATMOS");
+            return out;
+        }
+        String name = soundName(mime, codecs, label, says);
+        if (name.equals("Dolby Digital") || name.equals("Dolby Digital+") || name.equals("Dolby TrueHD") || name.equals("Dolby AC-4")) {
+            out.add(name.toUpperCase(Locale.ROOT));
+        } else if (name.startsWith("DTS")) {
+            out.add(name.toUpperCase(Locale.ROOT));
+        }
+        String ch = channels(channelCount);
+        if (!ch.isEmpty()) out.add(ch.toUpperCase(Locale.ROOT));
         return out;
     }
 

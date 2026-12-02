@@ -19,7 +19,7 @@ public final class RecentChannels {
      * A channel counts as watched once it has played this long (as the phone's Recently watched and the TV's History), so
      * going through channels with Up and Down doesn't fill the row with every channel passed.
      */
-    public static final long COUNT_MS = 10_000L;
+    public static final long COUNT_MS = 5_000L;
 
     /** The keys after a channel was watched: it first, once; past KEEP the oldest go. */
     public static List<String> add(List<String> keys, String key) {

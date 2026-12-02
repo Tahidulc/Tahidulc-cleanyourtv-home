@@ -265,8 +265,23 @@ final class LiveTv {
         subs = new LiveSubs(c, layer);
         formats = new FormatWatch(app, (now, tag) -> {
             if (tag) formatsStarted++;
+            rememberMarks();
             tell();
         });
+    }
+
+    /**
+     * The channel playing live's real boxes kept for it (ChannelMarks), so the guide and the card show them for it later
+     * in preference to its name; not from the archive or behind live.
+     */
+    private void rememberMarks() {
+        if (cur == null || arc != null || inWindow || !formats.shown().known()) return;
+        ChannelMarks.remember(app, cur.key, badges());
+    }
+
+    /** The app (for the format boxes kept per channel). */
+    Context context() {
+        return app;
     }
 
     /** What really plays on the channel now, from its tracks (TrackFormats.Shown.NONE until they are known). */
@@ -357,6 +372,7 @@ final class LiveTv {
         Channel s = stream();
         if (arc == null && !inWindow && s != null && fps > 0) FrameRates.put(app, s.key, fps);
         frameRate();
+        rememberMarks();
         tell();
     }
 
@@ -677,8 +693,9 @@ final class LiveTv {
     private final Runnable count = this::count;
 
     /**
-     * A channel tuned to: the last one and the one before it kept at once (Start on, Right); it joins the recent channels
-     * only once it has played RecentChannels.COUNT_MS, so Up and Down through the channels don't fill the row.
+     * A channel tuned to (zapping, the guide, a card, the launcher's channel, catch-up): the last one and the one before
+     * it kept at once (Start on, Right); it joins the recent channels once it has played RecentChannels.COUNT_MS (5 s), so
+     * Up and Down passing through the channels don't fill the row; one left while playing before then still counts.
      */
     private void tunedTo(Channel c) {
         Library.get(app).tuned(c);
@@ -719,8 +736,10 @@ final class LiveTv {
         subs.detach();
         h.removeCallbacks(historyTick);
         historyKey = null;
-        // Let go before it counted: not one of the recent channels.
+        // Let go before its five seconds were up: the channel settled on (it was playing, not passed by while zapping)
+        // still counts as watched.
         h.removeCallbacks(count);
+        if (counting != null && cur != null && cur.key.equals(counting.key) && state == PLAYING) Library.get(app).watched(counting);
         counting = null;
         // Films play with every channel's sound offset.
         PlayerPrefs.useDelay(app, null);
