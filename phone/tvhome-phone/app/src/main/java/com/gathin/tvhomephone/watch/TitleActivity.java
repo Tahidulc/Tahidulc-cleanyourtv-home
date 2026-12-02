@@ -452,16 +452,24 @@ public class TitleActivity extends AppCompatActivity {
 
     private void loadDetails() {
         Context app = getApplicationContext();
+        int had = t.id;
+        String name = t.title, year = t.year;
+        boolean tv = t.tv;
         App.io.execute(() -> {
             JSONObject d = null;
+            int id = had;
             try {
-                d = Tmdb.details(app, t.id, t.tv);
+                // A playlist's title its provider gave no TMDB id: found by its name and year now, as it is opened.
+                if (id <= 0) id = Tmdb.match(app, name, year, tv);
+                if (id > 0) d = Tmdb.details(app, id, tv);
             } catch (IOException ignored) {
                 // the page as it came
             }
             JSONObject got = d;
+            int found = id;
             App.main.post(() -> {
                 if (isFinishing() || isDestroyed()) return;
+                if (t.id <= 0 && found > 0) t.id = found;
                 if (got == null) {
                     hero.meta(Tmdb.ready(this) ? "Couldn't load the details right now." : "Pair with a TV in Settings to see the details.");
                     return;

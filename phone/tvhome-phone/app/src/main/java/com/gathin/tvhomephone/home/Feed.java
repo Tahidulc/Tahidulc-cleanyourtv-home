@@ -147,7 +147,8 @@ final class Feed {
     /** What the picks depend on: the playlists in use, TMDB, what was watched and rated. Changes make them again. */
     static String signature(Context c) {
         // "p2": the picks carry their posters' badges and the sources' picture (5.13); older ones are made again once.
-        StringBuilder b = new StringBuilder("p3|");
+        // "p4": the rows are the playlists' own categories (VodShelves); older picks are made again once.
+        StringBuilder b = new StringBuilder("p4|");
         for (Sources.Entry e : Sources.inUse(c)) b.append(e.id).append(',');
         b.append(Tmdb.ready(c) ? "T" : "-").append('|');
         for (Watched.Entry e : Watched.list(c)) {
@@ -196,6 +197,8 @@ final class Feed {
             return out;
         }
         Catalogue cat = Catalogue.of(c);
+        // The playlists' own categories: Home's films and TV rows are their first film and series ones (nothing TMDB made).
+        if (categories(c, cat, out)) return out;
         if (!Tmdb.ready(c)) {
             out.note = NO_TMDB;
             out.films = byName(cat, false, "New films in your playlist");
@@ -319,6 +322,71 @@ final class Feed {
     }
 
     /** Each pick's poster corners: where it stands today (none without places) and what the sources have of it. */
+    /**
+     * Home's films and TV rows from the playlists' own categories, as Watch's Discover mixes them (VodRows.home): the
+     * first film category and the first series one, each titled with its name, their titles in the provider's order;
+     * the hero from their first titles, TMDB asked only for those few pictures. False when no category is read yet.
+     */
+    private static boolean categories(Context c, Catalogue cat, Result out) {
+        com.gathin.tvhomephone.live.VodShelves.refresh(c);
+        List<com.gathin.broadcast.VodRows.Cat> mix = com.gathin.broadcast.VodRows.home(com.gathin.tvhomephone.live.VodShelves.shown(c),
+                com.gathin.broadcast.VodRows.HOME_MAX);
+        boolean several = com.gathin.broadcast.VodRows.several(mix);
+        com.gathin.broadcast.VodRows.Cat films = null, shows = null;
+        for (com.gathin.broadcast.VodRows.Cat k : mix) {
+            if (!k.series && films == null) films = k;
+            if (k.series && shows == null) shows = k;
+        }
+        if (films == null && shows == null) return false;
+        out.films = categoryRow(c, cat, films, several);
+        out.shows = categoryRow(c, cat, shows, several);
+        if (!Tmdb.ready(c)) {
+            out.note = NO_TMDB;
+            return true;
+        }
+        // The hero: the first two of each, their backdrops and logos read now (a handful of TMDB's answers).
+        for (int i = 0; i < 2; i++) {
+            for (Row r : new Row[]{out.films, out.shows}) {
+                if (r == null || i >= r.picks.size()) continue;
+                Pick p = r.picks.get(i);
+                try {
+                    int id = p.id > 0 ? p.id : search(c, p.title, p.tv);
+                    if (id <= 0) continue;
+                    JSONObject d = Tmdb.detailsKept(c, id, p.tv);
+                    Title t = Title.from(d, p.tv);
+                    if (t == null || t.backdrop == null) continue;
+                    Pick art = pick(t, d, r.title);
+                    art.quality = p.quality;
+                    out.hero.add(art);
+                } catch (IOException | RuntimeException ignored) {
+                    // that one left out of the hero
+                }
+            }
+        }
+        return true;
+    }
+
+    /** A category's first ROW titles as Home's picks (its poster as the playlist gives it), titled with its name. */
+    private static Row categoryRow(Context c, Catalogue cat, com.gathin.broadcast.VodRows.Cat k, boolean several) {
+        if (k == null) return null;
+        Row r = new Row();
+        r.title = com.gathin.broadcast.VodRows.label(k, several);
+        r.sub = k.series ? "TV from your playlist" : "Films from your playlist";
+        for (com.gathin.tvhomephone.live.VodShelves.Row t : com.gathin.tvhomephone.live.VodShelves.titles(c, k.playlist, k.series, k.name)) {
+            if (r.picks.size() >= ROW) break;
+            Pick p = new Pick();
+            p.id = t.tmdb;
+            p.tv = t.series;
+            p.title = t.name;
+            p.year = t.year;
+            p.poster = t.poster.isEmpty() ? null : t.poster;
+            p.why = r.title;
+            if (cat != null) p.quality = cat.quality(p.id, p.tv, p.title, null, p.year);
+            if (!p.title.isEmpty()) r.picks.add(p);
+        }
+        return r;
+    }
+
     private static void mark(Context c, Catalogue cat, Ranks.Places places, Row... rows) {
         LocalDate today = LocalDate.now();
         for (Row r : rows) {

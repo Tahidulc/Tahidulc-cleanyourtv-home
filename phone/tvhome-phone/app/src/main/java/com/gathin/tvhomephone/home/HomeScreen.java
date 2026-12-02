@@ -460,6 +460,8 @@ final class HomeScreen {
         boolean has = row != null && !row.picks.isEmpty();
         s.box.setVisibility(has ? View.VISIBLE : View.GONE);
         if (has) adapter.set(row.picks);
+        // A playlist's category's row: its own name as the heading ("Action Movies").
+        if (has && s.title != null && row.title.length() > 0 && row.picks.get(0).why.equals(row.title)) s.title.setText(row.title);
     }
 
     /** Favourites: My list's titles, newest first (none: the row hidden). */
