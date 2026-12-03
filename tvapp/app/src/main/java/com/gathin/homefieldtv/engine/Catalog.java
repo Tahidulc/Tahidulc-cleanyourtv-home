@@ -313,15 +313,22 @@ public final class Catalog {
         public final String playlist;
         public final String name;
         public final List<Title> titles;
+        /** How many titles it has: titles' all of them, or (RowIndex's) its first ones only of these. */
+        public final int count;
 
         Category(String name, List<Title> titles) {
             this("", name, titles);
         }
 
         Category(String playlist, String name, List<Title> titles) {
+            this(playlist, name, titles, titles.size());
+        }
+
+        Category(String playlist, String name, List<Title> titles, int count) {
             this.playlist = playlist == null ? "" : playlist;
             this.name = name;
             this.titles = Collections.unmodifiableList(titles);
+            this.count = Math.max(count, titles.size());
         }
     }
 
@@ -594,7 +601,17 @@ public final class Catalog {
      */
     public List<Category> playlistCategories(boolean series) {
         Model m = model;
-        return series ? m.seriesByPlaylist : m.filmByPlaylist;
+        List<Category> l = series ? m.seriesByPlaylist : m.filmByPlaylist;
+        // Let go for live TV, or not read yet: the light row index's (their first titles), so the rows show at once.
+        if (l.isEmpty() && (asleep || !read)) return RowIndex.categories(series);
+        return l;
+    }
+
+    /** Whether the rows come from the light row index now (the catalogue let go, or not read yet). */
+    public boolean fromIndex() {
+        Model m = model;
+        return m.filmByPlaylist.isEmpty() && m.seriesByPlaylist.isEmpty() && (asleep || !read)
+                && (!RowIndex.categories(false).isEmpty() || !RowIndex.categories(true).isEmpty());
     }
 
     /** One playlist's category by its playlist's id and its name, or null when there is none now. */
@@ -604,7 +621,11 @@ public final class Catalog {
     }
 
     public Title title(String key) {
-        return key == null ? null : model.byKey.get(key);
+        if (key == null) return null;
+        Title t = model.byKey.get(key);
+        // Let go for live TV, or not read yet: Continue Watching's, My List's and the rows' titles from the light index.
+        if (t == null && (asleep || !read)) t = RowIndex.title(key);
+        return t;
     }
 
     /** The newest titles first, by when the provider added them; the list's last ones when it gives no dates. */
@@ -669,6 +690,12 @@ public final class Catalog {
         if (!reading.compareAndSet(false, true)) return;
         Exec.io(() -> {
             boolean woke;
+            // The light row index first (a few hundred KB): the rows and their posters show while the catalogue is read.
+            long t0 = StreamGate.now();
+            if (!asleep && RowIndex.read(app, filesOf(Sources.visible(app)))) {
+                StartClock.note("cache.rows", StreamGate.now() - t0);
+                changed();
+            }
             try {
                 synchronized (this) {
                     woke = asleep;
@@ -781,6 +808,11 @@ public final class Catalog {
     /** What the catalogue in memory was made from: each playlist's file, its size and time (made again when one changes). */
     private volatile String builtFrom = "";
 
+    /** What the catalogue is made from now (the visible playlists' files): the light row index is kept for it. */
+    String fingerprint() {
+        return filesOf(Sources.visible(app));
+    }
+
     private String filesOf(List<Sources.Entry> in) {
         StringBuilder b = new StringBuilder();
         for (Sources.Entry e : in) {
@@ -880,6 +912,7 @@ public final class Catalog {
         asleep = false;
         builtFrom = "";
         prefs().edit().clear().apply();
+        RowIndex.forget();
         setBase(Model.empty());
         synchronized (details) {
             details.clear();
@@ -894,6 +927,14 @@ public final class Catalog {
     private void setBase(Model m) {
         base = m;
         model = withOwn(m, ownFilms, ownSeries);
+        // The light row index made again from it (kept in memory and on disk), for the visits after live TV and the next start.
+        if (!m.filmByPlaylist.isEmpty() || !m.seriesByPlaylist.isEmpty()) {
+            try {
+                RowIndex.from(app, m, filesOf(Sources.visible(app)));
+            } catch (RuntimeException ignored) {
+                // the rows wait for the catalogue next time
+            }
+        }
     }
 
     /**

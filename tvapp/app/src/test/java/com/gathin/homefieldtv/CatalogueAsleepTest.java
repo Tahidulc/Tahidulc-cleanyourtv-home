@@ -124,8 +124,10 @@ public class CatalogueAsleepTest {
         assertTrue(cat.films().isEmpty());
         assertEquals("its size still known", titles, cat.size());
 
-        // Home again: read back, and Home told.
+        // Home again: its rows from the light row index at once, the catalogue read back a moment later, and Home told.
         a.home();
+        assertTrue("the rows from the index meanwhile", cat.fromIndex());
+        idle(TvActivity.WAKE_AFTER_MS + 100);
         until(() -> !cat.asleep() && cat.ready());
         assertEquals(titles, cat.films().size() + cat.series().size());
         assertTrue(a.top() instanceof HomeScreen);

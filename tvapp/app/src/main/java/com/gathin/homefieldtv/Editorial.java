@@ -1169,6 +1169,12 @@ final class Editorial extends View {
         }
         Bitmap poster = (g < 0.999f || wide == null) && !card.poster.isEmpty()
                 ? Pics.get(card.poster, Math.round(pw), Math.round(h), Pics.CROP, redraw) : null;
+        if ((poster != null || wide != null) && firstPicture != null) {
+            // The page's first picture drawn (RowClock: how long the family waited for one).
+            Runnable r = firstPicture;
+            firstPicture = null;
+            r.run();
+        }
         float posterA, wideA;
         if (Motion.lite()) {
             // Lite: no cross-fade, one picture: the backdrop once it is growing (and read), else the poster.
@@ -1256,6 +1262,9 @@ final class Editorial extends View {
             c.drawRoundRect(r, rad, rad, edge);
         }
     }
+
+    /** Told once, as the first poster or backdrop of a card is drawn (RowClock). */
+    Runnable firstPicture;
 
     /** Tests: how many times a card's progress has been drawn (on the page, or over its trailer). */
     int progressDrawn;

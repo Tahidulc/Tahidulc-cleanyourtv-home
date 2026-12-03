@@ -13,6 +13,7 @@ import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Library;
 import com.gathin.homefieldtv.engine.MyList;
 import com.gathin.homefieldtv.engine.PlaylistRows;
+import com.gathin.homefieldtv.engine.RowClock;
 import com.gathin.homefieldtv.engine.Resume;
 import com.gathin.homefieldtv.engine.Shelves;
 import com.gathin.homefieldtv.engine.Sources;
@@ -61,6 +62,8 @@ import java.util.Set;
  * poster, holding it while it plays and moving on AFTER_MS once it is over.
  */
 final class EditorialPage implements Editorial.Host, Trailer.Host {
+    /** The category rows made at once, in the frame the page opens in (the rest as the remote goes down). */
+    static final int SYNC = 3;
     /** The TMDB rows asked for as the page opens, and how far past the remote's row they are asked for. */
     static final int FIRST = 8, AHEAD = 6;
 
@@ -91,10 +94,20 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
     /** The trailer in the card the remote rests on. */
     private Trailer trailer;
 
+    /** This opening of the page, timed (RowClock: one line in the memory log). */
+    private final RowClock.Open clock;
+
     EditorialPage(TvActivity tv, String page) {
         this.tv = tv;
         this.page = page;
+        Catalog cat = Catalog.get(tv);
+        clock = RowClock.begin(page, cat.fromIndex() ? "index" : cat.ready() ? "catalog" : "none");
         pick();
+    }
+
+    /** Tests: this opening's timings. */
+    RowClock.Open clock() {
+        return clock;
     }
 
     /** The page's rows from the playlists' categories as they are now (PlaylistRows), the rows kept for others let go of. */
@@ -129,7 +142,10 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
         f.addView(over, new FrameLayout.LayoutParams(-1, -1));
         trailer = new Trailer(tv, f, this);
         trailer.under(over);
+        view.firstPicture = clock::poster;
         fill();
+        // A page that never draws a poster (none has one, nothing to show) still says how long its rows took.
+        h.postDelayed(clock::write, 10_000);
         return f;
     }
 
@@ -268,6 +284,7 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
     /** Every row as far as it can be made now: kept ones, the local ones, a row's local choice; TMDB's asked for. */
     private void fill() {
         if (view == null) return;
+        int sync = 0;
         List<CategorySet.Entry> all = new ArrayList<>(entries);
         if (heroEntry != null) all.add(0, heroEntry);
         for (CategorySet.Entry e : all) {
@@ -283,8 +300,16 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
                 }
                 continue;
             }
-            // A category's row only off the main thread (ahead()), never through the catalogue here.
-            if (e.category()) continue;
+            if (e.category()) {
+                // The first few at once, in this frame (their first Shelves.ROW titles: from the light row index or the
+                // catalogue's list, nothing per title); the rest off the main thread as the remote goes down (ahead()).
+                if (sync < SYNC) {
+                    sync++;
+                    asked.add(e.id);
+                    shelves.put(e.id, Shelves.make(tv, e));
+                }
+                continue;
+            }
             // The family's own lists at once; a row's own local choice too (the newest) while TMDB's is read.
             Shelves.Shelf local = Shelves.local(tv, e);
             if (!e.tmdb() || !local.isEmpty()) shelves.put(e.id, local);
@@ -364,6 +389,10 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
             heroCards = heroCards(hs);
         }
         view.set(heroCards, rows);
+        int cats = 0, all = 0;
+        for (Editorial.Row r : rows) if (r.id.startsWith("cat.")) cats++;
+        for (CategorySet.Entry e : entries) if (e.category()) all++;
+        clock.rows(cats, all);
         if (rows.isEmpty() && heroCards.isEmpty()) view.note(emptyHead(), emptyWhy());
         else view.note("", "");
     }

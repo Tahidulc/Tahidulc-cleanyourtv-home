@@ -372,7 +372,10 @@ final class Feed {
         Row r = new Row();
         r.title = com.gathin.broadcast.VodRows.label(k, several);
         r.sub = k.series ? "TV from your playlist" : "Films from your playlist";
-        for (com.gathin.tvhomephone.live.VodShelves.Row t : com.gathin.tvhomephone.live.VodShelves.titles(c, k.playlist, k.series, k.name)) {
+        // Its first titles as kept with the categories (no index read through), else read from the index.
+        List<com.gathin.tvhomephone.live.VodShelves.Row> rows = com.gathin.tvhomephone.live.VodShelves.first(k.playlist, k.series, k.name);
+        if (rows == null) rows = com.gathin.tvhomephone.live.VodShelves.titles(c, k.playlist, k.series, k.name);
+        for (com.gathin.tvhomephone.live.VodShelves.Row t : rows) {
             if (r.picks.size() >= ROW) break;
             Pick p = new Pick();
             p.id = t.tmdb;

@@ -252,9 +252,25 @@ public final class Lists {
      */
     static List<Title> category(Context c, String arg) {
         String[] p = arg.split("\t", 3);
-        List<Title> out = new ArrayList<>();
-        if (p.length < 3) return out;
-        for (VodShelves.Row r : VodShelves.titles(c, p[0], p[1].equals("s"), p[2])) {
+        if (p.length < 3) return new ArrayList<>();
+        return titles(VodShelves.titles(c, p[0], p[1].equals("s"), p[2]));
+    }
+
+    /**
+     * A playlist category's first titles as kept with the categories, at once (no file read: any thread), or null when
+     * none are kept or the list isn't a category; its whole list comes from load().
+     */
+    static List<Title> quick(Spec s) {
+        if (!category(s)) return null;
+        String[] p = s.special.substring(CAT.length()).split("\t", 3);
+        if (p.length < 3) return null;
+        List<VodShelves.Row> rows = VodShelves.first(p[0], p[1].equals("s"), p[2]);
+        return rows == null ? null : titles(rows);
+    }
+
+    private static List<Title> titles(List<VodShelves.Row> rows) {
+        List<Title> out = new ArrayList<>(rows.size());
+        for (VodShelves.Row r : rows) {
             Title t = new Title();
             t.id = r.tmdb;
             t.tv = r.series;

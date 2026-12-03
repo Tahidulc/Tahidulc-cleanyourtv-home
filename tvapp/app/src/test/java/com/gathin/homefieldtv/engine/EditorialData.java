@@ -37,6 +37,8 @@ public final class EditorialData {
             throw new AssertionError(e);
         }
         Shelves.forget();
+        // The light row index too (another test's catalogue's rows).
+        RowIndex.forget();
     }
 
     /** Every TMDB list made from these titles (films and shows of the catalogue as loaded). */

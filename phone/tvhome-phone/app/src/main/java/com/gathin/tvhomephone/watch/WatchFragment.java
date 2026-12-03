@@ -432,6 +432,7 @@ public class WatchFragment extends Fragment {
     /** The section's lists as cards, the chosen one showing below. */
     private void buildCards() {
         Context c = requireContext();
+        long t0 = android.os.SystemClock.uptimeMillis();
         specs = Lists.section(c, section);
         if (chosen >= specs.size()) chosen = 0;
         cards.set(section, specs, chosen);
@@ -445,6 +446,11 @@ public class WatchFragment extends Fragment {
         }
         cardRow.scrollToPosition(chosen);
         showList(chosen);
+        // One line a look at a section (the performance log): its lists and the chosen one's first posters, how quick.
+        List<Title> shownNow = Lists.quick(specs.get(chosen));
+        com.gathin.tvhomephone.live.VodShelves.timing(c, String.format(java.util.Locale.ROOT, "watch section=%s lists=%d first=%dms posters=%s",
+                section == 0 ? "discover" : section == 1 ? "movies" : "shows", specs.size(), android.os.SystemClock.uptimeMillis() - t0,
+                shownNow == null ? "after" : "at-once:" + shownNow.size()));
     }
 
     private void showList(int i) {
@@ -489,9 +495,16 @@ public class WatchFragment extends Fragment {
             pairBox.addView(card, new FrameLayout.LayoutParams(-1, -2));
             return;
         }
-        note.setVisibility(View.VISIBLE);
-        note.setText("Loading…");
-        posters.set(null);
+        // A playlist's category: its first posters at once, as kept with the categories; the whole list after.
+        List<Title> quick = Lists.quick(s);
+        if (quick != null && !quick.isEmpty()) {
+            note.setVisibility(View.GONE);
+            posters.set(quick);
+        } else {
+            note.setVisibility(View.VISIBLE);
+            note.setText("Loading…");
+            posters.set(null);
+        }
         App.io.execute(() -> {
             List<Title> got = null;
             String err = null;
