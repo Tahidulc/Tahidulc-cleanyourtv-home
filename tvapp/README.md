@@ -924,3 +924,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.42 | Near-instant start: channels, guide and films saved in a compact ready-made form (channels 3× and films 6× quicker to read); playlists and films refreshed only when due (every 12 hours by default, or on open), after the first screen and never during playback |
 | 4.43 | One Quality labels setting: Lines (2160p, 1080p, 720p) or Names (UHD, FHD, HD, SD), with 4K a plain UHD box; sources and film chips follow it too |
 | 4.44 | Movies, TV Shows and Home fill at once: a light row index kept in memory and on disk (rows in 3–19 ms instead of waiting for the whole catalogue), the first 3 rows in the first frame; a timing line in the memory log for each page opened |
+| 4.45 | Channel tiles: Classic or Tinted (a dark tile tinted by the logo's colour, the logo bare and large, a small quality pill), in Settings › Appearance › TV guide |
