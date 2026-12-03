@@ -348,7 +348,7 @@ final class GuideGrid extends View {
         long[] sp = span(channel(), cursor);
         double ws = winStart;
         float x0 = Math.max(Ui.f(COLUMN + GAP / 2f), xAt(sp[0], ws) + Ui.f(GAP / 2f)), x1 = Math.min(Ui.f(RIGHT - GAP / 2f), xAt(sp[1], ws) - Ui.f(GAP / 2f));
-        out.set(x0, Ui.f(y), Math.max(x0 + Ui.f(40), x1), Ui.f(y + cellH()));
+        out.set(x0, rowEdge(y), Math.max(x0 + Ui.f(40), x1), rowEdge(y + cellH()));
         return out;
     }
 
@@ -640,6 +640,24 @@ final class GuideGrid extends View {
         return ROWS_Y + i * pitch() - scroll;
     }
 
+    /**
+     * A row's top and foot on the screen (screen px, whole pixels): both from the row's design top (rowTop: the one pitch,
+     * the one scroll), the channel's tile and its programmes' cells drawn between the same two, at every density.
+     */
+    static float rowEdge(float designY) {
+        return Math.round(Ui.f(designY));
+    }
+
+    /** Tests: told each row as it is drawn (its channel's tile, its cells' top and foot, the left of what was drawn). */
+    interface Probe {
+        void row(int index, RectF tile, float tileRight, float cellsTop, float cellsBottom, float cellsLeft);
+    }
+
+    static Probe probe;
+    /** The row being drawn's leftmost cell (as drawn, lifted), for the probe. */
+    private float rowLeft;
+    private final RectF probeTile = new RectF();
+
     private static float xAt(long time, double ws) {
         return Ui.f(COLUMN + (float) ((time - ws) / 60_000.0) * PX_PER_MIN);
     }
@@ -681,7 +699,7 @@ final class GuideGrid extends View {
         // A row moved by hand (Move channel): raised, its edge in the accent, ▲▼ at its right (MoveMode).
         if (lifted != null && focus < channels.size() && channels.get(focus).key.equals(lifted)) {
             float y = rowTop(focus, scroll);
-            r.set(Ui.f(CH_X), Ui.f(y), Ui.f(RIGHT), Ui.f(y + cellH()));
+            r.set(Ui.f(CH_X), rowEdge(y), Ui.f(RIGHT), rowEdge(y + cellH()));
             MoveMode.drawLifted(c, r, Ui.f(RIGHT - 44f), Ui.f(y + cellH() / 2f), Look07.CARD_FRAME);
         }
         c.restore();
@@ -744,7 +762,10 @@ final class GuideGrid extends View {
     private void drawRow(Canvas c, int index, float y, long now, double ws, boolean bells, Channel playing, boolean here) {
         Channel ch = channels.get(index);
         float ch0 = cellH();
-        float top = Ui.f(y), bottom = Ui.f(y + ch0);
+        // The tile and the cells between the same whole-pixel top and foot (the family: "make sure it's correct for every
+        // channel logo panel and programme panel").
+        float top = rowEdge(y), bottom = rowEdge(y + ch0);
+        rowLeft = Float.MAX_VALUE;
         if (here && active) {
             // The soft band behind the remote's row.
             r.set(Ui.f(BAND_X), top - Ui.f(3f), Ui.f(RIGHT), bottom + Ui.f(3f));
@@ -756,9 +777,10 @@ final class GuideGrid extends View {
         }
         drawChannel(c, ch, top, bottom, channelLift.of(ch), playing != null && playing.key.equals(ch.key));
 
-        // Its programmes, from the first still on at the window's start (found by halves), clipped to the grid.
+        // Its programmes, from the first still on at the window's start (found by halves), clipped to the grid: nothing
+        // of them left of its edge (the gap after the channels' column), the remote's lifted one too.
         c.save();
-        c.clipRect(Ui.f(COLUMN - 4f), top - Ui.f(14f), Ui.f(1920f), bottom + Ui.f(14f));
+        c.clipRect(Ui.f(COLUMN), top - Ui.f(14f), Ui.f(1920f), bottom + Ui.f(14f));
         Guide.Schedule s = lib.schedule(ch.key);
         long we = (long) ws + SHOWN_MS + HALF;
         long kept = Catchup.earliest(ch, now);
@@ -789,6 +811,13 @@ final class GuideGrid extends View {
                     mark(ch, s, liftAt, now, kept, bells));
         }
         c.restore();
+        if (probe != null) {
+            float up = channelLift.of(ch);
+            probeTile.set(Ui.f(CH_X), top, Ui.f(CH_X + CH_W), bottom);
+            ChannelLook.lifted(probeTile, up, r);
+            float right = r.right + (up > 0f ? Ui.f(Look07.CHANNEL_RING) : 0f);
+            probe.row(index, probeTile, right, top, bottom, rowLeft == Float.MAX_VALUE ? Ui.f(COLUMN + GAP / 2f) : rowLeft);
+        }
     }
 
     private int mark(Channel ch, Guide.Schedule s, int i, long now, long kept, boolean bells) {
@@ -826,10 +855,15 @@ final class GuideGrid extends View {
         float rad = Ui.f(CELL_R), h = bottom - top;
         r.set(left, top, right, bottom);
         boolean scaled = up > 0.001f;
+        if (!scaled) rowLeft = Math.min(rowLeft, left);
         if (scaled) {
-            float k = 1f + (CELL_LIFT - 1f) * up;
+            // Lifted as much across as up (a long programme's cell doesn't swell sideways), and the row's first cell
+            // from its left edge (it grows right: never under the channel's tile).
+            float k = 1f + (CELL_LIFT - 1f) * up, kx = 1f + (k - 1f) * h / Math.max(1f, right - left);
+            float px = left - (k - 1f) * h / 2f < Ui.f(COLUMN + GAP / 2f) ? left : r.centerX();
             c.save();
-            c.scale(k, k, r.centerX(), r.centerY());
+            c.scale(kx, k, px, r.centerY());
+            rowLeft = Math.min(rowLeft, px + (left - px) * kx);
             float u = Math.min(1f, up);
             Shadows.draw(c, r, rad, SH_CELL, u);
             Shadows.glow(c, r, rad, GLOW_CELL, u);
