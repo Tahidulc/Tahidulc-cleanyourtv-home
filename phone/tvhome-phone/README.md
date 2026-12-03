@@ -160,6 +160,13 @@ playlist's categories after the other's. Live TV settings has Show in Homefield 
 comes): off, its channels, films and series go from Live TV, Watch, Home and search, kept on the phone so switching it
 back on is at once; the last one shown can't be switched off. Kept on this phone.
 
+Opening at once: Live TV, the guide, Home's picks and Watch's rows come from what the phone kept, with nothing asked
+of a provider before the first screen is drawn (the guide kept in a compact binary form, three days ahead at most). Live
+TV settings' Refresh playlists says how often the playlists, and the films and series Home and Watch pick from, are
+read again by themselves: every 6, 12 (as it comes) or 24 hours, or on open; the guide keeps its own six hours. A read
+that is due goes in the background once the first screen is up, never while a stream plays; an old films' list is
+shown at once and read again behind it. Refresh now, or Home pulled down, reads them all however new.
+
 Tighter boxes, the quality as its lines: every mark's box is the same size, 26 by 68 dp on the information panel and in
 the sources (the family: "make the boxes narrower and tighter"), its logo filling the room inside; a long logo is its mark
 and a short bold word (Dolby's double D and VISION or ATMOS, HDR10's colours and HDR10+), never a squashed wordmark. The

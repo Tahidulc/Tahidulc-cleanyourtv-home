@@ -53,6 +53,12 @@
     <string name="live_pass">Password</string>
     <string name="live_test_save">Test and save</string>
     <string name="live_refresh_now">Refresh now</string>
+    <string name="live_refresh_every">Refresh playlists: %1$s</string>
+    <string name="live_refresh_title">Refresh playlists</string>
+    <string name="live_refresh_6">Every 6 hours</string>
+    <string name="live_refresh_12">Every 12 hours</string>
+    <string name="live_refresh_24">Every 24 hours</string>
+    <string name="live_refresh_open">On open</string>
     <string name="live_remove">Remove</string>
     <string name="live_remove_ask">Remove every playlist, their channels and your Live TV favourites from this phone? Only from this phone: your tablet, the TVs and Homefield TV keep theirs. Playlists sync is switched off here so they don\'t come straight back; switch it on again in Settings, Sync.</string>
     <string name="live_removed_here">Removed from this phone only. Playlists sync is off here: switch it on in Settings, Sync to have the family\'s playlists again.</string>

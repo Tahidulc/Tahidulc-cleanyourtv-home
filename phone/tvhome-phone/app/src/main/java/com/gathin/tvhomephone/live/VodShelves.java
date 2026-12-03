@@ -107,7 +107,8 @@ public final class VodShelves {
     public static boolean refresh(Context c) {
         List<VodRows.Cat> out = new ArrayList<>();
         for (Sources.Entry e : Sources.visible(c)) {
-            File f = Vod.index(c, e);
+            // As kept: an old index is read again in the background, and its categories at the next look.
+            File f = Vod.indexNow(c, e);
             if (!f.exists()) continue;
             try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8), 64 * 1024)) {
                 out.addAll(categoriesOf(r, e.id, e.name));
@@ -156,7 +157,8 @@ public final class VodShelves {
         Sources.Entry e = null;
         for (Sources.Entry s : Sources.inUse(c)) if (s.id.equals(playlist)) e = s;
         if (e == null) return out;
-        File f = Vod.index(c, e);
+        // As kept, at once: an old index is read again in the background (Vod.indexNow).
+        File f = Vod.indexNow(c, e);
         try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8), 64 * 1024)) {
             out = titlesOf(r, series, name, MOST, e.id);
         } catch (IOException ignored) {

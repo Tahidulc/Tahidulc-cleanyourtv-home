@@ -181,16 +181,72 @@ public final class Vod {
         return Math.max(f.lastModified(), c.getSharedPreferences("vod_index", Context.MODE_PRIVATE).getLong("read:" + id, 0));
     }
 
-    /** DAY as used (the timing tests make every index due without touching its file). */
+    /**
+     * How old an Xtream account's index may be before it is read again: Settings › Live TV › Refresh playlists
+     * (RefreshPrefs), unless the timing tests set another (0: every index due, without touching its file).
+     */
     static volatile long dayMs = DAY;
 
-    /** A playlist's index now: an Xtream account's read again when a day old (or missing). */
-    static synchronized File index(Context c, Sources.Entry e) {
+    private static long maxAge(Context c) {
+        return dayMs != DAY ? dayMs : RefreshPrefs.maxAgeMs(c);
+    }
+
+    /** A playlist's index now: an Xtream account's read again when it is old (or missing). Waits for the provider. */
+    static File index(Context c, Sources.Entry e) {
+        return index(c, e, false);
+    }
+
+    /**
+     * A playlist's index as kept, at once, never waiting on the provider (Home's picks, Watch's rows, a category's
+     * titles): read from its provider here only when there is none yet. One that is old is read again in the background
+     * (after the first screen is drawn, never while a stream plays), and the next look sees the new one.
+     */
+    static File indexNow(Context c, Sources.Entry e) {
+        File f = file(c, e.id);
+        Source s = e.source;
+        boolean xtream = Source.XTREAM.equals(s.type);
+        if (!f.exists() || !header(f).equals(xtream ? XTREAM : M3U)) return index(c, e);
+        if (xtream && System.currentTimeMillis() - readAt(c, e.id, f) > maxAge(c)) later(c.getApplicationContext());
+        return f;
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean LATER = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /** The old indexes read again in the background: after the first screen, once nothing plays. */
+    private static void later(Context app) {
+        if (!LATER.compareAndSet(false, true)) return;
+        Runnable work = () -> {
+            try {
+                refreshStale(app, false);
+            } catch (RuntimeException ignored) {
+                // tried again at the next look
+            } finally {
+                LATER.set(false);
+            }
+        };
+        StartClock.whenPainted(() -> {
+            if (PlayLock.busy()) PlayLock.whenQuiet(() -> com.gathin.tvhomephone.App.io.execute(work));
+            else com.gathin.tvhomephone.App.io.execute(work);
+        });
+    }
+
+    /** Every playlist in use's index read again when it is old (force: however new: Refresh now, or each open). */
+    static void refreshStale(Context c, boolean force) {
+        for (Sources.Entry e : Sources.inUse(c)) {
+            try {
+                index(c, e, force);
+            } catch (RuntimeException ignored) {
+                // that one at the next look
+            }
+        }
+    }
+
+    private static synchronized File index(Context c, Sources.Entry e, boolean force) {
         File f = file(c, e.id);
         Source s = e.source;
         if (Source.XTREAM.equals(s.type)) {
             boolean ok = f.exists() && header(f).equals(XTREAM);
-            if (!ok || System.currentTimeMillis() - readAt(c, e.id, f) > dayMs) {
+            if (!ok || force || System.currentTimeMillis() - readAt(c, e.id, f) > maxAge(c)) {
                 // The same as last time: the index stays as it is (Home's catalogue not read again), only when it was read.
                 if (!xtream(c, s, f, ok)) {
                     c.getSharedPreferences("vod_index", Context.MODE_PRIVATE).edit().putLong("read:" + e.id, System.currentTimeMillis()).apply();

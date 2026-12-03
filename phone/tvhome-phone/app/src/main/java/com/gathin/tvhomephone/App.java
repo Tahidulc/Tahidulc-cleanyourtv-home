@@ -23,6 +23,9 @@ public class App extends Application {
         com.gathin.tvhomephone.live.QualityLabels.load(this);
         // An unexpected close noted (its kind and where, never its words), to be passed on (CrashNote).
         CrashNote.install(this);
+        // A start's timing in the performance log, behind its debug flag (debug builds, or log.tag.TvHomeStart at DEBUG).
+        com.gathin.tvhomephone.live.StartClock.on = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                || android.util.Log.isLoggable(com.gathin.tvhomephone.live.StartClock.TAG, android.util.Log.DEBUG);
         // Each part's start-up (the sync client, the alerts), set up in their own packages.
         Startup.run(this);
         com.gathin.tvhomephone.sports.Espn.wornKept(this);   // the kits named for today's games

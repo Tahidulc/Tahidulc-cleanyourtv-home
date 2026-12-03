@@ -194,7 +194,8 @@ public final class Catalogue {
         List<File> files = new ArrayList<>();
         StringBuilder sig = new StringBuilder();
         for (Sources.Entry e : use) {
-            File f = Vod.index(c, e);
+            // As kept, at once (an old index is read again in the background: Vod.indexNow).
+            File f = Vod.indexNow(c, e);
             files.add(f);
             sig.append(f.getName()).append(':').append(f.lastModified()).append(':').append(f.length()).append(';');
         }

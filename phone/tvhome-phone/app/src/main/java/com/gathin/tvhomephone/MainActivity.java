@@ -42,12 +42,31 @@ public class MainActivity extends AppCompatActivity {
     private int shownId, insetTop, insetBottom, insetIme, insetLeft, insetRight;
 
     /** A tablet's type a little larger (Wide); a phone's as it is. */
+    /** The first frame drawn (or PAINT_WAIT_MS passed): what waited for it goes now; the start's line written later. */
+    private void firstPaint(android.view.View v) {
+        Runnable painted = () -> com.gathin.tvhomephone.live.StartClock.mark("paint");
+        android.view.ViewTreeObserver.OnDrawListener[] once = new android.view.ViewTreeObserver.OnDrawListener[1];
+        once[0] = () -> {
+            App.main.post(painted);
+            App.main.post(() -> {
+                if (v.getViewTreeObserver().isAlive()) v.getViewTreeObserver().removeOnDrawListener(once[0]);
+            });
+        };
+        v.getViewTreeObserver().addOnDrawListener(once[0]);
+        App.main.postDelayed(painted, com.gathin.tvhomephone.live.StartClock.PAINT_WAIT_MS);
+        android.content.Context app = getApplicationContext();
+        App.main.postDelayed(() -> com.gathin.tvhomephone.live.StartClock.write(app), 20_000L);
+    }
+
     @Override protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(com.gathin.tvhomephone.glass.Wide.wrap(base));
     }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // The start timed (live.StartClock): the playlists' refreshes wait for the first screen to be drawn. (Not in the JVM
+        // tests, which don't draw; the gate is tested on its own.)
+        if (!"robolectric".equals(Build.FINGERPRINT)) com.gathin.tvhomephone.live.StartClock.begin();
         root = new FrameLayout(this);
         root.setBackgroundColor(Glass.GROUND);
         content = new FrameLayout(this);
@@ -69,6 +88,7 @@ public class MainActivity extends AppCompatActivity {
         barPlace.setMargins(side, 0, side, Glass.dp(this, Glass.BAR_GAP_DP));
         root.addView(tabs, barPlace);
         setContentView(root);
+        firstPaint(root);
         // Edge to edge: the glass pages and Live TV draw under the status bar and the camera's cutout (upright or on its
         // side, no black band where the notch is); the others are kept between the bars and the cutout (fitPage).
         com.gathin.tvhomephone.live.FullScreen.intoCutout(getWindow());

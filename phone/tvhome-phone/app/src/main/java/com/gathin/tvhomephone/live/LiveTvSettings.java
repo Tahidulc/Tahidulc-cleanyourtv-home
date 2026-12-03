@@ -161,6 +161,31 @@ public final class LiveTvSettings {
         MaterialButton removeAll = button(c, R.string.live_remove_all, false);
         second.addView(removeAll);
         col.addView(second);
+        // Refresh playlists: how often they are read again by themselves (RefreshPrefs); between, the app opens on its copy.
+        LinearLayout third = new LinearLayout(c);
+        third.setPadding(0, Ui.dp(c, 6), 0, 0);
+        MaterialButton every = button(c, R.string.live_refresh_title, false);
+        Runnable everyLabel = () -> every.setText(c.getString(R.string.live_refresh_every, refreshName(c, RefreshPrefs.hours(c))));
+        everyLabel.run();
+        every.setOnClickListener(v -> {
+            String[] names = new String[RefreshPrefs.HOURS_CHOICES.length];
+            int at = 0;
+            for (int i = 0; i < names.length; i++) {
+                names[i] = refreshName(c, RefreshPrefs.HOURS_CHOICES[i]);
+                if (RefreshPrefs.HOURS_CHOICES[i] == RefreshPrefs.hours(c)) at = i;
+            }
+            new AlertDialog.Builder(c)
+                    .setTitle(R.string.live_refresh_title)
+                    .setSingleChoiceItems(names, at, (d, which) -> {
+                        RefreshPrefs.setHours(c, RefreshPrefs.HOURS_CHOICES[which]);
+                        everyLabel.run();
+                        d.dismiss();
+                    })
+                    .setNegativeButton(R.string.live_cancel, null)
+                    .show();
+        });
+        third.addView(every);
+        col.addView(third);
         col.addView(status);
         playing(c, col);
 
@@ -198,6 +223,7 @@ public final class LiveTvSettings {
             String active = Sources.active(c);
             boolean any = !all.isEmpty();
             refresh.setVisibility(any ? View.VISIBLE : View.GONE);
+            every.setVisibility(any ? View.VISIBLE : View.GONE);
             removeAll.setVisibility(any ? View.VISIBLE : View.GONE);
             useLabel.setVisibility(all.size() > 1 ? View.VISIBLE : View.GONE);
             useScroll.setVisibility(all.size() > 1 ? View.VISIBLE : View.GONE);
@@ -269,7 +295,7 @@ public final class LiveTvSettings {
         });
         refresh.setOnClickListener(v -> {
             status.setText(R.string.live_checking);
-            lib.refresh((n, error) -> {
+            lib.refreshNow((n, error) -> {
                 if (error != null) {
                     status.setText(error);
                     status.setTextColor(Ui.PINK);
@@ -305,7 +331,17 @@ public final class LiveTvSettings {
         return col;
     }
 
-    /** One playlist's card: its name (and whether it is in use), its kind and host, when it runs out, its channels. */
+    /** A Refresh playlists choice's name. */
+    static String refreshName(Context c, int hours) {
+        switch (hours) {
+            case 6: return c.getString(R.string.live_refresh_6);
+            case 24: return c.getString(R.string.live_refresh_24);
+            case RefreshPrefs.ON_OPEN: return c.getString(R.string.live_refresh_open);
+            default: return c.getString(R.string.live_refresh_12);
+        }
+    }
+
+        /** One playlist's card: its name (and whether it is in use), its kind and host, when it runs out, its channels. */
     private static View card(Context c, Library lib, Sources.Entry e, boolean used, boolean several, long now, Runnable edit,
                              Runnable remove) {
         LinearLayout card = new LinearLayout(c);

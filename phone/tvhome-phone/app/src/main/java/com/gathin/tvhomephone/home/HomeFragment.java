@@ -122,6 +122,8 @@ public class HomeFragment extends Fragment implements HomeScreen.Host {
         Context c = requireContext();
         screen = new HomeScreen(c, this);
         screen.swipe.setOnRefreshListener(() -> {
+            // Pulled down: the playlists read again now too (their films and series however new), in the background.
+            com.gathin.tvhomephone.live.Library.get(c).refreshNow(null);
             load();
             picks(true);
             headlines(true);

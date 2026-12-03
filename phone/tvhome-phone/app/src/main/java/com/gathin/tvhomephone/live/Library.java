@@ -37,13 +37,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Live TV's channels and guide from the family's own source: read from the provider off the main thread, kept on disk in
- * the app's private files (drawn at once next time), the channels again after a day and the guide after six hours. Holds
+ * the app's private files (drawn at once next time, nothing read from the provider before the first screen is up), the
+ * channels again as Refresh playlists says (every 12 hours as it comes) and the guide after six hours. Holds
  * the index that finds a broadcaster's channel by name (LiveLinks), and the guide's search index (ProgrammeSearch).
  * Channels hidden on this phone (Hidden) are left out of every list, search and Similar channels it gives.
  */
 public final class Library {
     public static final String ALL = "", FAVOURITES = "★", RECENT = "↺";
-    static final long REFRESH_MS = 24 * 3600_000L, GUIDE_MS = 6 * 3600_000L;
+    /** The guide read again on its own schedule; the playlists as Settings › Live TV › Refresh playlists says (RefreshPrefs). */
+    static final long GUIDE_MS = 6 * 3600_000L;
     private static Library instance;
 
     private final Context app;
@@ -635,14 +637,18 @@ public final class Library {
     /** The cached channels read if they haven't been, then a refresh when they or the guide are old. Any thread. */
     public void ensure() {
         if (read) {
-            maybeRefresh();
+            // Something to show: a refresh that is due waits for the first screen (at once once it is up).
+            if (channels.isEmpty()) maybeRefresh();
+            else StartClock.whenPainted(refreshAfterPaint);
             return;
         }
         App.io.execute(() -> {
             boolean listed = false;
             synchronized (this) {
                 if (!read) {
+                    long t = UpdateLog.now();
                     listed = readChannels();
+                    StartClock.note("cache.live", UpdateLog.now() - t);
                     read = true;
                 }
             }
@@ -655,7 +661,10 @@ public final class Library {
                 }
                 changed();
             }
-            maybeRefresh();
+            // Shown from the copies: a refresh that is due waits for the first screen to be drawn; with nothing to show,
+            // the playlists are read at once.
+            if (listed) StartClock.whenPainted(refreshAfterPaint);
+            else maybeRefresh();
         });
     }
 
@@ -687,17 +696,27 @@ public final class Library {
         return playing && (waitingSince == 0 || now - waitingSince < REFRESH_WAIT_MS);
     }
 
+    /** How many automatic refreshes were started (the tests). */
+    static final java.util.concurrent.atomic.AtomicInteger autoRefreshes = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** maybeRefresh as one runnable: asked for several times before the first screen, it waits there once. */
+    private final Runnable refreshAfterPaint = this::maybeRefresh;
+
     private void maybeRefresh() {
-        if (Sources.inUse(app).isEmpty()) return;
+        // A read under way already: it is the refresh.
+        if (Sources.inUse(app).isEmpty() || busy.get()) return;
         long now = System.currentTimeMillis();
         boolean changed = channels.isEmpty() || !Sources.fingerprint(app).equals(fingerprint);
-        boolean lists = changed || now - loadedAt > REFRESH_MS;
+        // Settings › Live TV › Refresh playlists: every 6, 12 or 24 hours, or each time the app opens.
+        boolean start = RefreshPrefs.firstStart(app);
+        boolean lists = changed || start || RefreshPrefs.due(RefreshPrefs.hours(app), loadedAt, now);
         boolean guide = !lists && !guideUrl.isEmpty() && now - guideAt > GUIDE_MS;
         if (!lists && !guide) {
             refreshWaitingSince = 0;
             return;
         }
         if (!changed && refreshWaits(PlayLock.busy(), refreshWaitingSince, now)) {
+            if (start) RefreshPrefs.startAgain();
             if (refreshWaitingSince == 0) {
                 refreshWaitingSince = now;
                 // Still playing then: it goes all the same.
@@ -707,8 +726,13 @@ public final class Library {
             return;
         }
         refreshWaitingSince = 0;
-        if (lists) refresh(null);
-        else refreshGuide();
+        StartClock.mark("refresh");
+        autoRefreshes.incrementAndGet();
+        if (lists) {
+            refresh(null);
+            // The films and series Home picks from, read again with them (their own age: Vod.dayMs, the same setting).
+            App.io.execute(() -> Vod.refreshStale(app, start));
+        } else refreshGuide();
     }
 
     /** The channels of the playlists in use read again from their providers now (then the guides). */
@@ -718,6 +742,15 @@ public final class Library {
             return;
         }
         load(null, null, null, cb);
+    }
+
+    /**
+     * Asked for (Refresh now, Home pulled down): the channels and guide read again now, and the films and series Home and
+     * Watch pick from (the playlists' indexes) however new, in the background; nothing waits for a stream to stop.
+     */
+    public void refreshNow(Callback cb) {
+        refresh(cb);
+        if (!Sources.inUse(app).isEmpty()) App.io.execute(() -> Vod.refreshStale(app, true));
     }
 
     /**
@@ -936,6 +969,15 @@ public final class Library {
         guideAt = 0;
         //noinspection ResultOfMethodCallIgnored
         file("guide.tsv").delete();
+        //noinspection ResultOfMethodCallIgnored
+        file(GUIDE_COPY).delete();
+    }
+
+    /** The guide's disk copy: Packed's binary form (GuideCopy), or the text one from before it, read once. */
+    static final String GUIDE_COPY = "guide.bin";
+
+    private boolean guideKept() {
+        return file(GUIDE_COPY).exists() || file("guide.tsv").exists();
     }
 
     /** How many channels the playlists gave before the ones in several were made one. */
@@ -1403,7 +1445,7 @@ public final class Library {
                 android.content.SharedPreferences p = app.getSharedPreferences("live_lists", Context.MODE_PRIVATE);
                 String sig = Fetch.key(urls + "|" + fingerprint);
                 // The servers asked with what they said last time while the guide on the phone is theirs and new enough.
-                boolean ask = !guide.isEmpty() && now - guideAt < GUIDE_FRESH_MS && file("guide.tsv").exists()
+                boolean ask = !guide.isEmpty() && now - guideAt < GUIDE_FRESH_MS && guideKept()
                         && sig.equals(p.getString("guideUrls", ""));
                 List<String> list = new ArrayList<>();
                 for (String url : urls.split(" ")) if (!url.isEmpty() && !list.contains(url)) list.add(url);
@@ -1504,6 +1546,19 @@ public final class Library {
     }
 
     private void writeGuide() {
+        try {
+            GuideCopy.write(file(GUIDE_COPY), fingerprint, guideAt, guide, System.currentTimeMillis());
+            //noinspection ResultOfMethodCallIgnored
+            file("guide.tsv").delete();
+            return;
+        } catch (IOException e) {
+            // the text copy as before
+        }
+        writeGuideText();
+    }
+
+    /** The guide's text copy (guide.tsv): only when the binary one couldn't be written. */
+    private void writeGuideText() {
         File f = file("guide.tsv"), tmp = file("guide.tsv.tmp");
         try (Writer w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8), 64 * 1024)) {
             // v3: each programme's picture after its description; v4: then its kind (PicSources.categoryCode).
@@ -1581,6 +1636,29 @@ public final class Library {
     }
 
     private void readGuide(String fp) {
+        long t = UpdateLog.now(), now = System.currentTimeMillis();
+        // A text copy there is newer than any binary one (writing the binary takes the text away).
+        GuideCopy.Got got = file("guide.tsv").exists() ? null : GuideCopy.read(file(GUIDE_COPY), fp, now - Guide.BEHIND_MS);
+        if (got != null) {
+            guide = got.guide;
+            guideAt = got.at;
+            StartClock.note("cache.guide", UpdateLog.now() - t);
+            return;
+        }
+        readGuideText(fp);
+        StartClock.note("cache.guide.tsv", UpdateLog.now() - t);
+        if (!guide.isEmpty() && file("guide.tsv").exists()) {
+            try {
+                GuideCopy.write(file(GUIDE_COPY), fp, guideAt, guide, now);
+                //noinspection ResultOfMethodCallIgnored
+                file("guide.tsv").delete();
+            } catch (IOException ignored) {
+                // read from the text copy again next time
+            }
+        }
+    }
+
+    private void readGuideText(String fp) {
         File f = file("guide.tsv");
         if (!f.exists()) return;
         Map<String, Guide.Builder> b = new HashMap<>();
@@ -1631,6 +1709,27 @@ public final class Library {
         Guide.Schedule[] s = new Guide.Schedule[ch.size()];
         if (!g.isEmpty()) for (int i = 0; i < s.length; i++) s[i] = g.get(ch.get(i).key);
         programmes = new ProgrammeSearch.Index(ch, s);
+    }
+
+    // ---- the tests ------------------------------------------------------------------------------------------
+
+    /** Tests: as a new start of the app: nothing read yet (the disk copies read again on the next ensure()). */
+    static void forgetRead(Library l) {
+        synchronized (l) {
+            l.read = false;
+            l.guide = Collections.emptyMap();
+            l.guideAt = 0;
+        }
+    }
+
+    /** Tests: when the channels were read from their providers, as if it were then. */
+    static void setLoadedAtForTests(Library l, long at) {
+        l.loadedAt = at;
+        l.app.getSharedPreferences("live_lists", Context.MODE_PRIVATE).edit().putLong(LOADED_AT, at).apply();
+    }
+
+    static File fileOf(Library l, String name) {
+        return l.file(name);
     }
 
     // ---- listeners ------------------------------------------------------------------------------------------
