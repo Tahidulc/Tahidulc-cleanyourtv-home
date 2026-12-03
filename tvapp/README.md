@@ -901,3 +901,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.38 | Tiles flat (no shadow or gloss); the added-time tab the board's full width; the Premier League lion only, no words, from ESPN's logo too; substitutes' pictures on the pop-outs (both players' ids read, their headshots fetched) |
 | 4.39 | The date and clock only with the OK panel and the settings bar, never while changing channel |
 | 4.40 | Home, Movies and TV Shows built only from the IPTV playlist's own categories, in its order (adult ones hidden), with TorBox's copies beside each title on its page; a card's name drawn once |
+| 4.41 | Each playlist its own section in the guide, the channel list and Search, with a Show in Homefield switch per playlist; the information panel's channel logo big in its left column, no name under it |
