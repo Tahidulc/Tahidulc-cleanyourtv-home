@@ -53,6 +53,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.TvHome.Edge"
             android:exported="true"
             android:launchMode="singleTask">
             <intent-filter>
@@ -72,6 +73,7 @@
         <!-- Watch: a film or episode from the family's own playlist (Vod), full screen on its side. -->
         <activity
             android:name=".live.VodPlayerActivity"
+            android:theme="@style/Theme.TvHome.Player"
             android:exported="false"
             android:supportsPictureInPicture="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
@@ -79,12 +81,14 @@
         <!-- Two games at once, on the phone on its side. -->
         <activity
             android:name=".live.TwoGamesActivity"
+            android:theme="@style/Theme.TvHome.Player"
             android:exported="false"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
 
         <activity
             android:name=".live.PlayerActivity"
+            android:theme="@style/Theme.TvHome.Player"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:supportsPictureInPicture="true"
@@ -116,6 +120,7 @@
         <!-- A highlight clip (ESPN's own), full screen. -->
         <activity
             android:name=".sports.ClipPlayerActivity"
+            android:theme="@style/Theme.TvHome.Player"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden" />
 

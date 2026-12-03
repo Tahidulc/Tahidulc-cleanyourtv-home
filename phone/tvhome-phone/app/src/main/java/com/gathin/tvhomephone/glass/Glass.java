@@ -155,7 +155,8 @@ public final class Glass {
         Context c = v.getContext();
         int bar = dp(c, BAR_DP + BAR_GAP_DP + 16);
         ViewCompat.setOnApplyWindowInsetsListener(v, (view, ins) -> {
-            Insets s = ins.getInsets(WindowInsetsCompat.Type.systemBars());
+            // The cutout too: the page's ground goes under it, its words and buttons stay clear of it.
+            Insets s = ins.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             int ime = ins.getInsets(WindowInsetsCompat.Type.ime()).bottom;
             f.fit(s.left, s.top, s.right, Math.max(s.bottom + bar, ime));
             return ins;

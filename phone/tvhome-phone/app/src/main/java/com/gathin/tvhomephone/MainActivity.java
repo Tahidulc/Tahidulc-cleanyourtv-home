@@ -39,7 +39,7 @@ public class MainActivity extends AppCompatActivity {
     private FrameLayout root, content;
     private FrameLayout.LayoutParams barPlace;
     /** The tab whose page shows (0 before the first); the status bar's, the navigation bar's and the keyboard's heights. */
-    private int shownId, insetTop, insetBottom, insetIme;
+    private int shownId, insetTop, insetBottom, insetIme, insetLeft, insetRight;
 
     /** A tablet's type a little larger (Wide); a phone's as it is. */
     @Override protected void attachBaseContext(android.content.Context base) {
@@ -69,15 +69,19 @@ public class MainActivity extends AppCompatActivity {
         barPlace.setMargins(side, 0, side, Glass.dp(this, Glass.BAR_GAP_DP));
         root.addView(tabs, barPlace);
         setContentView(root);
-        // Edge to edge: the glass pages and Live TV draw under the status bar; the others are kept between the bars (fitPage).
+        // Edge to edge: the glass pages and Live TV draw under the status bar and the camera's cutout (upright or on its
+        // side, no black band where the notch is); the others are kept between the bars and the cutout (fitPage).
+        com.gathin.tvhomephone.live.FullScreen.intoCutout(getWindow());
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         getWindow().setStatusBarColor(Color.TRANSPARENT);
         getWindow().setNavigationBarColor(Color.TRANSPARENT);
         WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightStatusBars(false);
         WindowCompat.getInsetsController(getWindow(), root).setAppearanceLightNavigationBars(false);
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, ins) -> {
-            Insets s = ins.getInsets(WindowInsetsCompat.Type.systemBars());
+            Insets s = ins.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             insetTop = s.top;
+            insetLeft = s.left;
+            insetRight = s.right;
             insetBottom = s.bottom;
             insetIme = ins.getInsets(WindowInsetsCompat.Type.ime()).bottom;
             barPlace.bottomMargin = s.bottom + Glass.dp(this, Glass.BAR_GAP_DP);
@@ -252,7 +256,8 @@ public class MainActivity extends AppCompatActivity {
         boolean fills = fillsWindow(shownId);
         int room = Glass.dp(this, Glass.BAR_DP + Glass.BAR_GAP_DP + 6);
         // The keyboard, when up, lifts the page's foot above it (Settings' playlist fields).
-        content.setPadding(0, fills ? 0 : insetTop, 0, fills ? 0 : Math.max(insetBottom + room, insetIme));
+        content.setPadding(fills ? 0 : insetLeft, fills ? 0 : insetTop, fills ? 0 : insetRight,
+                fills ? 0 : Math.max(insetBottom + room, insetIme));
         // Under the page as it slides in or out: the glass's ground, the guide's black (GuideLook) or the navy (the
         // colour theme's ground on a tinted one: live.Theme).
         root.setBackgroundColor(glassPage(shownId) ? Glass.GROUND : shownId == R.id.tab_live ? Color.BLACK

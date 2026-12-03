@@ -13,4 +13,16 @@
 
     <!-- Before Android 12 there is no system splash: the window's own dark ground shows while the app starts. -->
     <style name="Theme.TvHome" parent="Base.Theme.TvHome" />
+
+    <!-- The main screen, edge to edge: its ground behind the status bar, the cutout and the navigation bar, its pages
+         padded clear of them (MainActivity). From Android 9 it lays out in the cutout too (values-v28, values-v30). -->
+    <style name="Theme.TvHome.Edge" parent="Theme.TvHome">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- The full-screen players (FullScreen): as Edge, on black, the picture under the cutout. -->
+    <style name="Theme.TvHome.Player" parent="Theme.TvHome.Edge">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 </resources>

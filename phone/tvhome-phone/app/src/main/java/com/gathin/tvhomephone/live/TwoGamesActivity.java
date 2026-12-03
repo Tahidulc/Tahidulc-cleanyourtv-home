@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -27,9 +26,6 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowCompat;
-import androidx.core.view.WindowInsetsCompat;
-import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.PlaybackException;
@@ -131,22 +127,9 @@ public final class TwoGamesActivity extends AppCompatActivity {
         super.onCreate(state);
         lib = Library.get(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        if (Build.VERSION.SDK_INT >= 30) {
-            WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-            getWindow().setAttributes(lp);
-        } else if (Build.VERSION.SDK_INT >= 28) {
-            WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-            getWindow().setAttributes(lp);
-        }
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        getWindow().setStatusBarColor(Color.TRANSPARENT);
-        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        // Under the camera's cutout, edge to edge with the bars away (FullScreen): the pictures use the whole screen.
+        FullScreen.enter(this);
         setContentView(build());
-        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        bars.hide(WindowInsetsCompat.Type.systemBars());
-        bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
 
         sides[0].ch = lib.byKey(getIntent().getStringExtra(EXTRA_FIRST));
         sides[1].ch = lib.byKey(getIntent().getStringExtra(EXTRA_SECOND));
@@ -236,8 +219,8 @@ public final class TwoGamesActivity extends AppCompatActivity {
         root.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
         ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
-            cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout());
-            stage.setPadding(cut.left, cut.top, cut.right, cut.bottom);
+            // The pictures' stage is never padded (they reach under the cutout); the bar of controls keeps clear of it.
+            cut = FullScreen.controls(insets);
             bar.setPadding(pad + cut.left, Ui.dp(this, 8), pad + cut.right, Ui.dp(this, 10) + cut.bottom);
             place(false);
             return insets;
@@ -247,6 +230,12 @@ public final class TwoGamesActivity extends AppCompatActivity {
         });
         stage.setOnClickListener(v -> showBar());
         return root;
+    }
+
+    /** Back in front (a menu gone): the bars put away again. */
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) FullScreen.hideBars(this);
     }
 
     private void buildSide(Side s) {
