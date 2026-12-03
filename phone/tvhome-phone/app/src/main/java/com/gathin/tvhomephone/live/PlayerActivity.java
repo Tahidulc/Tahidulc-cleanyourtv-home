@@ -10,7 +10,6 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
-import android.graphics.Color;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -39,9 +38,7 @@ import androidx.annotation.OptIn;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.core.widget.NestedScrollView;
 import androidx.lifecycle.Lifecycle;
 import androidx.media3.common.C;
@@ -268,19 +265,9 @@ public class PlayerActivity extends AppCompatActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // Whichever way the phone is held, upright too (opened by turning it on its side: on its side it stays, orient()).
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR);
-        // Under the camera's cutout as well, so the picture reaches the very edge.
-        if (Build.VERSION.SDK_INT >= 30) {
-            WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
-            getWindow().setAttributes(lp);
-        } else if (Build.VERSION.SDK_INT >= 28) {
-            WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-            getWindow().setAttributes(lp);
-        }
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        getWindow().setStatusBarColor(Color.TRANSPARENT);
-        getWindow().setNavigationBarColor(Color.TRANSPARENT);
+        // Under the camera's cutout as well, edge to edge with the bars put away, so the picture reaches the very edge
+        // (FullScreen); only the controls are kept clear of the cutout (the insets' listener in build()).
+        FullScreen.enter(this);
         setContentView(build());
         captions = new LiveCaptions(this, captionView, new LiveCaptions.Host() {
             @Override public boolean channelHasOwn() { return ownSubtitles() != null; }
@@ -292,9 +279,6 @@ public class PlayerActivity extends AppCompatActivity {
 
             @Override public boolean casting() { return com.gathin.tvhomephone.cast.Casting.active(); }
         });
-        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        bars.hide(WindowInsetsCompat.Type.systemBars());
-        bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         landscape = isLandscape(getResources().getConfiguration());
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
@@ -408,6 +392,12 @@ public class PlayerActivity extends AppCompatActivity {
     @Override protected void onResume() {
         super.onResume();
         watchTurns(true);
+    }
+
+    /** Back in front (a dialog or sheet gone, the small window closed): the bars put away again. */
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) FullScreen.hideBars(this);
     }
 
     @Override protected void onPause() {
@@ -956,6 +946,8 @@ public class PlayerActivity extends AppCompatActivity {
 
     @Override public void onPictureInPictureModeChanged(boolean inPip, @NonNull Configuration cfg) {
         super.onPictureInPictureModeChanged(inPip, cfg);
+        // Back from the small window: full screen again, under the cutout, the bars away.
+        if (!inPip) FullScreen.enter(this);
         extras.pip(inPip);
         if (inPip) captions.pause();
         if (inPip) {

@@ -17,9 +17,6 @@ import java.util.List;
 import androidx.annotation.NonNull;
 import androidx.annotation.OptIn;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.view.WindowCompat;
-import androidx.core.view.WindowInsetsCompat;
-import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.C;
 import androidx.media3.common.PlaybackException;
@@ -88,6 +85,8 @@ public final class VodPlayerActivity extends AppCompatActivity {
     private VodSubtitles subs;
     /** The information bar: the name, then where it plays from and the picture's and sound's marks. */
     private LinearLayout infoBar, topRight;
+    /** The cutout and the bars, as the controls keep clear of them (FullScreen.controls). */
+    private androidx.core.graphics.Insets cut = androidx.core.graphics.Insets.NONE;
     /** Where it plays from, then the picture's and sound's marks (Marks), on to a second line when they don't fit. */
     private Marks.Flow tagRow;
     private View nextCard;
@@ -283,11 +282,15 @@ public final class VodPlayerActivity extends AppCompatActivity {
         board.changed = guard::poke;
         board.view.setVisibility(ScoreBoard.on(this) ? View.VISIBLE : View.GONE);
         setRequestedOrientation(TURNS[Math.max(0, Math.min(TURNS.length - 1, look().getInt("turn", 0)))]);
+        // Under the camera's cutout, edge to edge with the bars away (FullScreen): the film reaches the very edge (fitted,
+        // centred, at its own shape unless Fill or Zoom is chosen, which fill under the cutout too). The video is never
+        // padded; the controls (the Glass overlay, the scoreboard, Up next) keep clear of the cutout and the bars.
+        FullScreen.enter(this);
+        FullScreen.padControls(root, ins -> {
+            cut = FullScreen.controls(ins);
+            clearCutout();
+        }, glass);
         setContentView(root);
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        bars.hide(WindowInsetsCompat.Type.systemBars());
-        bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
 
         DefaultRenderersFactory renderers = new DefaultRenderersFactory(this)
                 .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
@@ -881,8 +884,31 @@ public final class VodPlayerActivity extends AppCompatActivity {
         if (android.os.Build.VERSION.SDK_INT < 31 && pipSupported() && player != null && player.isPlaying()) enterPip();
     }
 
+    /** The scoreboard and Up next, in from the cutout's side and the bars as much as they cover. */
+    private void clearCutout() {
+        if (board != null && board.view.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams bp = (FrameLayout.LayoutParams) board.view.getLayoutParams();
+            bp.leftMargin = Ui.dp(this, 22) + cut.left;
+            bp.topMargin = Ui.dp(this, 18) + cut.top;
+            board.view.setLayoutParams(bp);
+        }
+        if (nextCard != null && nextCard.getLayoutParams() instanceof FrameLayout.LayoutParams) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) nextCard.getLayoutParams();
+            lp.rightMargin = Ui.dp(this, 24) + cut.right;
+            lp.bottomMargin = Ui.dp(this, 24) + cut.bottom;
+            nextCard.setLayoutParams(lp);
+        }
+    }
+
+    /** Back in front (a dialog or sheet gone, the small window closed): the bars put away again. */
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) FullScreen.hideBars(this);
+    }
+
     @Override public void onPictureInPictureModeChanged(boolean inPip, @NonNull android.content.res.Configuration cfg) {
         super.onPictureInPictureModeChanged(inPip, cfg);
+        if (!inPip) FullScreen.enter(this);
         if (board != null) board.view.setVisibility(inPip || !ScoreBoard.on(this) ? View.GONE : View.VISIBLE);
         if (inPip) {
             if (leaveOnPip) {
@@ -1019,6 +1045,7 @@ public final class VodPlayerActivity extends AppCompatActivity {
         lp.rightMargin = lp.bottomMargin = Ui.dp(this, 24);
         root.addView(card, lp);
         nextCard = card;
+        clearCutout();
         int[] left = {NEXT_IN};
         Runnable[] count = new Runnable[1];
         count[0] = () -> {

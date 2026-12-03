@@ -12,9 +12,6 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.annotation.OptIn;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.core.view.WindowCompat;
-import androidx.core.view.WindowInsetsCompat;
-import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.media3.common.AudioAttributes;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
@@ -38,6 +35,11 @@ public final class ClipPlayerActivity extends AppCompatActivity {
         return new Intent(c, ClipPlayerActivity.class).putExtra(URL, url).putExtra(TITLE, title == null ? "" : title);
     }
 
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) com.gathin.tvhomephone.live.FullScreen.hideBars(this);
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         String url = getIntent().getStringExtra(URL);
@@ -45,10 +47,9 @@ public final class ClipPlayerActivity extends AppCompatActivity {
             finish();
             return;
         }
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        bars.hide(WindowInsetsCompat.Type.systemBars());
-        bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        // Under the camera's cutout, edge to edge with the bars away: the clip reaches the very edge; only its title and
+        // the player's controls keep clear of the cutout.
+        com.gathin.tvhomephone.live.FullScreen.enter(this);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF000000);
         view = new PlayerView(this);
@@ -72,6 +73,13 @@ public final class ClipPlayerActivity extends AppCompatActivity {
         top.addView(close, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
         root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         view.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) v -> top.setVisibility(v));
+        android.view.View controls = view.findViewById(androidx.media3.ui.R.id.exo_controller);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, ins) -> {
+            androidx.core.graphics.Insets cut = com.gathin.tvhomephone.live.FullScreen.controls(ins);
+            top.setPadding(pad + cut.left, pad + cut.top, pad + cut.right, pad);
+            if (controls != null) controls.setPadding(cut.left, cut.top, cut.right, cut.bottom);
+            return ins;
+        });
         setContentView(root);
         player = new ExoPlayer.Builder(this).build();
         player.setAudioAttributes(AudioAttributes.DEFAULT, true);

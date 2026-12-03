@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 9 and later: edge to edge into the camera's cutout too (shortEdges), so no black band is left where the
+         notch is, upright or on its side (the family, 3 Dec). The players' theme (Theme.TvHome.Player) has it from here. -->
+    <style name="Theme.TvHome.Edge" parent="Theme.TvHome">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>
