@@ -395,6 +395,72 @@ public class TilesAlertsTest {
         assertEquals(0, count(draw(l.drop), 0xFFFF00FF));
     }
 
+    /** Cards, substitutions and goals ask for their players' photos (by id, else by name) as they are made, and the line-ups are fetched once. */
+    @Test public void cardsSubsAndGoalsAskForPhotosAndTheLineUpsArePrefetchedOnce() {
+        BoardLayer l = layer(BoardBug.Style.TILES);
+        List<String> asked = new ArrayList<>();
+        BoardLayer.FaceSource was = BoardLayer.faceSource;
+        BoardLayer.faceSource = (c, name, club, id) -> {
+            asked.add(name + "|" + club + "|" + id);
+            return solid(0xFFFF00FF);
+        };
+        try {
+            // a card with only the player's name still asks (the name lookup finds him)
+            BoardDrop.Drop card = l.cardDrop("YELLOW CARD", BoardPrefs.YELLOW, new String[]{"70'", "Yellow Card", "Rowan Hale", "home", "k1", "", "", ""});
+            l.face(card, "Rowan Hale", "", "Whitebrook");
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(asked.toString(), asked.contains("Rowan Hale|Whitebrook|"));
+            assertNotNull("the card's photo", card.photo);
+            assertEquals(0, card.facesLeft.get());
+            // a substitution: both players asked for, by their ids
+            List<String[]> group = new ArrayList<>();
+            group.add(new String[]{"sub", "63'", "home", "Mateo Voss", "301744", "Eli Brandt", "254019"});
+            BoardDrop.Drop sub = l.subsDrop(group);
+            asked.clear();
+            l.faces(sub, "Whitebrook");
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(asked.toString(), 2, asked.size());
+            assertTrue(asked.contains("Mateo Voss|Whitebrook|301744") && asked.contains("Eli Brandt|Whitebrook|254019"));
+            assertNotNull(sub.subs.onFaces[0]);
+            assertNotNull(sub.subs.offFaces[0]);
+            assertEquals(0, sub.facesLeft.get());
+            // the line-ups of both clubs fetched when the board first appears: once for a game
+            asked.clear();
+            String[] hp = new String[13], ap = new String[13];
+            hp[com.gathin.homefieldtv.sports.Espn.P_NAME] = "Mateo Voss";
+            hp[com.gathin.homefieldtv.sports.Espn.P_ID] = "301744";
+            ap[com.gathin.homefieldtv.sports.Espn.P_NAME] = "Jonas Pell";
+            ap[com.gathin.homefieldtv.sports.Espn.P_ID] = "";
+            List<String[]> home = new ArrayList<>(), away = new ArrayList<>();
+            home.add(hp);
+            away.add(ap);
+            l.prefetchFaces("g-prefetch", home, away, "Whitebrook", "Riverside");
+            assertEquals(asked.toString(), 2, asked.size());
+            assertTrue(asked.contains("Mateo Voss|Whitebrook|301744") && asked.contains("Jonas Pell|Riverside|"));
+            l.prefetchFaces("g-prefetch", home, away, "Whitebrook", "Riverside");
+            assertEquals("once per game", 2, asked.size());
+        } finally {
+            BoardLayer.faceSource = was;
+        }
+    }
+
+    private int[] boxOf(BoardBug.Style st) {
+        BoardLayer l = layer(st);
+        out(l, null);
+        FrameLayout.LayoutParams b = (FrameLayout.LayoutParams) l.bug.getLayoutParams();
+        return new int[]{b.leftMargin, b.topMargin, b.width, b.height};
+    }
+
+    /** At 100% Tiles is the Card board's size and place (1080p): the same corner and margins, the same height, about the same width. */
+    @Test public void atTheDefaultTheTilesBoardHasTheCardBoardsBox() {
+        int[] card = boxOf(BoardBug.Style.CARD), tiles = boxOf(BoardBug.Style.TILES);
+        assertEquals("top", card[1], tiles[1], 2f);
+        assertEquals("left", card[0], tiles[0], 2f);
+        assertEquals("height (the tiles, less the tab's room)", card[3], tiles[3] / TilesBoard.TALL, 2f);
+        assertEquals("width " + tiles[2] + " vs " + card[2], card[2], tiles[2], card[2] * 0.10f);
+        assertTrue(card[3] > 0 && card[2] > 0);
+    }
+
     @Test public void tilesKeepsTheWatchedCompetitionsColourAndEveryOtherLookItsOwn() {
         BoardLayer tiles = layer(BoardBug.Style.TILES);
         out(tiles, tiles.addedDrop(4));

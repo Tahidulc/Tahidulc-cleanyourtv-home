@@ -63,7 +63,7 @@ public class CompBugTest {
             // Some stand an emblem over their row (the FA Cup's trophy, 2016's lion): up to a little over three rows.
             assertTrue(k.tall >= 1f && k.tall <= 3.3f);
             // Their row lies inside them, one row high.
-            float h = 100f * k.tall;
+            float h = 100f * (k == CompBug.Kind.TILES ? TilesBoard.TALL : k.tall);
             float[] bar = CompBug.bar(k, h);
             assertTrue(bar[0] >= 0f && bar[1] <= h + 0.01f);
             if (k != CompBug.Kind.LALIGA && k != CompBug.Kind.LIGAPORTUGAL && k != CompBug.Kind.BUNDESLIGA && k != CompBug.Kind.LIGUE1

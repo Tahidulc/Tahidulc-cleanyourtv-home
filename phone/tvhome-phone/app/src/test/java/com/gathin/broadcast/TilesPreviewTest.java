@@ -147,7 +147,7 @@ public class TilesPreviewTest {
     }
 
     private static Bitmap shot(CompBug bug, CompBug.Data d, int w, int h) {
-        float bh = ROW * CompBug.Kind.TILES.tall, bw = bug.natural(CompBug.Kind.TILES, d, bh);
+        float bh = ROW * TilesBoard.TALL, bw = bug.natural(CompBug.Kind.TILES, d, bh);
         Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         stadium(c, w, h);
@@ -274,7 +274,7 @@ public class TilesPreviewTest {
         Context ctx = RuntimeEnvironment.getApplication();
         CompBug bug = new CompBug(ctx);
         for (int row : new int[]{60, 120, 200}) {
-            float bh = row * CompBug.Kind.TILES.tall;
+            float bh = row * TilesBoard.TALL;
             CompBug.Data d = data(GAMES[0], false);
             int bw = Math.round(bug.natural(CompBug.Kind.TILES, d, bh));
             Bitmap b = Bitmap.createBitmap(bw, Math.round(bh), Bitmap.Config.ARGB_8888);
@@ -306,7 +306,7 @@ public class TilesPreviewTest {
             tabbed.added = "+4";
             Bitmap a = shot(bug, plain, w, h), b = shot(bug, tabbed, w, h);
             // the board is no wider for it (the tab hangs from the panel), and it draws below the panel's foot
-            float bh = ROW * CompBug.Kind.TILES.tall;
+            float bh = ROW * TilesBoard.TALL;
             assertTrue(bug.natural(CompBug.Kind.TILES, plain, bh) == bug.natural(CompBug.Kind.TILES, tabbed, bh));
             assertTrue(inked(b, a) > 800);
             sc.drawBitmap(b, 0, row++ * h, null);
@@ -362,7 +362,7 @@ public class TilesPreviewTest {
             }
             with.logo = mark(ctx, c[2]);
             without.logo = null;
-            float bh = ROW * CompBug.Kind.TILES.tall;
+            float bh = ROW * TilesBoard.TALL;
             int bw = Math.round(bug.natural(CompBug.Kind.TILES, with, bh));
             Bitmap a = Bitmap.createBitmap(bw, Math.round(bh), Bitmap.Config.ARGB_8888), b = Bitmap.createBitmap(bw, Math.round(bh), Bitmap.Config.ARGB_8888);
             bug.draw(new Canvas(a), CompBug.Kind.TILES, with, bw, bh);
@@ -403,7 +403,7 @@ public class TilesPreviewTest {
         emblem.logo = round;
         words.logo = band;
         plain.logo = null;
-        float bh = ROW * CompBug.Kind.TILES.tall;
+        float bh = ROW * TilesBoard.TALL;
         int bw = Math.round(bug.natural(CompBug.Kind.TILES, plain, bh));
         Bitmap[] got = new Bitmap[3];
         CompBug.Data[] ds = {plain, emblem, words};
@@ -426,7 +426,7 @@ public class TilesPreviewTest {
         Context ctx = RuntimeEnvironment.getApplication();
         CompBug bug = new CompBug(ctx);
         int body = 0xFF1B458F, second = 0xFFFFFFFF;
-        float bh = ROW * CompBug.Kind.TILES.tall;
+        float bh = ROW * TilesBoard.TALL;
         for (int pattern = 0; pattern < 2; pattern++) {
             CompBug.Data d = data(GAMES[0], false);
             d.homeKit = pattern == 0 ? new TilesBoard.Kit("home", body, body, null, 0, false)
@@ -464,7 +464,7 @@ public class TilesPreviewTest {
     public void theAddedTimeTabSpansTheBoardsWholeWidthUnderIt() {
         Context ctx = RuntimeEnvironment.getApplication();
         CompBug bug = new CompBug(ctx);
-        float bh = ROW * CompBug.Kind.TILES.tall;
+        float bh = ROW * TilesBoard.TALL;
         for (int game : new int[]{0, 1}) {
             CompBug.Data plain = data(GAMES[game], false), tabbed = data(GAMES[game], false);
             tabbed.added = "+4";
@@ -529,7 +529,7 @@ public class TilesPreviewTest {
         }
         with.logo = logo;
         without.logo = null;
-        float bh = ROW * CompBug.Kind.TILES.tall;
+        float bh = ROW * TilesBoard.TALL;
         int bw = Math.round(bug.natural(CompBug.Kind.TILES, with, bh)), hh = Math.round(bh);
         Bitmap a = Bitmap.createBitmap(bw, hh, Bitmap.Config.ARGB_8888), b = Bitmap.createBitmap(bw, hh, Bitmap.Config.ARGB_8888);
         bug.draw(new Canvas(a), CompBug.Kind.TILES, with, bw, bh);

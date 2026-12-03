@@ -303,4 +303,22 @@ public class FullTimeBoxTest {
         assertEquals("{\"logo\":true,\"name\":false}", out.get(7));
         assertEquals("{\"logo\":false,\"name\":false}", out.get(8));
     }
+
+    @Test
+    public void theTablesClubCrestsAreBareWithNoDiscPlateOrCircle() throws Exception {
+        String html = page("fulltime.html"), js = page("fulltime.js");
+        java.util.regex.Matcher plate = java.util.regex.Pattern.compile("\\.plate \\{([^}]*)\\}").matcher(html);
+        assertTrue(plate.find());
+        // no white plate, no round one
+        assertFalse(plate.group(1), plate.group(1).contains("#FFFFFF") || plate.group(1).contains("border-radius"));
+        assertTrue(plate.group(1).contains("background: none"));
+        // the code with no crest on its own: no coin, no circle
+        assertFalse(html.contains(".coin"));
+        assertFalse(js.contains("'coin'"));
+        java.util.regex.Matcher code = java.util.regex.Pattern.compile("\\.code \\{([^}]*)\\}").matcher(html);
+        assertTrue(code.find());
+        assertFalse(code.group(1).contains("border-radius") || code.group(1).contains("background"));
+        // a lit row's crest where it might sink: a soft glow round its shape (a filter), never a plate behind it
+        assertTrue(js.contains("drop-shadow("));
+    }
 }

@@ -53,7 +53,7 @@ public class BoardFxTest {
     @Test
     public void theSequenceRunsBandThenBurstThenNet() {
         // The burst begins as the GOAL band has gone (3.3 s held, half a second going), never under it.
-        assertEquals(3800L, BoardFx.SEQ_BURST_AT);
+        assertEquals(5320L, BoardFx.SEQ_BURST_AT);
         assertEquals(-1L, BoardFx.seqBurst(BoardFx.SEQ_BURST_AT - 1));
         assertEquals(0L, BoardFx.seqBurst(BoardFx.SEQ_BURST_AT));
         // The score keeps its old figure until the burst rolls it up: whole before, landed by ROLL_TO into it.

@@ -50,7 +50,7 @@ public final class CompBug {
          * the score over the clock on a panel in the competition's colour with its logo faint behind, the away crest on its
          * kit's tile; it pops in as two tiles that slide apart to open the panel (TilesBoard).
          */
-        TILES("Tiles", 1.40f);   // = TilesBoard.TALL
+        TILES("Tiles", 1.60f * TilesBoard.TALL);   // its tiles stand as high as the Card look (1.6 rows); the box adds the tab's room under them
 
         public final String label;
         /** How much taller than one row it is drawn. */
@@ -302,7 +302,8 @@ public final class CompBug {
 
     /** One row's height for a look drawn h high. */
     private static float row(Kind k, float h) {
-        return h / tall(k);
+        // Tiles stands as high as the Card look (its box); its tiles, with the tab's room under them, are TilesBoard.TALL rows
+        return k == Kind.TILES ? h / TilesBoard.TALL : h / tall(k);
     }
 
     /** Its width for a height (h: the whole look's), as its words need. */
@@ -1612,7 +1613,9 @@ public final class CompBug {
         float size = u * 0.46f, num = numW(d, size), dash = lw("–", size, outfit, W800, 0f);
         float score = dash + num * 2f + size * 0.7f;
         float clock = lw(clockSample(d), u * 0.27f, outfit, W800, 0.02f);
-        return Math.max(u * 1.9f, Math.max(score, clock) + u * 0.8f);
+        // never narrower than the Card look's width for the same height: the panel takes what the tiles leave
+        float cardMin = (TilesBoard.CARD_WIDTH - 2f * TILES_PAD - 2f) * u;
+        return Math.max(cardMin, Math.max(u * 1.9f, Math.max(score, clock) + u * 0.8f));
     }
 
     /**
@@ -1623,7 +1626,7 @@ public final class CompBug {
      */
     private void tiles(Canvas cv, Data d, float[] x, float u, String[] sc) {
         TilesBoard.Phase ph = TilesBoard.phase(d.pop, d.popClosing, d.popLite);
-        float h = u * Kind.TILES.tall, cx = (x[1] + x[4]) / 2f;
+        float h = u * TilesBoard.TALL, cx = (x[1] + x[4]) / 2f;
         if (ph.alpha <= 0.01f || ph.tiles <= 0.01f && ph.slide <= 0f) return;
         int saved = cv.save();
         // going out, once the tiles have met the whole board fades (its scale stays 1)
@@ -1915,14 +1918,10 @@ public final class CompBug {
         pattern(cv, kit, left, top, s);
         cv.restore();
         float pad = s * 0.14f;
-        int disc = TilesBoard.crestDisc(kit);
-        if (disc != 0) {
-            // over a busy kit: a flat disc behind the crest (and its code), light over dark stripes, dark over light ones
-            fill.setShader(null);
-            fill.setColor(disc);
-            cv.drawCircle(cx, cy, s * 0.46f, fill);
-        }
         if (crest != null && !crest.isRecycled() && fit(crest, left, top, left + s, top + s, pad, 0.5f)) {
+            // bare: the crest alone, no disc; where it would not stand out from the kit, a soft glow round its own shape
+            int glow = TilesBoard.crestGlow(kit, toneOf(crest));
+            if (glow != 0) glowAround(cv, crest, r, s * 0.022f, glow == TilesBoard.GLOW_LIGHT ? glowLight : glowDark);
             cv.drawBitmap(crest, null, r, img);
         } else {
             wght = W800;
@@ -1932,6 +1931,59 @@ public final class CompBug {
             wght = W760;
         }
         cv.restore();
+    }
+
+    /** The two glow filters (light, dark), made once. */
+    private final PorterDuffColorFilter glowLight = new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN),
+            glowDark = new PorterDuffColorFilter(0xFF141A28, PorterDuff.Mode.SRC_IN);
+
+    /** A soft glow round a crest's own shape: its shape tinted, a little off in four ways, faint (box is left as it was). */
+    private void glowAround(Canvas cv, Bitmap crest, RectF box, float k, PorterDuffColorFilter tint) {
+        r2.set(box);
+        img.setColorFilter(tint);
+        img.setAlpha(120);
+        for (int i = 0; i < 4; i++) {
+            float dx = i == 0 ? -k : i == 1 ? k : 0f, dy = i == 2 ? -k : i == 3 ? k : 0f;
+            r.set(r2.left + dx, r2.top + dy, r2.right + dx, r2.bottom + dy);
+            cv.drawBitmap(crest, null, r, img);
+        }
+        img.setAlpha(255);
+        img.setColorFilter(null);
+        r.set(r2);
+    }
+
+    private static final java.util.WeakHashMap<Bitmap, Integer> TONES = new java.util.WeakHashMap<>();
+
+    /**
+     * A crest's average colour (its opaque part), worked out once on a small copy and kept; 0 when it cannot be read (then no
+     * glow is given).
+     */
+    public static int toneOf(Bitmap b) {
+        if (b == null || b.isRecycled() || b.getWidth() < 1 || b.getHeight() < 1) return 0;
+        Integer got = TONES.get(b);
+        if (got != null) return got;
+        int tone = 0;
+        try {
+            Bitmap src = b.getConfig() == Bitmap.Config.HARDWARE ? b.copy(Bitmap.Config.ARGB_8888, false) : b;
+            Bitmap small = Bitmap.createScaledBitmap(src, 12, 12, true);
+            long rs = 0, gs = 0, bs = 0, n = 0;
+            for (int y = 0; y < 12; y++) {
+                for (int x = 0; x < 12; x++) {
+                    int p = small.getPixel(x, y);
+                    if ((p >>> 24) < 128) continue;
+                    rs += (p >> 16) & 0xFF;
+                    gs += (p >> 8) & 0xFF;
+                    bs += p & 0xFF;
+                    n++;
+                }
+            }
+            if (n > 0) tone = 0xFF000000 | (int) (rs / n) << 16 | (int) (gs / n) << 8 | (int) (bs / n);
+            if (small != src && small != b) small.recycle();
+        } catch (RuntimeException e) {
+            tone = 0;
+        }
+        TONES.put(b, tone);
+        return tone;
     }
 
     /** A kit's pattern over its body inside the tile (the caller has clipped to the tile's shape). */
