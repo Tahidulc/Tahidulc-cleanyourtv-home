@@ -122,7 +122,12 @@ wordmark are Homefield; it carries no Sky logo or name.
   as it moves; the frosted panels take the same colour. Under it the times every half hour (no date at their left: "where
   it has the date and time in yellow, get rid of this and just put the date and time in the top right"; the date, "Tue 1
   Dec" in the TV's language, is beside the clock at the top right, as large and as white, clear of the tab bar)
-  and a dot at the time now; then a row a channel, 88 high: its cell the channel's logo alone (no number, no tile round it and no name), as large as the cell allows with the same room all round and its
+  and a dot at the time now; then a row a channel, 88 high (Settings › Appearance › TV guide › Channel tiles: Tinted,
+  the family's reference, a dark rounded tile tinted by the logo's own colour, deep at its left and fading a little to
+  the right, the logo bare and large in its middle, a small grey pill at its top right with its quality as Quality
+  labels says, HD or 4K UHD, 1080p or 2160p, the catch-up mark beside it, brighter with a thin light edge where the
+  remote is, the name in bold for a channel with no logo; in the guide, the player's channel list and Home; or Classic,
+  as it comes:) its cell the channel's logo alone (no number, no tile round it and no name), as large as the cell allows with the same room all round and its
   own shape kept, read sharp at that size, on the logo's own colour in a deep, opaque shade (Behind logos: None, the logo
   on the plain row; Black tile, a black cell), its marks small and quiet in the cell's right-hand corner (▶ on the
   channel in the preview, the favourite's star, the archive's mark on one whose provider keeps an archive, HD); its

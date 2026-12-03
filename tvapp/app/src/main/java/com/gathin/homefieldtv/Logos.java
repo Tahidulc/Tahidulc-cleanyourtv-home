@@ -117,6 +117,13 @@ final class Logos {
             rowFall = new LinearGradient(0, 0, 0, 1, rowTop, rowFoot, Shader.TileMode.CLAMP);
         }
 
+        /**
+         * The Tinted channel tile's falls (ChannelLook.tinted), made once for this colour: its dark tint across, calm and
+         * (where the remote is) brighter, over a unit box; its focus edge.
+         */
+        Shader tintCalm, tintOn;
+        int tintEdge;
+
         /** While a logo is read (and for a channel with none): the neutral slate's (LogoColour.waiting). */
         static final Tint WAITING = new Tint(LogoColour.waiting());
     }

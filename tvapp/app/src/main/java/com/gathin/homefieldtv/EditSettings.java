@@ -152,6 +152,7 @@ final class EditSettings implements SettingsScreen.Pages {
     /** Appearance › TV guide: the other app's first rows, Homefield's guide rows, then the two pages to bring things back. */
     private void guide(List<RowList.Row> out) {
         out.add(MoreSettings.pick("gstyle", "Guide style", Look.GUIDE_NAMES[Look.guideStyle]));
+        out.add(MoreSettings.pick("ctiles", "Channel tiles", Look.CHANNEL_TILES[Look.channelTiles]));
         out.add(MoreSettings.pick("csort", "Channels sorting", ChannelEdits.SORT_NAMES[ChannelEdits.sort(tv)]));
         out.add(mergeRow());
         out.add(MoreSettings.tog("numbers", "Show channel numbers", "", Look.numbers));
@@ -416,6 +417,9 @@ final class EditSettings implements SettingsScreen.Pages {
                     "Manual: the order you put them in with Move channel (hold OK on a channel in the TV guide).");
         }
         switch (key) {
+            case "ctiles": return new SettingsScreen.Picker("Channel tiles", Look.CHANNEL_TILES, Look.channelTiles,
+                    "Classic: the channel's logo on its cell as Behind logos says. Tinted: a dark tile in the logo's own colour, the "
+                            + "logo large on it, its quality at the top right. In the guide, the player's channel list and Home.");
             case "gstyle": return new SettingsScreen.Picker("Guide style", Look.GUIDE_NAMES, Look.guideStyle,
                     "Grid: your guide as it is, a row for each channel along the times, the programme's details and the channel "
                             + "playing over it. Shelves: each channel's evening as pictures, what's on now first.");
@@ -439,6 +443,11 @@ final class EditSettings implements SettingsScreen.Pages {
                 if (i >= 0 && i < ChannelEdits.SORT_NAMES.length) ChannelEdits.setSort(tv, i);
                 break;
             case "gstyle": Look.setGuideStyle(tv, i); break;
+            case "ctiles":
+                Look.setChannelTiles(tv, i);
+                // Every screen draws its channels again (TvActivity listens).
+                com.gathin.homefieldtv.engine.LogoPack.changed();
+                break;
             case "lpriority": LogoPack.setOn(tv, i == 0); break;
             default: break;
         }

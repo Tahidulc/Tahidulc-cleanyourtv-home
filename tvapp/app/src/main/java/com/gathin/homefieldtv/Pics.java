@@ -682,7 +682,8 @@ final class Pics {
         if (mode == LOGO || mode == TINT || mode == LOGO_ART) {
             // Its colours from the logo as it comes (the shared rule, LogoColour: the same on the phone and the
             // launcher), kept for its address; then its box taken away and trimmed.
-            Logos.Tint tint = mode == LOGO ? null : Logos.colours(url, src);
+            // (The bare logo's too: the Tinted channel tiles take their colour from it.)
+            Logos.Tint tint = Logos.colours(url, src);
             Bitmap clear = com.gathin.broadcast.LogoTile.clear(src);
             src.recycle();
             if (clear == null) return mode == TINT ? Logos.onColour(tint, null, w, h) : null;

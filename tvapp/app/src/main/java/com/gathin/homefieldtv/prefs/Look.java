@@ -40,6 +40,14 @@ public final class Look {
      * for all of them (the family: "for 2160p content, it should show UHD on the badges when I pick the FHD/HD option").
      */
     public static volatile boolean qualityNames;
+    /**
+     * Settings › Appearance › TV guide › Channel tiles: Classic (the channel's cell as it was: Behind logos says what is
+     * behind the logo) or Tinted (a dark panel tinted by the logo's own colour, the logo bare and large, a quality pill
+     * at its top right). Classic as it comes. Kept on this TV.
+     */
+    public static final int TILES_CLASSIC = 0, TILES_TINTED = 1;
+    public static final String[] CHANNEL_TILES = {"Classic", "Tinted"};
+    public static volatile int channelTiles = TILES_CLASSIC;
     public static final String[] QUALITY_LABELS = {"Lines (2160p, 1080p, 720p)", "Names (UHD, FHD, HD, SD)"};
 
     static SharedPreferences prefs(Context c) {
@@ -59,6 +67,12 @@ public final class Look {
         rows = PlayerPrefs.clamp(p.getInt("rows", ROWS_NORMAL), 0, 2);
         guideStyle = PlayerPrefs.clamp(p.getInt("guide_style", GUIDE_GRID), 0, 1);
         qualityNames = qualityNames(p);
+        channelTiles = PlayerPrefs.clamp(p.getInt("channel_tiles", TILES_CLASSIC), 0, 1);
+    }
+
+    public static void setChannelTiles(Context c, int v) {
+        channelTiles = PlayerPrefs.clamp(v, 0, 1);
+        prefs(c).edit().putInt("channel_tiles", channelTiles).apply();
     }
 
     /** Pure but for the prefs: Quality labels as kept; before there was one, names when either old choice was names. */

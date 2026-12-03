@@ -121,6 +121,11 @@ final class ChannelLook {
      * marks in its right-hand corner.
      */
     static void cell(Canvas c, RectF cell, float radius, Channel ch, float up, int marks, String quality, boolean reserve, Runnable redraw) {
+        // Settings › Appearance › TV guide › Channel tiles: Tinted, the reference's.
+        if (com.gathin.homefieldtv.prefs.Look.channelTiles == com.gathin.homefieldtv.prefs.Look.TILES_TINTED) {
+            tinted(c, cell, radius, ch, up, marks, quality, redraw);
+            return;
+        }
         if (radius != preparedFor) {
             // The shadows and the glow at the sizes a cell lifts through, made once (never while a cell lifts).
             preparedFor = radius;
@@ -195,6 +200,147 @@ final class ChannelLook {
         if (!Logos.drawCell(c, url, B, redraw) && ch != null && (url.isEmpty() || Pics.failed(url))) standIn(c, ch, B);
         if (marks != 0 || quality != null && !quality.isEmpty()) marks(c, cell, marks, quality);
         if (scaled) c.restore();
+    }
+
+    // ---- Tinted (Settings › Appearance › TV guide › Channel tiles) -------------------------------------------------
+
+    /**
+     * The tint's strength over the near-black ground at the tile's left and right, resting and where the remote is (the
+     * reference: deep and dark, fading a little to the right; brighter on focus).
+     */
+    static final float TINT_LEFT = 0.32f, TINT_RIGHT = 0.22f, TINT_ON_LEFT = 0.55f, TINT_ON_RIGHT = 0.42f;
+    /** The ground the tint is over (07's near-black), and the focus edge's light. */
+    static final int TINT_GROUND = 0xFF0E0F14, TINT_EDGE = 0xCCFFFFFF;
+    /** The logo's height in the tile, and the quality pill's (design px): its height, its words' size, its room. */
+    static final float TINT_LOGO = 0.70f, PILL_H = 16f, PILL_TEXT = 10f, PILL_PAD = 5f, PILL_IN = 6f;
+    private static TextPaint pillP, tintNameP;
+    private static TextFit tintNames;
+    private static final Paint PILL = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final RectF P = new RectF();
+
+    /** A tint's falls, made once for it (its colour: the logo's main one; the slate's for one with none). */
+    /**
+     * The logo's own colour at its brightest (its tile's hue and colourfulness, full value: the shared rule keeps the
+     * tile itself deep); a logo with no real colour, its slate as it is.
+     */
+    static int tintColour(Logos.Tint t) {
+        if (t.neutral) return t.tile;
+        float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(t.tile, hsv);
+        hsv[2] = 1f;
+        return android.graphics.Color.HSVToColor(hsv);
+    }
+
+    static void tintFalls(Logos.Tint t) {
+        if (t.tintCalm != null) return;
+        int colour = tintColour(t);
+        t.tintCalm = new android.graphics.LinearGradient(0, 0, 1, 0, Theme.mix(TINT_GROUND, colour, TINT_LEFT) | 0xFF000000,
+                Theme.mix(TINT_GROUND, colour, TINT_RIGHT) | 0xFF000000, android.graphics.Shader.TileMode.CLAMP);
+        t.tintOn = new android.graphics.LinearGradient(0, 0, 1, 0, Theme.mix(TINT_GROUND, colour, TINT_ON_LEFT) | 0xFF000000,
+                Theme.mix(TINT_GROUND, colour, TINT_ON_RIGHT) | 0xFF000000, android.graphics.Shader.TileMode.CLAMP);
+        t.tintEdge = TINT_EDGE;
+    }
+
+    /** Pure: the quality pill's words: HD or 4K UHD with Quality labels' names, 1080p or 2160p with its lines. */
+    static String pillWords(String quality, boolean names) {
+        if (quality == null || quality.isEmpty()) return "";
+        boolean uhd = quality.equals("4K") || quality.equals("UHD") || quality.equals("4K UHD");
+        if (names) return uhd ? "4K UHD" : "HD";
+        return uhd ? "2160p" : "1080p";
+    }
+
+    /**
+     * The Tinted tile (the reference the family chose): a dark rounded panel tinted by the logo's own colour (its main
+     * one, as read with the logo: Logos.tint), deep at the left and fading a little to the right over the near-black
+     * ground; the logo bare (no box) and large, centred, filling TINT_LOGO of its height; a small translucent pill at its
+     * top right with its quality (Quality labels: HD or 4K UHD, 1080p or 2160p), the catch-up mark (and the ▶ and ★)
+     * beside it; no logo, the name in bold, centred. Where the remote is: brighter, a thin light edge, lifted as the
+     * Classic one. Its falls made once a colour (tintFalls), nothing made a frame.
+     */
+    private static void tinted(Canvas c, RectF cell, float radius, Channel ch, float up, int marks, String quality, Runnable redraw) {
+        if (pillP == null) {
+            pillP = Type.paint(PILL_TEXT, Type.BOLD, 0xE6FFFFFF);
+            pillP.setLetterSpacing(0.04f);
+            tintNameP = Type.paint(22f, Type.BOLD, Look07.L1);
+            tintNames = new TextFit(tintNameP, 64);
+        }
+        float k = Math.max(0f, Math.min(1f, up));
+        RectF r = lifted(cell, up, O);
+        float rad = radius * (r.height() / Math.max(1f, cell.height()));
+        String url = ch == null ? "" : LogoPack.url(ch);
+        Logos.Tint t = url.isEmpty() ? null : Logos.tint(url);
+        if (t == null) t = Logos.Tint.WAITING;
+        tintFalls(t);
+        // The panel: the calm tint, the brighter one over it as the remote comes (its opacity, nothing made).
+        FILL.setColor(0xFF000000);
+        c.save();
+        c.translate(r.left, r.top);
+        c.scale(r.width(), 1f);
+        FILL.setShader(t.tintCalm);
+        FILL.setAlpha(255);
+        c.drawRoundRect(0, 0, 1f, r.height(), rad / r.width(), rad, FILL);
+        if (k > 0f) {
+            FILL.setShader(t.tintOn);
+            FILL.setAlpha(Math.round(255 * k));
+            c.drawRoundRect(0, 0, 1f, r.height(), rad / r.width(), rad, FILL);
+        }
+        c.restore();
+        FILL.setShader(null);
+        FILL.setAlpha(255);
+        float sw = Math.max(1f, Ui.f(1.5f));
+        if (k > 0f) edge(c, r, rad, sw, Palette.alpha(t.tintEdge, Math.round((t.tintEdge >>> 24) * k)));
+        else edge(c, r, rad, Math.max(1f, Ui.f(1f)), 0x14FFFFFF);
+        // The logo and the pill, lifted with the tile.
+        float s = 1f + (Look07.CHANNEL_LIFT - 1f) * k;
+        boolean scaled = s > 1.0005f;
+        if (scaled) {
+            c.save();
+            c.scale(s, s, cell.centerX(), cell.centerY());
+        }
+        // The pill's room kept at both sides, so the logo stays centred and clear of it.
+        float pillRoom = Ui.f(MARKS_W + MARK_GAP + 14f), lh = cell.height() * TINT_LOGO;
+        B.set(cell.left + pillRoom, cell.centerY() - lh / 2f, cell.right - pillRoom, cell.centerY() + lh / 2f);
+        int drew = url.isEmpty() ? NO_LOGO : tintedLogo(c, B, url, redraw);
+        if (drew == NO_LOGO && ch != null) {
+            String name = ChannelEdits.name(ch);
+            float w = Math.min(tintNames.width(name), B.width());
+            tintNames.line(c, name, B.centerX() - w / 2f, Type.centred(tintNameP, B.centerY()), B.width());
+        }
+        tintMarks(c, cell, marks, pillWords(quality, com.gathin.homefieldtv.prefs.Look.qualityNames));
+        if (scaled) c.restore();
+    }
+
+    /** The logo bare in box (Pics.LOGO: its box taken away, its colours as they are), centred; NO_LOGO for none. */
+    private static int tintedLogo(Canvas c, RectF box, String url, Runnable redraw) {
+        int w = Math.round(box.width()), h = Math.round(box.height());
+        if (w < 2 || h < 2) return COMING;
+        android.graphics.Bitmap b = Pics.get(url, w, h, Pics.LOGO, redraw);
+        if (b == null) return Pics.failed(url) ? NO_LOGO : COMING;
+        c.drawBitmap(b, Math.round(box.centerX() - b.getWidth() / 2f), Math.round(box.centerY() - b.getHeight() / 2f), BARE);
+        return DREW;
+    }
+
+    /** The pill (its words) at the tile's top right, and the catch-up mark, ★ and ▶ small to its left. */
+    private static void tintMarks(Canvas c, RectF cell, int marks, String words) {
+        float in = Ui.f(PILL_IN), h = Ui.f(PILL_H), cy = cell.top + in + h / 2f, x = cell.right - in;
+        if (!words.isEmpty()) {
+            float w = pillP.measureText(words) + Ui.f(PILL_PAD) * 2f;
+            P.set(x - w, cy - h / 2f, x, cy + h / 2f);
+            PILL.setColor(0x4DFFFFFF);
+            c.drawRoundRect(P, Ui.f(4f), Ui.f(4f), PILL);
+            c.drawText(words, P.centerX() - (w - Ui.f(PILL_PAD) * 2f) / 2f, Type.centred(pillP, cy), pillP);
+            x = P.left - Ui.f(MARK_STEP);
+        }
+        float size = Ui.f(MARK);
+        if ((marks & ARCHIVE) != 0) {
+            Icons07.draw(c, Icons07.CATCHUP, x - size / 2f, cy, size, QUIET);
+            x -= size + Ui.f(MARK_STEP);
+        }
+        if ((marks & FAVOURITE) != 0) {
+            Icons07.draw(c, Icons07.STAR, x - size / 2f, cy, size, Palette.alpha(Look07.AMBER, STRONG_ALPHA));
+            x -= size + Ui.f(MARK_STEP);
+        }
+        if ((marks & PLAYING) != 0) Icons07.draw(c, Icons07.PLAY, x - size / 2f, cy, size * 0.9f, Palette.alpha(Look07.RED, STRONG_ALPHA));
     }
 
     // ---- bare: the logo alone (the information panel's) -----------------------------------------------------------
