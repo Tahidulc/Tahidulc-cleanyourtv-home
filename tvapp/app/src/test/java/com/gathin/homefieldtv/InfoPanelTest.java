@@ -131,8 +131,27 @@ public class InfoPanelTest {
 
     /** One channel (an Xtream address, so the server's short guide can be asked) on now with this description. */
     private Channel channel(String desc) {
+        return channel(desc, "");
+    }
+
+    /** A logo file w by h: a coloured rounded mark with clear edges. */
+    private static String logo(int w, int h) throws Exception {
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFFE0503A);
+        c.drawRoundRect(4, 4, w - 4, h - 4, 20, 20, p);
+        java.io.File f = java.io.File.createTempFile("logo-" + w + "x" + h, ".png");
+        f.deleteOnExit();
+        try (java.io.FileOutputStream o = new java.io.FileOutputStream(f)) {
+            b.compress(Bitmap.CompressFormat.PNG, 100, o);
+        }
+        return "file:" + f.getPath();
+    }
+
+    private Channel channel(String desc, String logo) {
         long now = System.currentTimeMillis(), half = 30 * 60_000L;
-        Channel c = new Channel("k:950", "Harbour Lights TV", "Entertainment", "", "http://provider.example:8080/live/family/test/950.ts", "", null, null, 120);
+        Channel c = new Channel("k:950", "Harbour Lights TV", "Entertainment", logo, "http://provider.example:8080/live/family/test/950.ts", "", null, null, 120);
         long[] st = new long[4], en = new long[4];
         for (int k = 0; k < st.length; k++) {
             st[k] = now - now % half - half + k * half;
@@ -190,15 +209,16 @@ public class InfoPanelTest {
         Channel c = channel(ABOUT);
         Seen s = card(app, c, InfoCard.STACK_Y);
         // Nothing filled inside the logo's room (the card itself and its shadow are bigger than it).
-        float top = InfoCard.STACK_Y;
-        RectF room = new RectF(InfoCard.LOGO_X - 4f, top + 40f - 4f, InfoCard.LOGO_X + InfoCard.LOGO_W + 4f, top + 40f + InfoCard.CELL_H + 4f);
+        RectF room = InfoCard.logoBox(InfoCard.STACK_Y, new RectF());
+        room.inset(-4f, -4f);
         for (RectF r : s.boxes) {
             boolean inside = r.left >= room.left && r.right <= room.right && r.top >= room.top && r.bottom <= room.bottom;
             assertFalse("a box behind the logo: " + r, inside);
         }
-        // No logo read: the channel's initials in white in its place.
+        // No logo: the channel's name in its place, large and bold.
         if (com.gathin.homefieldtv.engine.LogoPack.url(c).isEmpty()) {
-            assertTrue(s.words.toString(), s.words.toString().contains(Dark.initials(c.name)));
+            String drawn = s.words.toString().replaceAll("\\s+", " ");
+            assertTrue(drawn, drawn.contains("Harbour Lights") && drawn.contains("TV"));
         }
         // A dark logo has a soft light shadow (made once for it); a light one none.
         Bitmap dark = Bitmap.createBitmap(60, 30, Bitmap.Config.ARGB_8888), light = Bitmap.createBitmap(60, 30, Bitmap.Config.ARGB_8888);
@@ -235,5 +255,37 @@ public class InfoPanelTest {
         assertTrue(drawn, drawn.contains("1080p"));
         // Its description still there, over the lines left above the row.
         assertTrue(drawn, drawn.contains("lighthouse keeper"));
+    }
+
+    @Test public void theLogoIsBigFillsTheLeftColumnAndHasNoNameUnderIt() throws Exception {
+        // B: fitted inside 280 x 200, at least twice the old drawn box (the 150 x 150 cell less its padding: 114 x 114).
+        float old = 150f - 2 * 0.12f * 150f;
+        assertTrue(InfoCard.LOGO_W * InfoCard.LOGO_H >= 2 * old * old);
+        RectF box = InfoCard.logoBox(InfoCard.FOOT_Y, new RectF());
+        assertEquals("centred top to foot", InfoCard.FOOT_Y + InfoCard.H / 2f, box.centerY(), 0.5f);
+        assertTrue("clear of the words", InfoCard.LOGO_X + InfoCard.LOGO_W < InfoCard.TEXT_X);
+        assertTrue("inside the card", InfoCard.LOGO_X > InfoCard.X);
+        assertTrue("the words still have their room before what's next", InfoCard.TEXT_X + InfoCard.WORDS_MIN < InfoCard.NEXT_X);
+        assertTrue("three lines or more", InfoCard.descLines(true) >= 3);
+        // A wide logo and a square one: drawn, each at its own shape inside the box; no name drawn with a logo.
+        for (int[] wh : new int[][]{{480, 160}, {300, 300}}) {
+            Channel c = channel(ABOUT, logo(wh[0], wh[1]));
+            Seen s = card(app, c, InfoCard.FOOT_Y);
+            String drawn = s.words.toString();
+            assertFalse("no name under the logo: " + drawn, drawn.contains("Harbour Lights TV"));
+            assertFalse(drawn, drawn.contains("Harbour Lights"));
+        }
+    }
+
+    @Test public void aChannelWithNoLogoHasItsNameInItsPlace() {
+        Channel c = channel(ABOUT, "");
+        if (!com.gathin.homefieldtv.engine.LogoPack.url(c).isEmpty()) return;
+        View owner = new View(app);
+        InfoCard card = new InfoCard(owner);
+        Seen s = new Seen(Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888));
+        card.draw(s, InfoCard.FOOT_Y, c, System.currentTimeMillis(), false, null);
+        String drawn = s.words.toString().replaceAll("\\s+", " ");
+        assertTrue(drawn, drawn.contains("Harbour Lights"));
+        assertTrue("large", card.nameSize() >= InfoCard.NAME_MIN);
     }
 }

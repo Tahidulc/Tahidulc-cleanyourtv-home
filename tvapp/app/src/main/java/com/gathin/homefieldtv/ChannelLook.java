@@ -218,13 +218,21 @@ final class ChannelLook {
      * once per picture). No logo: the channel's initials in white, also with nothing behind.
      */
     static void bare(Canvas c, RectF box, Channel ch, Runnable redraw) {
-        if (ch == null || box.width() < 2 || box.height() < 2) return;
+        if (bareLogo(c, box, ch, redraw) == NO_LOGO && ch != null) bareInitials(c, box, ch);
+    }
+
+    /** What bareLogo did: drew the logo, the logo is still to come (nothing drawn), or the channel has none. */
+    static final int DREW = 1, COMING = 0, NO_LOGO = -1;
+
+    /**
+     * The channel's logo alone in box, as bare() draws it (read at the box's size, its own shape kept, the soft light
+     * shadow only under a dark one), but nothing in its place: the caller says what a channel with none shows.
+     */
+    static int bareLogo(Canvas c, RectF box, Channel ch, Runnable redraw) {
+        if (ch == null || box.width() < 2 || box.height() < 2) return COMING;
         String url = LogoPack.url(ch);
         android.graphics.Bitmap b = url.isEmpty() ? null : Pics.get(url, Math.round(box.width()), Math.round(box.height()), Pics.FIT, redraw);
-        if (b == null) {
-            if (url.isEmpty() || Pics.failed(url)) bareInitials(c, box, ch);
-            return;
-        }
+        if (b == null) return url.isEmpty() || Pics.failed(url) ? NO_LOGO : COMING;
         float x = Math.round(box.centerX() - b.getWidth() / 2f), y = Math.round(box.centerY() - b.getHeight() / 2f);
         android.graphics.Bitmap sh = shadowFor(b);
         if (sh != NO_SHADOW) {
@@ -233,6 +241,7 @@ final class ChannelLook {
             c.drawBitmap(sh, x + (at == null ? 0 : at[0]), y + (at == null ? 0 : at[1]), BARE_SH);
         }
         c.drawBitmap(b, x, y, BARE);
+        return DREW;
     }
 
     /** The shadow a logo picture gets (NO_SHADOW: none), worked out and made once for it. */

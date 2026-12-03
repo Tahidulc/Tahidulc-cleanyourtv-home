@@ -102,14 +102,11 @@ public class PanelsLogosTest {
         assertTrue(PicPlace.tooSmall(out));
     }
 
-    @Test public void theInfoCardsChannelNameSitsUnderItsLogoInsideTheCard() {
-        // "The channel name should be underneath the channel logo here like before" (3.9): under the cell, in the card,
-        // centred under the logo and clear of the words.
-        assertTrue("under the logo", InfoCard.NAME_Y - 20f > 40f + InfoCard.CELL_H);
-        assertTrue("in the card", InfoCard.NAME_Y + 8f < InfoCard.H);
-        float mid = InfoCard.LOGO_X + InfoCard.LOGO_W / 2f;
-        assertTrue("clear of the words", mid + InfoCard.NAME_W / 2f < InfoCard.TEXT_X);
-        assertTrue("inside the card's left", mid - InfoCard.NAME_W / 2f > InfoCard.X);
+    @Test public void theInfoCardsLogoFillsItsLeftColumnInsideTheCard() {
+        // The family's B: the logo big, with no name under it, in the card's left column and clear of the words.
+        assertTrue("in the card", InfoCard.LOGO_H < InfoCard.H);
+        assertTrue("clear of the words", InfoCard.LOGO_X + InfoCard.LOGO_W < InfoCard.TEXT_X);
+        assertTrue("inside the card's left", InfoCard.LOGO_X > InfoCard.X);
     }
 
     @Test public void aCellCutShortKeepsItsPictureGliding() {
