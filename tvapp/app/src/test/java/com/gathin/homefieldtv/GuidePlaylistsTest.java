@@ -41,8 +41,7 @@ import java.util.Set;
 /**
  * The TV guide with two playlists, one at a time (the family: "make sure you separate playlists rather than combining
  * them as one"): each playlist's own channels, groups and numbers, never one merged list (a channel both have is each
- * one's own copy in it); the playlist's name at the top of the groups column chooses (OK lists them, Left and Right go
- * through them), in place; the choice kept on the TV; at first the playlist of the channel playing. Favourites stay
+ * one's own copy in it); each playlist its own section of the groups column (PlaylistSectionsTest). Favourites stay
  * everyone's, each channel's playlist named; Search from the guide looks in the playlist shown. Every name invented.
  */
 @RunWith(RobolectricTestRunner.class)
@@ -131,11 +130,6 @@ public class GuidePlaylistsTest {
         return out;
     }
 
-    /** Up the groups column to its heading, the playlist's name. */
-    private void toHeading() {
-        toGroup("playlist");
-    }
-
     /** Up the groups column to the row tagged tag (the heading "playlist", "fav", "all"). */
     private void toGroup(String tag) {
         if (guide.area() != 1) press(KeyEvent.KEYCODE_DPAD_LEFT);
@@ -169,62 +163,6 @@ public class GuidePlaylistsTest {
         assertEquals(java.util.Collections.singletonList("p1:h:2"), keys(SearchScreen.inPlaylist(lib.playlist("p1"), "lantern", 10)));
     }
 
-    @Test public void theGuideShowsOneSwitchesAndRemembers() {
-        app = RuntimeEnvironment.getApplication();
-        Exec.inline = true;
-        GuideScreen.keepPlaylist(app, "");
-        load(app);
-        open();
-        // At first the playlist of the channel playing (Riverside's, the first).
-        String first = guide.playlistShown();
-        assertTrue(first, first.equals("p0") || first.equals("p1"));
-        Channel playing = a.live.channel();
-        if (playing != null) assertEquals(Library.playlistOf(playing.key), first);
-        assertEquals(java.util.Collections.singleton(first), playlists(guide.previewChannels()));
-        String other = first.equals("p0") ? "p1" : "p0";
-
-        // Right on the playlist's name: the other one, in place, its own channels and groups.
-        toHeading();
-        press(KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertEquals(other, guide.playlistShown());
-        assertEquals(1, guide.area());
-        assertEquals("kept on the TV", other, GuideScreen.keptPlaylist(app));
-        // Down past Favourites (everyone's) to All channels: the other playlist's own.
-        press(KeyEvent.KEYCODE_DPAD_DOWN);
-        press(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals("all", guide.list());
-        assertEquals(java.util.Collections.singleton(other), playlists(guide.previewChannels()));
-        assertEquals(3, guide.previewChannels().size());
-        // Left on its name: back again.
-        toHeading();
-        press(KeyEvent.KEYCODE_DPAD_LEFT);
-        assertEquals(first, guide.playlistShown());
-
-        // OK on its name: the playlists listed, the other chosen.
-        guide.ok();
-        assertTrue("the playlists' list", guide.menuOpen());
-        // The other one: down from the first, up from the second.
-        press(first.equals("p0") ? KeyEvent.KEYCODE_DPAD_DOWN : KeyEvent.KEYCODE_DPAD_UP);
-        guide.ok();
-        assertFalse(guide.menuOpen());
-        assertEquals(other, guide.playlistShown());
-        press(KeyEvent.KEYCODE_DPAD_DOWN);
-        press(KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals("all", guide.list());
-        assertEquals(java.util.Collections.singleton(other), playlists(guide.previewChannels()));
-
-        // Kept on the TV; but a new guide opens on the channel playing's own playlist, its group and its row.
-        assertEquals(other, GuideScreen.keptPlaylist(app));
-        GuideScreen.forgetList();
-        a.fromHome(new GuideScreen(a, null));
-        idle();
-        guide = (GuideScreen) a.top();
-        Channel on = a.live.channel();
-        assertEquals("the channel playing's", Library.playlistOf(on.key), guide.playlistShown());
-        assertEquals("group:" + on.group, guide.list());
-        assertEquals(on.key, guide.focusedChannel().key);
-    }
-
     @Test public void favouritesStayEveryonesEachNamed() {
         app = RuntimeEnvironment.getApplication();
         Exec.inline = true;
@@ -251,7 +189,7 @@ public class GuidePlaylistsTest {
         assertEquals(new HashSet<>(java.util.Arrays.asList("Riverside", "Hilltop")), named);
         // Back on all channels: none named (one playlist).
         press(KeyEvent.KEYCODE_DPAD_LEFT);
-        press(KeyEvent.KEYCODE_DPAD_DOWN);
+        for (int k = 0; k < 4 && !"all".equals(guide.list()); k++) press(KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals("all", guide.list());
         assertEquals("", guide.previewBand().from);
     }

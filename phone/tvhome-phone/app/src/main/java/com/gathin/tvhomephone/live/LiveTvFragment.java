@@ -901,8 +901,23 @@ public class LiveTvFragment extends Fragment {
         Context c = requireContext();
         java.util.Set<String> hiddenGroups = Groups.hidden(c);
         // Favourite categories first (a star), the hidden ones left out.
+        // With several playlists shown: each one's own categories under its name, as TiviMate has them.
+        List<Sources.Entry> shownLists = Sources.visible(c);
+        java.util.Map<String, String> sections = new java.util.HashMap<>();
+        List<String> order = new java.util.ArrayList<>();
+        if (shownLists.size() > 1) {
+            java.util.Map<String, String> names = new java.util.HashMap<>();
+            for (Sources.Entry e : shownLists) {
+                names.put(e.id, e.name);
+                order.add(e.name);
+            }
+            for (java.util.Map.Entry<String, String> g : lib.groupPlaylists().entrySet()) {
+                String n = names.get(g.getValue());
+                if (n != null) sections.put(g.getKey(), n);
+            }
+        }
         catItems = CategoryPanel.items(getString(R.string.live_favourites), getString(R.string.live_all), getString(R.string.live_recent),
-                getString(R.string.f1_sport), lib.groups(), hiddenGroups, Groups.favourites(c));
+                getString(R.string.f1_sport), lib.groups(), hiddenGroups, Groups.favourites(c), sections, order);
         if (hiddenGroups.contains(group)) group = Library.ALL;
         shownGroups = lib.groups();
         shownGroupsVersion = Groups.version;

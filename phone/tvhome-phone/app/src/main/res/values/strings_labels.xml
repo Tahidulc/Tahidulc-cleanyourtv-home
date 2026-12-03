@@ -6,4 +6,6 @@
     <string name="labels_4k">4K quality label</string>
     <string name="labels_4k_lines">Lines (2160p)</string>
     <string name="labels_4k_names">Names (UHD / 4K)</string>
+    <string name="labels_show">Show in Homefield</string>
+    <string name="labels_show_last">At least one playlist has to show: switch another one on first</string>
 </resources>

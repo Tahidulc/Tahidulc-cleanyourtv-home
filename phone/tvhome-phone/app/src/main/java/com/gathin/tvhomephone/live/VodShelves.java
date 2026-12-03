@@ -106,7 +106,7 @@ public final class VodShelves {
      */
     public static boolean refresh(Context c) {
         List<VodRows.Cat> out = new ArrayList<>();
-        for (Sources.Entry e : Sources.inUse(c)) {
+        for (Sources.Entry e : Sources.visible(c)) {
             File f = Vod.index(c, e);
             if (!f.exists()) continue;
             try (BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8), 64 * 1024)) {

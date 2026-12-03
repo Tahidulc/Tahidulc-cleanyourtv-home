@@ -149,7 +149,7 @@ final class Feed {
         // "p2": the picks carry their posters' badges and the sources' picture (5.13); older ones are made again once.
         // "p4": the rows are the playlists' own categories (VodShelves); older picks are made again once.
         StringBuilder b = new StringBuilder("p4|");
-        for (Sources.Entry e : Sources.inUse(c)) b.append(e.id).append(',');
+        for (Sources.Entry e : Sources.visible(c)) b.append(e.id).append(',');
         b.append(Tmdb.ready(c) ? "T" : "-").append('|');
         for (Watched.Entry e : Watched.list(c)) {
             if (!e.isVod() || e.vod == null) continue;

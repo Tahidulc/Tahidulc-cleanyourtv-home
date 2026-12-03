@@ -393,7 +393,7 @@ public final class Vod {
         boolean torboxFirst = TorBox.first(c);
         if (torboxFirst) all.addAll(torbox);
         List<Item> theirs = new ArrayList<>();
-        for (Sources.Entry e : Sources.inUse(c)) {
+        for (Sources.Entry e : Sources.visible(c)) {
             for (Item it : findIn(c, e, title, altTitle, year, tmdbId, tv)) {
                 it.label = label(e.name, it.name, it.url);
                 it.about = SourceInfo.aboutPlaylist(e.name, it.name);
@@ -461,7 +461,7 @@ public final class Vod {
     /** The Xtream accounts' versions of a title, for asking their providers about them (StreamFacts). Off the main thread. */
     static List<Item> inXtream(Context c, String title, String year, int tmdbId, boolean tv) {
         List<Item> out = new ArrayList<>();
-        for (Sources.Entry e : Sources.inUse(c)) {
+        for (Sources.Entry e : Sources.visible(c)) {
             if (e.source != null && Source.XTREAM.equals(e.source.type)) out.addAll(findIn(c, e, title, null, year, tmdbId, tv));
         }
         return out;

@@ -154,6 +154,12 @@ now, as Dolby's and HDR10's are: 4K Ultra HD, HD 1080p, HD 720p, HD (before the 
 white chip with its letters cut out and its words beside it, and HDR HLG the same way. They sit in the same outlined
 boxes as the rest, one height for all.
 
+Playlists separated, each shown or hidden: with several playlists, Live TV's categories panel lists each
+playlist's own categories under its name, as TiviMate does (one playlist: as before); Watch and Home already go one
+playlist's categories after the other's. Live TV settings has Show in Homefield on each playlist's card (on as it
+comes): off, its channels, films and series go from Live TV, Watch, Home and search, kept on the phone so switching it
+back on is at once; the last one shown can't be switched off. Kept on this phone.
+
 Tighter boxes, the quality as its lines: every mark's box is the same size, 26 by 68 dp on the information panel and in
 the sources (the family: "make the boxes narrower and tighter"), its logo filling the room inside; a long logo is its mark
 and a short bold word (Dolby's double D and VISION or ATMOS, HDR10's colours and HDR10+), never a squashed wordmark. The
