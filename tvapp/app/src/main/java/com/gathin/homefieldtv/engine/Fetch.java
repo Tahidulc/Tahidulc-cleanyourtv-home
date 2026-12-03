@@ -110,6 +110,7 @@ final class Fetch {
     static Answer get(Context c, String url, String agent, boolean conditional) throws IOException {
         String key = key(url);
         String[] kept = c == null ? null : kept(c, key);
+        StartClock.fetched();
         ApiGate.enter();
         HttpURLConnection h;
         try {

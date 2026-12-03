@@ -23,10 +23,15 @@ public final class GuidePrefs {
             AT_START = "at_start";
     public static final int[] GUIDE_HOURS = {1, 3, 6, 12};
     public static final String[] GUIDE_NAMES = {"Every hour", "Every 3 hours", "Every 6 hours", "Every 12 hours"};
-    /** 0: only with Settings → Refresh now. */
-    public static final int[] LISTS_HOURS = {6, 12, 24, 48, 168, 0};
+    /**
+     * How often the playlists (their channels, films and series) are read again: ON_OPEN each time the app starts
+     * afresh, 0 only with Settings' Update all playlists. As it comes, every 12 hours: between, the app opens on what
+     * it kept, with nothing read from the providers.
+     */
+    public static final int ON_OPEN = -1, LISTS_DEFAULT = 12;
+    public static final int[] LISTS_HOURS = {6, 12, 24, 48, 168, ON_OPEN, 0};
     public static final String[] LISTS_NAMES = {"Every 6 hours", "Every 12 hours", "Every day", "Every 2 days", "Every week",
-            "Only with Refresh now"};
+            "Every time the app opens", "Only with Update all playlists"};
     /** The time shifts offered, in minutes: 12 hours either way, an hour at a time, and half an hour either way. */
     public static final int[] SHIFTS;
     public static final int MAX_EXTRA = 8;
@@ -118,12 +123,18 @@ public final class GuidePrefs {
     }
 
     public static int listsHours(Context c) {
-        int h = prefs(c).getInt(LISTS_H, 24);
-        return contains(LISTS_HOURS, h) ? h : 24;
+        int h = prefs(c).getInt(LISTS_H, LISTS_DEFAULT);
+        return contains(LISTS_HOURS, h) ? h : LISTS_DEFAULT;
     }
 
     public static void setListsHours(Context c, int h) {
-        prefs(c).edit().putInt(LISTS_H, contains(LISTS_HOURS, h) ? h : 24).apply();
+        prefs(c).edit().putInt(LISTS_H, contains(LISTS_HOURS, h) ? h : LISTS_DEFAULT).apply();
+    }
+
+    /** How old the playlists' films and series may be before they are read again (ms; never by age: Long.MAX_VALUE). */
+    public static long listsMs(Context c) {
+        int h = listsHours(c);
+        return h > 0 ? h * 3600_000L : Long.MAX_VALUE;
     }
 
     public static boolean atStart(Context c) {
@@ -134,11 +145,24 @@ public final class GuidePrefs {
         prefs(c).edit().putBoolean(AT_START, on).apply();
     }
 
-    /** True once, the first time it is asked after the app starts, when Update when Homefield TV starts is on. */
+    /**
+     * True once, the first time it is asked after the app starts, when Update on app start is on or the playlists are
+     * read again each time the app opens.
+     */
     public static boolean firstStart(Context c) {
         if (started) return false;
         started = true;
-        return atStart(c);
+        return atStart(c) || listsHours(c) == ON_OPEN;
+    }
+
+    /** The start's update put off (something was playing): firstStart() says so again when it is next asked. */
+    public static void startAgain() {
+        started = false;
+    }
+
+    /** Tests: as a new start of the app. */
+    public static void forgetStart() {
+        started = false;
     }
 
     /** Whether the playlists are due to be read again. */

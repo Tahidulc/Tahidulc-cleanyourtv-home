@@ -756,6 +756,18 @@ are let go too (91 MB of the JVM's heap for the family's 200,000 down to 0.1, Th
 files when Home, Movies, TV shows, a title, Search, My list or Settings opens, Home showing what it showed meanwhile. A
 channel full screen with nothing changing draws no frame at all (LiveFramesTest).
 
+Opening the app ("I want the loading of TV playlists and movies and TV shows to be a lot faster when I'm opening the
+app"): Home, the guide, Movies and TV shows are drawn from what the TV kept, with nothing asked of a provider. The
+channels, the guide and each playlist's films and series are kept in a compact binary form (ChannelCopy, GuideCopy,
+CatalogCopy: each string written once, nothing worked out from the names again as they are read back), the guide only
+three days ahead; at the size of 20,000 channels, 30,000 films, 10,000 series and a 50 MB guide that reads in about a
+fifth of the time the text copies took (StartupTimingTest). The playlists, and their films and series with them, are
+read again only as Settings › Playlists › Update the playlists says (every 6 or 12 hours, as it comes 12, a day, two
+days, a week, every time the app opens, or only with Update all playlists), the guide on its own schedule; a read that
+is due waits until the first screen has been drawn, then goes in the background, never while a channel or a film plays
+(at most an hour and a half later all the same), asks with what the provider said last time, and changes nothing on
+screen when nothing changed (StartupCacheTest). A start's timing goes to the memory log in debug builds (StartClock).
+
 Live TV plays one stream at a time (StreamGate): the channel before is closed before the next connects (at once, even
 one the provider has stopped sending), a newer one always wins, and a film, the archive and an HLS stream wait their
 turn the same way; the launcher lets its own tile and guide previews go before it hands a channel over, and a refusal

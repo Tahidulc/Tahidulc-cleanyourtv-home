@@ -51,20 +51,30 @@ final class Lists {
         final int[][] versionsAt;
 
         Index(List<Channel> ch) {
+            this(ch, null, null);
+        }
+
+        /**
+         * As above; keptLower and keptGenre (when given, one for each channel): each channel's name for search and its guide
+         * category as the channels' binary copy kept them (ChannelCopy), not worked out from the names again.
+         */
+        Index(List<Channel> ch, String[] keptLower, byte[] keptGenre) {
             channels = ch;
             int n = ch.size();
-            lower = new String[n];
-            genre = new byte[n];
+            boolean kept = keptLower != null && keptGenre != null && keptLower.length == n && keptGenre.length == n;
+            lower = kept ? keptLower : new String[n];
+            genre = kept ? keptGenre : new byte[n];
             byKey = new KeyTable(ch);
             Map<String, Integer> size = new HashMap<>();
             Map<String, String> groupSays = new HashMap<>();
             LinkedHashMap<String, Boolean> gs = new LinkedHashMap<>();
             for (int i = 0; i < n; i++) {
                 Channel c = ch.get(i);
-                lower[i] = Names.plain(c.name).toLowerCase(Locale.ROOT);
                 if (!c.group.isEmpty()) gs.put(c.group, Boolean.TRUE);
                 Integer had = size.get(c.group);
                 size.put(c.group, had == null ? 1 : had + 1);
+                if (kept) continue;
+                lower[i] = Names.plain(c.name).toLowerCase(Locale.ROOT);
                 // Genres.of: the name first, else the group, whose word is worked out once for all its channels.
                 String g = Genres.byWords(c.name);
                 if (g == null) {

@@ -47,6 +47,8 @@ final class PlayLock {
     void set(boolean on) {
         if (on == held) return;
         held = on;
+        // The automatic refreshes wait while anything plays (engine.Playing).
+        com.gathin.homefieldtv.engine.Playing.set(on);
         if (wifi == null) return;
         try {
             if (on) wifi.acquire();

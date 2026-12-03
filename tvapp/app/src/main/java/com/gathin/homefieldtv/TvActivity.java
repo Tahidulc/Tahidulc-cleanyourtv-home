@@ -81,6 +81,9 @@ public final class TvActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // The start timed (engine.StartClock): the refreshes wait for the first screen to be drawn. (Not in the JVM tests,
+        // which drive the screens without drawing them; StartClock's gate is tested on its own.)
+        if (!Guard.underTest()) com.gathin.homefieldtv.engine.StartClock.begin();
         Ui.init(this);
         // Channel changes timed from the key to the first frame (debug builds, or log.tag.HomefieldZap set to DEBUG).
         if (!com.gathin.homefieldtv.engine.ZapClock.on) {
@@ -171,6 +174,8 @@ public final class TvActivity extends Activity {
             h.removeCallbacks(afterChannel);
             h.postDelayed(afterChannel, AFTER_CHANNEL_MS);
         }
+        // The first screen drawn: what was waiting for it (the refreshes that are due) goes now; at most PAINT_WAIT_MS on.
+        firstPaint(root);
         // The cards the launcher shows for this app (ChannelCards, served by ChannelCardsProvider) kept up to date.
         ChannelCards.start(this);
         // Reminders' alarm made again (Android forgets it when the app is updated or stopped).
@@ -179,6 +184,22 @@ public final class TvActivity extends Activity {
         // the channel a reminder's card or the launcher's card was for, still waiting for the channels to be read).
         // (Not in the JVM tests, which drive the screens from Home themselves; StartUp is tested on its own.)
         if (StartUp.atStart(fresh, asked || reminderKey != null, top() instanceof HomeScreen) && !Guard.underTest()) StartUp.open(this);
+    }
+
+    /** The first frame of the screens drawn (or PAINT_WAIT_MS passed): StartClock told; its line written later. */
+    private void firstPaint(View root) {
+        Runnable painted = () -> com.gathin.homefieldtv.engine.StartClock.mark("paint");
+        android.view.ViewTreeObserver.OnDrawListener[] once = new android.view.ViewTreeObserver.OnDrawListener[1];
+        once[0] = () -> {
+            // Not from inside the draw: the listener taken off and the waiting work started after it.
+            h.post(painted);
+            h.post(() -> {
+                if (root.getViewTreeObserver().isAlive()) root.getViewTreeObserver().removeOnDrawListener(once[0]);
+            });
+        };
+        root.getViewTreeObserver().addOnDrawListener(once[0]);
+        h.postDelayed(painted, com.gathin.homefieldtv.engine.StartClock.PAINT_WAIT_MS);
+        h.postDelayed(com.gathin.homefieldtv.engine.StartClock::write, 20_000L);
     }
 
     // ---- the launcher's channel first (PlayChannel) -----------------------------------------------------------------

@@ -22,7 +22,7 @@ public class GuidePrefsTest {
     @Test public void asItCame() {
         Context c = RuntimeEnvironment.getApplication();
         assertEquals(6, GuidePrefs.guideHours(c));
-        assertEquals(24, GuidePrefs.listsHours(c));
+        assertEquals(12, GuidePrefs.listsHours(c));
         assertFalse(GuidePrefs.atStart(c));
         assertEquals(0, GuidePrefs.shiftMin(c));
         assertTrue(GuidePrefs.extra(c).isEmpty());

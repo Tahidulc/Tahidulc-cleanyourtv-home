@@ -45,9 +45,17 @@ import java.util.regex.Pattern;
  * catalogue file for an Xtream account, and never logged.
  */
 public final class Catalog {
-    static final long REFRESH_MS = 24 * 3600_000L;
-    /** REFRESH_MS as used (the timing tests make every catalogue due without touching its file). */
+    /** As the setting comes (GuidePrefs.LISTS_DEFAULT): what refreshMs stands for unless a test sets it. */
+    static final long REFRESH_MS = 12 * 3600_000L;
+    /**
+     * How old a catalogue may be before it is read again: Settings › Playlists › Update the playlists (GuidePrefs, the
+     * same as the channels'), unless the timing tests set another (0 makes every catalogue due without touching its file).
+     */
     static volatile long refreshMs = REFRESH_MS;
+
+    private long refreshAge() {
+        return refreshMs != REFRESH_MS ? refreshMs : com.gathin.homefieldtv.prefs.GuidePrefs.listsMs(app);
+    }
     /** The category the family's own TorBox titles that no playlist has are listed under (its row, its grid). */
     public static final String TORBOX = "Your TorBox";
     private static Catalog instance;
@@ -118,6 +126,36 @@ public final class Catalog {
             if (s.isEmpty() && (Formats.maySound(rawName) || Formats.maySound(c))) s = Formats.audio(rawName + " " + c);
             this.hdr = Channel.shared(h);
             this.sound = Channel.shared(s);
+        }
+
+        /**
+         * A title as its catalogue's binary copy keeps it (CatalogCopy): everything its name says already worked out, so
+         * nothing is read from the name again (no tags taken off, no words looked through) as the app starts.
+         */
+        Title(String source, boolean series, String id, String name, String year, String category, String poster, String backdrop,
+              String rating, String plot, long added, int picture, boolean dolbyVision, boolean atmos, String hdr, String sound,
+              String ext, String url, String userAgent, String referrer, int row) {
+            this.source = Channel.shared(source);
+            this.series = series;
+            this.key = this.source + (series ? "|s|" : "|m|") + Channel.own(id);
+            this.name = Channel.own(name);
+            this.year = Channel.shared(year);
+            this.category = Channel.shared(category);
+            this.poster = Channel.own(poster);
+            this.backdrop = Channel.own(backdrop);
+            this.rating = Channel.shared(rating);
+            this.plot = Channel.own(plot);
+            this.added = added;
+            this.picture = picture;
+            this.dolbyVision = dolbyVision;
+            this.atmos = atmos;
+            this.hdr = Channel.shared(hdr);
+            this.sound = Channel.shared(sound);
+            this.ext = Channel.shared(ext);
+            this.url = Channel.own(url);
+            this.userAgent = Channel.shared(userAgent);
+            this.referrer = Channel.shared(referrer);
+            this.row = row;
         }
 
         /** The playlist it is from. */
@@ -624,9 +662,8 @@ public final class Catalog {
      */
     public void ensure() {
         if (read) {
-            if (stale()) refresh();
-            // The family's TorBox read again now and then as the app comes back: new downloads into the rows.
-            else if (System.currentTimeMillis() - ownAt > OWN_MS) ownTitles();
+            // The files looked at off the main thread (a coming back never waits on the disk), once the first screen is up.
+            StartClock.whenPainted(comingBack);
             return;
         }
         if (!reading.compareAndSet(false, true)) return;
@@ -647,11 +684,31 @@ public final class Catalog {
                 reading.set(false);
             }
             changed();
-            // Woken: the family's TorBox titles kept from before, unless it is time they were read again anyway.
-            if (!woke || System.currentTimeMillis() - ownAt > OWN_MS) ownTitles();
-            if (stale()) refresh();
+            StartClock.mark("films");
+            // What reads from the network (TorBox, a provider) waits for the first screen to be drawn.
+            StartClock.whenPainted(() -> {
+                // Woken: the family's TorBox titles kept from before, unless it is time they were read again anyway.
+                if (!woke || System.currentTimeMillis() - ownAt > OWN_MS) ownTitles();
+                if (stale()) refreshQuietly();
+            });
         });
     }
+
+    private final Runnable comingBack = () -> Exec.io(() -> {
+        if (stale()) refreshQuietly();
+        // The family's TorBox read again now and then as the app comes back: new downloads into the rows.
+        else if (System.currentTimeMillis() - ownAt > OWN_MS) ownTitles();
+    });
+
+    /** A refresh fallen due by itself: once nothing plays (Playing), never during a channel or a film. */
+    private void refreshQuietly() {
+        if (Playing.busy()) Playing.whenQuiet(quietRefresh);
+        else refresh();
+    }
+
+    private final Runnable quietRefresh = () -> {
+        if (stale()) refresh();
+    };
 
     /** Whether the playlists' titles are let go now (sleep): ensure() reads them back. */
     public boolean asleep() {
@@ -707,7 +764,7 @@ public final class Catalog {
         for (Sources.Entry e : Sources.inUse(app)) {
             if (!Source.XTREAM.equals(e.source.type)) continue;
             File f = file(app, e.id);
-            if (!f.exists() || System.currentTimeMillis() - readAt(e.id, f) > refreshMs) return true;
+            if (!f.exists() || System.currentTimeMillis() - readAt(e.id, f) > refreshAge()) return true;
         }
         return false;
     }
@@ -768,7 +825,7 @@ public final class Catalog {
                 for (Sources.Entry e : in) {
                     if (!Source.XTREAM.equals(e.source.type)) continue;
                     File f = file(app, e.id);
-                    if (!force && f.exists() && System.currentTimeMillis() - readAt(e.id, f) < refreshMs) continue;
+                    if (!force && f.exists() && System.currentTimeMillis() - readAt(e.id, f) < refreshAge()) continue;
                     asked++;
                     try {
                         if (!xtream(e.source, f, f.exists(), bytes, log)) {
@@ -1157,6 +1214,8 @@ public final class Catalog {
     static synchronized void forget(Context c, String id) {
         //noinspection ResultOfMethodCallIgnored
         file(c, id).delete();
+        //noinspection ResultOfMethodCallIgnored
+        CatalogCopy.of(file(c, id)).delete();
         Catalog cat = instance;
         if (cat != null) cat.refresh();
     }
@@ -1386,6 +1445,8 @@ public final class Catalog {
         /** Or, read from its file, where each series' episodes are in it ({from, to} bytes), read when its page opens. */
         final Map<String, long[]> spans = new HashMap<>();
         File file;
+        /** Read from its binary copy (CatalogCopy): each film's and series' name as search finds it, in their order. */
+        List<String> filmFind, seriesFind;
 
         Read(String source) {
             this.source = source;
@@ -1528,16 +1589,37 @@ public final class Catalog {
         List<Read> reads = new ArrayList<>();
         // What is in memory now: a row read again unchanged keeps its title (no second catalogue while it is read).
         TitleIndex.Keys before = base.byKey;
+        long t0 = StreamGate.now();
+        boolean copies = true;
         for (Sources.Entry e : in) {
             File f = file(app, e.id);
             if (!f.exists()) continue;
+            // Its binary copy when it is of this very file (nothing worked out from the names again), else the text read
+            // and the copy written for the next start.
+            Read r = CatalogCopy.read(f, e.id, before, BuildStamp.of(app));
+            if (r != null) {
+                reads.add(r);
+                continue;
+            }
+            copies = false;
             try {
-                reads.add(read(f, e.id, before));
+                r = read(f, e.id, before);
+                reads.add(r);
             } catch (IOException | RuntimeException ignored) {
                 // that playlist's titles left out until it is read again
+                continue;
+            }
+            try {
+                CatalogCopy.write(r, f, BuildStamp.of(app));
+            } catch (IOException | RuntimeException ignored) {
+                // read from the text again next time
             }
         }
-        return merge(reads);
+        long t1 = StreamGate.now();
+        Model m = merge(reads);
+        StartClock.note(copies ? "cache.films" : "cache.films.tsv", t1 - t0);
+        StartClock.note("films.merge", StreamGate.now() - t1);
+        return m;
     }
 
     static Model merge(List<Read> reads) {
@@ -1553,6 +1635,10 @@ public final class Catalog {
         // A title is another playlist's copy by its name: with one playlist there are none to find (no name read).
         boolean several = reads.size() > 1;
         List<Category> fby = new ArrayList<>(), sby = new ArrayList<>();
+        // The names as search finds them, when every playlist's copy kept them (else made from the names).
+        boolean found = !reads.isEmpty();
+        for (Read r : reads) found &= r.filmFind != null && r.seriesFind != null;
+        List<String> filmFind = found ? new ArrayList<>(n) : null, seriesFind = found ? new ArrayList<>() : null;
         for (Read r : reads) {
             for (String c : r.filmCats.values()) if (!fc.containsKey(c)) fc.put(c, new ArrayList<>());
             for (String c : r.seriesCats.values()) if (!sc.containsKey(c)) sc.put(c, new ArrayList<>());
@@ -1560,7 +1646,10 @@ public final class Catalog {
             Map<String, Integer> fAt = sizes(fc), sAt = sizes(sc);
             for (int pass = 0; pass < 2; pass++) {
                 boolean isSeries = pass == 1;
-                for (Title t : isSeries ? r.series : r.films) {
+                List<Title> those = isSeries ? r.series : r.films;
+                List<String> find = found ? (isSeries ? r.seriesFind : r.filmFind) : null;
+                for (int ti = 0; ti < those.size(); ti++) {
+                    Title t = those.get(ti);
                     String k = several ? (isSeries ? "s|" : "m|") + key(t.name) + "|" + t.year : null;
                     Title had = k == null ? null : first.get(k);
                     if (had != null && !had.source.equals(t.source)) {
@@ -1572,6 +1661,7 @@ public final class Catalog {
                     }
                     if (had == null && k != null) first.put(k, t);
                     (isSeries ? series : films).add(t);
+                    if (find != null) (isSeries ? seriesFind : filmFind).add(find.get(ti));
                     byKey.put(t.key, t);
                     LinkedHashMap<String, List<Title>> cats = isSeries ? sc : fc;
                     String cat = t.category.isEmpty() ? (isSeries ? "TV shows" : "Movies") : t.category;
@@ -1609,7 +1699,9 @@ public final class Catalog {
             long[] span = (long[]) s[2];
             return episodesFrom((File) s[0], (String) s[1], span[0], span[1]);
         };
-        Model out = new Model(films, series, fcs, scs, byKey, eps, TitleIndex.Names.of(films), TitleIndex.Names.of(series),
+        Model out = new Model(films, series, fcs, scs, byKey, eps,
+                found ? TitleIndex.Names.ofNames(filmFind) : TitleIndex.Names.of(films),
+                found ? TitleIndex.Names.ofNames(seriesFind) : TitleIndex.Names.of(series),
                 Model.dated(films), Model.dated(series));
         out.filmByPlaylist = Collections.unmodifiableList(fby);
         out.seriesByPlaylist = Collections.unmodifiableList(sby);
@@ -2094,6 +2186,15 @@ public final class Catalog {
     }
 
     /** Tests: the catalogue's files read again as the daily refresh reads them (TheFamilysSizeTest). */
+    /** Tests: as a cold start, nothing in memory (the next ensure() reads the kept catalogues back). */
+    static void forgetForTests(Catalog c) {
+        synchronized (c) {
+            c.read = false;
+            c.builtFrom = "";
+            c.setBase(Model.empty());
+        }
+    }
+
     void rebuildForTests() {
         String from = filesOf(Sources.visible(app));
         setBase(build(Sources.visible(app)));

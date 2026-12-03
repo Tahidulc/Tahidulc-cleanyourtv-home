@@ -106,6 +106,18 @@ final class TitleIndex {
             return new Names(b.toString(), at);
         }
 
+        /** As of(), the names as search finds them given (each Catalog.searchable already). */
+        static Names ofNames(List<String> names) {
+            StringBuilder b = new StringBuilder(names.size() * 24);
+            int[] at = new int[names.size() + 1];
+            for (int i = 0; i < names.size(); i++) {
+                at[i] = b.length();
+                b.append(names.get(i));
+            }
+            at[names.size()] = b.length();
+            return new Names(b.toString(), at);
+        }
+
         /** These names, then more's (the family's own TorBox titles added at the end of the list). */
         Names plus(List<Catalog.Title> more) {
             if (more.isEmpty()) return this;

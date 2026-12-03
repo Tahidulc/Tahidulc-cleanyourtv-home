@@ -5,12 +5,17 @@ import android.app.Application;
 /**
  * Homefield TV's process as it starts (the app, a reminder's alarm or the TV starting): Guard first, so that whatever
  * goes wrong from here is noted for Settings' If something goes wrong, and an error off the main thread never closes the
- * app. Each playlist update's timing goes to the memory log (UpdateLog: durations and counts only).
+ * app. Each playlist update's timing goes to the memory log (UpdateLog: durations and counts only), and a start's (StartClock)
+ * behind its debug flag.
  */
 public final class HomefieldApp extends Application {
     @Override public void onCreate() {
         super.onCreate();
         Guard.install(this);
         com.gathin.homefieldtv.engine.UpdateLog.sink = line -> MemLog.note(this, line);
+        // A start's timing (StartClock) too, behind its debug flag: debug builds, or log.tag.HomefieldStart set to DEBUG.
+        com.gathin.homefieldtv.engine.StartClock.on = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                || android.util.Log.isLoggable(com.gathin.homefieldtv.engine.StartClock.TAG, android.util.Log.DEBUG);
+        com.gathin.homefieldtv.engine.StartClock.sink = line -> MemLog.note(this, line);
     }
 }
