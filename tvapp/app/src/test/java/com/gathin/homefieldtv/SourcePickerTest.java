@@ -22,7 +22,7 @@ public class SourcePickerTest {
     }
 
     @Test public void marksAsThePhoneShowsThem() {
-        assertEquals(Arrays.asList("4K", "Dolby Vision", "Dolby Atmos", "MKV"),
+        assertEquals(Arrays.asList("2160p", "Dolby Vision", "Dolby Atmos", "MKV"),
                 SourcePicker.marks(play(Catalog.PICTURE_4K, "Dolby Vision", "Dolby Atmos", "MKV")));
         // Dolby's other sound: its logo, then its channels in words.
         assertEquals(Arrays.asList("1080p", "HDR10", "Dolby", "5.1", "MP4"),

@@ -67,8 +67,9 @@ final class Marks {
      */
     static Mark pictureMark(String video, boolean hd) {
         String words = picture(video, hd);
-        String lines = words.isEmpty() ? null : QualityLabels.lines(video, hd);
-        if (lines != null) return new Mark(0, lines, lines);
+        // Quality labels: its lines (2160p, 1080p) or its name (UHD, FHD, HD, SD), a plain box of words either way.
+        String label = words.isEmpty() ? null : QualityLabels.label(video, hd);
+        if (label != null) return new Mark(0, label, label);
         switch (words) {
             case "": return null;
             case "4K UHD": return new Mark(R.drawable.fmt_4k, words, "4K Ultra HD");

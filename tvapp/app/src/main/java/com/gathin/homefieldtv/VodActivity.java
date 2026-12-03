@@ -717,7 +717,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Gla
         chips.clear();
         if (plays.isEmpty()) return;
         Catalog.Play p = current();
-        for (String m : SourcePicker.marks(p)) chips.add(m.toUpperCase(Locale.UK));
+        for (String m : SourcePicker.marks(p)) chips.add(TrackFormats.chipCase(m));
         copies = plays.size() > 1 ? (at + 1) + " of " + plays.size() + " sources" : "";
         subs.quality(Catalog.pictureName(p.picture));
         chapters = null;
@@ -759,7 +759,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Gla
             for (String w : now.words()) chips.add(TrackFormats.chipCase(w));
         } else if (!plays.isEmpty()) {
             chips.clear();
-            for (String m : SourcePicker.marks(current())) chips.add(m.toUpperCase(Locale.UK));
+            for (String m : SourcePicker.marks(current())) chips.add(TrackFormats.chipCase(m));
         }
         if (showTag) tag().show(now.words());
         else if (tag != null && !now.known()) tag.hide(false);

@@ -242,8 +242,7 @@ final class MoreSettings implements SettingsScreen.Pages {
         int q = PlayerPrefs.indexOf(PlayerPrefs.QUALITY_CHOICES, PlayerPrefs.quality(tv));
         out.add(pick("quality", "Picture quality", PlayerPrefs.QUALITY_NAMES[q]));
         out.add(pick("aspect", "Picture for channels", PlayerPrefs.ASPECT_NAMES[PlayerPrefs.aspect(tv)]));
-        out.add(pick("hdlabel", "HD quality label", Look.HD_LABELS[Look.hdNames ? 1 : 0]));
-        out.add(pick("uhdlabel", "4K quality label", Look.UHD_LABELS[Look.uhdNames ? 1 : 0]));
+        out.add(pick("qlabels", "Quality labels", Look.QUALITY_LABELS[Look.qualityNames ? 1 : 0]));
         // IMAX and Enhance are the film player's only (the family's): under their own header, never for live TV.
         out.add(RowList.Row.header(MOVIES_AND_SHOWS));
         out.add(pick("aspect.vod", "Picture for movies and episodes", PlayerPrefs.ASPECT_NAMES[PlayerPrefs.vodAspect(tv)]));
@@ -545,11 +544,9 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "aspect": return new SettingsScreen.Picker("Picture for channels", shapeNames(PlayerPrefs.LIVE_DISPLAY_ORDER),
                     shapeAt(PlayerPrefs.LIVE_DISPLAY_ORDER, PlayerPrefs.aspect(tv)),
                     "Each channel can keep its own, from the player's Display mode. IMAX is for movies and TV shows only.");
-            case "hdlabel": return new SettingsScreen.Picker("HD quality label", Look.HD_LABELS, Look.hdNames ? 1 : 0,
-                    "How the picture's quality reads in its box on the info card, the TV guide and the players: its lines "
-                            + "(1080p, 720p, 576p; a stream of another size its own, 900p) or its name.");
-            case "uhdlabel": return new SettingsScreen.Picker("4K quality label", Look.UHD_LABELS, Look.uhdNames ? 1 : 0,
-                    "How 4K reads in its box: 2160p (or the stream's own lines) or UHD / 4K, as before.");
+            case "qlabels": return new SettingsScreen.Picker("Quality labels", Look.QUALITY_LABELS, Look.qualityNames ? 1 : 0,
+                    "How the picture's quality reads in its box on the info card, the TV guide, the players and a title's page: "
+                            + "its lines (2160p, 1080p, 720p; a stream of another size its own, 900p) or its name (UHD, FHD, HD, SD).");
             case "aspect.vod": return new SettingsScreen.Picker("Picture for movies and episodes", shapeNames(),
                     shapeAt(PlayerPrefs.vodAspect(tv)), "Movies and TV shows: each film or series can keep its own, from the player's "
                             + "Picture. IMAX is here, never for live TV.");
@@ -640,8 +637,7 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "decoder": PlayerPrefs.setDecoder(tv, i); break;
             case "afr": PlayerPrefs.setMatchFrameRate(tv, i == 1); break;
             case "quality": PlayerPrefs.setQuality(tv, PlayerPrefs.QUALITY_CHOICES[i]); break;
-            case "hdlabel": Look.setHdNames(tv, i == 1); break;
-            case "uhdlabel": Look.setUhdNames(tv, i == 1); break;
+            case "qlabels": Look.setQualityNames(tv, i == 1); break;
             case "aspect": PlayerPrefs.setAspect(tv, PlayerPrefs.LIVE_DISPLAY_ORDER[i]); break;
             case "aspect.vod": PlayerPrefs.setVodAspect(tv, PlayerPrefs.DISPLAY_ORDER[i]); break;
             case "enhance": PlayerPrefs.setEnhance(tv, i); break;

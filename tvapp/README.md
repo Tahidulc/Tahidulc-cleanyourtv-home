@@ -93,8 +93,10 @@ wordmark are Homefield; it carries no Sky logo or name.
   HDR10+, Dolby Vision's logo, HLG; 50 FPS; Atmos's logo, 5.1), tight round them ("make the boxes narrower and
   tighter": 78 by 30, 8 apart, here and on the info card, the player's chips and its tag); the picture's quality as
   its lines, the stream's own height when it plays (1080p, 720p, 576p, 2160p; 900p for a stream 900 high; 1080i), else
-  as the channel's name says it (FHD 1080p, HD 720p, SD 576p, UHD or 4K 2160p), or as its name as before, each kind its
-  own choice (Settings › Playback › Picture: HD quality label, 4K quality label); no LIVE box, from what really plays on the channel
+  as the channel's name says it (FHD 1080p, HD 720p, SD 576p, UHD or 4K 2160p), or as its name (UHD, FHD, HD, SD, every
+  one a plain box of words: "for 2160p content, it should show UHD on the badges when I pick the FHD/HD option"), one
+  choice for all (Settings › Playback › Picture › Quality labels; either of the two old choices on names becomes
+  names), the same on the info card, the guide, the players' chips and tag and a title's sources; no LIVE box, from what really plays on the channel
   playing and otherwise from what the channel's name says (its frames a second as last seen); behind the words, across
   the panel's right-hand part, the programme's own picture, found as the phone app finds it (overlays' PicFinder): the
   guide's own picture of it, XMLTV's icon or image, kept in a few bytes a programme; then the programme found by its

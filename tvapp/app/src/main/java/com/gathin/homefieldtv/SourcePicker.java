@@ -228,8 +228,9 @@ final class SourcePicker extends View {
      */
     static List<String> marks(Catalog.Play p) {
         List<String> out = new ArrayList<>();
+        // The picture as Quality labels says: its lines (2160p, 1080p, 720p, 576p) or its name (UHD, FHD, HD, SD), in words.
         String q = Catalog.pictureName(p.picture);
-        if (!q.isEmpty()) out.add(q);
+        if (!q.isEmpty()) out.add(FormatMarks.quality(q, 0));
         // A provider's page may say SDR: no mark for it.
         if (p.hdr != null && !p.hdr.isEmpty() && !p.hdr.equals("SDR")) out.add(p.hdr);
         String a = p.sound == null ? "" : p.sound;

@@ -67,8 +67,7 @@ public class GuideMarksTest {
     private GuideScreen guide;
 
     @After public void after() {
-        com.gathin.homefieldtv.prefs.Look.hdNames = false;
-        com.gathin.homefieldtv.prefs.Look.uhdNames = false;
+        com.gathin.homefieldtv.prefs.Look.qualityNames = false;
         if (tv != null) tv.pause().stop().destroy();
         tv = null;
         Exec.inline = false;
@@ -83,55 +82,76 @@ public class GuideMarksTest {
 
     @Test public void theQualityAsItsLinesOrItsName() {
         // Lines (as it comes): the real height, the usual one within a few lines of it, interlaced as said.
-        assertEquals("1080p", FormatMarks.quality("FHD", 1080, false, false, false));
-        assertEquals("1080p", FormatMarks.quality("FHD", 1088, false, false, false));
-        assertEquals("1080i", FormatMarks.quality("FHD", 1080, true, false, false));
-        assertEquals("720p", FormatMarks.quality("HD", 720, false, false, false));
-        assertEquals("576p", FormatMarks.quality("SD", 576, false, false, false));
-        assertEquals("480p", FormatMarks.quality("SD", 480, false, false, false));
-        assertEquals("2160p", FormatMarks.quality("UHD", 2160, false, false, false));
-        assertEquals("1600p", FormatMarks.quality("UHD", 1600, false, false, false));
-        assertEquals("an odd one its own", "800p", FormatMarks.quality("HD", 800, false, false, false));
-        assertEquals("900p", FormatMarks.quality("FHD", 900, false, false, false));
+        assertEquals("1080p", FormatMarks.quality("FHD", 1080, false, false));
+        assertEquals("1080p", FormatMarks.quality("FHD", 1088, false, false));
+        assertEquals("1080i", FormatMarks.quality("FHD", 1080, true, false));
+        assertEquals("720p", FormatMarks.quality("HD", 720, false, false));
+        assertEquals("576p", FormatMarks.quality("SD", 576, false, false));
+        assertEquals("480p", FormatMarks.quality("SD", 480, false, false));
+        assertEquals("2160p", FormatMarks.quality("UHD", 2160, false, false));
+        assertEquals("1600p", FormatMarks.quality("UHD", 1600, false, false));
+        assertEquals("an odd one its own", "800p", FormatMarks.quality("HD", 800, false, false));
+        assertEquals("900p", FormatMarks.quality("FHD", 900, false, false));
         // Only what's declared: FHD 1080p, HD 720p, SD 576p, UHD and 4K 2160p.
-        assertEquals("1080p", FormatMarks.quality("FHD", 0, false, false, false));
-        assertEquals("720p", FormatMarks.quality("HD", 0, false, false, false));
-        assertEquals("576p", FormatMarks.quality("SD", 0, false, false, false));
-        assertEquals("2160p", FormatMarks.quality("4K", 0, false, false, false));
-        assertEquals("2160p", FormatMarks.quality("4K UHD", 0, false, false, false));
-        // Each setting flips its own kind back to names, the other kind left as lines.
-        assertEquals("FHD", FormatMarks.quality("FHD", 1080, false, true, false));
-        assertEquals("SD", FormatMarks.quality("SD", 576, false, true, false));
-        assertEquals("2160p", FormatMarks.quality("UHD", 2160, false, true, false));
-        assertEquals("UHD", FormatMarks.quality("UHD", 2160, false, false, true));
-        assertEquals("4K UHD", FormatMarks.quality("4K UHD", 2160, false, false, true));
-        assertEquals("720p", FormatMarks.quality("HD", 720, false, false, true));
+        assertEquals("1080p", FormatMarks.quality("FHD", 0, false, false));
+        assertEquals("720p", FormatMarks.quality("HD", 0, false, false));
+        assertEquals("576p", FormatMarks.quality("SD", 0, false, false));
+        assertEquals("2160p", FormatMarks.quality("4K", 0, false, false));
+        assertEquals("2160p", FormatMarks.quality("4K UHD", 0, false, false));
+        // Names (one choice for all): UHD for 4K (any height from 1800), FHD, HD, SD; the film player's words too.
+        assertEquals("FHD", FormatMarks.quality("FHD", 1080, false, true));
+        assertEquals("SD", FormatMarks.quality("SD", 576, false, true));
+        assertEquals("UHD", FormatMarks.quality("UHD", 2160, false, true));
+        assertEquals("UHD", FormatMarks.quality("4K UHD", 2160, false, true));
+        assertEquals("UHD", FormatMarks.quality("4K", 0, false, true));
+        assertEquals("UHD", FormatMarks.quality("UHD", 1600, false, true));
+        assertEquals("FHD", FormatMarks.quality("1080p", 0, false, true));
+        assertEquals("HD", FormatMarks.quality("720p", 0, false, true));
+        assertEquals("HD", FormatMarks.quality("HD", 720, false, true));
         // From the stream's tracks (TrackFormats) and the channel's name, as Settings has it.
         assertEquals(800, TrackFormats.lines(1422, 800));
         assertEquals(2160, TrackFormats.lines(3840, 1608));
         List<String> out = new ArrayList<>();
-        com.gathin.homefieldtv.prefs.Look.hdNames = true;
+        com.gathin.homefieldtv.prefs.Look.qualityNames = true;
         FormatMarks.fromName("Harbour News FHD", 0, out);
         assertEquals(Arrays.asList("FHD"), out);
         FormatMarks.fromName("Lantern 4K", 0, out);
-        assertEquals(Arrays.asList("2160p"), out);
-        com.gathin.homefieldtv.prefs.Look.uhdNames = true;
-        FormatMarks.fromName("Lantern 4K", 0, out);
-        assertEquals(Arrays.asList("UHD"), out);
-        com.gathin.homefieldtv.prefs.Look.hdNames = false;
+        assertEquals("a plain UHD box, as FHD's and HD's", Arrays.asList("UHD"), out);
+        assertEquals("[text:UHD]", FormatMarks.pieces("UHD").toString());
+        // The stream's own tracks: 3840 x 2160 UHD, 1920 x 1080 FHD with names; 2160p and 1080p with lines.
+        androidx.media3.common.Format uhd = new androidx.media3.common.Format.Builder().setSampleMimeType("video/hevc").setWidth(3840)
+                .setHeight(2160).build();
+        androidx.media3.common.Format fhd = new androidx.media3.common.Format.Builder().setSampleMimeType("video/avc").setWidth(1920)
+                .setHeight(1080).build();
+        assertEquals("UHD", TrackFormats.badges(uhd, 0, 0, null, "", 0, false, false).get(0));
+        assertEquals("FHD", TrackFormats.badges(fhd, 0, 0, null, "", 0, false, false).get(0));
+        assertEquals("UHD", TrackFormats.read(uhd, 0, 0, null, "", 0, 0, null).quality);
+        com.gathin.homefieldtv.prefs.Look.qualityNames = false;
+        assertEquals("2160p", TrackFormats.badges(uhd, 0, 0, null, "", 0, false, false).get(0));
+        assertEquals("1080p", TrackFormats.badges(fhd, 0, 0, null, "", 0, false, false).get(0));
+        assertEquals("2160p", TrackFormats.read(uhd, 0, 0, null, "", 0, 0, null).quality);
         FormatMarks.fromName("Orchard SD", 0, out);
         assertEquals(Arrays.asList("576p"), out);
         FormatMarks.fromName("Copper 1080i", 0, out);
         assertEquals(Arrays.asList("1080i"), out);
-        com.gathin.homefieldtv.prefs.Look.uhdNames = false;
-        // Settings keeps them (each its own).
+        // Kept, and the two old choices made one: either on names, names.
         Context c = RuntimeEnvironment.getApplication();
-        com.gathin.homefieldtv.prefs.Look.setHdNames(c, true);
-        com.gathin.homefieldtv.prefs.Look.hdNames = false;
+        android.content.SharedPreferences look = c.getSharedPreferences("look", Context.MODE_PRIVATE);
+        look.edit().clear().putBoolean("uhd_names", false).putBoolean("hd_names", true).apply();
         com.gathin.homefieldtv.prefs.Look.load(c);
-        assertTrue(com.gathin.homefieldtv.prefs.Look.hdNames);
-        assertFalse(com.gathin.homefieldtv.prefs.Look.uhdNames);
-        com.gathin.homefieldtv.prefs.Look.setHdNames(c, false);
+        assertTrue("HD's names chosen before: names", com.gathin.homefieldtv.prefs.Look.qualityNames);
+        look.edit().clear().putBoolean("uhd_names", true).apply();
+        com.gathin.homefieldtv.prefs.Look.load(c);
+        assertTrue("4K's names chosen before: names", com.gathin.homefieldtv.prefs.Look.qualityNames);
+        look.edit().clear().apply();
+        com.gathin.homefieldtv.prefs.Look.load(c);
+        assertFalse("neither: lines", com.gathin.homefieldtv.prefs.Look.qualityNames);
+        com.gathin.homefieldtv.prefs.Look.setQualityNames(c, true);
+        assertFalse("the old two let go", look.contains("hd_names") || look.contains("uhd_names"));
+        com.gathin.homefieldtv.prefs.Look.qualityNames = false;
+        com.gathin.homefieldtv.prefs.Look.load(c);
+        assertTrue(com.gathin.homefieldtv.prefs.Look.qualityNames);
+        com.gathin.homefieldtv.prefs.Look.setQualityNames(c, false);
         // Every box the same tight size, 8 apart; the words fit inside it whole.
         FormatMarks.Style st = new FormatMarks.Style(InfoCard.BADGE_H, Look07.L1, InfoCard.BADGE_LINE);
         for (String w : new String[]{"2160p", "1080p", "1080i", "576p", "HDR10+", "DV", "50 FPS", "ATMOS", "DD+", "5.1", "AD", "S"}) {

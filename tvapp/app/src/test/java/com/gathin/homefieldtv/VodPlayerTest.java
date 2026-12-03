@@ -264,7 +264,7 @@ public class VodPlayerTest {
         long pos = VodActivity.previewPos;
         v.previewSources(copies, 0, false);
         assertEquals("1 of 3 sources", v.copiesWords());
-        assertEquals(Arrays.asList("4K", "DOLBY VISION", "DOLBY ATMOS"), v.chips());
+        assertEquals(Arrays.asList("2160p", "DOLBY VISION", "DOLBY ATMOS"), v.chips());
         // From the overlay's Sources, the first of its round buttons with several copies (no menu of its own).
         press(v, KeyEvent.KEYCODE_DPAD_UP);
         for (int i = 0; i < v.buttons().length; i++) press(v, KeyEvent.KEYCODE_DPAD_LEFT);

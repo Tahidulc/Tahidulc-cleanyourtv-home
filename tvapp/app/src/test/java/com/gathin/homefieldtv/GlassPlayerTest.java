@@ -353,7 +353,7 @@ public class GlassPlayerTest {
         assertFalse(t.onTabs());
         // Its line: kind, length, age, rating and year; the marks of what plays (the badge row) beside where it plays from.
         assertEquals("Drama  ·  2h 5m  ·  15  ·  ★ 7.8  ·  2024", VodTabs.meta(v.title(), v.details(), null));
-        assertEquals(Arrays.asList("4K", "DOLBY VISION", "DOLBY ATMOS"), v.chips());
+        assertEquals(Arrays.asList("2160p", "DOLBY VISION", "DOLBY ATMOS"), v.chips());
         assertEquals("1 of 2 sources", v.copiesWords());
         // The story runs on: MORE, to its left from the buttons; OK shows the whole of it, with the cast and director.
         assertTrue(t.moreShown());

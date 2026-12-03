@@ -373,7 +373,7 @@ public class PlayerFormatsTest {
         giveTv(v);
         v.previewSources(copies(), 0, false);
         // Before the tracks are known: the name's marks, as before.
-        assertEquals(Arrays.asList("4K", "DOLBY VISION", "DOLBY ATMOS"), v.chips());
+        assertEquals(Arrays.asList("2160p", "DOLBY VISION", "DOLBY ATMOS"), v.chips());
         v.previewTracks(dvFilm(), sound(MimeTypes.AUDIO_TRUEHD, null, 8, "en", null), 3840, 1608);
         assertEquals(Arrays.asList("2160p", "DOLBY VISION", "DOLBY ATMOS 7.1"), v.chips());
         assertTrue(v.overlayOn());

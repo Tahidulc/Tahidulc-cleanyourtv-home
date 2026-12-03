@@ -171,7 +171,9 @@ Tighter boxes, the quality as its lines: every mark's box is the same size, 26 b
 the sources (the family: "make the boxes narrower and tighter"), its logo filling the room inside; a long logo is its mark
 and a short bold word (Dolby's double D and VISION or ATMOS, HDR10's colours and HDR10+), never a squashed wordmark. The
 picture's quality reads as its lines, as the TVs show it (2160p, 1080p, 720p, 576p; 720p for HD not known more closely),
-unless Live TV › How it plays › HD quality label or 4K quality label says names (the icons above), each its own choice.
+unless Live TV › How it plays › Quality labels says names: UHD, FHD, HD, SD, every one a plain box of words, one choice
+for all ("for 2160p content, it should show UHD on the badges when I pick the FHD/HD option"; either of the two old
+choices on names becomes names).
 
 Picture in picture takes you off the app (4.8): the picture in picture button at the top right of full screen
 (and Picture in picture in the options) puts the channel in the small window and goes straight to the phone's home

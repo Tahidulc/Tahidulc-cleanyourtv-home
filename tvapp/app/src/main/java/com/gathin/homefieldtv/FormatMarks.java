@@ -181,11 +181,11 @@ final class FormatMarks {
     /**
      * Pure: the quality's mark: for a picture of that name (UHD, QHD, FHD, HD, SD, or as the film player names it: 4K UHD,
      * 1080p) lines high (0: not known, the lines its name says), interlaced or not: its lines ("1080p", "1080i", "900p",
-     * "2160p") unless the setting for its kind says names (hdNames: FHD, HD, SD; uhdNames: UHD), then the name as given.
+     * "2160p"), or with names (Quality labels: Names) its name, UHD, QHD, FHD, HD or SD (nameOf), a plain box of words.
      */
-    static String quality(String name, int lines, boolean interlaced, boolean hdNames, boolean uhdNames) {
+    static String quality(String name, int lines, boolean interlaced, boolean names) {
         if (name == null || name.isEmpty()) return "";
-        if (uhd(name) ? uhdNames : hdNames) return name;
+        if (names) return nameOf(name, lines);
         int l = lines > 0 ? snap(lines) : declared(name);
         if (l <= 0 && name.matches("\\d{3,4}[pPiI]")) return name.toLowerCase(Locale.ROOT);
         return l <= 0 ? name : l + (interlaced ? "i" : "p");
@@ -193,7 +193,22 @@ final class FormatMarks {
 
     /** As above, as Settings has it now (progressive: the players don't say). */
     static String quality(String name, int lines) {
-        return quality(name, lines, false, com.gathin.homefieldtv.prefs.Look.hdNames, com.gathin.homefieldtv.prefs.Look.uhdNames);
+        return quality(name, lines, false, com.gathin.homefieldtv.prefs.Look.qualityNames);
+    }
+
+    /**
+     * Pure: a quality's name: UHD for 4K (4K, 4K UHD, 2160p and any height from 1500: a scope film, 1600), QHD, FHD (1080p, 1080i, from 900),
+     * HD (720p, from 650), SD under that; by its height when known, else by its name; a name not known as it is.
+     */
+    static String nameOf(String name, int lines) {
+        String u = name == null ? "" : name.toUpperCase(Locale.ROOT).trim();
+        // A name already: as it is (4K's, UHD).
+        if (uhd(u)) return "UHD";
+        if (u.equals("QHD") || u.equals("FHD") || u.equals("HD") || u.equals("SD")) return u;
+        int l = lines > 0 ? lines : declared(u);
+        if (l <= 0 && u.matches("\\d{3,4}[PI]")) l = Integer.parseInt(u.substring(0, u.length() - 1));
+        if (l <= 0) return name;
+        return l >= 1500 ? "UHD" : l >= 1300 ? "QHD" : l >= 900 ? "FHD" : l >= 650 ? "HD" : "SD";
     }
 
     /**
@@ -208,7 +223,7 @@ final class FormatMarks {
         String n = " " + (name == null ? "" : name).toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9+.]+", " ") + " ";
         // Its quality as its lines (2160p, 1080p, 1080i, 720p, 576p) or its name, as Settings says.
         if (has(n, "UHD") || has(n, "4K") || has(n, "2160P")) out.add(quality("UHD", 0));
-        else if (has(n, "1080I")) out.add(quality("FHD", 1080, true, com.gathin.homefieldtv.prefs.Look.hdNames, com.gathin.homefieldtv.prefs.Look.uhdNames));
+        else if (has(n, "1080I")) out.add(quality("FHD", 1080, true, com.gathin.homefieldtv.prefs.Look.qualityNames));
         else if (has(n, "FHD") || has(n, "1080P")) out.add(quality("FHD", 0));
         else if (has(n, "HD") || has(n, "720P")) out.add(quality("HD", 0));
         else if (has(n, "SD") || has(n, "576P") || has(n, "480P")) out.add(quality("SD", has(n, "480P") ? 480 : 0));

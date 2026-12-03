@@ -439,11 +439,9 @@ public final class LiveTvSettings {
         TextView note = Ui.text(c, c.getString(R.string.live3_quality_note), 13, Ui.DIM, false);
         note.setPadding(0, Ui.dp(c, 6), 0, 0);
         col.addView(note);
-        // How the picture's quality reads in its box: its lines (as it comes) or its name, HD and 4K each their own.
-        labelChoice(c, col, R.string.labels_hd, R.string.labels_hd_lines, R.string.labels_hd_names, QualityLabels.hdNames,
-                on -> QualityLabels.setHdNames(c, on));
-        labelChoice(c, col, R.string.labels_4k, R.string.labels_4k_lines, R.string.labels_4k_names, QualityLabels.uhdNames,
-                on -> QualityLabels.setUhdNames(c, on));
+        // How the picture's quality reads in its box: its lines (as it comes) or its name (UHD, FHD, HD, SD).
+        labelChoice(c, col, R.string.labels_quality, R.string.labels_quality_lines, R.string.labels_quality_names, QualityLabels.names,
+                on -> QualityLabels.setNames(c, on));
         col.addView(toggle(c, c.getString(R.string.live3_data_saver), Quality.saver(c), on -> {
             Quality.setSaver(c, on);
             Playback.get(c).requality(false);

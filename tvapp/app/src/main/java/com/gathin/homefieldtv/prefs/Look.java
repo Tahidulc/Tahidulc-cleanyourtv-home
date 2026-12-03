@@ -35,12 +35,12 @@ public final class Look {
     public static volatile int textSize = 1, rows = ROWS_NORMAL, guideStyle = GUIDE_GRID;
     public static volatile float text = 1f;
     /**
-     * Settings › Playback › Picture: the picture's quality in the format marks as its lines ("1080p", "720p", "576p",
-     * "2160p": as it comes) or as names (FHD, HD, SD; UHD), the HD qualities and 4K each their own choice.
+     * Settings › Playback › Picture › Quality labels: the picture's quality in the format marks as its lines ("2160p",
+     * "1080p", "720p", "576p": as it comes) or as names (UHD, FHD, HD, SD, every one a plain box of words alike), one choice
+     * for all of them (the family: "for 2160p content, it should show UHD on the badges when I pick the FHD/HD option").
      */
-    public static volatile boolean hdNames, uhdNames;
-    public static final String[] HD_LABELS = {"Lines (1080p, 720p)", "Names (FHD, HD, SD)"};
-    public static final String[] UHD_LABELS = {"Lines (2160p)", "Names (UHD / 4K)"};
+    public static volatile boolean qualityNames;
+    public static final String[] QUALITY_LABELS = {"Lines (2160p, 1080p, 720p)", "Names (UHD, FHD, HD, SD)"};
 
     static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences("look", Context.MODE_PRIVATE);
@@ -58,20 +58,19 @@ public final class Look {
         text = TEXT_SCALES[textSize];
         rows = PlayerPrefs.clamp(p.getInt("rows", ROWS_NORMAL), 0, 2);
         guideStyle = PlayerPrefs.clamp(p.getInt("guide_style", GUIDE_GRID), 0, 1);
-        hdNames = p.getBoolean("hd_names", false);
-        uhdNames = p.getBoolean("uhd_names", false);
+        qualityNames = qualityNames(p);
     }
 
-    /** HD quality label: names (FHD, HD, SD) when on, else the lines (1080p, 720p, 576p). */
-    public static void setHdNames(Context c, boolean on) {
-        hdNames = on;
-        prefs(c).edit().putBoolean("hd_names", on).apply();
+    /** Pure but for the prefs: Quality labels as kept; before there was one, names when either old choice was names. */
+    static boolean qualityNames(SharedPreferences p) {
+        if (p.contains("quality_names")) return p.getBoolean("quality_names", false);
+        return p.getBoolean("hd_names", false) || p.getBoolean("uhd_names", false);
     }
 
-    /** 4K quality label: names (UHD / 4K) when on, else the lines (2160p). */
-    public static void setUhdNames(Context c, boolean on) {
-        uhdNames = on;
-        prefs(c).edit().putBoolean("uhd_names", on).apply();
+    /** Quality labels: names (UHD, FHD, HD, SD) when on, else the lines (2160p, 1080p, 720p); the old two let go. */
+    public static void setQualityNames(Context c, boolean on) {
+        qualityNames = on;
+        prefs(c).edit().putBoolean("quality_names", on).remove("hd_names").remove("uhd_names").apply();
     }
 
     public static void setGuideStyle(Context c, int v) {

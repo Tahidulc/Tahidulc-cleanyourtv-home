@@ -12,8 +12,7 @@ import java.util.List;
 /** The picture's and sound's marks: worded boxes, and the logos of the formats that have them. */
 public class MarksTest {
     @Before @After public void lines() {
-        QualityLabels.hdNames = false;
-        QualityLabels.uhdNames = false;
+        QualityLabels.names = false;
     }
 
     private static String words(List<Marks.Mark> marks) {
@@ -42,28 +41,25 @@ public class MarksTest {
         assertNull(Marks.pictureMark("", false));
         assertEquals("8K", Marks.pictureMark("8K", true).toString());
         // What a channel declares, and other heights as they are.
-        assertEquals("1080p", QualityLabels.lines("FHD", false, false, false));
-        assertEquals("720p", QualityLabels.lines("HD", false, false, false));
-        assertEquals("576p", QualityLabels.lines("SD", false, false, false));
-        assertEquals("1080i", QualityLabels.lines("1080i", false, false, false));
-        assertEquals("800p", QualityLabels.lines("800p", false, false, false));
-        assertEquals("2160p", QualityLabels.lines("UHD", false, false, false));
-        // Each choice flips its own kind back to names, the other kind left as lines.
-        assertNull(QualityLabels.lines("1080p", true, true, false));
-        assertEquals("2160p", QualityLabels.lines("4K", true, true, false));
-        assertNull(QualityLabels.lines("4K", true, false, true));
-        assertEquals("720p", QualityLabels.lines("720p", true, false, true));
+        assertEquals("1080p", QualityLabels.label("FHD", false, false));
+        assertEquals("720p", QualityLabels.label("HD", false, false));
+        assertEquals("576p", QualityLabels.label("SD", false, false));
+        assertEquals("1080i", QualityLabels.label("1080i", false, false));
+        assertEquals("800p", QualityLabels.label("800p", false, false));
+        assertEquals("2160p", QualityLabels.label("UHD", false, false));
     }
 
-    @Test public void thePicturesQualityIsItsIcon() {
-        QualityLabels.hdNames = true;
-        QualityLabels.uhdNames = true;
-        assertEquals("[4K Ultra HD]", Marks.pictureMark("4K", true).toString());
-        assertEquals("[HD 1080p]", Marks.pictureMark("1080p", true).toString());
-        assertEquals("[HD 720p]", Marks.pictureMark("720p", true).toString());
-        assertEquals("[Standard definition]", Marks.pictureMark("SD", false).toString());
-        assertEquals("[HD]", Marks.pictureMark("", true).toString());
+    @Test public void thePicturesQualityIsItsName() {
+        // Names (one choice for all): UHD for 4K, FHD, HD, SD, each a plain box of words (no 4K mark).
+        QualityLabels.names = true;
+        assertEquals("UHD", Marks.pictureMark("4K", true).toString());
+        assertEquals("FHD", Marks.pictureMark("1080p", true).toString());
+        assertEquals("HD", Marks.pictureMark("720p", true).toString());
+        assertEquals("SD", Marks.pictureMark("SD", false).toString());
+        assertEquals("HD", Marks.pictureMark("", true).toString());
         assertNull(Marks.pictureMark("", false));
+        assertEquals("UHD", QualityLabels.label("1600p", false, true));
+        assertEquals("FHD", QualityLabels.label("1080i", false, true));
         // Anything else the stream might say, in words.
         assertEquals("8K", Marks.pictureMark("8K", true).toString());
     }
@@ -110,13 +106,12 @@ public class MarksTest {
         List<Marks.Mark> lines = Marks.of("4K", true, "Dolby Vision", "Dolby Atmos", true);
         assertEquals("2160p [Dolby Vision] [Dolby Atmos] S", words(lines));
         assertEquals("1080p [Dolby Digital 5.1] 5.1", words(Marks.of("1080p", true, "", "Dolby Digital 5.1", false)));
-        QualityLabels.hdNames = true;
-        QualityLabels.uhdNames = true;
+        QualityLabels.names = true;
         List<Marks.Mark> m = Marks.of("4K", true, "Dolby Vision", "Dolby Atmos", true);
-        assertEquals("[4K Ultra HD] [Dolby Vision] [Dolby Atmos] S", words(m));
-        assertEquals("4K Ultra HD, Dolby Vision, Dolby Atmos, Subtitles", Marks.spoken(m));
-        assertEquals("[HD 1080p] [Dolby Digital 5.1] 5.1", words(Marks.of("1080p", true, "", "Dolby Digital 5.1", false)));
-        assertEquals("[HD]", words(Marks.of("", true, null, null, false)));
+        assertEquals("UHD [Dolby Vision] [Dolby Atmos] S", words(m));
+        assertEquals("UHD, Dolby Vision, Dolby Atmos, Subtitles", Marks.spoken(m));
+        assertEquals("FHD [Dolby Digital 5.1] 5.1", words(Marks.of("1080p", true, "", "Dolby Digital 5.1", false)));
+        assertEquals("HD", words(Marks.of("", true, null, null, false)));
         assertEquals("", words(Marks.of("", false, "", "", false)));
     }
 }

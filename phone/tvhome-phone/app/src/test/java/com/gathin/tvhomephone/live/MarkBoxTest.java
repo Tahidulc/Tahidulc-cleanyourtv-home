@@ -1,6 +1,7 @@
 package com.gathin.tvhomephone.live;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -29,8 +30,7 @@ import java.util.List;
 @Config(sdk = 34)
 public class MarkBoxTest {
     @After public void lines() {
-        QualityLabels.hdNames = false;
-        QualityLabels.uhdNames = false;
+        QualityLabels.names = false;
     }
 
     private static View measured(View v) {
@@ -63,16 +63,27 @@ public class MarkBoxTest {
 
     @Test public void theChoicesAreKept() {
         Context c = RuntimeEnvironment.getApplication();
-        QualityLabels.setHdNames(c, true);
-        QualityLabels.hdNames = false;
+        android.content.SharedPreferences p = c.getSharedPreferences("quality_labels", Context.MODE_PRIVATE);
+        // The two old choices made one: either on names, names; neither, lines.
+        p.edit().clear().putBoolean("hd_names", true).apply();
         QualityLabels.load(c);
-        assertTrue(QualityLabels.hdNames);
-        assertEquals("[HD 1080p]", Marks.pictureMark("1080p", true).toString());
-        assertEquals("2160p", Marks.pictureMark("4K", true).toString());
-        QualityLabels.setUhdNames(c, true);
-        assertEquals("[4K Ultra HD]", Marks.pictureMark("4K", true).toString());
-        QualityLabels.setHdNames(c, false);
-        QualityLabels.setUhdNames(c, false);
+        assertTrue(QualityLabels.names);
+        p.edit().clear().putBoolean("uhd_names", true).apply();
+        QualityLabels.load(c);
+        assertTrue(QualityLabels.names);
+        p.edit().clear().apply();
+        QualityLabels.load(c);
+        assertFalse(QualityLabels.names);
+        // Kept as one, the old two let go.
+        QualityLabels.setNames(c, true);
+        QualityLabels.names = false;
+        QualityLabels.load(c);
+        assertTrue(QualityLabels.names);
+        assertFalse(p.contains("hd_names") || p.contains("uhd_names"));
+        assertEquals("UHD", Marks.pictureMark("4K", true).toString());
+        assertEquals("FHD", Marks.pictureMark("1080p", true).toString());
+        QualityLabels.setNames(c, false);
         assertEquals("1080p", Marks.pictureMark("1080p", true).toString());
+        assertEquals("2160p", Marks.pictureMark("4K", true).toString());
     }
 }
