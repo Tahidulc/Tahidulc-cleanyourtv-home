@@ -16,8 +16,8 @@ public class ScoreSwishTest {
         long peak = BoardBug.scoreSwishAt() + Sfx.SCORE_PEAK_MS;
         assertEquals(1f, BoardBug.glow(peak), 1e-6f);
         assertEquals(0f, BoardBug.glow(peak - 1), 1e-6f);
-        // it starts as the band begins to go, after the white hit
-        assertEquals(BoardBug.BAND_OUT, BoardBug.scoreSwishAt());
+        // the swish starts early enough that its peak lands as the band does, after the white hit
+        assertEquals(BoardBug.BAND_OUT + BoardBug.BAND_MS - Sfx.SCORE_PEAK_MS, BoardBug.scoreSwishAt());
         assertTrue(BoardBug.scoreSwishAt() > BoardBug.HIT_MS);
     }
 
@@ -25,7 +25,8 @@ public class ScoreSwishTest {
     public void goalSwooshOnTheBand() {
         // it starts with the goal; the band has swept in by BAND_IN + BAND_MS
         long landed = BoardBug.BAND_IN + BoardBug.BAND_MS;
-        assertTrue(Math.abs(Sfx.SWOOSH_PEAK_MS - landed) <= 60);
+        // the swoosh is started so its peak lands with the band: it must fit before it
+        assertTrue(Sfx.SWOOSH_PEAK_MS <= landed + 60);
         assertEquals("swoosh", Sfx.GOAL_DEFAULT);
         assertTrue(new File("../../overlays/assets/broadcast/sfx/goal-" + Sfx.GOAL_DEFAULT + ".ogg").isFile());
     }
