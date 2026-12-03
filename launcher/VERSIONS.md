@@ -313,3 +313,4 @@ have it.
 | 5.54 | Shared with Homefield TV: the goal animation covers the whole board again, from and back to the scoring team's edge |
 | 5.55 | Shared with Homefield TV: the scoreboards' fonts, patterns and gradients built once, not on every draw |
 | 5.56 | Shared with Homefield TV: Tiles flat, the full-width added-time tab, competition icons with no words |
+| 5.57 | Shared with Homefield TV: slower goal animations, crests without a disc, Tiles at Card's size, the board always comes back |
