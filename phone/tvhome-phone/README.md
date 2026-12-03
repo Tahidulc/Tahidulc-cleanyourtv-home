@@ -970,4 +970,6 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 
 **One Quality labels setting (5.67).** Lines or Names, with 4K a plain UHD box in Names.
 
+**Watch fills at once (5.68).** Categories and their first posters kept ready, so Watch, its grids and Home's rows show straight away, even after reopening the app.
+
 **The playlist's own categories.** Watch's Movies is every film category your IPTV playlist gives (Xtream's get_vod_categories, an M3U's group-title) in the provider's order and with its names, TV shows its series categories, and Discover Continue watching, My list and a mix of the two; Home's films and TV rows are the first of each. With several playlists, each category is named for its playlist. A category for adults (XXX, Adult, 18+) or one hidden from Live TV's groups never shows. TMDB only gives a title's pictures and words, found by its name and year as it is opened; a title plays from its playlist and from your TorBox, both listed under Play, and TorBox is looked in only for the title opened.

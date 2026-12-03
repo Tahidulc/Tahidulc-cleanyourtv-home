@@ -918,3 +918,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.41 | Each playlist its own section in the guide, the channel list and Search, with a Show in Homefield switch per playlist; the information panel's channel logo big in its left column, no name under it |
 | 4.42 | Near-instant start: channels, guide and films saved in a compact ready-made form (channels 3× and films 6× quicker to read); playlists and films refreshed only when due (every 12 hours by default, or on open), after the first screen and never during playback |
 | 4.43 | One Quality labels setting: Lines (2160p, 1080p, 720p) or Names (UHD, FHD, HD, SD), with 4K a plain UHD box; sources and film chips follow it too |
+| 4.44 | Movies, TV Shows and Home fill at once: a light row index kept in memory and on disk (rows in 3–19 ms instead of waiting for the whole catalogue), the first 3 rows in the first frame; a timing line in the memory log for each page opened |
