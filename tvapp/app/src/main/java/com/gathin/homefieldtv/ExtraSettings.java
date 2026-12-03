@@ -139,6 +139,15 @@ final class ExtraSettings implements SettingsScreen.Pages {
             out.add(MoreSettings.page("playlist:" + e.id, e.name + (used ? "" : "  (not in use)"),
                     e.source.describe() + (exp.isEmpty() ? "" : "  ·  " + exp)));
         }
+        // Each playlist shown or hidden in Homefield (with several in use), as TiviMate's playlists are.
+        if (Sources.inUse(tv).size() > 1) {
+            out.add(RowList.Row.header("Show in Homefield"));
+            for (Sources.Entry e : Sources.inUse(tv)) {
+                boolean on = Sources.shown(tv, e.id);
+                out.add(MoreSettings.tog("show:" + e.id, e.name, on ? "In the guide, the channels, Search, Movies, TV Shows and Home"
+                        : "Hidden: kept on this TV, back at once when switched on", on));
+            }
+        }
         out.add(MoreSettings.page("playlists.torbox", "TorBox", com.gathin.homefieldtv.engine.TorBox.wanted(tv) ? "On" : "Off"));
         out.add(MoreSettings.page("playlists.add", "Add playlist", all.isEmpty() ? "An M3U address or an Xtream Codes login" : ""));
         if (all.size() > 1 && !active.isEmpty()) out.add(RowList.Row.item("do:all", "Use all playlists together", ""));
@@ -177,6 +186,11 @@ final class ExtraSettings implements SettingsScreen.Pages {
             boolean only = active.equals(id);
             out.add(RowList.Row.item(only ? "do:all" : "do:only", only ? "Use all playlists together" : "Use only this playlist",
                     only ? "Only this one is in use now" : "The others stay, not in use"));
+        }
+        if (Sources.inUse(tv).size() > 1 && (active.isEmpty() || active.equals(id))) {
+            boolean on = Sources.shown(tv, id);
+            out.add(MoreSettings.tog("show:" + id, "Show in Homefield", on ? "Its channels, films and series show"
+                    : "Hidden: kept on this TV, back at once when switched on", on));
         }
         String ua = PlayerPrefs.agentFor(tv, id);
         out.add(RowList.Row.item("type:ua:" + id, "User-Agent", ua.isEmpty() ? "Not set" : ua));
@@ -325,6 +339,10 @@ final class ExtraSettings implements SettingsScreen.Pages {
     }
 
     private void toggle(String page, String key) {
+        if (key.startsWith("show:")) {
+            showPlaylist(key.substring(5));
+            return;
+        }
         switch (key) {
             case "x.atstart":
                 GuidePrefs.setAtStart(tv, !GuidePrefs.atStart(tv));
@@ -347,6 +365,21 @@ final class ExtraSettings implements SettingsScreen.Pages {
             default:
                 break;
         }
+        s.refresh();
+    }
+
+    /**
+     * Show in Homefield switched for a playlist: its channels, films and series in or out of every list at once (kept on
+     * the TV, nothing read again). Never the last one shown: a warning instead. A channel of it playing gives way to the
+     * first one shown.
+     */
+    private void showPlaylist(String id) {
+        boolean on = !Sources.shown(tv, id);
+        if (!Sources.setShown(tv, id, on)) {
+            s.toast("At least one playlist has to show: switch another one on first");
+            return;
+        }
+        PlaylistsShown.apply(tv);
         s.refresh();
     }
 

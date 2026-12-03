@@ -11,6 +11,7 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The family's playlists, one or several: each an M3U playlist or an Xtream Codes login (Source) with a name, in the
@@ -169,6 +170,48 @@ public final class Sources {
         String a = active(c);
         if (!a.isEmpty()) for (Entry e : all) if (e.id.equals(a)) return Collections.singletonList(e);
         return all;
+    }
+
+    // ---- Show in Homefield (each playlist's switch) -------------------------------------------------------------------
+
+    /**
+     * The playlists the family switched off (Settings › Playlists › a playlist › Show in Homefield): kept and read as
+     * the others are (so switching one back on is at once), but out of the guide, the channel lists, Search, Movies, TV
+     * Shows, Home, Recently watched, channel up and down and the launcher's cards. Kept on this TV.
+     */
+    public static Set<String> hidden(Context c) {
+        return new java.util.HashSet<>(prefs(c).getStringSet("hidden", Collections.<String>emptySet()));
+    }
+
+    public static boolean shown(Context c, String id) {
+        return id == null || !hidden(c).contains(id);
+    }
+
+    /** A playlist shown or hidden. False (nothing changed) when hiding it would hide every playlist in use. */
+    public static synchronized boolean setShown(Context c, String id, boolean on) {
+        Set<String> h = hidden(c);
+        if (on) {
+            h.remove(id);
+        } else {
+            int left = 0;
+            for (Entry e : inUse(c)) if (!e.id.equals(id) && !h.contains(e.id)) left++;
+            if (left == 0) return false;
+            h.add(id);
+        }
+        prefs(c).edit().putStringSet("hidden", h).apply();
+        return true;
+    }
+
+    /** Pure: the playlists to show out of those in use: all but the hidden ones (all of them, if every one is hidden). */
+    public static List<Entry> visible(List<Entry> in, Set<String> hidden) {
+        List<Entry> out = new ArrayList<>();
+        for (Entry e : in) if (!hidden.contains(e.id)) out.add(e);
+        return out.isEmpty() ? new ArrayList<>(in) : out;
+    }
+
+    /** The playlists in use and shown: what the screens show (inUse is what is read). */
+    public static List<Entry> visible(Context c) {
+        return visible(inUse(c), hidden(c));
     }
 
     /** A fingerprint of the playlists in use, for the cached channels to know they belong to them. */

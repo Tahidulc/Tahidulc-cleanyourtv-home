@@ -636,9 +636,8 @@ public final class Catalog {
                 synchronized (this) {
                     woke = asleep;
                     if (!read) {
-                        List<Sources.Entry> in = Sources.inUse(app);
-                        String from = filesOf(in);
-                        setBase(build(in));
+                        String from = filesOf(Sources.visible(app));
+                        setBase(build(Sources.visible(app)));
                         builtFrom = from;
                         read = true;
                     }
@@ -780,13 +779,13 @@ public final class Catalog {
                     }
                 }
                 if (log != null && asked > 0) log.step(Library.FILMS, "get", StreamGate.now() - t0, UpdateLog.size(bytes[0]));
-                String from = filesOf(in);
+                String from = filesOf(Sources.visible(app));
                 if (asleep) {
                     // Let go while live TV plays: read back from the new files when a screen shows them.
                     if (log != null) log.count(Library.FILMS, "asleep");
                 } else if (!read || !from.equals(builtFrom)) {
                     long t = StreamGate.now();
-                    setBase(build(in));
+                    setBase(build(Sources.visible(app)));
                     builtFrom = from;
                     read = true;
                     made = true;
@@ -2072,11 +2071,32 @@ public final class Catalog {
         }
     }
 
+    /**
+     * A playlist switched on or off (Show in Homefield): Movies, TV Shows and Home made again from the files kept on the
+     * TV (nothing read from a provider), off the main thread (at once in previews), the screens told.
+     */
+    public void playlistsShown() {
+        Runnable again = () -> {
+            synchronized (this) {
+                List<Sources.Entry> shown = Sources.visible(app);
+                setBase(build(shown));
+                builtFrom = filesOf(shown);
+            }
+            synchronized (details) {
+                details.clear();
+            }
+            MatchIndex.forget();
+            Shelves.forget();
+            changed();
+        };
+        if (Exec.inline) again.run();
+        else Exec.io(again);
+    }
+
     /** Tests: the catalogue's files read again as the daily refresh reads them (TheFamilysSizeTest). */
     void rebuildForTests() {
-        List<Sources.Entry> in = Sources.inUse(app);
-        String from = filesOf(in);
-        setBase(build(in));
+        String from = filesOf(Sources.visible(app));
+        setBase(build(Sources.visible(app)));
         builtFrom = from;
         read = true;
         asleep = false;
@@ -2091,7 +2111,7 @@ public final class Catalog {
         } catch (IOException ignored) {
             // nothing to show
         }
-        setBase(build(Sources.inUse(app)));
+        setBase(build(Sources.visible(app)));
         synchronized (details) {
             details.clear();
             details.putAll(pages);

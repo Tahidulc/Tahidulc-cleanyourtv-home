@@ -190,7 +190,7 @@ public final class Catalogue {
 
     /** The playlists in use now: read from their indexes (Vod) when they changed. Off the main thread. */
     public static Catalogue of(Context c) {
-        List<Sources.Entry> use = Sources.inUse(c);
+        List<Sources.Entry> use = Sources.visible(c);
         List<File> files = new ArrayList<>();
         StringBuilder sig = new StringBuilder();
         for (Sources.Entry e : use) {

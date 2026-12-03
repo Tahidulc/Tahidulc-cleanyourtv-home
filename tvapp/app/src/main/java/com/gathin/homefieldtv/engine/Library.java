@@ -69,6 +69,8 @@ public final class Library {
     private volatile Lists current = Lists.EMPTY;
     /** The channels as the playlists gave them, before the same channel in several was made one (merged): each playlist's own. */
     private volatile List<Channel> raw = Collections.emptyList();
+    /** The playlists switched off as last told (playlistsShown), else as Sources keeps them. */
+    private volatile Set<String> hiddenNow;
     /** The guide's one playlist (playlist()): kept for the lists it was made from and its id. */
     private volatile Playlist playlistKept;
     private final AtomicBoolean listing = new AtomicBoolean();
@@ -1155,6 +1157,7 @@ public final class Library {
             raw = Collections.emptyList();
             playlistKept = null;
             copies = null;
+            hiddenNow = null;
         }
         fingerprint = "";
         guideUrl = "";
@@ -1179,7 +1182,35 @@ public final class Library {
      * backups (Channel.alternates), matched by name, picture and +1 (Names). Two of one playlist's own stay apart, as
      * that playlist lists them.
      */
+    /** Pure: the channels of the playlists shown (all of them when every one would be hidden). */
+    static List<Channel> shownOnly(List<Channel> raw, Set<String> hidden) {
+        if (hidden == null || hidden.isEmpty()) return raw;
+        List<Channel> out = new ArrayList<>(raw.size());
+        for (Channel c : raw) if (!hidden.contains(playlistOf(c.key))) out.add(c);
+        return out.isEmpty() ? raw : out;
+    }
+
+    /**
+     * A playlist switched on or off (Show in Homefield): the lists made again from the channels kept (nothing read from
+     * a provider), off the main thread (at once in previews), the screens told; the guide read again for the channels
+     * now shown.
+     */
+    public void playlistsShown(Context c) {
+        hiddenNow = Sources.hidden(c);
+        List<Channel> r = raw;
+        if (r.isEmpty()) return;
+        Runnable again = () -> {
+            apply(r, fingerprint, guideUrl, loadedAt);
+            changed();
+        };
+        if (Exec.inline) again.run();
+        else Exec.work(again);
+        if (!Exec.inline) updateGuide();
+    }
+
     static List<Channel> merged(List<Channel> list) {
+        // Made one again from the start (a playlist shown or hidden merges them anew).
+        for (Channel c : list) c.alternates.clear();
         Map<String, Channel> first = new HashMap<>();
         List<Channel> out = new ArrayList<>(list.size());
         for (Channel c : list) {
@@ -1555,7 +1586,9 @@ public final class Library {
      * and the lists the screens show, all made here, then put in place together.
      */
     private synchronized void apply(List<Channel> raw, String fp, String gUrl, long at) {
-        Lists.Index ix = new Lists.Index(Collections.unmodifiableList(new ArrayList<>(merged(raw))));
+        // The playlists switched off (Sources.hidden: Show in Homefield) kept, but out of every list.
+        Set<String> off = hiddenNow != null ? hiddenNow : Sources.hidden(app);
+        Lists.Index ix = new Lists.Index(Collections.unmodifiableList(new ArrayList<>(merged(shownOnly(raw, off)))));
         Lists l = new Lists(ix, Shown.filter(app));
         this.raw = Collections.unmodifiableList(new ArrayList<>(raw));
         playlistKept = null;
@@ -1784,11 +1817,12 @@ public final class Library {
         File f = file("channels.tsv"), tmp = file("channels.tsv.tmp");
         try (Writer w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(tmp), StandardCharsets.UTF_8), 64 * 1024)) {
             w.write("v2\t" + fingerprint + "\t" + loadedAt + "\t" + cell(guideUrl) + "\n");
-            // Each channel with its backups after it: read back, they are made one again (merged).
-            for (Channel main : current.index.channels) {
-                List<Channel> rows = new ArrayList<>(1 + main.alternates.size());
+            // Every channel as the playlists gave them (the hidden playlists' too): read back, they are made one again
+            // (merged), the hidden ones left out then.
+            for (Channel main : raw.isEmpty() ? current.index.channels : raw) {
+                List<Channel> rows = new ArrayList<>(1 + (raw.isEmpty() ? main.alternates.size() : 0));
                 rows.add(main);
-                rows.addAll(main.alternates);
+                if (raw.isEmpty()) rows.addAll(main.alternates);
                 for (Channel c : rows) {
                     w.write(cell(c.key) + "\t" + cell(c.name) + "\t" + cell(c.group) + "\t" + cell(c.logo) + "\t" + cell(c.url) + "\t"
                             + cell(c.tvgId) + "\t" + cell(c.userAgent) + "\t" + cell(c.referrer) + "\t" + c.number + "\t"

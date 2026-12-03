@@ -85,10 +85,13 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
         int focus;
         final Glide x = new Glide(Look07.SCROLL_MS);
         String count = "";
+        /** Its heading: the kind's ("Channels and programmes"), or with several playlists the playlist's under it. */
+        String heading;
 
         Row(int kind, List<Object> all) {
             this.kind = kind;
             this.all = all;
+            heading = ROW_NAMES[kind];
         }
     }
 
@@ -143,6 +146,17 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
     void type(String text) {
         keys.setText(text);
         search();
+    }
+
+    /** Tests: the rows' headings, each with the keys of the channels in it ("Channels · Riverside: r:1 r:2"). */
+    List<String> previewRows() {
+        List<String> out = new ArrayList<>();
+        for (Row r : rows) {
+            StringBuilder b = new StringBuilder(r.heading).append(':');
+            for (Object o : r.all) if (o instanceof Airing) b.append(' ').append(((Airing) o).channel.key);
+            out.add(b.toString());
+        }
+        return out;
     }
 
     /** Previews and tests: the remote in the results, on a row and a card (row -1: back on the keyboard). */
@@ -224,6 +238,10 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
         long now = System.currentTimeMillis();
         // From the guide on one playlist: its own channels (made on the main thread, read on the other).
         Library.Playlist pl = playlist == null ? null : lib.playlist(playlist);
+        // The playlists shown (with several, each one's channels a row of its own).
+        List<String> shownIds = new ArrayList<>();
+        for (Sources.Entry e : Sources.visible(tv)) shownIds.add(e.id);
+        boolean several = pl == null && shownIds.size() > 1;
         // Every channel, film and series and tonight's guide looked through off the main thread; the answer shown once
         // it comes, if the words are still the same.
         Exec.work(() -> {
@@ -238,6 +256,15 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
             for (Channel c : ch) {
                 Guide.Schedule s = lib.schedule(c.key);
                 found.add(new Airing(c, s, s == null ? -1 : s.at(now)));
+                // With several playlists shown: each one's own copy of the channel too, in its own playlist's row.
+                if (several) {
+                    for (Channel alt : c.alternates) {
+                        if (!shownIds.contains(Library.playlistOf(alt.key))) continue;
+                        Guide.Schedule as = lib.schedule(alt.key);
+                        if (as == null) as = s;
+                        found.add(new Airing(alt, as, as == null ? -1 : as.at(now)));
+                    }
+                }
             }
             for (Airing t : tonight(lib, q, now, MAX)) {
                 if (pl == null || pl.id.equals(Library.playlistOf(t.channel.key))) found.add(t);
@@ -296,7 +323,7 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
 
     private void show(String q, List<Object> found, List<Catalog.Title> films, List<Catalog.Title> shows) {
         searching = false;
-        sources = Sources.inUse(tv);
+        sources = Sources.visible(tv);
         rows.clear();
         if (!films.isEmpty()) rows.add(new Row(MOVIES, new ArrayList<>(films)));
         // A channel found by its name and a programme on it now: once.
@@ -310,7 +337,20 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
             }
             if (!twice) airings.add(a);
         }
-        if (!airings.isEmpty()) rows.add(new Row(CHANNELS, airings));
+        // With several playlists shown: each playlist's channels a row of their own, under its name (as the guide has them).
+        List<Sources.Entry> shownLists = Sources.visible(tv);
+        if (!airings.isEmpty() && shownLists.size() > 1) {
+            for (Sources.Entry e : shownLists) {
+                List<Object> mine = new ArrayList<>();
+                for (Object o : airings) if (e.id.equals(Library.playlistOf(((Airing) o).channel.key))) mine.add(o);
+                if (mine.isEmpty()) continue;
+                Row r = new Row(CHANNELS, mine);
+                r.heading = "Channels · " + e.name;
+                rows.add(r);
+            }
+        } else if (!airings.isEmpty()) {
+            rows.add(new Row(CHANNELS, airings));
+        }
         if (!shows.isEmpty()) rows.add(new Row(SHOWS, new ArrayList<>(shows)));
         row = 0;
         scroll.jump(0f);
@@ -859,7 +899,7 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
         private boolean drawRow(Canvas c, Row rw, float y, boolean here) {
             boolean moving = rw.x.step();
             float base = Hero07.baseline(Ui.f(y), Hero07.normal(Ui.f(30f)), Ui.f(30f));
-            String name = ROW_NAMES[rw.kind];
+            String name = rw.heading;
             c.drawText(name, Ui.f(90f), base, headP);
             c.drawText(rw.count, Ui.f(90f) + headP.measureText(name) + Ui.f(16f), base, countP);
             boolean channels = rw.kind == CHANNELS;

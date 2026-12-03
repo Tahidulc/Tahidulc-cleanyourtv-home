@@ -147,6 +147,11 @@ final class ChannelList extends FrameLayout implements GroupsPanel.Host {
     private final GroupsPanel groups;
     private Lineup lineup;
     private String group = ALL;
+    /**
+     * With several playlists shown, the playlist the list is of (its id; null with one): each playlist's channels, groups
+     * and numbers its own, its section in the groups column (as TiviMate shows them), Favourites everyone's.
+     */
+    private String playlist;
     private int focus;
     private boolean groupsOpen;
     /** The remote on the programmes (the timeline), and the programme it is on there. */
@@ -188,7 +193,13 @@ final class ChannelList extends FrameLayout implements GroupsPanel.Host {
     /** The list on the playing channel's group, the remote on it. */
     void open(Channel playing) {
         Library lib = Library.get(tv);
-        group = playing == null || lib.group(playing.group).indexOf(playing) < 0 ? ALL : playing.group;
+        playlist = sections().isEmpty() ? null : playing != null ? Library.playlistOf(playing.key) : sections().get(0).id;
+        if (playlist != null) {
+            Library.Playlist pl = lib.playlist(playlist);
+            group = playing == null || !pl.groups.contains(playing.group) ? ALL : playing.group;
+        } else {
+            group = playing == null || lib.group(playing.group).indexOf(playing) < 0 ? ALL : playing.group;
+        }
         load();
         focus = Math.max(0, lineup.indexOf(playing));
         groupsOpen = false;
@@ -203,8 +214,20 @@ final class ChannelList extends FrameLayout implements GroupsPanel.Host {
     private void load() {
         Library lib = Library.get(tv);
         if (FAVOURITES.equals(group)) lineup = lib.lineup(lib.list(FAVOURITES, null));
+        else if (playlist != null) lineup = lib.playlistLineup(playlist, ALL.equals(group) ? null : group, null);
         else if (ALL.equals(group)) lineup = lib.lineup();
         else lineup = lib.group(group);
+    }
+
+    /** The playlists shown, when there are several (their sections); else none. */
+    private List<Sources.Entry> sections() {
+        List<Sources.Entry> v = Sources.visible(tv);
+        return v.size() > 1 ? v : java.util.Collections.<Sources.Entry>emptyList();
+    }
+
+    /** Pure: a group's tag in the groups column, for its playlist ("p1|UK | Sport"; null: one playlist, or Favourites). */
+    static String tagOf(String playlist, String group) {
+        return playlist == null || FAVOURITES.equals(group) ? group : playlist + "|" + group;
     }
 
     private Channel focused() {
@@ -229,16 +252,28 @@ final class ChannelList extends FrameLayout implements GroupsPanel.Host {
     private void openGroups() {
         Library lib = Library.get(tv);
         List<GroupsPanel.Entry> e = new ArrayList<>();
-        List<Sources.Entry> lists = Sources.list(tv);
-        e.add(GroupsPanel.Entry.heading(lists.size() == 1 ? lists.get(0).name : "All playlists", null));
-        e.add(GroupsPanel.Entry.group("Favourites", FAVOURITES));
-        e.add(GroupsPanel.Entry.group("All channels", ALL));
-        for (String g : Categories.arranged(tv, lib.rowGroups())) {
-            if (!g.isEmpty()) e.add(GroupsPanel.Entry.group(Categories.label(tv, g), g));
+        List<Sources.Entry> lists = Sources.list(tv), sections = sections();
+        if (sections.isEmpty()) {
+            e.add(GroupsPanel.Entry.heading(lists.size() == 1 ? lists.get(0).name : "All playlists", null));
+            e.add(GroupsPanel.Entry.group("Favourites", FAVOURITES));
+            e.add(GroupsPanel.Entry.group("All channels", ALL));
+            for (String g : Categories.arranged(tv, lib.rowGroups())) {
+                if (!g.isEmpty()) e.add(GroupsPanel.Entry.group(Categories.label(tv, g), g));
+            }
+        } else {
+            // Each playlist its own section (the family: "make them separated, similar to how TiviMate does it").
+            e.add(GroupsPanel.Entry.group("Favourites", FAVOURITES));
+            for (Sources.Entry s : sections) {
+                e.add(GroupsPanel.Entry.heading(s.name, null));
+                e.add(GroupsPanel.Entry.group("All channels", tagOf(s.id, ALL)));
+                for (String g : Categories.arranged(tv, lib.playlist(s.id).groups)) {
+                    if (!g.isEmpty()) e.add(GroupsPanel.Entry.group(Categories.label(tv, g), tagOf(s.id, g)));
+                }
+            }
         }
         groups.background = mode == PREVIEW ? Palette.PANEL : Palette.PLAYBACK;
         groups.set(e, 1);
-        groups.choose(group);
+        groups.choose(tagOf(playlist, group));
         groups.setActive(true);
         groups.setVisibility(VISIBLE);
         groups.slideIn();
@@ -255,7 +290,15 @@ final class ChannelList extends FrameLayout implements GroupsPanel.Host {
     @Override public void focused(GroupsPanel panel, GroupsPanel.Entry entry) {
         // A group shows at once as the remote moves onto it.
         if (entry.tag == null) return;
-        group = (String) entry.tag;
+        String tag = (String) entry.tag;
+        int bar = tag.indexOf('|');
+        // A playlist's own group (its section), or Favourites (everyone's: the playlist stays).
+        if (bar > 0 && !sections().isEmpty()) {
+            playlist = tag.substring(0, bar);
+            group = tag.substring(bar + 1);
+        } else {
+            group = tag;
+        }
         load();
         focus = Math.max(0, lineup.indexOf(tv.live.channel()));
         settle(true);
@@ -566,7 +609,7 @@ final class ChannelList extends FrameLayout implements GroupsPanel.Host {
         private final Runnable redraw = this::invalidate;
         /** The time left in words by minutes ("45 min left"), made once each. */
         private final String[] lefts = new String[24 * 60 + 1];
-        private String headKey, groupName = "", listName = "";
+        private String headKey, headPlaylist, groupName = "", listName = "";
         private float cornersFor = -1f, shadeFor = -1f, fadeFor = -1f, picFor = -1f;
         /** The timeline's day ("Today", "Yesterday"), for the programme and the hour it was worked out for. */
         private long dayStart = Long.MIN_VALUE, dayHour = Long.MIN_VALUE;
@@ -725,11 +768,15 @@ final class ChannelList extends FrameLayout implements GroupsPanel.Host {
             line.setColor(Look07.L1);
             line.setStrokeWidth(Ui.f(2f));
             Ui.chevron(c, cx, cy, Ui.f(5f), Ui.LEFT, line);
-            if (!group.equals(headKey)) {
+            if (!group.equals(headKey) || !java.util.Objects.equals(playlist, headPlaylist)) {
                 headKey = group;
+                headPlaylist = playlist;
                 List<Sources.Entry> lists = Sources.list(getContext());
                 groupName = FAVOURITES.equals(group) ? "Favourites" : ALL.equals(group) ? "All channels" : Categories.label(getContext(), group);
-                listName = lists.size() == 1 ? lists.get(0).name : "";
+                // The playlist's name beside its group's (one playlist, or the one the list is of).
+                String pl = null;
+                for (Sources.Entry e : lists) if (e.id.equals(playlist)) pl = e.name;
+                listName = pl != null && !FAVOURITES.equals(group) ? pl : lists.size() == 1 ? lists.get(0).name : "";
             }
             float gx = Ui.f(x0 + HEAD_X + BUTTON_D + 14f), room = Ui.f(x0 + COL_X + COL_W) - gx;
             float gw = groupFit.line(c, groupName, gx, Type.centred(groupP, cy), room);

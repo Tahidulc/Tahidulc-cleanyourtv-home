@@ -64,6 +64,8 @@ public final class Library {
      * names and logos (ChannelEdits): channels is made from it, again whenever those change.
      */
     private volatile List<Channel> plain = Collections.emptyList();
+    /** Every channel as the playlists gave them, the hidden playlists' too (Sources.hidden): shown again at once. */
+    private volatile List<Channel> rawAll = Collections.emptyList();
     /** One row per channel: each channel's versions by place, best first (null for one in a single version, or off). */
     private volatile int[][] families = new int[0][];
     /** Whether each channel is its channel's row in the lists (the version picked, else the best one shown). */
@@ -899,6 +901,7 @@ public final class Library {
         Playback.get(app).forget();
         channels = Collections.emptyList();
         plain = Collections.emptyList();
+        rawAll = Collections.emptyList();
         families = new int[0][];
         rows = new boolean[0];
         sortNames = new String[0];
@@ -955,7 +958,38 @@ public final class Library {
      * backups (Channel.alternates), matched by name, picture and +1 (Names). Two of one playlist's own stay apart, as
      * that playlist lists them.
      */
+    /** Pure: the channels of the playlists shown (all of them when every one would be hidden). */
+    static List<Channel> shownOnly(List<Channel> raw, java.util.Set<String> hidden) {
+        if (hidden == null || hidden.isEmpty()) return raw;
+        List<Channel> out = new ArrayList<>(raw.size());
+        for (Channel c : raw) if (!hidden.contains(playlistOf(c.key))) out.add(c);
+        return out.isEmpty() ? raw : out;
+    }
+
+    /**
+     * A playlist switched on or off (Show in Homefield): the lists made again from the channels kept (nothing read from
+     * a provider), off the main thread, the screens told; the guide read again for the channels now shown.
+     */
+    public void playlistsShown() {
+        List<Channel> r = rawAll;
+        if (r.isEmpty()) return;
+        new Thread(() -> {
+            apply(r, fingerprint, guideUrl, loadedAt);
+            changed();
+            refreshGuide();
+        }, "playlists-shown").start();
+    }
+
+    /** The playlist each group is first of (its id), in the channels' order: the categories panel's sections. */
+    public java.util.Map<String, String> groupPlaylists() {
+        java.util.Map<String, String> out = new java.util.LinkedHashMap<>();
+        for (Channel c : channels) if (!c.group.isEmpty() && !out.containsKey(c.group)) out.put(c.group, playlistOf(c.key));
+        return out;
+    }
+
     static List<Channel> merged(List<Channel> list) {
+        // Made one again from the start (a playlist shown or hidden merges them anew).
+        for (Channel c : list) c.alternates.clear();
         Map<String, Channel> first = new HashMap<>();
         List<Channel> out = new ArrayList<>(list.size());
         for (Channel c : list) {
@@ -1236,7 +1270,9 @@ public final class Library {
             per.put(id, n == null ? 1 : n + 1);
         }
         perPlaylist = per;
-        plain = Collections.unmodifiableList(new ArrayList<>(merged(raw)));
+        rawAll = Collections.unmodifiableList(new ArrayList<>(raw));
+        // The playlists switched off (Show in Homefield) kept, but out of every list.
+        plain = Collections.unmodifiableList(new ArrayList<>(merged(shownOnly(raw, Sources.hidden(app)))));
         build();
         fingerprint = fp;
         guideUrl = gUrl == null ? "" : gUrl;
@@ -1447,10 +1483,12 @@ public final class Library {
             w.write("v1\t" + fingerprint + "\t" + loadedAt + "\t" + cell(guideUrl) + "\n");
             // Each channel with its backups after it: read back, they are made one again (merged). As the playlists give
             // them: the family's names and logos are made again from ChannelEdits.
-            for (Channel main : plain) {
-                List<Channel> all = new ArrayList<>(1 + main.alternates.size());
+            // Every channel as the playlists gave them (the hidden playlists' too); read back, made one again.
+            boolean raw = !rawAll.isEmpty();
+            for (Channel main : raw ? rawAll : plain) {
+                List<Channel> all = new ArrayList<>(1 + (raw ? 0 : main.alternates.size()));
                 all.add(main);
-                all.addAll(main.alternates);
+                if (!raw) all.addAll(main.alternates);
                 for (Channel c : all) {
                     w.write(cell(c.key) + "\t" + cell(c.playlistName) + "\t" + cell(c.group) + "\t" + cell(c.playlistLogo) + "\t" + cell(c.url) + "\t"
                             + cell(c.tvgId) + "\t" + cell(c.userAgent) + "\t" + cell(c.referrer) + "\t" + c.number + "\n");

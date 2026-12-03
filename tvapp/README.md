@@ -142,12 +142,18 @@ wordmark are Homefield; it carries no Sky logo or name.
   rather than combining them as one"): the guide opens on the channel playing, or the one watched last ("when I go onto
   the TV guide it shows the channel I was on, with its category"): its playlist, its group lit in the groups column, the
   remote on its row at the time now; that playlist's own channels (a channel two playlists have is each one's own
-  copy, with its own name, group, guide and number), its own groups and categories; the playlist's name at the top of
-  the groups column chooses it (OK lists the playlists, the one shown ticked; Left and Right go through them), the
-  rows changing in place at the same times, the remote on the same channel's copy where it has one. The choice is kept
-  on the TV; at first it is the playlist of the channel playing. Favourites and Recently watched stay everyone's, each
-  channel's playlist named on its line; Search from the guide looks in the playlist shown. The other screens are as they
-  were.
+  copy, with its own name, group, guide and number), its own groups and categories. The groups column has each
+  playlist as its own section, as TiviMate does ("if I have multiple playlists, make them separated"): Favourites and
+  Recently watched (everyone's) at the top, then each playlist's name over its All channels and its own groups; a group
+  of another playlist shows that playlist's channels in place, at the same times, the remote on the same channel's
+  copy where it has one. The playlist last chosen is kept on the TV. Favourites and Recently watched stay everyone's,
+  each channel's playlist named on its line; Search from the guide looks in the playlist shown. The player's channel
+  list has the same sections, Search a row of channels for each playlist ("Channels · Riverside"), and Movies, TV
+  Shows and Home one playlist's categories after the other's, each named for it. With one playlist, no sections: as it
+  was. Settings › Playlists has Show in Homefield for each playlist (on as it comes): off, the playlist's channels,
+  films and series go from the guide, the channel lists, Search, Movies, TV Shows, Home, Favourites, Recently watched,
+  channel up and down and the launcher's cards, kept on the TV so switching it back on is at once; a channel of it
+  playing gives way to the first one shown, and the last one shown can't be switched off. Kept on this TV.
   OK held on a group (a category, as the family calls them, and as every line they read says) opens its menu, as
   TiviMate's: Rename category (Restore category name once renamed), Hide category, Move category (its row lifts, Up and
   Down carry it past the others, OK puts it down, Back leaves it), Sort channels (By order in playlist, By name, By

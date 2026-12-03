@@ -144,6 +144,7 @@ final class CategoryPanel extends FrameLayout {
     void set(List<String[]> items, String chosen) {
         rows.items = new ArrayList<>(items);
         rows.chosen = chosen;
+        rows.lay();
         rows.notifyDataSetChanged();
     }
 
@@ -340,42 +341,55 @@ final class CategoryPanel extends FrameLayout {
     private final class Rows extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         List<String[]> items = new ArrayList<>();
         String chosen;
+        /** The rows in order: an item's index, or a heading (-1 - its place in heads); "All categories…" after them. */
+        private int[] flat = new int[0];
+        private final List<String> heads = new ArrayList<>();
+
+        /** The rows laid out: a heading before the playlist's own, or (several playlists) before each playlist's. */
+        void lay() {
+            heads.clear();
+            List<Integer> f = new ArrayList<>();
+            String section = null;
+            boolean any = false;
+            for (int i = 0; i < items.size(); i++) {
+                String[] it = items.get(i);
+                if (it.length > 2) {
+                    String sec = it.length > 3 ? it[3] : "";
+                    if (!any || !sec.equals(section)) {
+                        heads.add(sec);
+                        f.add(-heads.size());
+                    }
+                    any = true;
+                    section = sec;
+                }
+                f.add(i);
+            }
+            flat = new int[f.size()];
+            for (int i = 0; i < flat.length; i++) flat[i] = f.get(i);
+        }
 
         int indexOf(String key) {
-            for (int i = 0; i < items.size(); i++) if (items.get(i)[1].equals(key)) return position(i);
+            for (int p = 0; p < flat.length; p++) if (flat[p] >= 0 && items.get(flat[p])[1].equals(key)) return p;
             return -1;
-        }
-
-        /** The heading over the playlist's own sits before its first; "All categories…" after the last. */
-        private int firstOwn() {
-            for (int i = 0; i < items.size(); i++) if (items.get(i).length > 2) return i;
-            return -1;
-        }
-
-        private int position(int item) {
-            int f = firstOwn();
-            return f >= 0 && item >= f ? item + 1 : item;
         }
 
         private int item(int position) {
-            int f = firstOwn();
-            return f >= 0 && position > f ? position - 1 : position;
+            return flat[position];
         }
 
         @Override public int getItemCount() {
-            return items.size() + (firstOwn() >= 0 ? 2 : 1);
+            return flat.length + 1;
         }
 
         @Override public int getItemViewType(int position) {
             if (position == getItemCount() - 1) return MANAGE;
-            int f = firstOwn();
-            return f >= 0 && position == f ? HEAD : ROW;
+            return flat[position] < 0 ? HEAD : ROW;
         }
 
         @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
             Context c = parent.getContext();
             if (type == HEAD) {
-                TextView t = TvLook.text(c, c.getString(R.string.cats_playlist), 11, TvLook.L3, true);
+                TextView t = TvLook.text(c, "", 11, TvLook.L3, true);
                 t.setLetterSpacing(0.12f);
                 t.setPadding(Ui.dp(c, 12), Ui.dp(c, 14), 0, Ui.dp(c, 6));
                 t.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
@@ -405,7 +419,14 @@ final class CategoryPanel extends FrameLayout {
 
         @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder h, int position) {
             int type = getItemViewType(position);
-            if (type == HEAD) return;
+            if (type == HEAD) {
+                // The playlist's own (one playlist), or the playlist's name over its own (several).
+                String sec = heads.get(-flat[position] - 1);
+                Context hc = h.itemView.getContext();
+                ((TextView) h.itemView).setText(sec.isEmpty() ? hc.getString(R.string.cats_playlist)
+                        : sec.toUpperCase(java.util.Locale.getDefault()));
+                return;
+            }
             Context c = h.itemView.getContext();
             View[] v = (View[]) h.itemView.getTag();
             ImageView icon = (ImageView) v[0];
@@ -485,6 +506,28 @@ final class CategoryPanel extends FrameLayout {
         for (String g : Groups.order(Groups.arranged(playlist), hidden, favs)) {
             out.add(new String[]{favs.contains(g) ? "★ " + Groups.label(g) : Groups.label(g), g, "own"});
         }
+        return out;
+    }
+
+    /**
+     * Pure: as above, with several playlists shown each playlist's own categories under its name, in the playlists'
+     * order (sections: each group's playlist's name, as the playlists come; a group not in it under the last), as
+     * TiviMate has them; one playlist (or none named) as above.
+     */
+    static List<String[]> items(String favourites, String all, String recent, String sport, List<String> playlist,
+                                Set<String> hidden, List<String> favs, java.util.Map<String, String> sections, List<String> order) {
+        List<String[]> plain = items(favourites, all, recent, sport, playlist, hidden, favs);
+        if (sections == null || order == null || order.size() < 2) return plain;
+        List<String[]> out = new ArrayList<>();
+        for (String[] it : plain) if (it.length <= 2) out.add(it);
+        for (String name : order) {
+            for (String[] it : plain) {
+                if (it.length > 2 && name.equals(sections.get(it[1]))) out.add(new String[]{it[0], it[1], it[2], name});
+            }
+        }
+        // Any left (a group no playlist section has): after them.
+        String last = order.get(order.size() - 1);
+        for (String[] it : plain) if (it.length > 2 && !order.contains(sections.get(it[1]))) out.add(new String[]{it[0], it[1], it[2], last});
         return out;
     }
 

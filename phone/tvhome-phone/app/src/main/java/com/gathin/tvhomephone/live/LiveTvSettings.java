@@ -360,6 +360,10 @@ public final class LiveTvSettings {
             card.addView(m);
         }
 
+        // Show in Homefield (with several in use): hidden, its channels and films are kept but shown nowhere; never the
+        // last one shown.
+        if (several && used && Sources.inUse(c).size() > 1) card.addView(showSwitch(c, lib, e));
+
         // How it is doing (PlaylistHealth): checked about once a week, or now.
         HealthRow health = new HealthRow(c, e);
         card.addView(health.view);
@@ -530,6 +534,28 @@ public final class LiveTvSettings {
             chip.setText(state[0] ? R.string.live3_on : R.string.live3_off);
             restyle(c, chip, state[0]);
             flip.set(state[0]);
+        });
+        row.addView(chip);
+        return row;
+    }
+
+    /** A playlist's Show in Homefield switch: On or Off; Off refused (with a word) when it is the last one shown. */
+    static View showSwitch(Context c, Library lib, Sources.Entry e) {
+        LinearLayout row = new LinearLayout(c);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(Ui.dp(c, 48));
+        row.addView(Ui.text(c, c.getString(R.string.labels_show), 15, Ui.TEXT, false), new LinearLayout.LayoutParams(0, -2, 1));
+        boolean on = Sources.shown(c, e.id);
+        TextView chip = pill(c, c.getString(on ? R.string.live3_on : R.string.live3_off), on);
+        chip.setOnClickListener(v -> {
+            boolean want = !Sources.shown(c, e.id);
+            if (!Sources.setShown(c, e.id, want)) {
+                android.widget.Toast.makeText(c, R.string.labels_show_last, android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            chip.setText(want ? R.string.live3_on : R.string.live3_off);
+            restyle(c, chip, want);
+            lib.playlistsShown();
         });
         row.addView(chip);
         return row;
