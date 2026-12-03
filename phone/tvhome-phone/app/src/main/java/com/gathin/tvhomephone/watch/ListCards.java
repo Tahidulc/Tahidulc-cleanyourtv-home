@@ -79,17 +79,29 @@ final class ListCards extends RecyclerView.Adapter<ListCards.Holder> {
     @Override public void onBindViewHolder(@NonNull Holder h, int position) {
         Lists.Spec s = specs.get(position);
         String key = section + "|" + s.name;
+        // A category's posters kept with it are there before the card is drawn (fetch: at once for them).
+        if (!POSTERS.containsKey(key) && asked.add(key)) fetch(key, s);
         h.card.set(s.name, POSTERS.get(key));
         h.card.setPicked(position == chosen);
         h.card.setOnClickListener(v -> {
             int p = h.getBindingAdapterPosition();
             if (p >= 0) on.picked(p);
         });
-        if (!POSTERS.containsKey(key) && asked.add(key)) fetch(key, s);
     }
 
     /** The list's first three posters, off the main thread; its card again once they're in. */
     private void fetch(String key, Lists.Spec s) {
+        // A playlist's category: its first posters as kept with the categories, at once.
+        List<Title> quick = Lists.quick(s);
+        if (quick != null && !quick.isEmpty()) {
+            List<String> got = new ArrayList<>();
+            for (Title t : quick) {
+                if (t.poster != null && !t.poster.isEmpty()) got.add(t.poster);
+                if (got.size() == 3) break;
+            }
+            POSTERS.put(key, got);
+            return;
+        }
         App.io.execute(() -> {
             List<String> got = new ArrayList<>();
             try {

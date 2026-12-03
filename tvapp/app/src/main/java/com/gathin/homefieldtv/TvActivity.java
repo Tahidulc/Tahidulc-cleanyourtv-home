@@ -437,13 +437,27 @@ public final class TvActivity extends Activity {
      */
     private void catalogueFollows() {
         h.removeCallbacks(catalogueSleep);
+        h.removeCallbacks(catalogueWake);
         Screen t = beneath(top());
         if (onlyLiveTv()) {
             if (!Exec.inline) h.postDelayed(catalogueSleep, CATALOGUE_SLEEP_MS);
         } else if (showsCatalogue(t)) {
-            Catalog.get(this).wake();
+            Catalog cat = Catalog.get(this);
+            // Home, Movies and TV Shows draw from the light row index at once: the whole catalogue is read back a moment
+            // later, after their first rows and posters, not before them (the family's "taking ages").
+            boolean rows = t instanceof HomeScreen || t instanceof BrowseScreen;
+            if (rows && cat.asleep() && cat.fromIndex() && (!Exec.inline || deferWakeInTests)) h.postDelayed(catalogueWake, WAKE_AFTER_MS);
+            else cat.wake();
         }
     }
+
+    /** How long Home, Movies or TV Shows show the light row index before the catalogue is read back (after live TV). */
+    static final long WAKE_AFTER_MS = 1_500L;
+    /** Tests: the catalogue read back later even while everything runs at once (Exec.inline). */
+    static volatile boolean deferWakeInTests;
+    private final Runnable catalogueWake = () -> {
+        if (showsCatalogue(beneath(top()))) Catalog.get(this).wake();
+    };
 
     @Override public void onLowMemory() {
         super.onLowMemory();
@@ -521,6 +535,7 @@ public final class TvActivity extends Activity {
     @Override protected void onDestroy() {
         h.removeCallbacks(afterChannel);
         h.removeCallbacks(catalogueSleep);
+        h.removeCallbacks(catalogueWake);
         FrameStats.stop(this);
         Library.get(this).removeListener(channels);
         Catalog.get(this).removeListener(catalog);

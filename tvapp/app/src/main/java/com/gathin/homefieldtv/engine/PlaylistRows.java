@@ -39,7 +39,7 @@ public final class PlaylistRows {
             boolean series = pass == 1;
             for (Catalog.Category k : cat.playlistCategories(series)) {
                 Sources.Entry src = Sources.get(c, k.playlist);
-                all.add(new VodRows.Cat(k.playlist, src == null ? k.playlist : src.name, k.name, series, k.titles.size()));
+                all.add(new VodRows.Cat(k.playlist, src == null ? k.playlist : src.name, k.name, series, k.count));
             }
         }
         Set<String> locked = Parental.hasPin(c) && !Parental.open() ? Parental.lockedGroups(c) : java.util.Collections.emptySet();
@@ -52,7 +52,7 @@ public final class PlaylistRows {
         boolean home = CategorySet.HOME.equals(page), shows = CategorySet.SHOWS.equals(page);
         String kind = home ? "all" : shows ? "tv" : "movie";
         int order = 0;
-        out.add(new CategorySet.Entry(page, HERO, "", "fresh:" + kind + "|new:" + kind, order, CategorySet.HERO, "first"));
+        out.add(new CategorySet.Entry(page, HERO, "", "fresh:" + kind + "|new:" + kind + "|index:" + kind, order, CategorySet.HERO, "first"));
         if (home) {
             out.add(new CategorySet.Entry(page, CONTINUE, "Continue Watching", "continue", order += 10, CategorySet.ROW, "first"));
             out.add(new CategorySet.Entry(page, MYLIST, "My List", "mylist", order += 10, CategorySet.ROW, "first"));

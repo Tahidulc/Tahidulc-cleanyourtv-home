@@ -229,8 +229,18 @@ public final class Shelves {
                     // One of a playlist's own categories, in its provider's order: its first ROW, the rest as the remote goes.
                     Catalog.Category k = category(cat, arg);
                     if (k == null) break;
-                    whole = k.titles.size();
+                    whole = k.count;
                     streams.add(titles(k.titles, ROW));
+                    break;
+                }
+                case "index": {
+                    // The first titles of the first categories in turn (the carousel while the newest aren't known: the
+                    // catalogue let go for live TV, or still being read; the light row index has these).
+                    for (int pass = 0; pass < 2; pass++) {
+                        if (pass == 0 ? arg.equals("tv") : arg.equals("movie")) continue;
+                        List<Catalog.Category> ks = cat.playlistCategories(pass == 1);
+                        for (int i = 0; i < Math.min(4, ks.size()); i++) streams.add(titles(ks.get(i).titles, 3));
+                    }
                     break;
                 }
                 case "mylist":
@@ -411,7 +421,7 @@ public final class Shelves {
         List<Pick> picks = new ArrayList<>(s.picks);
         int until = Math.min(k.titles.size(), Math.min(CATEGORY_MOST, picks.size() + ROW));
         for (int i = picks.size(); i < until; i++) picks.add(new Pick(k.titles.get(i), null, null));
-        Shelf out = new Shelf(s.entry, s.title, picks, null, null, null, null, null, s.madeFor, k.titles.size());
+        Shelf out = new Shelf(s.entry, s.title, picks, null, null, null, null, null, s.madeFor, k.count);
         KEPT.put(s.entry.toString(), out);
         return out;
     }

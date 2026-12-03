@@ -111,6 +111,8 @@ final class Fetch {
         String key = key(url);
         String[] kept = c == null ? null : kept(c, key);
         StartClock.fetched();
+        RowClock.NET.incrementAndGet();
+        if (RowClock.list(url)) RowClock.VOD.incrementAndGet();
         ApiGate.enter();
         HttpURLConnection h;
         try {

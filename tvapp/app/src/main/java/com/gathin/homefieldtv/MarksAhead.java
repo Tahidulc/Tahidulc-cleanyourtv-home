@@ -229,6 +229,7 @@ final class MarksAhead {
 
     /** A title's extras: kept ones, else (none, or kept from before videos were) asked of TMDB. */
     private static Tmdb.Extras look(Catalog.Title t) {
+        com.gathin.homefieldtv.engine.RowClock.TMDB.incrementAndGet();
         synchronized (asked) {
             if (asked.size() >= 200) asked.clear();
             asked.add(t);

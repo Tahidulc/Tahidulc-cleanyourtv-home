@@ -17,5 +17,7 @@ public final class HomefieldApp extends Application {
         com.gathin.homefieldtv.engine.StartClock.on = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
                 || android.util.Log.isLoggable(com.gathin.homefieldtv.engine.StartClock.TAG, android.util.Log.DEBUG);
         com.gathin.homefieldtv.engine.StartClock.sink = line -> MemLog.note(this, line);
+        // Home, Movies and TV Shows opening (one line each, in every build): how long the family waits for the rows.
+        com.gathin.homefieldtv.engine.RowClock.sink = line -> MemLog.note(this, line);
     }
 }
