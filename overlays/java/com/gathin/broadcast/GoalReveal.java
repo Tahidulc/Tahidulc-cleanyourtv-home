@@ -34,21 +34,21 @@ public final class GoalReveal {
      * Stage 1: the strip comes out of the scorers' side (from behind their tile or crest), sliding across the board by
      * ENTER_MS (ENTER_LITE_MS on a Lite tier).
      */
-    public static final long ENTER_MS = 450, ENTER_LITE_MS = 300;
+    public static final long ENTER_MS = 630, ENTER_LITE_MS = 380;
     /** Stage 2: the crest edge-on from CREST_FROM, a line growing to its height by CREST_EDGE, then turning to face us by CREST_FACED. */
-    public static final long CREST_FROM = 300, CREST_EDGE = 520, CREST_FACED = 1100;
+    public static final long CREST_FROM = 420, CREST_EDGE = 730, CREST_FACED = 1540;
     /** The sweep moving off as the strip goes dark again, the crest sliding beside the letters meanwhile. */
-    public static final long DARK_FROM = 1250, DARK_MS = 460;
+    public static final long DARK_FROM = 1750, DARK_MS = 645;
     /** Stage 3: the motif coming in. */
-    public static final long MOTIF_FROM = 1600, MOTIF_MS = 650;
+    public static final long MOTIF_FROM = 2240, MOTIF_MS = 910;
     /** Stage 4: the motif going, GOAL!'s letters coming in spread and pulling together, its panel lighting, the burst. */
-    public static final long MORPH_FROM = 2750, MORPH_MS = 300, LETTERS_FROM = 2900, LETTERS_MS = 440, PANEL_MS = 380,
-            BURST_FROM = 3300, BURST_MS = 450;
+    public static final long MORPH_FROM = 3850, MORPH_MS = 420, LETTERS_FROM = 4060, LETTERS_MS = 610, PANEL_MS = 530,
+            BURST_FROM = 4620, BURST_MS = 630;
     /**
      * Stage 5: once GOAL! and its burst are done the whole strip slides off to the left over EXIT_MS (EXIT_LITE_MS on a Lite
      * tier), the board's new score under it from the slide's start (SCORE_AT).
      */
-    public static final long EXIT_FROM = 3750, EXIT_MS = 500, EXIT_LITE_MS = 300, DIM_FROM = EXIT_FROM, SCORE_AT = EXIT_FROM;
+    public static final long EXIT_FROM = 5950, EXIT_MS = 700, EXIT_LITE_MS = 400, DIM_FROM = EXIT_FROM, SCORE_AT = EXIT_FROM;
     /** The whole animation. */
     public static final long TOTAL_MS = EXIT_FROM + EXIT_MS;
 
@@ -235,6 +235,8 @@ public final class GoalReveal {
     private String[] phrase = new String[0];
     private float[] phraseX = new float[0];
     private int main, motifColour, shade;
+    /** The soft glow round the crest where it would not stand out from the strip (null: none). */
+    private android.graphics.PorterDuffColorFilter crestGlow;
     private String initial = "";
 
     /**
@@ -263,6 +265,9 @@ public final class GoalReveal {
         main = BoardColours.opaque(c.sweep0);
         lit = new LinearGradient(0, 0, 0, h, new int[]{0x26FFFFFF, 0x00FFFFFF, 0x00000000, 0x1F000000},
                 new float[]{0f, 0.45f, 0.6f, 1f}, Shader.TileMode.CLAMP);
+        int tone = CompBug.toneOf(crestImage);
+        crestGlow = tone != 0 && BoardColours.contrast(tone, main) < 2.0
+                ? new android.graphics.PorterDuffColorFilter(c.ink, android.graphics.PorterDuff.Mode.SRC_IN) : null;
         motifColour = BoardColours.contrast(BoardColours.opaque(c.motifInk), main) >= 4.5 ? BoardColours.opaque(c.motifInk) : c.ink;
         shade = BoardColours.mix(motifColour, main, 0.55f);
         layout();
@@ -524,31 +529,32 @@ public final class GoalReveal {
         cv.save();
         cv.concat(m);
         if (crest != null) {
-            // a white disc under it: a crest in the club's own colour (Liverpool's red on red) still shows
-            fill.setShader(null);
-            fill.setColor(WHITE);
-            fill.setAlpha(235);
-            cv.drawCircle(cx, cy, half * 0.98f, fill);
-            fill.setAlpha(255);
+            // bare: the crest alone, no disc or ring; a crest in the club's own colour (Liverpool's red on red) gets a soft glow
+            // round its own shape in the strip's ink instead
             float k = s / Math.max(crest.getWidth(), crest.getHeight());
             float bw = crest.getWidth() * k, bh = crest.getHeight() * k;
             r.set(cx - bw / 2f, cy - bh / 2f, cx + bw / 2f, cy + bh / 2f);
+            if (crestGlow != null) {
+                float g = s * 0.03f, l0 = r.left, t0 = r.top, r0 = r.right, b0 = r.bottom;
+                image.setColorFilter(crestGlow);
+                image.setAlpha(120);
+                for (int i = 0; i < 4; i++) {
+                    float dx = i == 0 ? -g : i == 1 ? g : 0f, dy = i == 2 ? -g : i == 3 ? g : 0f;
+                    r.set(l0 + dx, t0 + dy, r0 + dx, b0 + dy);
+                    cv.drawBitmap(crest, null, r, image);
+                }
+                image.setAlpha(255);
+                image.setColorFilter(null);
+                r.set(l0, t0, r0, b0);
+            }
             cv.drawBitmap(crest, null, r, image);
         } else {
-            // a disc in the club's colours with its initial
-            fill.setShader(null);
-            fill.setColor(WHITE);
-            cv.drawCircle(cx, cy, half * 0.94f, fill);
-            line.setShader(null);
-            line.setStyle(Paint.Style.STROKE);
-            line.setStrokeWidth(half * 0.12f);
-            line.setColor(main);
-            cv.drawCircle(cx, cy, half * 0.86f, line);
-            line.setStyle(Paint.Style.FILL);
-            text.setTextSize(s * 0.5f);
+            // no crest loaded: the club's code on its own, in the strip's ink (no circle)
+            text.setTextSize(s * 0.42f);
+            text.setLetterSpacing(0.02f);
+            text.setColor(club.ink);
+            words(cv, code.isEmpty() ? initial : code, cx, cy);
             text.setLetterSpacing(0f);
-            text.setColor(main);
-            words(cv, initial, cx, cy);
         }
         cv.restore();
     }

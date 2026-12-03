@@ -253,14 +253,23 @@ public final class TilesBoard {
         return k.pattern == Pattern.PLAIN ? TextInk.pick(k.body) : TextInk.pick(k.body, k.second);
     }
 
+    /** The glow's colours: light round a crest on a dark kit, dark round one on a light kit. */
+    public static final int GLOW_LIGHT = 0xFFFFFFFF, GLOW_DARK = 0xFF141A28;
+
     /**
-     * Pure: the soft disc behind a crest over a busy kit (stripes, hoops, halves, a sash), ARGB with its own alpha, 0 for a
-     * plain kit: light over dark kits, dark over light ones, so the crest's edge never sinks into the pattern.
+     * Pure: the soft glow a crest of this average colour (0: not known) needs round its own shape on a kit, when it would not
+     * stand out from it (under 2 to 1 against the kit's body, or its pattern's second colour): GLOW_LIGHT on a dark kit,
+     * GLOW_DARK on a light one; 0 when it reads as it is. Never a disc.
      */
-    public static int crestDisc(Kit k) {
-        if (k.pattern == Pattern.PLAIN) return 0;
-        double mean = (BoardColours.luminance(0xFF000000 | k.body) + BoardColours.luminance(0xFF000000 | k.second)) / 2;
-        return mean > 0.3 ? 0x80141A28 : 0x8CFFFFFF;
+    public static int crestGlow(Kit k, int crestTone) {
+        if (crestTone == 0) return 0;
+        int c = 0xFF000000 | crestTone;
+        double worst = BoardColours.contrast(c, 0xFF000000 | k.body);
+        if (k.pattern != Pattern.PLAIN) worst = Math.min(worst, BoardColours.contrast(c, 0xFF000000 | k.second));
+        if (worst >= 2.0) return 0;
+        double mean = k.pattern == Pattern.PLAIN ? BoardColours.luminance(0xFF000000 | k.body)
+                : (BoardColours.luminance(0xFF000000 | k.body) + BoardColours.luminance(0xFF000000 | k.second)) / 2;
+        return mean > 0.3 ? GLOW_DARK : GLOW_LIGHT;
     }
 
     // ---- the board's measures, and the pop-out joined to it ----------------------------------------------------------
@@ -270,6 +279,12 @@ public final class TilesBoard {
      * and foot, the corner radius of the tiles, the height of the whole board in rows.
      */
     public static final float PAD = 0.06f, PANEL_TOP = 0.07f, PANEL_FOOT = 0.97f, RADIUS = 0.22f, TALL = 1.40f, TAB_H = 0.40f;
+
+    /**
+     * The Card look's width for a board h high at its default (its crests, 1.29 h each, and its middle, 1.35 h): Tiles' board is as
+     * wide, its panel taking what its square tiles leave. Tiles' tiles stand as high as Card's board too (its box adds the tab's room).
+     */
+    public static final float CARD_WIDTH = 3.93f;
 
     /** The added-time tab's slide in and out (ms). */
     public static final long TAB_MS = 380;

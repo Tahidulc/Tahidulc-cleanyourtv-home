@@ -526,7 +526,7 @@ final class BoardBug extends View {
      * A goal's moment (goal()), in ms from its start: the white hit to HIT_MS; the scorers' band sweeping in from BAND_IN
      * over BAND_MS, held, then out from BAND_OUT; then the new score's glow over GLOW_MS, GOAL_MS in all.
      */
-    static final long HIT_MS = 260, BAND_IN = 180, BAND_MS = 500, BAND_OUT = 3300, GLOW_MS = 1000,
+    static final long HIT_MS = 360, BAND_IN = 250, BAND_MS = 700, BAND_OUT = 4620, GLOW_MS = 1400,
             GOAL_MS = BAND_OUT + BAND_MS + GLOW_MS;
     /** When the goal's moment began (0: none), or, for previews, how far into it to draw it (-1: as the time goes). */
     private long goalAt, goalFrozen = -1;
@@ -985,6 +985,8 @@ final class BoardBug extends View {
             if (after != null) after.run();
             return;
         }
+        showTarget = target;
+        showAfter = after;
         ValueAnimator va = ValueAnimator.ofFloat(from, target);
         va.setDuration(Math.max(1, Math.round(ms * Math.abs(target - from))));
         va.addUpdateListener(a -> {
@@ -1000,6 +1002,7 @@ final class BoardBug extends View {
 
             @Override public void onAnimationEnd(Animator a) {
                 if (cancelled) return;
+                showAfter = null;
                 if (target <= 0f) closing = false;
                 if (after != null) after.run();
             }
@@ -1010,7 +1013,30 @@ final class BoardBug extends View {
 
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        if (showing != null) showing.cancel();
+        land();
+    }
+
+    /** What it was going to when the animation was cut short, and what is to run once it is there. */
+    private float showTarget = 1f;
+    private Runnable showAfter;
+
+    /** An animation cut short by the view leaving the window lands where it was going, in a consistent state (never half way). */
+    private void land() {
+        ValueAnimator va = showing;
+        if (va == null || !va.isRunning()) return;
+        Runnable after = showAfter;
+        showAfter = null;
+        va.cancel();
+        showing = null;
+        shown = showTarget;
+        if (showTarget <= 0f) closing = false;
+        invalidate();
+        if (after != null) after.run();
+    }
+
+    /** Up but not all there and nothing bringing it in: left half way by something cut short; the next show opens it. */
+    boolean stuck() {
+        return shown < 1f && !closing && (showing == null || !showing.isRunning());
     }
 
     /** Pure: the part shown at f of the way in, {left, top, right, bottom}, for a board w by h whose first block is cap wide. */

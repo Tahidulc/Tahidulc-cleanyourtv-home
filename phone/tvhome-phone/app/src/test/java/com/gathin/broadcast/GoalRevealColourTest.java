@@ -25,7 +25,7 @@ import org.robolectric.annotation.GraphicsMode;
 public class GoalRevealColourTest {
     private static final int W = 640, H = 96;
     /** One time in each stage after the first sweep has covered the board: the crest and name, the motif, GOAL!, its burst, the dimming. */
-    private static final long[] STAGES = {250, 450, 700, 1300, 1700, 2100, 2800, 3100, 3350, 3600, 3800};
+    private static final long[] STAGES = {350, 630, 980, 1820, 2380, 2940, 3920, 4340, 4690, 5040, 5320};
 
     private static Bitmap crest() {
         Bitmap b = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888);
@@ -78,7 +78,7 @@ public class GoalRevealColourTest {
         }
         // GOAL! drawn in the club's ink
         Bitmap b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
-        g.draw(new Canvas(b), 0, 0, 3800);
+        g.draw(new Canvas(b), 0, 0, GoalReveal.BURST_FROM + 700);
         int ink = 0, other = 0;
         for (int y = 0; y < H; y++) {
             for (int x = W / 2; x < W; x++) {

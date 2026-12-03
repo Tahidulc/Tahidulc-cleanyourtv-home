@@ -315,7 +315,9 @@ public class TilesBoardTest {
             // within the board: inside the tiles' height
             assertTrue(j.top > 0 && j.top + j.height < u);
         }
-        assertEquals(CompBug.Kind.TILES.tall, TilesBoard.TALL, 0f);
+        // the board stands as high as the Card look; its tiles and the tab's room are TALL rows of it
+        assertEquals(1.6f * TilesBoard.TALL, CompBug.Kind.TILES.tall, 1e-4f);
+        assertTrue(CompBug.Kind.TILES.tall >= TilesBoard.TALL);
     }
 
     @Test

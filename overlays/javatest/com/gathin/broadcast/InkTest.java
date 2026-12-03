@@ -119,20 +119,23 @@ public class InkTest {
     }
 
     @Test
-    public void aBusyKitGetsASoftDiscBehindItsCrestAPlainOneNone() {
-        TilesBoard.Kit stripes = TilesBoard.choose(null, 0xFFFB090B, 0xFF151515, 0xFF0F5FD3, 0, "AC Milan", "Roma")[0];
-        TilesBoard.Kit plain = TilesBoard.choose(null, 0xFF0F5FD3, 0, 0xFFFB090B, 0, "Roma", "AC Milan")[0];
-        TilesBoard.Kit white = TilesBoard.choose(null, 0xFFFFFFFF, 0xFF151515, 0xFFFB090B, 0, "Juventus", "Roma")[0];
-        assertEquals(0, TilesBoard.crestDisc(plain));
-        int dark = TilesBoard.crestDisc(stripes), light = TilesBoard.crestDisc(white);
-        assertNotEquals(0, dark);
-        assertNotEquals(0, light);
-        // soft: never opaque
-        assertTrue((dark >>> 24) > 0x40 && (dark >>> 24) < 0xC0 && (light >>> 24) > 0x40 && (light >>> 24) < 0xC0);
-        // a disc that separates the crest: light over a dark pattern, dark over a light one
-        assertNotEquals(dark & 0xFFFFFF, light & 0xFFFFFF);
-        TilesBoard.Kit darkKit = new TilesBoard.Kit("home", 0xFF1A1A1A, 0xFF1F5AA6, TilesBoard.Pattern.STRIPES, 7, true);
-        assertEquals(0xFFFFFF, TilesBoard.crestDisc(darkKit) & 0xFFFFFF);
+    public void aCrestThatWouldNotStandOutGetsASoftGlowRoundItsShapeNeverADisc() {
+        TilesBoard.Kit plainBlue = new TilesBoard.Kit("home", 0xFF0F5FD3, 0, TilesBoard.Pattern.PLAIN, 0, false);
+        TilesBoard.Kit stripes = new TilesBoard.Kit("home", 0xFF151515, 0xFFFFFFFF, TilesBoard.Pattern.STRIPES, 7, true);
+        TilesBoard.Kit white = new TilesBoard.Kit("home", 0xFFFFFFFF, 0xFFFFFFFF, TilesBoard.Pattern.PLAIN, 0, false);
+        // not known: none; a crest that reads on its kit: none
+        assertEquals(0, TilesBoard.crestGlow(plainBlue, 0));
+        assertEquals(0, TilesBoard.crestGlow(white, 0xFFC8102E));
+        assertEquals(0, TilesBoard.crestGlow(plainBlue, 0xFFFFD400));
+        // a blue crest on a blue kit: it sinks, so a light glow round it (a dark kit)
+        assertEquals(TilesBoard.GLOW_LIGHT, TilesBoard.crestGlow(plainBlue, 0xFF1060D0));
+        // a pale crest on a white kit: a dark glow
+        assertEquals(TilesBoard.GLOW_DARK, TilesBoard.crestGlow(white, 0xFFF0F0F0));
+        // across black and white stripes a near-black one is lost on the black ones: a glow, light or dark by how light the kit is on the whole
+        assertNotEquals(0, TilesBoard.crestGlow(stripes, 0xFF303030));
+        // a glow is a colour with no alpha of its own (the board draws it faint), light or dark: never a soft translucent disc
+        assertEquals(0xFF, TilesBoard.GLOW_LIGHT >>> 24);
+        assertEquals(0xFF, TilesBoard.GLOW_DARK >>> 24);
     }
 
     // ---- the full-time page --------------------------------------------------------------------------------------------

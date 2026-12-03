@@ -106,7 +106,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
      * A goal's moment (goal()), in ms from its start: the white hit to HIT_MS; the scorers' band sweeping in from BAND_IN
      * over BAND_MS, held, then out from BAND_OUT; then the new score's glow over GLOW_MS, GOAL_MS in all.
      */
-    static final long HIT_MS = 260, BAND_IN = 180, BAND_MS = 500, BAND_OUT = 3300, GLOW_MS = 1000,
+    static final long HIT_MS = 360, BAND_IN = 250, BAND_MS = 700, BAND_OUT = 4620, GLOW_MS = 1400,
             GOAL_MS = BAND_OUT + BAND_MS + GLOW_MS;
     /** When the goal's moment began (0: none), or, for previews, how far into it to draw it (-1: as the time goes). */
     private long goalAt, goalFrozen = -1;
@@ -602,7 +602,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
     /** Half time's face: dark figures on a light block (white on a dark board). */
     private static final int FACE_GROUND = 0xF2F6F7FA, FACE_INK = 0xFF0B0E16;
     /** On a rolling board (Floodlight, Stadium LED) the band's new score rolls up as the band goes, over this. */
-    static final long ROLL_BAND_FROM = BAND_OUT + 150, ROLL_BAND_TO = BAND_OUT + 950;
+    static final long ROLL_BAND_FROM = BAND_OUT + 210, ROLL_BAND_TO = BAND_OUT + 1330;
 
     /**
      * The new goal animations (GoalLooks' Club animations and Generic, GoalReveal): the choice in use, the clubs' ESPN
@@ -1260,8 +1260,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         closing = false;
         kitsAt = System.currentTimeMillis();
         boolean tiles = kind() == CompBug.Kind.TILES;
-        if (tiles) tilesSwish(true);
         to(1f, tiles ? com.gathin.broadcast.TilesBoard.duration(true, false) : 720, null);
+        if (tiles) tilesSwishSafely(true);
     }
 
     /** Out the same way, backwards: the rest wipes back into the first block, which closes to a line; after() once gone. */
@@ -1270,12 +1270,20 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         closing = true;
         boolean tiles = kind() == CompBug.Kind.TILES;
         // the swish as the board goes off (the tiles side by side), after the gap has closed
-        if (tiles) postDelayed(() -> tilesSwish(false), com.gathin.broadcast.TilesBoard.outSwishAt(false));
+        if (tiles) postDelayed(() -> tilesSwishSafely(false), com.gathin.broadcast.TilesBoard.outSwishAt(false));
         to(0f, tiles ? com.gathin.broadcast.TilesBoard.duration(false, false) : 460, after);
     }
 
     boolean closing() {
         return closing;
+    }
+
+    private void tilesSwishSafely(boolean in) {
+        try {
+            tilesSwish(in);
+        } catch (RuntimeException ignored) {
+            // no sound this time; the board is what matters
+        }
     }
 
     /** Tiles' swish as it pops in or out, softly, panned to the board; none with the swish switched off. */
@@ -1299,9 +1307,12 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         if (showing != null) showing.cancel();
         float from = shown;
         if (from == target) {
+            if (target <= 0f) closing = false;
             if (after != null) after.run();
             return;
         }
+        showTarget = target;
+        showAfter = after;
         ValueAnimator va = ValueAnimator.ofFloat(from, target);
         va.setDuration(Math.max(1, Math.round(ms * Math.abs(target - from))));
         va.addUpdateListener(a -> {
@@ -1317,12 +1328,41 @@ final class OverlayBug extends View implements BurnGuard.Dims {
 
             @Override public void onAnimationEnd(Animator a) {
                 if (cancelled) return;
+                showAfter = null;
                 if (target <= 0f) closing = false;
                 if (after != null) after.run();
             }
         });
         showing = va;
         va.start();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        land();
+    }
+
+    /** What it was going to when the animation was cut short, and what is to run once it is there. */
+    private float showTarget = 1f;
+    private Runnable showAfter;
+
+    /** An animation cut short by the view leaving the window lands where it was going, in a consistent state (never half way). */
+    private void land() {
+        ValueAnimator va = showing;
+        if (va == null || !va.isRunning()) return;
+        Runnable after = showAfter;
+        showAfter = null;
+        va.cancel();
+        showing = null;
+        shown = showTarget;
+        if (showTarget <= 0f) closing = false;
+        invalidate();
+        if (after != null) after.run();
+    }
+
+    /** Up but not all there and nothing bringing it in: left half way by something cut short; the next show opens it. */
+    boolean stuck() {
+        return shown < 1f && !closing && (showing == null || !showing.isRunning());
     }
 
     /** Pure: the part shown at f of the way in, {left, top, right, bottom}, for a board w by h whose first block is cap wide. */

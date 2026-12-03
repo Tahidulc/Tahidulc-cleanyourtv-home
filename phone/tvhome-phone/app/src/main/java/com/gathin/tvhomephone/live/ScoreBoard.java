@@ -78,7 +78,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     /** Half time: shown this long for its alert, or this long at most whatever is out of it, then away till the second half. */
     static final long HT_SHOWN_MS = 25_000L, HT_MOST_MS = 60_000L;
     /** A goal's scorer's photo is waited for this long before the caption goes without it. */
-    private static final long PHOTO_WAIT_MS = 2_500L;
+    private static final long PHOTO_WAIT_MS = 1_500L;
     /** The match summary (stats, facts, the added time put up) is read again this often, and near the ends of halves this often. */
     static final long STATS_READ_MS = 120_000L, ENDS_READ_MS = 30_000L;
     /** The first of the stats' moments: this long before kick-off at most. */
@@ -634,6 +634,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
 
     /** What the strips' words are sized from: the board's height as set (Stacked and Card are drawn taller). */
     private float unit() {
+        // (Tiles: its tiles' row, the board's height less the room kept for the tab under them)
+        if (bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES) return boardH() / com.gathin.broadcast.TilesBoard.TALL;
         return boardH() / Math.max(1f, bug.tall());
     }
 
@@ -1107,7 +1109,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         }
         bug.set(l);
         live = l.live;
-        if (bug.getVisibility() != View.VISIBLE || bug.closing()) {
+        if (bug.getVisibility() != View.VISIBLE || bug.closing() || bug.stuck()) {
             boolean fresh = bug.getVisibility() != View.VISIBLE;
             // From nothing when it was away (a new channel, switched back on); from where it was if it was going.
             if (fresh) bug.shownAt(0f);
@@ -2254,10 +2256,28 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         SubsPage.Subs s = d.subs;
         String minute = group.get(0)[1];
         long known = System.currentTimeMillis();
+        boolean[] out = {false};
+        Runnable due = () -> {
+            if (out[0]) return;
+            out[0] = true;
+            subDue(d, minute, known);
+        };
+        // at most PHOTO_WAIT_MS for the pictures once it is known; they swap in as they come after
+        h.postDelayed(due, PHOTO_WAIT_MS);
         App.io.execute(() -> {
-            for (int i = 0; i < s.on.length; i++) s.onFaces[i] = face(s.onFull[i], s.onIds[i], club);
-            for (int i = 0; i < s.off.length; i++) s.offFaces[i] = face(s.offFull[i], s.offIds[i], club);
-            App.main.post(() -> subDue(d, minute, known));
+            for (int i = 0; i < s.on.length; i++) {
+                Bitmap b = face(s.onFull[i], s.onIds[i], club);
+                s.onFaces[i] = b;
+            }
+            for (int i = 0; i < s.off.length; i++) {
+                Bitmap b = face(s.offFull[i], s.offIds[i], club);
+                s.offFaces[i] = b;
+            }
+            App.main.post(() -> {
+                strip.postInvalidate();
+                h.removeCallbacks(due);
+                due.run();
+            });
         });
     }
 
@@ -2302,8 +2322,9 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     /** A player's picture (off the main thread): the cut-out the cards use, else FotMob's; null when there is neither. */
     private Bitmap face(String name, String id, String club) {
         try {
-            Bitmap b = name == null || name.isEmpty() ? null : PlayerPhotos.get(c, name, club, null);
-            return b != null ? b : fotmobPhoto(c, parse(id));
+            // the feed's own id first (FotMob's), then the name lookup, then none
+            Bitmap b = fotmobPhoto(c, parse(id));
+            return b != null ? b : name == null || name.isEmpty() ? null : PlayerPhotos.get(c, name, club, null);
         } catch (RuntimeException e) {
             return null;
         }
@@ -2748,8 +2769,9 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         App.io.execute(() -> {
             Bitmap photo = null, home = null, away = null;
             try {
-                if (who != null) photo = PlayerPhotos.get(c, who, club, null);
-                if (photo == null && who != null && fotmobOn(c)) photo = fotmobPhoto(c, FotMob.playerId(who));
+                // his id's picture first (FotMob's), then the name lookup (TheSportsDB's), then none (his initials)
+                if (who != null && fotmobOn(c)) photo = fotmobPhoto(c, FotMob.playerId(who));
+                if (photo == null && who != null) photo = PlayerPhotos.get(c, who, club, null);
                 if (crests) {
                     home = LiveGames.picture(c, LiveGames.homeCrest(g), px);
                     away = LiveGames.picture(c, LiveGames.awayCrest(g), px);
@@ -2759,7 +2781,14 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             }
             Bitmap p = photo, hc = home, ac = away;
             App.main.post(() -> {
-                if (done[0]) return;
+                if (done[0]) {
+                    // out already without it: it swaps in as it comes
+                    if (p != null && d.photo == null) {
+                        d.photo = p;
+                        strip.postInvalidate();
+                    }
+                    return;
+                }
                 d.photo = p;
                 if (hc != null) d.homeCrest = hc;
                 if (ac != null) d.awayCrest = ac;

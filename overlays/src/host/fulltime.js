@@ -41,15 +41,17 @@
 
   let segs = [], len = 0;
 
-  function crest(src, name, colour) {
+  // A club's crest bare (no disc, ring or plate behind it); on a club-coloured row, where it might sink into the colour, a soft glow
+  // round its own shape in the opposite of the row's ink. No crest: the club's code on its own, no circle.
+  function crest(src, name, colour, glow) {
     if (src) {
       const i = el('img', 'crest');
       i.src = src;
       i.alt = '';
+      if (glow) i.style.filter = 'drop-shadow(0 0 2px ' + glow + ')';
       return i;
     }
-    const c = el('div', 'coin', up(name).replace(/[^A-Z]/g, '').slice(0, 3));
-    c.style.background = colour;
+    const c = el('div', 'code', up(name).replace(/[^A-Z]/g, '').slice(0, 3));
     c.style.color = ink(colour);
     return c;
   }
@@ -130,10 +132,10 @@
       const m = el('span', r.moved > 0 ? 'up' : r.moved < 0 ? 'dn' : '', r.bpos != null && !r.moved ? '=' : r.move);
       mv.appendChild(m);
       row.appendChild(mv);
-      // a lit row's crest on a white plate, so it never sinks into the club's own colour
+      // a lit row's crest bare, a soft glow round its shape so it never sinks into the club's own colour
       if (bg) {
         const plate = el('div', 'plate');
-        plate.appendChild(crest(r.crest, r.name, bg));
+        plate.appendChild(crest(r.crest, r.name, bg, ink(bg) === INK.WHITE ? 'rgba(255,255,255,.85)' : 'rgba(11,16,32,.6)'));
         row.appendChild(plate);
       } else {
         row.appendChild(crest(r.crest, r.name, '#2B4486'));

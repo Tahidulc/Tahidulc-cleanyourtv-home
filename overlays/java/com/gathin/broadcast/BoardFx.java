@@ -65,10 +65,10 @@ public final class BoardFx {
 
     /**
      * In the sequence, when the burst starts, in ms from the goal: as the GOAL band has gone from the board (each board's
-     * BAND_OUT + BAND_MS, 3.3 s held and half a second going). The burst's own timings run from there (seqBurst), its net
-     * MESH_AFTER_BURST into it: the band 0 to 3.8 s, the burst 3.8 to 5.1 s, the net 5.1 to 6.2 s.
+     * BAND_OUT + BAND_MS, 4.6 s held and 0.7 of a second going). The burst's own timings run from there (seqBurst), its net
+     * MESH_AFTER_BURST into it: the band 0 to 5.3 s, the burst 5.3 to 6.6 s, the net 6.6 to 7.7 s.
      */
-    public static final long SEQ_BURST_AT = 3800;
+    public static final long SEQ_BURST_AT = 5320;
 
     /** Pure: how far into the sequence's burst a goal t ms in is (negative before it). */
     public static long seqBurst(long t) {

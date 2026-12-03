@@ -2639,7 +2639,7 @@ final class BoardCover {
             }
         } else {
             column.setVisibility(board ? View.VISIBLE : View.INVISIBLE);
-            if (board && (fresh || bug.closing())) {
+            if (board && (fresh || bug.closing() || bug.stuck())) {
                 // In as a broadcaster's comes in: just up, its first block opening out of a line; going, back again.
                 if (fresh) bug.shownAt(0f);
                 bug.open();

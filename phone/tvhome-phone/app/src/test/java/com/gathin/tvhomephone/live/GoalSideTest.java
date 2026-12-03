@@ -98,7 +98,8 @@ public class GoalSideTest {
                 int w = rest.getWidth(), h = rest.getHeight();
                 String who = style + " side " + side;
                 // about half way out (the entrance eases out: half in a fifth of its time) and about half way back
-                for (long t : new long[]{93, GoalReveal.EXIT_FROM + 103}) {
+                // (half way is a fifth of the way in time: the ease)
+                for (long t : new long[]{Math.round(0.206 * GoalReveal.enterMs(false)), GoalReveal.EXIT_FROM + Math.round(0.206 * GoalReveal.exitMs(false))}) {
                     assertEquals(0.5f, GoalReveal.out(t, false), 0.06f);
                     Bitmap mid = frame(sc, side, t);
                     int[] sp = span(mid, rest);
@@ -117,7 +118,7 @@ public class GoalSideTest {
                 }
                 if (style == OverlayBug.Style.TILES) {
                     // fully out: the whole board covered, the scoring tile's area too (its crest is not there)
-                    Bitmap held = frame(sc, side, 3600);
+                    Bitmap held = frame(sc, side, GoalReveal.BURST_FROM + 200);
                     int[] sp = span(held, rest);
                     assertTrue(who + " held span " + sp[0] + ".." + sp[1] + " of " + w, sp[0] <= w * 0.12f && sp[1] >= w * 0.88f);
                     float u = h / 1.4f;

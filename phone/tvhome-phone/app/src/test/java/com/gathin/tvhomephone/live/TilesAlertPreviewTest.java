@@ -1,6 +1,7 @@
 package com.gathin.tvhomephone.live;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
@@ -58,13 +59,24 @@ public class TilesAlertPreviewTest {
     }
 
     private static Bitmap disc(int colour, int size) {
+        // a shield-shaped stand-in crest (no circle): the crests are drawn bare now
         Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        android.graphics.Path sh = new android.graphics.Path();
+        sh.moveTo(size * 0.12f, size * 0.08f);
+        sh.lineTo(size * 0.88f, size * 0.08f);
+        sh.lineTo(size * 0.88f, size * 0.55f);
+        sh.quadTo(size * 0.88f, size * 0.85f, size * 0.5f, size * 0.96f);
+        sh.quadTo(size * 0.12f, size * 0.85f, size * 0.12f, size * 0.55f);
+        sh.close();
         p.setColor(0xFFFFFFFF);
-        c.drawCircle(size / 2f, size / 2f, size / 2f, p);
+        c.drawPath(sh, p);
         p.setColor(colour);
-        c.drawCircle(size / 2f, size / 2f, size * 0.4f, p);
+        c.save();
+        c.scale(0.8f, 0.8f, size / 2f, size * 0.45f);
+        c.drawPath(sh, p);
+        c.restore();
         return b;
     }
 
@@ -166,7 +178,7 @@ public class TilesAlertPreviewTest {
         }
 
         float unit() {
-            return bh / Math.max(1f, bug.tall());
+            return tiles() ? bh / TilesBoard.TALL : bh / Math.max(1f, bug.tall());
         }
 
         /** How far the cut-out stands up above the strip, the room above the board being room px. */
@@ -381,6 +393,36 @@ public class TilesAlertPreviewTest {
         assertTrue("ON page: " + count(on, 0xFF00FFFF), count(on, 0xFF00FFFF) > 300 && count(on, 0xFFFF00FF) == 0);
     }
 
+    /** A close of a board already gone leaves it not closing (a stuck flag kept the next show from opening it); one left half way is seen. */
+    @Test
+    public void aCloseWhenAlreadyGoneLeavesTheBoardNotClosingAndAHalfWayOneIsSeen() {
+        Context ctx = RuntimeEnvironment.getApplication();
+        Scene s = new Scene(ctx, OverlayBug.Style.TILES, "eng.1", "English Premier League", 240);
+        s.bug.shownAt(0f);
+        boolean[] ran = {false};
+        s.bug.close(() -> ran[0] = true);
+        assertTrue(ran[0]);
+        assertFalse(s.bug.closing());
+        s.bug.shownAt(0.4f);
+        assertTrue(s.bug.stuck());
+        s.bug.shownAt(1f);
+        assertFalse(s.bug.stuck());
+    }
+
+    /** At 100% Tiles is as high as the Card board and about as wide (the phone's: the same place follows from the same size). */
+    @Test
+    public void atTheDefaultTheTilesBoardIsTheCardBoardsSize() {
+        Context ctx = RuntimeEnvironment.getApplication();
+        int row = 120;
+        Scene card = new Scene(ctx, OverlayBug.Style.CARD, "eng.1", "English Premier League", Math.round(row * OverlayBug.Style.CARD.tall));
+        Scene tiles = new Scene(ctx, OverlayBug.Style.TILES, "eng.1", "English Premier League", Math.round(row * OverlayBug.Style.CARD.tall * TilesBoard.TALL));
+        // the same height factor, so the same height at the same size setting
+        assertEquals(card.bh, tiles.bh / TilesBoard.TALL, 2f);
+        // about the same width (a tenth)
+        assertEquals("width " + tiles.bw + " vs " + card.bw, card.bw, tiles.bw, card.bw * 0.10f);
+        assertTrue(card.bw > 0 && tiles.bw > 0);
+    }
+
     /** Tiles' alerts on a contact sheet: a goal, another game's score, a substitution (off, on), yellow and red; silhouettes. */
     @Test
     public void theAlertsContactSheet() throws Exception {
@@ -394,7 +436,7 @@ public class TilesAlertPreviewTest {
         int[] pick = {0, 1, 2, 2, 3, 4};
         for (int i = 0; i < pick.length; i++) {
             ScoreBoard.Drop d = all.get(pick[i]);
-            names.add(i == 0 ? "Goal" : i == 1 ? "Another game's score" : i == 2 ? "Substitution: off" : i == 3 ? "Substitution: on" : i == 4 ? "Yellow card" : "Red card");
+            names.add(i == 0 ? "Goal  [stand-in photo; real: name lookup (TheSportsDB), or his id's picture]" : i == 1 ? "Another game's score  [stand-in; real: name lookup]" : i == 2 ? "Substitution: off  [stand-in; real: his id's picture (FotMob), else name lookup]" : i == 3 ? "Substitution: on  [stand-in; real: his id's picture (FotMob), else name lookup]" : i == 4 ? "Yellow card  [stand-in; real: his id's picture (FotMob / ESPN), else name lookup]" : "Red card  [stand-in; real: his id's picture (FotMob / ESPN), else name lookup]");
             rows.add(sc.draw(d, i == 3 ? 1 : 0, 1f, 1500, room));
         }
         if (out.isEmpty()) return;

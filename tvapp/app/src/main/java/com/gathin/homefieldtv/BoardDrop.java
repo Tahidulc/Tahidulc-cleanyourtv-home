@@ -24,6 +24,8 @@ final class BoardDrop extends BoardSide {
     /** One alert as it comes out: its chip, title, line (and the away side's eleven), and the game's clubs it is about. */
     static final class Drop {
         String chip = "", title = "", line = "", line2 = "";
+        /** Pictures asked for and not yet come (the alert waits a little for them when it is due). */
+        final java.util.concurrent.atomic.AtomicInteger facesLeft = new java.util.concurrent.atomic.AtomicInteger();
         /** The kind's colour (PLAIN: none of its own, the board's block). */
         int colour = PLAIN;
         /** The game's clubs' colours (0 when it is no game's), and the side it is about: 1 home, 2 away, 0 both or neither. */

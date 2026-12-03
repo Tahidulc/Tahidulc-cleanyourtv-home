@@ -742,6 +742,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         addedReads.add(new com.gathin.broadcast.AsSeen.Stamp(seen, phaseOf(g0), periodOf(g0), -1, -1, -1), announced.clone());
         if (!s.homeLineup.isEmpty()) espnHome = new ArrayList<>(s.homeLineup);
         if (!s.awayLineup.isEmpty()) espnAway = new ArrayList<>(s.awayLineup);
+        if (game != null && (!s.homeLineup.isEmpty() || !s.awayLineup.isEmpty())) prefetchFaces(game.id, espnHome, espnAway, game.homeName, game.awayName);
         homeShape = s.homeFormation == null ? "" : s.homeFormation;
         awayShape = s.awayFormation == null ? "" : s.awayFormation;
         // The first summary after a long time away is caught up with too (its events not said again).
@@ -756,12 +757,16 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             changeSeen = seen;
             String what = e[1] == null ? "" : e[1].toLowerCase(Locale.ROOT);
             if (what.contains("substitution")) subs.add(new String[]{"sub", e[0], e[3], e[2], e.length > 6 ? e[6] : "", e[5], e.length > 7 ? e[7] : ""});
-            else if (what.contains("red card")) pend(seen, cardDrop("RED CARD", RED, e), e[0]);
-            else if (what.contains("yellow card")) pend(seen, cardDrop("YELLOW CARD", BoardPrefs.YELLOW, e), e[0]);
+            else if (what.contains("red card") || what.contains("yellow card")) {
+                boolean red = what.contains("red card");
+                BoardDrop.Drop cd = cardDrop(red ? "RED CARD" : "YELLOW CARD", red ? RED : BoardPrefs.YELLOW, e);
+                face(cd, e[2], e.length > 6 ? e[6] : "", clubOf(e[3]));
+                pend(seen, cd, e[0]);
+            }
         }
         for (List<String[]> grp : SubsPage.group(subs)) {
             BoardDrop.Drop sd = subsDrop(grp);
-            faces(sd);
+            faces(sd, clubOf(grp.get(0)[2]));
             pend(seen, sd, grp.get(0)[1]);
         }
         if (BoardPrefs.varExplainedOn(getContext())) {
@@ -791,7 +796,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private void pend(long seen, BoardDrop.Drop d, String minute) {
         Game g = game;
         if (d == null || g == null) return;
-        pending.add(g.id, stamp(g, seen, com.gathin.broadcast.AsSeen.minuteAt(minute)), () -> drop(d));
+        pending.add(g.id, stamp(g, seen, com.gathin.broadcast.AsSeen.minuteAt(minute)), () -> dropWhenFaces(d, System.currentTimeMillis()));
     }
 
     /** Pure: what a read of game g at seen could give away (AsSeen): the game as the scores had it, its moment (upTo). */
@@ -870,10 +875,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** A player's picture by ESPN's id (its head and shoulders, on no background). */
     static String faceUrl(String espnId) {
-        return espnId == null || espnId.isEmpty() ? null : "https://a.espncdn.com/i/headshots/soccer/players/full/" + espnId + ".png";
+        return com.gathin.broadcast.PlayerFaces.espnUrl(espnId);
     }
 
-    /** The pictures a substitution's players need, by address (the ON players', then the OFF ones'; none for a player with no id). */
+    /** The pictures a substitution's players need by their ids, by address (the ON players', then the OFF ones'; none for a player with no id). */
     static List<String> faceUrls(SubsPage.Subs s) {
         List<String> out = new ArrayList<>();
         if (s == null) return out;
@@ -882,31 +887,108 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         return out;
     }
 
-    /**
-     * A substitution's players' pictures (the one coming on, the one going off), asked for as it is made and kept (Pics keeps them):
-     * each stands in its page as it arrives, the board's alert drawn again then; a player with none shows his initials.
-     */
-    private void faces(BoardDrop.Drop d) {
-        if (d == null || d.subs == null) return;
-        SubsPage.Subs s = d.subs;
-        Runnable again = new Runnable() {
-            @Override public void run() {
-                load(s, this);
-                drop.invalidate();
-            }
-        };
-        load(s, again);
+    /** Where a player's photo comes from (the whole order: his id's pictures, then the name search); replaced in the tests. */
+    interface FaceSource {
+        android.graphics.Bitmap get(android.content.Context c, String name, String club, String espnId);
     }
 
-    private static void load(SubsPage.Subs s, Runnable again) {
-        for (int i = 0; i < s.onIds.length && i < s.onFaces.length; i++) {
-            String u = faceUrl(s.onIds[i]);
-            if (u != null && s.onFaces[i] == null) s.onFaces[i] = Pics.get(u, 240, 320, Pics.FIT, again);
+    private static final FaceSource NETWORK = (c, name, club, espnId) -> com.gathin.broadcast.PlayerFaces.photo(c, name, club, espnId, null);
+    static volatile FaceSource faceSource = NETWORK;
+
+    /** In the JVM tests (work runs at once) the network is never asked unless a test has put its own source in. */
+    private static boolean noNetwork() {
+        return Exec.inline && faceSource == NETWORK;
+    }
+
+    /** How long an alert waits for its pictures when it is due, before it goes without what has not come (they swap in as they do). */
+    static final long FACE_WAIT_MS = 1500L;
+
+    /** One player's photo, asked for off the main thread: set when it arrives (the alert drawn again), the alert counted waiting meanwhile. */
+    private void askFace(BoardDrop.Drop d, String name, String club, String id, java.util.function.Consumer<android.graphics.Bitmap> set) {
+        if ((name == null || name.isEmpty()) && (id == null || id.isEmpty()) || noNetwork()) return;
+        d.facesLeft.incrementAndGet();
+        android.content.Context c = getContext().getApplicationContext();
+        Exec.io(() -> {
+            android.graphics.Bitmap b = null;
+            try {
+                b = faceSource.get(c, name, club, id);
+            } catch (RuntimeException ignored) {
+                // his initials then
+            }
+            android.graphics.Bitmap got = b;
+            Exec.main(() -> {
+                if (got != null) {
+                    set.accept(got);
+                    drop.invalidate();
+                }
+                d.facesLeft.decrementAndGet();
+            });
+        });
+    }
+
+    /** A substitution's players' photos (the one coming on, the one going off): their ids first, else their names, each as it arrives. */
+    void faces(BoardDrop.Drop d, String club) {
+        if (d == null || d.subs == null) return;
+        SubsPage.Subs s = d.subs;
+        for (int i = 0; i < s.onFull.length && i < s.onFaces.length; i++) {
+            int k = i;
+            askFace(d, s.onFull[i], club, s.onIds[i], b -> s.onFaces[k] = b);
         }
-        for (int i = 0; i < s.offIds.length && i < s.offFaces.length; i++) {
-            String u = faceUrl(s.offIds[i]);
-            if (u != null && s.offFaces[i] == null) s.offFaces[i] = Pics.get(u, 240, 320, Pics.FIT, again);
+        for (int i = 0; i < s.offFull.length && i < s.offFaces.length; i++) {
+            int k = i;
+            askFace(d, s.offFull[i], club, s.offIds[i], b -> s.offFaces[k] = b);
         }
+    }
+
+    /** A card's or a goal's player's photo: his id first, else his name. */
+    void face(BoardDrop.Drop d, String name, String id, String club) {
+        if (d == null) return;
+        askFace(d, name, club, id, b -> d.photo = b);
+    }
+
+    /** The club of a game's side ("home"/"away") by its name. */
+    private String clubOf(String side) {
+        Game g = game;
+        return g == null ? "" : "home".equals(side) ? g.homeName : g.awayName;
+    }
+
+    /** An alert shown when it is due, or once its pictures have come (at most FACE_WAIT_MS after it is due): then without them. */
+    private void dropWhenFaces(BoardDrop.Drop d, long since) {
+        if (d.facesLeft.get() <= 0 || System.currentTimeMillis() - since >= FACE_WAIT_MS) {
+            drop(d);
+            return;
+        }
+        postDelayed(() -> dropWhenFaces(d, since), 100L);
+    }
+
+    private final java.util.HashSet<String> prefetched = new java.util.HashSet<>();
+
+    /**
+     * Both clubs' line-ups' photos fetched and kept when a match's board first appears (once for a game), so a card or a
+     * substitution later has its photo at once: each player by his id, else his name, off the main thread, a few at a time.
+     */
+    void prefetchFaces(String gameId, List<String[]> home, List<String[]> away, String homeClub, String awayClub) {
+        if (gameId == null || noNetwork() || !prefetched.add(gameId)) return;
+        android.content.Context c = getContext().getApplicationContext();
+        List<String[]> all = new ArrayList<>();
+        for (String[] p : home) all.add(new String[]{p[Espn.P_NAME], p[Espn.P_ID], homeClub});
+        for (String[] p : away) all.add(new String[]{p[Espn.P_NAME], p[Espn.P_ID], awayClub});
+        Exec.io(() -> {
+            for (String[] p : all) {
+                try {
+                    faceSource.get(c, p[0], p[2], p[1]);
+                } catch (RuntimeException ignored) {
+                    // the next one
+                }
+            }
+        });
+    }
+
+    /** A goal beside the board with its scorer's photo (by his name), waiting for it a little when it is due. */
+    private void goalAlert(int side, String scorer, String minute) {
+        BoardDrop.Drop gd = goalDrop(side, scorer, minute);
+        face(gd, scorer, "", clubOf(side == 2 ? "away" : "home"));
+        dropWhenFaces(gd, System.currentTimeMillis());
     }
 
     /** One club's substitutions at once ({type, minute, side, on, on id, off, off id}): OFF, then ON. */
@@ -1376,7 +1458,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (BoardPrefs.popupOn(c) && game != null) {
             restartLater(side, new int[]{r.home, r.away}, Moments.popupScorer(goal), scorer, minute);
         } else {
-            drop(goalDrop(side, scorer, goal == null || goal.length < 3 ? "" : nz(goal[2])));
+            goalAlert(side, scorer, goal == null || goal.length < 3 ? "" : nz(goal[2]));
         }
     }
 
@@ -1421,7 +1503,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 restartUntil = go > 0 ? SystemClock.uptimeMillis() + 3_000L : 0;
                 if (go > 0) popup("restart", score, popScorer, minute);
                 // Held back while the picture is covered: the pop-up comes then (or not at all), not an alert as well.
-                if (go < 0 || popup == null && !popupMaking && held == null) drop(goalDrop(side, scorer, minute));
+                if (go < 0 || popup == null && !popupMaking && held == null) goalAlert(side, scorer, minute);
             }
         }, LivePlay.FIRST_MS);
     }
@@ -1917,7 +1999,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     private void boardUp(boolean want) {
         if (want) {
-            if (bug.getVisibility() != VISIBLE || bug.closing()) {
+            if (bug.getVisibility() != VISIBLE || bug.closing() || bug.stuck()) {
                 boolean fresh = bug.getVisibility() != VISIBLE;
                 bug.setVisibility(VISIBLE);
                 // Back after the strap: all there at once, where the strap's drawing of it ended (no coming in, no swish).

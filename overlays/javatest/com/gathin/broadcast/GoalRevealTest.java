@@ -83,7 +83,7 @@ public class GoalRevealTest {
 
     @Test
     public void theFiveStagesComeInOrderInAboutFiveSeconds() {
-        assertTrue(GoalReveal.TOTAL_MS >= 4000 && GoalReveal.TOTAL_MS <= 5200);
+        assertTrue(GoalReveal.TOTAL_MS >= 6300 && GoalReveal.TOTAL_MS <= 7200);
         assertEquals(GoalReveal.STAGE_SWEEP, GoalReveal.stage(0));
         assertEquals(GoalReveal.STAGE_SWEEP, GoalReveal.stage(GoalReveal.CREST_FROM - 1));
         assertEquals(GoalReveal.STAGE_CREST, GoalReveal.stage(GoalReveal.CREST_FROM));
@@ -114,8 +114,8 @@ public class GoalRevealTest {
 
     @Test
     public void theStripComesOutOfTheScorersSideInAboutHalfASecondEasedAndShorterOnLite() {
-        assertTrue(GoalReveal.enterMs(false) >= 400 && GoalReveal.enterMs(false) <= 500);
-        assertTrue(GoalReveal.enterMs(true) >= 250 && GoalReveal.enterMs(true) <= 350);
+        assertTrue(GoalReveal.enterMs(false) >= 560 && GoalReveal.enterMs(false) <= 700);
+        assertTrue(GoalReveal.enterMs(true) >= 300 && GoalReveal.enterMs(true) <= 450);
         for (boolean lite : new boolean[]{false, true}) {
             long ms = GoalReveal.enterMs(lite);
             assertEquals(0f, GoalReveal.enter(0, lite), 1e-6);
@@ -147,8 +147,8 @@ public class GoalRevealTest {
 
     @Test
     public void theStripSlidesBackInHalfASecondEasedAndShorterOnLite() {
-        assertTrue(GoalReveal.exitMs(false) >= 450 && GoalReveal.exitMs(false) <= 550);
-        assertTrue(GoalReveal.exitMs(true) >= 250 && GoalReveal.exitMs(true) <= 350);
+        assertTrue(GoalReveal.exitMs(false) >= 630 && GoalReveal.exitMs(false) <= 770);
+        assertTrue(GoalReveal.exitMs(true) >= 300 && GoalReveal.exitMs(true) <= 450);
         for (boolean lite : new boolean[]{false, true}) {
             long from = GoalReveal.EXIT_FROM, ms = GoalReveal.exitMs(lite);
             // covering the board until it goes, gone by the end, never back
