@@ -314,3 +314,4 @@ have it.
 | 5.55 | Shared with Homefield TV: the scoreboards' fonts, patterns and gradients built once, not on every draw |
 | 5.56 | Shared with Homefield TV: Tiles flat, the full-width added-time tab, competition icons with no words |
 | 5.57 | Shared with Homefield TV: slower goal animations, crests without a disc, Tiles at Card's size, the board always comes back |
+| 5.58 | Faster on low-power TVs: the theme parsed once instead of on every setting lookup, Home's background threads at low priority, the picture disk cache opened off the main thread, no idle redraws from the score bar and countdown; a Home timing line in the memory log |
