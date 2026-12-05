@@ -16,7 +16,7 @@ final class ReminderSettings {
         boolean over = ReminderCard.overApps(tv);
         out.add(RowList.Row.item("over", "Pop up over other apps", over ? "Allowed" : "Not allowed yet  ·  OK opens Android's page for it"));
         out.add(RowList.Row.note("A minute before the start its card pops up, over other apps too: OK watches it, Back puts it away. "
-                + "A TV that's off isn't woken for it."));
+                + "A game's (Sports: Remind me) comes at its kick-off. A TV that's off isn't woken for it."));
         long now = System.currentTimeMillis();
         List<Reminders.Reminder> list = Reminders.list(tv, now);
         out.add(RowList.Row.header("Reminders set"));

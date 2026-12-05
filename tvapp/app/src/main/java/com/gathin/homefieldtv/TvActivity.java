@@ -15,6 +15,7 @@ import com.gathin.homefieldtv.engine.Catalog;
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Library;
+import com.gathin.homefieldtv.engine.Reminders;
 import com.gathin.homefieldtv.engine.Resume;
 import com.gathin.homefieldtv.prefs.ChannelEdits;
 
@@ -49,6 +50,8 @@ public final class TvActivity extends Activity {
     };
     /** A reminder's card answered with OK before the playlists were in: its channel, played once they are. */
     private String reminderKey;
+    /** The same for a game's card: its reminder (the game's channel is looked for once the playlists are in). */
+    private Reminders.Reminder reminderGame;
     private final Runnable catalog = () -> {
         for (Screen s : new ArrayList<>(stack)) s.catalogChanged();
         // Read again (a refresh) while only live TV is on screen: let go again in a while.
@@ -185,7 +188,7 @@ public final class TvActivity extends Activity {
         // Settings → General → Start on: Live TV, the guide, films or TV shows over Home (not over What's new, a cast or
         // the channel a reminder's card or the launcher's card was for, still waiting for the channels to be read).
         // (Not in the JVM tests, which drive the screens from Home themselves; StartUp is tested on its own.)
-        if (StartUp.atStart(fresh, asked || reminderKey != null, top() instanceof HomeScreen) && !Guard.underTest()) StartUp.open(this);
+        if (StartUp.atStart(fresh, asked || reminderKey != null || reminderGame != null, top() instanceof HomeScreen) && !Guard.underTest()) StartUp.open(this);
     }
 
     /** The first frame of the screens drawn (or PAINT_WAIT_MS passed): StartClock told; its line written later. */
@@ -304,18 +307,38 @@ public final class TvActivity extends Activity {
         openTitle(t);
     }
 
-    /** OK on a reminder's card: its channel full screen (once the playlists are in); an old one is let go. */
+    /**
+     * OK on a reminder's card: its channel full screen (once the playlists are in); a game's, the channel that shows it
+     * best then (else its page); an old one is let go.
+     */
     private void handleReminder(Intent i) {
         if (i == null || !i.hasExtra(ReminderCard.EXTRA_KEY)) return;
-        String key = i.getStringExtra(ReminderCard.EXTRA_KEY);
+        String key = i.getStringExtra(ReminderCard.EXTRA_KEY), game = i.getStringExtra(ReminderCard.EXTRA_GAME);
         long at = i.getLongExtra(ReminderCard.EXTRA_AT, 0L);
         i.removeExtra(ReminderCard.EXTRA_KEY);
-        if (key == null || key.isEmpty() || Math.abs(System.currentTimeMillis() - at) > 10 * 60_000L) return;
+        i.removeExtra(ReminderCard.EXTRA_GAME);
+        if (Math.abs(System.currentTimeMillis() - at) > 10 * 60_000L) return;
+        if (game != null && !game.isEmpty()) {
+            List<Reminders.Reminder> got = Reminders.parse(game);
+            if (got.isEmpty()) return;
+            reminderGame = got.get(0);
+            watchReminder();
+            return;
+        }
+        if (key == null || key.isEmpty()) return;
         reminderKey = key;
         watchReminder();
     }
 
     private void watchReminder() {
+        if (reminderGame != null) {
+            // The channels read first (the game's are looked for among them).
+            if (Library.get(this).all().isEmpty()) return;
+            Reminders.Reminder g = reminderGame;
+            reminderGame = null;
+            KickOffs.watch(this, g);
+            return;
+        }
         if (reminderKey == null) return;
         Channel c = Library.get(this).byKey(reminderKey);
         if (c == null) return;

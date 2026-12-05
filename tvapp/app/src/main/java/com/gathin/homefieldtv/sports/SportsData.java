@@ -111,7 +111,8 @@ public final class SportsData {
         return order(out, System.currentTimeMillis());
     }
 
-    static Item item(Game g) {
+    /** A football game as the hub lists it (a kick-off reminder's game page opens on it too). */
+    public static Item item(Game g) {
         Item it = new Item();
         it.kind = FOOTBALL;
         it.key = FOOTBALL + ":" + g.id;

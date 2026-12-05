@@ -43,13 +43,14 @@ import java.util.Map;
  * the family's channels that show it (OK watches one) and, in step with one, the delay's buttons. Everything is shown
  * as the channel being watched has reached it: when the family is watching one of the game's channels in Homefield TV
  * (or was, just before), it is held back by that channel's delay, set by "It's just happened" or nudged by Sooner and
- * Later, so nothing is told before the picture shows it.
+ * Later, so nothing is told before the picture shows it. A game still to start has Remind me first along the foot (its
+ * reminder's card at the kick-off, KickOffs; "Reminder set" with an amber bell once it is, OK takes it off).
  *
  * <p>Up from the page's top (the earliest of what's happened in sight) goes on to a football game's two sides in the
  * header: Left and Right pick one, OK opens its club's page (TeamScreen), Down or Back come back, Up goes to the tab bar.
  * Down shows the later events when there are more than the panel holds (it starts at the latest).
  */
-final class GameScreen extends Screen {
+final class GameScreen extends Screen implements DialogCard.Host {
     private static final long POLL_MS = 15_000L;
     /** What's happened shows this many lines at once (the mock-ups' 40 px each in the panel). */
     static final int EVENT_LINES = 11;
@@ -63,6 +64,8 @@ final class GameScreen extends Screen {
     private final java.util.ArrayDeque<BoardClock.Reading> readings = new java.util.ArrayDeque<>();
     private final BoardClock.Steady steady = new BoardClock.Steady();
     private Page page;
+    /** The over-apps question, the first time a reminder is set (the guide's). */
+    private DialogCard dialog;
     private int focus;
     /** How many of the events are hidden after the ones in sight (0: the latest in sight, as it opens). */
     private int fromEnd;
@@ -107,6 +110,9 @@ final class GameScreen extends Screen {
         // No background of its own: its page draws its opaque ground first (a full screen of fill saved each frame).
         page = new Page();
         f.addView(page, new FrameLayout.LayoutParams(-1, -1));
+        dialog = new DialogCard(tv);
+        dialog.setHost(this);
+        f.addView(dialog, new FrameLayout.LayoutParams(-1, -1));
         fillButtons();
         return f;
     }
@@ -194,11 +200,15 @@ final class GameScreen extends Screen {
         return "";
     }
 
-    /** The foot's buttons: {kind, words, channel key, logo}: "watch", "sooner", "later", "now". */
+    /** The foot's buttons: {kind, words, channel key, logo}: "remind", "watch", "sooner", "later", "now". */
     private void fillButtons() {
         String was = focus < buttons.size() ? buttons.get(focus)[0] + buttons.get(focus)[2] : "";
         buttons.clear();
         Library lib = Library.get(tv);
+        // A game still to start: Remind me (its card at the kick-off), or Reminder set (OK takes it off).
+        if (KickOffs.has(tv, item) || KickOffs.upcoming(item, System.currentTimeMillis())) {
+            buttons.add(new String[]{"remind", KickOffs.has(tv, item) ? "Reminder set" : "Remind me", "", ""});
+        }
         for (int i = 0; rows != null && i < Math.min(4, rows.size()); i++) {
             Matching.Row r = rows.get(i);
             if (r.ch == null) continue;
@@ -218,6 +228,7 @@ final class GameScreen extends Screen {
     }
 
     @Override boolean key(int code, KeyEvent e) {
+        if (asking()) return dialog.key(code);
         if (side >= 0) {
             switch (code) {
                 case KeyEvent.KEYCODE_DPAD_LEFT:
@@ -264,13 +275,31 @@ final class GameScreen extends Screen {
     }
 
     @Override boolean back() {
+        if (asking()) {
+            dialog.hide(null);
+            return true;
+        }
         if (side < 0) return false;
         side = -1;
         page.invalidate();
         return true;
     }
 
+    /** The over-apps question up (asked once, the first reminder set). */
+    private boolean asking() {
+        return dialog != null && dialog.showing();
+    }
+
+    @Override public void answered(DialogCard d, RowList.Row answer) {
+        d.hide(null);
+        GuideActions.answered(tv, answer);
+    }
+
     @Override void ok() {
+        if (asking()) {
+            dialog.ok();
+            return;
+        }
         if (side >= 0) {
             tv.push(new TeamScreen(tv, Squad.Club.of(item.game, side == 1)));
             return;
@@ -279,6 +308,13 @@ final class GameScreen extends Screen {
         String[] b = buttons.get(focus);
         String k = inStepWith();
         switch (b[0]) {
+            case "remind": {
+                boolean ask = KickOffs.toggle(tv, item, rows);
+                fillButtons();
+                page.invalidate();
+                if (ask && tv.isTop(this)) GuideActions.ask(tv, dialog);
+                return;
+            }
             case "watch": {
                 Channel ch = Library.get(tv).byKey(b[2]);
                 if (ch != null) {
@@ -800,18 +836,20 @@ final class GameScreen extends Screen {
         /** The foot: WATCH ON and the channels that show it (the remote's white), and in step, the delay's buttons. */
         private void foot(Canvas c) {
             float cy = x(1018f), bx = x(HEAD_X);
-            c.drawText("WATCH ON", bx, Type.centred(watchP, cy), watchP);
-            bx += watchP.measureText("WATCH ON") + x(16f);
-            if (buttons.isEmpty()) {
-                String w = rows == null ? "Looking for it in your channels…" : "Not found in your channels";
-                c.drawText(w, bx, Type.centred(noteP, cy), noteP);
-                return;
-            }
+            boolean channels = false, label = false;
             for (int i = 0; i < buttons.size() && i < buttonWords.size(); i++) {
                 String[] b = buttons.get(i);
-                boolean on = i == focus && side < 0 && !onBar(), logo = "watch".equals(b[0]);
+                boolean on = i == focus && side < 0 && !onBar(), logo = "watch".equals(b[0]), bell = "remind".equals(b[0]);
+                channels |= logo;
+                if (!bell && !label) {
+                    // WATCH ON before the channels (Remind me, when there is one, before it).
+                    label = true;
+                    if (i > 0) bx += x(10f);
+                    c.drawText("WATCH ON", bx, Type.centred(watchP, cy), watchP);
+                    bx += watchP.measureText("WATCH ON") + x(16f);
+                }
                 String words = buttonWords.get(i);
-                float bw = btnP.measureText(words) + x(logo ? 14f + 56f + 14f + 26f : 52f);
+                float bw = btnP.measureText(words) + x(logo ? 14f + 56f + 14f + 26f : bell ? 22f + 24f + 10f + 26f : 52f);
                 if (bx + bw > x(1830f)) break;
                 r.set(bx, cy - x(28f), bx + bw, cy + x(28f));
                 if (on) Shadows.draw(c, r, x(28f), Look07.SH_BUTTON, 1f);
@@ -822,9 +860,23 @@ final class GameScreen extends Screen {
                     box.set(bx + x(14f), cy - x(17f), bx + x(14f + 56f), cy + x(17f));
                     if (!Logos.draw(c, b[3], box, redraw)) Logos.empty(c, box);
                     tx = box.right + x(14f);
+                } else if (bell) {
+                    // The bell: amber once the reminder is set.
+                    boolean set = KickOffs.has(tv, item);
+                    Icons07.draw(c, Icons07.BELL, bx + x(22f + 12f), cy, x(24f), set ? Look07.AMBER : on ? Look07.INK : Look07.L1);
+                    tx = bx + x(22f + 24f + 10f);
                 }
                 c.drawText(words, tx, Type.centred(btnP, cy), on ? btnInkP : btnP);
                 bx += bw + x(14f);
+            }
+            if (!channels) {
+                if (!label) {
+                    if (!buttons.isEmpty()) bx += x(10f);
+                    c.drawText("WATCH ON", bx, Type.centred(watchP, cy), watchP);
+                    bx += watchP.measureText("WATCH ON") + x(16f);
+                }
+                String w = rows == null ? "Looking for it in your channels…" : "Not found in your channels";
+                c.drawText(w, bx, Type.centred(noteP, cy), noteP);
             }
         }
     }

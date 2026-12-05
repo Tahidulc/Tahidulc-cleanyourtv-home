@@ -27,6 +27,11 @@ final class ReminderScreen extends Screen {
     private final ReminderCard.Face.Answer answer = new ReminderCard.Face.Answer() {
         @Override public void ok() {
             close();
+            // A game's: the channel that shows it best now, else its page.
+            if (r.isGame()) {
+                KickOffs.watch(tv, r);
+                return;
+            }
             // Its channel full screen (after its PIN, when it is locked).
             Channel c = Library.get(tv).byKey(r.key);
             if (c != null) tv.watch(c);
