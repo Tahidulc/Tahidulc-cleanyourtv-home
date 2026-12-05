@@ -243,7 +243,8 @@ public final class Guide {
                     }
                 } else if ("programme".equals(tag)) {
                     String ch = p.getAttributeValue(null, "channel");
-                    List<String> keys = ch == null ? null : idKeys.get(ch.toLowerCase(Locale.ROOT));
+                    String lch = ch == null ? null : ch.toLowerCase(Locale.ROOT);
+                    List<String> keys = lch == null ? null : idKeys.get(lch);
                     long a = time(p.getAttributeValue(null, "start")), b = time(p.getAttributeValue(null, "stop"));
                     if (keys == null || a == 0 || b <= a || b < from || a > to) {
                         skip(p);
@@ -282,11 +283,11 @@ public final class Guide {
                         if (had == null) budget[0] -= desc.length();
                         desc = once(pool, desc);
                     }
-                    for (String k : keys) {
-                        Builder bl = out.get(k);
-                        if (bl == null) out.put(k, bl = new Builder());
-                        bl.add(a, b, title, desc, pic, kind);
-                    }
+                    // One schedule for the guide's channel, shared by every channel key showing it (each playlist's copy,
+                    // each quality): its programmes held once.
+                    Builder bl = out.get(lch);
+                    if (bl == null) out.put(lch, bl = new Builder());
+                    bl.add(a, b, title, desc, pic, kind);
                 }
             }
         } catch (XmlPullParserException e) {
@@ -294,7 +295,10 @@ public final class Guide {
         }
         PicLinks all = links.build();
         Map<String, Schedule> done = new HashMap<>();
-        for (Map.Entry<String, Builder> e : out.entrySet()) done.put(e.getKey(), e.getValue().build(all));
+        for (Map.Entry<String, Builder> e : out.entrySet()) {
+            Schedule sch = e.getValue().build(all);
+            for (String k : idKeys.get(e.getKey())) if (!done.containsKey(k)) done.put(k, sch);
+        }
         return done;
     }
 
