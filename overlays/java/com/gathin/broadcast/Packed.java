@@ -18,9 +18,9 @@ import java.util.Map;
 
 /**
  * The apps' disk copies in a compact binary form, read back far quicker than text (no line split, no number parsed,
- * no regular expression): numbers as variable-length integers, and each string written once and after that as a
+ * no regular expression): numbers as variable-length integers, and each short string written once and after that as a
  * reference to its first time (a guide's titles, a catalogue's categories, years and kinds repeat thousands of times),
- * so a string read again is the very one read before. Streamed both ways, never all of a file in memory. A copy is
+ * so a string read again is the very one read before; the long ones (nearly all different) written whole each time. Streamed both ways, never all of a file in memory. A copy is
  * written to a part file and put in place whole (out(): close() renames it), so a copy is never half there. Shared by
  * Homefield TV and the phone app.
  */
@@ -29,6 +29,18 @@ public final class Packed {
 
     /** Strings longer than this are cut (a description past a guide's budget, a broken line): never a huge allocation. */
     static final int MAX_STRING = 1 << 16;
+    /**
+     * Only strings this short (UTF-8 bytes) are written once and referred to after, and at most SHARE_MOST of them: the
+     * ones that repeat (titles, categories, years, kinds, user agents). The long ones (addresses, plots) are nearly all
+     * different, and remembering every one of them made writing a 200,000-title catalogue hold a map of millions of
+     * strings (the Streamer's heap at its limit as the app started, 4 Dec).
+     */
+    static final int SHARE_MAX = 80, SHARE_MOST = 1 << 18;
+
+    /** Pure: whether a string of n bytes is one the table keeps, with had in it already (writer and reader alike). */
+    static boolean shared(int n, int had) {
+        return n <= SHARE_MAX && had < SHARE_MOST;
+    }
 
     /** A copy being written: to file's ".part", renamed over file by commit(); close() without commit() leaves no part. */
     public static final class Out implements Closeable {
@@ -90,7 +102,7 @@ public final class Packed {
             int n = Math.min(b.length, MAX_STRING);
             i(n << 1);
             out.write(b, 0, n);
-            if (seen.size() < 1 << 22) seen.put(s, seen.size());
+            if (shared(n, seen.size())) seen.put(s, seen.size());
         }
 
         /** Flushed and put in place over the old copy. */
@@ -127,6 +139,8 @@ public final class Packed {
         private final InputStream in;
         private final List<String> strings = new ArrayList<>();
         private byte[] buf = new byte[256];
+        /** A copy written before SHARE_MAX (every string in the table, up to 4M): legacy(). */
+        private boolean legacy;
 
         public In(File f) throws IOException {
             this(new BufferedInputStream(new FileInputStream(f), 1 << 16));
@@ -134,6 +148,11 @@ public final class Packed {
 
         public In(InputStream in) {
             this.in = in;
+        }
+
+        /** The copy was written by the Packed before SHARE_MAX (its own MAGIC says so): read with its rule. */
+        public void legacy() {
+            legacy = true;
         }
 
         public int b() throws IOException {
@@ -182,8 +201,8 @@ public final class Packed {
                 got += r;
             }
             String s = new String(buf, 0, n, StandardCharsets.UTF_8);
-            // As the writer counts them: none past its limit.
-            if (strings.size() < 1 << 22) strings.add(s);
+            // As the writer counts them.
+            if (legacy ? strings.size() < 1 << 22 : shared(n, strings.size())) strings.add(s);
             return s;
         }
 
