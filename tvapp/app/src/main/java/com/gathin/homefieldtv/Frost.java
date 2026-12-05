@@ -75,6 +75,14 @@ final class Frost {
     void draw(Canvas c, RectF r, float radius, float alpha) {
         int a = Math.round(255 * Math.max(0f, Math.min(1f, alpha)));
         if (a <= 0) return;
+        if (Motion.light()) {
+            // Light: one flat fill, no shadow, nothing sampled from the ground, no lit top or ring (one pass, not four).
+            int colour = kind == Look07.GLASS ? Look07.MAT_TOP[Look07.GLASS] : Palette.over(Ground.flat(), Look07.MAT_TOP[kind]) | 0xFF000000;
+            tinted.setColor(colour);
+            tinted.setAlpha(Math.round((colour >>> 24) * a / 255f));
+            c.drawRoundRect(r, radius, radius, tinted);
+            return;
+        }
         // A panel (not glass) is opaque once whole: its shadow's middle, hidden under it, is left out.
         if (kind != Look07.GLASS && a >= 255) Shadows.under(c, r, radius, shadow, alpha);
         else Shadows.draw(c, r, radius, shadow, alpha);

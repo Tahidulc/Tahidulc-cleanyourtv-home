@@ -259,6 +259,11 @@ final class Pics {
     }
 
     private static final int THREADS = 3, QUEUE = 48, PREFETCH = 24;
+    /** Light: what a screen expects next is read a few ahead only (a card or two either side), not a whole row. */
+    static final int PREFETCH_LIGHT = 8;
+    /** Light: a poster or backdrop (CROP, at least LIGHT_MIN px across) read at this share of the size it is drawn. */
+    static final float LIGHT_SCALE = 0.7f;
+    static final int LIGHT_MIN = 200;
     private static final long DISK_MAX = 160L << 20, DISK_KEEP = 120L << 20;
     /** The pictures in memory: at most this many bytes. */
     static final int BUDGET = budget();
@@ -400,7 +405,7 @@ final class Pics {
                 while (queue.size() > QUEUE) waiting.remove(queue.removeLast().key);
             } else {
                 later.addLast(new Job(key));
-                while (later.size() > PREFETCH) waiting.remove(later.removeFirst().key);
+                while (later.size() > (Motion.light() ? PREFETCH_LIGHT : PREFETCH)) waiting.remove(later.removeFirst().key);
             }
             if (!started) {
                 started = true;
@@ -652,6 +657,12 @@ final class Pics {
     }
 
     private static Bitmap decode(Source in, String url, int w, int h, int mode, boolean strict) throws IOException {
+        if (mode == CROP && Motion.light() && w >= LIGHT_MIN) {
+            // Light: a poster or backdrop read smaller (half the bytes; drawn scaled to its place, as they all are: a
+            // shader or a box placed by the picture's own size), 16-bit as before (opaque).
+            w = Math.max(1, Math.round(w * LIGHT_SCALE));
+            h = Math.max(1, Math.round(h * LIGHT_SCALE));
+        }
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         try (InputStream s = in.open()) {

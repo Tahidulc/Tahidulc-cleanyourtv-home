@@ -1398,15 +1398,20 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
                 dim.setShader(new LinearGradient(0, 0, 0, h, Look07.DIM, Look07.DIM_AT, Shader.TileMode.CLAMP));
                 dimFor = h;
             }
-            // The corners: the ground as it lies under them.
-            base.setColor(Palette.GROUND);
-            c.drawPath(corners, base);
-            android.graphics.BitmapShader under = groundView.ground.shader();
-            if (under != null) {
-                pic.setShader(under);
-                c.drawPath(corners, pic);
+            // The corners: the ground as it lies under them (Light: its one flat colour, one fill).
+            if (Motion.light()) {
+                base.setColor(Ground.flat());
+                c.drawPath(corners, base);
+            } else {
+                base.setColor(Palette.GROUND);
+                c.drawPath(corners, base);
+                android.graphics.BitmapShader under = groundView.ground.shader();
+                if (under != null) {
+                    pic.setShader(under);
+                    c.drawPath(corners, pic);
+                }
+                c.drawPath(corners, dim);
             }
-            c.drawPath(corners, dim);
             float rad = Ui.f(GuideBand.PREVIEW_R), sw = Math.max(1f, Ui.f(1f));
             ring.setStrokeWidth(sw);
             ring.setColor(0x24FFFFFF);

@@ -95,6 +95,8 @@ final class PicTile {
     boolean fill(Canvas c, RectF r, float radius, String url, float fullLeft, int fullW, float wordsEnd, boolean focused, boolean done) {
         float w = r.width(), h = r.height();
         if (url == null || url.isEmpty() || w < Ui.f(MIN_W) || h < 2) return false;
+        // Light: only the remote's own cell has its picture; the others are flat (their colour, nothing read or filled).
+        if (Motion.light() && !focused) return false;
         int bw = Math.max(fullW, Math.round(w)), bh = Math.round(h);
         Bitmap b = Pics.get(url, bw, bh, Pics.SLIDE, redraw);
         if (b == null) return false;
@@ -209,8 +211,9 @@ final class PicTile {
 
     /** Programme i of channel ch (schedule s) behind the cell r, COVER; returns where its words must end. */
     float draw(Canvas c, RectF r, float radius, Channel ch, Guide.Schedule s, int i, int kind, boolean focused, boolean done, boolean settled) {
-        String url = i < 0 || ch == null || s == null ? "" : settled ? ProgrammePictures.get(owner.getContext(), ch, s, i, redraw)
-                : ProgrammePictures.peek(ch, s, i);
+        // Light: the rows' programme pictures only on the remote's own tile; the others their colour and the channel's logo.
+        String url = i < 0 || ch == null || s == null || Motion.light() && !focused ? ""
+                : settled ? ProgrammePictures.get(owner.getContext(), ch, s, i, redraw) : ProgrammePictures.peek(ch, s, i);
         if (url != null && !url.isEmpty()) {
             float end = draw(c, r, radius, url, kind, focused, done);
             if (end >= 0f) return end;

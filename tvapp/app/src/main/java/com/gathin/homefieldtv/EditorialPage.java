@@ -158,7 +158,8 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
     /** Its next own step in ms (a full AUTO_MS from now, or PAUSE_MS after a move by hand). */
     private void autoIn(long ms) {
         h.removeCallbacks(auto);
-        if (heroEntry != null) h.postDelayed(auto, ms);
+        // Light: the carousel moves only by hand (no slide every 7 seconds drawing the page again).
+        if (heroEntry != null && !Motion.light()) h.postDelayed(auto, ms);
     }
 
     /** On to its next title, while it is what the page shows and no trailer plays in it; then the next step. */

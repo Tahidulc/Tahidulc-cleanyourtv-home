@@ -177,7 +177,7 @@ final class InfoCard {
         if (restCh == null) return;
         settled = true;
         owner.invalidate();
-        if (Exec.inline) return;
+        if (Exec.inline || Motion.light()) return;
         Library lib = Library.get(owner.getContext());
         long now = System.currentTimeMillis();
         int cw = Ui.px(W), chh = Ui.px(H);
@@ -424,6 +424,12 @@ final class InfoCard {
      * picture shows (0 none, 1 all), for the shade and the words' colours.
      */
     private float picture(Canvas c, Channel ch, Guide.Schedule s, int i) {
+        // Light: the card plain (its own colour), no programme picture behind its words.
+        if (Motion.light()) {
+            pic = was = null;
+            fading = false;
+            return 0f;
+        }
         String url = i < 0 || s == null ? "" : settled && !Exec.inline ? ProgrammePictures.get(owner.getContext(), ch, s, i, redraw)
                 : ProgrammePictures.peek(ch, s, i);
         // Read at the card's size as settle() reads the neighbours' (whichever top it is drawn at).

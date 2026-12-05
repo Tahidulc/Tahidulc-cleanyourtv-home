@@ -209,7 +209,8 @@ final class Shadows {
 
     private static void draw(Canvas c, RectF r, float radius, float[] spec, float k, Paint paint, boolean opaqueBox, boolean solid) {
         int alpha = Math.round(spec[3] * Math.max(0f, Math.min(1f, k)));
-        if (alpha <= 0) return;
+        // Light: no shadows or glows at all (each is a soft nine-patch filled round its box: overdraw the TCL can't spare).
+        if (alpha <= 0 || Motion.light()) return;
         float spread = Ui.f(spec[2]);
         BOX.set(r.left - spread, r.top - spread + Ui.f(spec[0]), r.right + spread, r.bottom + spread + Ui.f(spec[0]));
         if (BOX.width() <= 0f || BOX.height() <= 0f) return;

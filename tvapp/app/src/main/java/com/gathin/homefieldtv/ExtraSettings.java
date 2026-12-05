@@ -660,7 +660,7 @@ final class ExtraSettings implements SettingsScreen.Pages {
     private String counts() {
         Library lib = Library.get(tv);
         Catalog cat = Catalog.get(tv);
-        return String.format(Locale.UK, "%,d channels  ·  %,d movies  ·  %,d TV shows", lib.count(), cat.films().size(), cat.series().size());
+        return String.format(Locale.UK, "%,d channels  ·  %,d movies  ·  %,d TV shows", lib.count(), cat.count(false), cat.count(true));
     }
 
     /** Catch-up: how many of the channels the provider keeps programmes for, and for how long ("" before they're in). */

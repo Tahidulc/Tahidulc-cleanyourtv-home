@@ -107,6 +107,43 @@ final class CatalogCopy {
         }
     }
 
+    /**
+     * The copy beside text gone through title by title into sink (TitleStore: nothing of it held), as read() would read it;
+     * false when there is none for this very file (or it is broken part way: the sink is then thrown away whole).
+     */
+    static boolean each(File text, String source, long stamp, TitleStore.Sink sink) throws IOException {
+        File f = of(text);
+        if (!f.exists() || !text.exists()) return false;
+        try (Packed.In in = new Packed.In(f)) {
+            if (in.i() != MAGIC || in.l() != stamp || in.l() != text.length() || in.l() != text.lastModified()) return false;
+            if (!source.equals(in.s())) return false;
+            Map<String, String> fc = new java.util.LinkedHashMap<>(), sc = new java.util.LinkedHashMap<>();
+            cats(in, fc);
+            cats(in, sc);
+            sink.categories(source, fc, sc);
+            for (int pass = 0; pass < 2; pass++) {
+                boolean series = pass == 1;
+                int n = in.i();
+                for (int i = 0; i < n; i++) {
+                    String id = in.s(), name = in.s(), search = in.s(), year = in.s(), cat = in.s(), poster = in.s(), backdrop = in.s(),
+                            rating = in.s(), plot = in.s();
+                    long added = in.l();
+                    int bits = in.b();
+                    String hdr = in.s(), sound = in.s(), ext = in.s(), url = in.s(), ua = in.s(), ref = in.s();
+                    int row = in.i();
+                    sink.title(new Catalog.Title(source, series, id, name, year, cat, poster, backdrop, rating, plot, added, bits & 0x0f,
+                            (bits & 0x10) != 0, (bits & 0x20) != 0, hdr, sound, ext, url, ua, ref, row), search);
+                }
+            }
+            int spans = in.i();
+            for (int i = 0; i < spans; i++) {
+                String sid = in.s();
+                sink.span(source, sid, in.l(), in.l());
+            }
+            return true;
+        }
+    }
+
     private static void cats(Packed.In in, Map<String, String> out) throws IOException {
         int n = in.i();
         for (int i = 0; i < n; i++) {

@@ -88,13 +88,22 @@ public final class RowIndex {
      * disk off the main thread. Any thread but the main one.
      */
     static void from(Context c, Catalog.Model m, String from) {
-        if (m.filmByPlaylist.isEmpty() && m.seriesByPlaylist.isEmpty()) return;
+        from(c, m.filmByPlaylist, m.seriesByPlaylist, m.byKey::get, from);
+    }
+
+    /**
+     * As from(Model), from each playlist's categories (each with at least its first Shelves.ROW titles, and its count) and
+     * a title by its key (the family's own: Continue Watching's and My List's): the lean store makes it so (TitleStore).
+     */
+    static void from(Context c, List<Catalog.Category> filmCats, List<Catalog.Category> seriesCats,
+                     java.util.function.Function<String, Catalog.Title> lookUp, String from) {
+        if (filmCats.isEmpty() && seriesCats.isEmpty()) return;
         Map<String, Catalog.Title> byKey = new HashMap<>();
-        List<Catalog.Category> films = first(m.filmByPlaylist, byKey), series = first(m.seriesByPlaylist, byKey);
+        List<Catalog.Category> films = first(filmCats, byKey), series = first(seriesCats, byKey);
         for (String k : personal(c)) {
             if (byKey.size() > MOST_CATEGORIES * Shelves.ROW + MOST_PERSONAL) break;
-            Catalog.Title t = m.byKey.get(k);
-            if (t != null && !byKey.containsKey(k)) byKey.put(k, slim(t));
+            Catalog.Title t = byKey.containsKey(k) ? null : lookUp.apply(k);
+            if (t != null) byKey.put(k, slim(t));
         }
         State s = new State(from, films, series, byKey);
         state = s;

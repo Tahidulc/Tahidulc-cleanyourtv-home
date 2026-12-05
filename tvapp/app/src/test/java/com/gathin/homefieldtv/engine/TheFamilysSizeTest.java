@@ -75,11 +75,16 @@ public class TheFamilysSizeTest {
 
     /** The catalogue's file as an Xtream login's refresh writes it: 400 categories, then the films and the series. */
     private void writeCatalogue(File f, long now) throws Exception {
+        writeCatalogue(f, now, TITLES);
+    }
+
+    /** The same with this many titles (LeanCatalogueTest: the TCL's 215,166). */
+    public static void writeCatalogue(File f, long now, int titles) throws Exception {
         try (Writer w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(f), StandardCharsets.UTF_8), 1 << 16)) {
             w.write("v1\txtream\t" + now + "\n");
             for (int c = 0; c < 300; c++) w.write("c\tm\t" + c + "\t" + TAGS[c % TAGS.length] + " | " + LANDS[c % LANDS.length] + " Films " + c + "\n");
             for (int c = 0; c < 100; c++) w.write("c\ts\t" + c + "\t" + TAGS[c % TAGS.length] + " | " + LANDS[c % LANDS.length] + " Series " + c + "\n");
-            for (int i = 0; i < TITLES; i++) {
+            for (int i = 0; i < titles; i++) {
                 int year = 1960 + i % 66;
                 String name = TAGS[i % TAGS.length] + " | " + A[i % A.length] + " " + B[(i / A.length) % B.length] + " " + (i / 483 + 1);
                 String poster = "http://images.provider.invalid/t/p/w600_and_h900_bestv2/" + Integer.toString(0x10000000 + i * 7919, 36)
@@ -103,14 +108,19 @@ public class TheFamilysSizeTest {
 
     /** The channels' disk copy (channels.tsv) for an Xtream login. */
     private void writeChannels(String fingerprint) throws Exception {
+        writeChannels(app, fingerprint, CHANNELS, GUIDE_CHANNELS);
+    }
+
+    /** The same with this many channels, the first guideChannels of them in the guide. */
+    static void writeChannels(Context app, String fingerprint, int channels, int guideChannels) throws Exception {
         try (Writer w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(Library.fileOf(Library.get(app), "channels.tsv")),
                 StandardCharsets.UTF_8))) {
             w.write("v2\t" + fingerprint + "\t" + System.currentTimeMillis() + "\thttp://provider.invalid:8080/xmltv.php?username=family&password=made-up\n");
-            for (int i = 0; i < CHANNELS; i++) {
+            for (int i = 0; i < channels; i++) {
                 String name = "UK: " + B[i % B.length] + " " + A[(i / 7) % A.length] + " " + (i % 97 + 1) + (i % 3 == 0 ? " FHD" : i % 3 == 1 ? " HD" : "");
                 String logo = "http://picons.provider.invalid/logos/" + B[i % B.length].toLowerCase(Locale.ROOT) + "-" + (100_000 + i) + ".png";
                 String url = "http://provider.invalid:8080/live/family/made-up-pass/" + (100_000 + i) + ".ts";
-                String epg = i < GUIDE_CHANNELS ? "g" + i + ".uk" : "";
+                String epg = i < guideChannels ? "g" + i + ".uk" : "";
                 boolean kept = i % 40 == 0;
                 w.write("x:" + (100_000 + i) + "\t" + name + "\t" + "UK| " + LANDS[(i / 100) % LANDS.length] + " " + (i / 100) + "\t" + logo + "\t"
                         + url + "\t" + epg + "\t\t\t" + (i + 1) + "\t" + (kept ? "xc" : "") + "\t\t" + (kept ? 7 : 0) + "\t" + (kept ? "Europe/London" : "") + "\n");
@@ -120,13 +130,18 @@ public class TheFamilysSizeTest {
 
     /** The guide's disk copy (guide.tsv): 4,790 channels, 90,192 programmes, descriptions as the guide's budget keeps them. */
     private void writeGuide(String fingerprint, long now) throws Exception {
+        writeGuide(app, fingerprint, now, GUIDE_CHANNELS, PROGRAMMES);
+    }
+
+    /** The same for this many channels and programmes. */
+    static void writeGuide(Context app, String fingerprint, long now, int guideChannels, int programmes) throws Exception {
         long half = 30 * 60_000L, from = now - now % half - half;
         int descChars = 0, made = 0;
         try (Writer w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(Library.fileOf(Library.get(app), "guide.tsv")),
                 StandardCharsets.UTF_8))) {
             w.write("v2\t" + fingerprint + "\t" + now + "\n");
-            for (int i = 0; i < GUIDE_CHANNELS; i++) {
-                int per = PROGRAMMES / GUIDE_CHANNELS + (i < PROGRAMMES % GUIDE_CHANNELS ? 1 : 0);
+            for (int i = 0; i < guideChannels; i++) {
+                int per = programmes / guideChannels + (i < programmes % guideChannels ? 1 : 0);
                 for (int k = 0; k < per; k++, made++) {
                     long at = from + k * half;
                     String title = A[(i + k) % A.length] + " " + B[(i / 3 + k) % B.length] + (k % 3 == 0 ? " Live" : " Tonight");
@@ -141,7 +156,7 @@ public class TheFamilysSizeTest {
                 }
             }
         }
-        assertEquals(PROGRAMMES, made);
+        assertEquals(programmes, made);
     }
 
     @Test public void heldAtOnceUnderBudget() throws Exception {

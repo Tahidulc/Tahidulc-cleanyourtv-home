@@ -858,10 +858,15 @@ final class CoverPage extends View {
         ground.setAlpha(255);
         float bloom = lite ? clamp(t / (float) LITE_MS) : clamp((t - (flight != null ? CoverFlight.FLY_MS * 4 / 5 : GLOW_FROM)) / (float) GLOW_MS);
         bloom *= under;
-        glowPaint.setAlpha(Math.round(255 * bloom));
-        c.drawRect(0, 0, w, h, glowPaint);
-        footGlow.setAlpha(Math.round(255 * clamp(t / 400f) * under));
-        c.drawRect(0, 0, w, h, footGlow);
+        if (Motion.light()) {
+            // Light: the ground alone (one opaque fill): no full-screen glow or foot glow over it, no glow round the poster.
+            bloom = 0f;
+        } else {
+            glowPaint.setAlpha(Math.round(255 * bloom));
+            c.drawRect(0, 0, w, h, glowPaint);
+            footGlow.setAlpha(Math.round(255 * clamp(t / 400f) * under));
+            c.drawRect(0, 0, w, h, footGlow);
+        }
 
         // Everything but the ground goes up as the page under it scrolls, fading as it goes (never under the back line).
         float fade = clamp(1f - scroll / FADE_SCROLL);
@@ -939,7 +944,7 @@ final class CoverPage extends View {
 
     private void drawPoster(Canvas c, Bitmap b, long t, boolean lite, float bloom, float fade) {
         float x = Ui.f(POSTER_X), y = Ui.f(POSTER_Y), pw = Ui.f(POSTER_W), ph = Ui.f(POSTER_H);
-        float shown = (lite ? clamp(t / (float) LITE_MS) : clamp(t / 200f)) * fade, s = popScale(t, lite);
+        float shown = (lite ? clamp(t / (float) LITE_MS) : clamp(t / 200f)) * fade, s = Motion.light() ? 1f : popScale(t, lite);
         widening = wide.step();
         // The poster, or the trailer's card it widens into (the window plays over it), or between the two.
         float k = clamp(wide.value());
@@ -950,8 +955,10 @@ final class CoverPage extends View {
         float rad = Ui.f(POSTER_R + (Editorial.CARD_R - POSTER_R) * k);
         c.save();
         c.scale(s, s, x + pw / 2f, y + ph / 2f);
-        posterGlow.setAlpha(Math.round(255 * bloom));
-        c.drawRect(x - Ui.f(300f), y - Ui.f(300f), x + pw + Ui.f(300f), y + ph + Ui.f(300f), posterGlow);
+        if (bloom > 0f) {
+            posterGlow.setAlpha(Math.round(255 * bloom));
+            c.drawRect(x - Ui.f(300f), y - Ui.f(300f), x + pw + Ui.f(300f), y + ph + Ui.f(300f), posterGlow);
+        }
         Shadows.draw(c, r, rad, SHADOW, shown);
         fill.setColor(Look07.CARD_FRAME);
         fill.setAlpha(Math.round(255 * shown));

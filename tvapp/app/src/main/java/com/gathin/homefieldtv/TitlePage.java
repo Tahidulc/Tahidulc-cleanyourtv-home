@@ -744,7 +744,8 @@ final class TitlePage extends View {
         if (into > 0f) {
             // A series' section is dark: its ground (the page's colour, its picture faded right down, its shade and its
             // glow: kept as one picture, drawn again only when they change) comes over the cover as the page rises to it.
-            groundPic = backdrop.isEmpty() ? null : Pics.get(backdrop, 1280, 720, Pics.CROP, redraw);
+            // (Light: its colour alone, no picture read for it.)
+            groundPic = backdrop.isEmpty() || Motion.light() ? null : Pics.get(backdrop, 1280, 720, Pics.CROP, redraw);
             groundFade = wash.fading();
             long key = Cached.key(Cached.key(wash.colour(), 0), Cached.key(Math.round(groundFade * 255f), glowWasColour)
                     + Cached.key(glowColour, Math.round(Ui.s * 1000f)));

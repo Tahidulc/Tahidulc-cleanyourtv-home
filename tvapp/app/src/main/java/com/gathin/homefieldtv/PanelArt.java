@@ -126,6 +126,15 @@ final class PanelArt {
 
     /** As show(), drawing again only when redraw says (not from inside the owner's own drawing). */
     void show(Channel ch, Guide.Schedule s, int i, boolean settled, boolean redraw) {
+        if (Motion.light()) {
+            // Light: no picture behind the panel's words (its own colour; the words take the room).
+            channel = ch;
+            askedS = s;
+            askedI = i;
+            pic = "";
+            if (redraw) owner.invalidate();
+            return;
+        }
         if (calm) {
             long start = ch == null || s == null || i < 0 || i >= s.start.length ? Long.MIN_VALUE : s.start[i];
             if (ch != movedCh || start != movedStart) {
@@ -162,7 +171,7 @@ final class PanelArt {
      * the picture read, and its channel's stand-in, after everything on screen, and kept; nothing is drawn.
      */
     void prefetch(Channel ch, Guide.Schedule s, int i) {
-        if (ch == null || Exec.inline) return;
+        if (ch == null || Exec.inline || Motion.light()) return;
         String logoUrl = LogoPack.url(ch);
         if (standIn && !logoUrl.isEmpty()) Pics.prefetch(logoUrl, pw, ph, Pics.LOGO_ART);
         if (s == null || i < 0 || i >= s.start.length) return;
@@ -175,7 +184,7 @@ final class PanelArt {
 
     /** The programme shown is known to have no picture (Sky has none, or it could not be read): its words take the room. */
     boolean none() {
-        return channel == null || pic != null && (pic.isEmpty() || Pics.failed(pic));
+        return Motion.light() || channel == null || pic != null && (pic.isEmpty() || Pics.failed(pic));
     }
 
     /** What it should show now (want, or keep what is shown); the pictures it needs asked for. */
@@ -293,6 +302,7 @@ final class PanelArt {
      * in over it. True while a cross-fade goes on (the owner draws again next frame).
      */
     boolean draw(Canvas c, float x, float y) {
+        if (Motion.light()) return false;
         long now = Exec.inline ? 0 : AnimationUtils.currentAnimationTimeMillis();
         boolean going = goneTo;
         if (running(now)) {

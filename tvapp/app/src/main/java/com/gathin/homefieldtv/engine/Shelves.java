@@ -230,7 +230,7 @@ public final class Shelves {
                     Catalog.Category k = category(cat, arg);
                     if (k == null) break;
                     whole = k.count;
-                    streams.add(titles(k.titles, ROW));
+                    streams.add(titles(cat.titlesOf(k, 0, ROW), ROW));
                     break;
                 }
                 case "index": {
@@ -416,11 +416,13 @@ public final class Shelves {
 
     /** A playlist category's row with its next ROW titles (the category read again: it may have changed). */
     private static Shelf moreOf(Context c, Shelf s) {
-        Catalog.Category k = category(Catalog.get(c), s.entry.source.substring("cat:".length()));
+        Catalog cat = Catalog.get(c);
+        Catalog.Category k = category(cat, s.entry.source.substring("cat:".length()));
         if (k == null) return s;
         List<Pick> picks = new ArrayList<>(s.picks);
-        int until = Math.min(k.titles.size(), Math.min(CATEGORY_MOST, picks.size() + ROW));
-        for (int i = picks.size(); i < until; i++) picks.add(new Pick(k.titles.get(i), null, null));
+        // Its own list when the catalogue is held; the lean store's next titles read from the disk (Catalog.titlesOf).
+        int until = Math.min(cat.lean() ? k.count : k.titles.size(), Math.min(CATEGORY_MOST, picks.size() + ROW));
+        for (Catalog.Title t : cat.titlesOf(k, picks.size(), until)) picks.add(new Pick(t, null, null));
         Shelf out = new Shelf(s.entry, s.title, picks, null, null, null, null, null, s.madeFor, k.count);
         KEPT.put(s.entry.toString(), out);
         return out;

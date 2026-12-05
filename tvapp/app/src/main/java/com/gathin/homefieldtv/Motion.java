@@ -16,8 +16,19 @@ import com.gathin.homefieldtv.engine.Exec;
 import java.util.Locale;
 
 /**
- * How much of 07's motion this TV draws (Settings › Appearance › Animations: Automatic, Full or Lite). Full is the
- * mock-ups' every touch; Lite keeps the look and the motion (cards lift, rows slide, pictures cross-fade) but leaves out
+ * How much of 07's look and motion this TV draws (Settings › Appearance › Performance: Automatic, Full or Light). Full is
+ * the mock-ups' every touch. Two lighter tiers below it:
+ *
+ * <p>Light (the family's TCL: "We need everything to be faster on the TCL"): the screens drawn flat. No programme pictures
+ * behind the guide's cells (the remote's own aside), the info card or the live rows: their own colour instead; no
+ * shadows, glows, sheens or the page's big blurred picture and its colour changing as the remote moves (one flat colour,
+ * the theme's); the frosted panels one opaque colour; cards don't grow as the remote lands on them (a white ring says
+ * where it is); no trailer plays by itself and the carousel doesn't move on by itself or slide; pictures read smaller.
+ * Automatic is Light on a small-memory TV (MemoryTier: an app memory limit of 192 MB or less, or Android's low-RAM word)
+ * or where the frames were measured over LIGHT_MS. Light includes Lite.
+ *
+ * <p>Lite (Automatic on a weaker chip with memory to spare) keeps the look and the motion (cards lift, rows slide,
+ * pictures cross-fade) but leaves out
  * what costs a slow graphics chip most: the cards' tilt in perspective and the sheen of light across them, the picture
  * drifting under a lifted card's frame, the frosted panels taking a new picture while the remote moves, and the page's
  * big blurred picture swapped while the remote moves (its colour cross-fades instead; the picture comes when the remote
@@ -37,15 +48,23 @@ import java.util.Locale;
 final class Motion {
     private Motion() {}
 
-    static final int AUTO = 0, FULL = 1, LITE = 2;
-    static final String[] NAMES = {"Automatic", "Full", "Lite"};
+    /** Settings' choices: Automatic, Full, Light (LITE its name in the code and the saved choice, from before Light). */
+    static final int AUTO = 0, FULL = 1, LITE = 2, LIGHT = LITE;
+    static final String[] NAMES = {"Automatic", "Full", "Light"};
+    /** Frames measured slower than this (the median of the first seconds of moving) make Automatic Light. */
+    static final float LIGHT_MS = 33f;
     /** Frames measured slower than this, the median of the first seconds of moving, make Automatic Lite. */
     static final float SLOW_MS = 18f;
     /** Less memory than this makes Automatic Lite. */
     static final long SMALL_RAM = 3L << 30;
 
-    private static volatile boolean lite;
+    private static volatile boolean lite, light;
     private static int choice = AUTO;
+    /** Why Automatic is Light ("" while it isn't): the memory, the frames measured. */
+    private static volatile String lightWhy = "";
+    /** The memory's part of it (MemoryTier.words), and frames measured over LIGHT_MS this build. */
+    private static String memory = "";
+    private static boolean slower;
     /** Why Automatic is Lite ("" while it is Full): the chip, the memory, the frames measured. */
     private static volatile String why = "";
     private static String gpu = "";
@@ -56,9 +75,14 @@ final class Motion {
         return c.getApplicationContext().getSharedPreferences("motion", Context.MODE_PRIVATE);
     }
 
-    /** Lite is on now. */
+    /** Lite is on now (it is whenever Light is). */
     static boolean lite() {
         return lite;
+    }
+
+    /** Light is on now: the screens drawn flat (no programme pictures behind cells, shadows, glows or big pictures). */
+    static boolean light() {
+        return light;
     }
 
     /** Settings' choice: AUTO, FULL or LITE. */
@@ -73,7 +97,9 @@ final class Motion {
         String fp = Build.FINGERPRINT == null ? "" : Build.FINGERPRINT;
         gpu = fp.equals(p.getString("gpu_for", null)) ? p.getString("gpu", "") : "";
         slow = p.getInt("slow_for", -1) == version(c);
+        slower = p.getInt("slower_for", -1) == version(c);
         ram = totalRam(c);
+        memory = com.gathin.homefieldtv.engine.MemoryTier.words(c);
         apply();
         if (gpu.isEmpty() && !Exec.inline) {
             Context app = c.getApplicationContext();
@@ -100,23 +126,39 @@ final class Motion {
      * for this build (a new one measures again); true when it did.
      */
     static boolean measured(Context c, float medianMs) {
-        if (slow || medianMs <= SLOW_MS) return false;
+        if (medianMs <= SLOW_MS || slow && (slower || medianMs <= LIGHT_MS)) return false;
+        boolean was = lite, wasLight = light;
         slow = true;
-        prefs(c).edit().putInt("slow_for", version(c)).apply();
-        boolean was = lite;
+        SharedPreferences.Editor e = prefs(c).edit().putInt("slow_for", version(c));
+        // Over LIGHT_MS (the TCL's guide was 100 ms on Lite): Light, now and for this build.
+        if (medianMs > LIGHT_MS) {
+            slower = true;
+            e.putInt("slower_for", version(c));
+        }
+        e.apply();
         apply();
-        return lite && !was;
+        return lite && !was || light && !wasLight;
     }
 
-    /** Whether the frames are still to be measured (Automatic, Full so far, not measured slow this build). */
+    /** Whether the frames are still to be measured (Automatic, not Light yet, not measured over LIGHT_MS this build). */
     static boolean measuring() {
-        return choice == AUTO && !lite && !slow;
+        return choice == AUTO && !light && !slower;
     }
 
     private static void apply() {
+        String l = lightWhy(memory, slower);
+        lightWhy = l;
+        light = choice == LIGHT || choice == AUTO && !l.isEmpty();
         String w = autoWhy(gpu, ram, slow);
         why = w;
-        lite = choice == LITE || choice == AUTO && !w.isEmpty();
+        lite = light || choice == LITE || choice == AUTO && !w.isEmpty();
+    }
+
+    /** Pure: why Automatic is Light with this memory (MemoryTier.words, "" for plenty) and frames measured over LIGHT_MS. */
+    static String lightWhy(String memoryWords, boolean measuredSlower) {
+        if (memoryWords != null && !memoryWords.isEmpty()) return memoryWords;
+        if (measuredSlower) return "frames measured over " + Math.round(LIGHT_MS) + " ms";
+        return "";
     }
 
     /** Pure: why Automatic is Lite on a TV with this chip, this memory (bytes, 0 unknown) and frames measured slow ("" Full). */
@@ -137,20 +179,23 @@ final class Motion {
     /** Settings' and the log's words: the tier in use and, for Automatic, why ("Lite: a Mali-G52 graphics chip"). */
     static String words() {
         String w = why;
-        if (choice == LITE) return "Lite";
+        if (choice == LIGHT) return "Light";
         if (choice == FULL) return "Full";
+        if (light) return "Light: " + lightWhy;
         return lite ? "Lite: " + w : "Full";
     }
 
-    /** What Automatic is on this TV, whatever is chosen: "Full", or "Lite (a Mali-G52 graphics chip)". */
+    /** What Automatic is on this TV, whatever is chosen: "Full", "Light (a 192 MB memory limit)", "Lite (a Mali-G52 graphics chip)". */
     static String autoWords() {
-        String w = why;
+        String l = lightWhy(memory, slower);
+        if (!l.isEmpty()) return "Light (" + l + ")";
+        String w = autoWhy(gpu, ram, slow);
         return w.isEmpty() ? "Full" : "Lite (" + w + ")";
     }
 
-    /** The memory log's short word: full, lite, auto-full or auto-lite. */
+    /** The memory log's short word: full, lite, light, auto-full, auto-lite or auto-light. */
     static String logWord() {
-        return (choice == AUTO ? "auto-" : "") + (lite ? "lite" : "full");
+        return (choice == AUTO ? "auto-" : "") + (light ? "light" : lite ? "lite" : "full");
     }
 
     private static long totalRam(Context c) {
@@ -212,18 +257,35 @@ final class Motion {
 
     // ---- tests -------------------------------------------------------------------------------------------------------
 
-    /** Tests and previews: the tier at once (as Settings' choice, nothing kept). */
+    /** Tests and previews: Lite (or Full) at once, Light off (nothing kept). */
     static void force(boolean on) {
         choice = on ? LITE : FULL;
         lite = on;
+        light = false;
     }
 
-    /** Tests: as a fresh start would see this chip and memory. */
+    /** Tests and previews: Light (and so Lite) at once, or Full (as Settings' choice, nothing kept). */
+    static void forceLight(boolean on) {
+        choice = on ? LIGHT : FULL;
+        lite = on;
+        light = on;
+    }
+
+    /** Tests: as a fresh start would see this chip and memory (the app's memory limit plenty). */
     static void pretend(String renderer, long totalRam, boolean measuredSlow) {
         choice = AUTO;
         gpu = renderer == null ? "" : renderer;
         ram = totalRam;
         slow = measuredSlow;
+        slower = false;
+        memory = "";
+        apply();
+    }
+
+    /** Tests: as a fresh start would see the app's memory limit (MemoryTier.words, "" plenty) and frames over LIGHT_MS. */
+    static void pretendMemory(String memoryWords, boolean measuredSlower) {
+        memory = memoryWords == null ? "" : memoryWords;
+        slower = measuredSlower;
         apply();
     }
 }
