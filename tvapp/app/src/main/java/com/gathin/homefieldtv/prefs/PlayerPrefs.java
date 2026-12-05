@@ -86,9 +86,18 @@ public final class PlayerPrefs {
         return (int) Math.min(Math.min(b, safe), Integer.MAX_VALUE);
     }
 
+    /**
+     * The buffer chosen for live TV or for films and episodes; where the family hasn't chosen one, Normal, or Small on a
+     * small-memory TV (MemoryTier: the player keeps its buffer in the app's 192 MB there, with the guide and the pictures).
+     */
     public static int buffer(Context c, boolean live) {
-        int v = prefs(c).getInt(live ? "buffer.live" : "buffer.vod", NORMAL);
+        int v = prefs(c).getInt(live ? "buffer.live" : "buffer.vod", bufferDefault(c));
         return Math.max(live ? MINIMAL : SMALL, Math.min(VERY_LARGE, v));
+    }
+
+    /** The buffer as it comes on this TV: Small on a small-memory one (MemoryTier), else Normal. */
+    public static int bufferDefault(Context c) {
+        return com.gathin.homefieldtv.engine.MemoryTier.small(c) ? SMALL : NORMAL;
     }
 
     public static void setBuffer(Context c, boolean live, int size) {

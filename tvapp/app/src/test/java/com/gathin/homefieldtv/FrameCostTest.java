@@ -274,7 +274,7 @@ public class FrameCostTest {
     }
 
     /** Today's games: live ones and later ones, invented clubs, no crests (their initials drawn instead). */
-    private static List<SportsData.Item> games() {
+    static List<SportsData.Item> games() {
         String[][] clubs = {{"Northland", "Marisca"}, {"Eastmoor", "Valdora"}, {"Kestria", "Norvik"}, {"Ostrava", "Lowmark"},
                 {"Sarnia", "Tirol"}, {"Pelland", "Svea"}, {"Arvenia", "Costara"}, {"Chileno", "Columbra"}};
         List<SportsData.Item> items = new ArrayList<>();

@@ -316,6 +316,11 @@ public final class Catalog {
         /** How many titles it has: titles' all of them, or (RowIndex's) its first ones only of these. */
         public final int count;
 
+        /** Whether it is a series category (its titles say; false for an empty one). */
+        boolean series() {
+            return !titles.isEmpty() && titles.get(0).series;
+        }
+
         Category(String name, List<Title> titles) {
             this("", name, titles);
         }
@@ -574,8 +579,121 @@ public final class Catalog {
         }
     };
 
+    /**
+     * The lean store (a small-memory TV: MemoryTier, or a catalogue too big for its byte budget): the titles on disk, a
+     * small index of them in memory (TitleStore), and a title read when a screen needs it; null while the whole catalogue
+     * is held (the Streamer) or none is read yet.
+     */
+    private volatile TitleStore store;
+    /** Tests: the lean store used (true), never (false), or as the TV decides (null). */
+    public static volatile Boolean leanForTests;
+    /** The most of the heap a catalogue held whole may take (a quarter): a bigger one is kept in the lean store. */
+    static final int HEAP_SHARE = 4;
+    /** About the heap a title takes held whole, per byte of its catalogue's file (the TCL: 215,166 titles, some 70 MB). */
+    static final double HELD_PER_FILE_BYTE = 1.5;
+
     private Catalog(Context app) {
         this.app = app;
+    }
+
+    /**
+     * Whether the titles are kept in the lean store rather than whole in memory: on a small-memory TV (MemoryTier: the
+     * TCL's 192 MB, where the 215,166 titles were some 70 MB of it), or wherever the catalogue's files say it would take
+     * more than a quarter of the heap held whole.
+     */
+    boolean leanWanted(List<Sources.Entry> in) {
+        Boolean forced = leanForTests;
+        if (forced != null) return forced;
+        if (MemoryTier.small(app)) return true;
+        return heldEstimate(in) > Runtime.getRuntime().maxMemory() / HEAP_SHARE;
+    }
+
+    /** About the heap these playlists' titles would take held whole (from their catalogue files' sizes). */
+    long heldEstimate(List<Sources.Entry> in) {
+        long bytes = 0;
+        for (Sources.Entry e : in) {
+            File f = file(app, e.id);
+            if (f.exists()) bytes += f.length();
+        }
+        return (long) (bytes * HELD_PER_FILE_BYTE);
+    }
+
+    /** Whether the titles are in the lean store now (a title read from the disk when a screen needs it). */
+    public boolean lean() {
+        return store != null;
+    }
+
+    /** The lean store's matching index for TMDB's lists (MatchIndex.of), or null when the catalogue is held whole. */
+    MatchIndex leanMatch() {
+        TitleStore s = store;
+        return s == null ? null : s.match();
+    }
+
+    /** The bytes the lean store's index holds in memory (0 when there is none): the memory log, the tests. */
+    public long leanBytes() {
+        TitleStore s = store;
+        return s == null ? 0 : s.bytes();
+    }
+
+    /**
+     * The lean store made ready for these playlists: read back from disk when it is for them, else made by going through
+     * their catalogues once (with the light row index). False when it couldn't be (the catalogue is then held whole).
+     */
+    private boolean openLean(List<Sources.Entry> in, String from) {
+        long stamp = BuildStamp.of(app);
+        long t0 = StreamGate.now();
+        TitleStore s = TitleStore.open(app, from, stamp);
+        boolean made = false;
+        if (s == null || !RowIndex.read(app, from)) {
+            try {
+                s = TitleStore.make(app, in, this::each, from, stamp);
+                made = true;
+            } catch (IOException | RuntimeException e) {
+                TitleStore.forget(app);
+                s = null;
+            }
+        }
+        if (s == null) return false;
+        StartClock.note(made ? "films.store.made" : "films.store", StreamGate.now() - t0);
+        TitleStore was = store;
+        store = s;
+        if (was != null && was != s) was.close();
+        // Nothing held whole: the family's own TorBox titles only.
+        base = Model.empty();
+        model = withOwn(base, ownFilms, ownSeries);
+        return true;
+    }
+
+    /** A playlist's catalogue gone through title by title (TitleStore): its binary copy, made first from its text if need be. */
+    private boolean each(Sources.Entry e, TitleStore.Sink sink) throws IOException {
+        File f = file(app, e.id);
+        if (!f.exists()) return false;
+        long stamp = BuildStamp.of(app);
+        if (CatalogCopy.each(f, e.id, stamp, sink)) return true;
+        // No copy of this very file yet (a refresh wrote a new one): read once, the copy written, then gone through.
+        Read r;
+        try {
+            r = read(f, e.id, null);
+            CatalogCopy.write(r, f, stamp);
+        } catch (IOException | RuntimeException x) {
+            return false;
+        }
+        r = null;
+        return CatalogCopy.each(f, e.id, stamp, sink);
+    }
+
+    /**
+     * One playlist category's titles from place from to place to (its next ones as the remote goes along its row): the
+     * category's own list when the catalogue is held, else read from the lean store; what there is of them otherwise.
+     */
+    public List<Title> titlesOf(Category k, int from, int to) {
+        TitleStore s = store;
+        if (s != null && !k.playlist.isEmpty() && !TORBOX.equals(k.name) && !k.titles.isEmpty()) {
+            // Whole (the row index's first titles are kept without their story), read from the disk and kept a while.
+            return s.categoryTitles(k.series(), k.playlist, k.name, from, Math.min(to, k.count));
+        }
+        int a = Math.max(0, Math.min(from, k.titles.size())), b = Math.max(a, Math.min(to, k.titles.size()));
+        return new ArrayList<>(k.titles.subList(a, b));
     }
 
     public static synchronized Catalog get(Context c) {
@@ -585,7 +703,11 @@ public final class Catalog {
 
     // ---- what the screens read ----------------------------------------------------------------------------------
 
-    public boolean ready() { Model m = model; return !asleep && (!m.films.isEmpty() || !m.series.isEmpty()); }
+    public boolean ready() {
+        Model m = model;
+        TitleStore s = store;
+        return !asleep && (!m.films.isEmpty() || !m.series.isEmpty() || s != null && s.size() > 0);
+    }
     public boolean busy() { return busy.get(); }
     public String status() { return status; }
     public List<Title> films() { return model.films; }
@@ -603,8 +725,9 @@ public final class Catalog {
     public List<Category> playlistCategories(boolean series) {
         Model m = model;
         List<Category> l = series ? m.seriesByPlaylist : m.filmByPlaylist;
-        // Let go for live TV, or not read yet: the light row index's (their first titles), so the rows show at once.
-        if (l.isEmpty() && (asleep || !read)) return RowIndex.categories(series);
+        // Let go for live TV, or not read yet: the light row index's (their first titles), so the rows show at once. The
+        // lean store's are the same (their next titles read from it: titlesOf).
+        if (l.isEmpty() && (asleep || !read || store != null)) return RowIndex.categories(series);
         return l;
     }
 
@@ -625,7 +748,7 @@ public final class Catalog {
     /** Whether the rows come from the light row index now (the catalogue let go, or not read yet). */
     public boolean fromIndex() {
         Model m = model;
-        return m.filmByPlaylist.isEmpty() && m.seriesByPlaylist.isEmpty() && (asleep || !read)
+        return m.filmByPlaylist.isEmpty() && m.seriesByPlaylist.isEmpty() && (asleep || !read || store != null)
                 && (!RowIndex.categories(false).isEmpty() || !RowIndex.categories(true).isEmpty());
     }
 
@@ -638,14 +761,19 @@ public final class Catalog {
     public Title title(String key) {
         if (key == null) return null;
         Title t = model.byKey.get(key);
+        // The lean store: read from the disk, whole (its story too), and kept a while.
+        TitleStore s = store;
+        if (t == null && s != null) t = s.title(key);
         // Let go for live TV, or not read yet: Continue Watching's, My List's and the rows' titles from the light index.
-        if (t == null && (asleep || !read)) t = RowIndex.title(key);
+        if (t == null && (asleep || !read || s != null)) t = RowIndex.title(key);
         return t;
     }
 
     /** The newest titles first, by when the provider added them; the list's last ones when it gives no dates. */
     public List<Title> recent(boolean series, int max) {
         // The playlists' newest: the family's own TorBox titles have a row of their own.
+        TitleStore s = store;
+        if (s != null) return s.recent(series, max);
         Model m = base;
         return newest(series ? m.series : m.films, series ? m.datedSeries : m.datedFilms, max);
     }
@@ -672,6 +800,9 @@ public final class Catalog {
         String q = searchable(query);
         List<Title> out = new ArrayList<>();
         if (q.isEmpty()) return out;
+        // The lean store: through its names on disk (nothing held).
+        TitleStore s = store;
+        if (s != null) return s.search(q, series, max);
         Model m = model;
         List<Title> all = series ? m.series : m.films;
         TitleIndex.Names names = series ? m.seriesNames : m.filmNames;
@@ -715,8 +846,10 @@ public final class Catalog {
                 synchronized (this) {
                     woke = asleep;
                     if (!read) {
-                        String from = filesOf(Sources.visible(app));
-                        setBase(build(Sources.visible(app)));
+                        List<Sources.Entry> in = Sources.visible(app);
+                        String from = filesOf(in);
+                        // A small-memory TV: the lean store (the index only), else the whole catalogue.
+                        if (!(leanWanted(in) && openLean(in, from))) setBase(build(in));
                         builtFrom = from;
                         read = true;
                     }
@@ -770,7 +903,16 @@ public final class Catalog {
     /** How many titles the playlists' catalogue has: those held, or (asleep) those it held before it was let go. */
     public int size() {
         Model m = model;
+        TitleStore s = store;
+        if (s != null) return s.size();
         return asleep ? asleepCount : m.films.size() + m.series.size();
+    }
+
+    /** How many films (or series) the playlists have, held or in the lean store (Settings' counts). */
+    public int count(boolean series) {
+        TitleStore s = store;
+        if (s != null) return series ? s.series() : s.films();
+        return (series ? model.series : model.films).size();
     }
 
     /**
@@ -780,6 +922,15 @@ public final class Catalog {
      * or refreshed. The family's own TorBox titles stay. The screens aren't told (what they show stays as it is).
      */
     public void sleep() {
+        // The lean store holds only its index: the titles read from it let go, the rest kept (nothing to read back).
+        TitleStore lean = store;
+        if (lean != null) {
+            lean.trim();
+            synchronized (details) {
+                details.clear();
+            }
+            return;
+        }
         if (!read || asleep || busy.get() || reading.get()) return;
         int asked = wants.get();
         Exec.io(() -> {
@@ -889,7 +1040,11 @@ public final class Catalog {
                     if (log != null) log.count(Library.FILMS, "asleep");
                 } else if (!read || !from.equals(builtFrom)) {
                     long t = StreamGate.now();
-                    setBase(build(Sources.visible(app)));
+                    List<Sources.Entry> shown = Sources.visible(app);
+                    if (!(leanWanted(shown) && openLean(shown, from))) {
+                        closeLean();
+                        setBase(build(shown));
+                    }
                     builtFrom = from;
                     read = true;
                     made = true;
@@ -926,6 +1081,7 @@ public final class Catalog {
         ownSeries = Collections.emptyList();
         asleep = false;
         builtFrom = "";
+        closeLean();
         prefs().edit().clear().apply();
         RowIndex.forget();
         setBase(Model.empty());
@@ -975,6 +1131,13 @@ public final class Catalog {
         out.filmByPlaylist = m.filmByPlaylist;
         out.seriesByPlaylist = m.seriesByPlaylist;
         return out;
+    }
+
+    /** The lean store let go (the catalogue held whole from now, or everything removed). */
+    private void closeLean() {
+        TitleStore s = store;
+        store = null;
+        if (s != null) s.close();
     }
 
     /** The family's own TorBox titles that no playlist has (films or series), newest first; empty without TorBox. */
@@ -1830,13 +1993,21 @@ public final class Catalog {
         });
     }
 
+    /** An M3U series' episodes as its page reads them: held with the catalogue, or from its file by the lean store's index. */
+    List<Episode> episodesOf(Title t) {
+        List<Episode> eps = model.episodes.get(t.key);
+        TitleStore lean = store;
+        if (eps == null && lean != null) eps = lean.episodes(t.key);
+        return eps;
+    }
+
     private Details fetchDetails(Title t) throws IOException, JSONException {
         Sources.Entry e = Sources.get(app, t.source);
         if (e == null) return null;
         Source s = e.source;
         if (!Source.XTREAM.equals(s.type)) {
             if (!t.series) return new Details("", "", "", "", t.year, t.backdrop, t.poster, "", t.rating, "", 0, null);
-            List<Episode> eps = model.episodes.get(t.key);
+            List<Episode> eps = episodesOf(t);
             return new Details(t.plot, "", "", "", t.year, t.backdrop, t.poster, "", t.rating, "", 0, seasons(eps, null));
         }
         String base = Xtream.base(s.server);
@@ -2249,12 +2420,14 @@ public final class Catalog {
         synchronized (c) {
             c.read = false;
             c.builtFrom = "";
+            c.closeLean();
             c.setBase(Model.empty());
         }
     }
 
     void rebuildForTests() {
         String from = filesOf(Sources.visible(app));
+        closeLean();
         setBase(build(Sources.visible(app)));
         builtFrom = from;
         read = true;
@@ -2270,7 +2443,11 @@ public final class Catalog {
         } catch (IOException ignored) {
             // nothing to show
         }
-        setBase(build(Sources.visible(app)));
+        List<Sources.Entry> shown = Sources.visible(app);
+        if (!(leanWanted(shown) && openLean(shown, filesOf(shown)))) {
+            closeLean();
+            setBase(build(shown));
+        }
         synchronized (details) {
             details.clear();
             details.putAll(pages);

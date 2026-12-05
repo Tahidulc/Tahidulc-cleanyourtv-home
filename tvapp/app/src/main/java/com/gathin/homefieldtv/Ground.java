@@ -294,6 +294,8 @@ final class Ground {
         boolean first = url.isEmpty() && shown.bitmap == null;
         url = next;
         changedAt = first ? -100_000L : SystemClock.uptimeMillis();
+        // Light: its one colour whatever the remote is on: nothing to draw again.
+        if (Motion.light()) return;
         if (Motion.lite() && !Exec.inline) {
             owner.removeCallbacks(rested);
             owner.postDelayed(rested, REST_MS + 10);
@@ -308,7 +310,7 @@ final class Ground {
 
     /** The blurred picture on screen now (null: none yet, or a solid ground). */
     Bitmap picture() {
-        return solid ? null : lites() ? shown.bitmap : fadeTo.pic;
+        return solid || Motion.light() ? null : lites() ? shown.bitmap : fadeTo.pic;
     }
 
     /** Whether it draws as Lite does (the colour while moving, the picture at rest). */
@@ -347,6 +349,12 @@ final class Ground {
             }
         }
         if (current.get() != this) current = new WeakReference<>(this);
+        if (Motion.light()) {
+            // Light: one flat colour, the theme's under the dim's middle: no picture read or drawn, no gradient, nothing
+            // changing colour as the remote moves (an opaque fill, the cheapest a screen can be).
+            c.drawColor(flat());
+            return false;
+        }
         if (solid) {
             // One colour under the dim: one opaque gradient over the screen, never moving.
             c.drawRect(0, 0, w, h, plain);
@@ -584,7 +592,7 @@ final class Ground {
      * the ground's colour as it is now, under the dim's middle. A solid ground's: its one colour there, on either tier.
      */
     int tintBehind() {
-        if (solid) return Palette.over(Palette.GROUND | 0xFF000000, Look07.DIM[1]);
+        if (solid || Motion.light()) return flat();
         if (!Motion.lite() || Exec.inline) return 0;
         int t = behindNow(SystemClock.uptimeMillis());
         // Kept, so the panel is drawn again once the ground rests on something else (handBack).
@@ -598,9 +606,14 @@ final class Ground {
         return Palette.over(tint(now), Look07.DIM[1]);
     }
 
+    /** Light's (and a solid ground's) one colour: the theme's ground under the dim's middle, opaque. */
+    static int flat() {
+        return Palette.over(Palette.GROUND | 0xFF000000, Look07.DIM[1]) | 0xFF000000;
+    }
+
     /** The picture on screen as a shader placed where the ground draws it (for Frost, the guide's corners); null: none. */
     BitmapShader shader() {
-        if (solid) return null;
+        if (solid || Motion.light()) return null;
         return lites() ? shown.shader : fadeTo.layer.shader;
     }
 }

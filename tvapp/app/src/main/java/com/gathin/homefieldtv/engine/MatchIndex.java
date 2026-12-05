@@ -2,6 +2,7 @@ package com.gathin.homefieldtv.engine;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.IntFunction;
 
 /**
  * Every film's and series' name in the family's playlists, made findable, so TMDB's lists (trending, popular, a
@@ -15,14 +16,38 @@ public final class MatchIndex {
     private static final int PLACE_BITS = 21;
     private static final long PLACE = (1L << PLACE_BITS) - 1, HASH = ~PLACE;
 
-    private final List<Catalog.Title> films, series;
+    /** The titles by their place in their list: the lists' own, or (the lean store's) read from its file when found. */
+    private final IntFunction<Catalog.Title> films, series;
+    private final List<Catalog.Title> filmList, seriesList;
     private final long[] filmKeys, seriesKeys;
 
     private MatchIndex(List<Catalog.Title> films, List<Catalog.Title> series) {
-        this.films = films;
-        this.series = series;
+        this.filmList = films;
+        this.seriesList = series;
+        this.films = films::get;
+        this.series = series::get;
         this.filmKeys = keys(films);
         this.seriesKeys = keys(series);
+    }
+
+    /** The lean store's (TitleStore): keys made as it was written (sorted), titles read by their place when found. */
+    MatchIndex(long[] filmKeys, long[] seriesKeys, IntFunction<Catalog.Title> films, IntFunction<Catalog.Title> series) {
+        this.filmList = null;
+        this.seriesList = null;
+        this.films = films;
+        this.series = series;
+        this.filmKeys = filmKeys;
+        this.seriesKeys = seriesKeys;
+    }
+
+    /** One name's keys at its place, into out from k (its name's, and the name before its brackets where different); the new k. */
+    static int keysOf(String name, int place, long[] out, int k) {
+        long h = hash(name, false);
+        if (h == 0) return k;
+        out[k++] = (h & HASH) | place;
+        long b = hash(name, true);
+        if (b != 0 && b != h) out[k++] = (b & HASH) | place;
+        return k;
     }
 
     private static MatchIndex last;
@@ -32,8 +57,11 @@ public final class MatchIndex {
      * through every title the first time: never on the main thread.
      */
     public static synchronized MatchIndex of(Catalog cat) {
+        // The lean store (a small-memory TV): its own index, made as it was written.
+        MatchIndex lean = cat.leanMatch();
+        if (lean != null) return lean;
         List<Catalog.Title> f = cat.films(), s = cat.series();
-        if (last == null || last.films != f || last.series != s) last = new MatchIndex(f, s);
+        if (last == null || last.filmList != f || last.seriesList != s) last = new MatchIndex(f, s);
         return last;
     }
 
@@ -55,15 +83,8 @@ public final class MatchIndex {
         int n = Math.min(list.size(), (int) PLACE);
         long[] out = new long[n * 2];
         int k = 0;
-        for (int i = 0; i < n; i++) {
-            String name = list.get(i).name;
-            long h = hash(name, false);
-            if (h == 0) continue;
-            out[k++] = (h & HASH) | i;
-            // "The Office (US)", "Doctor Who (2005)": also found by the name before its brackets.
-            long b = hash(name, true);
-            if (b != 0 && b != h) out[k++] = (b & HASH) | i;
-        }
+        // "The Office (US)", "Doctor Who (2005)": also found by the name before its brackets (keysOf).
+        for (int i = 0; i < n; i++) k = keysOf(list.get(i).name, i, out, k);
         long[] keys = Arrays.copyOf(out, k);
         Arrays.sort(keys);
         return keys;
@@ -84,14 +105,14 @@ public final class MatchIndex {
         long h = hash(name, false);
         if (h == 0) return null;
         long[] keys = tv ? seriesKeys : filmKeys;
-        List<Catalog.Title> list = tv ? series : films;
+        IntFunction<Catalog.Title> list = tv ? series : films;
         long want = h & HASH;
         int i = lower(keys, want);
         Catalog.Title best = null;
         int bestGap = Integer.MAX_VALUE;
         for (; i < keys.length && (keys[i] & HASH) == want; i++) {
-            Catalog.Title t = list.get((int) (keys[i] & PLACE));
-            if (!same(t.name, name)) continue;
+            Catalog.Title t = list.apply((int) (keys[i] & PLACE));
+            if (t == null || !same(t.name, name)) continue;
             int y = year(t.year);
             int gap = year == 0 || y == 0 ? 1 : Math.abs(y - year);
             if (!tv && gap > 1) continue;

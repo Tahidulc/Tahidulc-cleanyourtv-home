@@ -78,7 +78,7 @@ public class MotionTest {
         Motion.pretend("PowerVR Rogue GE9215", 4L << 30, false);
         Motion.set(app, Motion.LITE);
         assertTrue(Motion.lite());
-        assertEquals("Lite", Motion.words());
+        assertEquals("Light", Motion.words());
         Motion.set(app, Motion.FULL);
         assertFalse(Motion.lite());
         Motion.pretend("Mali-G52", 4L << 30, false);
@@ -101,6 +101,13 @@ public class MotionTest {
         assertFalse(Motion.lite());
         assertTrue("19 ms is over 18", Motion.measured(app, 19f));
         assertTrue(Motion.lite());
+        assertFalse("Lite, not Light", Motion.light());
+        // Still measured for Light: over 33 ms turns it Light, and then nothing more is measured.
+        assertTrue(Motion.measuring());
+        assertFalse("19 ms again changes nothing", Motion.measured(app, 19f));
+        assertTrue("40 ms is over 33", Motion.measured(app, 40f));
+        assertTrue(Motion.light());
+        assertEquals("Light (frames measured over 33 ms)", Motion.autoWords());
         assertFalse(Motion.measuring());
     }
 

@@ -54,8 +54,8 @@ import java.util.Locale;
  * own thread, so this is not time the app stood still; a collection under way as the TV sleeps counts the sleep too);
  * blocking: the collections that held up a thread (the app's own threads waited for them) and their time added up;
  * channels, guide (channels, programmes, thousands of characters of descriptions) and catalogue sizes ("(asleep)": its
- * titles let go while only live TV is on screen, read back when a screen shows them); the player's
- * buffer ahead; the screen on top; headroom: how much more the Java heap may take before it is out of memory; problems:
+ * titles let go while only live TV is on screen, read back when a screen shows them; "(lean)": on disk, only their
+ * index held, TitleStore); the player's buffer ahead; the screen on top; headroom: how much more the Java heap may take before it is out of memory; problems:
  * since the app started, the out-of-memory errors, the main thread's freezes and the trouble in the background it carried
  * on through (Problems; each noted for Settings' If something goes wrong). Written off the main thread; a line costs well
  * under a millisecond there.
@@ -83,7 +83,7 @@ final class MemLog {
         Catalog cat = Catalog.get(app);
         // Its size, and whether it is let go while only live TV is on screen (Catalog.sleep).
         int catalog = cat.size();
-        String asleep = cat.asleep() ? "(asleep)" : "";
+        String asleep = cat.asleep() ? "(asleep)" : cat.lean() ? "(lean)" : "";
         long now = System.currentTimeMillis();
         String frames = FrameStats.line();
         Exec.io(() -> {

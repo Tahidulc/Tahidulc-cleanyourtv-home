@@ -28,7 +28,7 @@ import java.util.Locale;
  *   general              Auto start app on boot · Start on · Back up data · Restore data › · Sync › · Remove everything
  *   appearance           TV guide › · Player › · Groups › · Logos › · Font size · Color theme › · Home style (Editorial or
  *                        Classic: HomeStyle) · Posters · Programme times
- *                        · Animations (Automatic, Full or Lite: Motion)
+ *                        · Performance (Automatic, Full or Light: Motion)
  *                        (TV guide, Groups and Logos are EditSettings' pages)
  *   appearance.player    Live TV: Clock · Information panel stays for · Live TV's channel tiles
  *   playback             Buffer size · Decoder · Auto frame rate (AFR) · Audio passthrough · Tunneled playback; Picture;
@@ -220,13 +220,13 @@ final class MoreSettings implements SettingsScreen.Pages {
         out.add(page(HomeSettings.PAGE, "Home", HomeSettings.value(tv)));
         out.add(pick("posters", "Posters", POSTER_NAMES[PosterArt.landscape ? 1 : 0]));
         out.add(pick("times", "Programme times", Look.TIMES_NAMES[Look.times24 ? 0 : 1]));
-        out.add(pick("motion", "Animations", motionWords()));
+        out.add(pick("motion", "Performance", motionWords()));
     }
 
-    /** Animations' value: the choice, and for Automatic the tier it chose ("Automatic (Lite)"). */
+    /** Performance's value: the choice, and for Automatic the tier it chose ("Automatic (Light)", "Automatic (Lite)"). */
     static String motionWords() {
         String n = Motion.NAMES[Motion.choice()];
-        return Motion.choice() == Motion.AUTO ? n + " (" + (Motion.lite() ? "Lite" : "Full") + ")" : n;
+        return Motion.choice() == Motion.AUTO ? n + " (" + (Motion.light() ? "Light" : Motion.lite() ? "Lite" : "Full") + ")" : n;
     }
 
     /** Playback: the other app's lines first, then Homefield's picture, sound, subtitles and stream settings. */
@@ -509,9 +509,10 @@ final class MoreSettings implements SettingsScreen.Pages {
                             + "the grids and More like this.");
             case "times": return new SettingsScreen.Picker("Programme times", Look.TIMES_NAMES, Look.times24 ? 0 : 1,
                     Look.TIMES_ABOUT[0] + ", or " + Look.TIMES_ABOUT[1]);
-            case "motion": return new SettingsScreen.Picker("Animations", Motion.NAMES, Motion.choice(),
-                    "Lite keeps the cards lifting and the pictures fading, without the cards' tilt and shine or the pictures "
-                            + "changing behind while you move: smoother on a slower TV. On this TV Automatic is " + Motion.autoWords() + ".");
+            case "motion": return new SettingsScreen.Picker("Performance", Motion.NAMES, Motion.choice(),
+                    "Light draws every screen flat for a slower TV: no pictures behind the guide's programmes, no shadows, "
+                            + "glows or big pictures behind the pages, no trailers playing by themselves, and smaller pictures. "
+                            + "On this TV Automatic is " + Motion.autoWords() + ".");
             case "rows": return new SettingsScreen.Picker("Rows in the guide", Look.ROWS_NAMES, Look.rows, null);
             case "skip": return new SettingsScreen.Picker("Skip steps", OtherPrefs.SKIP_NAMES, OtherPrefs.skipIndex(tv),
                     "How far a press of Left or Right goes in a film, an episode or catch-up; further the longer it is held. "

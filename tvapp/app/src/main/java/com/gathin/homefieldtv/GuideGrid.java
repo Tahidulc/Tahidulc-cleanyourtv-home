@@ -100,6 +100,8 @@ final class GuideGrid extends View {
     static final float CH_X = 74f, CH_W = 426f;
     /** The programmes' cells: their colour (under the picture), the lift of the remote's (1.04). */
     static final int CELL = 0xFF171C2B;
+    /** Light: a programme already shown (no picture to dim): its cell a shade darker. */
+    static final int CELL_DONE = 0xFF12161F;
     static final float CELL_LIFT = 1.04f;
     /** The remote's cell's shadow (0 22 44 -10 black 80 %) and glow (0 0 40 white 18 %). */
     static final float[] SH_CELL = {22f, 44f, -10f, 204f}, GLOW_CELL = {0f, 40f, 0f, 46f};
@@ -752,7 +754,7 @@ final class GuideGrid extends View {
             c.translate(nx, Ui.f(NOW_Y));
             c.drawRect(-Ui.f(1f), 0, Ui.f(1f), Ui.f(14f), nowLine);
             c.translate(0, -Ui.f(1f));
-            c.drawCircle(0, 0, Ui.f(19f), nowGlow);
+            if (!Motion.light()) c.drawCircle(0, 0, Ui.f(19f), nowGlow);
             fill.setColor(Look07.AMBER);
             c.drawCircle(0, 0, Ui.f(7f), fill);
             c.restore();
@@ -766,7 +768,8 @@ final class GuideGrid extends View {
         // channel logo panel and programme panel").
         float top = rowEdge(y), bottom = rowEdge(y + ch0);
         rowLeft = Float.MAX_VALUE;
-        if (here && active) {
+        // (Light: no band: the remote's cell and its channel are ringed in white.)
+        if (here && active && !Motion.light()) {
             // The soft band behind the remote's row.
             r.set(Ui.f(BAND_X), top - Ui.f(3f), Ui.f(RIGHT), bottom + Ui.f(3f));
             band.setColor(0x12FFFFFF);
@@ -854,7 +857,9 @@ final class GuideGrid extends View {
         boolean done = b <= now, onNow = a <= now && now < b;
         float rad = Ui.f(CELL_R), h = bottom - top;
         r.set(left, top, right, bottom);
-        boolean scaled = up > 0.001f;
+        // Light: flat cells, the remote's ringed in white where it is (no lift: nothing scaled, no shadow or glow).
+        boolean flat = Motion.light();
+        boolean scaled = up > 0.001f && !flat;
         if (!scaled) rowLeft = Math.min(rowLeft, left);
         if (scaled) {
             // Lifted as much across as up (a long programme's cell doesn't swell sideways), and the row's first cell
@@ -881,6 +886,10 @@ final class GuideGrid extends View {
         boolean pic = url != null && !url.isEmpty() && tile.fill(c, r, rad, url, xa + Ui.f(GAP / 2f), fullWidth(a, b), wordsEnd, here, done);
         if (pic) {
             tile.shade(c, r, rad, wordsEnd, Look.progress && onNow);
+        } else if (flat) {
+            // Light: one opaque fill (one already shown a shade darker), no hairline.
+            fill.setColor(done && !here ? CELL_DONE : CELL);
+            c.drawRoundRect(r, rad, rad, fill);
         } else {
             fill.setColor(CELL);
             c.drawRoundRect(r, rad, rad, fill);
@@ -913,13 +922,13 @@ final class GuideGrid extends View {
                 }
             }
         }
-        if (scaled) {
+        if (scaled || flat && up > 0.001f) {
             // 07's focus: a 3 px white ring just outside the cell.
             float rw = Ui.f(3f), out = rw / 2f;
             ring.setStrokeWidth(rw);
             ring.setColor(Palette.alpha(Look07.L1, Math.round(255 * Math.min(1f, up))));
             c.drawRoundRect(left - out, top - out, right + out, bottom + out, rad + out, rad + out, ring);
-            c.restore();
+            if (scaled) c.restore();
         }
     }
 

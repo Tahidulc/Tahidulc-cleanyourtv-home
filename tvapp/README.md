@@ -663,15 +663,32 @@ wordmark are Homefield; it carries no Sky logo or name.
   one and the screens start again in it, back on Settings. The themes from before are gone: a TV that had one comes up
   in Indigo • Blue. Then Home style (Editorial as it comes, or Classic), Home (Trailers: a title's trailer in the poster
   the remote rests on, On as it comes; their Sound, On as it comes, once switched on for a TV that had it off), Posters (Portrait / Landscape), Programme times (24-hour as it comes, or 12-hour) and
-  Animations: Automatic (as it comes), Full or Lite. Lite keeps the look and the motion (cards lift, rows slide,
-  pictures cross-fade) but leaves out what a slower TV's graphics chip finds hardest: the cards' tilt and the light
-  sweeping across them, a lifted card's picture drifting under its frame, and the page's big blurred picture changing
-  while the remote moves (its colour cross-fades instead, the picture comes in once the remote rests, and the frosted
-  panels take that colour meanwhile, then are frosted glass over the picture again once it is in: 3.6 mended the guide's
-  information panel staying on a flat wash of that colour); the widest programme cells fade their picture into its own colour rather than a
-  blur of it. Automatic is Lite on a Mali-G52-class chip (the TCL), under 3 GB of memory, or when the first seconds of
-  moving measure over 18 ms a frame (once a build); else Full (the Google TV Streamer). The page says which it chose and
-  why.
+  Performance: Automatic (as it comes), Full or Light ("We need everything to be faster on the TCL"). Light draws every
+  screen flat for a TV like the TCL (2.4 GB, a 192 MB app memory limit, a Mali-G52): no programme pictures behind the
+  guide's cells (the remote's own cell keeps its picture), the guide's details panel, the information card or the live
+  rows' tiles (their own colour and the channel's logo instead); no shadows, glows, sheens or full-screen glows; the
+  page's ground one flat colour, the theme's, that never changes as the remote moves (no big blurred picture, no colour
+  fading from one title's to the next); the frosted panels one opaque colour; the guide's cells flat with no hairline,
+  the channel's tile its logo's colour flat; the remote's card, cell or row ringed in white where it is, nothing growing;
+  no trailer playing by itself (the Trailer button still plays one full screen) and the carousel moving only by hand,
+  one card straight to the next; posters and backdrops read at 70 % of their size (16-bit as before) and a few cards
+  ahead at most. Measured on the JVM a frame of motion fills 1.3 to 2.0 whole screens in Light, 1.9 to 3.7 in Full, and
+  reads next to no picture (the guide 0.04 to 0.06 screens, 1.2 to 1.4 in Full). Lite, between the two, is what Automatic
+  chooses on a weaker chip with memory to spare: it keeps the look and the motion (cards lift, rows slide,
+  pictures cross-fade) but leaves out the cards' tilt and the light sweeping across them, a lifted card's picture
+  drifting under its frame, and the page's big blurred picture changing while the remote moves (its colour cross-fades
+  instead, the picture comes in once the remote rests); the widest programme cells fade their picture into its own
+  colour rather than a blur of it. Automatic is Light on a TV that gives the app 192 MB or less (or that Android calls
+  low on memory) or when the first seconds of moving measure over 33 ms a frame (once a build); Lite on a Mali-G52-class
+  chip, under 3 GB of memory, or over 18 ms a frame; else Full (the Google TV Streamer). The page says which it chose
+  and why, and the memory log's frames line says auto-light, auto-lite or auto-full.
+  On a TV that gives the app 192 MB or less, whatever Performance says, the films and series are not held in memory:
+  only a small index of them (about 7 MB for the TCL's 215,166 titles, where they were some 70 MB of its 192), each
+  kept on disk whole by itself, so a title is read from the disk as a screen needs it (Movies', TV Shows' and Home's
+  rows from the row index, their next titles as the remote goes along; a title's page; search going through the names
+  on disk; the newest; TMDB's lists matched to them); the memory log says "catalog=215166(lean)". Elsewhere it is held
+  as before unless the playlists' catalogues would take more than a quarter of the app's memory. The player's buffer is
+  Small there as it comes (the buffer lives in the same memory); the family's own choice in Playback is kept over it.
   Channels & categories: One row per channel (merge qualities), on as it comes; Hidden channels (each hidden channel a
   line, a channel in several qualities hidden whole one line whose OK brings every version back, a version hidden by
   itself its own line; Show all channels); Manage categories (Show all categories, Hide all categories and each

@@ -819,7 +819,10 @@ final class Editorial extends View {
             boolean going = heroSliding() && heroWas < hero.size() && heroWas != heroAt;
             // (Below 0 at first when a held key's step went on from a card nearly in: the one going starts where it was.)
             float at = going ? Math.min(1f, heroSlide.value() / 100f) : 1f, k = Math.max(0f, at);
-            if (Motion.lite()) {
+            if (Motion.light()) {
+                // Light: the one in front at once, nothing sliding or fading.
+                heroCard(c, hero.get(heroAt), left, top, cw, ch, true, alpha, words);
+            } else if (Motion.lite()) {
                 // Lite: one cross-fades into the other in place, nothing sliding.
                 if (going) heroCard(c, hero.get(heroWas), left, top, cw, ch, false, Math.round(alpha * (1f - k)), words);
                 heroCard(c, hero.get(heroAt), left, top, cw, ch, true, going ? Math.round(alpha * k) : alpha, words);

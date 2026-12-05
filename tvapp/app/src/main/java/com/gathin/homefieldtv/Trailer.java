@@ -261,7 +261,9 @@ final class Trailer {
         keys = null;
         tried = 0;
         due = false;
-        if (!TrailerPrefs.on(tv)) return;
+        // Light: no trailer plays by itself (the WebView and its video are the heaviest thing a page can do); the Trailer
+        // button still plays one full screen.
+        if (!autoplay()) return;
         state = RESTING;
         played = false;
         h.postDelayed(start, REST_MS);
@@ -270,7 +272,7 @@ final class Trailer {
     /** A card's trailers (YouTube keys, best first; empty: none), as they become known. */
     void keys(Object on, List<String> ks) {
         if (on == null || !on.equals(card) || ks == null) return;
-        if (state == DONE && tried == 0 && (keys == null || keys.isEmpty()) && !ks.isEmpty() && TrailerPrefs.on(tv)) {
+        if (state == DONE && tried == 0 && (keys == null || keys.isEmpty()) && !ks.isEmpty() && autoplay()) {
             // It had none when its rest was over; one came since (its playlist's page read): it plays now.
             state = RESTING;
             due = true;
@@ -298,6 +300,11 @@ final class Trailer {
         stop(true);
         card = null;
         keys = null;
+    }
+
+    /** Whether a card's trailer plays as the remote rests on it: Settings' Trailers on, and not Light. */
+    private boolean autoplay() {
+        return TrailerPrefs.on(tv) && !Motion.light();
     }
 
     /** The page went (another screen, or the app out of sight): stopped at once; let go of whole when the app is. */

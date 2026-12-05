@@ -98,7 +98,9 @@ final class Card07 {
     void begin(Canvas c, float x, float y, float w, float h, float up, Bitmap pic) {
         float k = Math.max(-0.2f, Math.min(1.2f, up)), rad = Ui.f(radius);
         lifted = k;
-        float grow = 1f + (Look07.CARD_SCALE - 1f) * k;
+        boolean flat = Motion.light();
+        // Light: no growing (a scaled card is drawn again whole each frame of its lift); a white ring says where it is.
+        float grow = flat ? 1f : 1f + (Look07.CARD_SCALE - 1f) * k;
         // The shadow: resting, then deep and soft as it lifts (under the grown card).
         r.set(x + w / 2f - w * grow / 2f, y + h / 2f - h * grow / 2f, x + w / 2f + w * grow / 2f, y + h / 2f + h * grow / 2f);
         float kk = Math.max(0f, Math.min(1f, k));
@@ -150,7 +152,13 @@ final class Card07 {
             c.drawRoundRect(-sx, 0, w - sx, h, rad, rad, sheen);
             c.restore();
         }
-        if (kk > 0.004f) {
+        if (kk > 0.004f && flat) {
+            // Light: the remote's card ringed in white (3 px), as the guide's cells are.
+            float rw = Ui.f(3f);
+            edge.setStrokeWidth(rw);
+            edge.setColor(Palette.alpha(Look07.L1, Math.round(255 * kk)));
+            c.drawRoundRect(-rw / 2f, -rw / 2f, w + rw / 2f, h + rw / 2f, rad + rw / 2f, rad + rw / 2f, edge);
+        } else if (kk > 0.004f) {
             // A hairline of light round it.
             edge.setStrokeWidth(Math.max(1f, Ui.f(1f)));
             edge.setColor(Palette.alpha(Look07.EDGE, Math.round((Look07.EDGE >>> 24) * kk)));

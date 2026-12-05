@@ -82,9 +82,14 @@ final class ChannelLook {
         return t == null ? 0 : t.row;
     }
 
+    /** How much the remote's cell grows (Light: not at all, its white ring alone). */
+    private static float lift() {
+        return Motion.light() ? 1f : Look07.CHANNEL_LIFT;
+    }
+
     /** Where the cell is drawn lifted by up (0 to 1): grown about its middle. */
     static RectF lifted(RectF cell, float up, RectF out) {
-        float k = Math.max(0f, Math.min(1.2f, up)), g = (Look07.CHANNEL_LIFT - 1f) * k;
+        float k = Math.max(0f, Math.min(1.2f, up)), g = (lift() - 1f) * k;
         float dx = cell.width() * g / 2f, dy = cell.height() * g / 2f;
         out.set(cell.left - dx, cell.top - dy, cell.right + dx, cell.bottom + dy);
         return out;
@@ -148,21 +153,28 @@ final class ChannelLook {
                 Shadows.draw(c, r, rad, Look07.SH_CHANNEL_UP, k);
                 Shadows.glow(c, r, rad, Look07.GLOW_CHANNEL, k);
             }
-            // The line of light along its top (CSS: inset 0 1px 0): the cell in that light, then its fall a pixel lower.
-            float h = Math.max(1f, r.height() - sw);
-            FILL.setShader(null);
-            FILL.setColor(Theme.mix(t.rowTop, 0xFFFFFFFF, ((slate ? Look07.SLATE_TOP_LIGHT : Look07.CHANNEL_TOP_LIGHT) >>> 24) / 255f) | 0xFF000000);
-            c.drawRoundRect(r, rad, rad, FILL);
-            // Its fall, stretched from a unit box (its corners kept round), opaque.
-            FILL.setShader(t.rowFall);
-            FILL.setColor(0xFF000000);
-            c.save();
-            c.translate(r.left, r.top + sw);
-            c.scale(1f, h);
-            c.drawRoundRect(0, 0, r.width(), 1f, rad, rad / h, FILL);
-            c.restore();
-            FILL.setShader(null);
-            edge(c, r, rad, sw, slate ? Look07.SLATE_EDGE : Look07.CHANNEL_EDGE);
+            if (Motion.light()) {
+                // Light: the logo's colour flat (one fill: no lit top, no fall, no edge).
+                FILL.setShader(null);
+                FILL.setColor(t.rowTop | 0xFF000000);
+                c.drawRoundRect(r, rad, rad, FILL);
+            } else {
+                // The line of light along its top (CSS: inset 0 1px 0): the cell in that light, then its fall a pixel lower.
+                float h = Math.max(1f, r.height() - sw);
+                FILL.setShader(null);
+                FILL.setColor(Theme.mix(t.rowTop, 0xFFFFFFFF, ((slate ? Look07.SLATE_TOP_LIGHT : Look07.CHANNEL_TOP_LIGHT) >>> 24) / 255f) | 0xFF000000);
+                c.drawRoundRect(r, rad, rad, FILL);
+                // Its fall, stretched from a unit box (its corners kept round), opaque.
+                FILL.setShader(t.rowFall);
+                FILL.setColor(0xFF000000);
+                c.save();
+                c.translate(r.left, r.top + sw);
+                c.scale(1f, h);
+                c.drawRoundRect(0, 0, r.width(), 1f, rad, rad / h, FILL);
+                c.restore();
+                FILL.setShader(null);
+                edge(c, r, rad, sw, slate ? Look07.SLATE_EDGE : Look07.CHANNEL_EDGE);
+            }
         } else if (behind == Logos.BLACK) {
             Shadows.draw(c, r, rad, Look07.SH_CHANNEL, 1f - k);
             if (k > 0f) {
@@ -172,7 +184,7 @@ final class ChannelLook {
             FILL.setShader(null);
             FILL.setColor(LogoTile.GROUND);
             c.drawRoundRect(r, rad, rad, FILL);
-            edge(c, r, rad, sw, Look07.SLATE_EDGE);
+            if (!Motion.light()) edge(c, r, rad, sw, Look07.SLATE_EDGE);
         } else if (k > 0f) {
             // None: the plain row; where the remote is, a soft glass under the ring (no white pill: the logo stays seen).
             Shadows.glow(c, r, rad, Look07.GLOW_CHANNEL, k);
@@ -189,7 +201,7 @@ final class ChannelLook {
             c.drawRoundRect(R, rad + out, rad + out, RING);
         }
         // The logo and the marks, lifted with the cell.
-        float s = 1f + (Look07.CHANNEL_LIFT - 1f) * k;
+        float s = 1f + (lift() - 1f) * k;
         boolean scaled = s > 1.0005f;
         if (scaled) {
             c.save();
@@ -291,7 +303,7 @@ final class ChannelLook {
         if (k > 0f) edge(c, r, rad, sw, Palette.alpha(t.tintEdge, Math.round((t.tintEdge >>> 24) * k)));
         else edge(c, r, rad, Math.max(1f, Ui.f(1f)), 0x14FFFFFF);
         // The logo and the pill, lifted with the tile.
-        float s = 1f + (Look07.CHANNEL_LIFT - 1f) * k;
+        float s = 1f + (lift() - 1f) * k;
         boolean scaled = s > 1.0005f;
         if (scaled) {
             c.save();

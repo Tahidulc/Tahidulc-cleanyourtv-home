@@ -990,7 +990,8 @@ final class SportsScreen extends Screen {
                 looks.put(it, l);
             }
             float k = Math.max(0f, Math.min(1f, rowLift.of(it))), up = rowLift.of(it);
-            float w = x(LIST_W), hh = x(ROW), grow = 1f + 0.02f * up;
+            // (Light: no growing: the row lights up where it is.)
+            float w = x(LIST_W), hh = x(ROW), grow = Motion.light() ? 1f : 1f + 0.02f * up;
             c.save();
             c.translate(x(LIST_X) + w / 2f, x(y) + hh / 2f);
             c.scale(grow, grow);
@@ -1001,7 +1002,8 @@ final class SportsScreen extends Screen {
             fill.setColor(0xFFFFFFFF);
             fill.setAlpha(Math.round(0x12 + (0xF2 - 0x12) * k));
             c.drawRoundRect(r, rad, rad, fill);
-            if (l.coloured) {
+            // (Light: the row plain, no wash of the two sides' colours over it.)
+            if (l.coloured && !Motion.light()) {
                 l.wash.setAlpha(Math.round(255 * (0.28f - 0.14f * k)));
                 c.drawRoundRect(r, rad, rad, l.wash);
             }
@@ -1141,8 +1143,11 @@ final class SportsScreen extends Screen {
             awayTop.setColor(ac);
             c.drawPath(topShape, homeTop);
             c.drawPath(awayShape, awayTop);
-            c.drawPath(topShape, stripes);
-            c.drawPath(topShape, shade);
+            // (Light: the colours flat, no stripes or shade over them.)
+            if (!Motion.light()) {
+                c.drawPath(topShape, stripes);
+                c.drawPath(topShape, shade);
+            }
             // The competition and LIVE.
             c.drawText(bigComp, x(28f), Type.centred(compBigP, x(40f)), compBigP);
             if (it.live) Pills.live(c, x(CARD_W - 28f) - liveW, x(40f));
