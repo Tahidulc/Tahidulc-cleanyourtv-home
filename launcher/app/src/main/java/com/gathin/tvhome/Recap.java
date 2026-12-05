@@ -31,7 +31,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Previously on: before a series watched here goes on after a break (three weeks or more; Your shows opens it), or from
@@ -44,7 +43,7 @@ final class Recap {
     private Recap() { }
 
     private static final int GREEN = 0xFF3DDC84, NAVY = MockKit.NAVY;
-    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
+    private static final ExecutorService IO = Workers.one("recap-io");
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     static final long GAP_DAYS = 21;
 

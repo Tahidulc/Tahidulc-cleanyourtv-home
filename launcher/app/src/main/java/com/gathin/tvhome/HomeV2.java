@@ -53,7 +53,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Launcher v2: Home in the style of Sky Glass. The app picture fills the top right, the scores and the clock stay on
@@ -171,14 +170,14 @@ final class HomeV2 {
     /** Home is on screen (between resume and stop): a style chosen now reads its rows at once. */
     private boolean onScreen;
     final Handler main = new Handler(Looper.getMainLooper());
-    final ExecutorService io = Executors.newFixedThreadPool(3);
-    private final ExecutorService pics = Executors.newFixedThreadPool(6);
+    final ExecutorService io = Workers.pool("home-io", 3);
+    private final ExecutorService pics = Workers.pool("home-pics", 6);
     /**
      * The hero's pictures, one at a time (the big ones: a picture the width of most of the screen and its faded copy).
      * On the six picture threads, a run along a row or the posters made a hero for every title passed, several at
      * once, each its full-size picture and a full-size copy, until the Streamer ran out of memory (5.37, 19 Nov).
      */
-    private final ExecutorService heroPics = Executors.newSingleThreadExecutor();
+    private final ExecutorService heroPics = Workers.one("home-hero");
     /** The hero picture last asked for: one passed over meanwhile is not made. */
     private volatile String heroWanted;
     private final BitmapCache cache = new BitmapCache("home", BitmapCache.share(6, 48L * 1024 * 1024));
@@ -426,15 +425,21 @@ final class HomeV2 {
 
     void create() {
         // Pictures (and TMDB's answers) kept on disk too, as their servers allow: a page opened after Home restarted
-        // shows its posters from the TV's own storage instead of the network.
-        try {
-            if (android.net.http.HttpResponseCache.getInstalled() == null) {
-                android.net.http.HttpResponseCache.install(new java.io.File(a.getCacheDir(), "http"), 96L * 1024 * 1024);
+        // shows its posters from the TV's own storage instead of the network. Opened on Home's reader, first in its queue,
+        // not on the main thread: opening it reads its whole index (a line for each of thousands of pictures) before
+        // Home's first frame could be drawn. Home's first rows are read on the same threads, after it.
+        io.execute(() -> {
+            try {
+                // Pictures only (fetch asks for it): scores, the weather and the lists are never answered from the disk.
+                new URL("https://localhost/").openConnection().setDefaultUseCaches(false);
+                if (android.net.http.HttpResponseCache.getInstalled() == null) {
+                    android.net.http.HttpResponseCache.install(new java.io.File(a.getCacheDir(), "http"), 96L * 1024 * 1024);
+                }
+            } catch (java.io.IOException ignored) {
+            } finally {
+                httpCacheReady.countDown();
             }
-            // Pictures only (fetch asks for it): scores, the weather and the lists are never answered from the disk.
-            new URL("https://localhost/").openConnection().setDefaultUseCaches(false);
-        } catch (java.io.IOException ignored) {
-        }
+        });
         int w = a.getResources().getDisplayMetrics().widthPixels, h = a.getResources().getDisplayMetrics().heightPixels;
         s = Math.max(w, h) / 1920f;
         // Inter for text, and its Display cut (tighter, finer) from 34 px up: the clean SF-style look.
@@ -1855,7 +1860,7 @@ final class HomeV2 {
     volatile List<Tile> sportTiles;
     private volatile long sportAt;
     /** Sport's own reader: not queued behind Home's pictures and details. */
-    final ExecutorService sportIo = Executors.newSingleThreadExecutor();
+    final ExecutorService sportIo = Workers.one("home-sport");
 
     private final Runnable warmPages = () -> {
         PagesV2.warm(this);
@@ -2148,6 +2153,7 @@ final class HomeV2 {
     /** All keys come here first; true when v2 used it. */
     boolean key(KeyEvent e) {
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
+            PerfLog.key();
             main.removeCallbacks(matchBack);
             main.postDelayed(matchBack, MATCH_BACK_MS);
         }
@@ -3963,7 +3969,7 @@ final class HomeV2 {
         long now = System.currentTimeMillis(), t0 = now;
         // Everything read side by side: Sky's three days, the playlist (and its clubs' crests), the leagues' fixtures.
         // One after another they took most of a minute.
-        ExecutorService ahead = Executors.newFixedThreadPool(5);
+        ExecutorService ahead = Workers.pool("home-ahead", 5);
         java.util.concurrent.Future<?> playlist = ahead.submit(() -> PlaylistSport.prepare(this));
         java.util.concurrent.Future<?> leagues = ahead.submit(PlaylistSport::prepareFixtures);
         List<java.util.concurrent.Future<String>> days = new ArrayList<>();
@@ -4601,6 +4607,9 @@ final class HomeV2 {
         });
     }
 
+    /** The disk's picture cache is open (or could not be): pictures wait for it, briefly, before going to the network. */
+    private final java.util.concurrent.CountDownLatch httpCacheReady = new java.util.concurrent.CountDownLatch(1);
+
     private Bitmap fetch(String url, int width) {
         // A channel's logo (ChannelTiles): as it is, its tile's colour worked out and kept (Behind logos: Logo's colour);
         // as it is with a soft halo behind it when it is too dark for the dark ground it sits on (None); or for its
@@ -4621,6 +4630,13 @@ final class HomeV2 {
         try {
             byte[] data;
             if (url.startsWith("http")) {
+                // The disk's picture cache opened first (create), so a picture kept there is not fetched again.
+                try {
+                    httpCacheReady.await(2, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
                 HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                 c.setUseCaches(true);
                 c.setConnectTimeout(6000);
@@ -4652,7 +4668,11 @@ final class HomeV2 {
             // Homefield TV's cards (FIT): every picture decoded to the width it is drawn at.
             boolean fit = url.endsWith(HomefieldCards.FIT) && b != null && b.getWidth() > width;
             if (fit || lite && b != null && b.getWidth() > width * 1.2f) {
-                b = Bitmap.createScaledBitmap(b, width, Math.max(1, Math.round(b.getHeight() * width / (float) b.getWidth())), true);
+                Bitmap big = b;
+                b = Bitmap.createScaledBitmap(big, width, Math.max(1, Math.round(big.getHeight() * width / (float) big.getWidth())), true);
+                // The decoded picture let go now (nothing has seen it), not left for the collector: six threads decoding
+                // posters at once kept six full-size copies alive besides the ones shown.
+                if (big != b) big.recycle();
             }
             if (url.contains("newchanlogos")) b = trim(b);
             // F1's mark (a sport row's chip): cut to its edges, so it fills the chip instead of sitting small in a square.
@@ -4873,7 +4893,7 @@ final class HomeV2 {
     /** The blobs' colours (with their strength): plum top left, teal bottom right, amber top right, violet at the foot. */
     private static final int[] MESH_DEFAULT = {0x8C6B2C8F, 0x730E7C86, 0x4DD98A3A, 0x593B2A9A};
     private int[] meshColours = MESH_DEFAULT, meshWanted;
-    private final ExecutorService meshIo = Executors.newSingleThreadExecutor();
+    private final ExecutorService meshIo = Workers.one("home-mesh");
     // Quick to follow what is on screen: drawn a quarter of a second after the focus stops, in under half a second.
     private static final int MESH_FADE_MS = 12_000, MESH_ADAPT_MS = 450;
     private static final long MESH_EVERY_MS = 75_000L, MESH_SETTLE_MS = 220L;

@@ -58,7 +58,10 @@ final class MemoryWatch {
             + " threads; avail=memory the TV has free, low=1 when it says it is low; caches=picture caches' bytes/count, big=the"
             + " largest; fonts=fonts held; web=web views alive (launcher's own), intro=pop-up pages alive; gpu=screenshot part"
             + " renderers held; shots, parts, ocr=screenshots, parts and text reads in the minute; ocrOpen=text readers held;"
-            + " front=what is in front; board=1 while the scoreboard or logo cover is up. Events: start, trim, self-trim.";
+            + " front=what is in front; board=1 while the scoreboard or logo cover is up; frames, slow (over 16.7 ms),"
+            + " frozen (over 700 ms), p90, worst=Home's frames in the minute (PerfLog), idle=those drawn with no key for 5 s;"
+            + " back=the last return to Home, onResume to its first frame. Events: start, trim, self-trim, home-first-frame"
+            + " (proc=from the process's start, create=from Home's onCreate, build=Home's own build, then its memory).";
 
     private static HandlerThread thread;
     private static Handler bg;
@@ -138,6 +141,7 @@ final class MemoryWatch {
         s.ocrOpen = ChannelReader.openCount();
         s.front = front();
         s.board = BoardCover.bugNow() != null;
+        s.perf = PerfLog.takeLine();
         lastNative = nat;
         lastShots = shots;
         lastParts = parts;
@@ -253,6 +257,8 @@ final class MemoryWatch {
         int caches, fonts, webViews, intro, gpu, ocrOpen;
         boolean low, board;
         String big = "", front = "?";
+        /** Home's frames in the minute (PerfLog), or "" before any. */
+        String perf = "";
     }
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss", Locale.ROOT);
@@ -282,6 +288,7 @@ final class MemoryWatch {
         b.append(" ocrOpen=").append(s.ocrOpen);
         b.append(" front=").append(s.front);
         b.append(" board=").append(s.board ? 1 : 0);
+        if (s.perf != null && !s.perf.isEmpty()) b.append(' ').append(s.perf);
         return b.toString();
     }
 
@@ -320,7 +327,12 @@ final class MemoryWatch {
     // ---- the file ---------------------------------------------------------------------------------------------------------
 
     /** A line from any thread (written on the check's own). */
-    private static void note(String line) {
+    /** The check's thread (PerfLog hands it Home's frames), or null outside the launcher's main process. */
+    static Handler handler() {
+        return bg;
+    }
+
+    static void note(String line) {
         Handler h = bg;
         if (h != null) h.post(() -> write(line));
     }

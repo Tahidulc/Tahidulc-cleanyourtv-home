@@ -433,6 +433,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        PerfLog.creating();
         super.onCreate(savedInstanceState);
         // Launcher v2 (the theme's "launcher", or the settings menu's choice on this TV) draws its own Home; v1 below
         // is untouched by it.
@@ -441,8 +442,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             AppSearchService.keepOn(this);
             AppSearchService.ensure(this);
             if (Config.load(this).restoreKeyServices) ServiceRepair.restore(this);
+            long building = android.os.SystemClock.uptimeMillis();
             v2 = new HomeV2(this);
             v2.create();
+            PerfLog.built(building);
             return;
         }
         setContentView(R.layout.activity_main);
@@ -1239,6 +1242,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // helper that opens a tile's title in Debrid Stream is then switched back on before the next OK.
             AppSearchService.ensure(this);
             v2.resume();
+            PerfLog.watch(this);
             ambientMs = ambientMinutes() * 60_000L;
             restartAmbient();
             return;
@@ -1505,6 +1509,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         GoalWatchService.homeInFront = false;
         GoalWatchService.laneHome = false;
         GoalWatchService.relane();   // an alert in the score bar's place goes back to the corner over the app
+        PerfLog.unwatch();
         super.onPause();
         ambientTimer.removeCallbacks(showAmbient);
         if (v2 != null) return;

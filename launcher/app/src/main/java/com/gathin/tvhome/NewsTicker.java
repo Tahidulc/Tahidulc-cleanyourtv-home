@@ -25,7 +25,6 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Headlines scrolling along the top edge of Home, from an RSS feed (config.xml news_feed_url, BBC News by default).
@@ -39,7 +38,7 @@ final class NewsTicker {
     private final TextView view;
     private final String feedUrl, source;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService io = Workers.one("news-io");
     private long fetchedAt;
     private boolean running;
     private final Runnable tick = this::fetch;

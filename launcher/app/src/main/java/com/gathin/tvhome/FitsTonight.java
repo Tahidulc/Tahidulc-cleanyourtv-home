@@ -26,7 +26,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
@@ -43,7 +42,7 @@ final class FitsTonight {
     /** TMDB's running times, by film, and the service on this TV it streams on ({minutes, TMDB provider id or 0}). */
     private static final Map<Integer, int[]> RUNTIMES = new ConcurrentHashMap<>();
     private static final int PINK = 0xFFFF4FA3, PINK_LIGHT = 0xFFFF7AB8, YELLOW = 0xFFFFD04D;
-    private static final ExecutorService LOOKUPS = Executors.newFixedThreadPool(4);
+    private static final ExecutorService LOOKUPS = Workers.pool("fits-tonight", 4);
 
     /** Bed, in minutes after midnight (the theme's "bedtime", 23:00 by default; 00:30 counts as 24:30). */
     static int bedMinutes(Context c) {

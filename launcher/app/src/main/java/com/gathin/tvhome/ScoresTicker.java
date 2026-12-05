@@ -37,7 +37,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -203,7 +202,7 @@ final class ScoresTicker {
     private final FrameLayout box;
     private final String[] leagues;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService io = Workers.one("scores-io");
     private final Paint measure = new Paint(Paint.ANTI_ALIAS_FLAG);
     private List<Game> games = new ArrayList<>();
     private final List<List<Game>> pages = new ArrayList<>();
@@ -215,7 +214,7 @@ final class ScoresTicker {
     /** Logos at LOGO px, in memory and on disk (they change once a season, not once a minute). */
     /** Crests and logos, held to a size in bytes (it was 80 of them, however big each). */
     private final BitmapCache logos = new BitmapCache("ticker", 8L * 1024 * 1024);
-    private final ExecutorService logoIo = Executors.newFixedThreadPool(2);
+    private final ExecutorService logoIo = Workers.pool("scores-logos", 2);
     private final Map<String, List<ImageView>> waiting = new HashMap<>();
     private final File logoDir;
     private final int logo;
@@ -371,6 +370,23 @@ final class ScoresTicker {
         return now;
     }
 
+    /**
+     * The text set only when it is different: a TextView given the same words again still asks for a new layout of the
+     * window (the box is as wide as its words) and a frame. The ticks below, once a second for a minute shown as "67'",
+     * laid Home out again 59 times a minute for nothing.
+     */
+    static void setText(TextView v, CharSequence s) {
+        if (!sameText(v.getText(), s)) v.setText(s);
+    }
+
+    /** Pure: the same characters (null and "" alike). */
+    static boolean sameText(CharSequence a, CharSequence b) {
+        int n = a == null ? 0 : a.length();
+        if (n != (b == null ? 0 : b.length())) return false;
+        for (int i = 0; i < n; i++) if (a.charAt(i) != b.charAt(i)) return false;
+        return true;
+    }
+
     private void tickClocks() {
         main.removeCallbacks(clockTick);
         // The posters sliding: the minute and its dot wait (one tick after the row has settled catches them up).
@@ -385,7 +401,7 @@ final class ScoresTicker {
             // A page that was turned away and dropped takes its boxes with it.
             if (!v.isAttachedToWindow()) { it.remove(); continue; }
             // The Sky bar's box: the minute ticking in green, its dot blinking with it.
-            v.setText("skyclock".equals(v.getTag()) ? liveClock((Game) c[1]) : detail((Game) c[1]));
+            setText(v, "skyclock".equals(v.getTag()) ? liveClock((Game) c[1]) : detail((Game) c[1]));
             if ("skyclock".equals(v.getTag()) && v.getParent() instanceof View) {
                 View dot = ((View) v.getParent()).findViewWithTag("skydot");
                 if (dot != null) dot.setAlpha(dot.getAlpha() > 0.7f ? 0.35f : 1f);

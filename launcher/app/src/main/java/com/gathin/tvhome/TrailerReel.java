@@ -27,7 +27,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * The Trailer reel (the theme's "trailer_reel", on unless set false): trailers back to back, full screen and with sound,
@@ -47,7 +46,7 @@ final class TrailerReel implements TilePlayer.Film {
     /** YouTube writes the video's title over its first seconds: the picture stays over it until then. */
     private static final long FIRST_REVEAL_MS = 4_200L;
     private static final long LIST_MS = 30 * 60_000L;
-    private static final ExecutorService IO = Executors.newFixedThreadPool(2);
+    private static final ExecutorService IO = Workers.pool("trailer-reel", 2);
     private static final Map<Integer, Object[]> LISTS = new HashMap<>();
     private static TrailerReel shown;
 

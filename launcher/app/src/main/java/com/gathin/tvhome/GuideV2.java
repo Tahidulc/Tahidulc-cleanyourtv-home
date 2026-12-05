@@ -36,7 +36,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Launcher v2's TV guide: the TiviMate playlist's channels (the theme's "guide_channels", in the playlist's order and
@@ -63,8 +62,8 @@ final class GuideV2 implements LivePreviews.Preview {
     private final List<String[]> all;
     private final Runnable closed;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newSingleThreadExecutor();
-    private final ExecutorService pics = Executors.newFixedThreadPool(3);
+    private final ExecutorService io = Workers.one("guide-io");
+    private final ExecutorService pics = Workers.pool("guide-pics", 3);
     private final BitmapCache cache = new BitmapCache("guide", 16L * 1024 * 1024);
     private final Map<String, List<Show>> shows = new HashMap<>();
     private long readAt;

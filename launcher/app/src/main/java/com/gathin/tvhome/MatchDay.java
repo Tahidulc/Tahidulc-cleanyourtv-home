@@ -31,7 +31,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * Match Day on Home (launcher v2): on a day with a game that matters, the top of Home becomes that game: both crests,
@@ -103,7 +102,7 @@ final class MatchDay {
     private final List<View> buttonViews = new ArrayList<>();
     private final List<Runnable> actions = new ArrayList<>();
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService io = Workers.one("matchday-io");
     private final Typeface heavy, semi, regular;
     private Pick pick;
     private boolean running;
@@ -380,11 +379,13 @@ final class MatchDay {
             if (p != null) {
                 if (p.g.state == 1) {
                     long left = Math.max(0, p.g.kickoff - System.currentTimeMillis()) / 1000;
-                    digits[0].setText(String.format(Locale.UK, "%02d", left / 3600));
-                    digits[1].setText(String.format(Locale.UK, "%02d", left / 60 % 60));
-                    digits[2].setText(String.format(Locale.UK, "%02d", left % 60));
+                    // Each set only when it changes (ScoresTicker.setText): the hours and minutes stay as they are for
+                    // a minute or an hour, and setting them again laid Home out again each second.
+                    ScoresTicker.setText(digits[0], String.format(Locale.UK, "%02d", left / 3600));
+                    ScoresTicker.setText(digits[1], String.format(Locale.UK, "%02d", left / 60 % 60));
+                    ScoresTicker.setText(digits[2], String.format(Locale.UK, "%02d", left % 60));
                 } else if (p.g.state == 0) {
-                    clock.setText(ScoresTicker.liveClock(p.g));
+                    ScoresTicker.setText(clock, ScoresTicker.liveClock(p.g));
                 }
             }
             main.postDelayed(this, 1000);

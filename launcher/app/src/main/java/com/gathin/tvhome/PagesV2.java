@@ -481,7 +481,7 @@ final class PagesV2 {
     static volatile Runnable listsChanged;
     /** On disk a list is drawn from for three days at most (read again behind it after half an hour, as in memory). */
     private static final long DISK_MS = 3 * 24 * 3600_000L;
-    private static final java.util.concurrent.ExecutorService REFRESH = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final java.util.concurrent.ExecutorService REFRESH = Workers.one("pages-refresh");
 
     /** A list just read: in memory and on disk (now and then the lists no longer asked for are let go). */
     private static void keep(String k, List<Title> got) {
@@ -2297,9 +2297,9 @@ final class PagesV2 {
     }
 
     /** The pages' tabs read on a pool of their own: the one in view, and its neighbours ahead. */
-    private static final java.util.concurrent.ExecutorService PAGES = java.util.concurrent.Executors.newFixedThreadPool(3);
+    private static final java.util.concurrent.ExecutorService PAGES = Workers.pool("pages", 3);
     /** The trailer lookups' own threads, and each title's trailers once found ("m123" / "t456"), for every page and tab. */
-    private static final java.util.concurrent.ExecutorService TRAILERS = java.util.concurrent.Executors.newFixedThreadPool(2);
+    private static final java.util.concurrent.ExecutorService TRAILERS = Workers.pool("pages-trailers", 2);
     private static final Map<String, String> TRAILER_IDS = new java.util.concurrent.ConcurrentHashMap<>();
 
     static PosterPage movies(HomeV2 h) {
@@ -2739,7 +2739,7 @@ final class PagesV2 {
         private LinearLayout eventsView;
         private ScoresTicker.Game liveGame;
         private final java.util.Set<String> seenPlays = new java.util.HashSet<>();
-        private final java.util.concurrent.ExecutorService playsIo = java.util.concurrent.Executors.newSingleThreadExecutor();
+        private final java.util.concurrent.ExecutorService playsIo = Workers.one("pages-plays");
         private final Runnable playsTick = this::readPlays;
         private final Runnable clockTick = this::tickClock;
         private final Runnable scoreTick = this::readScore;
@@ -2790,7 +2790,7 @@ final class PagesV2 {
 
         /** The rows before the highlights: Continue Watching and the two of live sport (holding OK sets a reminder there). */
         private static final int LIVE_ROWS = 3;
-        private final java.util.concurrent.ExecutorService highlightsIo = java.util.concurrent.Executors.newSingleThreadExecutor();
+        private final java.util.concurrent.ExecutorService highlightsIo = Workers.one("pages-highlights");
 
         /**
          * A row of 16:9 tiles under its name, the next one down the page (300 apart); its index. Row 1 (this week's live

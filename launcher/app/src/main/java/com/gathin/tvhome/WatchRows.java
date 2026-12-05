@@ -84,8 +84,8 @@ final class WatchRows {
     private final HorizontalScrollView scroller;
     private final LinearLayout strip;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService reader = Executors.newSingleThreadExecutor();
-    private final ExecutorService images = Executors.newFixedThreadPool(4);
+    private final ExecutorService reader = Workers.one("rows-reader");
+    private final ExecutorService images = Workers.pool("rows-images", 4);
     /** Pictures fetched ahead of being shown (the next tabs' rows), behind the ones on screen. */
     private final ExecutorService ahead = Executors.newSingleThreadExecutor(r -> new Thread(() -> {
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);

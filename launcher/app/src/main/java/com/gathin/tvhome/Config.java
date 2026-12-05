@@ -399,25 +399,41 @@ final class Config {
 
     /** The theme's config.json as themeFlag reads it; null without one. For reading several switches at once. */
     static JSONObject themeJson(Context ctx) {
-        File dir = dir(ctx);
-        boolean mounted = Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState());
-        return read(mounted && dir != null ? new File(dir, FILE_NAME) : new File(ctx.getFilesDir(), FILE_NAME));
+        return read(themeFile(ctx));
     }
 
     /** A string from the theme's config.json, for the parts that read it outside Config; the fallback without it. */
     static String themeString(Context ctx, String key, String fallback) {
-        File dir = dir(ctx);
-        boolean mounted = Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState());
-        JSONObject json = read(mounted && dir != null ? new File(dir, FILE_NAME) : new File(ctx.getFilesDir(), FILE_NAME));
+        JSONObject json = read(themeFile(ctx));
         return json == null ? fallback : json.optString(key, fallback);
     }
 
     /** A list from the theme's config.json (strings), for the parts that read it outside Config; the fallback without it. */
     static List<String> themeStrings(Context ctx, String key, List<String> fallback) {
+        JSONObject json = read(themeFile(ctx));
+        return json == null ? fallback : stringList(json, key, fallback);
+    }
+
+    private static File themeFileSeen;
+    private static long themeFileAt = Long.MIN_VALUE / 2;
+
+    /**
+     * Where the theme's config.json is read from: the shared storage's folder, or the app's own copy before that is
+     * mounted. Both questions go to Android's storage service, so the answer is kept for JsonFile.RECHECK_MS.
+     */
+    private static File themeFile(Context ctx) {
+        long now = System.nanoTime() / 1_000_000L;
+        synchronized (Config.class) {
+            if (themeFileSeen != null && now - themeFileAt >= 0 && now - themeFileAt < JsonFile.RECHECK_MS) return themeFileSeen;
+        }
         File dir = dir(ctx);
         boolean mounted = Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState());
-        JSONObject json = read(mounted && dir != null ? new File(dir, FILE_NAME) : new File(ctx.getFilesDir(), FILE_NAME));
-        return json == null ? fallback : stringList(json, key, fallback);
+        File f = mounted && dir != null ? new File(dir, FILE_NAME) : new File(ctx.getFilesDir(), FILE_NAME);
+        synchronized (Config.class) {
+            themeFileSeen = f;
+            themeFileAt = now;
+        }
+        return f;
     }
 
     static Config load(Context ctx) {
@@ -756,6 +772,13 @@ final class Config {
         File copy = new File(ctx.getFilesDir(), FILE_NAME);
         if (!mounted) return read(copy);
         JSONObject json = read(file);
+        // The copy written again only when the overlay has changed: Config.load runs at each start and from a dozen
+        // places after, and wrote the same copy every time, on the main thread.
+        String stamp = json == null ? "absent" : fileStamp(file);
+        synchronized (Config.class) {
+            if (stamp.equals(copiedStamp) && (json == null || copy.isFile())) return json;
+            copiedStamp = stamp;
+        }
         if (json == null) {
             copy.delete();
         } else {
@@ -763,28 +786,23 @@ final class Config {
                 out.write(json.toString().getBytes(StandardCharsets.UTF_8));
             } catch (IOException e) {
                 Log.w(TAG, "could not keep a copy of " + file + ": " + e.getMessage());
+                synchronized (Config.class) {
+                    copiedStamp = null;
+                }
             }
         }
         return json;
     }
 
+    /** The overlay's length and time when its copy was last written in this process (null: not yet). */
+    private static String copiedStamp;
+
+    /**
+     * The file's JSON, parsed once and kept until the file changes (JsonFile): read from some 200 places, several on
+     * each key press on Home, each of which read and parsed the whole file again. Shared: callers only read from it.
+     */
     private static JSONObject read(File file) {
-        if (file == null || !file.isFile()) return null;
-        if (file.length() > 64 * 1024) {
-            Log.w(TAG, "ignoring " + file + ": larger than 64 KB");
-            return null;
-        }
-        try (InputStream in = new FileInputStream(file)) {
-            byte[] buf = new byte[(int) file.length()];
-            int n = 0, r;
-            while (n < buf.length && (r = in.read(buf, n, buf.length - n)) > 0) n += r;
-            String text = new String(buf, 0, n, StandardCharsets.UTF_8);
-            if (text.startsWith("\uFEFF")) text = text.substring(1);   // Windows editors add a BOM
-            return new JSONObject(text);
-        } catch (Exception e) {
-            Log.w(TAG, "ignoring " + file + ": " + e.getMessage());
-            return null;
-        }
+        return JsonFile.read(file, System.nanoTime() / 1_000_000L, (f, why) -> Log.w(TAG, "ignoring " + f + ": " + why));
     }
 
     /** wallpaper_moods as JSON text (config.xml); empty or unreadable is no groups. */

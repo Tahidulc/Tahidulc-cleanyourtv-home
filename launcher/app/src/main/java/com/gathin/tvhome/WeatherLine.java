@@ -13,7 +13,6 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 /**
  * The current weather beside the date ("11° · Light rain · Manchester"), from Open-Meteo (no key), for the
@@ -29,7 +28,7 @@ final class WeatherLine {
     private final TextView view;
     private final String latitude, longitude, place;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final ExecutorService io = Workers.one("weather-io");
     private long fetchedAt;
     private boolean running;
     /** Misses in a row, for the wait before the next try. */
