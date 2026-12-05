@@ -16,7 +16,7 @@ import java.util.Map;
 final class CatalogCopy {
     private CatalogCopy() {}
 
-    static final int MAGIC = 0x48464332; // "HFC2"
+    static final int MAGIC = 0x48464333; // "HFC3" (Packed's table with SHARE_MAX)
 
     static File of(File text) {
         return new File(text.getPath() + ".bin");

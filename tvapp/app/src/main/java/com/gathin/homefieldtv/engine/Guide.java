@@ -37,6 +37,14 @@ public final class Guide {
     static final int PAST_DAYS = 3, PAST_BUDGET = 1_500_000;
     /** The programmes' own pictures' addresses together: at most this many bytes (about 3 MB), the rest left out. */
     static final int PIC_BUDGET = 3_000_000;
+    /**
+     * The programmes held, however big the guide: past SOON_ONLY only those starting in the next SOON_MS (and catch-up's)
+     * are kept, past MOST none but what is on now. Each guide channel's programmes are held once (its schedule shared by
+     * every channel key showing it), so with 53,000 channels this is some 5 MB of arrays, never the 270,000 programmes
+     * a key the Streamer held on 4 Dec (its heap at 384 MB, the guide drawing at 65 ms a frame).
+     */
+    static final int SOON_ONLY = 120_000, MOST = 200_000;
+    static final long SOON_MS = 4 * 3600_000L;
 
     /** One channel's programmes in time order. */
     public static final class Schedule {
@@ -307,6 +315,7 @@ public final class Guide {
         Map<String, Byte> kinds = new HashMap<>();
         PicLinks.Builder links = new PicLinks.Builder();
         int[] budget = {DESC_BUDGET}, pastBudget = {PAST_BUDGET};
+        int held = 0;
         try {
             XmlPullParser p = android.util.Xml.newPullParser();
             p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false);
@@ -332,7 +341,8 @@ public final class Guide {
                     }
                 } else if ("programme".equals(tag)) {
                     String ch = p.getAttributeValue(null, "channel");
-                    List<String> keys = ch == null ? null : idKeys.get(ch.toLowerCase(Locale.ROOT));
+                    String lch = ch == null ? null : ch.toLowerCase(Locale.ROOT);
+                    List<String> keys = lch == null ? null : idKeys.get(lch);
                     long a = time(p.getAttributeValue(null, "start")), b = time(p.getAttributeValue(null, "stop"));
                     if (keys == null || a == 0 || b <= a || b < earliest(keys, from, since) || a > to) {
                         skip(p);
@@ -377,11 +387,15 @@ public final class Guide {
                         if (had == null) room[0] -= desc.length();
                         desc = once(pool, desc);
                     }
-                    for (String k : keys) {
-                        Builder bl = out.get(k);
-                        if (bl == null) out.put(k, bl = new Builder());
-                        bl.add(a, b, title, desc, pic, kind);
-                    }
+                    // The hard cap on what is held (SOON_ONLY, MOST): what is on now always kept.
+                    boolean onNow = a <= now && now < b;
+                    if (!onNow && (held >= MOST || held >= SOON_ONLY && b >= from && a > now + SOON_MS)) continue;
+                    held++;
+                    // One schedule for the guide's channel, shared by every channel key showing it (the same channel in
+                    // each playlist, each quality): its programmes held once, however many channels carry it.
+                    Builder bl = out.get(lch);
+                    if (bl == null) out.put(lch, bl = new Builder());
+                    bl.add(a, b, title, desc, pic, kind);
                 }
             }
         } catch (XmlPullParserException e) {
@@ -389,7 +403,11 @@ public final class Guide {
         }
         PicLinks all = links.build();
         Map<String, Schedule> done = new HashMap<>();
-        for (Map.Entry<String, Builder> e : out.entrySet()) done.put(e.getKey(), e.getValue().build(all));
+        for (Map.Entry<String, Builder> e : out.entrySet()) {
+            Schedule sch = e.getValue().build(all);
+            // A key the guide gives under two ids: the first one's (as the guides are read: the first with it wins).
+            for (String k : idKeys.get(e.getKey())) if (!done.containsKey(k)) done.put(k, sch);
+        }
         return done;
     }
 

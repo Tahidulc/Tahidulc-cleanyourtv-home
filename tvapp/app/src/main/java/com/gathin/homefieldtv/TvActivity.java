@@ -132,6 +132,8 @@ public final class TvActivity extends Activity {
         lib.ensure();
         Catalog cat = Catalog.get(this);
         cat.addListener(catalog);
+        // Home's rows from the light row index at once (not "none" while the catalogue is read).
+        if (!channelFirst) cat.indexNow();
         if (!channelFirst) cat.ensure();
         // The shell first, so every page is put under it (push raises it); the app starts with the remote on its Home.
         tabs = new TabBar(this);

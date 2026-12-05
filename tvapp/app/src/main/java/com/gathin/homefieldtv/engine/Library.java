@@ -221,11 +221,16 @@ public final class Library {
     /** Settings → EPG: when the guide was last read (0: not yet), for how many channels, and whether it is being read. */
     public long guideAt() { return guideAt; }
 
-    /** The guide's size, for the memory log: {channels, programmes, characters of descriptions}. Any thread. */
+    /**
+     * The guide's size, for the memory log: {channels, programmes, characters of descriptions}, the programmes as held
+     * (a schedule shared by several channels, the same guide channel in each playlist, counted once). Any thread.
+     */
     public long[] guideSize() {
         Map<String, Guide.Schedule> g = guide;
         long n = 0, chars = 0;
+        java.util.Set<Guide.Schedule> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (Guide.Schedule s : g.values()) {
+            if (!seen.add(s)) continue;
             n += s.start.length;
             for (String d : s.desc) chars += d.length();
         }
@@ -1678,8 +1683,14 @@ public final class Library {
         if (g.isEmpty() || trimmed) return;
         Exec.work(() -> {
             Map<String, Guide.Schedule> cut = new HashMap<>(g.size() * 2);
+            // Each shared schedule cut once (and still shared).
+            Map<Guide.Schedule, Guide.Schedule> once = new java.util.IdentityHashMap<>();
             for (Map.Entry<String, Guide.Schedule> e : g.entrySet()) {
-                Guide.Schedule s = Guide.window(e.getValue(), now - Guide.BEHIND_MS, now + 4 * 3600_000L, now + 2 * 3600_000L);
+                Guide.Schedule s = once.get(e.getValue());
+                if (s == null) {
+                    s = Guide.window(e.getValue(), now - Guide.BEHIND_MS, now + 4 * 3600_000L, now + 2 * 3600_000L);
+                    once.put(e.getValue(), s);
+                }
                 if (s.start.length > 0) cut.put(e.getKey(), s);
             }
             synchronized (this) {
@@ -1825,8 +1836,13 @@ public final class Library {
                                 again = true;
                                 continue;
                             }
+                            Map<Guide.Schedule, Guide.Schedule> shifted = new java.util.IdentityHashMap<>();
                             for (Map.Entry<String, Guide.Schedule> e : Guide.read(a.body, ids, names, now - shift, since).entrySet()) {
-                                if (!g.containsKey(e.getKey())) g.put(e.getKey(), GuideShift.by(e.getValue(), shift));
+                                if (g.containsKey(e.getKey())) continue;
+                                // A shared schedule shifted once, still shared.
+                                Guide.Schedule sh = shifted.get(e.getValue());
+                                if (sh == null) shifted.put(e.getValue(), sh = GuideShift.by(e.getValue(), shift));
+                                g.put(e.getKey(), sh);
                             }
                             Fetch.finish(a);
                             same &= Fetch.same(app, a);

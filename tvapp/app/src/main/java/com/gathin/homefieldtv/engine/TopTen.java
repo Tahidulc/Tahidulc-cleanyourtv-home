@@ -165,7 +165,7 @@ public final class TopTen {
         List<Catalog.Title> recent = Catalog.newest(all, 300);
         List<Catalog.Title> rated = new ArrayList<>(recent);
         rated.sort((a, b) -> Double.compare(score(b), score(a)));
-        return rated.subList(0, Math.min(max, rated.size()));
+        return new ArrayList<>(rated.subList(0, Math.min(max, rated.size())));
     }
 
     private static double score(Catalog.Title t) {

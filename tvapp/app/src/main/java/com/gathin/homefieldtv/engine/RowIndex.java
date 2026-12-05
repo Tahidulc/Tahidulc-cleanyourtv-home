@@ -27,7 +27,7 @@ import java.util.Map;
 public final class RowIndex {
     private RowIndex() {}
 
-    static final int MAGIC = 0x48465249; // "HFRI"
+    static final int MAGIC = 0x48465232, MAGIC_V1 = 0x48465249; // "HFR2"; "HFRI": Packed's table before SHARE_MAX
     /** At most this many categories are kept (each its first Shelves.ROW titles), and personal titles. */
     static final int MOST_CATEGORIES = 600, MOST_PERSONAL = 300;
     /**
@@ -150,7 +150,10 @@ public final class RowIndex {
         File f = file(c);
         if (!f.exists()) return false;
         try (Packed.In in = new Packed.In(f)) {
-            if (in.i() != MAGIC || !from.equals(in.s())) return false;
+            int magic = in.i();
+            if (magic == MAGIC_V1) in.legacy();
+            else if (magic != MAGIC) return false;
+            if (!from.equals(in.s())) return false;
             Map<String, Catalog.Title> byKey = new HashMap<>();
             List<Catalog.Category> films = cats(in, false, byKey), series = cats(in, true, byKey);
             int n = in.i();

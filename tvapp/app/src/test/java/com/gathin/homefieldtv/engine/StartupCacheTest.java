@@ -300,7 +300,10 @@ public class StartupCacheTest {
         File cf = new File(dir, "rt-channels.bin");
         String hid = ChannelCopy.hiddenKey(Collections.singleton("p2"));
         ChannelCopy.write(cf, 42, "fp", hid, 1234L, "http://g.invalid/x.xml", java.util.Arrays.asList(a, b, c, d), ix);
-        assertNull("another build's copy isn't used", ChannelCopy.read(cf, 43, "fp", hid));
+        ChannelCopy.Got update = ChannelCopy.read(cf, 43, "fp", hid);
+        assertNotNull("after an update the channels are still there", update);
+        assertNull("their lists made again by this build", update.mains);
+        assertEquals(4, update.raw.size());
         assertNull("another playlists' copy isn't used", ChannelCopy.read(cf, 42, "other", hid));
         ChannelCopy.Got other = ChannelCopy.read(cf, 42, "fp", "");
         assertNotNull(other);

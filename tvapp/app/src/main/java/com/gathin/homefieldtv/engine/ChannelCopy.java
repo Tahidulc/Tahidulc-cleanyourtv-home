@@ -17,13 +17,14 @@ import java.util.TreeSet;
  * lists as they were made: a channel of the lists (with its name for search and its guide category: Lists.Index), a
  * backup of one (Library.merged), or left out (its playlist hidden). Read back with the same playlists hidden, the lists
  * are made again without matching every name or reading every name's words; with others hidden, from the channels as
- * before. Made by this very build (BuildStamp) for these very playlists (their fingerprint), else not used; channels.tsv,
+ * before (and after an update: what was worked out is this build's to work out again, BuildStamp). Only for these very
+ * playlists (their fingerprint); channels.tsv,
  * the text copy before it, is still read once when it is all there is.
  */
 final class ChannelCopy {
     private ChannelCopy() {}
 
-    static final int MAGIC = 0x48464c32; // "HFL2"
+    static final int MAGIC = 0x48464c33, MAGIC_V2 = 0x48464c32; // "HFL3"; "HFL2": Packed's table before SHARE_MAX
     private static final int MAIN = 0, BACKUP = 1, LEFT_OUT = 2;
 
     /** A copy read back: every channel as read, and (made with these playlists hidden) the lists' channels made one. */
@@ -124,9 +125,14 @@ final class ChannelCopy {
     static Got read(File f, long stamp, String fingerprint, String hidden) {
         if (!f.exists()) return null;
         try (Packed.In in = new Packed.In(f)) {
-            if (in.i() != MAGIC || in.l() != stamp) return null;
+            int magic = in.i();
+            if (magic == MAGIC_V2) in.legacy();
+            else if (magic != MAGIC) return null;
+            // Made by another build (an update): the channels as they were all the same, the lists made again from them
+            // (what this build works out from the names may differ). Never a start with no channels after an update.
+            boolean sameBuild = in.l() == stamp;
             if (!in.s().equals(fingerprint)) return null;
-            boolean same = in.s().equals(hidden);
+            boolean same = in.s().equals(hidden) && sameBuild;
             long at = in.l();
             String guideUrl = in.s();
             int n = in.i(), mainsN = in.i();

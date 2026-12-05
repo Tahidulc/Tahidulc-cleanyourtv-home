@@ -327,7 +327,8 @@ public final class Catalog {
         Category(String playlist, String name, List<Title> titles, int count) {
             this.playlist = playlist == null ? "" : playlist;
             this.name = name;
-            this.titles = Collections.unmodifiableList(titles);
+            // Never a view of a list that can change after (a subList's owner added to: ConcurrentModificationException).
+            this.titles = Collections.unmodifiableList(titles instanceof ArrayList ? titles : new ArrayList<>(titles));
             this.count = Math.max(count, titles.size());
         }
     }
@@ -605,6 +606,20 @@ public final class Catalog {
         // Let go for live TV, or not read yet: the light row index's (their first titles), so the rows show at once.
         if (l.isEmpty() && (asleep || !read)) return RowIndex.categories(series);
         return l;
+    }
+
+    /**
+     * The light row index read now if it isn't held (a few hundred KB of Packed: a few ms), before Home or Movies is made,
+     * so the page opens with its rows rather than none ("rows page=home from=none rows=0/0" on the Streamer, 4 Dec: the
+     * page was made before ensure()'s background read of it). True when it holds rows.
+     */
+    public boolean indexNow() {
+        if (read && !asleep) return true;
+        try {
+            return RowIndex.read(app, filesOf(Sources.visible(app)));
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     /** Whether the rows come from the light row index now (the catalogue let go, or not read yet). */
@@ -1758,7 +1773,9 @@ public final class Catalog {
 
     /**
      * One playlist's own categories into out, in its provider's order (its uncategorised titles last, under "Movies" or
-     * "TV shows"): each the part of its category's list its titles were put in (a view, never a copy); none left empty.
+     * "TV shows"): each the part of its category's list its titles were put in, copied: the next playlist's titles of a
+     * category by the same name are added to that list after, and a view of it then threw (ConcurrentModificationException
+     * as Home and Browse made their rows, the Streamer 3 Dec); none left empty.
      */
     private static void spans(String source, java.util.Collection<String> names, String none, Map<String, List<Title>> cats,
                               Map<String, Integer> at, List<Category> out) {
@@ -1769,7 +1786,7 @@ public final class Catalog {
             if (l == null) continue;
             Integer from = at.get(name);
             int a = from == null ? 0 : from;
-            if (l.size() > a) out.add(new Category(source, name, l.subList(a, l.size())));
+            if (l.size() > a) out.add(new Category(source, name, new ArrayList<>(l.subList(a, l.size()))));
         }
     }
 
