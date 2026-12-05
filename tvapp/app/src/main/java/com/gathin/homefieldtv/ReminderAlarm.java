@@ -17,7 +17,9 @@ import java.util.List;
  * in the guide), exact where Android allows it. It never wakes the TV: while its screen is off the card waits, looked at
  * again every half minute, and shows once the screen is on if the programme began less than three minutes before (too
  * late after that, it goes). Made again when a reminder is set or cancelled, when the app starts, when the TV starts
- * (BOOT_COMPLETED) and after an update (MY_PACKAGE_REPLACED), since Android forgets alarms then.
+ * (BOOT_COMPLETED) and after an update (MY_PACKAGE_REPLACED), since Android forgets alarms then. A game's card comes at
+ * its kick-off; three minutes before, the alarm also looks at its kick-off again (KickOffs.kickoff) and moves the card
+ * when the game was put back.
  */
 public final class ReminderAlarm extends BroadcastReceiver {
     private static final String FIRE = "com.gathin.homefieldtv.REMINDER";
@@ -63,10 +65,42 @@ public final class ReminderAlarm extends BroadcastReceiver {
             if (on(c)) {
                 for (Reminders.Reminder r : due) {
                     ReminderCard.show(c, r);
-                    Reminders.remove(c, r.key, r.start);
+                    if (r.isGame()) Reminders.drop(c, r.id());
+                    else Reminders.remove(c, r.key, r.start);
                 }
+            }
+            // A game's kick-off a few minutes away: looked at again on ESPN (off the main thread), its card moved with a
+            // game put back; the alarm made again after.
+            List<Reminders.Reminder> check = Reminders.toCheck(c, now);
+            if (!check.isEmpty()) {
+                Context app = c.getApplicationContext();
+                PendingResult pending = goAsync();
+                new Thread(() -> {
+                    try {
+                        recheck(app, check);
+                    } finally {
+                        schedule(app);
+                        if (pending != null) pending.finish();
+                    }
+                }, "kick-off").start();
+                return;
             }
         }
         schedule(c);
+    }
+
+    /** Games' kick-offs looked at again: each kept at the kick-off ESPN gives now (the same when it doesn't answer). */
+    static void recheck(Context app, List<Reminders.Reminder> check) {
+        for (Reminders.Reminder r : check) {
+            long found;
+            try {
+                found = KickOffs.kickoff(r);
+            } catch (RuntimeException e) {
+                found = -1L;
+            }
+            // Cancelled meanwhile: let go.
+            if (!Reminders.hasGame(app, r.game)) continue;
+            Reminders.add(app, r.checkedAt(KickOffs.moved(r.start, found, System.currentTimeMillis())));
+        }
     }
 }

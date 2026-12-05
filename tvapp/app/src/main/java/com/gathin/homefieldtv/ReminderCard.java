@@ -37,7 +37,9 @@ import java.util.ArrayDeque;
  * title, its time and channel, the reminder's message, and Watch (OK), Remind again in 5 min and Dismiss (Back). It waits
  * a second and a half before it takes the remote (a key already on its way doesn't answer it); it goes by itself after
  * about 30 seconds. Shown in a window over other apps where Android lets Homefield TV (Display over other apps, asked
- * for once); otherwise as a notification that asks to come up full screen (ReminderActivity), Android permitting.
+ * for once); otherwise as a notification that asks to come up full screen (ReminderActivity), Android permitting. A
+ * game's reminder (KickOffs) comes in the same card at its kick-off: "Arsenal v Chelsea", "Kick-off now · Premier
+ * League", Watch tuning the channel that shows it best then.
  */
 final class ReminderCard {
     private ReminderCard() {}
@@ -45,6 +47,8 @@ final class ReminderCard {
     static final long SHOW_MS = 30_000L, HOLD_MS = 1_500L;
     /** The channel to open, given to TvActivity (and the moment the card was answered). */
     static final String EXTRA_KEY = "reminder_key", EXTRA_AT = "reminder_at";
+    /** A game's reminder (Reminders.join of it), given to TvActivity with EXTRA_KEY. */
+    static final String EXTRA_GAME = "reminder_game";
     private static final String CHANNEL = "reminders", PREFS = "reminders_ui";
     /** Cards due while one is up, shown after it. */
     private static final ArrayDeque<Reminders.Reminder> waiting = new ArrayDeque<>();
@@ -97,10 +101,20 @@ final class ReminderCard {
         ReminderAlarm.schedule(app);
     }
 
-    /** OK on a card: Homefield TV opened on the channel. */
-    static void watch(Context c, String key) {
+    /**
+     * Homefield TV opened on a reminder's channel: a programme's by its key; a game's with the reminder itself
+     * (EXTRA_GAME), its channel looked for again then (KickOffs.watch).
+     */
+    static Intent open(Context c, Reminders.Reminder r) {
         Intent i = new Intent(c, TvActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(EXTRA_KEY, key).putExtra(EXTRA_AT, System.currentTimeMillis());
+                .putExtra(EXTRA_KEY, r.key).putExtra(EXTRA_AT, System.currentTimeMillis());
+        if (r.isGame()) i.putExtra(EXTRA_GAME, Reminders.join(java.util.Collections.singletonList(r)));
+        return i;
+    }
+
+    /** OK on a card: Homefield TV opened on the channel (a game's: the best one showing it now, else its page). */
+    static void watch(Context c, Reminders.Reminder r) {
+        Intent i = open(c, r);
         try {
             c.startActivity(i);
         } catch (RuntimeException ignored) {
@@ -163,8 +177,10 @@ final class ReminderCard {
      * row per channel), else the name it had when the reminder was set.
      */
     static String channelName(Context c, Reminders.Reminder r) {
-        com.gathin.homefieldtv.engine.Channel ch = com.gathin.homefieldtv.engine.Library.get(c).byKey(r.key);
-        return ch == null ? r.channel : com.gathin.homefieldtv.prefs.ChannelEdits.name(ch);
+        com.gathin.homefieldtv.engine.Channel ch = r.key.isEmpty() ? null : com.gathin.homefieldtv.engine.Library.get(c).byKey(r.key);
+        if (ch != null) return com.gathin.homefieldtv.prefs.ChannelEdits.name(ch);
+        // A game's with no channel found when it was set: its competition.
+        return r.channel.isEmpty() && r.isGame() ? r.comp : r.channel;
     }
 
     // ---- the notification, where the card can't go over other apps ---------------------------------------------
@@ -178,15 +194,14 @@ final class ReminderCard {
         }
         nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH));
         int id = r.id().hashCode();
-        Intent go = new Intent(app, TvActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(EXTRA_KEY, r.key).putExtra(EXTRA_AT, System.currentTimeMillis());
+        Intent go = open(app, r);
         PendingIntent watch = PendingIntent.getActivity(app, id, go, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent full = PendingIntent.getActivity(app, id + 1, ReminderActivity.intent(app, r),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         long now = System.currentTimeMillis();
         Notification n = new Notification.Builder(app, CHANNEL)
                 .setSmallIcon(R.drawable.ic_reminder)
-                .setContentTitle(when(now, r.start) + ": " + r.title)
+                .setContentTitle((r.isGame() ? KickOffs.startWords(r.sport, r.start, now) : when(now, r.start)) + ": " + r.title)
                 .setContentText(channelName(app, r) + "  ·  " + LiveText.hm(r.start))
                 .setCategory(Notification.CATEGORY_REMINDER)
                 .setContentIntent(watch)
@@ -254,7 +269,7 @@ final class ReminderCard {
 
         @Override public void ok() {
             close();
-            watch(app, r.key);
+            watch(app, r);
         }
 
         @Override public void again() {
@@ -420,7 +435,7 @@ final class ReminderCard {
             laidW = w;
             read();
             float pad = Ui.f(PAD), across = w - pad * 2f;
-            String title = r.title == null || r.title.isEmpty() ? "Your programme" : r.title;
+            String title = r.title == null || r.title.isEmpty() ? (r.isGame() ? "Your game" : "Your programme") : r.title;
             titleL = InfoCard.lines(title, titleP, Math.round(w * TITLE_ROOM), TITLE_LINES, TITLE_SPACING);
             msgL = InfoCard.lines(msg, msgP, Math.round(across), MSG_LINES, MSG_SPACING);
             subFit = Ui.fit(sub, subP, across);
@@ -472,7 +487,18 @@ final class ReminderCard {
             if (read) return;
             read = true;
             com.gathin.homefieldtv.engine.Library lib = com.gathin.homefieldtv.engine.Library.get(getContext());
-            ch = lib.byKey(r.key);
+            ch = r.key.isEmpty() ? null : lib.byKey(r.key);
+            if (r.isGame()) {
+                // A game's: "Kick-off now · Premier League", the channel kept when it was set (Watch looks again), the
+                // channel's logo (else the competition's) on its own colour.
+                long now = System.currentTimeMillis();
+                String channel = ch == null ? r.channel : com.gathin.homefieldtv.prefs.ChannelEdits.name(ch);
+                name = channel.isEmpty() ? r.comp : channel;
+                sub = KickOffs.sub(r, now);
+                msg = KickOffs.message(r.title, channel, r.sport, r.start, now);
+                pic = "";
+                return;
+            }
             com.gathin.homefieldtv.engine.Guide.Schedule s = ch == null ? null : lib.schedule(ch.key);
             int i = s == null ? -1 : s.at(r.start + 1);
             int n = ch == null ? 0 : lib.number(ch);
@@ -556,7 +582,7 @@ final class ReminderCard {
             long left = r.start - System.currentTimeMillis(), second = left / 1000;
             if (second != countdownFor) {
                 countdownFor = second;
-                countdown = countdown(left);
+                countdown = r.isGame() ? KickOffs.pill(r.sport) : countdown(left);
             }
             float pw = pillP.measureText(countdown) + Ui.f(36f), ph = Ui.f(44f);
             rect.set(w - pad - pw, ky - Ui.f(30f), w - pad, ky - Ui.f(30f) + ph);

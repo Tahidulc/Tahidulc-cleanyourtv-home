@@ -201,7 +201,7 @@ final class MyListScreen extends Screen implements DialogCard.Host {
             if (r.start >= end || tonight.size() >= 3) continue;
             Channel c = Library.get(tv).byKey(r.key);
             int n = c == null ? 0 : Library.get(tv).number(c);
-            String channel = (n > 0 ? n + " " : "") + (c == null ? r.channel : ChannelEdits.name(c));
+            String channel = (n > 0 ? n + " " : "") + ReminderCard.channelName(tv, r);
             tonight.add(new String[]{LiveText.hm(r.start), r.title, channel});
         }
     }
@@ -320,7 +320,7 @@ final class MyListScreen extends Screen implements DialogCard.Host {
             Channel c = lib.byKey(r.key);
             e.title = r.title;
             e.live = r.start <= now;
-            e.sub = (e.live ? "On now" : Ui.day(r.start, now) + " " + LiveText.hm(r.start)) + " · " + (c == null ? r.channel : ChannelEdits.name(c));
+            e.sub = (e.live ? "On now" : Ui.day(r.start, now) + " " + LiveText.hm(r.start)) + " · " + ReminderCard.channelName(tv, r);
             e.time = e.live ? "LIVE" : LiveText.hm(r.start);
             e.bell = !e.live;
             place(e, lib, c, r.start);
@@ -480,6 +480,12 @@ final class MyListScreen extends Screen implements DialogCard.Host {
             tv.openTitle((Catalog.Title) o);
         } else if (o instanceof Recordings.Recording) {
             playRecording((Recordings.Recording) o);
+        } else if (o instanceof Reminders.Reminder && ((Reminders.Reminder) o).isGame()) {
+            // A game's: on now, the channel that shows it best; to come, when it kicks off.
+            Reminders.Reminder r = (Reminders.Reminder) o;
+            long now = System.currentTimeMillis();
+            if (r.start <= now) KickOffs.watch(tv, r);
+            else Toast.makeText(tv, r.title + ": " + Ui.day(r.start, now) + " at " + LiveText.hm(r.start) + ".", Toast.LENGTH_SHORT).show();
         } else {
             Channel c = e.ch;
             long start = o instanceof Reminders.Reminder ? ((Reminders.Reminder) o).start : (Long) ((Object[]) o)[1];

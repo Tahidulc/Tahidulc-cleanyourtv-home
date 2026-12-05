@@ -17,26 +17,25 @@ import com.gathin.homefieldtv.engine.Reminders;
  * itself after about 20 seconds.
  */
 public final class ReminderActivity extends Activity implements ReminderCard.Face.Answer {
-    private static final String KEY = "key", CHANNEL = "channel", LOGO = "logo", TITLE = "title", START = "start", END = "end";
+    /** The reminder, as Reminders keeps it (a programme's or a game's). */
+    private static final String REMINDER = "reminder";
     private final Handler h = new Handler(Looper.getMainLooper());
     private Reminders.Reminder r;
 
     static Intent intent(Context c, Reminders.Reminder r) {
         return new Intent(c, ReminderActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY)
-                .putExtra(KEY, r.key).putExtra(CHANNEL, r.channel).putExtra(LOGO, r.logo).putExtra(TITLE, r.title)
-                .putExtra(START, r.start).putExtra(END, r.end);
+                .putExtra(REMINDER, Reminders.join(java.util.Collections.singletonList(r)));
     }
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         Intent i = getIntent();
-        String key = i == null ? null : i.getStringExtra(KEY);
-        if (key == null || key.isEmpty()) {
+        java.util.List<Reminders.Reminder> got = Reminders.parse(i == null ? null : i.getStringExtra(REMINDER));
+        if (got.isEmpty()) {
             finish();
             return;
         }
-        r = new Reminders.Reminder(key, i.getStringExtra(CHANNEL), i.getStringExtra(LOGO), i.getStringExtra(TITLE),
-                i.getLongExtra(START, 0L), i.getLongExtra(END, 0L));
+        r = got.get(0);
         ReminderCard.Looks.ready(this);
         FrameLayout root = new FrameLayout(this);
         ReminderCard.Face face = new ReminderCard.Face(this, r, this);
@@ -53,7 +52,7 @@ public final class ReminderActivity extends Activity implements ReminderCard.Fac
     }
 
     @Override public void ok() {
-        ReminderCard.watch(this, r.key);
+        ReminderCard.watch(this, r);
         close();
     }
 

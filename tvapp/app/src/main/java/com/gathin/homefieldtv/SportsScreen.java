@@ -20,6 +20,7 @@ import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Guide;
 import com.gathin.homefieldtv.engine.Library;
+import com.gathin.homefieldtv.engine.Reminders;
 import com.gathin.homefieldtv.sports.Espn;
 import com.gathin.homefieldtv.sports.F1;
 import com.gathin.homefieldtv.sports.Game;
@@ -66,7 +67,7 @@ import java.util.Set;
  * <p>Up from the top of a list goes to the pills; Left and Right (or OK) there pick a section, Down comes back, Up goes on
  * to the tab bar; Back at a section's root goes up to the tab bar too.
  */
-final class SportsScreen extends Screen {
+final class SportsScreen extends Screen implements DialogCard.Host {
     private static final long REFRESH_MS = 30_000L, REST_MS = 300L;
     /** The sections. */
     static final int LIVE = 0, TODAY = 1, TOMORROW = 2, YESTERDAY = 3, TABLES = 4, FORMULA = 5;
@@ -76,6 +77,8 @@ final class SportsScreen extends Screen {
     static final int PILLS = 1, LIST = 2, SIDES = 3, LEAGUES = 4, TABLE = 5, DRIVERS = 6;
 
     private Hub hub;
+    /** The over-apps question, the first time a reminder is set (the guide's). */
+    private DialogCard dialog;
     int zone = LIST;
     int section = TODAY;
     /** The pill the remote is on (while on the pills). */
@@ -150,6 +153,9 @@ final class SportsScreen extends Screen {
         // No background of its own: its page draws its opaque ground first (a full screen of fill saved each frame).
         hub = new Hub();
         f.addView(hub, new FrameLayout.LayoutParams(-1, -1));
+        dialog = new DialogCard(tv);
+        dialog.setHost(this);
+        f.addView(dialog, new FrameLayout.LayoutParams(-1, -1));
         return f;
     }
 
@@ -400,6 +406,7 @@ final class SportsScreen extends Screen {
     // ---- the remote -------------------------------------------------------------------------------------------------
 
     @Override boolean key(int code, KeyEvent e) {
+        if (asking()) return dialog.key(code);
         boolean used;
         switch (zone) {
             case PILLS:
@@ -558,7 +565,41 @@ final class SportsScreen extends Screen {
         }
     }
 
+    /** The over-apps question up (asked once, the first reminder set). */
+    private boolean asking() {
+        return dialog != null && dialog.showing();
+    }
+
+    @Override public void answered(DialogCard d, RowList.Row answer) {
+        d.hide(null);
+        GuideActions.answered(tv, answer);
+    }
+
+    /**
+     * OK held on a game in the list, as in the guide: its kick-off reminder set (a game still to start) or taken off,
+     * a bell beside its kick-off while it is. Anywhere else, as OK.
+     */
+    @Override void okLong() {
+        if (asking() || zone != LIST) {
+            ok();
+            return;
+        }
+        SportsData.Item it = chosen();
+        if (it == null) return;
+        if (!KickOffs.has(tv, it) && !KickOffs.upcoming(it, System.currentTimeMillis())) {
+            ok();
+            return;
+        }
+        boolean ask = KickOffs.toggle(tv, it, channels.get(it.key));
+        hub.reminded();
+        if (ask && tv.isTop(this)) GuideActions.ask(tv, dialog);
+    }
+
     @Override void ok() {
+        if (asking()) {
+            dialog.ok();
+            return;
+        }
         switch (zone) {
             case PILLS:
                 choose(pill);
@@ -595,6 +636,10 @@ final class SportsScreen extends Screen {
     }
 
     @Override boolean back() {
+        if (asking()) {
+            dialog.hide(null);
+            return true;
+        }
         switch (zone) {
             case PILLS:
                 zone = home();
@@ -796,6 +841,12 @@ final class SportsScreen extends Screen {
             laidOut();
         }
 
+        /** A kick-off reminder set or taken off: the rows' bells and the card's words again. */
+        void reminded() {
+            hintFor = null;
+            invalidate();
+        }
+
         /** Today's places worked out again (a new list): each section's label and each row, and each row's look. */
         void laidOut() {
             heads.clear();
@@ -984,6 +1035,7 @@ final class SportsScreen extends Screen {
         }
 
         private void row(Canvas c, SportsData.Item it, float y) {
+            boolean bells = Reminders.any(getContext());
             RowLook l = looks.get(it);
             if (l == null) {
                 l = look(it);
@@ -1044,6 +1096,10 @@ final class SportsScreen extends Screen {
                 c.drawRoundRect(r, x(11f), x(11f), fill);
                 koP.setColor(ink);
                 c.drawText(l.kickOff, r.centerX() - koP.measureText(l.kickOff) / 2f, Type.centred(koP, cy), koP);
+                // A kick-off reminder set: a small bell beside the kick-off (amber; dark on the remote's white row).
+                if (bells && Reminders.hasGame(getContext(), it.key)) {
+                    Icons07.draw(c, Icons07.BELL, r.right + x(16f), cy, x(20f), k > 0.5f ? Look07.INK : Look07.AMBER);
+                }
             }
             if (!l.clock.isEmpty()) {
                 clockP.setColor(l.live ? Theme.mix(0xFFFFB3AE, 0xFFC8231B, k) : Theme.mix(Look07.L3 | 0xFF000000, 0xFF8A8A8E, k));
@@ -1228,6 +1284,11 @@ final class SportsScreen extends Screen {
                 hintSide = side;
                 String hint = zone == SIDES ? "OK  Open " + (side == 0 ? it.home : it.away) + "'s page: the squad and the players"
                         : football(it) ? "OK  The game's page  ·  Right  Its clubs' pages" : "OK  Open the game's page, live in step with your channel";
+                // A game still to start: hold OK for its kick-off reminder (as in the guide).
+                if (zone != SIDES && KickOffs.has(tv, it)) hint = "OK  The game's page  ·  Hold OK  Cancel the kick-off reminder";
+                else if (zone != SIDES && KickOffs.upcoming(it, System.currentTimeMillis())) {
+                    hint = (football(it) ? "OK  The game's page  ·  Right  Its clubs" : "OK  The game's page") + "  ·  Hold OK  Remind me at kick-off";
+                }
                 hintWords = Ui.fit(hint, hintP, bw);
             }
             c.drawText(hintWords, bx, Type.centred(hintP, x(y + 14f + 10.5f)), hintP);
