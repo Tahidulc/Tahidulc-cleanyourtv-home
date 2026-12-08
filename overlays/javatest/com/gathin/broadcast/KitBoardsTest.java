@@ -218,4 +218,12 @@ public class KitBoardsTest {
         TilesBoard.Kit plain = new TilesBoard.Kit("home", 0xFF1F5FBF, 0xFF1F5FBF, TilesBoard.Pattern.PLAIN, 0, false);
         assertArrayEquals(new int[]{0xFF1F5FBF, 0xFF1F5FBF}, KitBoards.wingTones(plain));
     }
+
+    @Test public void skyBoardsTakeTheCompetitionsColourButThePremierLeagueKeepsSkyBlue() {
+        assertArrayEquals(new int[]{KitBoards.SKY_TOP, KitBoards.SKY_FOOT}, KitBoards.skyShades(KitBoards.SKY_PREMIER));
+        int[] green = KitBoards.skyShades(0xFF0B7A3E);
+        assertTrue(BoardColours.luminance(green[0]) > BoardColours.luminance(0xFF0B7A3E));
+        assertTrue(BoardColours.luminance(green[1]) < BoardColours.luminance(0xFF0B7A3E));
+        assertEquals(0xFF000000, green[0] & 0xFF000000);
+    }
 }

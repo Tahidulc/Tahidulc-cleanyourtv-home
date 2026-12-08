@@ -420,7 +420,7 @@ public final class KitBoards {
         cv.clipPath(outer);
         if (sky) {
             // the header in the Sky boards' own blue with its chevron, the icon larger
-            skyGround(cv, left, 0, right, hh, false);
+            skyGround(cv, left, 0, right, hh, skyColour(d));
             emblem(cv, d, left + u * 0.22f + hh * 0.35f * SKY_ICON, hh / 2f, hh * 0.62f * SKY_ICON, hh * 1.1f * SKY_ICON, 1f);
         } else {
             // the header in the competition's colour, a faint fall from top to foot, a dark hairline under it
@@ -513,13 +513,13 @@ public final class KitBoards {
         cv.clipPath(outer);
         if (sky) {
             // Sky Ribbon's endcaps in its own blue with the chevron over them (the clock's red in added time)
-            skyGround(cv, left, 0, x[1], u, false);
+            skyGround(cv, left, 0, x[1], u, skyColour(d));
             if (d.stoppage) {
                 fill.setColor(0xFF000000);
                 fill.setShader(c.lgradient(0, 0, 0, u, CompBug.lighter(RED, 0.07f), CompBug.darker(RED, 0.08f)));
                 cv.drawRect(x[6], 0, right, u, fill);
             } else {
-                skyGround(cv, x[6], 0, right, u, true);
+                skyGround(cv, x[6], 0, right, u, skyColour(d));
             }
             // the clubs' sections and the seam between their wells flat white
             fill.setShader(null);
@@ -803,13 +803,14 @@ public final class KitBoards {
     }
 
     /**
-     * A Sky board's blue ground over (l, t) to (r, b): bright royal deepening from top to foot, the sweep's soft light bands
-     * over it fading out toward the foot, kept to the rectangle. Its gradients are kept (CompBug.lgradient), its bands made
-     * on size change. flip is kept for the callers; the ground no longer runs across.
+     * A Sky board's ground over (l, t) to (r, b) in the competition's colour: a touch brighter at the top, deepening to its
+     * foot, the sweep's soft light bands over it fading out toward the foot, kept to the rectangle. Its gradients are kept
+     * (CompBug.lgradient), its bands made on size change.
      */
-    private void skyGround(Canvas cv, float l, float t, float rr, float b, boolean flip) {
+    private void skyGround(Canvas cv, float l, float t, float rr, float b, int comp) {
+        int[] shade = skyShades(comp);
         fill.setColor(0xFF000000);
-        fill.setShader(c.lgradient(0, t, 0, b, SKY_TOP, SKY_FOOT));
+        fill.setShader(c.lgradient(0, t, 0, b, shade[0], shade[1]));
         cv.drawRect(l, t, rr, b, fill);
         fill.setShader(c.lgradient(0, t, 0, t + (b - t) * SKY_SWEEP_FADE, SKY_SWEEP, 0x00FFFFFF));
         cv.save();
@@ -817,6 +818,28 @@ public final class KitBoards {
         cv.drawPath(chevron, fill);
         cv.restore();
         fill.setShader(null);
+    }
+
+    /**
+     * A Sky board's competition colour: Team Capsule's for each competition, but the Premier League keeps the broadcast's
+     * own Sky blue (SKY_PREMIER, which skyShades draws as SKY_TOP to SKY_FOOT).
+     */
+    private static int skyColour(CompBug.Data d) {
+        int c = capColour(d.compKind, d.compSlug, d.comp);
+        return c == 0xFF37003C || c == PL_PURPLE ? SKY_PREMIER : c;
+    }
+
+    /** The Premier League's Sky ground, a marker colour for skyShades (its top shade). */
+    static final int SKY_PREMIER = SKY_TOP;
+
+    /**
+     * Pure: a Sky board's ground from the competition's colour, {top, foot}: the Sky blue as the broadcast has it for the
+     * Premier League, any other lifted a little at the top and deepened at the foot.
+     */
+    static int[] skyShades(int comp) {
+        if (comp == SKY_PREMIER) return new int[]{SKY_TOP, SKY_FOOT};
+        int base = CompBug.solid(comp);
+        return new int[]{BoardColours.mix(base, 0xFFFFFFFF, 0.1f), BoardColours.mix(base, 0xFF000000, 0.3f)};
     }
 
     /**
