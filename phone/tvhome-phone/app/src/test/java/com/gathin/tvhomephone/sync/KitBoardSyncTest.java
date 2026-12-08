@@ -19,7 +19,7 @@ import java.util.Collections;
 public class KitBoardSyncTest {
     @Test public void eachKitBoardIsTakenInAndPassedOn() throws Exception {
         Context c = RuntimeEnvironment.getApplication();
-        for (String look : new String[]{"TILES_V2", "STACK_CARD", "BROADCAST_BAR", "TEAM_CAPSULE"}) {
+        for (String look : new String[]{"TILES_V2", "STACK_CARD", "BROADCAST_BAR", "TEAM_CAPSULE", "SKY_STACK", "SKY_RIBBON"}) {
             JSONObject item = new JSONObject().put("type", "setting").put("key", "board.style").put("data", SyncSettingsList.data(look, "s"));
             SyncSettingsList.write(c, Collections.singletonList(item));
             assertEquals(look, c.getSharedPreferences("score_overlay", Context.MODE_PRIVATE).getString("style", ""));

@@ -63,6 +63,7 @@ public final class CompIcons {
         rule("uefa.europa", 0.25f, 0f, 0.75f, 0.53f, ALL, 0);          // the trophy in its arcs
         rule("uefa.europa.conf", 0.25f, 0f, 0.75f, 0.51f, ALL, 0);
         rule("eng.fa", 0.05f, 0f, 0.95f, 0.57f, WHITE, 0);             // the trophy, white on its blue
+        rule("fifa.cwc", 0.18f, 0.17f, 0.82f, 0.80f, ALL, 0.25f);      // the trophy inside "Club World Cup" and FIFA
         rule("eng.league_cup", 0.37f, 0.77f, 0.50f, 0.915f, WHITE, 0);  // the EFL's ball at the shield's foot
         rule("eng.2", 0.32f, 0.50f, 0.68f, 0.73f, INK, 0);             // the EFL's ball on the Sky Bet shields
         rule("eng.3", 0.32f, 0.50f, 0.68f, 0.73f, INK, 0);
@@ -129,7 +130,7 @@ public final class CompIcons {
         if (n.trim().isEmpty()) return "";
         if (n.contains(" nations league ")) return "uefa.nations";
         if (n.contains(" world cup ")) {
-            if (!n.contains(" qualif")) return n.contains(" club ") ? s : "fifa.world";
+            if (!n.contains(" qualif")) return n.contains(" club ") ? "fifa.cwc" : "fifa.world";
             return n.contains(" uefa ") || n.contains(" europe") || n.equals(" world cup qualifying ") ? "fifa.worldq.uefa" : s;
         }
         if (n.contains(" euro ") || n.contains(" european championship")) return n.contains(" qualif") ? "uefa.euroq" : "uefa.euro";
@@ -210,7 +211,7 @@ public final class CompIcons {
                 {"esp.1", "LL"}, {"esp.copa_del_rey", "CDR"}, {"esp.super_cup", "SC"}, {"ita.1", "SA"}, {"ger.1", "BL"},
                 {"fra.1", "L1"}, {"ned.1", "ERE"}, {"por.1", "LP"}, {"usa.1", "MLS"}, {"mex.1", "LMX"}, {"uefa.nations", "UNL"},
                 {"fifa.worldq.uefa", "WCQ"}, {"uefa.euroq", "EQ"}, {"fifa.world", "WC"}, {"uefa.euro", "EURO"},
-                {"fifa.friendly", "FR"}};
+                {"fifa.friendly", "FR"}, {"fifa.cwc", "CWC"}};
         for (String[] x : m) MONO.put(x[0], x[1]);
     }
 

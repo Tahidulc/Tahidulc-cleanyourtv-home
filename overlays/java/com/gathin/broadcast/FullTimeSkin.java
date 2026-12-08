@@ -184,6 +184,29 @@ public final class FullTimeSkin {
         return s;
     }
 
+    /**
+     * Sky Stack and Sky Ribbon: the Stacked card's and the Broadcast Bar's skins (their corners, how they come on) in the Sky
+     * boards' own blue, whatever the competition (the box electric to royal, white reading on all of it), the tab white as
+     * their panels, the competition's logo faint in the header and the club blocks the kits as worn.
+     */
+    private static Skin sky(String look) {
+        boolean stack = "SKY_STACK".equals(look);
+        Skin s = make(stack ? "sky-stack" : "sky-ribbon", "Outfit", 800, stack ? 14 : 12, KitBoards.SKY_ROYAL & 0xFFFFFF,
+                BoardColours.mix(KitBoards.SKY_ELECTRIC, KitBoards.SKY_ROYAL, 0.5f) & 0xFFFFFF, KitBoards.SKY_ROYAL & 0xFFFFFF,
+                KitBoards.SKY_PANEL & 0xFFFFFF, KitBoards.SKY_WELL_TOP & 0xFFFFFF, stack ? "rise" : "wipe");
+        s.panelTop = KitBoards.SKY_ELECTRIC;
+        s.panelFoot = KitBoards.SKY_ROYAL;
+        s.mark = true;
+        s.kits = true;
+        return s;
+    }
+
+    /** Pure: a look whose skin keeps its own colours whatever the competition (the Sky boards' blue). */
+    private static boolean ownColours(String look) {
+        String l = look == null ? "" : look.trim().toUpperCase(Locale.ROOT);
+        return "SKY_STACK".equals(l) || "SKY_RIBBON".equals(l);
+    }
+
     /** The default skin: the page as it was (its box rounded, in the default navy). */
     public static Skin standard() {
         Skin s = new Skin(DEFAULT);
@@ -209,7 +232,7 @@ public final class FullTimeSkin {
     }
 
     /**
-     * The colour always from the competition watched, whatever the look: the box's gradient, the header, the tab and the
+     * The colour from the competition watched, whatever the look but the Sky boards' (their own blue): the box's gradient, the header, the tab and the
      * accent; the skin keeps its typeface, shapes and how it comes and goes. Unknown: the default navy.
      */
     private static Skin recolour(Skin s, CompBug.Kind watched) {
@@ -236,7 +259,8 @@ public final class FullTimeSkin {
      * competitions' looks and the retro boards: their competition's. Anything else, or nothing: the default.
      */
     public static Skin of(String look, CompBug.Kind game) {
-        return recolour(ofLook(look, game), game);
+        Skin s = ofLook(look, game);
+        return ownColours(look) ? s : recolour(s, game);
     }
 
     private static Skin ofLook(String look, CompBug.Kind game) {
@@ -247,6 +271,7 @@ public final class FullTimeSkin {
         }
         if ("TILES".equals(l)) return tiles(game != null && !game.lab() ? game : null);
         if ("TILES_V2".equals(l) || "STACK_CARD".equals(l) || "BROADCAST_BAR".equals(l) || "TEAM_CAPSULE".equals(l)) return kitBoard(l, game != null && !game.lab() ? game : null);
+        if ("SKY_STACK".equals(l) || "SKY_RIBBON".equals(l)) return sky(l);
         Skin s = own(l);
         if (s != null) return s;
         CompBug.Kind k = BroadcastData.kindOf(l);

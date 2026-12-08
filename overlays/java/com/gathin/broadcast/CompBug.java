@@ -55,10 +55,12 @@ public final class CompBug {
          * The kit boards (KitBoards): Tiles' data (the kits as worn, the competition's colour and icon) in three other shapes:
          * Tiles V2 (one slanted bar, the clock in a pill under it), Stacked card (a corner card, a row a club) and Broadcast
          * Bar (one flat row of seven segments); and Team Capsule (one round-ended capsule: the kits' wings and the score on
-         * the competition's colour between them, the clock in a pill under it).
+         * the competition's colour between them, the clock in a pill under it). Sky Stack and Sky Ribbon: the Stacked card and
+         * the Broadcast Bar in a light palette of their own (a fixed royal blue, white panels, obsidian figures).
          */
         TILES_V2("Tiles V2", KitBoards.V2_TALL), STACK_CARD("Stacked card", KitBoards.STACK_TALL),
-        BROADCAST_BAR("Broadcast Bar", KitBoards.BAR_TALL), TEAM_CAPSULE("Team Capsule", KitBoards.CAPSULE_TALL);
+        BROADCAST_BAR("Broadcast Bar", KitBoards.BAR_TALL), TEAM_CAPSULE("Team Capsule", KitBoards.CAPSULE_TALL),
+        SKY_STACK("Sky Stack", KitBoards.STACK_TALL), SKY_RIBBON("Sky Ribbon", KitBoards.BAR_TALL);
 
         public final String label;
         /** How much taller than one row it is drawn. */
@@ -220,7 +222,8 @@ public final class CompBug {
             case TICKER: return new int[]{0xFF080A10, INK, 0xFFCFD5E4, VIOLET};
             case DUO: return new int[]{0xFF080A10, INK, 0xFFB9BFCC, VIOLET};
             case LED: return new int[]{0xFF050505, AMBER, 0xFFC98A1A, LED_RED};
-            case TILES: case TILES_V2: case STACK_CARD: case BROADCAST_BAR: case TEAM_CAPSULE: return new int[]{0xFF14161F, INK, 0xFFB3B9C9, VIOLET};
+            case TILES: case TILES_V2: case STACK_CARD: case BROADCAST_BAR: case TEAM_CAPSULE: case SKY_STACK: case SKY_RIBBON:
+                return new int[]{0xFF14161F, INK, 0xFFB3B9C9, VIOLET};
             case LIGUE1: default: return new int[]{0xFF121418, INK, 0xFFB9BDC5, 0xFF2654D8};
         }
     }
@@ -291,7 +294,7 @@ public final class CompBug {
         text.setFontFeatureSettings("tnum");
     }
 
-    /** The kit boards' own drawing (Tiles V2, Stacked card, Broadcast Bar, Team Capsule), made when one is first drawn. */
+    /** The kit boards' own drawing (Tiles V2, Stacked card, Broadcast Bar, Team Capsule, Sky Stack, Sky Ribbon), made when one is first drawn. */
     private KitBoards kitBoards;
 
     private KitBoards kitBoards() {
@@ -365,7 +368,7 @@ public final class CompBug {
             case R2004: return new float[]{u * 0.2f, u * 1.22f};
             case R2008: case R2012: return new float[]{u * R8_TOP, u * (R8_TOP + 1f)};
             case R2016: return new float[]{u * R16_TOP, u * (R16_TOP + 1f)};
-            case FLOODLIGHT: case TILES: case TILES_V2: case BROADCAST_BAR: return new float[]{0, u};
+            case FLOODLIGHT: case TILES: case TILES_V2: case BROADCAST_BAR: case SKY_RIBBON: return new float[]{0, u};
             case TEAM_CAPSULE: return new float[]{0, u * KitBoards.CAP_ROWS};
             default: return new float[]{0, h};
         }
@@ -642,7 +645,7 @@ public final class CompBug {
                         u * 0.15f, pill};
             }
             case TILES: return new float[]{u * TILES_PAD, u, tilesPanel(d, u), u, u * TILES_PAD};
-            case TILES_V2: case STACK_CARD: case BROADCAST_BAR: case TEAM_CAPSULE: return kitBoards().segs(k, d, u);
+            case TILES_V2: case STACK_CARD: case BROADCAST_BAR: case TEAM_CAPSULE: case SKY_STACK: case SKY_RIBBON: return kitBoards().segs(k, d, u);
             case LED: {
                 float pad = u * 0.26f, gap = u * 0.3f;
                 float code = Math.max(lw(d.home, u * 0.44f, mono, W760, 0.12f), lw(d.away, u * 0.44f, mono, W760, 0.12f));
@@ -753,7 +756,9 @@ public final class CompBug {
             case DUO: duo(cv, d, x, u, sc); break;
             case LED: led(cv, d, x, u, sc); break;
             case TILES: tiles(cv, d, x, u, sc); break;
-            case TILES_V2: case STACK_CARD: case BROADCAST_BAR: case TEAM_CAPSULE: kitBoards().draw(cv, k, d, x, u, h, sc); break;
+            case TILES_V2: case STACK_CARD: case BROADCAST_BAR: case TEAM_CAPSULE: case SKY_STACK: case SKY_RIBBON:
+                kitBoards().draw(cv, k, d, x, u, h, sc);
+                break;
             case LIGUE1: default: ligue1(cv, d, x, h, sc); break;
         }
     }
