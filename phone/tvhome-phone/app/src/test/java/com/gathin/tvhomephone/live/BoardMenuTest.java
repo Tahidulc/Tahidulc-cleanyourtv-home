@@ -322,6 +322,23 @@ public class BoardMenuTest {
         assertEquals(!was, PlayerIntro.swishOn(act));
     }
 
+    @Test public void theBoardsMenuOpensTryScoreboardsForThisChannel() {
+        boardUp();
+        o.boardMenu();
+        View[] row = {null};
+        find(o.menu().panel, v -> {
+            if (row[0] == null && v instanceof TextView && "Try scoreboards".contentEquals(((TextView) v).getText())) row[0] = v;
+        });
+        assertNotNull(row[0]);
+        View tap = row[0];
+        while (tap != null && !tap.isClickable()) tap = (View) tap.getParent();
+        assertNotNull(tap);
+        tap.performClick();
+        android.content.Intent started = shadowOf(act).getNextStartedActivity();
+        assertEquals(TryBoardsActivity.class.getName(), started.getComponent().getClassName());
+        assertEquals(ch.key, started.getStringExtra(TryBoardsActivity.CHANNEL));
+    }
+
     @Test public void theSizeStepperChangesThisChannelsSizeAtOnce() {
         boardUp();
         float before = o.sizeHere();

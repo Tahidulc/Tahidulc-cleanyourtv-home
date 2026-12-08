@@ -119,6 +119,11 @@ public final class TilesBoard {
         d(" ajax ", Pattern.STRIPES, WHITE, 0xFFD2122E, 1, true);
         d(" psv ", Pattern.STRIPES, WHITE, 0xFFE21B23, 7, true);
         d(" porto ", Pattern.STRIPES, WHITE, 0xFF1C4EA8, 7, true);
+        // Try scoreboards' invented clubs (TrySamples), one of each pattern: no real club has these names
+        d(" northgate rovers ", Pattern.STRIPES, WHITE, 0xFFC8102E, 7, true);
+        d(" eastmere athletic ", Pattern.HOOPS, WHITE, 0xFF0B7A3E, 7, true);
+        d(" kingsford united ", Pattern.HALVES, 0xFF1D4F9C, WHITE, 0, false);
+        d(" fernhill ", Pattern.SASH, WHITE, 0xFF6A2C91, 0, false);
     }
 
     /** Pure: a club's name as the designs are matched on: accents and punctuation gone, lower case, a space either end. */

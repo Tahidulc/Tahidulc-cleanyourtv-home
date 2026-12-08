@@ -69,6 +69,11 @@
             android:name=".live.PickIntroActivity"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- Try scoreboards: every look, size and competition on a test board (Settings, and the scoreboard's menu). -->
+        <activity
+            android:name=".live.TryBoardsActivity"
+            android:theme="@style/Theme.TvHome"
+            android:exported="false" />
         <!-- Live TV (phone-sports): the player, full screen. -->
         <!-- Watch: a film or episode from the family's own playlist (Vod), full screen on its side. -->
         <activity

@@ -2827,6 +2827,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     menu.close();
                     editor.show(null, true);
                     return true;
+                case BoardMenu.M_TRY:
+                    // the test screen over the channel, its place this channel's when saved
+                    menu.close();
+                    tv.push(new TryBoardsScreen(tv, chKey));
+                    return true;
                 case BoardMenu.M_NOW: {
                     int d = InStep.justHappened(c, chKey, changeSeen);
                     steady.reset();

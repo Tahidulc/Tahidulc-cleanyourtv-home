@@ -111,6 +111,10 @@ final class BoardMenus {
             m.close();
             MyBoardsRow.edit(a, ScoreBoard.customId(c), o.game(), () -> live(o), null);
         });
+        m.action(look, R.drawable.live_ic_play, "Try scoreboards", "Every look, size and competition, kept only if you save", () -> {
+            m.close();
+            TryBoardsActivity.open(a, o.channelKey());
+        });
         LinearLayout ai = m.more(look, "Ask AI's key", "Kept on this phone only; send it to your TVs");
         ai.setPadding(Ui.dp(c, 16), 0, Ui.dp(c, 12), Ui.dp(c, 8));
         MyBoardsRow.aiSettings(a, ai);

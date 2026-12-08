@@ -235,7 +235,8 @@ public class HoldOkMenuTest {
                 "Goal sound:  ‹  Swoosh  ›  ·  it plays as it is chosen",
                 "Swishes:  ‹  On  ›",
                 "Full-time table and stats:  ‹  On  ›",
-                "Back to the standard places:  ‹  Every channel  ›  ·  OK: put them back"}, BoardMenu.menuLines(m));
+                "Back to the standard places:  ‹  Every channel  ›  ·  OK: put them back",
+                "Try scoreboards  ·  OK: every look, size and competition, kept only if you save"}, BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));
         assertEquals("Live, no delay", BoardMenu.usualWords(0));
