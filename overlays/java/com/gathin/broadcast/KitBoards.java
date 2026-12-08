@@ -776,40 +776,47 @@ public final class KitBoards {
 
     // ---- parts ------------------------------------------------------------------------------------------------------
 
-    /** The Sky boards' faint chevron (tonal stripes pointing right), made again only when the board's size changes. */
+    /** The Sky boards' faint sweep (soft diagonal light bands), made again only when the board's size changes. */
     private final Path chevron = new Path();
-    /** The chevron's light over the blue: white at a low strength. */
-    static final int SKY_CHEVRON = 0x14FFFFFF;
+    /** The sweep's light over the blue at its top, fading to nothing by SKY_SWEEP_FADE of the height. */
+    static final int SKY_SWEEP = 0x26FFFFFF;
+    static final float SKY_SWEEP_FADE = 0.85f;
+    /** The Sky blue from top to foot, as the broadcast's header: a bright royal deepening down. */
+    static final int SKY_TOP = 0xFF1E4BCC, SKY_FOOT = 0xFF0A22A0;
+    /** The bands' widths and the gaps after them, in heights, repeated across; and how far a band leans (its foot right). */
+    private static final float[] SWEEP = {0.62f, 0.34f, 0.9f, 0.24f, 0.44f, 0.7f, 0.76f, 0.4f};
+    private static final float SWEEP_LEAN = 0.5f;
 
-    /** Pure geometry: the chevron's stripes across (l, t) to (r, b), each a band pointing right, tilted as a lightning stroke. */
+    /** Pure geometry: the sweep's bands across (l, t) to (r, b), each a soft parallelogram leaning right toward its foot. */
     private void chevrons(float l, float t, float rr, float b) {
         chevron.reset();
-        float hgt = b - t, step = hgt * 0.95f, band = step * 0.42f, tip = hgt * 0.34f, mid = t + hgt * 0.5f;
-        for (float x0 = l - hgt; x0 < rr + hgt; x0 += step) {
+        float hgt = b - t, lean = hgt * SWEEP_LEAN, x0 = l - lean + hgt * 0.5f;
+        for (int i = 0; x0 < rr; i = (i + 2) % SWEEP.length) {
+            float w = SWEEP[i] * hgt;
             chevron.moveTo(x0, t);
-            chevron.lineTo(x0 + band, t);
-            chevron.lineTo(x0 + band + tip, mid);
-            chevron.lineTo(x0 + band, b);
-            chevron.lineTo(x0, b);
-            chevron.lineTo(x0 + tip, mid);
+            chevron.lineTo(x0 + w, t);
+            chevron.lineTo(x0 + w + lean, b);
+            chevron.lineTo(x0 + lean, b);
             chevron.close();
+            x0 += w + SWEEP[i + 1] * hgt;
         }
     }
 
     /**
-     * A Sky board's blue ground over (l, t) to (r, b): royal to electric across it (electric to royal where flip), the chevron
-     * faint over it, kept to the rectangle. Its gradient is kept (CompBug.lgradient), its chevron made on size change.
+     * A Sky board's blue ground over (l, t) to (r, b): bright royal deepening from top to foot, the sweep's soft light bands
+     * over it fading out toward the foot, kept to the rectangle. Its gradients are kept (CompBug.lgradient), its bands made
+     * on size change. flip is kept for the callers; the ground no longer runs across.
      */
     private void skyGround(Canvas cv, float l, float t, float rr, float b, boolean flip) {
         fill.setColor(0xFF000000);
-        fill.setShader(c.lgradient(l, t, rr, b, flip ? SKY_ELECTRIC : SKY_ROYAL, flip ? SKY_ROYAL : SKY_ELECTRIC));
+        fill.setShader(c.lgradient(0, t, 0, b, SKY_TOP, SKY_FOOT));
         cv.drawRect(l, t, rr, b, fill);
-        fill.setShader(null);
-        fill.setColor(SKY_CHEVRON);
+        fill.setShader(c.lgradient(0, t, 0, t + (b - t) * SKY_SWEEP_FADE, SKY_SWEEP, 0x00FFFFFF));
         cv.save();
         cv.clipRect(l, t, rr, b);
         cv.drawPath(chevron, fill);
         cv.restore();
+        fill.setShader(null);
     }
 
     /**
