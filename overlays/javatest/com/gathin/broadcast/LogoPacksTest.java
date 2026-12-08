@@ -109,5 +109,52 @@ public class LogoPacksTest {
     public void theLicencesNameEachPack() {
         assertTrue(LogoPacks.LICENCES.contains("tv-logo/tv-logos"));
         assertTrue(LogoPacks.LICENCES.contains("Unlicense"));
+        assertTrue(LogoPacks.LICENCES.contains("Wikimedia Commons"));
+    }
+
+    /** A made-up iptv-org channels.json: names and other names. */
+    private static final String CHANNELS = "[{\"id\":\"HarbourSportsMainEvent.uk\",\"name\":\"Harbour Sports Main Event\","
+            + "\"alt_names\":[\"HSME\",\"Harbour Main Event\"],\"network\":null,\"owners\":[\"Harbour Ltd\"],\"country\":\"UK\","
+            + "\"categories\":[\"sports\"],\"is_nsfw\":false},"
+            + "{\"id\":\"Channel4\\u002B1.uk\",\"name\":\"Channel 4 +1\",\"alt_names\":[],\"country\":\"UK\"}]";
+
+    @Test
+    public void iptvOrgsLogosTakeTheirChannelsNamesAsTheyStream() {
+        Map<String, String[]> names = LogoPacks.parseIptvChannels(new java.io.StringReader(CHANNELS));
+        assertEquals(2, names.size());
+        assertEquals(java.util.Arrays.asList("Harbour Sports Main Event", "HSME", "Harbour Main Event"),
+                java.util.Arrays.asList(names.get("HarbourSportsMainEvent.uk")));
+        // A reader that hands over a few characters at a time: read the same.
+        java.io.Reader slow = new java.io.FilterReader(new java.io.StringReader(IPTV)) {
+            @Override public int read(char[] b, int off, int len) throws java.io.IOException {
+                return super.read(b, off, Math.min(len, 7));
+            }
+        };
+        List<LogoPacks.Logo> l = LogoPacks.parseIptvOrg(slow, names);
+        assertEquals(2, l.size());
+        assertEquals("Harbour Sports Main Event", l.get(0).name);
+        assertEquals(512, l.get(0).width);
+        assertEquals(288, l.get(0).height);
+        assertEquals("HSME", l.get(0).alts[0]);
+        assertEquals("Channel 4 +1", l.get(1).name);
+        // Kept and read back with its other names and size.
+        LogoPacks.Logo back = LogoPacks.fromLines(LogoPacks.toLines(l), LogoPacks.Pack.IPTV_ORG).get(0);
+        assertEquals(2, back.alts.length);
+        assertEquals("Harbour Main Event", back.alts[1]);
+        assertEquals(512, back.width);
+        assertEquals("https://example.org/hsme.png", back.url);
+        // Its other name finds it.
+        assertFalse(LogoPacks.search(java.util.Collections.singletonMap(LogoPacks.Pack.IPTV_ORG, l), "HSME", 5)
+                .get(LogoPacks.Pack.IPTV_ORG).isEmpty());
+    }
+
+    @Test
+    public void anArrayOfStringsIsKeptOnItsObject() {
+        List<Map<String, String>> seen = new java.util.ArrayList<>();
+        LogoPacks.FlatJson.objects("{\"a\":[\"x\",\"y\"],\"b\":[[\"deep\"]],\"c\":[]}", seen::add);
+        assertEquals(1, seen.size());
+        assertEquals("x" + LogoPacks.FlatJson.SEP + "y", seen.get(0).get("a"));
+        assertFalse(seen.get(0).containsKey("b"));
+        assertFalse(seen.get(0).containsKey("c"));
     }
 }

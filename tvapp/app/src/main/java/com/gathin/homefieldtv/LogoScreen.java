@@ -17,6 +17,7 @@ import com.gathin.broadcast.Claude;
 import com.gathin.broadcast.LogoArt;
 import com.gathin.broadcast.LogoDesigner;
 import com.gathin.broadcast.LogoPacks;
+import com.gathin.broadcast.LogoSearch;
 import com.gathin.broadcast.LogoSpec;
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Exec;
@@ -28,7 +29,6 @@ import com.gathin.homefieldtv.prefs.ChannelEdits;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 /**
  * Change logo, from a channel's menu in the TV guide: a frosted card beside the menu (from x 760, the whole height, in
@@ -39,10 +39,12 @@ import java.util.Map;
  *   Found for it   the new logos that may be the channel's, the best first, each on its tile as the guide draws it, with
  *                  its name, its country and kind and how sure the match is, then the playlist's own; the one shown now
  *                  ticked (OK keeps one: the best match as "automatic", so a newer list can still change it)
- *   Catalogue      the free logo packs searched by the channel's name (the on-screen keyboard for other words): TV Logos
- *                  and iptv-org's (LogoCatalogue, LogoPacks' weekly index, the generic user agent), the results grouped
- *                  by pack, each logo on its own cell colour as the guide's cells have them; Left and Right along a
- *                  pack, OK uses it
+ *   Search the web the web searched for the channel's logo by its name made plain (LogoSearch.clean: no country tag,
+ *                  HD or +1), from the moment the card opens, in the background; the on-screen keyboard for the
+ *                  family's own words. TV Logos and iptv-org's database (LogoPacks' weekly indexes on disk, the generic
+ *                  user agent) and Wikimedia Commons (its API, a PNG thumbnail each), the results in a row a source,
+ *                  best first, each logo on its own cell colour as the guide's cells have them; Left and Right along
+ *                  a row, OK shows it big (Left and Right: the row's others), OK again uses it, Back goes back to them
  *   Make my own    logos drawn here from the channel's name (LogoDesigner: wordmarks, monograms, badges, roundels), big
  *                  with the others in a strip under it; Left and Right flip through them (fresh ones after the last), OK
  *                  keeps it
@@ -74,7 +76,7 @@ final class LogoScreen extends Screen {
             + "then by the playlist's. Try the catalogue, or make your own.";
 
     static final int FOUND = 0, CATALOGUE = 1, MAKE = 2, ASK = 3;
-    static final String[] TABS = {"Found for it", "Catalogue", "Make my own", "Ask AI"};
+    static final String[] TABS = {"Found for it", "Search the web", "Make my own", "Ask AI"};
     /** Ask AI's quick asks (the last: the family's own words, typed), as the phone's. */
     static final String[] ASKS = {"A classic sports channel look", "Bold and modern", "Retro, like an 80s channel", "Clean and minimal",
             "In a circle with a star", "Type my own…"};
@@ -82,7 +84,7 @@ final class LogoScreen extends Screen {
     static final int MADE = 6;
 
     private final Channel ch;
-    /** Its name without the playlist's tags ("UK: Kestrel Sports 1 FHD" to "Kestrel Sports 1"): the catalogue's first search. */
+    /** Its name without the playlist's tags ("UK: Kestrel Sports 1 FHD" to "Kestrel Sports 1"). */
     private final String plainName;
     /** Opened beside the channel's menu, which stays on screen with its scrim (08c): no scrim of its own then. */
     boolean overMenu;
@@ -100,8 +102,9 @@ final class LogoScreen extends Screen {
     private float scroll;
 
     // ---- Catalogue --------------------------------------------------------------------------------------------------
+    /** What the web is searched for: the channel's name made plain at first ("Kestrel Sports 1 FHD +1" to "Kestrel Sports 1"). */
     private String query;
-    private LogoCatalogue.Result cat;
+    private LogoSearch.Result cat;
     private boolean searching;
     /** The packs with logos found, in order, and their logos. */
     private final List<LogoPacks.Pack> packs = new ArrayList<>();
@@ -110,6 +113,8 @@ final class LogoScreen extends Screen {
     private int crow;
     private int[] ccol = new int[0];
     private int searchTicket;
+    /** The logo shown big before it is kept (OK on a cell), or null. */
+    private LogoPacks.Logo preview;
 
     // ---- Make my own ------------------------------------------------------------------------------------------------
     private List<LogoSpec> made = new ArrayList<>();
@@ -129,7 +134,7 @@ final class LogoScreen extends Screen {
         super(tv);
         this.ch = ch;
         this.plainName = LogoDesigner.plain(ChannelEdits.name(ch));
-        this.query = plainName;
+        this.query = LogoSearch.clean(ChannelEdits.name(ch));
     }
 
     @Override View build() {
@@ -146,6 +151,8 @@ final class LogoScreen extends Screen {
     }
 
     @Override void shown() {
+        // The web searched for its name from the start, in the background: there by the time the remote gets to it.
+        if (cat == null && !searching) search(query);
         if (found != null) return;
         layOut();
         // Looked for off the main thread: it reads more than one channel's match does.
@@ -169,7 +176,9 @@ final class LogoScreen extends Screen {
     }
 
     private void release() {
+        // A search under way let go of (its answer dropped); shown again, it is asked again.
         searchTicket++;
+        searching = false;
         aiTicket++;
         LogoCatalogue.release();
         made = new ArrayList<>();
@@ -224,6 +233,10 @@ final class LogoScreen extends Screen {
                 settle();
                 break;
             case CATALOGUE:
+                if (preview != null) {
+                    if (left || right) flipPreview(right ? 1 : -1);
+                    break;
+                }
                 if (up && crow == 0) onTabs = true;
                 else if (up) crow--;
                 else if (down && crow < packs.size()) crow++;
@@ -266,13 +279,16 @@ final class LogoScreen extends Screen {
                 if (focus >= 0 && focus < rows.size()) choose(rows.get(focus)[0]);
                 return;
             case CATALOGUE:
-                if (crow == 0) {
-                    tv.push(new RenameScreen(tv, "Search the logo packs (a channel's name)", query, words -> {
+                if (preview != null) {
+                    chooseUrl(preview.url);
+                } else if (crow == 0) {
+                    tv.push(new RenameScreen(tv, "Search the web for a logo (a channel's name, or any words)", query, words -> {
                         if (!words.trim().isEmpty()) search(words.trim());
                     }));
                 } else if (crow - 1 < packLogos.size()) {
                     List<LogoPacks.Logo> l = packLogos.get(crow - 1);
-                    if (!l.isEmpty()) chooseUrl(l.get(Math.min(ccol[crow - 1], l.size() - 1)).url);
+                    if (!l.isEmpty()) preview = l.get(Math.min(ccol[crow - 1], l.size() - 1));
+                    card.invalidate();
                 }
                 return;
             case MAKE:
@@ -281,6 +297,23 @@ final class LogoScreen extends Screen {
             default:
                 okAsk();
         }
+    }
+
+    /** Back with a logo shown big: back to the results (the card stays). */
+    @Override boolean back() {
+        if (preview == null) return false;
+        preview = null;
+        if (card != null) card.invalidate();
+        return true;
+    }
+
+    /** Left and Right on the logo shown big: its row's next or the one before. */
+    private void flipPreview(int step) {
+        if (crow < 1 || crow - 1 >= packLogos.size()) return;
+        List<LogoPacks.Logo> l = packLogos.get(crow - 1);
+        int n = Math.max(0, Math.min(l.size() - 1, ccol[crow - 1] + step));
+        ccol[crow - 1] = n;
+        preview = l.get(n);
     }
 
     // ---- keeping one --------------------------------------------------------------------------------------------------
@@ -345,15 +378,16 @@ final class LogoScreen extends Screen {
 
     // ---- Catalogue ----------------------------------------------------------------------------------------------------
 
-    /** The packs searched for these words (off the main thread); the results grouped by pack. */
+    /** The web searched for these words (off the main thread); the results in a row a source. */
     void search(String words) {
         query = words;
         searching = true;
+        preview = null;
         int mine = ++searchTicket;
         Context c = tv;
         if (card != null) card.invalidate();
         Exec.io(() -> {
-            LogoCatalogue.Result r = LogoCatalogue.search(c, words);
+            LogoSearch.Result r = LogoCatalogue.search(c, words);
             Exec.main(() -> {
                 if (mine != searchTicket) return;
                 searching = false;
@@ -362,29 +396,28 @@ final class LogoScreen extends Screen {
         });
     }
 
-    private void took(LogoCatalogue.Result r) {
+    private void took(LogoSearch.Result r) {
         cat = r;
         packs.clear();
         packLogos.clear();
-        for (Map.Entry<LogoPacks.Pack, List<LogoPacks.Logo>> e : r.found.entrySet()) {
-            if (e.getValue().isEmpty()) continue;
-            packs.add(e.getKey());
-            packLogos.add(e.getValue());
-            // Read ahead, at the cell's size.
-            for (LogoPacks.Logo l : e.getValue()) Pics.prefetch(l.url, Ui.px(CELL_W - 28f), Ui.px(CELL_H - 24f), Pics.CELL_COLOUR);
+        packs.addAll(LogoCatalogue.sources(r, packLogos));
+        // Read ahead, at the cell's size: only while the card is open (a closed card's search is let go).
+        for (List<LogoPacks.Logo> row : packLogos) {
+            for (LogoPacks.Logo l : row) Pics.prefetch(l.url, Ui.px(CELL_W - 28f), Ui.px(CELL_H - 24f), Pics.CELL_COLOUR);
         }
         ccol = new int[packs.size()];
         crow = Math.min(crow, packs.size());
         if (card != null) card.invalidate();
     }
 
-    /** What the catalogue says under its field. */
+    /** What Search the web says under its field. */
     String catalogueLine() {
-        if (searching) return "Looking through the packs…";
+        if (searching) return "Looking on the web for \"" + query + "\"…";
         if (cat == null) return "";
         if (packs.isEmpty()) {
-            return cat.problem.isEmpty() ? "No logo in the packs for \"" + query + "\". Try fewer words, or make your own."
-                    : cat.problem + ". Try again later, or make your own.";
+            if (cat.offline) return LogoSearch.OFFLINE + ". Try again later, or make your own.";
+            return "No logos found for \"" + query + "\". Try fewer words, or make your own."
+                    + (cat.problem.isEmpty() ? "" : "  ·  " + cat.problem);
         }
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < packs.size(); i++) {
@@ -554,6 +587,14 @@ final class LogoScreen extends Screen {
         return aiNote;
     }
 
+    LogoPacks.Logo preview() {
+        return preview;
+    }
+
+    String query() {
+        return query;
+    }
+
     /** Previews: the remote on a catalogue's cell (row 1 on), or the field (0). */
     void catalogueAt(int row, int col) {
         crow = Math.max(0, Math.min(packs.size(), row));
@@ -717,11 +758,15 @@ final class LogoScreen extends Screen {
             titleP.setColor(lit ? Look07.INK : Look07.L1);
             c.drawText(Ui.fit(query, titleP, Ui.f(CARD_W - 2 * PAD - 360f)), Ui.f(left + 66f), Type.centred(titleP, r.centerY()), titleP);
             aboutP.setColor(lit ? Look07.INK2 : Look07.L3);
-            String hint = "OK to search other words";
+            String hint = "OK to search the web with other words";
             c.drawText(hint, Ui.f(right - 28f) - aboutP.measureText(hint), Type.centred(aboutP, r.centerY()), aboutP);
             aboutP.setColor(Look07.L3);
             c.drawText(Ui.fit(catalogueLine(), aboutP, Ui.f(CARD_W - 2 * PAD)), Ui.f(left + 6f), Ui.f(body + FIELD_H + 32f), aboutP);
             float y = body + FIELD_H + 56f;
+            if (preview != null) {
+                drawPreview(c, left, y);
+                return;
+            }
             for (int p = 0; p < packs.size(); p++) {
                 LogoPacks.Pack pack = packs.get(p);
                 List<LogoPacks.Logo> logos = packLogos.get(p);
@@ -742,8 +787,44 @@ final class LogoScreen extends Screen {
                 y = cy + CELL_H + CELL_NAME + PACK_GAP;
             }
             aboutP.setColor(Look07.L4);
-            c.drawText("Free logo packs; each logo stays its channel's own. Their licences: Settings › About › Logo packs' licences",
+            c.drawText("Logo packs and Wikimedia Commons; each logo stays its channel's own. Settings › About › Logo packs' licences",
                     Ui.f(left + 6f), Ui.f(CARD_TOP + CARD_H - PAD), aboutP);
+            aboutP.setColor(Look07.L3);
+        }
+
+        /** The logo chosen from the results, big on its cell colour, before it is kept: what it is, and the keys. */
+        private void drawPreview(Canvas c, float left, float y) {
+            LogoPacks.Logo l = preview;
+            box.set(Ui.f(left), Ui.f(y), Ui.f(left + BIG_W), Ui.f(y + BIG_H));
+            float rad = Ui.f(24f);
+            Logos.Tint t = Logos.tint(l.url);
+            cellGround(c, box, rad, t == null ? Logos.Tint.WAITING : t);
+            focusRing(c, box, rad);
+            r.set(box.left + Ui.f(40f), box.top + Ui.f(36f), box.right - Ui.f(40f), box.bottom - Ui.f(36f));
+            Bitmap b = Pics.get(l.url, Math.round(r.width()), Math.round(r.height()), Pics.CELL_COLOUR, redraw);
+            if (b != null) {
+                c.drawBitmap(b, Math.round(r.centerX() - b.getWidth() / 2f), Math.round(r.centerY() - b.getHeight() / 2f), bmp);
+            } else if (Pics.failed(l.url)) {
+                Icons07.draw(c, Icons07.TV, r.centerX(), r.centerY(), Ui.f(48f), Look07.L3);
+            }
+            float ix = left + BIG_W + 32f, room = CARD_LEFT + CARD_W - PAD - ix;
+            c.drawText(Ui.fit(l.name, bigP, Ui.f(room)), Ui.f(ix), Ui.f(y + 40f), bigP);
+            aboutP.setColor(Look07.L2);
+            String about = l.pack.label + (l.country.isEmpty() ? "" : "  ·  " + l.country.toUpperCase(Locale.UK));
+            c.drawText(Ui.fit(about, aboutP, Ui.f(room)), Ui.f(ix), Ui.f(y + 74f), aboutP);
+            if (l.width > 0 && l.height > 0) c.drawText(l.width + " × " + l.height, Ui.f(ix), Ui.f(y + 100f), aboutP);
+            aboutP.setColor(Look07.L3);
+            c.drawText(Ui.fit("OK: use it for " + plainName, aboutP, Ui.f(room)), Ui.f(ix), Ui.f(y + 160f), aboutP);
+            c.drawText("Left and Right: the others", Ui.f(ix), Ui.f(y + 186f), aboutP);
+            c.drawText("Back: all the results", Ui.f(ix), Ui.f(y + 212f), aboutP);
+            // What it replaces: the logo shown now, under it.
+            float sy = y + BIG_H + 30f;
+            c.drawText("SHOWN NOW", Ui.f(left + 6f), Ui.f(sy + 18f), packP);
+            r.set(Ui.f(left), Ui.f(sy + 32f), Ui.f(left + TILE_W), Ui.f(sy + 32f + TILE_H));
+            Logos.draw(c, LogoPack.url(ch), r, redraw);
+            aboutP.setColor(Look07.L4);
+            c.drawText("The playlist's own logo stays a choice in Found for it.", Ui.f(left + TILE_W + 20f),
+                    Type.centred(aboutP, r.centerY()), aboutP);
             aboutP.setColor(Look07.L3);
         }
 
