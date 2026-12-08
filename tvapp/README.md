@@ -948,3 +948,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.49 | Kick-off reminders: hold OK on a game in Sports (or Remind me on its page) and a card comes at kick-off, following a delayed start, with Watch on the best channel showing it |
 | 4.50 | Three new scoreboard styles: Tiles V2 (slanted striped bar), Stacked card (compact corner card) and Broadcast Bar (single bar), with the same pop-outs, goals and full-time table as Tiles |
 | 4.51 | Smoother Full mode: the guide's backdrop and preview panel kept as one cached layer, no shadows drawn under opaque tiles, one-layer frosted panel, and the backdrop fade mixed by the graphics chip instead of uploaded every frame |
+| 4.52 | Cards lift as a plain scale in Full too (no 3D tilt), so film and show pages scroll as smoothly as in Light |
