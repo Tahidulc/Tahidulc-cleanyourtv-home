@@ -953,3 +953,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.54 | Playlists in the provider's order: Xtream channels by the provider's numbers, each playlist's list kept apart (shared channels no longer jump to the top), Up/Down stays in the playlist; your own sorting and moves still win |
 | 4.55 | Every competition's logo on every scoreboard style, its icon only (the Premier League lion without words), with the competition's letters until it loads; Try scoreboards shows them too |
 | 4.56 | The Premier League lion drawn solid white on every scoreboard (it showed as an outline) |
+| 4.57 | Team Capsule scoreboard: a pill with each team's colours and crest at the ends, the score over a faint competition icon in the middle and the clock in a pill below |
