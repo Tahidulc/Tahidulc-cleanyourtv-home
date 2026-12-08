@@ -121,6 +121,8 @@ public final class CompBug {
          */
         public TilesBoard.Kit homeKit, awayKit;
         public Kind compKind;
+        /** The competition's ESPN slug ("eng.1"; "" when not known: its name then): which icon its logo is cut to (CompIcons). */
+        public String compSlug = "";
         public float pop = 1f;
         public boolean popClosing, popLite;
         /** The minutes added ("+4"), in Tiles a small tab under its panel; empty for none. */
@@ -540,6 +542,7 @@ public final class CompBug {
 
     /** The blocks along a look, in pixels, for a row u high: the same sums for its width and its drawing. */
     private float[] segs(Kind k, Data d, float u) {
+        drawing = k;
         String c = clockSample(d);
         boolean crests = d.homeCrest != null || d.awayCrest != null;
         switch (k) {
@@ -590,7 +593,7 @@ public final class CompBug {
             }
             case LIGAMX: {
                 float block = Math.max(u * 4.6f, (crests ? u * 0.95f : 0f) + codes(d, u * 0.717f, mont5) + u * 2.2f);
-                return new float[]{u * 0.15f, logoSlot(emblem(d.logo, E_MARK_LEFT), u), block, u * 0.12f, block, Math.max(u * 2.3f, tw(c, u * 0.768f, mont7) + u * 0.9f),
+                return new float[]{u * 0.15f, logoSlot(emblem(darkLogo(d), E_MARK_LEFT), u), block, u * 0.12f, block, Math.max(u * 2.3f, tw(c, u * 0.768f, mont7) + u * 0.9f),
                         u * 0.15f};
             }
             case LALIGA: return new float[]{Math.max(u * 1.5f, tw(c, u * 0.577f, bcond8) + u * 0.5f),
@@ -709,6 +712,7 @@ public final class CompBug {
     /** The look drawn into w by h (its own grounds: the board draws none under it). */
     public void draw(Canvas cv, Kind k, Data d, float w, float h) {
         if (k == null || w <= 0 || h <= 0) return;
+        drawing = k;
         float u = row(k, h);
         float[] s = segs(k, d, u);
         float sum = 0;
@@ -757,7 +761,7 @@ public final class CompBug {
     /** Champions League: the starball on bright blue, the clock on white, the clubs and score on the deep blue bar. */
     private void ucl(Canvas cv, Data d, float[] x, float u, String[] sc) {
         vgrad(cv, x[0], 0, x[1], u, 0xFF3448EC, 0xFF2133CF);
-        logoIn(cv, emblem(d.logo, E_MARK), x[0], 0, x[1], u, u * 0.17f, white);
+        logoIn(cv, emblem(darkLogo(d), E_MARK), x[0], 0, x[1], u, u * 0.17f, white);
         vgrad(cv, x[1], 0, x[2], u, 0xFFFFFFFF, 0xFFE7EAF3);
         clock(cv, d, x[1], 0, x[2], u, 0, 0xFF0D1854, u * 0.661f, mont5);
         rect(cv, x[3], 0, x[4], u, solid(d.homeColour));
@@ -782,7 +786,7 @@ public final class CompBug {
      * the clubs on dark grey, the scores in white boxes edged in the clubs' colours.
      */
     private void uefa(Canvas cv, Data d, float[] x, float u, String[] sc, int accent) {
-        logoIn(cv, emblem(d.logo, E_MARK), x[0], 0, x[1], u, u * 0.03f, null);
+        logoIn(cv, emblem(darkLogo(d), E_MARK), x[0], 0, x[1], u, u * 0.03f, null);
         float right = x[x.length - 1], rad = u * 0.07f;
         block(cv, x[2], 0, x[3], u, 0xF20B0B0B, rad, true, false);
         block(cv, x[3], 0, x[4], u, 0xF2262626, rad, false, false);
@@ -826,14 +830,14 @@ public final class CompBug {
             words(cv, d.score, mid, cy, u * 0.535f, x[4] - x[3], 0xFF0B2A6C, mont6, 0);
         }
         words(cv, d.away, (x[4] + x[5] + s) / 2f, cy, u * 0.642f, x[5] - x[4] - u * 0.3f, INK, mont6, 0);
-        Bitmap mark = emblem(d.logoLight != null ? d.logoLight : d.logo, E_COLOUR_MARK);
+        Bitmap mark = emblem(onLight(d, 0xFF15348A), E_COLOUR_MARK);
         outlined(cv, mark, x[0], 0, x[1] + u * 0.05f, h, u * 0.04f, u * 0.055f);
     }
 
     /** Scottish Premiership: the logo on a pale block, the clubs on their colours, the score and clock on dark. */
     private void spfl(Canvas cv, Data d, float[] x, float u, String[] sc) {
         rect(cv, x[0], 0, x[1], u, 0xF2ECEDEE);
-        logoIn(cv, d.logoLight != null ? d.logoLight : d.logo, x[0], 0, x[1], u, u * 0.1f, null);
+        logoIn(cv, onLight(d, 0xFF1A1F1C), x[0], 0, x[1], u, u * 0.1f, null);
         team(cv, d.home, x[1], 0, x[2], u, solid(d.homeColour), u * 0.62f, inter6);
         rect(cv, x[2], 0, x[3], u, 0xEB1A1F1C);
         score(cv, d, sc, x[2], x[3], 0, u, u * 0.62f, INK, inter6);
@@ -968,7 +972,7 @@ public final class CompBug {
         } else {
             words(cv, d.score, (x[2] + x[5]) / 2f, cy, u * 0.5f, x[5] - x[2], INK, mont8, 0);
         }
-        logoIn(cv, emblem(d.logoLight != null ? d.logoLight : d.logo, E_MARK), x[3] - u * 0.22f, 0, x[4] + u * 0.22f, bb + u * 0.12f, 0f, null);
+        logoIn(cv, emblem(lightOr(d), E_MARK), x[3] - u * 0.22f, 0, x[4] + u * 0.22f, bb + u * 0.12f, 0f, null);
     }
 
     /**
@@ -992,10 +996,10 @@ public final class CompBug {
         // The trophy (the competition's logo: its white trophy cut out, else the logo), standing on the clock's tab (left
         // out while a goal animation covers the row: it stands into it, Data.figuresAway).
         float tt = bt + u * 0.55f;
-        Bitmap trophy = emblem(d.logo, E_WHITE_MARK);
+        Bitmap dl = darkLogo(d), trophy = emblem(dl, E_WHITE_MARK);
         // the trophy and the clock's tab under it stand into the row: both away while a goal animation covers it
         if (d.figuresAway) return;
-        if (trophy != null && trophy != d.logo) {
+        if (trophy != null && (trophy != dl || isIcon(dl))) {
             fit(trophy, mid - u * 0.9f, 0, mid + u * 0.9f, tt + u * 0.02f, 0f, 1f);
             r2.set(r);
             r.offset(u * 0.03f, u * 0.03f);
@@ -1004,7 +1008,7 @@ public final class CompBug {
             img.setColorFilter(null);
             cv.drawBitmap(trophy, null, r2, img);
         } else {
-            logoIn(cv, d.logo, mid - u * 0.9f, 0, mid + u * 0.9f, tt, 0f, null);
+            logoIn(cv, dl, mid - u * 0.9f, 0, mid + u * 0.9f, tt, 0f, null);
         }
         r.set(x[3] - u * 0.05f, tt, x[4] + u * 0.05f, bb + u * 0.5f);
         fill.setColor(d.stoppage ? RED : 0xFFC8102E);
@@ -1048,7 +1052,7 @@ public final class CompBug {
         cv.drawRoundRect(r, u * 0.12f, u * 0.12f, fill);
         rect(cv, u * 0.12f, u * 0.03f, right - u * 0.12f, u * 0.075f, 0xFF8E9196);
         words(cv, mxTitle(d), right / 2f, u * 0.47f, u * 0.538f, right - u * 0.6f, 0xFFE3E4E7, mont6, 0);
-        logoIn(cv, emblem(d.logo, E_MARK_LEFT), x[1], bt + u * 0.1f, x[2], bb - u * 0.1f, 0f, null);
+        logoIn(cv, emblem(darkLogo(d), E_MARK_LEFT), x[1], bt + u * 0.1f, x[2], bb - u * 0.1f, 0f, null);
         boolean crests = d.homeCrest != null || d.awayCrest != null;
         int hc = solid(d.homeColour), ac = solid(d.awayColour);
         for (int side = 0; side < 2; side++) {
@@ -1072,7 +1076,7 @@ public final class CompBug {
     private void laLiga(Canvas cv, Data d, float[] x, float h, String[] sc) {
         float u = h / 2f;
         rect(cv, x[0], 0, x[1], u, 0xFFEE4B3B);
-        logoIn(cv, emblem(d.logo, E_MARK), x[0], 0, x[1], u, u * 0.17f, white);
+        logoIn(cv, emblem(darkLogo(d), E_MARK), x[0], 0, x[1], u, u * 0.17f, white);
         rect(cv, x[0], u, x[1], h, 0xFFF4F4F4);
         clock(cv, d, x[0], u, x[1], h, 0, 0xFF111111, u * 0.577f, bcond8);
         rect(cv, x[1], 0, x[2], h, 0xFF0E0F1F);
@@ -1092,7 +1096,7 @@ public final class CompBug {
     private void ligaPortugal(Canvas cv, Data d, float[] x, float h, String[] sc) {
         float u = h / 2f, rh = u * 0.8f, low = rh * 2f;
         rect(cv, x[0], 0, x[1], low, 0xFFFFFFFF);
-        logoIn(cv, emblem(d.logoLight != null ? d.logoLight : d.logo, E_MARK), x[0], 0, x[1], low, u * 0.14f, null);
+        logoIn(cv, emblem(onLight(d, 0xFF0D2E73), E_MARK), x[0], 0, x[1], low, u * 0.14f, null);
         rect(cv, x[0], low, x[1], h, 0xFFE30613);
         words(cv, title(d, "LIGA PORTUGAL"), (x[0] + x[1]) / 2f, (low + h) / 2f, (h - low) * 0.5f, x[1] - x[0] - u * 0.14f, INK, mont8, 0);
         vgrad(cv, x[1], 0, x[2], low, 0xFF0D2E73, 0xFF08225A);
@@ -1120,8 +1124,8 @@ public final class CompBug {
         rect(cv, x[0], 0, x[1], split, 0xEB2C2C2C);
         clock(cv, d, x[0], 0, x[1], split, 0, INK, split * 0.68f, bsemi7);
         rect(cv, x[0], split, x[1], h, 0xFFE3E3E3);
-        Bitmap player = emblem(d.logo, E_MARK_WHITE);
-        logoIn(cv, player, x[0], split, x[1], h, u * 0.14f, player != d.logo ? black : null);
+        Bitmap dl = darkLogo(d), player = emblem(dl, E_MARK_WHITE);
+        logoIn(cv, player, x[0], split, x[1], h, u * 0.14f, player != dl || isIcon(dl) ? black : null);
         rect(cv, x[1], 0, x[2], h, hc);
         rect(cv, x[2], 0, x[3], h, ac);
         rect(cv, x[1], h - u * 0.06f, x[2], h, darker(hc, 0.3f));
@@ -1141,7 +1145,7 @@ public final class CompBug {
     private void ligue1(Canvas cv, Data d, float[] x, float h, String[] sc) {
         float u = h / 2f, rh = u * 0.7f, low = rh * 2f;
         vgrad(cv, x[0], 0, x[1], low, 0xFF2766FF, 0xFF1A50DD);
-        logoIn(cv, emblem(d.logo, E_MARK), x[0], 0, x[1], low, u * 0.24f, white);
+        logoIn(cv, emblem(darkLogo(d), E_MARK), x[0], 0, x[1], low, u * 0.24f, white);
         rect(cv, x[0], low, x[1], h, 0xFFF4F4F4);
         clock(cv, d, x[0], low, x[1], h, 0, 0xFF111111, (h - low) * 0.72f, mont7);
         rect(cv, x[1], 0, x[2], low, 0xF2222428);
@@ -1280,7 +1284,7 @@ public final class CompBug {
                 null, Shader.TileMode.CLAMP));
         cv.drawCircle(bx, by, br, fill);
         fill.setShader(null);
-        logoIn(cv, emblem(d.logoLight != null ? d.logoLight : d.logo, E_MARK), bx - br * 0.68f, by - br * 0.68f, bx + br * 0.68f, by + br * 0.68f, 0f, null);
+        retroMark(cv, d, bx - br * 0.68f, by - br * 0.68f, bx + br * 0.68f, by + br * 0.68f, retroNavy);
     }
 
     /** Two slanted stripes (a club's colour, then white), leaning back as the 2008 board's did. */
@@ -1333,7 +1337,7 @@ public final class CompBug {
         words(cv, d.away, (x[3] + x[4]) / 2f, cy, u * 0.78f, x[4] - x[3] - u * 0.3f, INK, rubik6, 0);
         rect(cv, x[4], bt, right - edge, bb, 0xFFFFFFFF);
         rect(cv, right - edge, bt, right, bb, solid(d.awayColour));
-        logoIn(cv, emblem(d.logoLight != null ? d.logoLight : d.logo, E_MARK), x[2], 0, x[3], bt + u * 0.04f, 0f, null);
+        retroMark(cv, d, x[2], 0, x[3], bt + u * 0.04f, retroPurple);
         rect(cv, x[2], bb, x[3], bb + u * 0.6f, d.stoppage ? RED : 0xFFFFFFFF);
         words(cv, d.clock, mid, bb + u * 0.3f, u * 0.66f, x[3] - x[2] - u * 0.3f, d.stoppage ? INK : 0xFF1A1A1A, rubik6, 0);
     }
@@ -1694,18 +1698,8 @@ public final class CompBug {
         cv.drawRect(l, top, rr, foot, fill);
         // The competition's logo mark alone (its icon, never its name in words): centred behind the score and the clock, about
         // 88 % of the panel's height, at a fifth of its strength; none where the artwork has no icon of its own to show.
-        boolean onLight = TilesBoard.logoOnLight(colour);
-        Bitmap logo = tilesIcon(onLight && d.logoLight != null ? d.logoLight : d.logo, TilesBoard.compOf(d.compKind, d.comp));
-        if (logo != null && !logo.isRecycled() && logo.getHeight() > 0) {
-            float hh = (foot - top) * TilesBoard.MARK_HEIGHT, ww = Math.min(hh * logo.getWidth() / logo.getHeight(), (rr - l) * 0.5f);
-            hh = ww * logo.getHeight() / logo.getWidth();
-            r.set(cx - ww / 2f, (top + foot) / 2f - hh / 2f, cx + ww / 2f, (top + foot) / 2f + hh / 2f);
-            img.setColorFilter(onLight && d.logoLight != null ? null : white);
-            img.setAlpha(Math.round(255 * TilesBoard.watermark(colour)));
-            cv.drawBitmap(logo, null, r, img);
-            img.setAlpha(255);
-            img.setColorFilter(null);
-        }
+        float hh = (foot - top) * TilesBoard.MARK_HEIGHT;
+        compMark(cv, d, cx, (top + foot) / 2f, hh, (rr - l) * 0.5f, TilesBoard.watermark(colour));
         float span = foot - top, size = u * 0.46f;
         TextInk.Pick sInk = TilesBoard.scoreInk(colour), cInk = TilesBoard.clockInk(colour);
         // The score, then the clock under it, each fading in as it rises into place.
@@ -1863,39 +1857,127 @@ public final class CompBug {
         return new int[]{best[0], best[1], best[2] + 1, best[3] + 1};
     }
 
-    /** Which cut of a competition's logo is its icon (as that competition's own look cuts it: the starball, the lion, the trophy). */
-    static int tilesHow(Kind k) {
-        if (k == null) return E_MARK;
-        switch (k) {
-            case SERIEA: return E_COLOUR_MARK;
-            case FACUP: return E_WHITE_MARK;
-            case LIGAMX: return E_MARK_LEFT;
-            case BUNDESLIGA: return E_MARK_WHITE;
-            default: return E_MARK;
-        }
-    }
-
-    /** The logo has no icon, or is its own icon (kept as a mark: a weak map's value holding its own key keeps it for ever). */
-    private static final Object NO_ICON = new Object(), SELF = new Object();
-    private final java.util.WeakHashMap<Bitmap, Object> icons = new java.util.WeakHashMap<>();
+    /** The look being drawn or measured (draw, segs): whether the game is that look's own competition's. */
+    private Kind drawing;
 
     /**
-     * The icon of a competition's logo, cut once and kept: the logo itself where it is an emblem already (not wide), else its
-     * emblem cut from the wordmark; null where nothing icon-like is left (a wordmark with no separable icon: no logo then,
-     * never the words).
+     * Pure: whether a competition's own look (k) is drawn for a game of its own competition (slug, name), or of one with no
+     * icon rule (its logo as ever then); on another competition's game the look shows that one's icon.
      */
-    Bitmap tilesIcon(Bitmap b, Kind k) {
-        if (b == null || b.isRecycled() || b.getHeight() <= 0) return null;
-        Object got = icons.get(b);
-        if (got == null) {
-            Bitmap icon = null;
-            // every logo is cut to its icon, whatever its shape (ESPN's Premier League logo is square: the lion with its name
-            // under it): nothing of a name's letters is ever kept, and no icon found means none drawn
-            icon = iconCut(b);
-            got = icon == null ? NO_ICON : icon == b ? SELF : icon;
-            icons.put(b, got);
+    static boolean ownLook(Kind k, String slug, String name) {
+        Kind g = forGame(slug, name);
+        if (g == k || k == Kind.PL_US && g == Kind.PL) return true;
+        return CompIcons.rule(slug, name) == null;
+    }
+
+    /** The logo for dark grounds as a competition's own look takes it: its own, else the game's competition's icon (CompIcons). */
+    private Bitmap darkLogo(Data d) {
+        if (d.logo == null || ownLook(drawing, d.compSlug, d.comp)) return d.logo;
+        CompIcons.Icon ic = CompIcons.icon(d.logo, d.compSlug, d.comp);
+        if (ic == null) return null;
+        Bitmap b = ic.solidWhite();
+        iconMarks.put(b, Boolean.TRUE);
+        return b;
+    }
+
+    /** The icons darkLogo and onLight hand the looks: drawn as they are, never cut again for the look's own logo. */
+    private final java.util.WeakHashMap<Bitmap, Boolean> iconMarks = new java.util.WeakHashMap<>();
+
+    private boolean isIcon(Bitmap b) {
+        return b != null && iconMarks.containsKey(b);
+    }
+
+    /** onLight's icons in a look's ink, made once: {ink, bitmap} by the icon they were made from. */
+    private final java.util.WeakHashMap<Bitmap, Object[]> inked = new java.util.WeakHashMap<>();
+
+    /**
+     * The logo on a look's light ground: on its own competition's game its logo for light grounds (else its logo) as ever;
+     * on another's that one's icon alone (CompIcons: never its name), a white icon in the look's ink (made once).
+     */
+    private Bitmap onLight(Data d, int ink) {
+        if (ownLook(drawing, d.compSlug, d.comp)) return d.logoLight != null ? d.logoLight : d.logo;
+        if (d.logo == null) return null;
+        CompIcons.Icon ic = CompIcons.icon(d.logo, d.compSlug, d.comp);
+        if (ic == null) return null;
+        if (!ic.white) {
+            iconMarks.put(ic.bitmap, Boolean.TRUE);
+            return ic.bitmap;
         }
-        return got == NO_ICON ? null : got == SELF ? b : (Bitmap) got;
+        Object[] got = inked.get(ic.bitmap);
+        if (got == null || (Integer) got[0] != ink || ((Bitmap) got[1]).isRecycled()) {
+            Bitmap b = Bitmap.createBitmap(ic.bitmap.getWidth(), ic.bitmap.getHeight(), Bitmap.Config.ARGB_8888);
+            Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+            p.setColorFilter(new PorterDuffColorFilter(ink, PorterDuff.Mode.SRC_IN));
+            new Canvas(b).drawBitmap(ic.bitmap, 0, 0, p);
+            got = new Object[]{ink, b};
+            inked.put(ic.bitmap, got);
+        }
+        Bitmap b = (Bitmap) got[1];
+        iconMarks.put(b, Boolean.TRUE);
+        return b;
+    }
+
+    /** The logo for light grounds as a competition's own look takes it: none on another competition's game (its icon then). */
+    private Bitmap lightLogo(Data d) {
+        return ownLook(drawing, d.compSlug, d.comp) ? d.logoLight : null;
+    }
+
+    private final PorterDuffColorFilter retroNavy = new PorterDuffColorFilter(0xFF14244F, PorterDuff.Mode.SRC_IN),
+            retroPurple = new PorterDuffColorFilter(0xFF38003C, PorterDuff.Mode.SRC_IN);
+
+    /**
+     * The retro boards' mark (on the ball's white, or over the row): the competition's icon alone (CompIcons: never its
+     * name, so the Premier League's lion alone) in the board's own ink; a competition with no icon rule its logo as ever.
+     */
+    private void retroMark(Canvas cv, Data d, float l, float t, float rr, float bt, PorterDuffColorFilter ink) {
+        if (d.logo != null && CompIcons.rule(d.compSlug, d.comp) != null) {
+            CompIcons.Icon ic = CompIcons.icon(d.logo, d.compSlug, d.comp);
+            if (ic != null) logoIn(cv, ic.bitmap, l, t, rr, bt, 0f, ic.white ? ink : null);
+            return;
+        }
+        logoIn(cv, emblem(lightOr(d), E_MARK), l, t, rr, bt, 0f, null);
+    }
+
+    /**
+     * The competition's icon (CompIcons: never its name in words) cut from the board's logo for dark grounds, else from
+     * its logo for light ones (no competition's rule then: that picture has its own layout); null with no picture.
+     */
+    CompIcons.Icon compIcon(Data d) {
+        return d.logo != null ? CompIcons.icon(d.logo, d.compSlug, d.comp) : CompIcons.icon(d.logoLight, null, null);
+    }
+
+    /**
+     * The competition's mark about (cx, cy), hh high at most and maxW wide at most, at a strength (0 to 1): its icon in white
+     * (or its whole logo in its own colours where it has no icon), else, with no picture yet, its monogram in a white ring.
+     */
+    void compMark(Canvas cv, Data d, float cx, float cy, float hh, float maxW, float alpha) {
+        if (maxW <= 1f || hh <= 1f || alpha <= 0.01f) return;
+        CompIcons.Icon ic = compIcon(d);
+        Bitmap logo = ic == null ? null : ic.bitmap;
+        if (logo == null || logo.isRecycled() || logo.getHeight() <= 0) {
+            CompIcons.drawMonogram(cv, CompIcons.monogram(d.compSlug, d.comp), cx, cy, Math.min(hh, maxW) * 0.9f, 0xFFFFFFFF, alpha, 0);
+            return;
+        }
+        float ww = Math.min(hh * logo.getWidth() / logo.getHeight(), maxW), h2 = ww * logo.getHeight() / logo.getWidth();
+        r.set(cx - ww / 2f, cy - h2 / 2f, cx + ww / 2f, cy + h2 / 2f);
+        img.setColorFilter(ic.white ? white : null);
+        img.setAlpha(Math.round(255 * alpha));
+        cv.drawBitmap(logo, null, r, img);
+        img.setAlpha(255);
+        img.setColorFilter(null);
+    }
+
+    /**
+     * The logo a look sets on white or on its own ground in its own colours: the one for light grounds, else the icon cut
+     * from the one for dark grounds (so the Premier League's is its lion alone, never "Premier League" beside it), else that.
+     */
+    private Bitmap lightOr(Data d) {
+        Bitmap light = lightLogo(d);
+        if (light != null) return light;
+        if (d.logo == null) return null;
+        CompIcons.Icon ic = CompIcons.icon(d.logo, d.compSlug, d.comp);
+        // no icon found: nothing for a competition with a rule (never its name), its logo for any other
+        return ic != null ? ic.bitmap : CompIcons.rule(d.compSlug, d.comp) != null ? null : d.logo;
     }
 
     /**
@@ -2453,7 +2535,7 @@ public final class CompBug {
     // ---- the logos' emblems -----------------------------------------------------------------------------------------
 
     /** How a logo's emblem is cut: its top part alone; then only its white; white first, then its top; colour first, then its top. */
-    static final int E_MARK = 1, E_MARK_WHITE = 2, E_WHITE_MARK = 3, E_COLOUR_MARK = 4, E_MARK_LEFT = 5;
+    public static final int E_MARK = 1, E_MARK_WHITE = 2, E_WHITE_MARK = 3, E_COLOUR_MARK = 4, E_MARK_LEFT = 5;
     /** A logo's emblems as cut (null where nothing came of it), and which were tried. */
     private static final class Cuts {
         final Bitmap[] e = new Bitmap[6];
@@ -2468,6 +2550,7 @@ public final class CompBug {
      */
     private Bitmap emblem(Bitmap b, int how) {
         if (b == null || b.isRecycled()) return null;
+        if (isIcon(b)) return b;
         Cuts got = emblems.get(b);
         if (got == null) {
             got = new Cuts();
@@ -2480,7 +2563,7 @@ public final class CompBug {
         return got.e[how] != null ? got.e[how] : b;
     }
 
-    static Bitmap cut(Bitmap b, int how) {
+    public static Bitmap cut(Bitmap b, int how) {
         try {
             Bitmap src = b;
             float k = Math.min(1f, 320f / Math.max(b.getWidth(), b.getHeight()));

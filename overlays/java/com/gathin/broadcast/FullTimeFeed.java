@@ -1,5 +1,7 @@
 package com.gathin.broadcast;
 
+import android.graphics.Bitmap;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -155,7 +157,8 @@ public final class FullTimeFeed {
         try {
             Future<String> hc = pool.submit(() -> BroadcastData.image(m.homeCrest, m.homeCrestUrl, false));
             Future<String> ac = pool.submit(() -> BroadcastData.image(m.awayCrest, m.awayCrestUrl, false));
-            Future<String> cl = pool.submit(() -> BroadcastData.image(m.compLogo, m.compLogoUrl, false));
+            // the competition's logo as the pages show it (the Premier League's lion alone), and its shape
+            Future<Bitmap> clb = pool.submit(() -> BroadcastData.pageLogoBitmap(m));
             JSONArray rows = o.optJSONArray("table");
             Future<?>[] row = new Future<?>[rows == null ? 0 : rows.length()];
             for (int i = 0; i < row.length; i++) {
@@ -164,9 +167,12 @@ public final class FullTimeFeed {
             }
             put(o.getJSONObject("home"), "crest", hc.get(20, TimeUnit.SECONDS));
             put(o.getJSONObject("away"), "crest", ac.get(20, TimeUnit.SECONDS));
-            put(o, "compLogo", cl.get(20, TimeUnit.SECONDS));
-            // the logo's shape: a wordmark already says the competition's name, an emblem is given it beside it
-            if (m.compLogo != null && !m.compLogo.isRecycled() && m.compLogo.getHeight() > 0) o.put("compLogoAspect", m.compLogo.getWidth() / (double) m.compLogo.getHeight());
+            Bitmap logo = clb.get(20, TimeUnit.SECONDS);
+            if (logo != null && !logo.isRecycled() && logo.getHeight() > 0) {
+                put(o, "compLogo", BroadcastData.image(logo, null, false));
+                // the logo's shape: a wordmark already says the competition's name, an emblem is given it beside it
+                o.put("compLogoAspect", logo.getWidth() / (double) logo.getHeight());
+            }
             for (int i = 0; i < row.length; i++) if (row[i] != null) put(rows.getJSONObject(i), "crest", (String) row[i].get(20, TimeUnit.SECONDS));
         } catch (java.util.concurrent.TimeoutException | java.util.concurrent.ExecutionException ignored) {
             // what was fetched is in; the rest drawn without a crest

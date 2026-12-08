@@ -367,10 +367,14 @@ final class OverlayBug extends View implements BurnGuard.Dims {
     private final CompBug.Data compData = new CompBug.Data();
     private final com.gathin.broadcast.TilesBoard.TabState tilesTab = new com.gathin.broadcast.TilesBoard.TabState();
 
+    /** The game's competition's ESPN slug ("": not known): which icon its logo is cut to. */
+    private String compSlug = "";
+
     /** The game's competition (ESPN's slug and its name): By competition takes its look, and its logo with it. */
     void competition(String slug, String name) {
         CompBug.Kind k = CompBug.forGame(slug, name);
         compName = name == null ? "" : name;
+        compSlug = slug == null ? "" : slug;
         if (k == gameKind) return;
         gameKind = k;
         if (style == Style.COMPETITION) {
@@ -424,6 +428,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         d.score = score();
         d.clock = look.clock;
         d.comp = compName;
+        d.compSlug = compSlug;
         d.homeColour = look.homeColour;
         d.awayColour = look.awayColour;
         d.homeCrest = homeCrest;
@@ -1109,7 +1114,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         }
         if (kitted) {
             // the watched competition's logo faint behind them, the one for the ground they are on
-            strip.mark = strip.light && compLight != null ? compLight : comp;
+            strip.mark = stripMark(strip.light);
             strip.markAlpha = com.gathin.broadcast.TilesBoard.watermark(strip.ground);
         }
         return strip;
@@ -1745,7 +1750,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
                 fill.setColor(p.comp);
                 cv.drawRect(cx, y, cx + h, y + h, fill);
             }
-            if (comp != null) drawImage(cv, comp, cx + h * 0.16f, y + h * 0.16f, h * 0.68f);
+            if (comp != null) drawComp(cv, cx + h * 0.16f, y + h * 0.16f, h * 0.68f);
             else words(cv, look.tag, cx + h / 2, y, h, h * 0.3f, p.dim);
             cx += h;
         }
@@ -1867,7 +1872,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         float y = top, bh = h - top;
         fill.setColor(p.clock != 0 ? p.clock : p.ground);
         cv.drawRect(0, y, w, h, fill);
-        if (comp != null) drawImage(cv, comp, bh * 0.18f, y + bh * 0.12f, bh * 0.76f);
+        if (comp != null) drawComp(cv, bh * 0.18f, y + bh * 0.12f, bh * 0.76f);
         else if (!look.tag.isEmpty()) words(cv, look.tag, bh * 1.1f, y, bh, bh * 0.42f, p.dim);
         clock(cv, w * 0.3f, y, w * 0.7f, bh, 1.25f);
     }
@@ -2105,7 +2110,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
             float cw = comp * k;
             fill.setColor(p.comp != 0 ? p.comp : p.ground);
             cv.drawRect(0, 0, cw, h, fill);
-            if (this.comp != null) drawImage(cv, this.comp, cw * 0.14f, (h - cw * 0.72f) / 2, cw * 0.72f);
+            if (this.comp != null) drawComp(cv, cw * 0.14f, (h - cw * 0.72f) / 2, cw * 0.72f);
             else words(cv, look.tag, cw / 2, 0, h, h * 0.22f, p.dim);
             cx = cw;
         }
@@ -2617,6 +2622,46 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         cv.drawText(s, cx, y + h / 2 - (fm.ascent + fm.descent) / 2, text);
     }
 
+    /** White, for the competition's icon in its slot. */
+    private final android.graphics.PorterDuffColorFilter compWhite =
+            new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN);
+
+    /** The pop-outs' faint mark (cut once a picture), and the logo for light grounds it was cut from. */
+    private Bitmap lightMark, lightMarkFrom;
+
+    /**
+     * The watched competition's mark faint behind the pop-outs: its icon alone (CompIcons: never its name), from its logo
+     * for dark grounds; on a light ground the top of its logo for light grounds (its emblem over its name), cut once.
+     */
+    private Bitmap stripMark(boolean light) {
+        if (light && compLight != null) {
+            if (lightMarkFrom != compLight) {
+                lightMarkFrom = compLight;
+                Bitmap cut = com.gathin.broadcast.CompBug.cut(compLight, com.gathin.broadcast.CompBug.E_MARK);
+                lightMark = cut != null ? cut : compLight;
+            }
+            return lightMark;
+        }
+        com.gathin.broadcast.CompIcons.Icon ic = com.gathin.broadcast.CompIcons.icon(comp, compSlug, compName);
+        return ic == null ? null : ic.bitmap;
+    }
+
+    /**
+     * The competition's logo in its slot (size square at x, y): its icon alone, in white (CompIcons: never its name, so the
+     * Premier League's is its lion alone), its whole logo where it has no icon, its monogram where nothing of it may show.
+     */
+    private void drawComp(Canvas cv, float x, float y, float size) {
+        com.gathin.broadcast.CompIcons.Icon ic = com.gathin.broadcast.CompIcons.icon(comp, compSlug, compName);
+        if (ic == null || ic.bitmap.isRecycled() || ic.bitmap.getWidth() < 1 || ic.bitmap.getHeight() < 1) {
+            com.gathin.broadcast.CompIcons.drawMonogram(cv, com.gathin.broadcast.CompIcons.monogram(compSlug, compName), x + size / 2f,
+                    y + size / 2f, size, 0xFFFFFFFF, 1f, 0);
+            return;
+        }
+        image.setColorFilter(ic.white ? compWhite : null);
+        drawImage(cv, ic.bitmap, x, y, size);
+        image.setColorFilter(null);
+    }
+
     private void drawImage(Canvas cv, Bitmap b, float x, float y, float size) {
         float s = size / Math.max(b.getWidth(), b.getHeight());
         float bw = b.getWidth() * s, bh = b.getHeight() * s;
@@ -2715,7 +2760,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         fill.setShader(compShade);
         cv.drawRect(x, 0, x + compW, h, fill);
         fill.setShader(null);
-        if (comp != null) drawImage(cv, comp, x + compW * 0.14f, h * 0.14f, Math.min(compW, h) * 0.72f);
+        if (comp != null) drawComp(cv, x + compW * 0.14f, h * 0.14f, Math.min(compW, h) * 0.72f);
         else words(cv, look.tag, x + compW / 2, 0, h, h * 0.3f, p.dim);
         x += compW;
         float homeAt = x;

@@ -241,6 +241,65 @@ public class TryBoardsTest {
         assertTrue(prefs().isEmpty());
     }
 
+    /** The board drawn as it is now, its own size. */
+    private static android.graphics.Bitmap shot(View v) {
+        assertTrue(v.getWidth() > 0 && v.getHeight() > 0);
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(v.getWidth(), v.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+        v.draw(new android.graphics.Canvas(b));
+        return b;
+    }
+
+    /** How many near-white pixels a picture has in its left part (the Broadcast Bar's competition endcap). */
+    private static int whiteIn(android.graphics.Bitmap b, float share) {
+        int n = 0;
+        for (int y = 0; y < b.getHeight(); y++) {
+            for (int x = 0; x < Math.round(b.getWidth() * share); x++) {
+                int c = b.getPixel(x, y);
+                if ((c >>> 24) > 200 && ((c >> 16) & 0xFF) > 220 && ((c >> 8) & 0xFF) > 220 && (c & 0xFF) > 220) n++;
+            }
+        }
+        return n;
+    }
+
+    /** A made-up square logo (none of any competition's): a white disc where every rule's crop takes its icon from. */
+    private static android.graphics.Bitmap madeUpLogo() {
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(500, 500, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFFFFFFFF);
+        new android.graphics.Canvas(b).drawCircle(250, 130, 110, p);
+        return b;
+    }
+
+    @Test public void everyCompetitionsLogoIsAskedForWithItsMonogramUntilItComes() {
+        TryBoardsScreen s = open(null);
+        TvActivity a = tv.get();
+        rowTo(a, s, TryBoardsScreen.R_STYLE);
+        while (s.style() != BoardBug.Style.BROADCAST_BAR) press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        rowTo(a, s, TryBoardsScreen.R_COMP);
+        for (int i = 0; i < s.comps.size(); i++) {
+            String slug = s.comp()[0], name = s.comp()[1];
+            // ESPN's logo for dark grounds asked for, at the size its icon is cut from; an icon rule and a monogram for each
+            assertNotNull(slug, s.logoAsked);
+            assertEquals(slug, Competitions.logo(slug), s.logoAsked);
+            assertNotNull(slug, com.gathin.broadcast.CompIcons.rule(slug, name));
+            assertFalse(slug, com.gathin.broadcast.CompIcons.monogram(slug, name).isEmpty());
+            // nothing fetched in the tests: the monogram in the competition's endcap meanwhile, never an empty space
+            assertTrue(slug + " shows its monogram", whiteIn(shot(s.bug), 0.2f) > 20);
+            press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        }
+        // the logo coming in: its icon takes the monogram's place
+        while (!"uefa.champions".equals(s.comp()[0])) press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        android.graphics.Bitmap waiting = shot(s.bug);
+        s.bug.images(null, null, madeUpLogo());
+        idle();
+        android.graphics.Bitmap come = shot(s.bug);
+        int differ = 0;
+        for (int y = 0; y < come.getHeight(); y++) {
+            for (int x = 0; x < Math.round(come.getWidth() * 0.2f); x++) if (come.getPixel(x, y) != waiting.getPixel(x, y)) differ++;
+        }
+        assertTrue("the icon is drawn: " + differ, differ > 20);
+    }
+
     // ---- saving --------------------------------------------------------------------------------------------------------
 
     @Test public void saveKeepsWhatTheMenuKeepsAndBackKeepsNothing() {

@@ -2163,7 +2163,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         };
         crestHome = Pics.get(g.homeLogo, px, px, Pics.FIT, again);
         crestAway = Pics.get(g.awayLogo, px, px, Pics.FIT, again);
-        compPic = Pics.get(g.leagueLogo, px, px, Pics.FIT, again);
+        // the competition's logo larger: the boards cut its icon from part of it (CompIcons), once, and draw that
+        int lp = Math.max(96, Ui.px(TryBoardsScreen.LOGO_PX));
+        compPic = Pics.get(g.leagueLogo, lp, lp, Pics.FIT, again);
         bug.images(crestHome, crestAway, compPic);
     }
 

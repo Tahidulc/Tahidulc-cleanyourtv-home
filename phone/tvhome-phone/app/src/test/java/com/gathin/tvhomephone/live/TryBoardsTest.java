@@ -170,6 +170,58 @@ public class TryBoardsTest {
         }
     }
 
+    private static android.graphics.Bitmap shot(View v) {
+        assertTrue(v.getWidth() > 0 && v.getHeight() > 0);
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(v.getWidth(), v.getHeight(), android.graphics.Bitmap.Config.ARGB_8888);
+        v.draw(new android.graphics.Canvas(b));
+        return b;
+    }
+
+    /** How many near-white pixels a picture has in its left part (the Broadcast Bar's competition endcap). */
+    private static int whiteIn(android.graphics.Bitmap b, float share) {
+        int n = 0;
+        for (int y = 0; y < b.getHeight(); y++) {
+            for (int x = 0; x < Math.round(b.getWidth() * share); x++) {
+                int c = b.getPixel(x, y);
+                if ((c >>> 24) > 200 && ((c >> 16) & 0xFF) > 220 && ((c >> 8) & 0xFF) > 220 && (c & 0xFF) > 220) n++;
+            }
+        }
+        return n;
+    }
+
+    @Test public void everyCompetitionsLogoIsAskedForWithItsMonogramUntilItComes() {
+        TryBoardsActivity a = open(null);
+        chips(a, "Style").get(Arrays.asList(a.styles).indexOf(OverlayBug.Style.BROADCAST_BAR)).performClick();
+        List<View> comps = chips(a, "Competition");
+        for (int i = 0; i < comps.size(); i++) {
+            comps.get(i).performClick();
+            settle(50);
+            String slug = a.comp()[0], name = a.comp()[1];
+            // ESPN's logo for dark grounds asked for; an icon rule and a monogram for each
+            assertEquals(slug, Competitions.logo(slug), a.logoAsked);
+            assertNotNull(slug, com.gathin.broadcast.CompIcons.rule(slug, name));
+            assertFalse(slug, com.gathin.broadcast.CompIcons.monogram(slug, name).isEmpty());
+            // nothing fetched in the tests: the monogram in the competition's endcap meanwhile, never an empty space
+            assertTrue(slug + " shows its monogram", whiteIn(shot(a.bug), 0.2f) > 20);
+        }
+        // the logo coming in: its icon takes the monogram's place
+        for (int i = 0; i < a.comps.size(); i++) if ("uefa.champions".equals(a.comps.get(i)[0])) comps.get(i).performClick();
+        settle(50);
+        android.graphics.Bitmap waiting = shot(a.bug);
+        android.graphics.Bitmap logo = android.graphics.Bitmap.createBitmap(500, 500, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFFFFFFFF);
+        new android.graphics.Canvas(logo).drawCircle(250, 130, 110, p);
+        a.bug.crests(null, null, logo);
+        settle(50);
+        android.graphics.Bitmap come = shot(a.bug);
+        int differ = 0;
+        for (int y = 0; y < come.getHeight(); y++) {
+            for (int x = 0; x < Math.round(come.getWidth() * 0.2f); x++) if (come.getPixel(x, y) != waiting.getPixel(x, y)) differ++;
+        }
+        assertTrue("the icon is drawn: " + differ, differ > 20);
+    }
+
     @Test public void eachChangeIsOnTheBoardAtOnce() {
         TryBoardsActivity a = open(KEY);
         // By competition: the competition's own look

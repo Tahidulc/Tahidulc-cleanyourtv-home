@@ -17,6 +17,7 @@ import android.widget.FrameLayout;
 import com.gathin.broadcast.AddedTime;
 import com.gathin.broadcast.BroadcastView;
 import com.gathin.broadcast.CompBug;
+import com.gathin.broadcast.CompIcons;
 import com.gathin.broadcast.EditorStill;
 import com.gathin.broadcast.KitBoards;
 import com.gathin.broadcast.Sfx;
@@ -69,6 +70,9 @@ final class TryBoardsScreen extends Screen {
     private Panel panel;
     BroadcastView fullTime;
     private Bitmap homeCrest, awayCrest, compPic;
+    /** The competition's logo asked for (its address: null when it has none), and how large it is fetched (dp). */
+    String logoAsked;
+    static final int LOGO_PX = 192;
     /** The live picture under it (a channel playing), and where it was before, put back on the way out. */
     private boolean live;
     private Rect liveWas;
@@ -226,9 +230,11 @@ final class TryBoardsScreen extends Screen {
     private void applyComp() {
         String[] c = comp();
         bug.competition(c[0], c[1]);
-        // the competition's own logo, as the board draws it over a match (kept once fetched; none in the tests)
-        int px = Math.max(48, Ui.px(96));
-        compPic = Exec.inline ? null : Pics.get(Competitions.logo(c[0]), px, px, Pics.FIT, () -> {
+        // the competition's own logo, as the board draws it over a match (ESPN's, through the app's picture cache; kept once
+        // fetched; none fetched in the tests): its icon cut from it (CompIcons), the competition's monogram until it comes
+        logoAsked = Competitions.logo(c[0]);
+        int px = Math.max(96, Ui.px(LOGO_PX));
+        compPic = Exec.inline || logoAsked == null ? null : Pics.get(logoAsked, px, px, Pics.FIT, () -> {
             if (stage != null) stage.post(this::applyComp);
         });
         bug.images(homeCrest, awayCrest, compPic);
@@ -680,6 +686,7 @@ final class TryBoardsScreen extends Screen {
                 chipFill = Dark.fill(0x26FFFFFF), chipOn = Dark.fill(0xFFFFFFFF), dot = new Paint(Paint.ANTI_ALIAS_FLAG),
                 image = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final RectF r = new RectF(), row = new RectF(), chip = new RectF(), logo = new RectF();
+        private final android.graphics.PorterDuffColorFilter whiteInk = new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN);
         private LinearGradient shade;
         private float shadeTop = -1;
         private float[] widths = new float[16];
@@ -731,12 +738,19 @@ final class TryBoardsScreen extends Screen {
                     String[] cp = comp();
                     dot.setColor(KitBoards.compColour(CompBug.forGame(cp[0], cp[1]), cp[1]));
                     float cy = rt + (rowH - Ui.f(3)) / 2f, d = Ui.f(9);
-                    float lx = x + rowsW - Ui.f(18) - (compPic != null ? rowH : 0) - 2 * d;
+                    float lx = x + rowsW - Ui.f(18) - rowH - 2 * d;
                     c.drawCircle(lx + d, cy, d, dot);
-                    if (compPic != null && !compPic.isRecycled()) {
-                        float s = rowH - Ui.f(9);
-                        logo.set(lx + 2 * d + Ui.f(8), cy - s / 2f, lx + 2 * d + Ui.f(8) + s, cy + s / 2f);
-                        c.drawBitmap(compPic, null, logo, image);
+                    float s = rowH - Ui.f(9), sx = lx + 2 * d + Ui.f(8);
+                    // its icon as the boards draw it (white), else its monogram on its colour until the logo comes
+                    CompIcons.Icon ic = CompIcons.icon(compPic, cp[0], cp[1]);
+                    if (ic != null && !ic.bitmap.isRecycled() && ic.bitmap.getHeight() > 0) {
+                        float iw = Math.min(s, s * ic.bitmap.getWidth() / ic.bitmap.getHeight()), ih = iw * ic.bitmap.getHeight() / ic.bitmap.getWidth();
+                        logo.set(sx + (s - iw) / 2f, cy - ih / 2f, sx + (s + iw) / 2f, cy + ih / 2f);
+                        image.setColorFilter(ic.white ? whiteInk : null);
+                        c.drawBitmap(ic.bitmap, null, logo, image);
+                        image.setColorFilter(null);
+                    } else {
+                        CompIcons.drawMonogram(c, CompIcons.monogram(cp[0], cp[1]), sx + s / 2f, cy, s, 0xFFFFFFFF, 1f, CompIcons.colour(cp[0], cp[1]));
                     }
                 }
                 c.drawText(Ui.fit(words[i], rowP, rowsW - Ui.f(120)), tx, base, rowP);

@@ -91,8 +91,7 @@ public final class KitBoards {
     private final CompBug c;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG),
             img = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private final PorterDuffColorFilter white = new PorterDuffColorFilter(WHITE, PorterDuff.Mode.SRC_IN),
-            crestShade = new PorterDuffColorFilter(0x66000000, PorterDuff.Mode.SRC_IN);
+    private final PorterDuffColorFilter crestShade = new PorterDuffColorFilter(0x66000000, PorterDuff.Mode.SRC_IN);
     private final RectF r = new RectF();
     /** The shapes, made again only when the board's size or blocks change (key). */
     private final Path outer = new Path(), pill = new Path(), home = new Path(), mid = new Path(), away = new Path(), tab = new Path();
@@ -517,16 +516,11 @@ public final class KitBoards {
         return true;
     }
 
-    /** The competition's icon alone (CompBug.tilesIcon: never its name), in white at a strength, about (cx, cy). */
+    /**
+     * The competition's icon alone (CompIcons: never its name), in white at a strength, about (cx, cy); its monogram while
+     * there is no picture yet (CompBug.compMark).
+     */
     private void mark(Canvas cv, CompBug.Data d, float cx, float cy, float hh, float maxW, float alpha) {
-        Bitmap logo = c.tilesIcon(d.logo, TilesBoard.compOf(d.compKind, d.comp));
-        if (logo == null || logo.isRecycled() || logo.getHeight() <= 0 || maxW <= 1f) return;
-        float ww = Math.min(hh * logo.getWidth() / logo.getHeight(), maxW), h2 = ww * logo.getHeight() / logo.getWidth();
-        r.set(cx - ww / 2f, cy - h2 / 2f, cx + ww / 2f, cy + h2 / 2f);
-        img.setColorFilter(white);
-        img.setAlpha(Math.round(255 * alpha));
-        cv.drawBitmap(logo, null, r, img);
-        img.setAlpha(255);
-        img.setColorFilter(null);
+        c.compMark(cv, d, cx, cy, hh, maxW, alpha);
     }
 }
