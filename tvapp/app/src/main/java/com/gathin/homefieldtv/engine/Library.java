@@ -265,34 +265,36 @@ public final class Library {
     // ---- one playlist at a time (the TV guide: "separate playlists rather than combining them as one") -------------------
 
     /**
-     * One playlist's own channels as the guide lists them, never mixed with another's: its listed channels in the lists'
-     * order (the family's own order), each its own playlist's copy (the same channel in an earlier playlist was made one
-     * with it for the other screens, merged: here it is that playlist's own again, its own name, group, logo, guide and
-     * number); each one's number (the playlist's own, else its place in the playlist) and guide category.
+     * One playlist's own channels as the guide lists them, never mixed with another's: its listed channels in its own
+     * order (its provider's, or the sorting the family chose: never where the same channel stands in another playlist),
+     * each its own playlist's copy (the same channel in an earlier playlist was made one with it for the other screens,
+     * merged: here it is that playlist's own again, its own name, group, logo, guide and number); each one's number (the
+     * playlist's own, else its place in the playlist) and guide category.
      */
     public static final class Playlist {
         public final String id;
         public final List<Channel> all;
         final int[] numbers;
         final byte[] genre;
+        /** Each one's place in its playlist as the provider gave it (a channel in several qualities: its first version's). */
+        final int[] first;
         final Lists lists;
-        /** Its groups that have channels listed, in the order they first come. */
+        /** Its groups that have channels listed, in the provider's order. */
         public final List<String> groups;
         private final boolean[] kinds;
 
-        Playlist(String id, List<Channel> all, int[] numbers, byte[] genre, Lists lists) {
+        Playlist(String id, List<Channel> all, int[] numbers, byte[] genre, int[] first, List<String> groups, Lists lists) {
             this.id = id;
             this.all = all;
             this.numbers = numbers;
             this.genre = genre;
+            this.first = first;
             this.lists = lists;
-            LinkedHashSet<String> gs = new LinkedHashSet<>();
+            this.groups = groups;
             kinds = new boolean[Genres.ORDER.size()];
             for (int i = 0; i < all.size(); i++) {
-                if (!all.get(i).group.isEmpty()) gs.add(all.get(i).group);
                 if (genre[i] >= 0 && genre[i] < kinds.length) kinds[genre[i]] = true;
             }
-            groups = Collections.unmodifiableList(new ArrayList<>(gs));
         }
 
         /** Whether one of the guide's categories (Genres) has channels of it. */
@@ -342,15 +344,114 @@ public final class Library {
                 break;
             }
         }
-        int[] na = new int[nums.size()];
-        byte[] ga = new byte[kinds.size()];
-        for (int i = 0; i < na.length; i++) {
+        int m = out.size();
+        int[] na = new int[m], fa = new int[m];
+        byte[] ga = new byte[m];
+        for (int i = 0; i < m; i++) {
             na[i] = nums.get(i);
             ga[i] = kinds.get(i);
+            fa[i] = firstPlace(out.get(i), place);
         }
-        p = new Playlist(id, Collections.unmodifiableList(out), na, ga, l);
+        // Its own order: the rows above only say which of its channels are listed (they stand where an earlier playlist's
+        // copy of the same channel is); its provider's order, else the sorting the family chose, says where.
+        Integer[] provider = byPlace(fa);
+        LinkedHashSet<String> gs = new LinkedHashSet<>();
+        for (int q : provider) if (!out.get(q).group.isEmpty()) gs.add(out.get(q).group);
+        ChannelEdits.Snapshot e = l.filter == null ? null : l.filter.edits;
+        int mode = e == null ? ChannelEdits.PLAYLIST : e.sort;
+        Integer[] order = mode == ChannelEdits.PLAYLIST ? provider : ordered(out, na, fa, mode, e, groupRanks(gs, e, mode));
+        List<Channel> all = new ArrayList<>(m);
+        int[] na2 = new int[m], fa2 = new int[m];
+        byte[] ga2 = new byte[m];
+        for (int i = 0; i < m; i++) {
+            int q = order[i];
+            all.add(out.get(q));
+            na2[i] = na[q];
+            ga2[i] = ga[q];
+            fa2[i] = fa[q];
+        }
+        p = new Playlist(id, Collections.unmodifiableList(all), na2, ga2, fa2, Collections.unmodifiableList(new ArrayList<>(gs)), l);
         playlistKept = p;
         return p;
+    }
+
+    /** Where a channel first comes in its own playlist (one in several qualities: its first version), from place. */
+    private static int firstPlace(Channel c, Map<Channel, Integer> place) {
+        Integer at = place.get(c);
+        int f = at == null ? Integer.MAX_VALUE : at;
+        Versions v = Versions.of(c);
+        if (v != null) {
+            for (Channel o : v.all) {
+                Integer q = place.get(o);
+                if (q != null) f = Math.min(f, q);
+            }
+        }
+        return f;
+    }
+
+    /** Pure: the places 0..n-1 by first (the provider's order). */
+    static Integer[] byPlace(int[] first) {
+        Integer[] o = new Integer[first.length];
+        for (int i = 0; i < o.length; i++) o[i] = i;
+        java.util.Arrays.sort(o, (x, y) -> Integer.compare(first[x], first[y]));
+        return o;
+    }
+
+    /** Manual over a whole playlist: its groups in the family's order of them (Categories), the rest in the provider's. */
+    private static Map<String, Integer> groupRanks(java.util.Collection<String> groups, ChannelEdits.Snapshot e, int mode) {
+        if (e == null || mode != ChannelEdits.MANUAL) return null;
+        Map<String, Integer> rank = new HashMap<>();
+        for (String g : e.groupOrder) if (!rank.containsKey(g)) rank.put(g, rank.size());
+        for (String g : groups) if (!rank.containsKey(g)) rank.put(g, rank.size());
+        return rank;
+    }
+
+    /**
+     * Pure: one playlist's channels (with their numbers and first places) in a sorting's order, as Lists sorts all of
+     * them: by the name shown (the family's own where given), by number (its own, else its place), or manual (each one's
+     * place as Move channel left it, the others after; over a whole playlist, the groups in groupRank's order first);
+     * the provider's order otherwise, and for ties.
+     */
+    static Integer[] ordered(List<Channel> cs, int[] nums, int[] first, int mode, ChannelEdits.Snapshot e, Map<String, Integer> groupRank) {
+        int m = cs.size();
+        Integer[] o = new Integer[m];
+        for (int i = 0; i < m; i++) o[i] = i;
+        java.util.Comparator<Integer> by;
+        switch (mode) {
+            case ChannelEdits.NAME: {
+                String[] key = new String[m];
+                for (int i = 0; i < m; i++) {
+                    Channel c = cs.get(i);
+                    String own = e == null ? null : e.nameOf(c);
+                    key[i] = Names.plain(own != null ? own : c.name).toLowerCase(Locale.ROOT);
+                }
+                by = (x, y) -> key[x].compareTo(key[y]);
+                break;
+            }
+            case ChannelEdits.NUMBER:
+                by = (x, y) -> Integer.compare(nums[x] > 0 ? nums[x] : Integer.MAX_VALUE, nums[y] > 0 ? nums[y] : Integer.MAX_VALUE);
+                break;
+            case ChannelEdits.MANUAL: {
+                long[] key = new long[m];
+                for (int i = 0; i < m; i++) {
+                    Channel c = cs.get(i);
+                    Integer r = groupRank == null ? null : groupRank.get(c.group);
+                    int at = e == null ? -1 : e.placeOf(c);
+                    key[i] = (long) (groupRank == null ? 0 : r == null ? Integer.MAX_VALUE : r) << 32 | (at < 0 ? Integer.MAX_VALUE : at);
+                }
+                by = (x, y) -> Long.compare(key[x], key[y]);
+                break;
+            }
+            default:
+                by = (x, y) -> 0;
+                break;
+        }
+        java.util.Comparator<Integer> then = by;
+        java.util.Arrays.sort(o, (x, y) -> {
+            int c = then.compare(x, y);
+            return c != 0 ? c : Integer.compare(first[x], first[y]);
+        });
+        return o;
     }
 
     private static void add(List<Channel> out, List<Integer> nums, List<Byte> kinds, Channel c, Map<Channel, Integer> place, byte genre) {
@@ -371,15 +472,33 @@ public final class Library {
         if (group == null && genre == null) return new Lineup(p.lists, Lineup.FEW, "", -1, p.all, p.numbers);
         int k = genre == null ? -1 : Genres.index(genre);
         List<Channel> out = new ArrayList<>();
-        List<Integer> nums = new ArrayList<>();
+        List<Integer> nums = new ArrayList<>(), firsts = new ArrayList<>();
         for (int i = 0; i < p.all.size(); i++) {
             Channel c = p.all.get(i);
             if (group != null ? !group.equals(c.group) : p.genre[i] != k) continue;
             out.add(c);
             nums.add(p.numbers[i]);
+            firsts.add(p.first[i]);
         }
-        int[] na = new int[nums.size()];
-        for (int i = 0; i < na.length; i++) na[i] = nums.get(i);
+        int[] na = new int[nums.size()], fa = new int[firsts.size()];
+        for (int i = 0; i < na.length; i++) {
+            na[i] = nums.get(i);
+            fa[i] = firsts.get(i);
+        }
+        // A group with its own Sort channels (Move channel makes it Manual): in that order, as Library.group has it.
+        ChannelEdits.Snapshot e = p.lists.filter == null ? null : p.lists.filter.edits;
+        int own = e == null || group == null ? -1 : e.sortOf(group);
+        if (own >= 0 && own != e.sort) {
+            Integer[] o = own == ChannelEdits.PLAYLIST ? byPlace(fa) : ordered(out, na, fa, own, e, null);
+            List<Channel> s = new ArrayList<>(o.length);
+            int[] sn = new int[o.length];
+            for (int i = 0; i < o.length; i++) {
+                s.add(out.get(o[i]));
+                sn[i] = na[o[i]];
+            }
+            out = s;
+            na = sn;
+        }
         return new Lineup(p.lists, Lineup.FEW, "", -1, Collections.unmodifiableList(out), na);
     }
 
@@ -466,6 +585,14 @@ public final class Library {
      * itself when there is no other; the first (or last) when it isn't listed; null when nothing is. At once.
      */
     public Channel step(Channel from, int dir) {
+        // Several playlists shown, each its own list (the guide's sections): up and down through the playing channel's
+        // playlist in the order it shows, never into another's.
+        if (from != null && Sources.visible(app).size() > 1) {
+            List<Channel> mine = playlist(playlistOf(from.key)).all;
+            for (Channel c : mine) {
+                if (c.key.equals(from.key)) return Shown.step(mine, from, dir, ch -> Parental.blocks(app, ch));
+            }
+        }
         return lists().step(from, dir);
     }
 
@@ -1530,7 +1657,12 @@ public final class Library {
         }
     }
 
-    /** Pure: an account's channels from its streams and categories, in the categories' order (the provider's own apps'). */
+    /**
+     * Pure: an account's channels from its streams and categories, as the provider's own apps list them: the categories
+     * in get_live_categories' order (never by name, nor as the streams first name them), and each category's channels
+     * by their num, the provider's own numbering (the same num, or an account that leaves channels unnumbered, in the
+     * order the server sent them: providerOrder).
+     */
     static List<Channel> channels(List<String[]> rows, Map<String, String> cats, String base, Source s, String ext, String zone) {
         List<Channel> out = new ArrayList<>(rows.size());
         for (String[] r : rows) {
@@ -1549,7 +1681,47 @@ public final class Library {
             });
             out = sorted;
         }
-        return out;
+        return providerOrder(out);
+    }
+
+    /**
+     * Pure: the channels in their providers' order, each playlist on its own (one's channels never among another's): an
+     * M3U's as its file has them; an Xtream account's (keys "x:") whose every channel has a num, each category's channels
+     * by it, the same num in the order the server sent them; one that leaves some unnumbered as sent. The very list given
+     * when it already is (a copy kept by a build before the num counted is put right as it is read).
+     */
+    static List<Channel> providerOrder(List<Channel> list) {
+        List<Channel> out = null;
+        int n = list.size(), i = 0;
+        while (i < n) {
+            String id = playlistOf(list.get(i).key);
+            int j = i;
+            boolean numbered = true;
+            while (j < n && playlistOf(list.get(j).key).equals(id)) {
+                Channel c = list.get(j++);
+                numbered &= c.number > 0 && xtream(c.key, id);
+            }
+            for (int a = i; numbered && a < j; ) {
+                String g = list.get(a).group;
+                int b = a + 1;
+                boolean inOrder = true;
+                for (; b < j && list.get(b).group.equals(g); b++) inOrder &= list.get(b - 1).number <= list.get(b).number;
+                if (!inOrder) {
+                    if (out == null) out = new ArrayList<>(list);
+                    // A stable sort: the same num stays in the order the server sent it.
+                    out.subList(a, b).sort((x, y) -> Integer.compare(x.number, y.number));
+                }
+                a = b;
+            }
+            i = j;
+        }
+        return out == null ? list : out;
+    }
+
+    /** Pure: whether a channel's key (of playlist id) is an Xtream stream's: "x:" after the playlist's prefix. */
+    private static boolean xtream(String key, String id) {
+        int at = key.startsWith(id + ":") ? id.length() + 1 : 0;
+        return key.startsWith("x:", at);
     }
 
     /** A small answer's text (at most 8 million characters), read to its end. */
@@ -1650,6 +1822,8 @@ public final class Library {
      * and the lists the screens show, all made here, then put in place together.
      */
     private synchronized void apply(List<Channel> raw, String fp, String gUrl, long at) {
+        // Each playlist in its provider's order (a copy kept before the order was the provider's: put right here).
+        raw = providerOrder(raw);
         // The playlists switched off (Sources.hidden: Show in Homefield) kept, but out of every list.
         apply(raw, new Lists.Index(Collections.unmodifiableList(new ArrayList<>(merged(shownOnly(raw, hiddenOff()))))), fp, gUrl, at);
     }
@@ -2020,8 +2194,12 @@ public final class Library {
         if (got != null) {
             // Read again since with nothing new (the copy not written again): when that was.
             long at = Math.max(got.at, prefs().getLong(LOADED_AT, 0));
-            // Made with these playlists hidden: the lists as they were; else made again from the channels.
-            if (got.mains != null) {
+            // Made with these playlists hidden: the lists as they were; else made again from the channels. A copy whose
+            // channels aren't in their providers' order (kept by an older build) is made again in it, and kept so.
+            if (providerOrder(got.raw) != got.raw) {
+                apply(got.raw, fp, got.guideUrl, at);
+                writeCache();
+            } else if (got.mains != null) {
                 apply(got.raw, new Lists.Index(Collections.unmodifiableList(got.mains), got.lower, got.genre), fp, got.guideUrl, at);
             } else {
                 apply(got.raw, fp, got.guideUrl, at);
