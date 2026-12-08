@@ -70,6 +70,9 @@ public final class TryBoardsActivity extends Activity {
     BroadcastView fullTime;
     TextView note;
     private Bitmap homeCrest, awayCrest, compPic;
+    /** The competition's logo asked for (its address: null when it has none), and how large it is fetched (dp). */
+    String logoAsked;
+    static final int LOGO_DP = 128;
     private float d;
     private int tuck, sideGap, sideMax;
     private boolean sideLeft;
@@ -386,9 +389,11 @@ public final class TryBoardsActivity extends Activity {
     private void applyComp() {
         String[] c = comp();
         bug.competition(c[0], c[1]);
+        // the board shows the competition's monogram until its logo comes (CompIcons cuts its icon from it)
         compPic = null;
         bug.crests(homeCrest, awayCrest, null);
-        if (!testing) logo(Competitions.logo(c[0]), c[0]);
+        logoAsked = Competitions.logo(c[0]);
+        if (!testing) logo(logoAsked, c[0]);
         bug.set(look());
         layoutBoard();
     }
@@ -396,7 +401,7 @@ public final class TryBoardsActivity extends Activity {
     /** The competition's own logo for the board (Glide's cache, as the app's pictures), set if it is still the one tried. */
     private void logo(String url, String slug) {
         if (url == null) return;
-        int px = Math.round(64 * d);
+        int px = Math.round(LOGO_DP * d);
         try {
             com.bumptech.glide.Glide.with(this).asBitmap().load(url).into(new com.bumptech.glide.request.target.CustomTarget<Bitmap>(px, px) {
                 @Override public void onResourceReady(Bitmap b, com.bumptech.glide.request.transition.Transition<? super Bitmap> t) {

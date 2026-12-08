@@ -196,7 +196,7 @@ public final class BroadcastData {
         String key = compKey(m.compId, m.compName);
         o.put("comp", key.isEmpty() ? "other" : key);
         o.put("compName", compName(key, m.compName));
-        String logo = image(m.compLogo, m.compLogoUrl, false);
+        String logo = pageLogo(m);
         if (logo != null) o.put("compLogo", logo);
         String mk = mark(m.compId, m.compName);
         if (!mk.isEmpty()) o.put("mark", mk);
@@ -586,7 +586,16 @@ public final class BroadcastData {
             case BUNDESLIGA: from = dark; how = CompBug.E_MARK_WHITE; break;
             case LIGAMX: from = dark; how = CompBug.E_MARK_LEFT; break;
             case SERIEA: from = lightOr; how = CompBug.E_COLOUR_MARK; break;
-            case PL: case LIGAPORTUGAL: case R2008: case R2012: case R2016: from = lightOr; how = CompBug.E_MARK; break;
+            case PL:
+                // no logo for light grounds: the lion cut from the one for dark grounds (never "Premier League" beside it)
+                if (light == null && dark != null && !dark.isRecycled()) {
+                    CompIcons.Icon ic = CompIcons.icon(dark, "eng.1", null);
+                    if (ic != null && ic.white) return ic.bitmap;
+                }
+                from = lightOr;
+                how = CompBug.E_MARK;
+                break;
+            case LIGAPORTUGAL: case R2008: case R2012: case R2016: from = lightOr; how = CompBug.E_MARK; break;
             default: return null;
         }
         return from == null || from.isRecycled() ? null : CompBug.cut(from, how);
@@ -699,7 +708,7 @@ public final class BroadcastData {
         JSONObject comp = new JSONObject();
         comp.put("key", mark(m.compId, m.compName));
         comp.put("name", compName(compKey(m.compId, m.compName), m.compName));
-        String logo = image(m.compLogo, m.compLogoUrl, false);
+        String logo = pageLogo(m);
         if (logo != null) comp.put("logo", logo);
         o.put("comp", comp);
         JSONObject h = o.optJSONObject("home"), a = o.optJSONObject("away");
@@ -744,6 +753,25 @@ public final class BroadcastData {
             return size() > 24;
         }
     };
+
+    /**
+     * The competition's logo as the pages show it (the kick-off pop-up, the studio line-ups, full time): the Premier
+     * League's lion alone, cut from its logo for dark grounds (CompIcons, never "Premier League" beside it), any other's as
+     * it is; null when there is none. Off the main thread (it may fetch).
+     */
+    static Bitmap pageLogoBitmap(Match m) {
+        Bitmap b = bitmap(m.compLogo, m.compLogoUrl);
+        if (b == null || !"eng.1".equals(CompIcons.slugOf(m.compId, m.compName))) return b;
+        CompIcons.Icon ic = CompIcons.icon(b, m.compId, m.compName);
+        return ic != null && ic.white ? ic.bitmap : b;
+    }
+
+    /** pageLogoBitmap as the pages take it (a data URL), or null. */
+    static String pageLogo(Match m) {
+        if (!"eng.1".equals(CompIcons.slugOf(m.compId, m.compName))) return image(m.compLogo, m.compLogoUrl, false);
+        Bitmap b = pageLogoBitmap(m);
+        return b == null ? null : image(b, null, false);
+    }
 
     /** A picture as a data: URL: the one given, else fetched from url (the last few kept); null when there is none. */
     static String image(Bitmap given, String url, boolean small) {
