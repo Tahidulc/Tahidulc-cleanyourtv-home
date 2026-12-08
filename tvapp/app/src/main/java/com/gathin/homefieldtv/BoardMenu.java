@@ -117,8 +117,8 @@ final class BoardMenu extends View {
             M_LOGO_CHANNEL = 16, M_LOGO_TAG = 17, M_LOGO_GROUND = 18, M_LOGO_COMP = 19, M_LOGO_LIVE = 20, M_LOGO_NEXT = 21,
             M_LOGO_PRAYER = 22, M_LOGO_CLOCK = 23, M_LOGO_MARKS = 24, M_LOOK = 25,
             M_LINEUPS = 26, M_MINE = 27, M_NEW = 28, M_TIMING = 29, M_USUAL = 30, M_NOW = 31, M_ASK = 32, M_ALERTS = 33, M_VAR = 34,
-            M_POPUPS = 35, M_GOAL = 36, M_SOUND = 37, M_SWISH = 38, M_FULLTIME = 39, M_RESET = 40;
-    static final int LINES = 41;
+            M_POPUPS = 35, M_GOAL = 36, M_SOUND = 37, M_SWISH = 38, M_FULLTIME = 39, M_RESET = 40, M_TRY = 41;
+    static final int LINES = 42;
 
     /** Whether a line sizes or places the scoreboard or the logo (the board or cover on the screen shows it live as it steps). */
     static boolean sizeLine(int line) {
@@ -140,6 +140,9 @@ final class BoardMenu extends View {
             default: return null;
         }
     }
+
+    /** The last line: Try scoreboards, the test screen (TryBoardsScreen). */
+    static final String TRY_LINE = "Try scoreboards  ·  OK: every look, size and competition, kept only if you save";
 
     static final String HEAD = "Scoreboard and logo  ·  Up and Down, Left and Right, OK  ·  Back to close";
 
@@ -186,7 +189,8 @@ final class BoardMenu extends View {
                 "Goal sound:  ‹  " + m.sound + "  ›  ·  it plays as it is chosen",
                 "Swishes:  ‹  " + onOff(m.swish) + "  ›",
                 "Full-time table and stats:  ‹  " + onOff(m.fullTime) + "  ›",
-                "Back to the standard places:  ‹  " + (m.every ? "Every channel" : "This channel") + "  ›  ·  OK: put them back"};
+                "Back to the standard places:  ‹  " + (m.every ? "Every channel" : "This channel") + "  ›  ·  OK: put them back",
+                TRY_LINE};
     }
 
     private static String onOff(boolean on) {

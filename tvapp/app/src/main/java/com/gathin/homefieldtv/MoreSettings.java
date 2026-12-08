@@ -35,7 +35,7 @@ import java.util.Locale;
  *                        Sound (Sound languages ›); Movies and episodes (Skip intros, Skip recaps automatically);
  *                        Subtitles ›; Stream problems
  *   remote.player        OK · Long OK · Up / Down · Channel up and down · Number keys wait · The channel before; Color keys
- *   other                Search › · Reminders › · Recording › · VOD › · Ask AI ›
+ *   other                Search › · Reminders › · Recording › · VOD › · Try scoreboards · Ask AI ›
  *   about                Version · Updates ›, and a few words about Homefield TV
  * </pre>
  *
@@ -171,6 +171,8 @@ final class MoreSettings implements SettingsScreen.Pages {
                 out.add(page("other.vod", "VOD", ""));
                 // The scoreboard's and the logo's settings are all in their menu over the player (hold OK while a
                 // channel plays full screen: BoardMenu), as on the launcher over TiviMate; no page of their own here.
+                // Try scoreboards: every look, size and competition on a test board, kept only when saved.
+                out.add(RowList.Row.item("do:tryboards", "Try scoreboards", "Every look, size and competition, with goals and cards"));
                 // Ask AI's key and model (AiSettings, AddedSettings' page): the scoreboard editor's and Change logo's.
                 out.add(AiSettings.row(tv));
                 out.add(SubtitleSettings.row(tv));
@@ -478,6 +480,12 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "update":
                 Updates.update(tv);
                 break;
+            case "tryboards": {
+                // the channel playing's place is the one Save keeps, as the scoreboard menu's over it would
+                com.gathin.homefieldtv.engine.Channel ch = tv.live.channel();
+                tv.push(new TryBoardsScreen(tv, ch == null ? null : ch.key));
+                break;
+            }
             default:
                 break;
         }

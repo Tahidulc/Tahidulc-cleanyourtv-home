@@ -31,6 +31,14 @@ public final class BoardSettings {
         TextView where = com.gathin.tvhomephone.sports.Ui.text(c, c.getString(R.string.live_menu_settings), 15, c.getColor(R.color.text), false);
         where.setPadding(0, Ui.dp(c, 10), 0, Ui.dp(c, 6));
         col.addView(where);
+        // Try scoreboards: every look, size and competition on a test board, kept only when saved (TryBoardsActivity).
+        TextView tryIt = Ui.chip(c, "Try scoreboards", false);
+        tryIt.setContentDescription("Try scoreboards: every look, size and competition, kept only if you save");
+        tryIt.setOnClickListener(v -> TryBoardsActivity.open(a, null));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.topMargin = Ui.dp(c, 4);
+        lp.bottomMargin = Ui.dp(c, 8);
+        col.addView(tryIt, lp);
     }
 
     private static TextView sub(Context c, String s) {
