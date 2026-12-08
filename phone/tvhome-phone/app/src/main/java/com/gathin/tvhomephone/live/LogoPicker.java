@@ -24,20 +24,21 @@ import com.gathin.broadcast.Claude;
 import com.gathin.broadcast.LogoArt;
 import com.gathin.broadcast.LogoDesigner;
 import com.gathin.broadcast.LogoPacks;
+import com.gathin.broadcast.LogoSearch;
 import com.gathin.broadcast.LogoSpec;
 import com.gathin.tvhomephone.App;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * A channel's logo picker: the logo it has now (the playlist's, or one picked), the logo catalogue (the logo packs
- * searched by the channel's name, or any words, the results grouped by pack, each on the logo's own cell colour: one tap
- * uses it), and Make my own: wordmarks and monograms made here from the channel's name (More for others) and Ask AI
+ * A channel's logo picker: the logo it has now (the playlist's, or one picked), Search the web (LogoSearch, as Homefield
+ * TV's: the logo packs' indexes on disk and Wikimedia Commons searched in the background for the channel's name made
+ * plain as the sheet opens, or for any words typed; the results in a row a source, best first, each on the logo's own
+ * cell colour; a tap shows it big with where it is from, Use this logo keeps it as a hand-picked logo), and Make my own: wordmarks and monograms made here from the channel's name (More for others) and Ask AI
  * (Claude designs one from the family's words; the app draws it), each drawn crisp on the dark tile it will sit on, one
  * tap to use it. The playlist's own logo back, and the packs' licences.
  */
@@ -46,8 +47,8 @@ final class LogoPicker {
     }
 
     private static final int PANEL = 0xFF101330, TILE = 0xFF20232B;
-    /** The packs' indexes, read once a session (off the main thread). */
-    static final Map<LogoPacks.Pack, List<LogoPacks.Logo>> PACKS = new LinkedHashMap<>();
+    /** Tests: what Search the web reads in place of the web (null: the web). */
+    static volatile LogoSearch.Given given;
 
     static BottomSheetDialog open(Activity a, Channel ch) {
         Context c = a;
@@ -87,16 +88,17 @@ final class LogoPicker {
             col.addView(reset, new LinearLayout.LayoutParams(-2, -2));
         }
 
-        // The catalogue.
-        col.addView(heading(c, "Logo catalogue"));
-        col.addView(Ui.text(c, "Search the free logo packs by the channel's name. Tap one to use it.", 13, Ui.DIM, false));
+        // Search the web.
+        col.addView(heading(c, "Search the web"));
+        col.addView(Ui.text(c, "Logos found on the web for the channel's name: TV Logos, iptv-org and Wikimedia Commons. "
+                + "Type your own words to look again. Tap one to see it, then use it.", 13, Ui.DIM, false));
         LinearLayout searchRow = new LinearLayout(c);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
         EditText q = new EditText(c);
         q.setSingleLine(true);
-        q.setText(LogoDesigner.plain(ch.name));
+        q.setText(LogoSearch.clean(ch.name));
         q.setTextColor(Ui.TEXT);
-        q.setHint("A channel's name");
+        q.setHint("Search the web for a logo");
         q.setHintTextColor(Ui.DIM);
         q.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         q.setInputType(InputType.TYPE_CLASS_TEXT);
@@ -140,7 +142,16 @@ final class LogoPicker {
             Toast.makeText(c, "Logo set for " + ch.name, Toast.LENGTH_SHORT).show();
             d[0].dismiss();
         };
-        Runnable search = () -> search(a, q.getText().toString(), results, ch, use);
+        // A search's answer for a closed sheet, or one overtaken by a newer search, is dropped.
+        int[] ticket = {0};
+        d[0].setOnDismissListener(x -> {
+            ticket[0]++;
+            LogoSearch.forget();
+        });
+        Runnable search = () -> {
+            String words = q.getText().toString().trim();
+            if (!words.isEmpty()) search(a, words, results, ch, use, ticket);
+        };
         go.setOnClickListener(v -> search.run());
         q.setOnEditorActionListener((v, id, e) -> {
             search.run();
@@ -168,62 +179,87 @@ final class LogoPicker {
         return t;
     }
 
-    /** The packs searched (their indexes read first when they haven't been), the results grouped by pack. */
-    private static void search(Activity a, String words, LinearLayout results, Channel ch, Runnable used) {
+    /**
+     * The web searched for these words (off the main thread: LogoSearch, the packs' indexes on disk and Commons), the
+     * results in a row a source; quiet words while it looks, and when nothing is found or the internet can't be reached.
+     */
+    private static void search(Activity a, String words, LinearLayout results, Channel ch, Runnable used, int[] ticket) {
         Context c = a;
+        int mine = ++ticket[0];
         results.removeAllViews();
         LinearLayout wait = new LinearLayout(c);
         wait.setGravity(Gravity.CENTER_VERTICAL);
         wait.setPadding(0, Ui.dp(c, 8), 0, 0);
         wait.addView(new ProgressBar(c), new LinearLayout.LayoutParams(Ui.dp(c, 24), Ui.dp(c, 24)));
-        TextView w = Ui.text(c, "Looking through the packs…", 13, Ui.DIM, false);
+        TextView w = Ui.text(c, "Looking on the web…", 13, Ui.DIM, false);
         w.setPadding(Ui.dp(c, 8), 0, 0, 0);
         wait.addView(w);
         results.addView(wait);
+        File dir = new File(c.getCacheDir(), "logo-packs");
+        LogoSearch.Given g = given;
         App.io.execute(() -> {
-            Map<LogoPacks.Pack, List<LogoPacks.Logo>> found;
-            String problem = null;
-            synchronized (PACKS) {
-                File dir = new File(c.getCacheDir(), "logo-packs");
-                for (LogoPacks.Pack p : LogoPacks.Pack.values()) {
-                    if (PACKS.containsKey(p)) continue;
-                    try {
-                        PACKS.put(p, LogoPacks.index(dir, p));
-                    } catch (IOException e) {
-                        problem = "Couldn't reach " + p.label + " just now";
-                    }
-                }
-                found = LogoPacks.search(PACKS, words, 12);
-            }
-            String why = problem;
+            LogoSearch.Result r = LogoSearch.run(dir, words, 12, g);
             App.main.post(() -> {
-                results.removeAllViews();
-                boolean any = false;
-                for (Map.Entry<LogoPacks.Pack, List<LogoPacks.Logo>> e : found.entrySet()) {
-                    if (e.getValue().isEmpty()) continue;
-                    any = true;
-                    TextView h = Ui.text(c, e.getKey().label + "  ·  " + e.getValue().size(), 14, Ui.TEXT, true);
-                    h.setPadding(0, Ui.dp(c, 12), 0, Ui.dp(c, 2));
-                    results.addView(h);
-                    results.addView(Ui.text(c, "From " + e.getKey().credit, 12, Ui.DIM, false));
-                    HorizontalScrollView hs = new HorizontalScrollView(c);
-                    hs.setHorizontalScrollBarEnabled(false);
-                    LinearLayout row = new LinearLayout(c);
-                    hs.addView(row);
-                    for (LogoPacks.Logo l : e.getValue()) row.addView(packCell(c, l, () -> {
-                        ChannelLogos.pick(c, ch, l.url);
-                        used.run();
-                    }), gap(c));
-                    results.addView(hs, new LinearLayout.LayoutParams(-1, -2));
-                }
-                if (!any) {
-                    results.addView(Ui.text(c, why != null ? why + ". Try again later, or make your own below."
-                            : "No logo in the packs for that. Try fewer words, or make your own below.", 13, Ui.SOFT, false));
-                } else if (why != null) {
-                    results.addView(Ui.text(c, why + ".", 12, Ui.DIM, false));
-                }
+                if (mine != ticket[0]) return;
+                showResults(a, r, words, results, ch, used);
             });
         });
+    }
+
+    /** A search's results in the sheet: a row a source, best first; a tap shows the logo big before it is used. */
+    static void showResults(Activity a, LogoSearch.Result r, String words, LinearLayout results, Channel ch, Runnable used) {
+        Context c = a;
+        results.removeAllViews();
+        for (Map.Entry<LogoPacks.Pack, List<LogoPacks.Logo>> e : r.found.entrySet()) {
+            if (e.getValue().isEmpty()) continue;
+            TextView h = Ui.text(c, e.getKey().label + "  ·  " + e.getValue().size(), 14, Ui.TEXT, true);
+            h.setPadding(0, Ui.dp(c, 12), 0, Ui.dp(c, 2));
+            results.addView(h);
+            results.addView(Ui.text(c, "From " + e.getKey().credit, 12, Ui.DIM, false));
+            HorizontalScrollView hs = new HorizontalScrollView(c);
+            hs.setHorizontalScrollBarEnabled(false);
+            LinearLayout row = new LinearLayout(c);
+            hs.addView(row);
+            for (LogoPacks.Logo l : e.getValue()) row.addView(packCell(c, l, () -> preview(a, ch, l, used)), gap(c));
+            results.addView(hs, new LinearLayout.LayoutParams(-1, -2));
+        }
+        if (r.empty()) {
+            results.addView(Ui.text(c, r.offline ? LogoSearch.OFFLINE + ". Try again later, or make your own below."
+                    : "No logos found for \"" + words + "\". Try fewer words, or make your own below.", 13, Ui.SOFT, false));
+        } else if (!r.problem.isEmpty()) {
+            results.addView(Ui.text(c, r.problem + ".", 12, Ui.DIM, false));
+        }
+    }
+
+    /** A logo found on the web shown big, with where it is from: Use this logo keeps it (as a hand-picked one), Back doesn't. */
+    static android.app.AlertDialog preview(Activity a, Channel ch, LogoPacks.Logo l, Runnable used) {
+        Context c = a;
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        int pad = Ui.dp(c, 20);
+        col.setPadding(pad, Ui.dp(c, 12), pad, 0);
+        FrameLayout box = new FrameLayout(c);
+        ImageView img = new ImageView(c);
+        img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int p = Ui.dp(c, 14);
+        img.setPadding(p, p, p, p);
+        box.addView(img, new FrameLayout.LayoutParams(-1, -1));
+        box.setBackground(Ui.round(c, TILE, 14));
+        col.addView(box, new LinearLayout.LayoutParams(-1, Ui.dp(c, 150)));
+        LogoTiles.show(box, 14, false, img, l.url, LogoTiles.ON_NAVY, null);
+        String about = "From " + l.pack.label + (l.country.isEmpty() ? "" : " · " + l.country.toUpperCase(java.util.Locale.UK))
+                + (l.width > 0 && l.height > 0 ? " · " + l.width + " × " + l.height : "");
+        TextView t = Ui.text(c, about, 13, Ui.SOFT, false);
+        t.setPadding(0, Ui.dp(c, 10), 0, 0);
+        col.addView(t);
+        android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(a).setTitle(l.name).setView(col)
+                .setPositiveButton("Use this logo", (x, y) -> {
+                    ChannelLogos.pick(c, ch, l.url);
+                    used.run();
+                })
+                .setNegativeButton("Back", null).create();
+        dlg.show();
+        return dlg;
     }
 
     /** One pack's logo in its cell, on the logo's own colour (LogoTiles), its name under it. */

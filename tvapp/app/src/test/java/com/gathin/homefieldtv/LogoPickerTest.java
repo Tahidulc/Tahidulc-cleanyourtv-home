@@ -171,9 +171,13 @@ public class LogoPickerTest {
         idle();
         assertEquals(Arrays.asList(LogoPacks.Pack.TV_LOGOS, LogoPacks.Pack.IPTV_ORG), s.packsFound());
         assertTrue(s.catalogueLine().startsWith("TV Logos: "));
-        // Down to iptv-org's row, OK: its address kept for every version of the channel, drawn wherever its logo is.
+        // Down to iptv-org's row, OK: shown big first (nothing kept yet), OK again: its address kept for every version of
+        // the channel, drawn wherever its logo is.
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals("https://logos.invalid/kestrel-one.png", s.preview().url);
+        assertEquals("", ChannelEdits.logo(kestrel));
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("https://logos.invalid/kestrel-one.png", ChannelEdits.logo(kestrel));
         assertEquals("https://logos.invalid/kestrel-one.png", LogoPack.url(kestrel));
@@ -185,6 +189,7 @@ public class LogoPickerTest {
         t.tab(LogoScreen.CATALOGUE);
         idle();
         t.catalogueAt(1, 0);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals("countries/united-kingdom/kestrel-one-uk.png", ChannelEdits.logo(kestrel));
         assertEquals(LogoPack.urlOf("countries/united-kingdom/kestrel-one-uk.png"), LogoPack.url(kestrel));
@@ -206,6 +211,88 @@ public class LogoPickerTest {
         idle();
         assertTrue(s.packsFound().isEmpty());
         assertTrue(s.catalogueLine().contains("make your own"));
+    }
+
+    // ---- Search the web ------------------------------------------------------------------------------------------------
+
+    /** The sources as the web would give them: the packs above, and Commons' answer (an invented SVG's PNG thumbnail). */
+    private static final String COMMONS = "https://thumb.wikimedia.org/k/400px-Kestrel_One_logo.svg.png";
+
+    private void withCommons() {
+        Map<LogoPacks.Pack, List<LogoPacks.Logo>> packs = new LinkedHashMap<>();
+        packs.put(LogoPacks.Pack.TV_LOGOS, Arrays.asList(
+                new LogoPacks.Logo(LogoPacks.Pack.TV_LOGOS, "Kestrel One", "uk", LogoPack.RAW + "countries/united-kingdom/kestrel-one-uk.png")));
+        packs.put(LogoPacks.Pack.COMMONS, Arrays.asList(
+                new LogoPacks.Logo(LogoPacks.Pack.COMMONS, "Kestrel One logo", "", COMMONS, null, 400, 160),
+                new LogoPacks.Logo(LogoPacks.Pack.COMMONS, "Kestrel One (2009)", "", "https://thumb.wikimedia.org/k/400px-Kestrel_2009.jpg", null, 400, 300)));
+        LogoCatalogue.useForPreview(packs);
+    }
+
+    @Test public void theWebIsSearchedForItsPlainNameAsTheCardOpens() {
+        withCommons();
+        Channel kestrel = ch.get(0);
+        LogoScreen s = open(kestrel);
+        // Before Search the web is even looked at: the results are there, its name made plain.
+        assertEquals(LogoScreen.FOUND, s.tabNow());
+        assertEquals(com.gathin.broadcast.LogoSearch.clean(ChannelEdits.name(kestrel)), s.query());
+        assertEquals(Arrays.asList(LogoPacks.Pack.TV_LOGOS, LogoPacks.Pack.COMMONS), s.packsFound());
+        assertEquals("Search the web", LogoScreen.TABS[LogoScreen.CATALOGUE]);
+        assertTrue(s.catalogueLine().contains("Wikimedia Commons: 2"));
+    }
+
+    @Test public void aWebLogoIsShownBigThenKeptAsAHandPickedOne() throws Exception {
+        withCommons();
+        TvActivity a = tv.get();
+        Channel kestrel = ch.get(0);
+        LogoScreen s = open(kestrel);
+        s.tab(LogoScreen.CATALOGUE);
+        idle();
+        s.catalogueAt(2, 0);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(COMMONS, s.preview().url);
+        // Left and Right: the row's others, shown big in turn.
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("Kestrel One (2009)", s.preview().name);
+        press(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertEquals(COMMONS, s.preview().url);
+        // Back: the results again, the card still open, nothing kept.
+        press(a, KeyEvent.KEYCODE_BACK);
+        assertTrue(a.top() == s);
+        assertNull(s.preview());
+        assertEquals("", ChannelEdits.logo(kestrel));
+        // OK, OK: kept as the catalogue's are, by its address, on every version; drawn wherever its logo is.
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(a.top() instanceof LogoScreen);
+        assertEquals(COMMONS, ChannelEdits.logo(kestrel));
+        assertEquals(COMMONS, LogoPack.url(kestrel));
+        assertEquals("Wikimedia Commons · web", ChannelMenu.logoWords(kestrel));
+        assertTrue(ChannelEdits.logoChoices(app).contains(COMMONS));
+        // The launcher's cards are handed it as they are any chosen logo's address.
+        assertEquals(COMMONS, ChannelCardsProvider.shared(LogoPack.url(kestrel)));
+        // Kept in this TV's channel edits as every chosen logo is (a line by the channel's key, its address last).
+        android.content.SharedPreferences edits = app.getSharedPreferences("channel_edits", Context.MODE_PRIVATE);
+        String kept = edits.getString("records", "");
+        assertTrue(kept, kept.contains("\t" + COMMONS + "\n"));
+        // And carried to another TV as every chosen logo is: in a backup, back after a restore.
+        String saved = com.gathin.homefieldtv.backups.Backup.make(app, "test", 0L);
+        edits.edit().clear().commit();
+        assertEquals("", edits.getString("records", ""));
+        com.gathin.homefieldtv.backups.Backup.restore(app, com.gathin.homefieldtv.backups.Backup.read(saved));
+        assertEquals(kept, edits.getString("records", ""));
+        ChannelEdits.forget();
+        // The original logo back, as before: the playlist's, from Found for it.
+        LogoScreen t = open(kestrel);
+        t.choose(LogoScreen.PLAYLIST);
+        idle();
+        assertFalse(COMMONS.equals(LogoPack.url(kestrel)));
+    }
+
+    @Test public void noInternetIsSaidQuietly() {
+        LogoCatalogue.offlineForPreview();
+        LogoScreen s = open(ch.get(0));
+        assertTrue(s.packsFound().isEmpty());
+        assertEquals("Couldn't reach the internet. Try again later, or make your own.", s.catalogueLine());
     }
 
     // ---- Make my own -------------------------------------------------------------------------------------------------
