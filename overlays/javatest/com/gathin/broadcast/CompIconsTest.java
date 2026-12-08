@@ -124,4 +124,51 @@ public class CompIconsTest {
         assertEquals(0, a[5 * w + 15]);
         assertEquals(255, a[4]);
     }
+
+    /**
+     * A made-up two-tone logo, 200 square (none of any competition's): a head about (100, 64) of radius 46 over a word bar
+     * at its foot, solid in ink with a thin line cut across it (as on a logo for light grounds); else the head's outline
+     * alone in white (as on the Premier League's logo for dark grounds).
+     */
+    private static int[] twoTone(boolean solid) {
+        int n = 200;
+        int[] px = new int[n * n];
+        for (int y = 0; y < n; y++) {
+            for (int x = 0; x < n; x++) {
+                double d = Math.hypot(x - 100, y - 64);
+                boolean on = solid ? d <= 46 && Math.abs(y - 70) > 1 : d <= 46 && d >= 41;
+                if (solid && y >= 140 && y < 180 && x >= 30 && x < 170) on = true;          // the words under it
+                if (on) px[y * n + x] = solid ? 0xFF38003C : 0xFFFFFFFF;
+            }
+        }
+        return px;
+    }
+
+    /** How much of the cut icon's own box it fills (its see-through left out). */
+    private static float filled(int[] cut) {
+        int w = cut[0], h = cut[1], on = 0;
+        for (int i = 0; i < w * h; i++) if ((cut[2 + i] >>> 24) > 127) on++;
+        return on / (float) (w * h);
+    }
+
+    @Test public void thePremierLeaguesLionIsSolidFromItsLogoForLightGrounds() {
+        assertTrue(CompIcons.wantsLight("eng.1", null));
+        assertTrue(CompIcons.wantsLight(null, "Premier League"));
+        assertFalse(CompIcons.wantsLight("uefa.champions", null));
+        assertEquals("https://a.espncdn.com/i/leaguelogos/soccer/500/23.png",
+                CompIcons.lightUrl("https://a.espncdn.com/i/leaguelogos/soccer/500-dark/23.png"));
+        assertNull(CompIcons.lightUrl("https://example.com/logo.png"));
+        CompIcons.Rule light = CompIcons.LIGHT_RULES.get("eng.1");
+        assertNotNull(light);
+        assertTrue(light.l >= 0f && light.t >= 0f && light.r <= 1f && light.b <= 1f && light.l < light.r && light.t < light.b);
+        // from the logo for light grounds: the head solid (its line cut across it kept), the words at its foot left out
+        int[] solid = CompIcons.cut(twoTone(true), 200, 200, light);
+        assertNotNull(solid);
+        assertTrue("solid: " + filled(solid), filled(solid) > 0.6f);
+        assertTrue("no words: " + solid[1], solid[1] < 100);
+        // the one for dark grounds gives an outline only: why the light one is taken where there is one
+        int[] outline = CompIcons.cut(twoTone(false), 200, 200, CompIcons.RULES.get("eng.1"));
+        assertNotNull(outline);
+        assertTrue("outline: " + filled(outline), filled(outline) < 0.4f);
+    }
 }

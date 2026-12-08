@@ -589,7 +589,7 @@ public final class BroadcastData {
             case PL:
                 // no logo for light grounds: the lion cut from the one for dark grounds (never "Premier League" beside it)
                 if (light == null && dark != null && !dark.isRecycled()) {
-                    CompIcons.Icon ic = CompIcons.icon(dark, "eng.1", null);
+                    CompIcons.Icon ic = CompIcons.icon(dark, null, "eng.1", null);
                     if (ic != null && ic.white) return ic.bitmap;
                 }
                 from = lightOr;
@@ -756,14 +756,15 @@ public final class BroadcastData {
 
     /**
      * The competition's logo as the pages show it (the kick-off pop-up, the studio line-ups, full time): the Premier
-     * League's lion alone, cut from its logo for dark grounds (CompIcons, never "Premier League" beside it), any other's as
-     * it is; null when there is none. Off the main thread (it may fetch).
+     * League's lion alone in white, cut from its logo for light grounds where there is one, where it is solid (CompIcons,
+     * never "Premier League" beside it), any other's as it is; null when there is none. Off the main thread (it may fetch).
      */
     static Bitmap pageLogoBitmap(Match m) {
         Bitmap b = bitmap(m.compLogo, m.compLogoUrl);
         if (b == null || !"eng.1".equals(CompIcons.slugOf(m.compId, m.compName))) return b;
-        CompIcons.Icon ic = CompIcons.icon(b, m.compId, m.compName);
-        return ic != null && ic.white ? ic.bitmap : b;
+        // its lion solid from its logo for light grounds where there is one (outlined only on the one for dark grounds)
+        CompIcons.Icon ic = CompIcons.icon(b, bitmap(m.compLight, m.compLightUrl), m.compId, m.compName);
+        return ic != null && ic.white ? ic.solidWhite() : b;
     }
 
     /** pageLogoBitmap as the pages take it (a data URL), or null. */

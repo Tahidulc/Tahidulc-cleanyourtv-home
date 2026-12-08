@@ -69,7 +69,7 @@ final class TryBoardsScreen extends Screen {
     BoardDrop drop;
     private Panel panel;
     BroadcastView fullTime;
-    private Bitmap homeCrest, awayCrest, compPic;
+    private Bitmap homeCrest, awayCrest, compPic, compLight;
     /** The competition's logo asked for (its address: null when it has none), and how large it is fetched (dp). */
     String logoAsked;
     static final int LOGO_PX = 192;
@@ -238,6 +238,12 @@ final class TryBoardsScreen extends Screen {
             if (stage != null) stage.post(this::applyComp);
         });
         bug.images(homeCrest, awayCrest, compPic);
+        // where the icon is solid only on the logo for light grounds (the Premier League's lion), that one too
+        String light = CompIcons.wantsLight(c[0], c[1]) ? CompIcons.lightUrl(logoAsked) : null;
+        compLight = Exec.inline || light == null ? null : Pics.get(light, px, px, Pics.FIT, () -> {
+            if (stage != null) stage.post(this::applyComp);
+        });
+        bug.competitionLight(compLight);
         bug.set(look());
         layoutBoard();
     }
@@ -742,7 +748,7 @@ final class TryBoardsScreen extends Screen {
                     c.drawCircle(lx + d, cy, d, dot);
                     float s = rowH - Ui.f(9), sx = lx + 2 * d + Ui.f(8);
                     // its icon as the boards draw it (white), else its monogram on its colour until the logo comes
-                    CompIcons.Icon ic = CompIcons.icon(compPic, cp[0], cp[1]);
+                    CompIcons.Icon ic = CompIcons.icon(compPic, compLight, cp[0], cp[1]);
                     if (ic != null && !ic.bitmap.isRecycled() && ic.bitmap.getHeight() > 0) {
                         float iw = Math.min(s, s * ic.bitmap.getWidth() / ic.bitmap.getHeight()), ih = iw * ic.bitmap.getHeight() / ic.bitmap.getWidth();
                         logo.set(sx + (s - iw) / 2f, cy - ih / 2f, sx + (s + iw) / 2f, cy + ih / 2f);

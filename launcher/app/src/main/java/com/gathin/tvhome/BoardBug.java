@@ -2541,7 +2541,7 @@ final class BoardBug extends View {
      * Premier League's is its lion alone), its whole logo where it has no icon, its monogram where nothing of it may show.
      */
     private void drawComp(Canvas cv, float x, float y, float size) {
-        com.gathin.broadcast.CompIcons.Icon ic = com.gathin.broadcast.CompIcons.icon(comp, compSlug, compName);
+        com.gathin.broadcast.CompIcons.Icon ic = com.gathin.broadcast.CompIcons.icon(comp, compLight, compSlug, compName);
         if (ic == null || ic.bitmap.isRecycled() || ic.bitmap.getWidth() < 1 || ic.bitmap.getHeight() < 1) {
             com.gathin.broadcast.CompIcons.drawMonogram(cv, com.gathin.broadcast.CompIcons.monogram(compSlug, compName), x + size / 2f,
                     y + size / 2f, size, 0xFFFFFFFF, 1f, 0);
