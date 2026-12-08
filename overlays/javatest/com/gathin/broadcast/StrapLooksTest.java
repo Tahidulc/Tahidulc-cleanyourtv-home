@@ -65,7 +65,7 @@ public class StrapLooksTest {
     public void everyCompetitionLookHasItsName() {
         for (CompBug.Kind k : CompBug.Kind.values()) {
             // Tiles has no strap page of its own: its kick-off pop-up is Classic's (strapLook)
-            if (k == CompBug.Kind.TILES) {
+            if (k.kitted()) {
                 assertEquals("CLASSIC", BroadcastData.strapLook(k.name(), null, null));
                 continue;
             }

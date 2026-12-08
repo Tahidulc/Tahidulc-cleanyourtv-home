@@ -72,9 +72,12 @@ public final class AddedTime {
         return new float[]{h * 0.1f, h * 0.8f};
     }
 
-    /** Pure: a look that draws the minutes added itself, as a tab of its own under its panel (Tiles): no tab beside the board. */
+    /**
+     * Pure: a look that draws the minutes added itself (Tiles' tab under its panel; the kit boards' by their clocks): no tab
+     * beside the board.
+     */
     public static boolean drawsOwn(CompBug.Kind kind) {
-        return kind == CompBug.Kind.TILES;
+        return kind != null && kind.kitted();
     }
 
     /** Pure: a look is drawn tall (the tab on its foot): more than 1.2 of a row high. */

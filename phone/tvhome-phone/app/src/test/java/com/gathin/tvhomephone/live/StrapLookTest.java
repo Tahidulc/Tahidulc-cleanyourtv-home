@@ -29,7 +29,7 @@ public class StrapLookTest {
                 assertTrue(s + " on " + g[1] + ": " + l + " is not in strap.js", page.contains(l));
                 // its own look, never another's (By competition aside)
                 // Tiles has no strap page of its own: its pop-up is Classic's
-                if (s == OverlayBug.Style.TILES) assertEquals("CLASSIC", l);
+                if (s.kind != null && s.kind.kitted()) assertEquals("CLASSIC", l);
                 else if (s != OverlayBug.Style.COMPETITION) assertEquals(s.name(), l);
             }
         }

@@ -146,6 +146,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         LED(CompBug.Kind.LED),
         /** Two kit-coloured crest tiles round a panel in the competition's colour; they pop in together and slide apart. */
         TILES(CompBug.Kind.TILES),
+        /** Tiles' kits, crests and competition colour in three more shapes (KitBoards): a slanted bar, a corner card, a flat bar. */
+        TILES_V2(CompBug.Kind.TILES_V2), STACK_CARD(CompBug.Kind.STACK_CARD), BROADCAST_BAR(CompBug.Kind.BROADCAST_BAR),
         /** Each game in its own competition's look, with its logo (CompBug); Classic for one with no look of its own. */
         COMPETITION("By competition"),
         PL_WORLD(CompBug.Kind.PL), PL_US(CompBug.Kind.PL_US), FA_CUP(CompBug.Kind.FACUP), EFL(CompBug.Kind.EFL),
@@ -437,7 +439,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         d.before = CompBug.scores(scoreFrom);
         d.htFace = htFaceNow();
         d.figuresAway = figuresAway;
-        if (kind() == CompBug.Kind.TILES) {
+        // Tiles and the kit boards: the kits, the competition and the minutes added (the kit boards draw them by their clocks)
+        if (kind() != null && kind().kitted()) {
             // the minutes added: a tab sliding down from under the panel when announced, back up when they end
             long tabNow = android.os.SystemClock.uptimeMillis();
             boolean tabMoving = tilesTab.set(look.added, tabNow);
@@ -1089,9 +1092,10 @@ final class OverlayBug extends View implements BurnGuard.Dims {
     /** Its strips' look, made again only when its own look changes. */
     StripLook stripLook() {
         CompBug.Kind k = kind();
-        String tiles = k == CompBug.Kind.TILES ? gameKind + "|" + compName : "";
+        boolean kitted = k != null && k.kitted();
+        String tiles = kitted ? gameKind + "|" + compName : "";
         if (strip == null || stripFor != style || stripKind != k || stripCustom != custom || !tiles.equals(stripTiles)) {
-            strip = k == CompBug.Kind.TILES ? tilesStrip() : k != null ? compStrip(k) : strip(style, p);
+            strip = k == CompBug.Kind.TILES ? tilesStrip() : kitted ? kitStrip() : k != null ? compStrip(k) : strip(style, p);
             stripTiles = tiles;
             if (k == null && custom != null) {
                 // A custom board's pop-outs in its own panel, words and score cell.
@@ -1103,12 +1107,25 @@ final class OverlayBug extends View implements BurnGuard.Dims {
             stripKind = k;
             stripCustom = custom;
         }
-        if (k == CompBug.Kind.TILES) {
+        if (kitted) {
             // the watched competition's logo faint behind them, the one for the ground they are on
             strip.mark = strip.light && compLight != null ? compLight : comp;
             strip.markAlpha = com.gathin.broadcast.TilesBoard.watermark(strip.ground);
         }
         return strip;
+    }
+
+    /** The kit boards' pop-outs: their competition's colour (KitBoards.strip), apart from the board, its corners rounded. */
+    private StripLook kitStrip() {
+        int[] c = com.gathin.broadcast.KitBoards.strip(gameKind, compName);
+        StripLook s = new StripLook();
+        s.ground = c[0];
+        s.ink = c[1];
+        s.dim = c[2];
+        s.block = c[3];
+        s.light = c[1] == com.gathin.broadcast.TextInk.NEAR_BLACK;
+        s.round = 0.14f;
+        return s;
     }
 
     private String stripTiles = "";

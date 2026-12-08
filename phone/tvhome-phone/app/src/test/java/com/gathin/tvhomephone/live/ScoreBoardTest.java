@@ -101,7 +101,7 @@ public class ScoreBoardTest {
                 assertEquals(1f, st.tall, 0f);
         // 4.74: By competition, the sixteen competitions' own looks and four retro ones, each as tall as its look; and
         // 3D kits (4.97); the Scoreboard Lab's five (5.02).
-        assertEquals(37, OverlayBug.Style.values().length);
+        assertEquals(40, OverlayBug.Style.values().length);
         assertEquals(OverlayBug.Style.KITS, OverlayBug.Style.of("KITS"));
         assertEquals("3D kits", OverlayBug.Style.KITS.label);
         assertEquals("By competition", OverlayBug.Style.COMPETITION.label);
@@ -128,7 +128,10 @@ public class ScoreBoardTest {
         assertEquals(OverlayBug.Style.LED, all[14]);
         // Tiles after them (the newest Lab look), then By competition.
         assertEquals(OverlayBug.Style.TILES, all[15]);
-        assertEquals(OverlayBug.Style.COMPETITION, all[16]);
+        assertEquals(OverlayBug.Style.TILES_V2, all[16]);
+        assertEquals(OverlayBug.Style.STACK_CARD, all[17]);
+        assertEquals(OverlayBug.Style.BROADCAST_BAR, all[18]);
+        assertEquals(OverlayBug.Style.COMPETITION, all[19]);
         assertEquals(OverlayBug.Style.CARD, OverlayBug.Style.of("CARD"));
         assertEquals("Card", OverlayBug.Style.CARD.label);
         // Its white over its blue: a light blend stays light, the club's colour laid fully over is the club's.

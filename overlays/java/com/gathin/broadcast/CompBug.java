@@ -50,7 +50,14 @@ public final class CompBug {
          * the score over the clock on a panel in the competition's colour with its logo faint behind, the away crest on its
          * kit's tile; it pops in as two tiles that slide apart to open the panel (TilesBoard).
          */
-        TILES("Tiles", 1.60f * TilesBoard.TALL);   // its tiles stand as high as the Card look (1.6 rows); the box adds the tab's room under them
+        TILES("Tiles", 1.60f * TilesBoard.TALL),   // its tiles stand as high as the Card look (1.6 rows); the box adds the tab's room under them
+        /**
+         * The kit boards (KitBoards): Tiles' data (the kits as worn, the competition's colour and icon) in three other shapes:
+         * Tiles V2 (one slanted bar, the clock in a pill under it), Stacked card (a corner card, a row a club) and Broadcast
+         * Bar (one flat row of seven segments).
+         */
+        TILES_V2("Tiles V2", KitBoards.V2_TALL), STACK_CARD("Stacked card", KitBoards.STACK_TALL),
+        BROADCAST_BAR("Broadcast Bar", KitBoards.BAR_TALL);
 
         public final String label;
         /** How much taller than one row it is drawn. */
@@ -64,6 +71,11 @@ public final class CompBug {
         /** Whether a goal's new score rolls up into place, as a ground's own board turns its figures (Floodlight, Stadium LED). */
         public boolean rolls() {
             return this == FLOODLIGHT || this == LED;
+        }
+
+        /** Tiles and the kit boards: each side in the kit it wears, the competition's colour, pop-outs in that colour. */
+        public boolean kitted() {
+            return this == TILES || KitBoards.is(this);
         }
 
         /** One of the Scoreboard Lab's looks, not a competition's own. */
@@ -205,7 +217,7 @@ public final class CompBug {
             case TICKER: return new int[]{0xFF080A10, INK, 0xFFCFD5E4, VIOLET};
             case DUO: return new int[]{0xFF080A10, INK, 0xFFB9BFCC, VIOLET};
             case LED: return new int[]{0xFF050505, AMBER, 0xFFC98A1A, LED_RED};
-            case TILES: return new int[]{0xFF14161F, INK, 0xFFB3B9C9, VIOLET};
+            case TILES: case TILES_V2: case STACK_CARD: case BROADCAST_BAR: return new int[]{0xFF14161F, INK, 0xFFB3B9C9, VIOLET};
             case LIGUE1: default: return new int[]{0xFF121418, INK, 0xFFB9BDC5, 0xFF2654D8};
         }
     }
@@ -276,12 +288,30 @@ public final class CompBug {
         text.setFontFeatureSettings("tnum");
     }
 
+    /** The kit boards' own drawing (Tiles V2, Stacked card, Broadcast Bar), made when one is first drawn. */
+    private KitBoards kitBoards;
+
+    private KitBoards kitBoards() {
+        if (kitBoards == null) kitBoards = new KitBoards(this);
+        return kitBoards;
+    }
+
+    /** Outfit, as the boards' words are set in. */
+    static Typeface outfit() {
+        return outfit;
+    }
+
+    /** Outfit's weight for the words drawn next (W760 back after). */
+    void weight(String w) {
+        wght = w;
+    }
+
     /** The Lab's clocks and the LED board: the system's bold monospace. */
     private static Typeface mono;
     /** Outfit's weight for the words now (the competitions' looks 760; the Lab's heavier), and their letter spacing (em). */
     private String wght = W760;
     private float spacing;
-    private static final String W760 = "'wght' 760", W800 = "'wght' 820", W900 = "'wght' 900", W600 = "'wght' 620";
+    static final String W760 = "'wght' 760", W800 = "'wght' 820", W900 = "'wght' 900", W600 = "'wght' 620";
     /** The LED board's dot matrix: one cell of it, made once for its size. */
     private android.graphics.Bitmap dotTile;
     private android.graphics.BitmapShader dotShader;
@@ -332,7 +362,7 @@ public final class CompBug {
             case R2004: return new float[]{u * 0.2f, u * 1.22f};
             case R2008: case R2012: return new float[]{u * R8_TOP, u * (R8_TOP + 1f)};
             case R2016: return new float[]{u * R16_TOP, u * (R16_TOP + 1f)};
-            case FLOODLIGHT: case TILES: return new float[]{0, u};
+            case FLOODLIGHT: case TILES: case TILES_V2: case BROADCAST_BAR: return new float[]{0, u};
             default: return new float[]{0, h};
         }
     }
@@ -504,7 +534,7 @@ public final class CompBug {
     }
 
     /** The clock's width is kept as the longest it shows (so the board does not jump as it ticks). */
-    private static String clockSample(Data d) {
+    static String clockSample(Data d) {
         return d.clock == null || d.clock.length() <= 5 ? "88:88" : d.clock;
     }
 
@@ -607,6 +637,7 @@ public final class CompBug {
                         u * 0.15f, pill};
             }
             case TILES: return new float[]{u * TILES_PAD, u, tilesPanel(d, u), u, u * TILES_PAD};
+            case TILES_V2: case STACK_CARD: case BROADCAST_BAR: return kitBoards().segs(k, d, u);
             case LED: {
                 float pad = u * 0.26f, gap = u * 0.3f;
                 float code = Math.max(lw(d.home, u * 0.44f, mono, W760, 0.12f), lw(d.away, u * 0.44f, mono, W760, 0.12f));
@@ -667,7 +698,7 @@ public final class CompBug {
     }
 
     /** A Lab look's words drawn at their own weight and letter spacing (em), as words() lays them. */
-    private void lwords(Canvas cv, String s, float x, float cy, float size, float maxW, int colour, Typeface tf, int align, String weight, float em) {
+    void lwords(Canvas cv, String s, float x, float cy, float size, float maxW, int colour, Typeface tf, int align, String weight, float em) {
         wght = weight;
         spacing = em;
         words(cv, s, x, cy, size, maxW, colour, tf, align);
@@ -716,6 +747,7 @@ public final class CompBug {
             case DUO: duo(cv, d, x, u, sc); break;
             case LED: led(cv, d, x, u, sc); break;
             case TILES: tiles(cv, d, x, u, sc); break;
+            case TILES_V2: case STACK_CARD: case BROADCAST_BAR: kitBoards().draw(cv, k, d, x, u, h, sc); break;
             case LIGUE1: default: ligue1(cv, d, x, h, sc); break;
         }
     }
@@ -1391,7 +1423,7 @@ public final class CompBug {
     }
 
     /** Split kit's and Duo's clock: the game's clock, or before kick-off its time (the score's place has it). */
-    private static String splitClock(Data d, boolean sample) {
+    static String splitClock(Data d, boolean sample) {
         String c = d.clock == null ? "" : d.clock;
         if (c.isEmpty() && scores(d.score) == null && d.score != null) c = d.score;
         return sample && c.length() <= 5 ? "88:88" : c;
@@ -1518,7 +1550,7 @@ public final class CompBug {
      * top, their soft shadows, their bands): the board is drawn again each second for its clock, and every frame while a
      * goal moves, each time with the same ones.
      */
-    private LinearGradient lgradient(float x0, float y0, float x1, float y1, int c0, int c1) {
+    LinearGradient lgradient(float x0, float y0, float x1, float y1, int c0, int c1) {
         long key = (((((long) Float.floatToIntBits(x0) * 31L + Float.floatToIntBits(y0)) * 31L + Float.floatToIntBits(x1)) * 31L
                 + Float.floatToIntBits(y1)) * 1000003L + c0 * 7919L + c1) | 1L;
         for (int i = 0; i < shadeCount; i++) {
@@ -1576,7 +1608,7 @@ public final class CompBug {
     private final float[] memoSizes = new float[16], memoWidths = new float[16];
     private int memoCount;
 
-    private float lwm(String s, float size, float em) {
+    float lwm(String s, float size, float em) {
         if (s == null) return 0f;
         for (int i = 0; i < memoCount; i++) if (memoSizes[i] == size + em * 1000f && memoWords[i].equals(s)) return memoWidths[i];
         float w = lw(s, size, outfit, W800, em);
@@ -1588,7 +1620,7 @@ public final class CompBug {
     }
 
     /** The widest of a score's figures at size (at least a nought's), measured once. */
-    private float numWm(Data d, float size) {
+    float numWm(Data d, float size) {
         String[] sc = scores(d.score);
         float w = lwm("0", size, 0f);
         if (sc != null) w = Math.max(w, Math.max(lwm(sc[0], size, 0f), lwm(sc[1], size, 0f)));
@@ -1852,7 +1884,7 @@ public final class CompBug {
      * emblem cut from the wordmark; null where nothing icon-like is left (a wordmark with no separable icon: no logo then,
      * never the words).
      */
-    private Bitmap tilesIcon(Bitmap b, Kind k) {
+    Bitmap tilesIcon(Bitmap b, Kind k) {
         if (b == null || b.isRecycled() || b.getHeight() <= 0) return null;
         Object got = icons.get(b);
         if (got == null) {
@@ -1987,7 +2019,7 @@ public final class CompBug {
     }
 
     /** A kit's pattern over its body inside the tile (the caller has clipped to the tile's shape). */
-    private void pattern(Canvas cv, TilesBoard.Kit kit, float l, float t, float s) {
+    void pattern(Canvas cv, TilesBoard.Kit kit, float l, float t, float s) {
         if (kit.pattern == TilesBoard.Pattern.PLAIN) return;
         int c2 = solid(kit.second);
         fill.setShader(null);
@@ -2231,7 +2263,7 @@ public final class CompBug {
      * One side's score; the scorers' grows and glows as a goal's new score comes out, and moves in (rolling up, or turning
      * down into place) when the board asks for that; at half time, in its own small block turned over (Data.htFace).
      */
-    private void scoreOne(Canvas cv, Data d, String s, int side, float cx, float cy, float size, int ink, Typeface tf) {
+    void scoreOne(Canvas cv, Data d, String s, int side, float cx, float cy, float size, int ink, Typeface tf) {
         float g = d.glowSide == side ? Math.max(0f, Math.min(1f, d.glow)) : 0f;
         if (g > 0f) {
             // A soft light behind it, fading out from its middle.
@@ -2313,7 +2345,7 @@ public final class CompBug {
     }
 
     /** A colour at a share of its own see-through. */
-    private static int faded(int c, float a) {
+    static int faded(int c, float a) {
         return (Math.round((c >>> 24) * Math.max(0f, Math.min(1f, a))) << 24) | (c & 0xFFFFFF);
     }
 
