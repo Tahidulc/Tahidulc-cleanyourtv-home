@@ -150,6 +150,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         TILES_V2(CompBug.Kind.TILES_V2), STACK_CARD(CompBug.Kind.STACK_CARD), BROADCAST_BAR(CompBug.Kind.BROADCAST_BAR),
         /** And one round-ended capsule (KitBoards): the kits' wings with the crests, the score between, the clock in a pill under it. */
         TEAM_CAPSULE(CompBug.Kind.TEAM_CAPSULE),
+        /** The Stacked card and the Broadcast Bar in a light palette of their own (KitBoards): a fixed blue, white panels. */
+        SKY_STACK(CompBug.Kind.SKY_STACK), SKY_RIBBON(CompBug.Kind.SKY_RIBBON),
         /** Each game in its own competition's look, with its logo (CompBug); Classic for one with no look of its own. */
         COMPETITION("By competition"),
         PL_WORLD(CompBug.Kind.PL), PL_US(CompBug.Kind.PL_US), FA_CUP(CompBug.Kind.FACUP), EFL(CompBug.Kind.EFL),
@@ -1122,15 +1124,15 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         return strip;
     }
 
-    /** The kit boards' pop-outs: their competition's colour (KitBoards.strip), apart from the board, its corners rounded. */
+    /** The kit boards' pop-outs: their competition's colour (KitBoards.strip; the Sky boards' own white), apart from the board, rounded. */
     private StripLook kitStrip() {
-        int[] c = com.gathin.broadcast.KitBoards.strip(gameKind, compName);
+        int[] c = com.gathin.broadcast.KitBoards.strip(kind(), gameKind, compName);
         StripLook s = new StripLook();
         s.ground = c[0];
         s.ink = c[1];
         s.dim = c[2];
         s.block = c[3];
-        s.light = c[1] == com.gathin.broadcast.TextInk.NEAR_BLACK;
+        s.light = c[1] == com.gathin.broadcast.TextInk.NEAR_BLACK || c[1] == com.gathin.broadcast.KitBoards.OBSIDIAN;
         s.round = 0.14f;
         return s;
     }

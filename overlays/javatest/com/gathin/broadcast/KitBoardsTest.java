@@ -9,10 +9,10 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-/** The kit boards' rules (Tiles V2, Stacked card, Broadcast Bar, Team Capsule): pure, so the launcher's tests run them too. */
+/** The kit boards' rules (Tiles V2, Stacked card, Broadcast Bar, Team Capsule, Sky Stack, Sky Ribbon): pure, so the launcher's tests run them too. */
 public class KitBoardsTest {
     private static final CompBug.Kind[] NEW = {CompBug.Kind.TILES_V2, CompBug.Kind.STACK_CARD, CompBug.Kind.BROADCAST_BAR,
-            CompBug.Kind.TEAM_CAPSULE};
+            CompBug.Kind.TEAM_CAPSULE, CompBug.Kind.SKY_STACK, CompBug.Kind.SKY_RIBBON};
 
     @Test public void theyAreLabLooksAfterTilesWithTilesData() {
         int tiles = CompBug.Kind.TILES.ordinal();
@@ -37,6 +37,13 @@ public class KitBoardsTest {
         assertEquals("Tiles V2", CompBug.Kind.TILES_V2.label);
         assertEquals("Broadcast Bar", CompBug.Kind.BROADCAST_BAR.label);
         assertEquals("Team Capsule", CompBug.Kind.TEAM_CAPSULE.label);
+        assertEquals("Sky Stack", CompBug.Kind.SKY_STACK.label);
+        assertEquals("Sky Ribbon", CompBug.Kind.SKY_RIBBON.label);
+        // only the two light ones are the Sky boards
+        for (CompBug.Kind k : CompBug.Kind.values()) {
+            assertEquals(k.name(), k == CompBug.Kind.SKY_STACK || k == CompBug.Kind.SKY_RIBBON, KitBoards.sky(k));
+        }
+        assertFalse(KitBoards.sky(null));
         // By competition never picks one
         for (CompBug.Kind k : NEW) assertNull(TilesBoard.compOf(k, ""));
     }
@@ -46,6 +53,11 @@ public class KitBoardsTest {
         assertEquals(2.4f, CompBug.tall(CompBug.Kind.STACK_CARD), 1e-4f);
         assertEquals(1.3f, CompBug.tall(CompBug.Kind.BROADCAST_BAR), 1e-4f);
         assertEquals(2.0f, CompBug.tall(CompBug.Kind.TEAM_CAPSULE), 1e-4f);
+        // the Sky boards are the card's and the bar's shapes: as tall, the band along the same rows
+        assertEquals(CompBug.tall(CompBug.Kind.STACK_CARD), CompBug.tall(CompBug.Kind.SKY_STACK), 0f);
+        assertEquals(CompBug.tall(CompBug.Kind.BROADCAST_BAR), CompBug.tall(CompBug.Kind.SKY_RIBBON), 0f);
+        assertArrayEquals(new float[]{0, 60}, CompBug.bar(CompBug.Kind.SKY_RIBBON, 78), 1e-3f);
+        assertArrayEquals(new float[]{0, 144}, CompBug.bar(CompBug.Kind.SKY_STACK, 144), 1e-3f);
         // the goal's band and VAR's scan run along the bar's own row, never the pill or tab under it
         assertArrayEquals(new float[]{0, 60}, CompBug.bar(CompBug.Kind.TILES_V2, 90), 1e-3f);
         assertArrayEquals(new float[]{0, 60}, CompBug.bar(CompBug.Kind.BROADCAST_BAR, 78), 1e-3f);
@@ -88,9 +100,47 @@ public class KitBoardsTest {
             assertTrue(s.kits && s.mark);
             ids[i] = s.id;
         }
-        assertArrayEquals(new String[]{"tiles-v2", "stack-card", "broadcast-bar", "team-capsule"}, ids);
+        assertArrayEquals(new String[]{"tiles-v2", "stack-card", "broadcast-bar", "team-capsule", "sky-stack", "sky-ribbon"}, ids);
+        // the Sky boards' page keeps their own blue (white reading on it) whatever the competition, their corners and entrances
+        // the card's and the bar's
+        for (CompBug.Kind game : new CompBug.Kind[]{CompBug.Kind.PL, CompBug.Kind.LALIGA, CompBug.Kind.UCL, null}) {
+            FullTimeSkin.Skin stack = FullTimeSkin.of("SKY_STACK", game), ribbon = FullTimeSkin.of("SKY_RIBBON", game);
+            for (FullTimeSkin.Skin s : new FullTimeSkin.Skin[]{stack, ribbon}) {
+                assertEquals(KitBoards.SKY_ROYAL, s.head);
+                assertEquals(KitBoards.SKY_ELECTRIC, s.panelTop);
+                assertEquals(KitBoards.SKY_ROYAL, s.panelFoot);
+                assertTrue(BoardColours.contrast(0xFFFFFFFF, s.panelTop) >= TextInk.MIN);
+            }
+            assertEquals(FullTimeSkin.of("STACK_CARD", game).radius, stack.radius);
+            assertEquals(FullTimeSkin.of("STACK_CARD", game).enter, stack.enter);
+            assertEquals(FullTimeSkin.of("BROADCAST_BAR", game).radius, ribbon.radius);
+            assertEquals(FullTimeSkin.of("BROADCAST_BAR", game).enter, ribbon.enter);
+        }
         // and Tiles keeps its own
         assertEquals("tiles", FullTimeSkin.of("TILES", CompBug.Kind.PL).id);
+    }
+
+    @Test public void theSkyBoardsHaveTheirOwnLightPalette() {
+        assertEquals(0xFF0033A0, KitBoards.SKY_ROYAL);
+        assertEquals(0xFF0052CC, KitBoards.SKY_ELECTRIC);
+        assertEquals(0xFFFFFFFF, KitBoards.SKY_PANEL);
+        assertEquals(0xFF121316, KitBoards.OBSIDIAN);
+        assertEquals(0xFFEAECEF, KitBoards.SKY_WELL_TOP);
+        assertEquals(0xFFE2E4E9, KitBoards.SKY_WELL_FOOT);
+        // white reads on the blue, obsidian on the white and in the wells
+        assertTrue(BoardColours.contrast(0xFFFFFFFF, KitBoards.SKY_ELECTRIC) >= TextInk.MIN);
+        assertTrue(BoardColours.contrast(KitBoards.OBSIDIAN, KitBoards.SKY_WELL_FOOT) >= 7.0);
+        // their pop-outs: their own white, obsidian ink, a quieter grey that still reads, a royal-blue chip, whatever the game
+        for (CompBug.Kind board : new CompBug.Kind[]{CompBug.Kind.SKY_STACK, CompBug.Kind.SKY_RIBBON}) {
+            for (CompBug.Kind game : new CompBug.Kind[]{CompBug.Kind.PL, CompBug.Kind.LALIGA, null}) {
+                int[] s = KitBoards.strip(board, game, null);
+                assertArrayEquals(new int[]{KitBoards.SKY_PANEL, KitBoards.OBSIDIAN, KitBoards.SKY_DIM, KitBoards.SKY_ROYAL}, s);
+                assertTrue(BoardColours.contrast(s[2], s[0]) >= TextInk.MIN);
+            }
+        }
+        // the other kit boards' pop-outs stay their competition's colour
+        assertArrayEquals(KitBoards.strip(CompBug.Kind.LALIGA, null), KitBoards.strip(CompBug.Kind.STACK_CARD, CompBug.Kind.LALIGA, null));
+        assertArrayEquals(KitBoards.strip(CompBug.Kind.PL, null), KitBoards.strip(CompBug.Kind.BROADCAST_BAR, CompBug.Kind.PL, null));
     }
 
     @Test public void theCapsulesClockPillIsTheCompetitionsColourDeepened() {

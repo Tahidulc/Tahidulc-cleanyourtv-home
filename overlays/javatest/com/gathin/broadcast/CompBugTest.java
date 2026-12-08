@@ -67,12 +67,13 @@ public class CompBugTest {
             float[] bar = CompBug.bar(k, h);
             assertTrue(bar[0] >= 0f && bar[1] <= h + 0.01f);
             if (k != CompBug.Kind.LALIGA && k != CompBug.Kind.LIGAPORTUGAL && k != CompBug.Kind.BUNDESLIGA && k != CompBug.Kind.LIGUE1
-                    && k != CompBug.Kind.R2004 && k != CompBug.Kind.STACK_CARD && k != CompBug.Kind.TEAM_CAPSULE && k.tall > 1f) {
+                    && k != CompBug.Kind.R2004 && k != CompBug.Kind.STACK_CARD && k != CompBug.Kind.TEAM_CAPSULE && k != CompBug.Kind.SKY_STACK
+                    && k.tall > 1f) {
                 assertEquals(100f, bar[1] - bar[0], 0.5f);
             }
             assertTrue(!k.label.isEmpty());
         }
-        assertEquals(30, CompBug.Kind.values().length);
+        assertEquals(32, CompBug.Kind.values().length);
     }
 
     @Test

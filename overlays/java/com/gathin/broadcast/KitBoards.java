@@ -27,6 +27,10 @@ import java.util.regex.Pattern;
  * wing in its kit (toned: its stripes faint, tone on tone) with its crest, the score on the competition's colour with its
  * icon faint behind, away's wing mirrored; the clock in a small pill of the competition's colour deepened, standing over
  * the capsule's foot, the minutes added in a red tag joined to it. No clubs' codes: crests, score and clock only.</li>
+ * <li>Sky Stack and Sky Ribbon: the Stacked card and the Broadcast Bar in a light palette of their own (the same shapes,
+ * the same sums): the header and endcaps a fixed royal-to-electric blue (never the competition's colour) with a faint tonal
+ * chevron over it, the competition's icon in white and larger, the clubs on flat white, their codes and figures obsidian
+ * in light grey recessed wells, light hairlines, a soft ambient shadow. No broadcaster's name or mark: the icon only.</li>
  * </ul>
  * Flat and matte (no blur, gloss or glass): their paths are made again only when their size changes, their gradients kept
  * (CompBug.lgradient), and their widths come from the clock's widest sample, so a clock's tick never changes their width.
@@ -54,11 +58,25 @@ public final class KitBoards {
     public static final int CHARCOAL_TOP = 0xFF1E1F22, CHARCOAL_FOOT = 0xFF17181B, CELL = 0xFF111214, SEAM = 0xFF0C0D0F,
             DIVIDER = 0x14FFFFFF;
     private static final int WHITE = 0xFFFFFFFF, RED = AddedTime.RED;
+    /**
+     * Sky Stack's and Sky Ribbon's own palette: the header's and endcaps' royal and electric blue (their fixed colour, not the
+     * competition's), the clubs' white panels, the obsidian of their codes and figures, the recessed wells' light grey (top,
+     * foot), the light hairlines, and the pop-outs' quieter ink.
+     */
+    public static final int SKY_ROYAL = 0xFF0033A0, SKY_ELECTRIC = 0xFF0052CC, SKY_PANEL = 0xFFFFFFFF, OBSIDIAN = 0xFF121316,
+            SKY_WELL_TOP = 0xFFEAECEF, SKY_WELL_FOOT = 0xFFE2E4E9, SKY_HAIRLINE = 0xFFD9DCE2, SKY_DIM = 0xFF5B606B;
+    /** How much larger the Sky boards' competition icon is than the Stacked card's and the Broadcast Bar's. */
+    static final float SKY_ICON = 1.35f;
 
     /** Pure: one of the kit boards (not Tiles itself). */
     public static boolean is(CompBug.Kind k) {
         return k == CompBug.Kind.TILES_V2 || k == CompBug.Kind.STACK_CARD || k == CompBug.Kind.BROADCAST_BAR
-                || k == CompBug.Kind.TEAM_CAPSULE;
+                || k == CompBug.Kind.TEAM_CAPSULE || sky(k);
+    }
+
+    /** Pure: one of the light kit boards (Sky Stack, Sky Ribbon): their own blue and white, never the competition's colour. */
+    public static boolean sky(CompBug.Kind k) {
+        return k == CompBug.Kind.SKY_STACK || k == CompBug.Kind.SKY_RIBBON;
     }
 
     /** Pure: Team Capsule's clock pill: the competition's colour deepened (the PL's purple to #220026). */
@@ -98,6 +116,15 @@ public final class KitBoards {
      * has it, its ink by the contrast rule, as TilesBoard.strip does for Tiles. {ground, ink, dim, block}, all opaque.
      */
     public static int[] strip(CompBug.Kind watched, String watchedName) {
+        return strip(null, watched, watchedName);
+    }
+
+    /**
+     * Pure: the pop-outs' colours for a board's own look: the light boards' white with obsidian ink and a royal-blue chip
+     * (their own palette, whatever the competition); any other kit board's as strip(watched, watchedName).
+     */
+    public static int[] strip(CompBug.Kind board, CompBug.Kind watched, String watchedName) {
+        if (sky(board)) return new int[]{SKY_PANEL, OBSIDIAN, SKY_DIM, SKY_ROYAL};
         int panel = compColour(watched, watchedName);
         TextInk.Pick p = TextInk.pick(panel);
         int ground = TextInk.under(panel, p.scrim), ink = p.ink;
@@ -156,13 +183,15 @@ public final class KitBoards {
                 float sl = u * V2_SLANT, e = u * 0.06f, wing = u * 1.62f;
                 return new float[]{e + sl * 0.5f + wing, v2Centre(d, u), wing + sl * 0.5f + e};
             }
-            case STACK_CARD: {
+            case STACK_CARD: case SKY_STACK: {
+                boolean sky = k == CompBug.Kind.SKY_STACK;
                 float h = u * STACK_TALL, rowH = h * 0.35f, e = u * 0.06f;
                 float code = codesW(d, rowH * 0.42f) + u * 0.3f;
-                float cell = Math.max(rowH * 0.8f, c.numWm(d, rowH * 0.58f) + rowH * 0.38f);
+                float cell = sky ? skyWell(rowH * 0.8f, rowH * 0.58f, rowH * 0.38f) : Math.max(rowH * 0.8f, c.numWm(d, rowH * 0.58f) + rowH * 0.38f);
                 float[] s = {e + u * 0.28f + u * 0.2f, rowH * 0.64f + u * 0.22f, code, cell, u * 0.16f + e};
-                // the header's room: the icon, the clock and the minutes added
-                float hh = h * 0.3f, need = e * 2f + u * 0.44f + hh * 0.7f + u * 0.3f + c.lwm(sample(clockText(d)), hh * 0.46f, 0.02f)
+                // the header's room: the icon (the Sky board's larger), the clock and the minutes added
+                float hh = h * 0.3f, need = e * 2f + u * 0.44f + hh * 0.7f * (sky ? SKY_ICON : 1f) + u * 0.3f
+                        + c.lwm(sample(clockText(d)), hh * 0.46f, 0.02f)
                         + c.lwm("+10", hh * 0.36f, 0.02f) + u * 0.35f, sum = 0;
                 for (float v : s) sum += v;
                 if (need > sum) s[2] += need - sum;
@@ -172,9 +201,9 @@ public final class KitBoards {
                 float hh = u * CAP_ROWS, e = hh * CAP_EDGE, wing = hh * CAP_WING;
                 return new float[]{e + wing, capCentre(d, hh), wing + e};
             }
-            case BROADCAST_BAR: default: {
+            case BROADCAST_BAR: case SKY_RIBBON: default: {
                 float e = u * 0.05f, code = codesW(d, u * 0.42f);
-                float cell = Math.max(u * 0.86f, c.numWm(d, u * 0.6f) + u * 0.34f);
+                float cell = barCell(k, d, u);
                 float section = u * 0.2f + u * 0.72f + u * 0.18f + code + u * 0.22f + cell + u * 0.14f;
                 float clock = Math.max(u * 1.45f, c.lwm(sample(clockText(d)), u * 0.42f, 0.02f) + u * 0.6f) + e;
                 return new float[]{u * 1.2f + e, u * 0.28f, section, u * 0.14f, section, u * 0.28f, clock};
@@ -217,6 +246,25 @@ public final class KitBoards {
         return c.lwm(added, hh * CAP_ADDED, 0.02f) + hh * 0.22f;
     }
 
+    /** The Broadcast Bar's score cell (as wide as its figures, at least 0.86 of a row); Sky Ribbon's as wide whatever they are. */
+    private float barCell(CompBug.Kind k, CompBug.Data d, float u) {
+        return k == CompBug.Kind.SKY_RIBBON ? skyWell(u * 0.86f, u * 0.6f, u * 0.34f) : Math.max(u * 0.86f, c.numWm(d, u * 0.6f) + u * 0.34f);
+    }
+
+    /**
+     * A Sky board's score well: at least min wide, else as wide as a nought at size with its room (pad), whatever the score
+     * (a two-figure score is set smaller in it, skyScore): a goal never changes the board's width.
+     */
+    private float skyWell(float min, float size, float pad) {
+        return Math.max(min, c.lwm("0", size, 0f) + pad);
+    }
+
+    /** The size a Sky board's figures are set at to fit their well (room wide): their own, smaller for two figures a side. */
+    private float skyScore(CompBug.Data d, float size, float room) {
+        float num = c.numWm(d, size);
+        return num > room && num > 0f ? size * Math.max(0.5f, room / num) : size;
+    }
+
     /** The wider of the clubs' codes, never narrower than three wide letters (so the board keeps its width game to game). */
     private float codesW(CompBug.Data d, float size) {
         return Math.max(c.lwm("WWW", size, 0.04f), Math.max(c.lwm(d.home, size, 0.04f), c.lwm(d.away, size, 0.04f)));
@@ -229,9 +277,9 @@ public final class KitBoards {
         try {
             switch (k) {
                 case TILES_V2: v2(cv, d, x, u, sc); break;
-                case STACK_CARD: stack(cv, d, x, u, h, sc); break;
+                case STACK_CARD: case SKY_STACK: stack(cv, k, d, x, u, h, sc); break;
                 case TEAM_CAPSULE: capsule(cv, d, x, u * CAP_ROWS, sc); break;
-                default: bar(cv, d, x, u, sc); break;
+                default: bar(cv, k, d, x, u, sc); break;
             }
         } finally {
             c.weight(CompBug.W760);
@@ -313,25 +361,37 @@ public final class KitBoards {
         }
     }
 
-    /** Stacked card: the header (the competition's icon, the clock), then a row a club; clipped to its rounded card. */
-    private void stack(Canvas cv, CompBug.Data d, float[] x, float u, float h, String[] sc) {
+    /**
+     * Stacked card: the header (the competition's icon, the clock), then a row a club; clipped to its rounded card. Sky Stack
+     * the same card in its light palette: the header in its blue with the chevron over it and the icon larger, the rows white.
+     */
+    private void stack(Canvas cv, CompBug.Kind k, CompBug.Data d, float[] x, float u, float h, String[] sc) {
+        boolean sky = k == CompBug.Kind.SKY_STACK;
         float e = u * 0.06f, left = x[0] + e, right = x[5] - e, foot = h - u * 0.08f, ch = foot, rad = ch * 0.14f;
+        float hh = ch * 0.3f, rowH = (ch - hh) / 2f, strip = u * 0.28f;
         int comp = compColour(d.compKind, d.comp);
-        if (!same(CompBug.Kind.STACK_CARD, left, right, foot, u, 0, 0, 0, 0, 0, 0)) {
+        if (!same(k, left, right, foot, u, 0, 0, 0, 0, 0, 0)) {
             outer.reset();
             r.set(left, 0, right, foot);
             outer.addRoundRect(r, rad, rad, Path.Direction.CW);
+            if (sky) chevrons(left, 0, right, hh);
         }
-        shadow(cv, outer, u);
-        float hh = ch * 0.3f, rowH = (ch - hh) / 2f, strip = u * 0.28f;
+        if (sky) ambient(cv, left, 0, right, foot, rad, u);
+        else shadow(cv, outer, u);
         int saved = cv.save();
         cv.clipPath(outer);
-        // the header in the competition's colour, a faint fall from top to foot, a dark hairline under it
-        fill.setColor(0xFF000000);
-        fill.setShader(c.lgradient(0, 0, 0, hh, CompBug.lighter(comp, 0.07f), CompBug.darker(comp, 0.08f)));
-        cv.drawRect(left, 0, right, hh, fill);
-        fill.setShader(null);
-        mark(cv, d, left + u * 0.22f + hh * 0.35f, hh / 2f, hh * 0.62f, hh * 1.1f, 1f);
+        if (sky) {
+            // the header in the Sky boards' own blue with its chevron, the icon larger
+            skyGround(cv, left, 0, right, hh, false);
+            mark(cv, d, left + u * 0.22f + hh * 0.35f * SKY_ICON, hh / 2f, hh * 0.62f * SKY_ICON, hh * 1.1f * SKY_ICON, 1f);
+        } else {
+            // the header in the competition's colour, a faint fall from top to foot, a dark hairline under it
+            fill.setColor(0xFF000000);
+            fill.setShader(c.lgradient(0, 0, 0, hh, CompBug.lighter(comp, 0.07f), CompBug.darker(comp, 0.08f)));
+            cv.drawRect(left, 0, right, hh, fill);
+            fill.setShader(null);
+            mark(cv, d, left + u * 0.22f + hh * 0.35f, hh / 2f, hh * 0.62f, hh * 1.1f, 1f);
+        }
         String clk = clockText(d);
         float clockRight = right - u * 0.22f, cs = hh * 0.46f, cw = c.lwm(clk, cs, 0.02f);
         if (d.stoppage) {
@@ -347,39 +407,54 @@ public final class KitBoards {
             cv.drawRoundRect(r, u * 0.08f, u * 0.08f, fill);
             c.lwords(cv, d.added, ar - aw / 2f, hh / 2f, as, aw, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
         }
-        fill.setColor(0x73000000);
+        fill.setColor(sky ? 0x2E000000 : 0x73000000);
         cv.drawRect(left, hh - Math.max(1f, u * 0.025f), right, hh, fill);
-        // the clubs' rows, matte charcoal, a fine divider between them
+        // the clubs' rows, matte charcoal (Sky Stack's flat white), a fine divider between them
+        int ink = sky ? OBSIDIAN : WHITE;
+        float size = rowH * 0.58f;
+        if (sky) size = skyScore(d, size, x[4] - x[3] - rowH * 0.24f);
         for (int side = 1; side <= 2; side++) {
             float t = hh + rowH * (side - 1), b = t + rowH, cy = (t + b) / 2f;
-            fill.setColor(0xFF000000);
-            fill.setShader(c.lgradient(0, t, 0, b, CHARCOAL_TOP, CHARCOAL_FOOT));
+            if (sky) {
+                fill.setShader(null);
+                fill.setColor(SKY_PANEL);
+            } else {
+                fill.setColor(0xFF000000);
+                fill.setShader(c.lgradient(0, t, 0, b, CHARCOAL_TOP, CHARCOAL_FOOT));
+            }
             cv.drawRect(left, t, right, b, fill);
             fill.setShader(null);
             boolean homeSide = side == 1;
             kitStrip(cv, kit(d, homeSide), left, t, left + strip, b);
             float box = rowH * 0.64f;
             crestIn(cv, homeSide ? d.homeCrest : d.awayCrest, x[1], cy - box / 2f, box);
-            c.lwords(cv, homeSide ? d.home : d.away, x[2], cy, rowH * 0.42f, x[3] - x[2] - u * 0.2f, WHITE, CompBug.outfit(), -1,
+            c.lwords(cv, homeSide ? d.home : d.away, x[2], cy, rowH * 0.42f, x[3] - x[2] - u * 0.2f, ink, CompBug.outfit(), -1,
                     CompBug.W800, 0.04f);
-            cell(cv, x[3], t + rowH * 0.14f, x[4], b - rowH * 0.14f, u);
+            if (sky) skyWell(cv, x[3], t + rowH * 0.14f, x[4], b - rowH * 0.14f, u);
+            else cell(cv, x[3], t + rowH * 0.14f, x[4], b - rowH * 0.14f, u);
             if (sc != null && !d.figuresAway) {
-                c.scoreOne(cv, d, sc[side - 1], side, (x[3] + x[4]) / 2f, cy, rowH * 0.58f, WHITE, CompBug.outfit());
+                c.scoreOne(cv, d, sc[side - 1], side, (x[3] + x[4]) / 2f, cy, size, ink, CompBug.outfit());
             }
         }
-        fill.setColor(DIVIDER);
+        fill.setColor(sky ? SKY_HAIRLINE : DIVIDER);
         cv.drawRect(left + strip, hh + rowH - Math.max(1f, u * 0.02f) / 2f, right, hh + rowH + Math.max(1f, u * 0.02f) / 2f, fill);
         cv.restoreToCount(saved);
-        edge(cv, outer, 0x1FFFFFFF, u);
+        edge(cv, outer, sky ? 0x1F000000 : 0x1FFFFFFF, u);
         topLight(cv, left + rad, right - rad, u);
     }
 
-    /** Broadcast Bar: one flat row of seven segments, symmetrical about its seam; the minutes added under the clock. */
-    private void bar(Canvas cv, CompBug.Data d, float[] x, float u, String[] sc) {
+    /**
+     * Broadcast Bar: one flat row of seven segments, symmetrical about its seam; the minutes added under the clock. Sky Ribbon
+     * the same bar in its light palette: its blue endcaps with the chevron over them (the icon larger), the clubs on white, a
+     * light hairline for the seam.
+     */
+    private void bar(Canvas cv, CompBug.Kind k, CompBug.Data d, float[] x, float u, String[] sc) {
+        boolean sky = k == CompBug.Kind.SKY_RIBBON;
         float e = u * 0.05f, left = x[0] + e, right = x[7] - e, rad = u * 0.3f;
         int comp = compColour(d.compKind, d.comp);
         float capL = x[6], capW = right - capL, tw = capW * 0.7f, tl = capL + (capW - tw) / 2f;
-        if (!same(CompBug.Kind.BROADCAST_BAR, left, right, capL, u, 0, 0, 0, 0, 0, 0)) {
+        if (!same(k, left, right, capL, u, 0, 0, 0, 0, 0, 0)) {
+            if (sky) chevrons(left, 0, right, u);
             outer.reset();
             r.set(left, 0, right, u);
             outer.addRoundRect(r, rad, rad, Path.Direction.CW);
@@ -394,52 +469,84 @@ public final class KitBoards {
             fillPath(cv, tab, RED);
             c.lwords(cv, d.added, tl + tw / 2f, u * 1.08f, u * 0.24f, tw - u * 0.1f, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
         }
-        shadow(cv, outer, u);
+        if (sky) ambient(cv, left, 0, right, u, rad, u);
+        else shadow(cv, outer, u);
         int saved = cv.save();
         cv.clipPath(outer);
-        // the competition's endcap: its colour, a faint fall, its icon alone in white
-        fill.setColor(0xFF000000);
-        fill.setShader(c.lgradient(0, 0, 0, u, CompBug.lighter(comp, 0.07f), CompBug.darker(comp, 0.08f)));
-        cv.drawRect(left, 0, x[1], u, fill);
-        // the clock's endcap: the same (red in added time)
-        int clockGround = d.stoppage ? RED : comp;
-        fill.setColor(0xFF000000);
-        fill.setShader(c.lgradient(0, 0, 0, u, CompBug.lighter(clockGround, 0.07f), CompBug.darker(clockGround, 0.08f)));
-        cv.drawRect(x[6], 0, right, u, fill);
-        // the clubs' sections in matte charcoal
-        fill.setColor(0xFF000000);
-        fill.setShader(c.lgradient(0, 0, 0, u, CHARCOAL_TOP, CHARCOAL_FOOT));
-        cv.drawRect(x[2], 0, x[3], u, fill);
-        cv.drawRect(x[4], 0, x[5], u, fill);
-        fill.setShader(null);
+        if (sky) {
+            // Sky Ribbon's endcaps in its own blue with the chevron over them (the clock's red in added time)
+            skyGround(cv, left, 0, x[1], u, false);
+            if (d.stoppage) {
+                fill.setColor(0xFF000000);
+                fill.setShader(c.lgradient(0, 0, 0, u, CompBug.lighter(RED, 0.07f), CompBug.darker(RED, 0.08f)));
+                cv.drawRect(x[6], 0, right, u, fill);
+            } else {
+                skyGround(cv, x[6], 0, right, u, true);
+            }
+            // the clubs' sections and the seam between their wells flat white
+            fill.setShader(null);
+            fill.setColor(SKY_PANEL);
+            cv.drawRect(x[2], 0, x[5], u, fill);
+        } else {
+            // the competition's endcap: its colour, a faint fall, its icon alone in white
+            fill.setColor(0xFF000000);
+            fill.setShader(c.lgradient(0, 0, 0, u, CompBug.lighter(comp, 0.07f), CompBug.darker(comp, 0.08f)));
+            cv.drawRect(left, 0, x[1], u, fill);
+            // the clock's endcap: the same (red in added time)
+            int clockGround = d.stoppage ? RED : comp;
+            fill.setColor(0xFF000000);
+            fill.setShader(c.lgradient(0, 0, 0, u, CompBug.lighter(clockGround, 0.07f), CompBug.darker(clockGround, 0.08f)));
+            cv.drawRect(x[6], 0, right, u, fill);
+            // the clubs' sections in matte charcoal
+            fill.setColor(0xFF000000);
+            fill.setShader(c.lgradient(0, 0, 0, u, CHARCOAL_TOP, CHARCOAL_FOOT));
+            cv.drawRect(x[2], 0, x[3], u, fill);
+            cv.drawRect(x[4], 0, x[5], u, fill);
+            fill.setShader(null);
+        }
         kitStrip(cv, kit(d, true), x[1], 0, x[2], u);
         kitStrip(cv, kit(d, false), x[5], 0, x[6], u);
-        // the seam: a dark groove with a faint light edge either side
-        fill.setColor(SEAM);
-        cv.drawRect(x[3], 0, x[4], u, fill);
         float px = Math.max(1f, u * 0.02f);
-        fill.setColor(DIVIDER);
-        cv.drawRect(x[3], 0, x[3] + px, u, fill);
-        cv.drawRect(x[4] - px, 0, x[4], u, fill);
-        mark(cv, d, (left + x[1]) / 2f, u / 2f, u * 0.62f, x[1] - left - u * 0.2f, 1f);
+        if (sky) {
+            // the seam: one light hairline between the wells
+            fill.setColor(SKY_HAIRLINE);
+            float sx = (x[3] + x[4]) / 2f;
+            cv.drawRect(sx - px / 2f, u * 0.13f, sx + px / 2f, u * 0.87f, fill);
+            mark(cv, d, (left + x[1]) / 2f, u / 2f, u * 0.62f * SKY_ICON, x[1] - left - u * 0.16f, 1f);
+        } else {
+            // the seam: a dark groove with a faint light edge either side
+            fill.setColor(SEAM);
+            cv.drawRect(x[3], 0, x[4], u, fill);
+            fill.setColor(DIVIDER);
+            cv.drawRect(x[3], 0, x[3] + px, u, fill);
+            cv.drawRect(x[4] - px, 0, x[4], u, fill);
+            mark(cv, d, (left + x[1]) / 2f, u / 2f, u * 0.62f, x[1] - left - u * 0.2f, 1f);
+        }
         String clk = clockText(d);
         c.lwords(cv, clk, (x[6] + right) / 2f, u / 2f, u * 0.42f, right - x[6] - u * 0.2f, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
         // home: crest, code, score cell; away the mirror of it about the seam
-        float box = u * 0.72f, cellW = Math.max(u * 0.86f, c.numWm(d, u * 0.6f) + u * 0.34f), cy = u / 2f;
+        int ink = sky ? OBSIDIAN : WHITE;
+        float box = u * 0.72f, cellW = barCell(k, d, u), cy = u / 2f;
         crestIn(cv, d.homeCrest, x[2] + u * 0.2f, cy - box / 2f, box);
         crestIn(cv, d.awayCrest, x[5] - u * 0.2f - box, cy - box / 2f, box);
         float codeW = x[3] - x[2] - u * (0.2f + 0.72f + 0.18f + 0.22f + 0.14f) - cellW;
-        c.lwords(cv, d.home, x[2] + u * 1.1f, cy, u * 0.42f, codeW, WHITE, CompBug.outfit(), -1, CompBug.W800, 0.04f);
-        c.lwords(cv, d.away, x[5] - u * 1.1f, cy, u * 0.42f, codeW, WHITE, CompBug.outfit(), 1, CompBug.W800, 0.04f);
+        c.lwords(cv, d.home, x[2] + u * 1.1f, cy, u * 0.42f, codeW, ink, CompBug.outfit(), -1, CompBug.W800, 0.04f);
+        c.lwords(cv, d.away, x[5] - u * 1.1f, cy, u * 0.42f, codeW, ink, CompBug.outfit(), 1, CompBug.W800, 0.04f);
         float hl = x[3] - u * 0.14f - cellW, ar = x[4] + u * 0.14f;
-        cell(cv, hl, u * 0.13f, hl + cellW, u * 0.87f, u);
-        cell(cv, ar, u * 0.13f, ar + cellW, u * 0.87f, u);
+        if (sky) {
+            skyWell(cv, hl, u * 0.13f, hl + cellW, u * 0.87f, u);
+            skyWell(cv, ar, u * 0.13f, ar + cellW, u * 0.87f, u);
+        } else {
+            cell(cv, hl, u * 0.13f, hl + cellW, u * 0.87f, u);
+            cell(cv, ar, u * 0.13f, ar + cellW, u * 0.87f, u);
+        }
         if (sc != null && !d.figuresAway) {
-            c.scoreOne(cv, d, sc[0], 1, hl + cellW / 2f, cy, u * 0.6f, WHITE, CompBug.outfit());
-            c.scoreOne(cv, d, sc[1], 2, ar + cellW / 2f, cy, u * 0.6f, WHITE, CompBug.outfit());
+            float size = sky ? skyScore(d, u * 0.6f, cellW - u * 0.2f) : u * 0.6f;
+            c.scoreOne(cv, d, sc[0], 1, hl + cellW / 2f, cy, size, ink, CompBug.outfit());
+            c.scoreOne(cv, d, sc[1], 2, ar + cellW / 2f, cy, size, ink, CompBug.outfit());
         }
         cv.restoreToCount(saved);
-        edge(cv, outer, 0x1FFFFFFF, u);
+        edge(cv, outer, sky ? 0x1F000000 : 0x1FFFFFFF, u);
         topLight(cv, left + rad, right - rad, u);
     }
 
@@ -633,6 +740,63 @@ public final class KitBoards {
     }
 
     // ---- parts ------------------------------------------------------------------------------------------------------
+
+    /** The Sky boards' faint chevron (tonal stripes pointing right), made again only when the board's size changes. */
+    private final Path chevron = new Path();
+    /** The chevron's light over the blue: white at a low strength. */
+    static final int SKY_CHEVRON = 0x14FFFFFF;
+
+    /** Pure geometry: the chevron's stripes across (l, t) to (r, b), each a band pointing right, tilted as a lightning stroke. */
+    private void chevrons(float l, float t, float rr, float b) {
+        chevron.reset();
+        float hgt = b - t, step = hgt * 0.95f, band = step * 0.42f, tip = hgt * 0.34f, mid = t + hgt * 0.5f;
+        for (float x0 = l - hgt; x0 < rr + hgt; x0 += step) {
+            chevron.moveTo(x0, t);
+            chevron.lineTo(x0 + band, t);
+            chevron.lineTo(x0 + band + tip, mid);
+            chevron.lineTo(x0 + band, b);
+            chevron.lineTo(x0, b);
+            chevron.lineTo(x0 + tip, mid);
+            chevron.close();
+        }
+    }
+
+    /**
+     * A Sky board's blue ground over (l, t) to (r, b): royal to electric across it (electric to royal where flip), the chevron
+     * faint over it, kept to the rectangle. Its gradient is kept (CompBug.lgradient), its chevron made on size change.
+     */
+    private void skyGround(Canvas cv, float l, float t, float rr, float b, boolean flip) {
+        fill.setColor(0xFF000000);
+        fill.setShader(c.lgradient(l, t, rr, b, flip ? SKY_ELECTRIC : SKY_ROYAL, flip ? SKY_ROYAL : SKY_ELECTRIC));
+        cv.drawRect(l, t, rr, b, fill);
+        fill.setShader(null);
+        fill.setColor(SKY_CHEVRON);
+        cv.save();
+        cv.clipRect(l, t, rr, b);
+        cv.drawPath(chevron, fill);
+        cv.restore();
+    }
+
+    /**
+     * A Sky board's recessed score well: light grey falling a touch deeper (#EAECEF to #E2E4E9), rounded, a soft shade inside
+     * its top and a light line along its foot (its bevel), a faint hairline round it.
+     */
+    private void skyWell(Canvas cv, float l, float t, float rr, float b, float u) {
+        float rad = u * 0.2f, w = Math.max(1f, u * 0.02f);
+        r.set(l, t, rr, b);
+        fill.setColor(0xFF000000);
+        fill.setShader(c.lgradient(0, t, 0, b, SKY_WELL_TOP, SKY_WELL_FOOT));
+        cv.drawRoundRect(r, rad, rad, fill);
+        fill.setShader(null);
+        fill.setColor(0x24000000);
+        cv.drawRect(l + rad * 0.6f, t + w * 0.5f, rr - rad * 0.6f, t + w * 1.5f, fill);
+        fill.setColor(0xB3FFFFFF);
+        cv.drawRect(l + rad * 0.6f, b - w * 1.5f, rr - rad * 0.6f, b - w * 0.5f, fill);
+        line.setColor(0x14000000);
+        line.setStrokeWidth(w);
+        r.inset(w / 2f, w / 2f);
+        cv.drawRoundRect(r, rad, rad, line);
+    }
 
     /** A four-cornered shape through its corners (clockwise from top-left), each corner rounded by rad (0: sharp). */
     private void quad(Path p, float ax, float ay, float bx, float by, float cx, float cy, float dx, float dy, float rad) {
