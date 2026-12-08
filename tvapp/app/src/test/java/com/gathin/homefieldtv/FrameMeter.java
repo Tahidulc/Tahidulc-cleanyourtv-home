@@ -102,13 +102,21 @@ final class FrameMeter {
                     }
                     sent((android.graphics.Shader) SHADER_A.get(sh));
                     sent((android.graphics.Shader) SHADER_B.get(sh));
+                } else if (sh instanceof android.graphics.RuntimeShader) {
+                    // A shader of the app's own (AGSL): the pictures among its inputs.
+                    if (CHILDREN == null) {
+                        CHILDREN = android.graphics.RuntimeShader.class.getDeclaredField("mShaderUniforms");
+                        CHILDREN.setAccessible(true);
+                    }
+                    java.util.Map<?, ?> m = (java.util.Map<?, ?>) CHILDREN.get(sh);
+                    if (m != null) for (Object child : m.values()) sent((android.graphics.Shader) child);
                 }
             } catch (ReflectiveOperationException e) {
                 throw new AssertionError(e);
             }
         }
 
-        private static java.lang.reflect.Field BITMAP, SHADER_A, SHADER_B;
+        private static java.lang.reflect.Field BITMAP, SHADER_A, SHADER_B, CHILDREN;
 
         @Override public boolean isHardwareAccelerated() {
             return hardware;
@@ -121,7 +129,7 @@ final class FrameMeter {
         /** A call with paint p filling (l, t, r, b): textured when its paint draws a picture. */
         private void fill(float l, float t, float r, float bo, Paint p) {
             android.graphics.Shader sh = p == null ? null : p.getShader();
-            tex = sh instanceof android.graphics.BitmapShader || sh instanceof android.graphics.ComposeShader;
+            tex = sh instanceof android.graphics.BitmapShader || sh instanceof android.graphics.ComposeShader || sh instanceof android.graphics.RuntimeShader;
             sent(sh);
             fill(l, t, r, bo);
             tex = false;
@@ -160,8 +168,14 @@ final class FrameMeter {
                 for (StackTraceElement e : new Throwable().getStackTrace()) {
                     String cn = e.getClassName();
                     if (cn.startsWith("com.gathin.homefieldtv") && !cn.contains("FrameMeter")) {
-                        where = cn.substring(cn.lastIndexOf('.') + 1) + "." + e.getMethodName() + ":" + e.getLineNumber();
-                        break;
+                        String here = cn.substring(cn.lastIndexOf('.') + 1) + "." + e.getMethodName() + ":" + e.getLineNumber();
+                        if (where.equals("?")) where = here;
+                        else if (!cn.endsWith(".Shadows")) {
+                            where += " < " + here;
+                            break;
+                        }
+                        if (!cn.endsWith(".Shadows")) break;
+                        continue;
                     }
                     if (cn.startsWith("android.view.View") || cn.startsWith("com.android.internal.policy.DecorView")) {
                         where = cn.substring(cn.lastIndexOf('.') + 1) + "." + e.getMethodName();
@@ -538,6 +552,8 @@ final class FrameMeter {
         sw = new Counting(b);
         gpu = new Counting(b);
         gpu.areas = true;
+        // The page's ground cross-fading: mixed by the chip as the TV's hardware canvas does it (Ground.Mixer), here too.
+        Ground.Mixer.chipCanvas = c -> c instanceof Counting;
         // A part kept as a layer (Cached) costs the chip one blit a frame, and its whole drawing only when recorded again.
         Cached.model = (c, w, h, changed) -> {
             if (c != gpu) return true;

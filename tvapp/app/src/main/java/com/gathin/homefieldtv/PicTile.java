@@ -119,7 +119,30 @@ final class PicTile {
             g.setLocalMatrix(groundAt);
             ground.setShader(g);
             ground.setAlpha(dim ? 150 : 255);
-            c.drawRoundRect(r, radius, radius, ground);
+            // Where the picture is wholly opaque (inside its feathered edges, as tall as the cell) it hides the ground:
+            // the ground filled only either side of that (a little into it, so no seam), not under it as well.
+            float coreL = -1f, coreR = -1f;
+            if (!dim && lay != null && lay[PicPlace.FEATHER_T] == 0f && lay[PicPlace.FEATHER_B] == 0f && b.getHeight() >= h - 0.5f
+                    && lay[PicPlace.Y] <= 0.5f && lay[PicPlace.Y] + lay[PicPlace.PH] >= b.getHeight() - 0.5f) {
+                coreL = Math.max(left, left + lay[PicPlace.X] - at) + lay[PicPlace.FEATHER_L] + 1f;
+                coreR = Math.min(left + b.getWidth(), left + lay[PicPlace.X] - at + lay[PicPlace.PW]) - lay[PicPlace.FEATHER_R] - 1f;
+            }
+            if (coreR - coreL > Ui.f(24f) && coreL < r.right && coreR > r.left) {
+                if (coreL > r.left) {
+                    c.save();
+                    c.clipRect(r.left, r.top, Math.min(r.right, coreL + 2f), r.bottom);
+                    c.drawRoundRect(r, radius, radius, ground);
+                    c.restore();
+                }
+                if (coreR < r.right) {
+                    c.save();
+                    c.clipRect(Math.max(r.left, coreR - 2f), r.top, r.right, r.bottom);
+                    c.drawRoundRect(r, radius, radius, ground);
+                    c.restore();
+                }
+            } else {
+                c.drawRoundRect(r, radius, radius, ground);
+            }
         }
         Paint p = shaders.paint(b, b.getWidth(), b.getHeight(), 0f);
         p.setAlpha(dim ? 150 : 255);

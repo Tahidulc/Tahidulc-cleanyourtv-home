@@ -106,7 +106,9 @@ final class Card07 {
         float kk = Math.max(0f, Math.min(1f, k));
         // The card is opaque (its frame under its picture): the resting shadow's hidden middle is left out.
         Shadows.under(c, r, rad * grow, Look07.SH_CARD, 1f - kk);
-        Shadows.draw(c, r, rad * grow, Look07.SH_CARD_UP, kk);
+        // The lifted shadow too: its middle, under the opaque card, left out but for the strip at its foot that shows
+        // (the card tilted in perspective is within a few px of r: only what it surely hides).
+        Shadows.underSolid(c, r, rad * grow, Look07.SH_CARD_UP, kk, Motion.lite() ? 0f : Ui.f(6f));
         boolean lite = Motion.lite();
         c.save();
         c.translate(x, y);

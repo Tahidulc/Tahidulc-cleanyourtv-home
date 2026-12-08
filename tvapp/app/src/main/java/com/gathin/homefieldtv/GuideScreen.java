@@ -439,6 +439,7 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         band.setVisibility(sh ? View.GONE : View.VISIBLE);
         grid.setVisibility(sh ? View.INVISIBLE : View.VISIBLE);
         shelves.setVisibility(sh ? View.VISIBLE : View.GONE);
+        keepStill();
     }
 
     /** A list's row in the column (of playlist id; null: one playlist, or everyone's); listed when it is the one shown's. */
@@ -662,6 +663,7 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         content.setTranslationX(Ui.f(shift));
         int vis = reveal > 0f ? View.VISIBLE : View.INVISIBLE;
         if (groups.getVisibility() != vis) groups.setVisibility(vis);
+        keepStill();
         placePreview();
     }
 
@@ -1343,14 +1345,56 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
     /** The page's ground: one colour under the dim (Ground.solid), under everything. */
     private static final class GroundView extends View {
         final Ground ground = new Ground(this);
+        /**
+         * Full: the ground with the band's still parts over it (the preview's shadow and frame, the details' panel and its
+         * shadow) kept as one picture, made again only when the theme's colour, the size or the tier changes: the
+         * graphics chip draws the screen's ground and those panels in one pass a frame instead of five layers.
+         */
+        private final Cached kept = new Cached(true);
+        private final Cached.Painter paintKept = this::paintKept;
+        /** The band whose still parts are kept with the ground (null: the ground alone). */
+        private GuideBand band;
 
         GroundView(android.content.Context c) {
             super(c);
         }
 
+        /** The band's still parts kept with the ground (band), or the ground alone (null); drawn again when it changes. */
+        void keep(GuideBand b) {
+            if (b == band) return;
+            band = b;
+            if (b == null) kept.forget();
+            invalidate();
+        }
+
+        private void paintKept(Canvas c) {
+            ground.draw(c, getWidth(), getHeight());
+            if (band != null) band.drawStill(c);
+        }
+
         @Override protected void onDraw(Canvas c) {
+            if (band != null) {
+                long key = Cached.key(Cached.key(Palette.GROUND, Math.round(Ui.s * 1000f)), (Motion.lite() ? 1 : 0) + (Motion.light() ? 2 : 0));
+                kept.draw(c, getWidth(), getHeight(), null, key, paintKept, 1f, 0f);
+                return;
+            }
             if (ground.draw(c, getWidth(), getHeight())) postInvalidateOnAnimation();
         }
+
+        @Override protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            kept.forget();
+        }
+    }
+
+    /**
+     * Full, the grid where it always is (not pushed by the groups column, not the shelves): the band's still parts kept
+     * with the ground as one picture. Light draws them flat as they were (the TCL's flat ground and panels, one fill each).
+     */
+    private void keepStill() {
+        boolean keep = !shelves() && !Motion.light() && content.getTranslationX() == 0f && band.getVisibility() == View.VISIBLE;
+        groundView.keep(keep ? band : null);
+        band.baked(keep);
     }
 
     /**
@@ -1366,7 +1410,8 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         private final RectF r = new RectF();
         private final Paint base = new Paint(Paint.ANTI_ALIAS_FLAG), pic = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG),
                 dim = new Paint(Paint.ANTI_ALIAS_FLAG), ring = new Paint(Paint.ANTI_ALIAS_FLAG), scrim = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private int dimFor = -1;
+        private int dimFor = -1, plainFor, plainH = -1;
+        private final Paint plain = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
 
         PreviewFrame(android.content.Context c) {
             super(c);
@@ -1403,14 +1448,25 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
                 base.setColor(Ground.flat());
                 c.drawPath(corners, base);
             } else {
-                base.setColor(Palette.GROUND);
-                c.drawPath(corners, base);
                 android.graphics.BitmapShader under = groundView.ground.shader();
-                if (under != null) {
+                if (under == null) {
+                    // The guide's one colour under its dim as one opaque gradient (made when either changes): one fill
+                    // of the corners where there were two, the same pixels.
+                    if (plainFor != Palette.GROUND || plainH != h) {
+                        plainFor = Palette.GROUND;
+                        plainH = h;
+                        int[] over = new int[Look07.DIM.length];
+                        for (int i = 0; i < over.length; i++) over[i] = Palette.over(plainFor | 0xFF000000, Look07.DIM[i]);
+                        plain.setShader(new LinearGradient(0, 0, 0, h, over, Look07.DIM_AT, Shader.TileMode.CLAMP));
+                    }
+                    c.drawPath(corners, plain);
+                } else {
+                    base.setColor(Palette.GROUND);
+                    c.drawPath(corners, base);
                     pic.setShader(under);
                     c.drawPath(corners, pic);
+                    c.drawPath(corners, dim);
                 }
-                c.drawPath(corners, dim);
             }
             float rad = Ui.f(GuideBand.PREVIEW_R), sw = Math.max(1f, Ui.f(1f));
             ring.setStrokeWidth(sw);

@@ -69,7 +69,7 @@ final class Shadows {
     static {
         GLOW.setColorFilter(new PorterDuffColorFilter(0xFFFFFFFF, PorterDuff.Mode.SRC_IN));
     }
-    private static final RectF DST = new RectF(), BOX = new RectF();
+    private static final RectF DST = new RectF(), BOX = new RectF(), COVER = new RectF();
     private static float madeFor = -1f;
     /** How many sprites have been made (tests: none while moving). */
     static int made;
@@ -182,7 +182,7 @@ final class Shadows {
      * px), its opacity scaled by k (0 to 1).
      */
     static void draw(Canvas c, RectF r, float radius, float[] spec, float k) {
-        draw(c, r, radius, spec, k, PAINT, false, false);
+        draw(c, r, radius, spec, k, PAINT, false, false, 0f);
     }
 
     /**
@@ -190,7 +190,7 @@ final class Shadows {
      * the part the box hides is left out (one region less to fill), where the shadow's offset lets it.
      */
     static void under(Canvas c, RectF r, float radius, float[] spec, float k) {
-        draw(c, r, radius, spec, k, PAINT, true, false);
+        draw(c, r, radius, spec, k, PAINT, true, false, 0f);
     }
 
     /**
@@ -199,15 +199,31 @@ final class Shadows {
      * is left out all the same and the strip drawn flat in its shade (the same pixels, the box's area not filled twice).
      */
     static void underSolid(Canvas c, RectF r, float radius, float[] spec, float k) {
-        draw(c, r, radius, spec, k, PAINT, true, true);
+        draw(c, r, radius, spec, k, PAINT, true, true, 0f);
+    }
+
+    /**
+     * As underSolid, for a box that may be drawn up to slack (screen px) inside r on any side (a card tilted in
+     * perspective as it lifts): only what that smaller box surely hides is left out.
+     */
+    static void underSolid(Canvas c, RectF r, float radius, float[] spec, float k, float slack) {
+        draw(c, r, radius, spec, k, PAINT, true, true, slack);
     }
 
     /** A soft white light round the box r (CSS: a white box-shadow), of kind spec, its opacity scaled by k. */
     static void glow(Canvas c, RectF r, float radius, float[] spec, float k) {
-        draw(c, r, radius, spec, k, GLOW, false, false);
+        draw(c, r, radius, spec, k, GLOW, false, false, 0f);
     }
 
-    private static void draw(Canvas c, RectF r, float radius, float[] spec, float k, Paint paint, boolean opaqueBox, boolean solid) {
+    /**
+     * As glow, round a box drawn whole and fully opaque over it now (a channel's tile, a programme's cell): its middle,
+     * hidden under the box, is left out (the same pixels on screen; only the ring that shows is filled).
+     */
+    static void glowUnder(Canvas c, RectF r, float radius, float[] spec, float k) {
+        draw(c, r, radius, spec, k, GLOW, true, true, 0f);
+    }
+
+    private static void draw(Canvas c, RectF r, float radius, float[] spec, float k, Paint paint, boolean opaqueBox, boolean solid, float slack) {
         int alpha = Math.round(spec[3] * Math.max(0f, Math.min(1f, k)));
         // Light: no shadows or glows at all (each is a soft nine-patch filled round its box: overdraw the TCL can't spare).
         if (alpha <= 0 || Motion.light()) return;
@@ -220,12 +236,18 @@ final class Shadows {
         float reach = s.reach, cs = s.corner / SCALE;
         float l = BOX.left - reach, t = BOX.top - reach, rr = BOX.right + reach, b = BOX.bottom + reach;
         // The middle region (stretched from the sprite's middle pixel): left out when the opaque box covers it all.
-        boolean hollow = opaqueBox && covers(r, radius, l + cs, t + cs, rr - cs, b - cs);
+        RectF box = r;
+        if (slack > 0f) {
+            COVER.set(r);
+            COVER.inset(slack, slack);
+            box = COVER;
+        }
+        boolean hollow = opaqueBox && covers(box, radius, l + cs, t + cs, rr - cs, b - cs);
         // Covered but for a strip at its foot (a shadow offset down, as a lifted card's): hollow all the same, and that
         // strip drawn flat in the middle's own shade (the same pixels; the box's whole middle not filled under it).
         float strip = -1f;
         if (solid && !hollow && rr - l > 2 * cs + 1f && b - t > 2 * cs + 1f) {
-            float y = coveredTo(r, radius, l + cs, t + cs, rr - cs, b - cs);
+            float y = coveredTo(box, radius, l + cs, t + cs, rr - cs, b - cs);
             if (y > t + cs) {
                 hollow = true;
                 // From a little above where the box ends: its own soft edge has the shadow under it as before.
@@ -242,7 +264,8 @@ final class Shadows {
         np.setPaint(paint);
         np.draw(c, DST);
         if (strip >= 0f) {
-            MIDDLE.setColor(Math.round(s.middle * alpha / 255f) << 24);
+            // (A glow's middle is white: its paint turns the sprite's black to white.)
+            MIDDLE.setColor(Math.round(s.middle * alpha / 255f) << 24 | (paint == GLOW ? 0xFFFFFF : 0));
             c.drawRect(s.corner, (strip - t) * SCALE, DST.right - s.corner, DST.bottom - s.corner, MIDDLE);
         }
         c.restore();

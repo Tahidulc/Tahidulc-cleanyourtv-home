@@ -110,6 +110,8 @@ final class Ground {
             dst.set(where);
             dim = d;
             if (bitmap != null) layer.set(bitmap, dst, dim);
+            // (The chip's mix: its pictures placed again.)
+            bindAgain = true;
         }
 
         /**
@@ -130,6 +132,7 @@ final class Ground {
 
         private boolean draw(Canvas c, int w, int h, Bitmap under, int colour, Bitmap over, int overColour, int a) {
             if (dim == null || w <= 0 || h <= 0) return false;
+            if (chip(c, w, h, under, colour, over, overColour, a)) return true;
             Bitmap sized = over != null ? over : under;
             int bw = sized != null ? sized.getWidth() : Math.max(2, Math.round(w / (float) Look07.BLUR_DOWNSCALE));
             int bh = sized != null ? sized.getHeight() : Math.max(2, Math.round(h / (float) Look07.BLUR_DOWNSCALE));
@@ -144,6 +147,123 @@ final class Ground {
             layer.paint.setAlpha(255);
             c.drawRect(0, 0, w, h, layer.paint);
             return true;
+        }
+
+        // ---- Android 13 and later: the mix done by the graphics chip as it fills the screen ---------------------------
+
+        /**
+         * The two ends mixed by the graphics chip itself as it fills the screen, the dim over them (AGSL): one screen of
+         * fill as before, but nothing drawn on the processor a frame and no picture sent to the chip again each frame (the
+         * mixed picture was: 130 KB a frame, all through every cross-fade). The ends are the blurred pictures as they are
+         * (a colour for none), each placed as the ground places it.
+         */
+        private static final String FADE = "uniform shader under; uniform shader over; uniform shader dim;"
+                + "uniform half4 underColour; uniform half4 overColour;"
+                + "uniform half hasUnder; uniform half hasOver; uniform half t;"
+                + "half4 main(float2 p) {"
+                + "  half4 u = hasUnder > 0.5 ? under.eval(p) : underColour;"
+                + "  half4 o = hasOver > 0.5 ? over.eval(p) : overColour;"
+                + "  half4 d = dim.eval(p);"
+                + "  return d + mix(u, o, t) * (1.0 - d.a);"
+                + "}";
+
+        /** The mix's shader: AGSL's (child.eval(p), Android 13 on), else the older SkSL's sample(child, p) (previews). */
+        @androidx.annotation.RequiresApi(33)
+        private static android.graphics.RuntimeShader fadeShader() {
+            try {
+                return new android.graphics.RuntimeShader(FADE);
+            } catch (IllegalArgumentException e) {
+                String older = FADE.replace("under.eval(p)", "sample(under, p)").replace("over.eval(p)", "sample(over, p)")
+                        .replace("dim.eval(p)", "sample(dim, p)");
+                return new android.graphics.RuntimeShader(older);
+            }
+        }
+        /** The chip's mix can't be made here (no AGSL, or it failed once): the processor's from then on (tests: either). */
+        static boolean noChip;
+        /** Tests (FrameMeter): a canvas of the processor's that stands in for the graphics chip, the chip's mix taken there. */
+        static java.util.function.Predicate<Canvas> chipCanvas;
+        private Shader fade;
+        private final Paint fadePaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+        /** The pictures bound to the mix now, their shaders placed where the ground draws them (made when one changes). */
+        private Bitmap boundUnder, boundOver;
+        private BitmapShader underShader, overShader;
+        private Shader boundDim;
+        /** The ground placed again since the pictures were bound: bound again. */
+        private boolean bindAgain = true;
+        private final float[] one = new float[1], four = new float[4];
+
+        private boolean chip(Canvas c, int w, int h, Bitmap under, int colour, Bitmap over, int overColour, int a) {
+            // (A canvas of the processor's own, a preview's or a picture's: Android draws no AGSL there.)
+            if (noChip || android.os.Build.VERSION.SDK_INT < 33 || dst.isEmpty() || !c.isHardwareAccelerated() && (chipCanvas == null || !chipCanvas.test(c))) {
+                return false;
+            }
+            return chip33(c, w, h, under, colour, over, overColour, a);
+        }
+
+        @androidx.annotation.RequiresApi(33)
+        private boolean chip33(Canvas c, int w, int h, Bitmap under, int colour, Bitmap over, int overColour, int a) {
+            try {
+                android.graphics.RuntimeShader rs = (android.graphics.RuntimeShader) fade;
+                if (rs == null) {
+                    rs = fadeShader();
+                    fade = rs;
+                    bindAgain = true;
+                }
+                boolean again = bindAgain || dim != boundDim;
+                bindAgain = false;
+                if (again) {
+                    boundDim = dim;
+                    rs.setInputShader("dim", dim);
+                }
+                if (again || under != boundUnder) {
+                    boundUnder = under;
+                    underShader = under == null ? null : placed(under, dst);
+                    rs.setInputShader("under", underShader != null ? underShader : dim);
+                }
+                if (again || over != boundOver) {
+                    boundOver = over;
+                    overShader = over == null ? null : placed(over, dst);
+                    rs.setInputShader("over", overShader != null ? overShader : dim);
+                }
+                // (Each from a kept array: nothing made a frame.)
+                one[0] = under != null ? 1f : 0f;
+                rs.setFloatUniform("hasUnder", one);
+                one[0] = over != null ? 1f : 0f;
+                rs.setFloatUniform("hasOver", one);
+                rgba(colour, four);
+                rs.setFloatUniform("underColour", four);
+                rgba(overColour, four);
+                rs.setFloatUniform("overColour", four);
+                one[0] = Math.max(0, Math.min(255, a)) / 255f;
+                rs.setFloatUniform("t", one);
+                fadePaint.setShader(rs);
+                c.drawRect(0, 0, w, h, fadePaint);
+                return true;
+            } catch (RuntimeException | LinkageError e) {
+                noChip = true;
+                fade = null;
+                return false;
+            }
+        }
+
+        /** A colour as the shader takes it, opaque (0 to 1: red, green, blue as they are, and 1). */
+        private static void rgba(int c, float[] out) {
+            out[0] = ((c >> 16) & 0xFF) / 255f;
+            out[1] = ((c >> 8) & 0xFF) / 255f;
+            out[2] = (c & 0xFF) / 255f;
+            out[3] = 1f;
+        }
+
+        /** A blurred picture as a shader placed as the ground places it (covering dst, its middle at dst's), filtered. */
+        private static BitmapShader placed(Bitmap b, RectF dst) {
+            BitmapShader s = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            float k = Math.max(dst.width() / b.getWidth(), dst.height() / b.getHeight());
+            Matrix m = new Matrix();
+            m.setScale(k, k);
+            m.postTranslate(dst.centerX() - b.getWidth() * k / 2f, dst.centerY() - b.getHeight() * k / 2f);
+            s.setLocalMatrix(m);
+            if (android.os.Build.VERSION.SDK_INT >= 33) s.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
+            return s;
         }
     }
 
