@@ -950,3 +950,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.51 | Smoother Full mode: the guide's backdrop and preview panel kept as one cached layer, no shadows drawn under opaque tiles, one-layer frosted panel, and the backdrop fade mixed by the graphics chip instead of uploaded every frame |
 | 4.52 | Cards lift as a plain scale in Full too (no 3D tilt), so film and show pages scroll as smoothly as in Light |
 | 4.53 | Search the web for channel logos (Change logo › Search the web); Try scoreboards (Settings › More settings, or the scoreboard menu): every style and competition, sizes and moments, saved only when you choose |
+| 4.54 | Playlists in the provider's order: Xtream channels by the provider's numbers, each playlist's list kept apart (shared channels no longer jump to the top), Up/Down stays in the playlist; your own sorting and moves still win |
