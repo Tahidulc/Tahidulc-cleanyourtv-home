@@ -143,6 +143,52 @@ public class KitBoardsTest {
         assertArrayEquals(KitBoards.strip(CompBug.Kind.PL, null), KitBoards.strip(CompBug.Kind.BROADCAST_BAR, CompBug.Kind.PL, null));
     }
 
+    @Test public void theCapsulesEmblemStandsBetweenTheFiguresNeverOnThem() {
+        float u = 100f, size = u * 0.66f, room = u * KitBoards.CAP_CENTRE - u * 0.2f;
+        // one figure a side (a nought about 0.56 of the size wide), two a side ("10", "11") and wider still
+        for (float perSize : new float[]{0.56f, 0.62f, 1.12f, 1.3f}) {
+            float num = size * perSize;
+            float[] at = KitBoards.capScore(size, num, room);
+            float scaled = num * at[0] / size, inner = at[1] - scaled / 2f, outer = at[1] + scaled / 2f;
+            // the emblem's box is as high as the figures (about their capitals), the room either side of it kept
+            assertEquals(at[0] * KitBoards.CAP_EMBLEM_H, at[3], 1e-3f);
+            assertTrue(perSize + ": clear of the emblem", inner - at[2] / 2f >= at[0] * KitBoards.CAP_EMBLEM_GAP - 1e-3f);
+            // the whole score fits the centre as it is (set smaller for two figures, never wider)
+            assertTrue(perSize + ": fits " + outer * 2f + " in " + room, outer * 2f <= room + 1e-3f);
+            assertTrue(at[0] <= size && at[0] >= size * 0.5f);
+        }
+        // the emblem stands about 80 % of the figures' height or more (their capitals are about 0.7 of their size)
+        assertTrue(KitBoards.CAP_EMBLEM_H >= 0.7f * 0.8f);
+        // the EFL Cup's emblem is its whole logo (no clean icon of its own); the others their white icon
+        assertTrue(KitBoards.wholeLogo("eng.league_cup", "Carabao Cup"));
+        assertTrue(KitBoards.wholeLogo("", "Carabao Cup"));
+        assertTrue(KitBoards.wholeLogo("", "FIFA Club World Cup"));
+        assertFalse(KitBoards.wholeLogo("eng.1", "Premier League"));
+        assertFalse(KitBoards.wholeLogo("uefa.champions", "UEFA Champions League"));
+        // one figure a side keeps its full size
+        assertEquals(size, KitBoards.capScore(size, size * 0.56f, room)[0], 1e-4f);
+        // two a side are set smaller to fit
+        assertTrue(KitBoards.capScore(size, size * 1.12f, room)[0] < size);
+    }
+
+    @Test public void theCapsulesCentreHasEachCompetitionsOwnColour() {
+        assertEquals(0xFF37003C, KitBoards.capColour(CompBug.Kind.PL, "eng.1", "Premier League"));
+        String[][] comps = {{"uefa.champions", "UEFA Champions League"}, {"uefa.europa", "UEFA Europa League"}, {"eng.fa", "FA Cup"},
+                {"eng.league_cup", "Carabao Cup"}, {"", "FIFA Club World Cup"}};
+        int[] want = {0xFF0A1A4F, 0xFF1F2024, 0xFF8C1027, 0xFF0B7A3E, 0xFF1E44B0};
+        for (int i = 0; i < comps.length; i++) {
+            int got = KitBoards.capColour(CompBug.forGame(comps[i][0], comps[i][1]), comps[i][0], comps[i][1]);
+            assertEquals(comps[i][1], want[i], got);
+            // white reads on every centre
+            assertTrue(comps[i][1], BoardColours.contrast(0xFFFFFFFF, got) >= TextInk.MIN);
+        }
+        // the Europa League's centre is its dark charcoal: the other kit boards keep the competition's own colour
+        assertTrue(KitBoards.capColour(CompBug.Kind.UEL, "uefa.europa", "UEFA Europa League")
+                != KitBoards.compColour(CompBug.Kind.UEL, "UEFA Europa League"));
+        // any other competition: its colour as the other kit boards have it
+        assertEquals(KitBoards.compColour(CompBug.Kind.LALIGA, "LaLiga"), KitBoards.capColour(CompBug.Kind.LALIGA, "esp.1", "LaLiga"));
+    }
+
     @Test public void theCapsulesClockPillIsTheCompetitionsColourDeepened() {
         int pill = KitBoards.pillColour(KitBoards.PL_PURPLE);
         // the PL's purple (#38003C) to about #220026

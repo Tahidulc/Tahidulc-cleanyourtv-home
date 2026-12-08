@@ -67,10 +67,11 @@ public class CompIconsTest {
                 {"International Friendly", "fifa.friendly"}, {"Friendlies", "fifa.friendly"}, {"FIFA World Cup", "fifa.world"},
                 {"World Cup", "fifa.world"}, {"UEFA European Championship", "uefa.euro"}, {"Euro", "uefa.euro"}};
         for (String[] n : names) assertEquals(n[0], n[1], CompIcons.slugOf("", n[0]));
-        // the slug given wins; a Scottish Championship is no EFL one (the SPFL's); a club world cup has no rule
+        // the slug given wins; a Scottish Championship is no EFL one (the SPFL's); the Club World Cup its trophy (fifa.cwc)
         assertEquals("ger.1", CompIcons.slugOf("ger.1", "Premier League"));
         assertEquals("sco.1", CompIcons.slugOf("", "Scottish Championship"));
-        assertNull(CompIcons.rule("", "FIFA Club World Cup"));
+        assertEquals("fifa.cwc", CompIcons.slugOf("", "FIFA Club World Cup"));
+        assertNotNull(CompIcons.rule("", "FIFA Club World Cup"));
         assertNull(CompIcons.rule(null, null));
     }
 

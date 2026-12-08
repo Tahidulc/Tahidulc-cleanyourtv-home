@@ -25,7 +25,7 @@ import java.util.regex.Pattern;
  * away's kit strip, the clock; the minutes added in a small tab under the clock.</li>
  * <li>Team Capsule: one round-ended capsule in three flush sections, the centre's sides bulging out into the wings: home's
  * wing in its kit (toned: its stripes faint, tone on tone) with its crest, the score on the competition's colour with its
- * icon faint behind, away's wing mirrored; the clock in a small pill of the competition's colour deepened, standing over
+ * icon crisp in white between the two figures (no dash), away's wing mirrored; the clock in a small pill of the competition's colour deepened, standing over
  * the capsule's foot, the minutes added in a red tag joined to it. No clubs' codes: crests, score and clock only.</li>
  * <li>Sky Stack and Sky Ribbon: the Stacked card and the Broadcast Bar in a light palette of their own (the same shapes,
  * the same sums): the header and endcaps a fixed royal-to-electric blue (never the competition's colour) with a faint tonal
@@ -44,11 +44,12 @@ public final class KitBoards {
      */
     public static final float CAP_ROWS = 1.6f, CAPSULE_TALL = 2.0f;
     /**
-     * Team Capsule's proportions in capsule heights: each wing (30 %), the centre at its narrowest (40 %: the clock's pill
-     * with its "+10" fits in it, and a long score is set smaller to fit, so a clock, a goal or the minutes added never
-     * change its width), how far the centre's sides bulge into the wings, the clock pill's top and foot.
+     * Team Capsule's proportions in capsule heights: each wing, the centre at its narrowest (one figure a side and the
+     * competition's emblem between them fit it at their full size, the clock's pill with its "+10" too, and a long score
+     * is set smaller to fit, so a clock, a goal or the minutes added never change its width), how far the centre's sides
+     * bulge into the wings, the clock pill's top and foot.
      */
-    static final float CAP_WING = 1.08f, CAP_CENTRE = 1.44f, CAP_BULGE = 0.1f, CAP_EDGE = 0.05f, CAP_PILL_TOP = 0.85f,
+    static final float CAP_WING = 1.08f, CAP_CENTRE = 1.66f, CAP_BULGE = 0.1f, CAP_EDGE = 0.05f, CAP_PILL_TOP = 0.85f,
             CAP_PILL_FOOT = 1.2f;
     /** V2's slant: how far across it leans for each row up (about 13 degrees). */
     public static final float V2_SLANT = 0.23f;
@@ -66,7 +67,9 @@ public final class KitBoards {
     public static final int SKY_ROYAL = 0xFF0033A0, SKY_ELECTRIC = 0xFF0052CC, SKY_PANEL = 0xFFFFFFFF, OBSIDIAN = 0xFF121316,
             SKY_WELL_TOP = 0xFFEAECEF, SKY_WELL_FOOT = 0xFFE2E4E9, SKY_HAIRLINE = 0xFFD9DCE2, SKY_DIM = 0xFF5B606B;
     /** How much larger the Sky boards' competition icon is than the Stacked card's and the Broadcast Bar's. */
-    static final float SKY_ICON = 1.35f;
+    static final float SKY_ICON = 1.4f;
+    /** Sky Ribbon's icon in its endcap (about 75 % of the bar's height) and Sky Stack's crests (70 % of a row's). */
+    static final float SKY_RIBBON_ICON = 0.75f, SKY_CREST = 0.7f;
 
     /** Pure: one of the kit boards (not Tiles itself). */
     public static boolean is(CompBug.Kind k) {
@@ -188,7 +191,7 @@ public final class KitBoards {
                 float h = u * STACK_TALL, rowH = h * 0.35f, e = u * 0.06f;
                 float code = codesW(d, rowH * 0.42f) + u * 0.3f;
                 float cell = sky ? skyWell(rowH * 0.8f, rowH * 0.58f, rowH * 0.38f) : Math.max(rowH * 0.8f, c.numWm(d, rowH * 0.58f) + rowH * 0.38f);
-                float[] s = {e + u * 0.28f + u * 0.2f, rowH * 0.64f + u * 0.22f, code, cell, u * 0.16f + e};
+                float[] s = {e + u * 0.28f + u * 0.2f, rowH * (sky ? SKY_CREST : 0.64f) + u * 0.22f, code, cell, u * 0.16f + e};
                 // the header's room: the icon (the Sky board's larger), the clock and the minutes added
                 float hh = h * 0.3f, need = e * 2f + u * 0.44f + hh * 0.7f * (sky ? SKY_ICON : 1f) + u * 0.3f
                         + c.lwm(sample(clockText(d)), hh * 0.46f, 0.02f)
@@ -219,12 +222,47 @@ public final class KitBoards {
         return Math.max(u * 2.1f, Math.max(score + u * 0.7f, clock + u * V2_SLANT + u * 0.5f));
     }
 
+    /** Team Capsule's words in capsule heights: the score's size, the clock's size and the minutes' tag's. */
+    private static final float CAP_SCORE = 0.66f, CAP_CLOCK = 0.2f, CAP_ADDED = 0.17f;
     /**
-     * Team Capsule's words in capsule heights: the score's size, the dash's length and thickness, the room either side of
-     * the dash, the clock's size and the minutes' tag's.
+     * Team Capsule's emblem between the figures, in the figures' size: its box's width and height (about 80 % of the
+     * figures' height: the icon fitted in it, never wider) and the clear room either side of it (wider than half time's
+     * block round a figure).
      */
-    private static final float CAP_SCORE = 0.66f, CAP_DASH = 0.2f, CAP_DASH_H = 0.052f, CAP_GAP = 0.11f, CAP_CLOCK = 0.2f,
-            CAP_ADDED = 0.17f;
+    static final float CAP_EMBLEM_W = 0.74f, CAP_EMBLEM_H = 0.8f, CAP_EMBLEM_GAP = 0.15f;
+
+    /**
+     * Pure: Team Capsule's centre colour for a competition (its slug, else its name): its own (the Premier League's purple,
+     * the Champions League's midnight navy, the Europa League's dark charcoal, the FA Cup's crimson, the EFL Cup's green,
+     * the Club World Cup's royal blue), else the competition's colour as the other kit boards have it. Team Capsule's only.
+     */
+    public static int capColour(CompBug.Kind watched, String slug, String name) {
+        switch (CompIcons.slugOf(slug, name)) {
+            case "eng.1": return 0xFF37003C;
+            case "uefa.champions": return 0xFF0A1A4F;
+            case "uefa.europa": return 0xFF1F2024;
+            case "eng.fa": return 0xFF8C1027;
+            case "eng.league_cup": return 0xFF0B7A3E;
+            case "fifa.cwc": return 0xFF1E44B0;
+            default: return compColour(watched, name);
+        }
+    }
+
+    /**
+     * Pure: Team Capsule's score about its emblem, {figures' size, from the middle to each figure's middle, the emblem box's
+     * width, its height}, for figures num wide at size (the widest of the two) in a centre room wide: at their own size where
+     * they fit, else all of it set smaller together (never under half) so the figures, the room and the emblem fit the
+     * centre as it is: a goal never changes its width and a figure never touches the emblem.
+     */
+    public static float[] capScore(float size, float num, float room) {
+        float fixed = CAP_EMBLEM_W + CAP_EMBLEM_GAP * 2f, total = num * 2f + size * fixed;
+        if (total > room && total > 0f) {
+            float k = Math.max(0.5f, room / total);
+            size *= k;
+            num *= k;
+        }
+        return new float[]{size, size * (CAP_EMBLEM_W / 2f + CAP_EMBLEM_GAP) + num / 2f, size * CAP_EMBLEM_W, size * CAP_EMBLEM_H};
+    }
 
     /**
      * Team Capsule's centre for a capsule hh high: never narrower than CAP_CENTRE (the score is set smaller to fit it, never
@@ -383,7 +421,7 @@ public final class KitBoards {
         if (sky) {
             // the header in the Sky boards' own blue with its chevron, the icon larger
             skyGround(cv, left, 0, right, hh, false);
-            mark(cv, d, left + u * 0.22f + hh * 0.35f * SKY_ICON, hh / 2f, hh * 0.62f * SKY_ICON, hh * 1.1f * SKY_ICON, 1f);
+            emblem(cv, d, left + u * 0.22f + hh * 0.35f * SKY_ICON, hh / 2f, hh * 0.62f * SKY_ICON, hh * 1.1f * SKY_ICON, 1f);
         } else {
             // the header in the competition's colour, a faint fall from top to foot, a dark hairline under it
             fill.setColor(0xFF000000);
@@ -426,7 +464,7 @@ public final class KitBoards {
             fill.setShader(null);
             boolean homeSide = side == 1;
             kitStrip(cv, kit(d, homeSide), left, t, left + strip, b);
-            float box = rowH * 0.64f;
+            float box = rowH * (sky ? SKY_CREST : 0.64f);
             crestIn(cv, homeSide ? d.homeCrest : d.awayCrest, x[1], cy - box / 2f, box);
             c.lwords(cv, homeSide ? d.home : d.away, x[2], cy, rowH * 0.42f, x[3] - x[2] - u * 0.2f, ink, CompBug.outfit(), -1,
                     CompBug.W800, 0.04f);
@@ -512,7 +550,7 @@ public final class KitBoards {
             fill.setColor(SKY_HAIRLINE);
             float sx = (x[3] + x[4]) / 2f;
             cv.drawRect(sx - px / 2f, u * 0.13f, sx + px / 2f, u * 0.87f, fill);
-            mark(cv, d, (left + x[1]) / 2f, u / 2f, u * 0.62f * SKY_ICON, x[1] - left - u * 0.16f, 1f);
+            emblem(cv, d, (left + x[1]) / 2f, u / 2f, u * SKY_RIBBON_ICON, x[1] - left - u * 0.12f, 1f);
         } else {
             // the seam: a dark groove with a faint light edge either side
             fill.setColor(SEAM);
@@ -558,7 +596,7 @@ public final class KitBoards {
     private void capsule(Canvas cv, CompBug.Data d, float[] x, float u, String[] sc) {
         float e = u * CAP_EDGE, left = x[0] + e, right = x[3] - e, x1 = x[1], x2 = x[2], cx = (x1 + x2) / 2f, b = u * CAP_BULGE;
         float rad = u / 2f, px = Math.max(1f, u * 0.018f);
-        int comp = compColour(d.compKind, d.comp);
+        int comp = capColour(d.compKind, d.compSlug, d.comp);
         if (!same(CompBug.Kind.TEAM_CAPSULE, left, right, x1, x2, u, 0, 0, 0, 0, 0)) {
             outer.reset();
             r.set(left, 0, right, u);
@@ -592,7 +630,8 @@ public final class KitBoards {
         fill.setShader(c.lgradient(0, 0, 0, u, CompBug.lighter(comp, 0.06f), CompBug.darker(comp, 0.12f)));
         cv.drawPath(mid, fill);
         fill.setShader(null);
-        mark(cv, d, cx, u * 0.45f, u * 0.86f, (x2 - x1) * 0.8f, 0.22f);
+        // before kick-off (no score yet) the competition's icon faint behind the time; with a score, crisp between the figures
+        if (sc == null) mark(cv, d, cx, u * 0.45f, u * 0.86f, (x2 - x1) * 0.8f, 0.22f);
         // the whole capsule a touch lighter at its top and deeper at its foot
         fill.setColor(0xFF000000);
         fill.setShader(c.lgradient(0, 0, 0, u * 0.5f, 0x1AFFFFFF, 0x00FFFFFF));
@@ -617,25 +656,21 @@ public final class KitBoards {
         float cs = u * 0.68f;
         capCrest(cv, d.homeCrest, hk, (left + u * 0.1f + x1 - b) / 2f, u / 2f, cs, u);
         capCrest(cv, d.awayCrest, ak, (x2 + b + right - u * 0.1f) / 2f, u / 2f, cs, u);
-        // the score: two tabular figures about a drawn white dash, a touch above the middle (the pill stands under it)
-        if (!d.figuresAway) {
-            float size = u * CAP_SCORE, sy = u * 0.44f;
-            if (sc != null) {
-                // set smaller where two long figures a side would not fit the centre (its width never changes for them)
-                float num = c.numWm(d, size), fixed = u * (CAP_DASH + CAP_GAP * 2f), room = x2 - x1 - u * 0.2f;
-                if (num * 2f + fixed > room && num > 0f) {
-                    size *= Math.max(0.5f, (room - fixed) / (num * 2f));
-                    num = c.numWm(d, size);
-                }
-                float half = u * (CAP_DASH / 2f + CAP_GAP) + num / 2f;
-                float dw = u * CAP_DASH / 2f, dh = u * CAP_DASH_H / 2f;
-                r.set(cx - dw, sy - dh, cx + dw, sy + dh);
-                fill.setShader(null);
-                fill.setColor(WHITE);
-                cv.drawRoundRect(r, dh, dh, fill);
-                c.scoreOne(cv, d, sc[0], 1, cx - half, sy, size, WHITE, CompBug.outfit());
-                c.scoreOne(cv, d, sc[1], 2, cx + half, sy, size, WHITE, CompBug.outfit());
-            } else if (d.score != null && !d.score.isEmpty()) {
+        // the score: two tabular figures with the competition's emblem between them (no dash), crisp and opaque in white,
+        // as high as the figures; a touch above the middle (the pill stands under it)
+        float sy = u * 0.44f;
+        if (sc != null) {
+            // all of it set smaller together where two long figures a side would not fit the centre (its width never changes)
+            float size = u * CAP_SCORE;
+            float[] at = capScore(size, c.numWm(d, size), x2 - x1 - u * 0.2f);
+            emblem(cv, d, cx, sy, at[3], at[2], 1f);
+            if (!d.figuresAway) {
+                c.scoreOne(cv, d, sc[0], 1, cx - at[1], sy, at[0], WHITE, CompBug.outfit());
+                c.scoreOne(cv, d, sc[1], 2, cx + at[1], sy, at[0], WHITE, CompBug.outfit());
+            }
+        } else if (!d.figuresAway) {
+            float size = u * CAP_SCORE;
+            if (d.score != null && !d.score.isEmpty()) {
                 c.lwords(cv, d.score, cx, sy, size * 0.62f, x2 - x1 - u * 0.4f, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
             }
         }
@@ -949,5 +984,33 @@ public final class KitBoards {
      */
     private void mark(Canvas cv, CompBug.Data d, float cx, float cy, float hh, float maxW, float alpha) {
         c.compMark(cv, d, cx, cy, hh, maxW, alpha);
+    }
+
+    /**
+     * Pure: the competitions whose emblem on Team Capsule and the Sky boards is their whole logo in its own colours, fitted:
+     * the EFL Cup (its only cut, the EFL's small dotted ball, stands for the league, not the cup) and the Club World Cup
+     * (its emblem only an open outline in white).
+     */
+    public static boolean wholeLogo(String slug, String name) {
+        String s = CompIcons.slugOf(slug, name);
+        return "eng.league_cup".equals(s) || "fifa.cwc".equals(s);
+    }
+
+    /**
+     * Team Capsule's and the Sky boards' emblem, crisp at full strength: the competition's icon in white (mark), or for a
+     * competition with no clean icon (wholeLogo) its whole logo in its own colours, fitted in the same box.
+     */
+    private void emblem(Canvas cv, CompBug.Data d, float cx, float cy, float hh, float maxW, float alpha) {
+        Bitmap logo = d.logo != null ? d.logo : d.logoLight;
+        if (logo != null && !logo.isRecycled() && logo.getWidth() > 0 && logo.getHeight() > 0 && wholeLogo(d.compSlug, d.comp)) {
+            float k = Math.min(hh / logo.getHeight(), maxW / logo.getWidth()), w = logo.getWidth() * k, h = logo.getHeight() * k;
+            r.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
+            img.setColorFilter(null);
+            img.setAlpha(Math.round(255 * alpha));
+            cv.drawBitmap(logo, null, r, img);
+            img.setAlpha(255);
+            return;
+        }
+        mark(cv, d, cx, cy, hh, maxW, alpha);
     }
 }
