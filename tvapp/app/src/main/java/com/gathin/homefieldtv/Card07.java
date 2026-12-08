@@ -50,8 +50,6 @@ final class Card07 {
 
     private final float radius;
     private final Shaders shaders = new Shaders();
-    private final Matrix m = new Matrix();
-    private final float[] tilt = new float[9];
     private final Paint frame = new Paint(Paint.ANTI_ALIAS_FLAG), sheen = new Paint(Paint.ANTI_ALIAS_FLAG),
             edge = new Paint(Paint.ANTI_ALIAS_FLAG), cloud = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
@@ -108,21 +106,14 @@ final class Card07 {
         Shadows.under(c, r, rad * grow, Look07.SH_CARD, 1f - kk);
         // The lifted shadow too: its middle, under the opaque card, left out but for the strip at its foot that shows
         // (the card tilted in perspective is within a few px of r: only what it surely hides).
-        Shadows.underSolid(c, r, rad * grow, Look07.SH_CARD_UP, kk, Motion.lite() ? 0f : Ui.f(6f));
+        Shadows.underSolid(c, r, rad * grow, Look07.SH_CARD_UP, kk, 0f);
         boolean lite = Motion.lite();
         c.save();
         c.translate(x, y);
-        if (k != 0f && lite) {
-            // Lite: lifted toward you without the tilt (a plain scale: the chip's quick path, words and edges crisp).
+        if (k != 0f) {
+            // Lifted toward you as a plain scale, in Full too: no tilt in perspective (the chip's quick path, so the
+            // cards move as smoothly as in Light; the sheen and the picture's drift stay in Full).
             c.scale(grow, grow, w / 2f, h / 2f);
-        } else if (k != 0f) {
-            // Lifted toward you, tilted 5° about its width and -7° about its height, seen from 1200 px.
-            tilt(k, Ui.f(Look07.CARD_PERSPECTIVE), tilt);
-            m.setValues(tilt);
-            m.preScale(grow, grow);
-            m.preTranslate(-w / 2f, -h / 2f);
-            m.postTranslate(w / 2f, h / 2f);
-            c.concat(m);
         }
         r.set(0, 0, w, h);
         if (pic != null) {
