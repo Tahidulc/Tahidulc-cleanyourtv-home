@@ -954,3 +954,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.55 | Every competition's logo on every scoreboard style, its icon only (the Premier League lion without words), with the competition's letters until it loads; Try scoreboards shows them too |
 | 4.56 | The Premier League lion drawn solid white on every scoreboard (it showed as an outline) |
 | 4.57 | Team Capsule scoreboard: a pill with each team's colours and crest at the ends, the score over a faint competition icon in the middle and the clock in a pill below |
+| 4.58 | Sky Stack and Sky Ribbon scoreboards (light panels, blue header or ends); Team Capsule shows the competition emblem between the scores in the competition's colour |
