@@ -78,7 +78,7 @@ public class AddedTimeLooksTest {
                 int without = b.natural(bh);
                 b.set(look("91:20", added));
                 int with = b.natural(bh);
-                if (st == BoardBug.Style.TILES) {
+                if (k != null && k.kitted()) {
                     // Tiles draws its own tab, hanging from under its middle panel (not beside the board): no wider for it, the
                     // clock the same words as every look (the minutes added are no part of it), the tab drawn in the board.
                     assertEquals(name, without, with);
@@ -94,7 +94,7 @@ public class AddedTimeLooksTest {
                     Bitmap plain = draw(ctx, b1, look("91:20", ""), bh), tabbed = draw(ctx, b2, look("91:20", added), bh);
                     assertEquals(plain.getWidth(), tabbed.getWidth());
                     int differ = 0;
-                    for (int y = Math.round(bh * 0.8f); y < tabbed.getHeight(); y++) {
+                    for (int y = st == BoardBug.Style.TILES ? Math.round(bh * 0.8f) : 0; y < tabbed.getHeight(); y++) {
                         for (int x = 0; x < tabbed.getWidth(); x++) if (plain.getPixel(x, y) != tabbed.getPixel(x, y)) differ++;
                     }
                     assertTrue(name + " draws its tab under the panel: " + differ, differ > bh);

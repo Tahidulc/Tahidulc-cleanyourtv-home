@@ -131,7 +131,7 @@ public class AddedTimeEveryLookTest {
             // Added time stays off: the +N tab at the board's end, at its own width.
             String tab = ScoreBoard.boardAdded(added, false);
             b.set(look("91:20", tab));
-            if (st == OverlayBug.Style.TILES) {
+            if (st.kind != null && st.kind.kitted()) {
                 // Tiles draws its own tab, hanging from under its middle panel (not beside the board): no room beside it, the
                 // clock the same words as every look, the tab drawn in the board.
                 assertEquals(name, 0, b.tabRoom(H));
@@ -143,7 +143,7 @@ public class AddedTimeEveryLookTest {
                 Bitmap plain = draw(ctx, board(ctx, st, slug), look("91:20", "")), tabbed = draw(ctx, board(ctx, st, slug), look("91:20", tab));
                 assertEquals(plain.getWidth(), tabbed.getWidth());
                 int differ = 0;
-                for (int y = Math.round(H * 0.8f); y < tabbed.getHeight(); y++) {
+                for (int y = st == OverlayBug.Style.TILES ? Math.round(H * 0.8f) : 0; y < tabbed.getHeight(); y++) {
                     for (int x = 0; x < tabbed.getWidth(); x++) if (plain.getPixel(x, y) != tabbed.getPixel(x, y)) differ++;
                 }
                 assertTrue(name + " draws its tab under the panel: " + differ, differ > H);
