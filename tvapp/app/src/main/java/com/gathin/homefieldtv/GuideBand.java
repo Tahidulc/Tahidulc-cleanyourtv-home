@@ -137,16 +137,38 @@ final class GuideBand extends View {
         invalidate();
     }
 
-    @Override protected void onDraw(Canvas c) {
-        marksAt.setEmpty();
+    /**
+     * Whether the parts that never move (the preview's shadow and frame, the details' panel) are drawn by the page's
+     * ground instead, kept with it as one picture (GuideScreen: Full, the guide where it always is); this view then draws
+     * only what changes over them.
+     */
+    private boolean baked;
+
+    /** The still parts drawn by the ground (true) or here (false); drawn again either way. */
+    void baked(boolean b) {
+        if (b == baked) return;
+        baked = b;
+        invalidate();
+    }
+
+    /** The parts that never move, at their place on the screen: the preview's shadow and frame, the details' panel. */
+    void drawStill(Canvas c) {
         // The preview's shadow and frame: black until the picture comes over it.
         r.set(Ui.f(PREVIEW_X), Ui.f(PREVIEW_Y), Ui.f(PREVIEW_X + PREVIEW_W), Ui.f(PREVIEW_Y + PREVIEW_H));
-        Shadows.draw(c, r, Ui.f(PREVIEW_R), SH_PREVIEW, 1f);
+        // (The frame is opaque black over it: the shadow's hidden middle is left out.)
+        Shadows.underSolid(c, r, Ui.f(PREVIEW_R), SH_PREVIEW, 1f);
         fill.setColor(0xFF000000);
         c.drawRoundRect(r, Ui.f(PREVIEW_R), Ui.f(PREVIEW_R), fill);
-        // The details' panel and the programme's picture at its right, cross-fading as the remote moves.
+        // The details' panel.
         r.set(Ui.f(CARD_X), Ui.f(CARD_Y), Ui.f(CARD_X + CARD_W), Ui.f(CARD_B));
         panel.draw(c, r, Ui.f(CARD_R), 1f);
+    }
+
+    @Override protected void onDraw(Canvas c) {
+        marksAt.setEmpty();
+        if (!baked) drawStill(c);
+        r.set(Ui.f(CARD_X), Ui.f(CARD_Y), Ui.f(CARD_X + CARD_W), Ui.f(CARD_B));
+        // The programme's picture at the panel's right, cross-fading as the remote moves.
         boolean fading = art.draw(c, Ui.f(CARD_X + CARD_W - ART_W), Ui.f(CARD_Y));
         if (ch != null) drawDetails(c);
         if (!typed.isEmpty()) drawTyped(c);

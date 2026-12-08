@@ -38,6 +38,10 @@ final class Frost {
             solid = new Paint(Paint.ANTI_ALIAS_FLAG), light = new Paint(Paint.ANTI_ALIAS_FLAG), ring = new Paint(Paint.ANTI_ALIAS_FLAG),
             tinted = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float madeFor = -1f;
+    /** Over a solid ground: its colour and the material's fill as one opaque gradient, made for this colour and height. */
+    private final Paint onSolid = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+    private int solidFor;
+    private float solidH = -1f;
     private final RectF r = new RectF();
     private final float[] shadow;
 
@@ -95,7 +99,17 @@ final class Frost {
         // Lite while the remote moves: the ground's colour behind the fill (nothing sampled; the picture once it rests).
         int tint = onGround ? g.tintBehind() : 0;
         BitmapShader under = onGround && tint == 0 ? g.shader() : null;
-        if (tint != 0) {
+        if (tint != 0 && a >= 255 && g.isSolid()) {
+            // Over a solid ground (the guide's: one colour, never moving): the colour and the material's fill over it
+            // as one opaque gradient (made when either changes), one fill where there were two, the same pixels.
+            if (solidFor != tint || solidH != r.height()) {
+                solidFor = tint;
+                solidH = r.height();
+                onSolid.setShader(new LinearGradient(0, 0, 0, Math.max(1f, solidH), Palette.over(tint, Look07.MAT_TOP[kind]) | 0xFF000000,
+                        Palette.over(tint, Look07.MAT_FOOT[kind]) | 0xFF000000, Shader.TileMode.CLAMP));
+            }
+            c.drawRoundRect(this.r, radius, radius, onSolid);
+        } else if (tint != 0) {
             tinted.setColor(tint);
             tinted.setAlpha(a);
             c.drawRoundRect(this.r, radius, radius, tinted);

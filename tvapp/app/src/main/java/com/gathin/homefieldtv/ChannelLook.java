@@ -147,11 +147,12 @@ final class ChannelLook {
         if (behind == Logos.COLOUR || Logos.fixed()) {
             Logos.Tint t = tint(ch);
             boolean slate = t.neutral;
-            // Under it: its soft shadow, deep and with a white glow as it lifts.
-            Shadows.draw(c, r, rad, Look07.SH_CHANNEL, (slate ? 0.8f : 1f) * (1f - k));
+            // Under it: its soft shadow, deep and with a white glow as it lifts. The tile is drawn whole and opaque over
+            // them: their middles, hidden under it, are left out (only the soft edges that show are filled).
+            Shadows.underSolid(c, r, rad, Look07.SH_CHANNEL, (slate ? 0.8f : 1f) * (1f - k));
             if (k > 0f) {
-                Shadows.draw(c, r, rad, Look07.SH_CHANNEL_UP, k);
-                Shadows.glow(c, r, rad, Look07.GLOW_CHANNEL, k);
+                Shadows.underSolid(c, r, rad, Look07.SH_CHANNEL_UP, k);
+                Shadows.glowUnder(c, r, rad, Look07.GLOW_CHANNEL, k);
             }
             if (Motion.light()) {
                 // Light: the logo's colour flat (one fill: no lit top, no fall, no edge).
@@ -163,7 +164,11 @@ final class ChannelLook {
                 float h = Math.max(1f, r.height() - sw);
                 FILL.setShader(null);
                 FILL.setColor(Theme.mix(t.rowTop, 0xFFFFFFFF, ((slate ? Look07.SLATE_TOP_LIGHT : Look07.CHANNEL_TOP_LIGHT) >>> 24) / 255f) | 0xFF000000);
+                // (Only its top shows past the fall, the line and the corners' curve: filled there alone.)
+                c.save();
+                c.clipRect(r.left, r.top, r.right, Math.min(r.bottom, r.top + sw + rad + 1f));
                 c.drawRoundRect(r, rad, rad, FILL);
+                c.restore();
                 // Its fall, stretched from a unit box (its corners kept round), opaque.
                 FILL.setShader(t.rowFall);
                 FILL.setColor(0xFF000000);
@@ -176,10 +181,11 @@ final class ChannelLook {
                 edge(c, r, rad, sw, slate ? Look07.SLATE_EDGE : Look07.CHANNEL_EDGE);
             }
         } else if (behind == Logos.BLACK) {
-            Shadows.draw(c, r, rad, Look07.SH_CHANNEL, 1f - k);
+            // (The tile opaque over them, as above.)
+            Shadows.underSolid(c, r, rad, Look07.SH_CHANNEL, 1f - k);
             if (k > 0f) {
-                Shadows.draw(c, r, rad, Look07.SH_CHANNEL_UP, k);
-                Shadows.glow(c, r, rad, Look07.GLOW_CHANNEL, k);
+                Shadows.underSolid(c, r, rad, Look07.SH_CHANNEL_UP, k);
+                Shadows.glowUnder(c, r, rad, Look07.GLOW_CHANNEL, k);
             }
             FILL.setShader(null);
             FILL.setColor(LogoTile.GROUND);
