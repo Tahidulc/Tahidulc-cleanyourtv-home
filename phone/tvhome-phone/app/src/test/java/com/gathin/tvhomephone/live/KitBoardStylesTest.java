@@ -21,14 +21,15 @@ import org.robolectric.annotation.GraphicsMode;
 import java.util.Arrays;
 
 /**
- * The three kit boards on the phone (Tiles V2, Stacked card, Broadcast Bar): in the looks' menu right after Tiles, kept
+ * The kit boards on the phone (Tiles V2, Stacked card, Broadcast Bar, Team Capsule): in the looks' menu right after Tiles, kept
  * under the name Homefield TV keeps them by (the sync's board.style), and as wide whatever the clock says.
  */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 34)
 public class KitBoardStylesTest {
-    private static final OverlayBug.Style[] NEW = {OverlayBug.Style.TILES_V2, OverlayBug.Style.STACK_CARD, OverlayBug.Style.BROADCAST_BAR};
+    private static final OverlayBug.Style[] NEW = {OverlayBug.Style.TILES_V2, OverlayBug.Style.STACK_CARD, OverlayBug.Style.BROADCAST_BAR,
+            OverlayBug.Style.TEAM_CAPSULE};
 
     @Test public void theyArePickedAndKeptByTheTvsNames() {
         Context c = RuntimeEnvironment.getApplication();
@@ -50,6 +51,8 @@ public class KitBoardStylesTest {
         assertEquals("TILES_V2", OverlayBug.Style.TILES_V2.name());
         assertEquals("STACK_CARD", OverlayBug.Style.STACK_CARD.name());
         assertEquals("BROADCAST_BAR", OverlayBug.Style.BROADCAST_BAR.name());
+        assertEquals("TEAM_CAPSULE", OverlayBug.Style.TEAM_CAPSULE.name());
+        assertEquals("Team Capsule", OverlayBug.Style.TEAM_CAPSULE.label);
     }
 
     @Test public void aClockTickNeverLaysThemOutAgain() {
@@ -70,6 +73,15 @@ public class KitBoardStylesTest {
                 b.set(look(clk, ""));
                 assertEquals(s + " " + clk, w, b.natural(bh));
                 assertFalse(s + " " + clk, b.isLayoutRequested());
+            }
+            if (s == OverlayBug.Style.TEAM_CAPSULE) {
+                // the minutes added and a two-figure score fit in the capsule as it is
+                b.set(look("91:20", "+4"));
+                assertEquals(s + " added", w, b.natural(bh));
+                OverlayBug.Look ten = look("88:59", "+10");
+                ten.score = "10–11";
+                b.set(ten);
+                assertEquals(s + " 10-11", w, b.natural(bh));
             }
         }
     }

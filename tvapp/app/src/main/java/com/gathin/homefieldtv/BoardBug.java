@@ -80,6 +80,8 @@ final class BoardBug extends View {
         TILES(CompBug.Kind.TILES),
         /** Tiles' kits, crests and competition colour in three more shapes (KitBoards): a slanted bar, a corner card, a flat bar. */
         TILES_V2(CompBug.Kind.TILES_V2), STACK_CARD(CompBug.Kind.STACK_CARD), BROADCAST_BAR(CompBug.Kind.BROADCAST_BAR),
+        /** And one round-ended capsule (KitBoards): the kits' wings with the crests, the score between, the clock in a pill under it. */
+        TEAM_CAPSULE(CompBug.Kind.TEAM_CAPSULE),
         /** Each game in its own competition's look, with its logo (CompBug); Classic for one with no look of its own. */
         COMPETITION("By competition"),
         PL_WORLD(CompBug.Kind.PL), PL_US(CompBug.Kind.PL_US), FA_CUP(CompBug.Kind.FACUP), EFL(CompBug.Kind.EFL),

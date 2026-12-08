@@ -23,7 +23,7 @@ import org.robolectric.annotation.GraphicsMode;
 import java.util.Arrays;
 
 /**
- * The three kit boards on Homefield TV (Tiles V2, Stacked card, Broadcast Bar): offered with the other looks, kept by name
+ * The kit boards on Homefield TV (Tiles V2, Stacked card, Broadcast Bar, Team Capsule): offered with the other looks, kept by name
  * as the phone keeps them (the same names), given Tiles' data, and as wide whatever the clock says (a tick never lays the
  * board out again).
  */
@@ -31,7 +31,8 @@ import java.util.Arrays;
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 34)
 public class KitBoardStylesTest {
-    private static final BoardBug.Style[] NEW = {BoardBug.Style.TILES_V2, BoardBug.Style.STACK_CARD, BoardBug.Style.BROADCAST_BAR};
+    private static final BoardBug.Style[] NEW = {BoardBug.Style.TILES_V2, BoardBug.Style.STACK_CARD, BoardBug.Style.BROADCAST_BAR,
+            BoardBug.Style.TEAM_CAPSULE};
 
     @Test public void theyAreOfferedAndKeptByName() {
         Context c = RuntimeEnvironment.getApplication();
@@ -48,6 +49,7 @@ public class KitBoardStylesTest {
         }
         assertEquals("Tiles V2", BoardBug.Style.TILES_V2.label);
         assertEquals("Broadcast Bar", BoardBug.Style.BROADCAST_BAR.label);
+        assertEquals("Team Capsule", BoardBug.Style.TEAM_CAPSULE.label);
         // offered right after Tiles, in the same order as on the phone
         int at = Arrays.asList(BoardBug.Style.values()).indexOf(BoardBug.Style.TILES);
         for (int i = 0; i < NEW.length; i++) assertSame(NEW[i], BoardBug.Style.values()[at + 1 + i]);
@@ -86,6 +88,14 @@ public class KitBoardStylesTest {
             // the minutes added are drawn by the board's own clock: no wider for them either
             b.set(look("91:20", "+4"));
             assertEquals(s + " added", w, b.natural(bh));
+            assertFalse(s + " added", b.isLayoutRequested());
+            // nor for a goal that makes a figure two long, on the capsule (its centre has the room for "10 – 11")
+            if (s == BoardBug.Style.TEAM_CAPSULE) {
+                BoardBug.Look ten = look("88:59", "+10");
+                ten.score = "10–11";
+                b.set(ten);
+                assertEquals(s + " 10-11", w, b.natural(bh));
+            }
         }
     }
 

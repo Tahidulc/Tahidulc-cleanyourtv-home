@@ -23,6 +23,10 @@ import java.util.regex.Pattern;
  * and score in a recessed cell).</li>
  * <li>Broadcast Bar: one flat row of seven segments: the competition, home's kit strip, home, a seam, away (mirrored),
  * away's kit strip, the clock; the minutes added in a small tab under the clock.</li>
+ * <li>Team Capsule: one round-ended capsule in three flush sections, the centre's sides bulging out into the wings: home's
+ * wing in its kit (toned: its stripes faint, tone on tone) with its crest, the score on the competition's colour with its
+ * icon faint behind, away's wing mirrored; the clock in a small pill of the competition's colour deepened, standing over
+ * the capsule's foot, the minutes added in a red tag joined to it. No clubs' codes: crests, score and clock only.</li>
  * </ul>
  * Flat and matte (no blur, gloss or glass): their paths are made again only when their size changes, their gradients kept
  * (CompBug.lgradient), and their widths come from the clock's widest sample, so a clock's tick never changes their width.
@@ -30,6 +34,18 @@ import java.util.regex.Pattern;
 public final class KitBoards {
     /** How many rows high each is drawn (its box): V2 the bar and its clock pill; the card; the bar and its added-time tab. */
     public static final float V2_TALL = 1.5f, STACK_TALL = 2.4f, BAR_TALL = 1.3f;
+    /**
+     * Team Capsule: the capsule is CAP_ROWS rows high (about 0.27 of its width, so its crests and score are large at the
+     * size the other boards are), the box CAPSULE_TALL with the clock's pill over its foot and their soft shadows.
+     */
+    public static final float CAP_ROWS = 1.6f, CAPSULE_TALL = 2.0f;
+    /**
+     * Team Capsule's proportions in capsule heights: each wing (30 %), the centre at its narrowest (40 %: the clock's pill
+     * with its "+10" fits in it, and a long score is set smaller to fit, so a clock, a goal or the minutes added never
+     * change its width), how far the centre's sides bulge into the wings, the clock pill's top and foot.
+     */
+    static final float CAP_WING = 1.08f, CAP_CENTRE = 1.44f, CAP_BULGE = 0.1f, CAP_EDGE = 0.05f, CAP_PILL_TOP = 0.85f,
+            CAP_PILL_FOOT = 1.2f;
     /** V2's slant: how far across it leans for each row up (about 13 degrees). */
     public static final float V2_SLANT = 0.23f;
     /** The Premier League's purple: the competition's colour where the game's is the PL's or not known. */
@@ -41,7 +57,33 @@ public final class KitBoards {
 
     /** Pure: one of the kit boards (not Tiles itself). */
     public static boolean is(CompBug.Kind k) {
-        return k == CompBug.Kind.TILES_V2 || k == CompBug.Kind.STACK_CARD || k == CompBug.Kind.BROADCAST_BAR;
+        return k == CompBug.Kind.TILES_V2 || k == CompBug.Kind.STACK_CARD || k == CompBug.Kind.BROADCAST_BAR
+                || k == CompBug.Kind.TEAM_CAPSULE;
+    }
+
+    /** Pure: Team Capsule's clock pill: the competition's colour deepened (the PL's purple to #220026). */
+    public static int pillColour(int comp) {
+        return BoardColours.mix(comp | 0xFF000000, 0xFF000000, 0.38f);
+    }
+
+    /** The darkest a toned wing is drawn (a black kit's charcoal), and how much a striped kit's colour is deepened. */
+    static final int CHARCOAL_WING = 0xFF1E1E22;
+    private static final float STRIPE_DEEPEN = 0.3f, STRIPE_TONE = 0.24f;
+
+    /**
+     * Pure: a wing's colours on Team Capsule, {body, stripe}, from the kit as worn: a plain kit its own colour (the stripe the
+     * same); a patterned one its main colour (the one that is not near white; the body where both or neither are), deepened,
+     * never darker than charcoal, its pattern a shade darker of it (tone on tone, never the kit's white).
+     */
+    public static int[] wingTones(TilesBoard.Kit kit) {
+        int body = CompBug.solid(kit.body);
+        if (kit.pattern == TilesBoard.Pattern.PLAIN || kit.second == kit.body) return new int[]{body, body};
+        int second = CompBug.solid(kit.second);
+        boolean bodyWhite = BoardColours.luminance(body) > 0.7, secondWhite = BoardColours.luminance(second) > 0.7;
+        int main = bodyWhite && !secondWhite ? second : body;
+        main = BoardColours.mix(main, 0xFF000000, STRIPE_DEEPEN);
+        if (BoardColours.luminance(main) < BoardColours.luminance(CHARCOAL_WING)) main = CHARCOAL_WING;
+        return new int[]{main, BoardColours.mix(main, 0xFF000000, STRIPE_TONE)};
     }
 
     /** Pure: the competition's colour on these boards: its own (TilesBoard's), the PL's purple for the PL's and for none. */
@@ -126,6 +168,10 @@ public final class KitBoards {
                 if (need > sum) s[2] += need - sum;
                 return s;
             }
+            case TEAM_CAPSULE: {
+                float hh = u * CAP_ROWS, e = hh * CAP_EDGE, wing = hh * CAP_WING;
+                return new float[]{e + wing, capCentre(d, hh), wing + e};
+            }
             case BROADCAST_BAR: default: {
                 float e = u * 0.05f, code = codesW(d, u * 0.42f);
                 float cell = Math.max(u * 0.86f, c.numWm(d, u * 0.6f) + u * 0.34f);
@@ -144,6 +190,33 @@ public final class KitBoards {
         return Math.max(u * 2.1f, Math.max(score + u * 0.7f, clock + u * V2_SLANT + u * 0.5f));
     }
 
+    /**
+     * Team Capsule's words in capsule heights: the score's size, the dash's length and thickness, the room either side of
+     * the dash, the clock's size and the minutes' tag's.
+     */
+    private static final float CAP_SCORE = 0.66f, CAP_DASH = 0.2f, CAP_DASH_H = 0.052f, CAP_GAP = 0.11f, CAP_CLOCK = 0.2f,
+            CAP_ADDED = 0.17f;
+
+    /**
+     * Team Capsule's centre for a capsule hh high: never narrower than CAP_CENTRE (the score is set smaller to fit it, never
+     * wider), wider only for a clock longer than 88:88 with its tag's room.
+     */
+    private float capCentre(CompBug.Data d, float hh) {
+        // a game clock's pill with the room for the minutes' tag beside it; any longer clock's pill (a shootout's) alone
+        float game = Math.max(hh * 0.8f, c.lwm("88:88", hh * CAP_CLOCK, 0.02f) + hh * 0.34f) + capTagW("+10", hh);
+        return Math.max(hh * CAP_CENTRE, Math.max(game, capPillW(d, hh)) + hh * 0.1f);
+    }
+
+    /** Team Capsule's clock pill: as wide as its clock's widest sample (88:88 for any clock of five letters or fewer). */
+    private float capPillW(CompBug.Data d, float hh) {
+        return Math.max(hh * 0.8f, c.lwm(sample(clockText(d)), hh * CAP_CLOCK, 0.02f) + hh * 0.34f);
+    }
+
+    /** The minutes' tag's width out from under the pill. */
+    private float capTagW(String added, float hh) {
+        return c.lwm(added, hh * CAP_ADDED, 0.02f) + hh * 0.22f;
+    }
+
     /** The wider of the clubs' codes, never narrower than three wide letters (so the board keeps its width game to game). */
     private float codesW(CompBug.Data d, float size) {
         return Math.max(c.lwm("WWW", size, 0.04f), Math.max(c.lwm(d.home, size, 0.04f), c.lwm(d.away, size, 0.04f)));
@@ -157,6 +230,7 @@ public final class KitBoards {
             switch (k) {
                 case TILES_V2: v2(cv, d, x, u, sc); break;
                 case STACK_CARD: stack(cv, d, x, u, h, sc); break;
+                case TEAM_CAPSULE: capsule(cv, d, x, u * CAP_ROWS, sc); break;
                 default: bar(cv, d, x, u, sc); break;
             }
         } finally {
@@ -367,6 +441,195 @@ public final class KitBoards {
         cv.restoreToCount(saved);
         edge(cv, outer, 0x1FFFFFFF, u);
         topLight(cv, left + rad, right - rad, u);
+    }
+
+    /**
+     * Team Capsule: the capsule (home's wing, the centre with its curved sides over the wings, away's wing), shaded from top
+     * to foot with a soft bevel inside its edge, the crests and the score; the clock's pill over its foot. u: the capsule's
+     * height (CAP_ROWS rows).
+     */
+    private void capsule(Canvas cv, CompBug.Data d, float[] x, float u, String[] sc) {
+        float e = u * CAP_EDGE, left = x[0] + e, right = x[3] - e, x1 = x[1], x2 = x[2], cx = (x1 + x2) / 2f, b = u * CAP_BULGE;
+        float rad = u / 2f, px = Math.max(1f, u * 0.018f);
+        int comp = compColour(d.compKind, d.comp);
+        if (!same(CompBug.Kind.TEAM_CAPSULE, left, right, x1, x2, u, 0, 0, 0, 0, 0)) {
+            outer.reset();
+            r.set(left, 0, right, u);
+            outer.addRoundRect(r, rad, rad, Path.Direction.CW);
+            // the centre: straight along the top and foot, its sides bulging b out into the wings
+            mid.reset();
+            mid.moveTo(x1, 0);
+            mid.lineTo(x2, 0);
+            mid.quadTo(x2 + b * 2f, u / 2f, x2, u);
+            mid.lineTo(x1, u);
+            mid.quadTo(x1 - b * 2f, u / 2f, x1, 0);
+            mid.close();
+        }
+        // its soft shadow on the pitch: a few faint steps growing out under it (no blur)
+        ambient(cv, left, 0, right, u, rad, u);
+        int saved = cv.save();
+        cv.clipPath(outer);
+        TilesBoard.Kit hk = toned(kit(d, true), true), ak = toned(kit(d, false), false);
+        wing(cv, hk, left, x1 + b, u, false);
+        wing(cv, ak, x2 - b, right, u, true);
+        // the centre lies over the wings: a faint shade along each curved side, then the centre in the competition's colour
+        fill.setShader(null);
+        fill.setColor(0x33000000);
+        cv.save();
+        cv.translate(-u * 0.04f, 0);
+        cv.drawPath(mid, fill);
+        cv.translate(u * 0.08f, 0);
+        cv.drawPath(mid, fill);
+        cv.restore();
+        fill.setColor(0xFF000000);
+        fill.setShader(c.lgradient(0, 0, 0, u, CompBug.lighter(comp, 0.06f), CompBug.darker(comp, 0.12f)));
+        cv.drawPath(mid, fill);
+        fill.setShader(null);
+        mark(cv, d, cx, u * 0.45f, u * 0.86f, (x2 - x1) * 0.8f, 0.22f);
+        // the whole capsule a touch lighter at its top and deeper at its foot
+        fill.setColor(0xFF000000);
+        fill.setShader(c.lgradient(0, 0, 0, u * 0.5f, 0x1AFFFFFF, 0x00FFFFFF));
+        cv.drawRect(left, 0, right, u * 0.5f, fill);
+        fill.setShader(c.lgradient(0, u * 0.5f, 0, u, 0x00000000, 0x2E000000));
+        cv.drawRect(left, u * 0.5f, right, u, fill);
+        fill.setShader(null);
+        cv.restoreToCount(saved);
+        // a soft bevel: a light line just inside its edge, brightest at the top and gone by the middle; a fine dark rim
+        float in = px * 1.1f;
+        line.setStrokeWidth(px * 1.2f);
+        line.setColor(0xFF000000);
+        line.setShader(c.lgradient(0, 0, 0, u * 0.6f, 0x4DFFFFFF, 0x00FFFFFF));
+        r.set(left + in, in, right - in, u - in);
+        cv.drawRoundRect(r, rad - in, rad - in, line);
+        line.setShader(null);
+        line.setStrokeWidth(px);
+        line.setColor(0x38000000);
+        cv.drawPath(outer, line);
+        // the crests in the middle of what shows of their wings
+        // large: about 68 % of the capsule's height, centred in what shows of the wing
+        float cs = u * 0.68f;
+        capCrest(cv, d.homeCrest, hk, (left + u * 0.1f + x1 - b) / 2f, u / 2f, cs, u);
+        capCrest(cv, d.awayCrest, ak, (x2 + b + right - u * 0.1f) / 2f, u / 2f, cs, u);
+        // the score: two tabular figures about a drawn white dash, a touch above the middle (the pill stands under it)
+        if (!d.figuresAway) {
+            float size = u * CAP_SCORE, sy = u * 0.44f;
+            if (sc != null) {
+                // set smaller where two long figures a side would not fit the centre (its width never changes for them)
+                float num = c.numWm(d, size), fixed = u * (CAP_DASH + CAP_GAP * 2f), room = x2 - x1 - u * 0.2f;
+                if (num * 2f + fixed > room && num > 0f) {
+                    size *= Math.max(0.5f, (room - fixed) / (num * 2f));
+                    num = c.numWm(d, size);
+                }
+                float half = u * (CAP_DASH / 2f + CAP_GAP) + num / 2f;
+                float dw = u * CAP_DASH / 2f, dh = u * CAP_DASH_H / 2f;
+                r.set(cx - dw, sy - dh, cx + dw, sy + dh);
+                fill.setShader(null);
+                fill.setColor(WHITE);
+                cv.drawRoundRect(r, dh, dh, fill);
+                c.scoreOne(cv, d, sc[0], 1, cx - half, sy, size, WHITE, CompBug.outfit());
+                c.scoreOne(cv, d, sc[1], 2, cx + half, sy, size, WHITE, CompBug.outfit());
+            } else if (d.score != null && !d.score.isEmpty()) {
+                c.lwords(cv, d.score, cx, sy, size * 0.62f, x2 - x1 - u * 0.4f, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
+            }
+        }
+        // the clock's pill over the capsule's foot, the minutes added in a red tag joined to its right (the pair centred)
+        String clk = clockText(d);
+        // before kick-off the centre has its time: no pill under it saying the same
+        if (clk.isEmpty() || sc == null && clk.equals(d.score)) return;
+        boolean added = d.added != null && !d.added.isEmpty();
+        float pw = capPillW(d, u), pt = u * CAP_PILL_TOP, pb = u * CAP_PILL_FOOT, ph = pb - pt, pcy = (pt + pb) / 2f;
+        // the tag slides out from under the pill as the minutes are put up (and back as they end), the pair kept centred
+        float slide = added ? Math.max(0f, Math.min(1f, d.addedSlide)) : 0f;
+        float as = u * CAP_ADDED, tw = added ? capTagW(d.added, u) : 0f, vis = tw * slide;
+        float pl = cx - (pw + vis) / 2f, pr = pl + pw;
+        ambient(cv, pl, pt, pr + vis, pb, ph / 2f, u * 0.45f);
+        if (vis > 0.5f) {
+            float th = ph * 0.8f;
+            r.set(pr - ph * 0.5f, pcy - th / 2f, pr + vis, pcy + th / 2f);
+            fill.setShader(null);
+            fill.setColor(RED);
+            cv.drawRoundRect(r, th / 2f, th / 2f, fill);
+            c.lwords(cv, d.added, pr + vis - tw / 2f - u * 0.015f, pcy, as, tw, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
+        }
+        int deep = pillColour(comp);
+        r.set(pl, pt, pr, pb);
+        fill.setColor(0xFF000000);
+        fill.setShader(c.lgradient(0, pt, 0, pb, CompBug.lighter(deep, 0.05f), CompBug.darker(deep, 0.1f)));
+        cv.drawRoundRect(r, ph / 2f, ph / 2f, fill);
+        fill.setShader(null);
+        line.setColor(0x26FFFFFF);
+        line.setStrokeWidth(px);
+        r.inset(px / 2f, px / 2f);
+        cv.drawRoundRect(r, ph / 2f, ph / 2f, line);
+        c.lwords(cv, clk, (pl + pr) / 2f, pcy, u * CAP_CLOCK, pw - u * 0.18f, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
+    }
+
+    /** Team Capsule's toned kits (wingTones), made again only when the kit worn changes (never each draw). */
+    private TilesBoard.Kit toneHome, toneAway, toneHomeOf, toneAwayOf;
+
+    private TilesBoard.Kit toned(TilesBoard.Kit kit, boolean homeSide) {
+        TilesBoard.Kit of = homeSide ? toneHomeOf : toneAwayOf, t = homeSide ? toneHome : toneAway;
+        if (t != null && of != null && (of == kit || sameKit(of, kit))) return t;
+        int[] tones = wingTones(kit);
+        t = new TilesBoard.Kit(kit.type, tones[0], tones[1], kit.pattern, kit.bands, kit.edgeSecond);
+        if (homeSide) {
+            toneHome = t;
+            toneHomeOf = kit;
+        } else {
+            toneAway = t;
+            toneAwayOf = kit;
+        }
+        return t;
+    }
+
+    private static boolean sameKit(TilesBoard.Kit a, TilesBoard.Kit b) {
+        return a.body == b.body && a.second == b.second && a.pattern == b.pattern && a.bands == b.bands && a.edgeSecond == b.edgeSecond;
+    }
+
+    /** A capsule's wing: its body, then its pattern (Tiles' own, toned) across the wing; away's mirrored. */
+    private void wing(Canvas cv, TilesBoard.Kit kit, float l, float rr, float u, boolean mirror) {
+        fill.setShader(null);
+        fill.setColor(kit.body);
+        cv.drawRect(l, 0, rr, u, fill);
+        if (kit.pattern == TilesBoard.Pattern.PLAIN || kit.second == kit.body) return;
+        cv.save();
+        if (mirror) {
+            cv.translate(rr, 0);
+            cv.scale(-(rr - l) / u, 1f);
+        } else {
+            cv.translate(l, 0);
+            cv.scale((rr - l) / u, 1f);
+        }
+        c.pattern(cv, kit, 0, 0, u);
+        cv.restore();
+    }
+
+    /** A capsule's crest in full colour with a soft shade under it; with none yet, a faint ring where it goes (never a code). */
+    private void capCrest(Canvas cv, Bitmap b, TilesBoard.Kit kit, float cx, float cy, float size, float u) {
+        if (fit(b, cx - size / 2f, cy - size / 2f, size)) {
+            r.offset(u * 0.015f, u * 0.03f);
+            img.setColorFilter(crestShade);
+            img.setAlpha(255);
+            cv.drawBitmap(b, null, r, img);
+            r.offset(-u * 0.015f, -u * 0.03f);
+            img.setColorFilter(null);
+            cv.drawBitmap(b, null, r, img);
+            return;
+        }
+        line.setColor(CompBug.faded(TilesBoard.codeInk(kit).ink, 0.4f));
+        line.setStrokeWidth(Math.max(1f, u * 0.035f));
+        cv.drawCircle(cx, cy, size * 0.36f, line);
+    }
+
+    /** A soft ambient shadow under a rounded shape: four faint steps, each a little larger and lower (no blur). */
+    private void ambient(Canvas cv, float l, float t, float rr, float b, float rad, float u) {
+        fill.setShader(null);
+        for (int i = 0; i < 4; i++) {
+            float g = u * (0.012f + 0.02f * i);
+            r.set(l - g * 0.6f, t + u * 0.03f - g * 0.2f, rr + g * 0.6f, b + u * 0.04f + g);
+            fill.setColor((0x1A - i * 4) << 24);
+            cv.drawRoundRect(r, rad + g, rad + g, fill);
+        }
     }
 
     // ---- parts ------------------------------------------------------------------------------------------------------

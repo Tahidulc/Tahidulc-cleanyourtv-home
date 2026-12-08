@@ -164,13 +164,15 @@ public final class FullTimeSkin {
 
     /**
      * The kit boards (KitBoards): Tiles' header and kit-coloured club blocks in their own shapes: Tiles V2 slanted and
-     * popping as Tiles, the Stacked card's 14 corners rising, the Broadcast Bar's 12 wiping in; the rows matte charcoal.
+     * popping as Tiles, the Stacked card's 14 corners rising, the Broadcast Bar's 12 wiping in, Team Capsule's round 18
+     * popping as V2 does; the card's and the bar's rows matte charcoal, V2's and the capsule's the competition's, deepened.
      */
     private static Skin kitBoard(String look, CompBug.Kind watched) {
         int c = KitBoards.compColour(watched, null);
         Skin s;
-        if ("TILES_V2".equals(look)) {
-            s = make("tiles-v2", "Outfit", 800, 10, BoardColours.mix(c, 0xFF000000, 0.55f) & 0xFFFFFF,
+        if ("TILES_V2".equals(look) || "TEAM_CAPSULE".equals(look)) {
+            boolean capsule = "TEAM_CAPSULE".equals(look);
+            s = make(capsule ? "team-capsule" : "tiles-v2", "Outfit", 800, capsule ? 18 : 10, BoardColours.mix(c, 0xFF000000, 0.55f) & 0xFFFFFF,
                     BoardColours.mix(c, 0xFF000000, 0.38f) & 0xFFFFFF, c & 0xFFFFFF, 0xFFFFFF, BoardColours.mix(c, 0xFFFFFFFF, 0.35f) & 0xFFFFFF, "pop");
         } else {
             boolean card = "STACK_CARD".equals(look);
@@ -244,7 +246,7 @@ public final class FullTimeSkin {
             return competition(game);
         }
         if ("TILES".equals(l)) return tiles(game != null && !game.lab() ? game : null);
-        if ("TILES_V2".equals(l) || "STACK_CARD".equals(l) || "BROADCAST_BAR".equals(l)) return kitBoard(l, game != null && !game.lab() ? game : null);
+        if ("TILES_V2".equals(l) || "STACK_CARD".equals(l) || "BROADCAST_BAR".equals(l) || "TEAM_CAPSULE".equals(l)) return kitBoard(l, game != null && !game.lab() ? game : null);
         Skin s = own(l);
         if (s != null) return s;
         CompBug.Kind k = BroadcastData.kindOf(l);
