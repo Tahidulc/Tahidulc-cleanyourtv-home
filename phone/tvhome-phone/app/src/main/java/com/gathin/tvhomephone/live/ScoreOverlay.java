@@ -217,6 +217,8 @@ final class ScoreOverlay implements ScoreBoard.Source {
         // The fill just under the cover, over the whole picture (it draws only the logo's strokes, where they are).
         root.addView(fill, root.indexOfChild(cover), new FrameLayout.LayoutParams(-1, -1));
         root.addView(board.view, Gestures.over(root, 2), new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
+        // The notifications as pop-ups on screen (PopUps), when the family sets them so: just over the board's view.
+        root.addView(board.pop, root.indexOfChild(board.view) + 1);
         // The plates over what grows out of the channel's own scoreboard: just under the board, so what slides out of
         // it is always over them.
         plates = new BugPlates(a);
@@ -1149,6 +1151,10 @@ final class ScoreOverlay implements ScoreBoard.Source {
             if (level && cp.leftMargin + cp.width <= boardLeft) roomL = Math.min(roomL, boardLeft - (cp.leftMargin + cp.width) - margin);
         }
         board.room(inPip ? 0 : roomL, inPip ? 0 : roomR, inPip ? 0 : boardTop, inPip ? 0 : roomDown);
+        // The picture's place, for the pop-ups on screen (over the picture, not its bars); the whole layout before it is known.
+        boolean framed = pfw > 10 && pfh > 10;
+        board.frame(framed ? Math.round(pfx) : 0, framed ? Math.round(pfy) : 0, inPip ? 0 : framed ? Math.round(pfw) : root.getWidth(),
+                inPip ? 0 : framed ? Math.round(pfh) : root.getHeight(), boardLeft, boardTop);
         // The board's place, for the watch on the channel's own scoreboard under it (BugCover).
         boardRoot = inPip ? null : new int[]{boardLeft, boardTop, bw, bh};
         int vl = boardLeft - board.boardDx(), vt = boardTop - board.boardDy();

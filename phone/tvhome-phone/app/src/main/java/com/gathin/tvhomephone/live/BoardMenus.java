@@ -146,6 +146,18 @@ final class BoardMenus {
                 on -> ScoreBoard.setShows(c, ScoreBoard.FOOTBALL, on));
         m.toggle(p, "F1 and other sport alerts", null, ScoreBoard.shows(c, ScoreBoard.SPORT), on -> ScoreBoard.setShows(c, ScoreBoard.SPORT, on));
         m.toggle(p, "Breaking news alerts", null, ScoreBoard.shows(c, ScoreBoard.NEWS), on -> ScoreBoard.setShows(c, ScoreBoard.NEWS, on));
+        // Notifications out of the board, or up on the screen as cards in the board's look (PopUps), and where they go
+        // for a board at the top and at the bottom (each its own choice; the board's place picks which).
+        String[] modes = com.gathin.broadcast.PopUps.MODES, modeWords = new String[modes.length];
+        for (int i = 0; i < modes.length; i++) modeWords[i] = com.gathin.broadcast.PopUps.modeWords(modes[i]);
+        m.choice(p, "Notifications", "Every kind, in the board's look", modes, modeWords, ScoreBoard.notifyMode(c),
+                v -> ScoreBoard.setNotifyMode(c, v));
+        for (boolean top : new boolean[]{true, false}) {
+            String[] places = com.gathin.broadcast.PopUps.places(top), placeWords = new String[places.length];
+            for (int i = 0; i < places.length; i++) placeWords[i] = com.gathin.broadcast.PopUps.placeWords(places[i]);
+            m.choice(p, top ? "Pop-ups, board at the top" : "Pop-ups, board at the bottom", "When they pop up on screen",
+                    places, placeWords, ScoreBoard.notifyPlace(c, top), v -> ScoreBoard.setNotifyPlace(c, top, v));
+        }
         m.choice(p, "Kick-off pop-up", "At each kick-off, after goals and for the second half", new String[]{"strap", "classic", "off"},
                 new String[]{c.getString(R.string.live35_style_strap), c.getString(R.string.live35_style_classic), c.getString(R.string.live35_style_off)},
                 PlayerIntro.popupStyle(c), st -> PlayerIntro.setPopupStyle(c, st));

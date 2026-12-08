@@ -96,6 +96,13 @@ final class BoardMenu extends View {
         /** Event's extras on: Up next, prayer time, clock and weather, the picture and sound marks. */
         boolean next = true, prayer = true, clock = true, marks = true;
         String timing = "", usual = "", popups = "", sound = "";
+        /**
+         * Notifications out of the board or up on the screen (PopUps.modeWords), and where a pop-up goes for the board where
+         * it is now (at the top or the bottom: each its own choice).
+         */
+        String notify = com.gathin.broadcast.PopUps.modeWords(com.gathin.broadcast.PopUps.OUT),
+                notifyAt = com.gathin.broadcast.PopUps.placeWords(com.gathin.broadcast.PopUps.LOWER_THIRD);
+        boolean notifyTop = true;
         /** Up by hand, in words (BoardPrefs.handWords). */
         String hand = "Off";
         /** The goal animation chosen, in words (GoalLooks.name). */
@@ -116,9 +123,10 @@ final class BoardMenu extends View {
             M_BOARD = 10, M_LOGO = 11, M_LOGO_LOOK = 12, M_LOGO_HERE = 13, M_LOGO_STYLE = 14, M_LOGO_WHAT = 15,
             M_LOGO_CHANNEL = 16, M_LOGO_TAG = 17, M_LOGO_GROUND = 18, M_LOGO_COMP = 19, M_LOGO_LIVE = 20, M_LOGO_NEXT = 21,
             M_LOGO_PRAYER = 22, M_LOGO_CLOCK = 23, M_LOGO_MARKS = 24, M_LOOK = 25,
-            M_LINEUPS = 26, M_MINE = 27, M_NEW = 28, M_TIMING = 29, M_USUAL = 30, M_NOW = 31, M_ASK = 32, M_ALERTS = 33, M_VAR = 34,
-            M_POPUPS = 35, M_GOAL = 36, M_SOUND = 37, M_SWISH = 38, M_FULLTIME = 39, M_RESET = 40, M_TRY = 41;
-    static final int LINES = 42;
+            M_LINEUPS = 26, M_MINE = 27, M_NEW = 28, M_TIMING = 29, M_USUAL = 30, M_NOW = 31, M_ASK = 32, M_ALERTS = 33,
+            M_NOTIFY = 34, M_NOTIFY_AT = 35, M_VAR = 36,
+            M_POPUPS = 37, M_GOAL = 38, M_SOUND = 39, M_SWISH = 40, M_FULLTIME = 41, M_RESET = 42, M_TRY = 43;
+    static final int LINES = 44;
 
     /** Whether a line sizes or places the scoreboard or the logo (the board or cover on the screen shows it live as it steps). */
     static boolean sizeLine(int line) {
@@ -183,6 +191,8 @@ final class BoardMenu extends View {
                 "It's just happened  ·  OK: as a goal, a card or the kick-off shows",
                 "Ask at each kick-off:  ‹  " + onOff(m.ask) + "  ›",
                 "Alerts beside the board:  ‹  " + onOff(m.alerts) + "  ›",
+                "Notifications:  ‹  " + m.notify + "  ›  ·  every kind, in the board's look",
+                (m.notifyTop ? "Pop-ups, board at the top:  ‹  " : "Pop-ups, board at the bottom:  ‹  ") + m.notifyAt + "  ›",
                 "VAR explained:  ‹  " + onOff(m.var) + "  ›",
                 "Kick-off and goal pop-ups:  ‹  " + m.popups + "  ›",
                 "Goal animation:  ‹  " + m.goalLook + "  ›",

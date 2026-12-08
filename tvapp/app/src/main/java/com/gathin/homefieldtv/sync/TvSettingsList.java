@@ -14,7 +14,8 @@ import java.util.Map;
  * The settings Homefield TV shares with the phones and tablets (phone/tvhome-phone/SYNC.md, "setting" items), by the
  * names every app knows them by, with the preferences file and key this app keeps each under. Only those every device
  * has; what belongs to this TV (its theme, buffer, decoder, screen) stays here. A new poster shape shows the next time
- * Homefield TV opens. An item's data is {"v": value, "t": "b"}.
+ * Homefield TV opens. An item's data is {"v": value, "t": "b"} (a switch) or {"v": value, "t": "s"} (a choice: where the
+ * scoreboard's notifications show, PopUps).
  */
 final class TvSettingsList {
     private TvSettingsList() {}
@@ -24,6 +25,10 @@ final class TvSettingsList {
             {"posters.landscape", "look", "posters_wide", "b"},
             {"board.on", "scoreboard", "on", "b"},
             {"board.lineups", "scoreboard", "lineups", "b"},
+            // Notifications: out of the board or up on the screen, and where (a board at the top, at the bottom).
+            {com.gathin.broadcast.PopUps.SYNC_MODE, "scoreboard", com.gathin.broadcast.PopUps.KEY_MODE, "s"},
+            {com.gathin.broadcast.PopUps.SYNC_TOP, "scoreboard", com.gathin.broadcast.PopUps.KEY_TOP, "s"},
+            {com.gathin.broadcast.PopUps.SYNC_BOTTOM, "scoreboard", com.gathin.broadcast.PopUps.KEY_BOTTOM, "s"},
     };
 
     private static SharedPreferences prefs(Context c, String file) {
@@ -46,7 +51,7 @@ final class TvSettingsList {
         Map<String, JSONObject> out = new LinkedHashMap<>();
         for (String[] s : TV) {
             Object v = prefs(c, s[1]).getAll().get(s[2]);
-            if (v instanceof Boolean) out.put(s[0], data(v, s[3]));
+            if ("b".equals(s[3]) ? v instanceof Boolean : v instanceof String) out.put(s[0], data(v, s[3]));
         }
         return out;
     }
@@ -56,10 +61,15 @@ final class TvSettingsList {
         for (JSONObject it : items) {
             if (it.optBoolean("deleted")) continue;
             JSONObject d = it.optJSONObject("data");
-            if (d == null || !d.has("v") || !"b".equals(d.optString("t"))) continue;
+            if (d == null || !d.has("v")) continue;
             for (String[] s : TV) {
-                if (!s[0].equals(it.optString("key"))) continue;
+                if (!s[0].equals(it.optString("key")) || !s[3].equals(d.optString("t"))) continue;
                 SharedPreferences p = prefs(c, s[1]);
+                if ("s".equals(s[3])) {
+                    String v = d.optString("v");
+                    if (!v.equals(p.getAll().get(s[2]))) p.edit().putString(s[2], v).apply();
+                    continue;
+                }
                 boolean v = d.optBoolean("v");
                 if (!Boolean.valueOf(v).equals(p.getAll().get(s[2]))) p.edit().putBoolean(s[2], v).apply();
             }

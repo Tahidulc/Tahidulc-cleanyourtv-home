@@ -17,6 +17,11 @@ import android.view.View;
  * far end; beside a pill board (Glass, Minimal), a pill of its own a little apart. Out to the board's right, or to its
  * left when the board is nearer the screen's right. Out from under the board far end first, and back in the same way.
  * It may stand in a box taller than its strip (head: room above it, for a goal's scorer standing up out of it).
+ *
+ * <p>Or, with the family's Notifications set to pop up on screen (PopUps), a card on its own away from the board (detach,
+ * in the player's layout rather than beside the board): round at both ends, nothing tucked, sliding a little and fading
+ * in, held, then fading out where it is (a plain fade with Android's animations removed). Its alpha and its slide are the
+ * view's own, set as it animates (nothing made while drawing).
  */
 abstract class BoardSide extends View {
     static final long SLIDE_MS = 420L;
@@ -49,6 +54,10 @@ abstract class BoardSide extends View {
     protected boolean leftOf;
     /** On its own, no board up to come out of: round at both ends, nothing tucked. */
     protected boolean alone;
+    /** A pop-up on screen (PopUps), not out of the board; sliding up as it comes (else down); a plain fade. */
+    protected boolean detached;
+    private boolean slidesUp = true, plainFade;
+    private final float[] popNow = new float[2];
     /** 0 in under the board, 1 all the way out. */
     protected float out;
     /** Where its words go, from start to end, in pixels (set as it is drawn). */
@@ -92,6 +101,29 @@ abstract class BoardSide extends View {
         if (on) tuck = 0;
     }
 
+    /**
+     * A pop-up on screen (on), after place(): round at both ends, nothing tucked, its stripe at its right end; sliding up
+     * (else down) as it comes, or a plain fade. Off: out of the board again, as placed.
+     */
+    void detach(boolean on, boolean up, boolean plain) {
+        detached = on;
+        slidesUp = up;
+        plainFade = plain;
+        if (on) {
+            tuck = 0;
+            leftOf = false;
+            alone = true;
+        } else {
+            if (getTranslationY() != 0f) setTranslationY(0f);
+            if (getAlpha() != 1f) setAlpha(1f);
+        }
+    }
+
+    /** Whether it is a pop-up on screen now. */
+    boolean detached() {
+        return detached;
+    }
+
     /** Pure: the room its ends keep (the pads, the tucked end, the far end's colour), for its words' width at strip height h. */
     static float ends(OverlayBug.StripLook s, float unit, float h, int tuck, boolean stripe) {
         float pad = s.apart ? h * 0.42f : unit * 0.3f;
@@ -127,6 +159,8 @@ abstract class BoardSide extends View {
         goingIn = false;
         if (!isOut()) out = 0f;
         after = null;
+        if (!detached && getAlpha() != 1f) setAlpha(1f);
+        if (detached && out <= 0f) setAlpha(0f);
         setVisibility(VISIBLE);
         to(1f, null);
     }
@@ -179,6 +213,8 @@ abstract class BoardSide extends View {
         goingIn = false;
         after = null;
         out = 0f;
+        if (getTranslationY() != 0f) setTranslationY(0f);
+        if (getAlpha() != 1f) setAlpha(1f);
         onFolding();
         onGone();
         setVisibility(GONE);
@@ -193,6 +229,8 @@ abstract class BoardSide extends View {
     protected void outNow(float f) {
         if (sliding != null) sliding.cancel();
         out = Math.max(0f, Math.min(1f, f));
+        if (getTranslationY() != 0f) setTranslationY(0f);
+        if (getAlpha() != 1f) setAlpha(1f);
         setVisibility(VISIBLE);
         invalidate();
     }
@@ -208,9 +246,25 @@ abstract class BoardSide extends View {
     private void to(float target, Runnable then) {
         if (sliding != null) sliding.cancel();
         ValueAnimator va = ValueAnimator.ofFloat(out, target);
-        va.setDuration(Math.max(1, Math.round(SLIDE_MS * Math.abs(target - out))));
+        boolean coming = target > out;
+        // A pop-up: in over IN_MS, out over OUT_MS (PopUps); out of the board: SLIDE_MS.
+        long ms = detached ? (coming ? com.gathin.broadcast.PopUps.IN_MS : com.gathin.broadcast.PopUps.OUT_MS) : SLIDE_MS;
+        va.setDuration(Math.max(1, Math.round(ms * Math.abs(target - out))));
+        if (detached) va.setInterpolator(null);
         va.addUpdateListener(a -> {
             out = (float) a.getAnimatedValue();
+            if (detached) {
+                // Its alpha and slide, the view's own: coming, sliding and fading in; going, fading where it is.
+                if (coming) {
+                    com.gathin.broadcast.PopUps.in(out, getHeight() - head - strap, slidesUp, plainFade, popNow);
+                    setTranslationY(popNow[1]);
+                    setAlpha(popNow[0]);
+                } else {
+                    if (getTranslationY() != 0f) setTranslationY(0f);
+                    setAlpha(Math.max(0f, out));
+                }
+                return;
+            }
             invalidate();
         });
         va.addListener(new AnimatorListenerAdapter() {
@@ -246,6 +300,17 @@ abstract class BoardSide extends View {
     /** What it shows on its strip, between start and end, h high (the canvas at the strip's top). */
     private final Paint markPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final android.graphics.PorterDuffColorFilter markWhite = new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN);
+    /** A pop-up's icon tinted (StripLook.markTint), made again only when its colour changes, never per frame. */
+    private android.graphics.PorterDuffColorFilter markTinted;
+    private int markTintOf;
+
+    private android.graphics.PorterDuffColorFilter tint(int colour) {
+        if (markTinted == null || markTintOf != colour) {
+            markTintOf = colour;
+            markTinted = new android.graphics.PorterDuffColorFilter(colour | 0xFF000000, android.graphics.PorterDuff.Mode.SRC_IN);
+        }
+        return markTinted;
+    }
 
     /** Where the logo mark was drawn last (in the strip's own coordinates; empty: none), for tests. */
     protected final RectF markBox = new RectF();
@@ -275,7 +340,8 @@ abstract class BoardSide extends View {
     @Override protected void onDraw(Canvas cv) {
         int w = getWidth(), h = getHeight() - head - strap;
         if (w <= 0 || h <= 0 || out <= 0f) return;
-        float seen = w * ease(out);
+        // A pop-up stands whole where it is (its alpha and slide the view's own).
+        float seen = detached ? w : w * ease(out);
         cv.save();
         // Never over the board: its tucked end (and the room above it) stay out of sight.
         if (leftOf) cv.clipRect(0, 0, w - tuck, getHeight());
@@ -312,7 +378,7 @@ abstract class BoardSide extends View {
             box.set(mx, (h - mh) / 2f, mx + mw, (h + mh) / 2f);
             markBox.set(box);
             markPaint.setAlpha(Math.round(255 * look.markAlpha));
-            markPaint.setColorFilter(look.light ? null : markWhite);
+            markPaint.setColorFilter(!look.light ? markWhite : look.markTint != 0 ? tint(look.markTint) : null);
             cv.drawBitmap(look.mark, null, box, markPaint);
         }
         int top = look.flush ? 0 : stripe(), low = look.flush ? 0 : stripeLow();

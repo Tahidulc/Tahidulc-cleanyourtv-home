@@ -21,7 +21,7 @@ final class SyncSettingsList {
 
     /** {name, preferences file, key, type}. */
     static final String[][] PHONE = {
-            // On every device (Homefield TV keeps these under its own names).
+            // On every device (Homefield TV keeps these under its own names; the notifications' three below under the same).
             {"posters.landscape", "posters", "landscape", "b"},
             {"board.on", "score_overlay", "on", "b"},
             {"board.lineups", "score_overlay", "lineups", "b"},
@@ -40,6 +40,10 @@ final class SyncSettingsList {
             {"board.subs", "score_overlay", "subs", "b"},
             {"board.fotmob", "score_overlay", "fotmob", "b"},
             {"board.seethrough", "score_overlay", "see_through", "b"},
+            // Notifications: out of the board or up on the screen, and where (a board at the top, at the bottom): PopUps.
+            {com.gathin.broadcast.PopUps.SYNC_MODE, "score_overlay", com.gathin.broadcast.PopUps.KEY_MODE, "s"},
+            {com.gathin.broadcast.PopUps.SYNC_TOP, "score_overlay", com.gathin.broadcast.PopUps.KEY_TOP, "s"},
+            {com.gathin.broadcast.PopUps.SYNC_BOTTOM, "score_overlay", com.gathin.broadcast.PopUps.KEY_BOTTOM, "s"},
             // Homefield TV's Appearance and Channels & categories, under its own preference names where it has them.
             {"times.24h", "look", "times24", "b"},
             {"look.progress", "look", "progress", "b"},

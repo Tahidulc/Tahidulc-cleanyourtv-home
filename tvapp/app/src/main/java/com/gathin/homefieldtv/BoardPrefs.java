@@ -382,6 +382,29 @@ final class BoardPrefs {
         prefs(c).edit().putBoolean("drops", on).apply();
     }
 
+    /**
+     * Notifications (PopUps): out of the board as always (OUT, the default) or up on the screen as a card of their own
+     * (SCREEN); every kind the same way. Synced with the phones as board.notify.
+     */
+    static String notifyMode(Context c) {
+        return com.gathin.broadcast.PopUps.mode(prefs(c).getString(com.gathin.broadcast.PopUps.KEY_MODE, null));
+    }
+
+    static void setNotifyMode(Context c, String mode) {
+        prefs(c).edit().putString(com.gathin.broadcast.PopUps.KEY_MODE, com.gathin.broadcast.PopUps.mode(mode)).apply();
+    }
+
+    /** Where a pop-up on screen goes with the board at the top (true) or at the bottom: each kept apart (board.notify.top, .bottom). */
+    static String notifyPlace(Context c, boolean boardTop) {
+        String key = boardTop ? com.gathin.broadcast.PopUps.KEY_TOP : com.gathin.broadcast.PopUps.KEY_BOTTOM;
+        return com.gathin.broadcast.PopUps.place(prefs(c).getString(key, null), boardTop);
+    }
+
+    static void setNotifyPlace(Context c, boolean boardTop, String place) {
+        String key = boardTop ? com.gathin.broadcast.PopUps.KEY_TOP : com.gathin.broadcast.PopUps.KEY_BOTTOM;
+        prefs(c).edit().putString(key, com.gathin.broadcast.PopUps.place(place, boardTop)).apply();
+    }
+
     /** VAR explained: a check out of the board as it starts, then the decision and its why. On unless off. */
     static boolean varExplainedOn(Context c) {
         return prefs(c).getBoolean("var", true);

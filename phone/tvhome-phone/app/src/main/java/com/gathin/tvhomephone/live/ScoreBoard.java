@@ -364,6 +364,29 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     static void setAddedStays(Context c, boolean v) { prefs(c).edit().putBoolean("added_stays", v).apply(); }
 
     /**
+     * Notifications (PopUps): out of the board as always (OUT, the default) or up on the screen as a card of their own
+     * (SCREEN); every kind the same way. Synced with Homefield TV and the other phones as board.notify.
+     */
+    static String notifyMode(Context c) {
+        return com.gathin.broadcast.PopUps.mode(prefs(c).getString(com.gathin.broadcast.PopUps.KEY_MODE, null));
+    }
+
+    static void setNotifyMode(Context c, String mode) {
+        prefs(c).edit().putString(com.gathin.broadcast.PopUps.KEY_MODE, com.gathin.broadcast.PopUps.mode(mode)).apply();
+    }
+
+    /** Where a pop-up on screen goes with the board at the top (true) or at the bottom: each kept apart (board.notify.top, .bottom). */
+    static String notifyPlace(Context c, boolean boardTop) {
+        String key = boardTop ? com.gathin.broadcast.PopUps.KEY_TOP : com.gathin.broadcast.PopUps.KEY_BOTTOM;
+        return com.gathin.broadcast.PopUps.place(prefs(c).getString(key, null), boardTop);
+    }
+
+    static void setNotifyPlace(Context c, boolean boardTop, String place) {
+        String key = boardTop ? com.gathin.broadcast.PopUps.KEY_TOP : com.gathin.broadcast.PopUps.KEY_BOTTOM;
+        prefs(c).edit().putString(key, com.gathin.broadcast.PopUps.place(place, boardTop)).apply();
+    }
+
+    /**
      * Stride's "Sponsored by" strap under the alerts (the family's made-up sponsor): off unless switched on (taken off at
      * the family's ask in 4.98, under a new key so it is off whatever the old one held).
      */
@@ -437,6 +460,15 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     final OverlayBug bug;
     /** The alert sliding out beside it, in its look. */
     final BoardDrop strip;
+    /**
+     * The alert as a pop-up on screen (PopUps), in the board's look: in the player's layout, not beside the board (the host
+     * adds it just over the board's view and says where the picture is: frame). Not added: out of the board always.
+     */
+    final BoardDrop pop;
+    /** The one the alerts come out of now: strip, or pop (chosen as each comes out, never while one is). */
+    private BoardDrop cur;
+    /** The picture's place in the player's layout and the board's there, px (frame); 0 wide: not said yet. */
+    private int frameX, frameY, frameW, frameH, boardX, boardY;
     /** The game's stats beside it, a few times a game. */
     final BoardStats stats;
     /** The line-ups, as the TV's card, beside it. */
@@ -534,6 +566,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             long now = System.currentTimeMillis();
             draw(now);
             varTick(now);
+            // A pop-up on screen goes with the board's layer (the small window, the picture's own pop-ups over it).
+            if (cur == pop && pop.isOut() && (view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0f)) hideDrop();
             h.postDelayed(this, 250);
         }
     };
@@ -567,6 +601,14 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             if (now != null && now.alert != null) src.alertTapped(now.alert);
         });
         view.addView(strip, new FrameLayout.LayoutParams(Math.round(280 * d), Math.round(30 * d)));
+        pop = new BoardDrop(ctx);
+        pop.setLayoutParams(new FrameLayout.LayoutParams(Math.round(280 * d), Math.round(30 * d), android.view.Gravity.TOP | android.view.Gravity.START));
+        pop.setOnClickListener(v -> {
+            Drop now = pop.drop();
+            hideDrop();
+            if (now != null && now.alert != null) src.alertTapped(now.alert);
+        });
+        cur = strip;
         // VAR explained's WHY, folding down under a decision beside the board.
         why = new VarWhy(ctx);
         view.addView(why, new FrameLayout.LayoutParams(Math.round(280 * d), Math.round(60 * d)));
@@ -704,6 +746,88 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         return Math.max(bh * 3, Math.min(room, Math.round(bh * SHORT)));
     }
 
+    // ---- notifications up on the screen (PopUps) ---------------------------------------------------------------------
+
+    /** The room over a pop-up's strip for a player's picture standing up out of it, a share of its height. */
+    static final float POP_HEAD = 0.5f;
+    /** A pop-up on screen is no wider than this share of the picture. */
+    static final float POP_W = 0.6f;
+    /** A pop-up on screen is out this long at least: in, then held (PopUps). */
+    static final long POP_LEAST = com.gathin.broadcast.PopUps.IN_MS + com.gathin.broadcast.PopUps.HOLD_MS;
+
+    /**
+     * The host's word on where the picture is in the player's layout (x, y, w, h) and where the board stands there (its
+     * left and top), px: what the pop-ups on screen are placed by.
+     */
+    void frame(int x, int y, int w, int h, int bx, int by) {
+        frameX = x;
+        frameY = y;
+        frameW = w;
+        frameH = h;
+        boardX = bx;
+        boardY = by;
+        if (cur == pop && pop.isOut()) {
+            FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) pop.getLayoutParams();
+            onScreen(l.width, l.height, pop.head);
+        }
+    }
+
+    /** Whether the notifications pop up on the screen now: chosen so, the host has a place for them, and said where the picture is. */
+    boolean popsOnScreen() {
+        return com.gathin.broadcast.PopUps.onScreen(notifyMode(c)) && pop.getParent() != null && frameW > 0 && frameH > 0
+                && view.getVisibility() == View.VISIBLE && view.getAlpha() > 0f;
+    }
+
+    /** Whether the board stands in the top half of the picture (where the pop-ups go is chosen for each half). */
+    boolean boardAtTop() {
+        if (frameH <= 0) return true;
+        return com.gathin.broadcast.PopUps.boardAtTop(boardY - frameY, boardH(), frameH);
+    }
+
+    /** A pop-up's strip's height: the board's (a Tiles board's middle panel's). */
+    private int popHeight() {
+        if (bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES) return Math.max(1, Math.round(com.gathin.broadcast.TilesBoard.join(unit()).height));
+        return boardH();
+    }
+
+    /** The widest a pop-up on screen may be. */
+    private int popRoom() {
+        int bh = boardH();
+        return Math.max(bh * 3, Math.min(Math.round(frameW * POP_W), Math.round(unit() * 15)));
+    }
+
+    /** The pop-up, w x hh (its strip at its foot, head over it), where the family put it for the board where it is: clear of it. */
+    private void onScreen(int w, int hh, int popHead) {
+        if (frameW <= 0 || frameH <= 0) return;
+        boolean top = boardAtTop();
+        int[] at = com.gathin.broadcast.PopUps.at(notifyPlace(c, top), frameW, frameH, boardX - frameX, boardY - frameY,
+                boardW(), boardH(), w, hh);
+        pop.detach(true, com.gathin.broadcast.PopUps.slidesUp(at[1] + popHead, hh - popHead, frameH),
+                com.gathin.tvhomephone.glass.Motion.reduced(c));
+        FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) pop.getLayoutParams();
+        int left = frameX + at[0], topPx = frameY + at[1];
+        if (l.width == w && l.height == hh && l.leftMargin == left && l.topMargin == topPx) return;
+        l.width = w;
+        l.height = hh;
+        l.leftMargin = left;
+        l.topMargin = topPx;
+        pop.setLayoutParams(l);
+    }
+
+    /** Where the pop-up out now is in the player's layout (tests): empty when none is up. */
+    android.graphics.Rect popAt() {
+        android.graphics.Rect r = new android.graphics.Rect();
+        if (cur != pop || !pop.isOut()) return r;
+        FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) pop.getLayoutParams();
+        r.set(l.leftMargin, l.topMargin, l.leftMargin + l.width, l.topMargin + l.height);
+        return r;
+    }
+
+    /** The drop view out now (tests). */
+    BoardDrop current() {
+        return cur;
+    }
+
     /** Tiles: how far a player's cut-out stands up above the pop-out (the room above the panel's top; see TilesBoard.standUp). */
     int tilesHead() {
         com.gathin.broadcast.TilesBoard.Join j = com.gathin.broadcast.TilesBoard.join(unit());
@@ -770,6 +894,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         drops.clear();
         standing = null;
         strip.gone();
+        pop.gone();
         dropping = false;
         stats.gone();
         lineups.gone();
@@ -788,6 +913,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             h.removeCallbacks(hide);
             h.removeCallbacks(nextDrop);
             strip.gone();
+            pop.gone();
             dropping = false;
             stats.fold(null);
             lineups.gone();
@@ -861,7 +987,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
 
     /** Something out of the board now (an alert, the stats, the line-ups, VAR's why, what is under it): the logo's extras wait. */
     boolean outNow() {
-        return strip.isOut() || stats.isOut() || lineups.getVisibility() == View.VISIBLE || under.getVisibility() == View.VISIBLE
+        return cur.isOut() || stats.isOut() || lineups.getVisibility() == View.VISIBLE || under.getVisibility() == View.VISIBLE
                 || why.getVisibility() == View.VISIBLE;
     }
 
@@ -1101,7 +1227,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             hideMap();
             if (bug.getVisibility() == View.VISIBLE && !bug.closing()) {
                 stats.fold(null);
-                if (strip.isOut()) strip.fold(null);
+                if (cur.isOut()) cur.fold(null);
                 lineups.gone();
                 bug.close(() -> bug.setVisibility(View.GONE));
             }
@@ -1288,7 +1414,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      * (until its kick), rather than the check waiting behind a card that stays out until the kick.
      */
     private void penaltyAside(String gameId) {
-        Drop out = strip.isOut() ? strip.drop() : null;
+        Drop out = cur.isOut() ? cur.drop() : null;
         if (out == null || !out.penalty || gameId == null || !gameId.equals(out.gameId)) return;
         drops.addFirst(penaltyCard != null && gameId.equals(penaltyCard.gameId) ? penaltyCard : out);
         if (penaltyTurn != null) h.removeCallbacks(penaltyTurn);
@@ -1311,7 +1437,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             penaltyUntil = 0;
         }
         drops.removeIf(q -> q.penalty && gameId.equals(q.gameId));
-        Drop out = strip.isOut() ? strip.drop() : null;
+        Drop out = cur.isOut() ? cur.drop() : null;
         if (out != null && out.penalty && gameId.equals(out.gameId)) {
             if (penaltyTurn != null) h.removeCallbacks(penaltyTurn);
             hideDrop();
@@ -1323,9 +1449,9 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         if (penaltyTurn != null) h.removeCallbacks(penaltyTurn);
         if (first.turns == null || i >= first.turns.length) return;
         penaltyTurn = () -> {
-            Drop out = strip.isOut() ? strip.drop() : null;
+            Drop out = cur.isOut() ? cur.drop() : null;
             if (!running || out == null || !out.penalty || first.gameId == null || !first.gameId.equals(out.gameId)) return;
-            strip.turnTo(first.turns[i]);
+            cur.turnTo(first.turns[i]);
             turnPenalty(first, i + 1);
         };
         h.postDelayed(penaltyTurn, PENALTY_PAGE_MS);
@@ -2274,7 +2400,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 s.offFaces[i] = b;
             }
             App.main.post(() -> {
-                strip.postInvalidate();
+                cur.postInvalidate();
                 h.removeCallbacks(due);
                 due.run();
             });
@@ -2785,7 +2911,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                     // out already without it: it swaps in as it comes
                     if (p != null && d.photo == null) {
                         d.photo = p;
-                        strip.postInvalidate();
+                        cur.postInvalidate();
                     }
                     return;
                 }
@@ -3070,8 +3196,9 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         d.own = true;
         d.homeCrest = bug.homeCrest;
         d.awayCrest = bug.awayCrest;
-        // Kept out for the rest of the half (over the channel's own added-time board), unless switched off.
-        if (addedStays(c)) {
+        // Kept out for the rest of the half (over the channel's own added-time board), unless switched off; a pop-up on
+        // screen comes and goes as the rest.
+        if (addedStays(c) && !popsOnScreen()) {
             standing = d;
             standingGame = g.id;
             standingPeriod = half;
@@ -3116,11 +3243,11 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             next();
             return;
         }
-        boolean out = strip.isOut() && strip.drop() == s;
+        boolean out = cur.isOut() && cur.drop() == s;
         if (out && !drops.isEmpty() && !addedGoing) {
             addedGoing = true;
             hideDrop();
-        } else if (!out && lastOut == s && !strip.isOut()) {
+        } else if (!out && lastOut == s && !cur.isOut()) {
             next();
         }
     }
@@ -3129,7 +3256,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     private void endAdded() {
         Drop s = standing;
         standing = null;
-        if (s != null && strip.isOut() && strip.drop() == s && !addedGoing) {
+        if (s != null && cur.isOut() && cur.drop() == s && !addedGoing) {
             addedGoing = true;
             hideDrop();
         }
@@ -3177,7 +3304,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         h.removeCallbacks(nextDrop);
         addedGoing = false;
         // Nothing else to say: the minutes added back out, while their half lasts.
-        if (!small && drops.isEmpty() && standing != null) drops.addLast(standing);
+        if (!small && drops.isEmpty() && standing != null && !popsOnScreen()) drops.addLast(standing);
         if (small || drops.isEmpty()) {
             drops.clear();
             dropping = false;
@@ -3235,39 +3362,54 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         lastOut = d;
         if (changed != null) changed.run();
         boolean onBoard = boardUp();
-        int bh = boardH();
+        // Notifications up on the screen (PopUps): a card of its own in the board's look, where the family put it for a
+        // board where this one is; else out of the board as always.
+        BoardDrop was = cur;
+        cur = popsOnScreen() ? pop : strip;
+        if (was != cur && was.isOut()) was.gone();
+        boolean popUp = cur == pop;
+        int bh = popUp ? popHeight() : boardH();
         // A player's picture standing up out of it (on any of its pages): the room above the strip for it.
         boolean pictured = d.photo != null || d.subs != null;
         if (d.turns != null) for (Drop t : d.turns) pictured |= t.photo != null;
-        // On its own (no board up): where the board would be, round at both ends.
-        strip.place(bug.stripLook(), unit() * TEXT, onBoard ? nearTuck() : 0, onBoard && sideLeft,
-                pictured ? (onBoard && bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES ? tilesHead() : head) : 0);
-        strip.alone(!onBoard);
-        int room = onBoard ? sideMax : Math.max(Math.round(unit() * 6), sideMax - tuck);
+        int popHead = pictured ? Math.round(bh * POP_HEAD) : 0;
+        if (popUp) {
+            cur.place(bug.popLook(), unit() * TEXT, 0, false, popHead);
+            cur.detach(true, true, com.gathin.tvhomephone.glass.Motion.reduced(c));
+        } else {
+            strip.detach(false, true, false);
+            // On its own (no board up): where the board would be, round at both ends.
+            cur.place(bug.stripLook(), unit() * TEXT, onBoard ? nearTuck() : 0, onBoard && sideLeft,
+                    pictured ? (onBoard && bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES ? tilesHead() : head) : 0);
+            cur.alone(!onBoard);
+        }
+        int room = popUp ? popRoom() : onBoard ? sideMax : Math.max(Math.round(unit() * 6), sideMax - tuck);
         // Two or more substitutions at once: the room beside the board, wider than an alert's, for every player on a page.
         boolean many = d.subs != null && Math.max(d.subs.on.length, d.subs.off.length) > 1;
-        int w = strip.widthFor(d, bh, many ? Math.max(shortRoom(bh, room), Math.min(room, bh * 16)) : shortRoom(bh, room));
+        int w = cur.widthFor(d, bh, many ? Math.max(shortRoom(bh, room), Math.min(room, bh * 16)) : shortRoom(bh, room));
         // The penalty card as wide as its widest page, so it turns over without changing size (the widest measured last:
         // the strip keeps the last width it measured for its lines' runs).
         if (d.turns != null) {
             Drop widest = d;
             for (Drop t : d.turns) {
-                int tw = strip.widthFor(t, bh, shortRoom(bh, room));
+                int tw = cur.widthFor(t, bh, shortRoom(bh, room));
                 if (tw > w) {
                     w = tw;
                     widest = t;
                 }
             }
-            w = strip.widthFor(widest, bh, shortRoom(bh, room));
+            w = cur.widthFor(widest, bh, shortRoom(bh, room));
         }
         // Stride's strap under it: the alert at least as wide as the strap.
         boolean strap = sponsored(c);
-        strip.strap(strap ? BoardSide.strapRoom(bh) : 0);
+        cur.strap(strap ? BoardSide.strapRoom(bh) : 0);
         if (strap) w = Math.min(room, Math.max(w, tuck + Math.round(com.gathin.broadcast.Stride.width(com.gathin.broadcast.Stride.strapHeight(bh)))));
-        beside(strip, w, pictured);
-        strip.show(d);
-        // The minutes added: out until their half is over (keepAdded takes them in), not for a few seconds.
-        if (d == standing) return;
+        if (popUp) onScreen(w, bh + popHead + cur.strap, popHead);
+        else beside(strip, w, pictured);
+        cur.show(d);
+        // The minutes added: out until their half is over (keepAdded takes them in), not for a few seconds; as a pop-up
+        // on screen, held as the rest.
+        if (d == standing && !popUp) return;
         // VAR explained: a check stays out until its decision, or until it is over (play on again, the data gone on past
         // it: varTick, VarCheck), CHECK_MAX_MS at most; a decision with its WHY under it.
         if (d.varCheck) {
@@ -3287,28 +3429,29 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         if (d.why != null) {
             Drop shown = d;
             h.postDelayed(() -> showWhy(shown), BoardSide.SLIDE_MS);
-            h.postDelayed(hide, Math.max(VarExplained.WHY_MS, strip.showFor(DROP_MS)));
+            h.postDelayed(hide, Math.max(VarExplained.WHY_MS, cur.showFor(popUp ? POP_LEAST : DROP_MS)));
             return;
         }
-        h.postDelayed(hide, strip.showFor(DROP_MS));
+        // (a pop-up on screen: in, then held about six seconds, its pages as long as they need)
+        h.postDelayed(hide, cur.showFor(popUp ? POP_LEAST : DROP_MS));
     }
 
     private void hideDrop() {
         h.removeCallbacks(hide);
-        if (!strip.isOut()) {
+        if (!cur.isOut()) {
             why.gone();
             next();
             return;
         }
-        Drop out = strip.drop();
+        Drop out = cur.drop();
         // A check gone without its decision: the scan along the board stops with it.
         if (out != null && out.varCheck) bug.varCheck(0L);
         // The WHY folds back up under the decision first, then the decision goes in.
         if (why.isUp()) {
-            why.close(() -> strip.fold(this::next));
+            why.close(() -> cur.fold(this::next));
             return;
         }
-        strip.fold(this::next);
+        cur.fold(this::next);
     }
 
     // ---- VAR explained: the check out of the board, then its decision with a WHY --------------------------------------
@@ -3341,7 +3484,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         if (VarExplained.decidedLately(g.id, now) && !VarExplained.checking(g.id, now)) return;
         if (flag && VarExplained.endedLately(g.id, now)) return;
         varFlag = flag;
-        Drop out = strip.isOut() ? strip.drop() : null;
+        Drop out = cur.isOut() ? cur.drop() : null;
         if (out != null && out.varCheck && g.id.equals(out.gameId)) return;
         for (Drop q : drops) if (q.varCheck && g.id.equals(q.gameId)) return;
         VarExplained.checkStarted(g.id, now);
@@ -3363,15 +3506,20 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         bug.varCheck(0L);
         Drop d = varDrop(g, VarExplained.outcome(call), VarExplained.callLine(call.onField));
         d.why = VarExplained.whyOf(call, took);
-        Drop out = strip.isOut() ? strip.drop() : null;
+        Drop out = cur.isOut() ? cur.drop() : null;
         if (out != null && out.varCheck && g.id.equals(out.gameId)) {
             // The check out now turns over into its decision, wider or narrower as its words need.
             h.removeCallbacks(hide);
             int bh = boardH();
             boolean onBoard = boardUp();
             int room = onBoard ? sideMax : Math.max(Math.round(unit() * 6), sideMax - tuck);
-            beside(strip, strip.widthFor(d, bh, shortRoom(bh, room)), false);
-            strip.turnTo(d);
+            if (cur == pop) {
+                int ph = popHeight();
+                onScreen(cur.widthFor(d, ph, shortRoom(ph, popRoom())), ph + pop.head + pop.strap, pop.head);
+            } else {
+                beside(strip, cur.widthFor(d, bh, shortRoom(bh, room)), false);
+            }
+            cur.turnTo(d);
             h.postDelayed(() -> showWhy(d), 360L);
             h.postDelayed(hide, VarExplained.WHY_MS);
             if ("no_penalty".equals(call.kind)) penaltyGone(g.id);
@@ -3386,11 +3534,20 @@ public final class ScoreBoard implements LiveAlerts.Listener {
 
     /** The decision's WHY folding down from under it, in the board's look, while it is still the one out. */
     private void showWhy(Drop d) {
-        if (!running || small || !strip.isOut() || strip.drop() != d || d.why == null) return;
-        FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) strip.getLayoutParams();
+        if (!running || small || !cur.isOut() || cur.drop() != d || d.why == null) return;
+        FrameLayout.LayoutParams sl = (FrameLayout.LayoutParams) cur.getLayoutParams();
+        if (cur == pop) {
+            // A pop-up on screen: the WHY under it, in the board's view's own terms (it folds down there only where that
+            // view reaches; else the decision says it alone).
+            int vx = boardX - boardAt, vy = boardY - head;
+            sl = new FrameLayout.LayoutParams(sl.width, sl.height);
+            sl.leftMargin = ((FrameLayout.LayoutParams) cur.getLayoutParams()).leftMargin - vx;
+            sl.topMargin = ((FrameLayout.LayoutParams) cur.getLayoutParams()).topMargin - vy;
+            if (sl.leftMargin < 0 || sl.topMargin < 0) return;
+        }
         float u = unit() * TEXT;
-        boolean left = boardUp() && sideLeft;
-        int tk = boardUp() ? nearTuck() : 0;
+        boolean left = cur != pop && boardUp() && sideLeft;
+        int tk = cur != pop && boardUp() ? nearTuck() : 0;
         int width = VarWhy.widthFor(u, sl.width - tk);
         int height = why.set(bug.stripLook(), d.why, u, width, left);
         FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) why.getLayoutParams();
@@ -3472,7 +3629,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     /** The game has gone on past its VAR check (another event, the commentary's next line, FotMob's flag gone, a goal). */
     private void varOn(String gameId) {
         if (gameId == null) return;
-        Drop out = strip.isOut() ? strip.drop() : null;
+        Drop out = cur.isOut() ? cur.drop() : null;
         boolean waiting = false;
         for (Drop q : drops) waiting |= q.varCheck && gameId.equals(q.gameId);
         if ((out == null || !out.varCheck || !gameId.equals(out.gameId)) && !waiting) return;
@@ -3486,7 +3643,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      * back in live play, the channel's scoreboard back after the replays, or its longest), the scan along the board with it.
      */
     private void varTick(long now) {
-        Drop out = strip.isOut() ? strip.drop() : null;
+        Drop out = cur.isOut() ? cur.drop() : null;
         if (out == null || !out.varCheck || varOutAt <= 0) return;
         if (!com.gathin.broadcast.VarCheck.over(now - varOutAt, false, varMoved, play.wideMs(now), play.backSince(varOutAt, now))) return;
         VarExplained.checkEnded(out.gameId, now);
@@ -3704,7 +3861,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     private void testAdded(OverlayBug.Look l, long now) {
         addedTest(l, (now - addedFrom) / 1000);
         // As in a game (AddedTime): no +N tab of the board's own while its panel is out with Added time stays on.
-        l.added = boardAdded(l.added, addedStays(c) && strip.isOut() && strip.drop() != null && strip.drop().addedMins > 0);
+        l.added = boardAdded(l.added, addedStays(c) && cur.isOut() && cur.drop() != null && cur.drop().addedMins > 0);
     }
 
     /**

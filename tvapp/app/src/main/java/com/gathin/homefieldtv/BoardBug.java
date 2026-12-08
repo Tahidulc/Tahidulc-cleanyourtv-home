@@ -1174,6 +1174,41 @@ final class BoardBug extends View {
         float markAlpha;
         /** Tiles: joined to the board with no gap, no club colour bar at its far end, its corners the tiles' (round below). */
         boolean flush;
+        /** A pop-up on a light ground: the competition's icon in this colour, where it has only a white one (0: as it is). */
+        int markTint;
+
+        /** The same look in another (a pop-up's: PopUps). */
+        void copyTo(StripLook o) {
+            o.ground = ground;
+            o.ink = ink;
+            o.dim = dim;
+            o.block = block;
+            o.light = light;
+            o.apart = apart;
+            o.round = round;
+            o.mark = mark;
+            o.markAlpha = markAlpha;
+            o.flush = flush;
+            o.markTint = markTint;
+        }
+    }
+
+    /** The pop-ups' look (made again for each pop-up, never while drawing). */
+    private final StripLook pop = new StripLook();
+
+    /**
+     * A pop-up on screen's look (PopUps): its strips' own (the board's colours, corners and lettering), with the watched
+     * competition's icon at its far end in every look (CompIcons: its icon alone, never a broadcaster's name or logo), as
+     * clear as the look's own mark or clearer.
+     */
+    StripLook popLook() {
+        stripLook().copyTo(pop);
+        pop.mark = stripMark(pop.light);
+        pop.markAlpha = pop.mark == null ? 0f : Math.max(0.85f, pop.markAlpha);
+        // A light ground (Light, Sky): the icon in the look's own colour where it has no version of its own for light, so
+        // a white one is not lost on white.
+        pop.markTint = pop.mark != null && pop.light && compLight == null ? pop.block : 0;
+        return pop;
     }
 
     /** Its strips' look, made again only when its own look changes. */

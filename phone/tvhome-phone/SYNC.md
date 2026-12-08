@@ -99,6 +99,7 @@ and passes them on like the rest.
 |---|---|---|
 | `posters.landscape` | `posters`: `landscape` | `look`: `posters_wide` (shows the next time it opens) |
 | `board.on`, `board.lineups` | `score_overlay`: `on`, `lineups` | `scoreboard`: `on`, `lineups` |
+| `board.notify`, `board.notify.top`, `board.notify.bottom` | `score_overlay`: `notify` (`out` of the board, the default, or `screen`: pop-ups on screen), `notify_top` (`lower_third`, `under`, `corner`), `notify_bottom` (`above`, `banner`, `corner`) | `scoreboard`: the same keys |
 | `board.cover`, `board.style`, `board.custom`, `board.logo`, `board.subs`, `board.fotmob`, `board.seethrough` | `score_overlay`: the same names (`see_through`; `custom`: the id of the board of My scoreboards in use) | |
 | `subs.on`, `subs.langs`, `subs.size`, `subs.look`, `subs.hi`, `subs.auto`, `captions.live` | `subtitles`: `on`, `langs`, `size`, `look`, `hi`, `auto`, `auto_live` | |
 | `sports.kind.<kind>` | `sports_kinds`: each alert kind's switch | |

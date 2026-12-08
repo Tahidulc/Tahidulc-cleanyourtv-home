@@ -132,7 +132,8 @@ final class BoardDrop extends BoardSide {
         drop = was;
         givenH = h;
         nameCap = 0f;
-        float natural = most + ends(look, unit, h, tuck, true), res = look.flush ? markWidth(h) + unit * 0.3f : 0f;
+        // (a pop-up on screen keeps a place of its own for the competition's icon at its far end too)
+        float natural = most + ends(look, unit, h, tuck, true), res = look.flush || detached ? markWidth(h) + unit * 0.3f : 0f;
         // the logo only where it has a place of its own beside the words: never over them
         markOn = res > unit * 0.3f && natural + res <= room;
         givenW = Math.round(Math.min(room, natural + (markOn ? res : 0f)));
@@ -870,7 +871,7 @@ final class BoardDrop extends BoardSide {
 
     @Override protected float markRoom(float h) {
         float mw = markWidth(h);
-        return markOn && mw > 0f && look.flush ? mw + unit * 0.3f : 0f;
+        return markOn && mw > 0f && (look.flush || detached) ? mw + unit * 0.3f : 0f;
     }
 
     /** Pure: the line's text size and text for the room it has (Tiles): the size cut up to 15 %, then the words ellipsised. */

@@ -17,6 +17,11 @@ import android.view.View;
  * end; beside the Glass pill, a pill of its own a little apart. Out to the board's right, or to its left when the board
  * is nearer the screen's right. Out from under the board far end first, and back in the same way. What stands out of it
  * (the scorer's picture, over) may rise above its top into the room kept there (head).
+ *
+ * <p>Or, with the family's Notifications set to pop up on screen (PopUps), a card on its own away from the board (detach):
+ * round at both ends, nothing tucked, sliding a little and fading in, held, then fading out where it is (a plain fade on
+ * the Light tier). Its alpha is the view's own, set as it animates; its slide a translation drawn with it (nothing made
+ * while drawing).
  */
 abstract class BoardSide extends View {
     static final long SLIDE_MS = 420L;
@@ -53,6 +58,12 @@ abstract class BoardSide extends View {
     }
     private ValueAnimator sliding;
     private Runnable after;
+    /** A pop-up on screen (PopUps), not out of the board; sliding up as it comes (else down); a plain fade (Light). */
+    protected boolean detached;
+    private boolean slidesUp = true, plainFade;
+    /** Its slide as it comes in, px (0 once in). */
+    private float popDy;
+    private final float[] popNow = new float[2];
     private final Paint ground = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path shape = new Path();
     private final RectF box = new RectF();
@@ -77,6 +88,28 @@ abstract class BoardSide extends View {
         this.leftOf = leftOf;
         this.head = Math.max(0, head);
         if (isOut()) invalidate();
+    }
+
+    /**
+     * A pop-up on screen (on), after place(): round at both ends, nothing tucked, its stripe at its right end; sliding up
+     * (else down) as it comes, or a plain fade. Off: out of the board again, as placed.
+     */
+    void detach(boolean on, boolean up, boolean plain) {
+        detached = on;
+        slidesUp = up;
+        plainFade = plain;
+        if (on) {
+            tuck = 0;
+            leftOf = false;
+        } else {
+            popDy = 0f;
+            if (getAlpha() != 1f) setAlpha(1f);
+        }
+    }
+
+    /** Whether it is a pop-up on screen now. */
+    boolean detached() {
+        return detached;
     }
 
     /** Pure: the room its ends keep (the far end's colour, the pads, the tucked end), for its words' width at height h. */
@@ -108,6 +141,8 @@ abstract class BoardSide extends View {
         goingIn = false;
         if (!isOut()) out = 0f;
         after = null;
+        if (!detached && getAlpha() != 1f) setAlpha(1f);
+        if (detached && out <= 0f) setAlpha(0f);
         setVisibility(VISIBLE);
         to(1f, null);
     }
@@ -170,6 +205,8 @@ abstract class BoardSide extends View {
         goingIn = false;
         after = null;
         out = 0f;
+        popDy = 0f;
+        if (getAlpha() != 1f) setAlpha(1f);
         onFolding();
         onGone();
         setVisibility(GONE);
@@ -184,6 +221,8 @@ abstract class BoardSide extends View {
     protected void outNow(float f) {
         if (sliding != null) sliding.cancel();
         out = Math.max(0f, Math.min(1f, f));
+        popDy = 0f;
+        if (getAlpha() != 1f) setAlpha(1f);
         setVisibility(VISIBLE);
         invalidate();
     }
@@ -199,9 +238,24 @@ abstract class BoardSide extends View {
     private void to(float target, Runnable then) {
         if (sliding != null) sliding.cancel();
         ValueAnimator va = ValueAnimator.ofFloat(out, target);
-        va.setDuration(Math.max(1, Math.round(SLIDE_MS * Math.abs(target - out))));
+        boolean coming = target > out;
+        // A pop-up: in over IN_MS, out over OUT_MS (PopUps); out of the board: SLIDE_MS.
+        long ms = detached ? (coming ? com.gathin.broadcast.PopUps.IN_MS : com.gathin.broadcast.PopUps.OUT_MS) : SLIDE_MS;
+        va.setDuration(Math.max(1, Math.round(ms * Math.abs(target - out))));
+        if (detached) va.setInterpolator(null);
         va.addUpdateListener(a -> {
             out = (float) a.getAnimatedValue();
+            if (detached) {
+                // Its alpha (the view's own) and slide: coming, sliding and fading in; going, fading where it is.
+                if (coming) {
+                    com.gathin.broadcast.PopUps.in(out, getHeight() - head - strap, slidesUp, plainFade, popNow);
+                    popDy = popNow[1];
+                    setAlpha(popNow[0]);
+                } else {
+                    popDy = 0f;
+                    setAlpha(Math.max(0f, out));
+                }
+            }
             invalidate();
         });
         va.addListener(new AnimatorListenerAdapter() {
@@ -237,6 +291,17 @@ abstract class BoardSide extends View {
     /** What it shows, between start and end, h high. */
     private final Paint markPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final android.graphics.PorterDuffColorFilter markWhite = new android.graphics.PorterDuffColorFilter(0xFFFFFFFF, android.graphics.PorterDuff.Mode.SRC_IN);
+    /** A pop-up's icon tinted (StripLook.markTint), made again only when its colour changes, never per frame. */
+    private android.graphics.PorterDuffColorFilter markTinted;
+    private int markTintOf;
+
+    private android.graphics.PorterDuffColorFilter tint(int colour) {
+        if (markTinted == null || markTintOf != colour) {
+            markTintOf = colour;
+            markTinted = new android.graphics.PorterDuffColorFilter(colour | 0xFF000000, android.graphics.PorterDuff.Mode.SRC_IN);
+        }
+        return markTinted;
+    }
 
     /** Where the logo mark was drawn last (in the strip's own coordinates; empty: none), for tests. */
     protected final RectF markBox = new RectF();
@@ -266,12 +331,14 @@ abstract class BoardSide extends View {
     @Override protected void onDraw(Canvas cv) {
         int w = getWidth(), h = getHeight() - head - strap;
         if (w <= 0 || h <= 0 || out <= 0f) return;
-        float seen = w * BoardBug.ease(out), tx = leftOf ? w - seen : seen - w;
+        // A pop-up stands whole where it is (its alpha the view's), sliding popDy as it comes.
+        float seen = detached ? w : w * BoardBug.ease(out), tx = leftOf ? w - seen : seen - w;
+        float ty = detached ? popDy : 0f;
         cv.save();
         // Out from under the board, its far end first.
-        cv.translate(tx, head);
+        cv.translate(tx, head + ty);
         float rad = look.apart ? h / 2f : Math.max(3f, h * look.round);
-        float near = look.apart ? rad : 0f, left = leftOf ? rad : near, right = leftOf ? near : rad;
+        float near = look.apart || detached ? rad : 0f, left = leftOf ? rad : near, right = leftOf ? near : rad;
         corners[0] = corners[1] = corners[6] = corners[7] = left;
         corners[2] = corners[3] = corners[4] = corners[5] = right;
         box.set(0, 0, w, h);
@@ -300,7 +367,7 @@ abstract class BoardSide extends View {
             box.set(mx, (h - mh) / 2f, mx + mw, (h + mh) / 2f);
             markBox.set(box);
             markPaint.setAlpha(Math.round(255 * look.markAlpha));
-            markPaint.setColorFilter(look.light ? null : markWhite);
+            markPaint.setColorFilter(!look.light ? markWhite : look.markTint != 0 ? tint(look.markTint) : null);
             cv.drawBitmap(look.mark, null, box, markPaint);
         }
         int top = look.flush ? 0 : stripe(), low = look.flush ? 0 : stripeLow();
@@ -322,8 +389,8 @@ abstract class BoardSide extends View {
         cv.restore();
         // What stands out of it, only where it is out from under the board.
         cv.save();
-        cv.clipRect(leftOf ? 0 : tuck, 0, leftOf ? w - tuck : w, h + head);
-        cv.translate(tx, head);
+        cv.clipRect(leftOf ? 0 : tuck, 0, leftOf ? w - tuck : w, h + head + (detached ? Math.max(0f, ty) : 0f));
+        cv.translate(tx, head + ty);
         over(cv, w, h);
         cv.restore();
         // Under it, the sponsor's strap (Stride), sliding out with it, its end at the far end.
@@ -331,7 +398,7 @@ abstract class BoardSide extends View {
             int g = com.gathin.broadcast.Stride.gap(h);
             cv.save();
             cv.clipRect(leftOf ? 0 : tuck, 0, leftOf ? w - tuck : w, getHeight());
-            cv.translate(tx, head + h + g);
+            cv.translate(tx, head + ty + h + g);
             com.gathin.broadcast.Stride.draw(cv, leftOf ? 0 : tuck, 0, w - tuck, strap - g, look.ground, !leftOf, sweep);
             cv.restore();
         }

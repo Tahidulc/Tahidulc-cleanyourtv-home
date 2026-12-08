@@ -1,0 +1,179 @@
+package com.gathin.broadcast;
+
+/**
+ * Where the scoreboard's notifications show, as Homefield TV and the phone both have it (each in its board settings, the
+ * same three settings synced between them): popping out of the board as they always have (the default, OUT), or popping
+ * up on the screen (SCREEN) as a card of their own, drawn by the same alert code in the board's look (its colours, fonts,
+ * crests, competition icon and corners), standing apart from the board. Every kind of notification goes the same way:
+ * goals, cards, substitutions, kick-off, half and full time, the minutes added, VAR and the rest. No big centre pop-up.
+ *
+ * <p>Where a pop-up goes follows the board's place on its own: with the board in the top half, the lower-third centre
+ * unless the family chose under the board (a gap between) or the corner opposite; with it in the bottom half, above the
+ * board (a gap between) unless they chose a banner at the top centre or the corner opposite. The two choices are kept
+ * apart, one for a board at the top and one for a board at the bottom. Wherever it goes it stays in the 5 % safe area and
+ * clear of the board.
+ *
+ * <p>It comes and goes flat (no glow, no blur): sliding IN_MS in (up from below where it ends in the lower half, down in
+ * the upper half) as it fades in, held HOLD_MS, fading out OUT_MS where it is. One at a time, the next waiting its turn
+ * (the hosts' queues). On the lighter tiers a plain fade, nothing moving.
+ *
+ * <p>Pure: no Android here, so both apps and their tests share it.
+ */
+public final class PopUps {
+    private PopUps() {}
+
+    /** The setting's two choices: out of the board (as before, the default), or up on the screen. */
+    public static final String OUT = "out", SCREEN = "screen";
+    public static final String[] MODES = {OUT, SCREEN};
+
+    /** Where a pop-up goes. A board at the top: LOWER_THIRD (the default), UNDER, CORNER; at the bottom: ABOVE (the default), BANNER, CORNER. */
+    public static final String LOWER_THIRD = "lower_third", UNDER = "under", ABOVE = "above", BANNER = "banner", CORNER = "corner";
+    public static final String[] TOP = {LOWER_THIRD, UNDER, CORNER}, BOTTOM = {ABOVE, BANNER, CORNER};
+
+    /** The settings' names as the family's devices sync them (SYNC.md), each a string. */
+    public static final String SYNC_MODE = "board.notify", SYNC_TOP = "board.notify.top", SYNC_BOTTOM = "board.notify.bottom";
+    /** The keys both apps keep them under, in their scoreboard's preferences. */
+    public static final String KEY_MODE = "notify", KEY_TOP = "notify_top", KEY_BOTTOM = "notify_bottom";
+
+    /** In, held, out, in ms. */
+    public static final long IN_MS = 300L, HOLD_MS = 6_000L, OUT_MS = 250L;
+    /** The safe area's margin, a share of the screen's width and height. */
+    public static final float SAFE = 0.05f;
+    /** How far it slides as it comes in, a share of its own height (about 26 px for a 1080p pop-up). */
+    public static final float SLIDE = 0.55f;
+
+    /** Pure: the setting as kept (anything else, or nothing: out of the board, as before). */
+    public static String mode(String kept) {
+        return SCREEN.equals(kept) ? SCREEN : OUT;
+    }
+
+    /** Pure: whether the notifications pop up on the screen. */
+    public static boolean onScreen(String kept) {
+        return SCREEN.equals(kept);
+    }
+
+    /** Pure: the places for a board at the top (true) or the bottom. */
+    public static String[] places(boolean boardTop) {
+        return boardTop ? TOP : BOTTOM;
+    }
+
+    /** Pure: the place unless chosen: the lower-third centre under a board at the top, above a board at the bottom. */
+    public static String byDefault(boolean boardTop) {
+        return boardTop ? LOWER_THIRD : ABOVE;
+    }
+
+    /** Pure: a place as kept, for a board at the top or the bottom (one that isn't among that board's: its default). */
+    public static String place(String kept, boolean boardTop) {
+        for (String p : places(boardTop)) if (p.equals(kept)) return p;
+        return byDefault(boardTop);
+    }
+
+    /** Pure: the choice step away from now among all (1 the next, -1 the one before), round them. */
+    public static String step(String[] all, String now, int step) {
+        int at = 0;
+        for (int i = 0; i < all.length; i++) if (all[i].equals(now)) at = i;
+        int n = all.length;
+        return all[((at + step) % n + n) % n];
+    }
+
+    /** Pure: the setting in words. */
+    public static String modeWords(String mode) {
+        return SCREEN.equals(mode) ? "Pop up on screen" : "Pop out of the board";
+    }
+
+    /** Pure: a place in words. */
+    public static String placeWords(String place) {
+        switch (place == null ? "" : place) {
+            case LOWER_THIRD: return "Lower-third centre";
+            case UNDER: return "Under the board";
+            case ABOVE: return "Above the board";
+            case BANNER: return "Top-centre banner";
+            case CORNER: return "Opposite corner";
+            default: return "";
+        }
+    }
+
+    /** Pure: whether a board top..top + height stands in the top half of a screen sh high. */
+    public static boolean boardAtTop(int top, int height, int sh) {
+        return top + height / 2f < sh / 2f;
+    }
+
+    /** Pure: the gap between the board and a pop-up ph high beside it. */
+    public static int gap(int ph, int sh) {
+        return Math.max(Math.round(ph * 0.35f), Math.round(sh * 0.012f));
+    }
+
+    /**
+     * Pure: where a pop-up pw x ph goes, {left, top}, on a screen sw x sh with the board at (bl, bt), bw x bh: at its place
+     * (as kept; for where the board is), inside the 5 % safe area, never over the board (nor within a gap of it).
+     */
+    public static int[] at(String kept, int sw, int sh, int bl, int bt, int bw, int bh, int pw, int ph) {
+        boolean top = boardAtTop(bt, bh, sh), boardLeft = bl + bw / 2f < sw / 2f;
+        String place = place(kept, top);
+        int mx = Math.round(sw * SAFE), my = Math.round(sh * SAFE), g = gap(ph, sh);
+        int x, y;
+        switch (place) {
+            case UNDER:
+                x = boardLeft ? bl : bl + bw - pw;
+                y = bt + bh + g;
+                break;
+            case ABOVE:
+                x = boardLeft ? bl : bl + bw - pw;
+                y = bt - g - ph;
+                break;
+            case BANNER:
+                x = (sw - pw) / 2;
+                y = my;
+                break;
+            case CORNER:
+                // The corner across from the board: the other side, the other half.
+                x = boardLeft ? sw - mx - pw : mx;
+                y = top ? sh - my - ph : my;
+                break;
+            case LOWER_THIRD:
+            default:
+                x = (sw - pw) / 2;
+                y = sh - my - ph;
+                break;
+        }
+        x = pw >= sw - 2 * mx ? (sw - pw) / 2 : Math.max(mx, Math.min(sw - mx - pw, x));
+        y = ph >= sh - 2 * my ? (sh - ph) / 2 : Math.max(my, Math.min(sh - my - ph, y));
+        // Never over the board: moved off it, away from it in its own direction (down from a board at the top, up from one
+        // at the bottom).
+        if (overlaps(x, y, pw, ph, bl - g, bt - g, bw + 2 * g, bh + 2 * g)) y = top ? bt + bh + g : bt - g - ph;
+        return new int[]{x, y};
+    }
+
+    /** Pure: whether two boxes (left, top, width, height) overlap. */
+    public static boolean overlaps(int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh) {
+        return ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
+    }
+
+    /** Pure: whether a pop-up at top, ph high, slides up as it comes (in the lower half), else down (in the upper half). */
+    public static boolean slidesUp(int top, int ph, int sh) {
+        return top + ph / 2f >= sh / 2f;
+    }
+
+    /** Pure: how far it slides in, px, for a pop-up ph high. */
+    public static float slide(int ph) {
+        return Math.max(4f, ph * SLIDE);
+    }
+
+    /** Pure: coming in, t of 1 (0 to 1): {alpha, offset px} for a pop-up ph high, sliding up or down; plain: a fade alone. */
+    public static float[] in(float t, int ph, boolean up, boolean plain, float[] out) {
+        float k = Math.max(0f, Math.min(1f, t)), u = 1f - k, e = 1f - u * u * u;
+        out[0] = e;
+        out[1] = plain ? 0f : (1f - e) * slide(ph) * (up ? 1f : -1f);
+        return out;
+    }
+
+    /** Pure: going, t of 1 (0 to 1): its alpha, fading where it is. */
+    public static float going(float t) {
+        return 1f - Math.max(0f, Math.min(1f, t));
+    }
+
+    /** Pure: how long a pop-up is held once it is in (at least HOLD_MS; longer for one whose pages need it). */
+    public static long hold(long needed) {
+        return Math.max(HOLD_MS, needed);
+    }
+}

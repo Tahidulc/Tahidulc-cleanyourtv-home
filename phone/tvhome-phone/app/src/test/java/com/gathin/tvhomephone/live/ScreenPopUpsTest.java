@@ -1,0 +1,228 @@
+package com.gathin.tvhomephone.live;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Rect;
+import android.os.Looper;
+import android.view.View;
+import android.widget.FrameLayout;
+
+import com.gathin.broadcast.PopUps;
+import com.gathin.tvhomephone.sports.Events;
+import com.gathin.tvhomephone.sports.Game;
+
+import org.junit.After;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.annotation.LooperMode;
+
+import java.time.Duration;
+
+/**
+ * The board's notifications as pop-ups on screen (PopUps), the phone's side: out of the board unless the family sets
+ * Notifications to pop up on screen; then a card of its own in the board's look for every look there is, placed in the
+ * player's picture where the family put it for a board at the top or at the bottom, clear of the board, one at a time with
+ * the rest waiting their turn. Made-up clubs (Whitebrook v Riverside).
+ */
+@RunWith(RobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@LooperMode(LooperMode.Mode.PAUSED)
+@Config(sdk = 34)
+public class ScreenPopUpsTest {
+    private static final int W = 1920, H = 1080, BOARD_X = 120, BOARD_TOP = 60;
+
+    private static Context app() {
+        return RuntimeEnvironment.getApplication();
+    }
+
+    @After public void clear() {
+        app().getSharedPreferences("score_overlay", Context.MODE_PRIVATE).edit().clear().commit();
+    }
+
+    private static void idle(long ms) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms));
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private static ScoreBoard.Drop drop(String chip, String title, String line) {
+        ScoreBoard.Drop d = new ScoreBoard.Drop();
+        d.chip = chip;
+        d.title = title;
+        d.line = line;
+        d.homeColour = 0xFF1B458F;
+        d.awayColour = 0xFFC8102E;
+        d.side = 1;
+        return d;
+    }
+
+    private static Game game() {
+        Game g = new Game();
+        g.id = "popups-1";
+        g.slug = "made.up";
+        g.home = "WHI";
+        g.away = "RIV";
+        g.homeName = "Whitebrook";
+        g.awayName = "Riverside";
+        g.homeColor = "1b458f";
+        g.awayColor = "c8102e";
+        g.state = Game.LIVE;
+        g.period = 2;
+        return g;
+    }
+
+    private static OverlayBug.Look look() {
+        OverlayBug.Look l = new OverlayBug.Look();
+        l.home = "WHI";
+        l.away = "RIV";
+        l.score = "1–0";
+        l.clock = "67:03";
+        l.live = true;
+        l.tag = "LIVE";
+        l.homeColour = 0xFF1B458F;
+        l.awayColour = 0xFFC8102E;
+        return l;
+    }
+
+    // ---- the setting -----------------------------------------------------------------------------------------------------
+
+    @Test public void outOfTheBoardUnlessSetEachHalfsPlaceKeptApart() {
+        Context c = app();
+        assertEquals(PopUps.OUT, ScoreBoard.notifyMode(c));
+        assertEquals(PopUps.LOWER_THIRD, ScoreBoard.notifyPlace(c, true));
+        assertEquals(PopUps.ABOVE, ScoreBoard.notifyPlace(c, false));
+        ScoreBoard.setNotifyMode(c, PopUps.SCREEN);
+        assertEquals(PopUps.SCREEN, ScoreBoard.notifyMode(c));
+        ScoreBoard.setNotifyPlace(c, true, PopUps.CORNER);
+        assertEquals(PopUps.CORNER, ScoreBoard.notifyPlace(c, true));
+        assertEquals(PopUps.ABOVE, ScoreBoard.notifyPlace(c, false));
+        ScoreBoard.setNotifyPlace(c, false, PopUps.BANNER);
+        assertEquals(PopUps.CORNER, ScoreBoard.notifyPlace(c, true));
+        assertEquals(PopUps.BANNER, ScoreBoard.notifyPlace(c, false));
+        // A place of the other half's is not this one's: its default instead.
+        ScoreBoard.setNotifyPlace(c, true, PopUps.BANNER);
+        assertEquals(PopUps.LOWER_THIRD, ScoreBoard.notifyPlace(c, true));
+    }
+
+    // ---- in every look ---------------------------------------------------------------------------------------------------
+
+    @Test public void everyLookDrawsItsPopUps() {
+        Context ctx = app();
+        int h = 48;
+        for (OverlayBug.Style st : OverlayBug.Style.values()) {
+            OverlayBug b = new OverlayBug(ctx);
+            b.style(st);
+            b.competition("made.up", "Northern Shield");
+            b.names("Whitebrook", "Riverside");
+            b.set(look());
+            OverlayBug.StripLook pl = b.popLook();
+            assertNotNull(st.name(), pl);
+            for (ScoreBoard.Drop d : new ScoreBoard.Drop[]{drop("GOAL", "J. Smith 23'", ""), drop("YELLOW CARD", "Marco Okafor", "34'"),
+                    drop("HALF TIME", "1–0", ""), ScoreBoard.addedDrop(game(), "+4")}) {
+                String name = st + " " + d.chip;
+                BoardDrop p = new BoardDrop(ctx);
+                p.place(pl, h * ScoreBoard.TEXT, 0, false, 0);
+                p.detach(true, true, false);
+                assertTrue(name, p.detached());
+                int w = p.widthFor(d, h, 1100);
+                assertTrue(name, w > h);
+                FrameLayout root = new FrameLayout(ctx);
+                root.addView(p, new FrameLayout.LayoutParams(w, h));
+                root.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
+                root.layout(0, 0, W, H);
+                p.show(d);
+                root.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
+                root.layout(0, 0, W, H);
+                idle(PopUps.IN_MS + 100);
+                Bitmap bm = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                p.draw(new Canvas(bm));
+                int n = 0;
+                for (int y = 0; y < h; y += 2) for (int x = 0; x < w; x += 2) if ((bm.getPixel(x, y) >>> 24) > 0xC0) n++;
+                assertTrue(name + ": drawn", n > 50);
+            }
+        }
+    }
+
+    // ---- on the player -----------------------------------------------------------------------------------------------------
+
+    private static ScoreBoard board(Context c, FrameLayout root, int boardTop) {
+        ScoreBoard b = new ScoreBoard(c, new ScoreBoard.Source() {
+            @Override public com.gathin.tvhomephone.live.Channel channel() { return null; }
+
+            @Override public Game game() { return null; }
+
+            @Override public long behindMs(boolean channelGame) { return 0; }
+
+            @Override public void tapped() {}
+
+            @Override public void held() {}
+
+            @Override public void alertTapped(Events.Alert a) {}
+        });
+        root.addView(b.view, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        root.addView(b.pop, root.indexOfChild(b.view) + 1);
+        root.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, W, H);
+        b.frame(0, 0, W, H, BOARD_X, boardTop);
+        return b;
+    }
+
+    @Test public void outOfTheBoardStillWhenNotSet() {
+        Context c = app();
+        ScoreBoard b = board(c, new FrameLayout(c), BOARD_TOP);
+        assertFalse(b.popsOnScreen());
+        b.show(drop("GOAL", "J. Smith 23'", ""));
+        assertSame(b.strip, b.current());
+        assertTrue(b.popAt().isEmpty());
+    }
+
+    @Test public void oneAtATimeWhereTheFamilyPutItClearOfTheBoard() {
+        Context c = app();
+        ScoreBoard.setNotifyMode(c, PopUps.SCREEN);
+        for (int boardTop : new int[]{BOARD_TOP, H - BOARD_TOP - 60}) {
+            boolean top = boardTop < H / 2;
+            for (String place : PopUps.places(top)) {
+                ScoreBoard.setNotifyPlace(c, top, place);
+                ScoreBoard b = board(c, new FrameLayout(c), boardTop);
+                assertTrue(b.popsOnScreen());
+                assertEquals(top, b.boardAtTop());
+                ScoreBoard.Drop a = drop("GOAL", "J. Smith 23'", ""), n = drop("YELLOW CARD", "Marco Okafor", "34'");
+                b.show(a);
+                b.show(n);
+                String what = (top ? "top " : "bottom ") + place;
+                // The first up on its own as a pop-up, the next waiting its turn.
+                assertSame(what, b.pop, b.current());
+                assertTrue(what, b.pop.detached());
+                assertSame(what, a, b.pop.drop());
+                assertEquals(what, 1, b.waiting().size());
+                Rect pop = b.popAt();
+                assertFalse(what, pop.isEmpty());
+                assertTrue(what, pop.left >= 0 && pop.right <= W && pop.top >= 0 && pop.bottom <= H);
+                // Clear of the board, on the side the choice says.
+                if (PopUps.LOWER_THIRD.equals(place) || PopUps.CORNER.equals(place) && top) assertTrue(what, pop.top > H / 2);
+                if (PopUps.BANNER.equals(place) || PopUps.CORNER.equals(place) && !top) assertTrue(what, pop.bottom < H / 2);
+                if (PopUps.UNDER.equals(place)) assertTrue(what, pop.top > boardTop);
+                if (PopUps.ABOVE.equals(place)) assertTrue(what, pop.bottom < boardTop);
+                if (PopUps.CORNER.equals(place)) assertTrue(what, pop.left > W / 2);
+                // Held its time, then gone, and only then the next, in the same place.
+                idle(ScoreBoard.POP_LEAST - 1_500);
+                assertSame(what, a, b.pop.drop());
+                idle(b.pop.showFor(ScoreBoard.POP_LEAST) + PopUps.OUT_MS + 1_500);
+                assertSame(what, n, b.pop.drop());
+                assertTrue(what, b.waiting().isEmpty());
+                b.stop();
+            }
+        }
+    }
+}

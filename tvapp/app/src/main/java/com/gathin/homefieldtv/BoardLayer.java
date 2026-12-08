@@ -1922,12 +1922,25 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         queuedAt.remove(d);
         LayoutParams b = (LayoutParams) bug.getLayoutParams();
         int bh = b.height;
-        drop.place(bug.stripLook(), boardH * TEXT, tuck, sideLeft, dropHead());
         BoardDrop.Drop out = drop.showing();
         boolean many = d.subs != null && Math.max(d.subs.on.length, d.subs.off.length) > 1;
         int dh = dropHeight(bh);
-        int dw = drop.widthFor(d, dh, many ? Math.max(shortRoom(bh, sideMax), Math.min(sideMax, bh * 16)) : shortRoom(bh, sideMax));
-        beside(dw);
+        // Notifications up on the screen (PopUps): a card of its own in the board's look, where the family put it for a
+        // board where this one is; else out of the board as always. Chosen as each comes, never while one is out.
+        boolean pop = out == null ? popsOnScreen() : drop.detached();
+        if (pop) {
+            int room = popRoom();
+            int head = pictured(d) ? Math.round(dh * POP_HEAD) : 0;
+            drop.place(bug.popLook(), boardH * TEXT, 0, false, head);
+            drop.detach(true, true, Motion.light());
+            int dw = drop.widthFor(d, dh, many ? Math.max(shortRoom(bh, room), Math.min(room, bh * 16)) : shortRoom(bh, room));
+            onScreen(dw, dh + head, head);
+        } else {
+            drop.detach(false, true, false);
+            drop.place(bug.stripLook(), boardH * TEXT, tuck, sideLeft, dropHead());
+            int dw = drop.widthFor(d, dh, many ? Math.max(shortRoom(bh, sideMax), Math.min(sideMax, bh * 16)) : shortRoom(bh, sideMax));
+            beside(dw);
+        }
         // A VAR check out now turns over into its decision.
         if (out != null && out.varCheck && "VAR".equals(d.chip) && !d.varCheck) drop.turnTo(d);
         else drop.show(d);
@@ -1935,8 +1948,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (d.varCheck) varOut.out(d.gameId, System.currentTimeMillis());
         else varOut.off();
         h.removeCallbacks(hideDropRun);
+        // (a pop-up on screen: in, then held about six seconds, its pages as long as they need)
+        long least = pop ? com.gathin.broadcast.PopUps.IN_MS + com.gathin.broadcast.PopUps.HOLD_MS : DROP_MS;
         h.postDelayed(hideDropRun, d.varCheck ? VarExplained.CHECK_MAX_MS
-                : "VAR".equals(d.chip) ? Math.max(VarExplained.WHY_MS, drop.showFor(DROP_MS)) : drop.showFor(DROP_MS));
+                : "VAR".equals(d.chip) ? Math.max(VarExplained.WHY_MS, drop.showFor(least)) : drop.showFor(least));
     }
 
     private void hideDrop() {
@@ -1954,6 +1969,62 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return;
         }
         drop.fold(this::nextDrop);
+    }
+
+    // ---- notifications up on the screen (PopUps) ---------------------------------------------------------------------------
+
+    /** The room over a pop-up's strip for a player's picture standing up out of it, a share of its height. */
+    static final float POP_HEAD = 0.5f;
+    /** A pop-up on screen is no wider than this share of the screen. */
+    static final float POP_W = 0.6f;
+
+    /** Whether the notifications pop up on the screen (the family's choice; out of the board unless set). */
+    boolean popsOnScreen() {
+        return com.gathin.broadcast.PopUps.onScreen(BoardPrefs.notifyMode(getContext()));
+    }
+
+    /** Whether the board stands in the top half of the screen (where the pop-ups go is chosen for each half). */
+    boolean boardAtTop() {
+        int sh = getHeight();
+        if (sh <= 0 || boardRect.isEmpty()) return true;
+        return com.gathin.broadcast.PopUps.boardAtTop(boardRect.top, boardRect.height(), sh);
+    }
+
+    /** The widest a pop-up on screen may be. */
+    private int popRoom() {
+        int sw = getWidth() > 0 ? getWidth() : 1920;
+        return Math.max(boardH * 3, Math.min(Math.round(sw * POP_W), Math.round(boardH * STRIP_W)));
+    }
+
+    private static boolean pictured(BoardDrop.Drop d) {
+        if (d.photo != null) return true;
+        if (d.photos != null) for (Bitmap b : d.photos) if (b != null) return true;
+        return false;
+    }
+
+    /** The pop-up, w x hh (its strip at its foot, head over it), where the family put it for the board where it is: clear of it. */
+    private void onScreen(int w, int hh, int head) {
+        int sw = getWidth(), sh = getHeight();
+        if (sw <= 0 || sh <= 0) return;
+        boolean top = boardAtTop();
+        int[] at = com.gathin.broadcast.PopUps.at(BoardPrefs.notifyPlace(getContext(), top), sw, sh, boardRect.left, boardRect.top,
+                boardRect.width(), boardRect.height(), w, hh);
+        drop.detach(true, com.gathin.broadcast.PopUps.slidesUp(at[1] + head, hh - head, sh), Motion.light());
+        size(drop, w, hh, at[0], at[1]);
+    }
+
+    /** Where the pop-up out now is on the screen (tests): empty when none is up. */
+    Rect popAt() {
+        Rect r = new Rect();
+        if (!drop.isOut() || !drop.detached()) return r;
+        LayoutParams l = (LayoutParams) drop.getLayoutParams();
+        r.set(l.leftMargin, l.topMargin, l.leftMargin + l.width, l.topMargin + l.height);
+        return r;
+    }
+
+    /** Where the board is on the screen, its edge round it (tests). */
+    Rect boardBox() {
+        return new Rect(boardRect);
     }
 
     /** How far the pop-outs' near end tucks under the board (tests). */
@@ -2108,7 +2179,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // Tiles: a pop-out is no wider than about 45 % of the screen (its words shrink up to 15 %, then end with an ellipsis)
         if (bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES) room = Math.min(room, Math.max(boardH * 3, Math.round(sw * 0.45f)));
         sideMax = room + tuck;
-        if (drop.isOut()) beside(drop.getLayoutParams().width);
+        if (drop.isOut() && drop.detached()) {
+            LayoutParams dl = (LayoutParams) drop.getLayoutParams();
+            onScreen(dl.width, dl.height, drop.head);
+        } else if (drop.isOut()) {
+            beside(drop.getLayoutParams().width);
+        }
     }
 
     private static void size(View v, int w, int hh, int left, int top) {
@@ -2154,9 +2230,24 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     /** The crests and the competition's logo as the board draws them (the strap draws the same logo). */
     private Bitmap crestHome, crestAway, compPic;
 
+    /** Previews and tests: made-up crests and competition logo, kept as they are (loadImages leaves them). */
+    private boolean madeUpPictures;
+
+    void madeUpPictures(Bitmap home, Bitmap away, Bitmap comp) {
+        madeUpPictures = true;
+        crestHome = home;
+        crestAway = away;
+        compPic = comp;
+        bug.images(home, away, comp);
+    }
+
     private void loadImages() {
         Game g = game;
         if (g == null) return;
+        if (madeUpPictures) {
+            bug.images(crestHome, crestAway, compPic);
+            return;
+        }
         int px = Math.max(48, Ui.px(96));
         Runnable again = () -> {
             if (game == g) loadImages();
@@ -2704,6 +2795,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.usual = BoardMenu.usualWords(InStep.usual(c));
             m.ask = InStep.asking(c);
             m.alerts = BoardPrefs.dropsOn(c);
+            m.notify = com.gathin.broadcast.PopUps.modeWords(BoardPrefs.notifyMode(c));
+            m.notifyTop = boardAtTop();
+            m.notifyAt = com.gathin.broadcast.PopUps.placeWords(BoardPrefs.notifyPlace(c, m.notifyTop));
             m.var = BoardPrefs.varExplainedOn(c);
             m.popups = BoardPrefs.popupWords(BoardPrefs.popupStyle(c));
             m.sound = Sfx.goalName(BoardPrefs.goalSound(c));
@@ -2774,6 +2868,15 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 case BoardMenu.M_USUAL: InStep.setUsual(c, BoardMenu.nextUsual(InStep.usual(c), step)); break;
                 case BoardMenu.M_ASK: InStep.setAsking(c, !InStep.asking(c)); break;
                 case BoardMenu.M_ALERTS: BoardPrefs.setDropsOn(c, !BoardPrefs.dropsOn(c)); break;
+                case BoardMenu.M_NOTIFY:
+                    BoardPrefs.setNotifyMode(c, com.gathin.broadcast.PopUps.step(com.gathin.broadcast.PopUps.MODES, BoardPrefs.notifyMode(c), step));
+                    break;
+                case BoardMenu.M_NOTIFY_AT: {
+                    boolean top = boardAtTop();
+                    BoardPrefs.setNotifyPlace(c, top, com.gathin.broadcast.PopUps.step(com.gathin.broadcast.PopUps.places(top),
+                            BoardPrefs.notifyPlace(c, top), step));
+                    break;
+                }
                 case BoardMenu.M_VAR: BoardPrefs.setVarExplainedOn(c, !BoardPrefs.varExplainedOn(c)); break;
                 case BoardMenu.M_POPUPS: BoardPrefs.setPopupStyle(c, BoardPrefs.nextPopup(BoardPrefs.popupStyle(c), step)); break;
                 case BoardMenu.M_GOAL:
@@ -2959,8 +3062,17 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         logo.look = BoardPrefs.logoLookHere(getContext(), chKey);
         logoParts(logo.parts);
         layoutAll();
-        if (d != null) {
+        if (d != null && popsOnScreen()) {
+            // Notifications up on the screen: the pop-up where it goes, all there.
             LayoutParams b = (LayoutParams) bug.getLayoutParams();
+            int dh = dropHeight(b.height), head = pictured(d) ? Math.round(dh * POP_HEAD) : 0;
+            drop.place(bug.popLook(), boardH * TEXT, 0, false, head);
+            drop.detach(true, true, Motion.light());
+            onScreen(drop.widthFor(d, dh, shortRoom(b.height, popRoom())), dh + head, head);
+            drop.showNow(d, 0, 0f, 1f);
+        } else if (d != null) {
+            LayoutParams b = (LayoutParams) bug.getLayoutParams();
+            drop.detach(false, true, false);
             drop.place(bug.stripLook(), boardH * TEXT, tuck, sideLeft, dropHead());
             beside(drop.widthFor(d, dropHeight(b.height), shortRoom(b.height, sideMax)));
             drop.showNow(d, 0, 0f, 1f);
