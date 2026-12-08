@@ -2167,6 +2167,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         int lp = Math.max(96, Ui.px(TryBoardsScreen.LOGO_PX));
         compPic = Pics.get(g.leagueLogo, lp, lp, Pics.FIT, again);
         bug.images(crestHome, crestAway, compPic);
+        // and where its icon is solid only on its logo for light grounds (the Premier League's lion), that one too
+        String light = com.gathin.broadcast.CompIcons.wantsLight(g.slug, boardComp(g)) ? com.gathin.broadcast.CompIcons.lightUrl(g.leagueLogo) : null;
+        if (light != null) {
+            Bitmap l = Pics.get(light, lp, lp, Pics.FIT, again);
+            if (l != null) bug.competitionLight(l);
+        }
     }
 
     // ---- the in-step card at each kick-off ---------------------------------------------------------------------------------

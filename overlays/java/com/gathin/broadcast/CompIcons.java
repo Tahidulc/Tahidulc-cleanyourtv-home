@@ -87,10 +87,42 @@ public final class CompIcons {
         RULES.put("usa.1", new Rule(0f, 0f, 1f, 1f, WHITE, 0, false, true));
     }
 
+    /**
+     * The competitions whose icon is only outlined on the logo for dark grounds and solid on the one for light grounds
+     * (ESPN's .../500/&lt;id&gt;.png): the icon is cut from that one when there is one (by these rules), tinted white as ever.
+     */
+    static final Map<String, Rule> LIGHT_RULES = new HashMap<>();
+
+    static {
+        // the Premier League's lion solid with its crown, its face and mane as lines; "Premier League" under it left out
+        LIGHT_RULES.put("eng.1", new Rule(0.22f, 0f, 0.78f, 0.63f, ALL, 0.25f, false, false));
+    }
+
+    /** Pure: whether a competition's icon is cut from its logo for light grounds when there is one (LIGHT_RULES). */
+    public static boolean wantsLight(String slug, String name) {
+        return LIGHT_RULES.containsKey(slugOf(slug, name));
+    }
+
+    /** Pure: ESPN's logo for light grounds beside the one for dark grounds (url), or null where there is none to name. */
+    public static String lightUrl(String darkUrl) {
+        return darkUrl != null && darkUrl.contains("/500-dark/") ? darkUrl.replace("/500-dark/", "/500/") : null;
+    }
+
     // ---- which competition --------------------------------------------------------------------------------------------
 
     /** Pure: the competition's slug: the one given, else from its name (ESPN's or the app's short one); "" when not known. */
     public static String slugOf(String slug, String name) {
+        // the boards ask each time they draw: the last answer kept, so asking again makes nothing
+        String[] last = lastSlug;
+        if (last != null && java.util.Objects.equals(last[0], slug) && java.util.Objects.equals(last[1], name)) return last[2];
+        String out = findSlug(slug, name);
+        lastSlug = new String[]{slug, name, out};
+        return out;
+    }
+
+    private static volatile String[] lastSlug, lastMono;
+
+    private static String findSlug(String slug, String name) {
         String s = slug == null ? "" : slug.toLowerCase(Locale.ROOT).trim();
         if (!s.isEmpty()) return s;
         String n = " " + (name == null ? "" : name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ").trim()) + " ";
@@ -155,6 +187,14 @@ public final class CompIcons {
 
     /** Pure: the monogram's letters: the competition's short name (CompBug.compShort), else from the slug, else "". */
     public static String monogram(String slug, String name) {
+        String[] last = lastMono;
+        if (last != null && java.util.Objects.equals(last[0], slug) && java.util.Objects.equals(last[1], name)) return last[2];
+        String out = findMonogram(slug, name);
+        lastMono = new String[]{slug, name, out};
+        return out;
+    }
+
+    private static String findMonogram(String slug, String name) {
         String s = slugOf(slug, name);
         String m = MONO.get(s);
         if (m != null) return m;
@@ -361,22 +401,68 @@ public final class CompIcons {
      * (never its name instead: the Premier League's is its lion or nothing), or a wide wordmark with no icon in it.
      */
     public static Icon icon(Bitmap logo, String slug, String name) {
-        if (logo == null || logo.isRecycled() || logo.getWidth() <= 0 || logo.getHeight() <= 0) return null;
+        return icon(logo, null, slug, name);
+    }
+
+    /**
+     * As icon(logo, slug, name), with the competition's logo for light grounds too (null when there is none): a competition
+     * of LIGHT_RULES has its icon cut from that one (solid, the Premier League's lion), from the one for dark grounds until
+     * it comes.
+     */
+    public static Icon icon(Bitmap logo, Bitmap light, String slug, String name) {
+        boolean hasLight = usable(light), hasLogo = usable(logo);
+        if (!hasLight && !hasLogo) return null;
         String s = slugOf(slug, name);
+        Rule lr = hasLight ? LIGHT_RULES.get(s) : null;
+        if (lr != null) {
+            Icon got = kept(light, LIGHT_KEY, lr, true);
+            if (got != null) return got;
+        }
+        return hasLogo ? kept(logo, s, RULES.get(s), false) : null;
+    }
+
+    /** The cuts' key for a logo for light grounds (only LIGHT_RULES' competitions are cut from one; a key made once). */
+    private static final String LIGHT_KEY = "light";
+
+    private static boolean usable(Bitmap b) {
+        return b != null && !b.isRecycled() && b.getWidth() > 0 && b.getHeight() > 0;
+    }
+
+    /** The icon of a picture as its rule makes it (onlyCrop: by the rule's crop alone), cut once and kept. */
+    private static Icon kept(Bitmap logo, String key, Rule r, boolean onlyCrop) {
         synchronized (CUTS) {
             Object[] got = CUTS.get(logo);
-            if (got != null && s.equals(got[0])) {
+            if (got != null && key.equals(got[0])) {
                 // the whole logo: kept as a mark, not the picture (a weak map's value holding its own key keeps it for ever)
                 if (got[1] == WHOLE) return new Icon(logo, false);
                 if (got[1] == NONE) return null;
                 if (!((Icon) got[1]).bitmap.isRecycled()) return (Icon) got[1];
             }
         }
-        Icon made = make(logo, RULES.get(s));
+        Icon made = onlyCrop ? crop(logo, r) : make(logo, r);
         synchronized (CUTS) {
-            CUTS.put(logo, new Object[]{s, made == null ? NONE : made.bitmap == logo ? WHOLE : made});
+            CUTS.put(logo, new Object[]{key, made == null ? NONE : made.bitmap == logo ? WHOLE : made});
         }
         return made;
+    }
+
+    /** The icon by its rule's crop (the picture worked on at WORK at most), or null when it does not fit or leaves nothing. */
+    private static Icon crop(Bitmap logo, Rule r) {
+        if (r == null || !fits(logo.getWidth(), logo.getHeight())) return null;
+        try {
+            Bitmap src = logo;
+            float k = Math.min(1f, WORK / (float) Math.max(logo.getWidth(), logo.getHeight()));
+            if (k < 1f) src = Bitmap.createScaledBitmap(logo, Math.max(1, Math.round(logo.getWidth() * k)), Math.max(1, Math.round(logo.getHeight() * k)), true);
+            if (src.getConfig() == Bitmap.Config.HARDWARE) src = src.copy(Bitmap.Config.ARGB_8888, false);
+            int w = src.getWidth(), h = src.getHeight();
+            int[] px = new int[w * h];
+            src.getPixels(px, 0, w, 0, 0, w, h);
+            if (src != logo) src.recycle();
+            int[] c = cut(px, w, h, r);
+            return c == null ? null : new Icon(Bitmap.createBitmap(c, 2, c[0], c[0], c[1], Bitmap.Config.ARGB_8888), true);
+        } catch (RuntimeException | OutOfMemoryError ignored) {
+            return null;
+        }
     }
 
     private static Icon make(Bitmap logo, Rule r) {
@@ -384,22 +470,8 @@ public final class CompIcons {
             Bitmap a = CompBug.iconCut(logo);
             if (a != null) return new Icon(a, true);
         }
-        if (r != null && fits(logo.getWidth(), logo.getHeight())) {
-            try {
-                Bitmap src = logo;
-                float k = Math.min(1f, WORK / (float) Math.max(logo.getWidth(), logo.getHeight()));
-                if (k < 1f) src = Bitmap.createScaledBitmap(logo, Math.max(1, Math.round(logo.getWidth() * k)), Math.max(1, Math.round(logo.getHeight() * k)), true);
-                if (src.getConfig() == Bitmap.Config.HARDWARE) src = src.copy(Bitmap.Config.ARGB_8888, false);
-                int w = src.getWidth(), h = src.getHeight();
-                int[] px = new int[w * h];
-                src.getPixels(px, 0, w, 0, 0, w, h);
-                if (src != logo) src.recycle();
-                int[] c = cut(px, w, h, r);
-                if (c != null) return new Icon(Bitmap.createBitmap(c, 2, c[0], c[0], c[1], Bitmap.Config.ARGB_8888), true);
-            } catch (RuntimeException | OutOfMemoryError ignored) {
-                // CompBug's cut then
-            }
-        }
+        Icon cropped = crop(logo, r);
+        if (cropped != null) return cropped;
         if (r == null || !r.autoFirst) {
             Bitmap a = CompBug.iconCut(logo);
             if (a != null) return new Icon(a, true);

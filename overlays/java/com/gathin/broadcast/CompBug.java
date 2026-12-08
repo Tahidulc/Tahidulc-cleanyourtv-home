@@ -1873,7 +1873,7 @@ public final class CompBug {
     /** The logo for dark grounds as a competition's own look takes it: its own, else the game's competition's icon (CompIcons). */
     private Bitmap darkLogo(Data d) {
         if (d.logo == null || ownLook(drawing, d.compSlug, d.comp)) return d.logo;
-        CompIcons.Icon ic = CompIcons.icon(d.logo, d.compSlug, d.comp);
+        CompIcons.Icon ic = CompIcons.icon(d.logo, d.logoLight, d.compSlug, d.comp);
         if (ic == null) return null;
         Bitmap b = ic.solidWhite();
         iconMarks.put(b, Boolean.TRUE);
@@ -1897,7 +1897,7 @@ public final class CompBug {
     private Bitmap onLight(Data d, int ink) {
         if (ownLook(drawing, d.compSlug, d.comp)) return d.logoLight != null ? d.logoLight : d.logo;
         if (d.logo == null) return null;
-        CompIcons.Icon ic = CompIcons.icon(d.logo, d.compSlug, d.comp);
+        CompIcons.Icon ic = CompIcons.icon(d.logo, d.logoLight, d.compSlug, d.comp);
         if (ic == null) return null;
         if (!ic.white) {
             iconMarks.put(ic.bitmap, Boolean.TRUE);
@@ -1931,7 +1931,7 @@ public final class CompBug {
      */
     private void retroMark(Canvas cv, Data d, float l, float t, float rr, float bt, PorterDuffColorFilter ink) {
         if (d.logo != null && CompIcons.rule(d.compSlug, d.comp) != null) {
-            CompIcons.Icon ic = CompIcons.icon(d.logo, d.compSlug, d.comp);
+            CompIcons.Icon ic = CompIcons.icon(d.logo, d.logoLight, d.compSlug, d.comp);
             if (ic != null) logoIn(cv, ic.bitmap, l, t, rr, bt, 0f, ic.white ? ink : null);
             return;
         }
@@ -1943,7 +1943,8 @@ public final class CompBug {
      * its logo for light ones (no competition's rule then: that picture has its own layout); null with no picture.
      */
     CompIcons.Icon compIcon(Data d) {
-        return d.logo != null ? CompIcons.icon(d.logo, d.compSlug, d.comp) : CompIcons.icon(d.logoLight, null, null);
+        return d.logo != null || d.logoLight != null && CompIcons.wantsLight(d.compSlug, d.comp) ? CompIcons.icon(d.logo, d.logoLight, d.compSlug, d.comp)
+                : CompIcons.icon(d.logoLight, null, null);
     }
 
     /**
@@ -1975,7 +1976,7 @@ public final class CompBug {
         Bitmap light = lightLogo(d);
         if (light != null) return light;
         if (d.logo == null) return null;
-        CompIcons.Icon ic = CompIcons.icon(d.logo, d.compSlug, d.comp);
+        CompIcons.Icon ic = CompIcons.icon(d.logo, d.logoLight, d.compSlug, d.comp);
         // no icon found: nothing for a competition with a rule (never its name), its logo for any other
         return ic != null ? ic.bitmap : CompIcons.rule(d.compSlug, d.comp) != null ? null : d.logo;
     }

@@ -392,22 +392,34 @@ public final class TryBoardsActivity extends Activity {
         // the board shows the competition's monogram until its logo comes (CompIcons cuts its icon from it)
         compPic = null;
         bug.crests(homeCrest, awayCrest, null);
+        bug.competitionLight(null);
         logoAsked = Competitions.logo(c[0]);
-        if (!testing) logo(logoAsked, c[0]);
+        if (!testing) logo(logoAsked, c[0], false);
+        // where the icon is solid only on the logo for light grounds (the Premier League's lion), that one too
+        String light = com.gathin.broadcast.CompIcons.wantsLight(c[0], c[1]) ? com.gathin.broadcast.CompIcons.lightUrl(logoAsked) : null;
+        if (!testing && light != null) logo(light, c[0], true);
         bug.set(look());
         layoutBoard();
     }
 
-    /** The competition's own logo for the board (Glide's cache, as the app's pictures), set if it is still the one tried. */
-    private void logo(String url, String slug) {
+    /**
+     * The competition's own logo for the board (Glide's cache, as the app's pictures), set if it is still the one tried: for
+     * dark grounds, or (light) for light grounds.
+     */
+    private void logo(String url, String slug, boolean light) {
         if (url == null) return;
         int px = Math.round(LOGO_DP * d);
         try {
             com.bumptech.glide.Glide.with(this).asBitmap().load(url).into(new com.bumptech.glide.request.target.CustomTarget<Bitmap>(px, px) {
                 @Override public void onResourceReady(Bitmap b, com.bumptech.glide.request.transition.Transition<? super Bitmap> t) {
                     if (isDestroyed() || !slug.equals(comp()[0])) return;
-                    compPic = b;
-                    bug.crests(homeCrest, awayCrest, compPic);
+                    if (light) {
+                        bug.competitionLight(b);
+                        bug.invalidate();
+                    } else {
+                        compPic = b;
+                        bug.crests(homeCrest, awayCrest, compPic);
+                    }
                     layoutBoard();
                 }
 
