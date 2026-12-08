@@ -1250,7 +1250,52 @@ public final class Library {
             });
             out = sorted;
         }
-        return out;
+        return providerOrder(out);
+    }
+
+    /**
+     * Pure: the channels in their providers' order, each playlist on its own (one's channels never among another's): an
+     * M3U's as its file has them; an Xtream account's (keys "x:") whose every channel has a num, each category's channels
+     * by it, the same num in the order the server sent them; one that leaves some unnumbered as sent. The very list given
+     * when it already is (a copy kept by a version before the num counted is put right as it is read).
+     */
+    static List<Channel> providerOrder(List<Channel> list) {
+        List<Channel> out = null;
+        int n = list.size(), i = 0;
+        while (i < n) {
+            String id = prefix(list.get(i).key);
+            int j = i;
+            boolean numbered = true;
+            while (j < n && prefix(list.get(j).key).equals(id)) {
+                Channel c = list.get(j++);
+                numbered &= c.number > 0 && c.key.startsWith("x:", id.length());
+            }
+            for (int a = i; numbered && a < j; ) {
+                String g = list.get(a).group;
+                int b = a + 1;
+                boolean inOrder = true;
+                for (; b < j && list.get(b).group.equals(g); b++) inOrder &= list.get(b - 1).number <= list.get(b).number;
+                if (!inOrder) {
+                    if (out == null) out = new ArrayList<>(list);
+                    // A stable sort: the same num stays in the order the server sent it.
+                    out.subList(a, b).sort((x, y) -> Integer.compare(x.number, y.number));
+                }
+                a = b;
+            }
+            i = j;
+        }
+        return out == null ? list : out;
+    }
+
+    /** Pure: a key's playlist prefix ("p2:"), "" for the first playlist's (playlistOf, without a regular expression). */
+    private static String prefix(String key) {
+        if (key.length() > 2 && key.charAt(0) == 'p') {
+            int colon = key.indexOf(':');
+            boolean digits = colon > 1;
+            for (int k = 1; digits && k < colon; k++) digits = key.charAt(k) >= '0' && key.charAt(k) <= '9';
+            if (digits) return key.substring(0, colon + 1);
+        }
+        return "";
     }
 
     /** A small answer's text (at most 8 million characters), read to its end. */
@@ -1304,6 +1349,8 @@ public final class Library {
 
     /** New channels in place: the groups in first-seen order, the key and name indexes built once. */
     private synchronized void apply(List<Channel> raw, String fp, String gUrl, long at) {
+        // Each playlist in its provider's order (a copy kept before the order was the provider's: put right here).
+        raw = providerOrder(raw);
         rawCount = raw.size();
         Map<String, Integer> per = new HashMap<>();
         for (Channel c : raw) {
@@ -1610,6 +1657,8 @@ public final class Library {
             return false;
         }
         apply(list, fp, gUrl, at);
+        // Kept by a version before the provider's order counted: kept in it from now on.
+        if (providerOrder(list) != list) writeCache();
         reindex();
         return true;
     }
