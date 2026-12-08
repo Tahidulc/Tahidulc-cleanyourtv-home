@@ -640,7 +640,17 @@ public class PlayerActivity extends AppCompatActivity {
             if (panelShown()) showPanel();
             else if (tilesShown()) hideOverlay();
         } else if (!same || !overlayShown()) showOverlay();
+        // The tile not drawn for this channel (a swipe, or the guide panel as the overlay): its reads still run, so the
+        // new channel's game reaches the board (on Ask too) and the old one's is gone.
+        if (!same && !ChannelGame.forChannel(info, ch)) readTileQuietly();
         lookForMatch();
+    }
+
+    /** The tile's reads for the channel playing, without drawing it: its game for the board (TileData.enrich). */
+    private void readTileQuietly() {
+        if (cur == null) return;
+        info = TileData.now(this, lib, cur);
+        readTile(info, 0);
     }
 
     /**
@@ -720,10 +730,12 @@ public class PlayerActivity extends AppCompatActivity {
         return OverMatches.worthLooking(cur.name, cur.group, guide, com.gathin.tvhomephone.sports.Channels.british());
     }
 
-    /** The channel's game: the tile's; else, on Automatic, the match the player found on the channel itself. */
+    /**
+     * The channel's game: the tile's, when the tile is for the channel playing (ChannelGame); else, on Automatic, the
+     * match the player found on the channel itself.
+     */
     private Game channelGame() {
-        if (info != null && info.game != null) return info.game;
-        return found != null && OverMatches.AUTO.equals(OverMatches.mode(this)) ? found : null;
+        return ChannelGame.of(info, cur, found, OverMatches.AUTO.equals(OverMatches.mode(this)));
     }
 
     /**
@@ -733,7 +745,8 @@ public class PlayerActivity extends AppCompatActivity {
      */
     private void lookForMatch() {
         if (cur == null || finding || extras == null || !OverMatches.AUTO.equals(OverMatches.mode(this))) return;
-        if (info != null && info.game != null) return;
+        // The tile's game for this channel is on the board already; one left from the channel before never stops a look.
+        if (ChannelGame.tile(info, cur) != null) return;
         long now = System.currentTimeMillis();
         if (lookedAt > 0 && now - lookedAt < OverMatches.LOOK_MS) return;
         Channel ch = cur;
@@ -744,7 +757,7 @@ public class PlayerActivity extends AppCompatActivity {
         OverMatches.find(ch, guide, g -> {
             finding = false;
             if (isFinishing() || isDestroyed() || cur == null || !cur.key.equals(ch.key)) return;
-            boolean shown = (info != null && info.game != null) || (g != null && found != null && g.id.equals(found.id));
+            boolean shown = ChannelGame.tile(info, cur) != null || (g != null && found != null && g.id.equals(found.id));
             if (OverMatches.decide(OverMatches.mode(this), g != null, shown) != OverMatches.SHOW) return;
             found = g;
             extras.game(g);
@@ -1003,19 +1016,24 @@ public class PlayerActivity extends AppCompatActivity {
             // A game's tile read again: its new score and stats wait as long as the picture runs behind (ScreenTime),
             // so the tile never tells what the screen hasn't shown yet.
             long wait = same && asked.enriched ? ScreenTime.behindMs() : 0;
-            TileData.enrich(this, asked, done -> h.postDelayed(() -> {
-                if (isFinishing() || info == null || !done.id().equals(info.id())) return;
-                info = done;
-                // The tile's game, else (on Automatic) the match found on the channel: as it was on Ask.
-                extras.game(channelGame());
-                matchButton.setVisibility(channelGame() != null ? View.VISIBLE : View.GONE);
-                marks(info);
-                if (tilesShown()) drawTile(false);
-            }, wait));
+            readTile(asked, wait);
         }
         fade(tiles, true);
         fade(top, true);
         keepPanel();
+    }
+
+    /** The tile's background reads (game, film, posters); applied when the tile is still for that programme. */
+    private void readTile(TileData.Info asked, long wait) {
+        TileData.enrich(this, asked, done -> h.postDelayed(() -> {
+            if (isFinishing() || info == null || !done.id().equals(info.id())) return;
+            info = done;
+            // The tile's game, else (on Automatic) the match found on the channel: as it was on Ask.
+            extras.game(channelGame());
+            if (matchButton != null) matchButton.setVisibility(channelGame() != null ? View.VISIBLE : View.GONE);
+            marks(info);
+            if (tilesShown()) drawTile(false);
+        }, wait));
     }
 
     /** The tile drawn again in its place (the style, the way the phone is held, what has been read). */

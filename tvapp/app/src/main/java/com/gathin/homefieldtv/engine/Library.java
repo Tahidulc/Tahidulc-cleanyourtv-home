@@ -316,6 +316,35 @@ public final class Library {
         return m;
     }
 
+    /** Each later playlist's copy (its key) and the channel it was made one with (merged), for the index it was read from. */
+    private static final class MergedInto {
+        final Lists.Index index;
+        final Map<String, Channel> into;
+
+        MergedInto(Lists.Index index, Map<String, Channel> into) {
+            this.index = index;
+            this.into = into;
+        }
+    }
+
+    private volatile MergedInto mergedInto;
+
+    /**
+     * The channel a later playlist's copy ("p1:…") was made one with, or null when the key is no such copy. The guide is
+     * kept by the merged channel's key (its own and its copies' tvg-ids lead there), so a copy finds its programmes here.
+     */
+    Channel mergedInto(String key) {
+        if (key == null) return null;
+        Lists.Index ix = current.index;
+        MergedInto m = mergedInto;
+        if (m == null || m.index != ix) {
+            Map<String, Channel> into = new HashMap<>();
+            for (Channel c : ix.channels) for (Channel a : c.alternates) if (!into.containsKey(a.key)) into.put(a.key, c);
+            mergedInto = m = new MergedInto(ix, into);
+        }
+        return m.into.get(key);
+    }
+
     /** The playlist's channels (Playlist), made once for the lists as they are now and kept; at once after. */
     public Playlist playlist(String id) {
         Lists l = lists();
@@ -693,10 +722,20 @@ public final class Library {
         return Collections.unmodifiableList(out);
     }
 
-    /** A channel's guide: its own; one row per channel, else one of its versions' (best first). At once. */
+    /**
+     * A channel's guide: its own; one row per channel, else one of its versions' (best first); a later playlist's copy
+     * (stepped to within its own playlist), the channel's it was made one with. At once.
+     */
     public Guide.Schedule schedule(String key) {
         Guide.Schedule s = ownSchedule(key);
-        if (s != null || key == null || !com.gathin.homefieldtv.prefs.Merges.any()) return s;
+        if (s != null || key == null) return s;
+        Channel into = mergedInto(key);
+        if (into != null) {
+            key = into.key;
+            s = ownSchedule(key);
+            if (s != null) return s;
+        }
+        if (!com.gathin.homefieldtv.prefs.Merges.any()) return null;
         // None of its own: a channel merged into it by hand stands in (Merges).
         Channel c = exact(key);
         for (Channel m : com.gathin.homefieldtv.prefs.Merges.standIns(c == null ? null : row(c))) {
