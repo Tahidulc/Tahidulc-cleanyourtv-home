@@ -957,3 +957,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.58 | Sky Stack and Sky Ribbon scoreboards (light panels, blue header or ends); Team Capsule shows the competition emblem between the scores in the competition's colour |
 | 4.59 | Scoreboard notifications can pop up on screen as their own card in the board's style, instead of popping out of the board; the position follows whether the board is at the top or bottom |
 | 4.60 | The scoreboard finds the channel's game again: ESPN's short club names (Man Utd, PSG, Boro) match, and a playlist's copy of a channel reached by channel up/down uses the channel's guide; Sky boards' blue with soft diagonal bands |
+| 4.61 | Sky Stack and Sky Ribbon take the competition's colour (the Premier League keeps Sky blue; Europa League orange, Conference League green) |

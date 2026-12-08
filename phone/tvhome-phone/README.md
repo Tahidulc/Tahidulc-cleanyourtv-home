@@ -992,4 +992,6 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 
 **Scoreboard finds the game (5.78).** The scoreboard finds the channel's game again: ESPN's short club names match, and after a channel change the board follows the new channel's game. Sky boards' blue has soft diagonal bands.
 
+**Sky boards by competition (5.79).** Sky Stack and Sky Ribbon take the competition's colour; the Premier League keeps Sky blue.
+
 **The playlist's own categories.** Watch's Movies is every film category your IPTV playlist gives (Xtream's get_vod_categories, an M3U's group-title) in the provider's order and with its names, TV shows its series categories, and Discover Continue watching, My list and a mix of the two; Home's films and TV rows are the first of each. With several playlists, each category is named for its playlist. A category for adults (XXX, Adult, 18+) or one hidden from Live TV's groups never shows. TMDB only gives a title's pictures and words, found by its name and year as it is opened; a title plays from its playlist and from your TorBox, both listed under Play, and TorBox is looked in only for the title opened.
