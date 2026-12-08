@@ -287,9 +287,10 @@ public final class Matching {
     }
 
     /**
-     * Pure: the words a club goes by in a channel's name or a guide: ESPN's short name and its full one ("Man United",
-     * "Manchester United"), United as Utd, without FC, and its own word when it has one ("Tottenham", "Wolverhampton";
-     * never a word two clubs share, as City, United or Manchester).
+     * Pure: the words a club goes by in a channel's name or a guide: ESPN's short name and its full one ("Man Utd",
+     * "Manchester United"), United as Utd, without FC, its own word when it has one ("Tottenham", "Wolverhampton"; never
+     * a word two clubs share, as City, United or Manchester), and the usual short forms (Channels.shortForms: "Man
+     * United", "PSG").
      */
     static String[] clubNames(String shortName, String full) {
         LinkedHashSet<String> out = new LinkedHashSet<>();
@@ -305,6 +306,12 @@ public final class Matching {
                     out.add(part);
                     break;
                 }
+            }
+            // The usual short forms a channel's name uses where ESPN's short name is its own abbreviation ("Man United"
+            // for "Man Utd", "PSG"): ESPN's short names are no channel's.
+            for (String s : Channels.shortForms(name)) {
+                String sw = words(s).trim();
+                if (!sw.isEmpty() && !SHARED.contains(sw)) out.add(sw);
             }
         }
         return out.toArray(new String[0]);

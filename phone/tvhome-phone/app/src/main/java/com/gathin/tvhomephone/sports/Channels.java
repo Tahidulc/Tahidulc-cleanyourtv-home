@@ -64,24 +64,70 @@ public final class Channels {
         if (FOUND.containsKey(g.id)) return FOUND.get(g.id);
         String date = Instant.ofEpochMilli(g.kickoff).atZone(ZoneOffset.UTC).toLocalDate().format(DateTimeFormatter.BASIC_ISO_DATE);
         List<Object[]> events = schedule(date);
-        String h = norm(g.homeName), a = norm(g.awayName);
         String hit = null;
         outer:
         for (String[] ch : FOOTBALL) {
             for (Object[] e : events) {
                 if (!ch[0].equals(e[0])) continue;
-                String title = (String) e[1];
                 long st = (Long) e[2], en = (Long) e[3];
-                if (g.kickoff < st || g.kickoff > en || !title.toLowerCase(Locale.ROOT).startsWith("live")) continue;
-                int v = title.indexOf(" v ");
-                if (v < 0) continue;
-                int colon = title.lastIndexOf(':', v);
-                String t1 = norm(title.substring(colon >= 0 ? colon + 1 : 4, v)), t2 = norm(title.substring(v + 3));
-                if (same(t1, h) && same(t2, a) || same(t1, a) && same(t2, h)) { hit = ch[1]; break outer; }
+                if (g.kickoff < st || g.kickoff > en) continue;
+                if (listing((String) e[1], g)) { hit = ch[1]; break outer; }
             }
         }
         if (!events.isEmpty()) FOUND.put(g.id, hit);
         return hit;
+    }
+
+    /**
+     * Pure: whether a "Live" listing in Sky's guide ("Live UCL: Man United v RB Leipzig") is this game, each side by
+     * ESPN's short name or its full one. ESPN's short names are its own abbreviations ("Man Utd", "PSG", "Boro"), not
+     * Sky's ("Man United", "PSG", "Middlesbrough"): Sky's names, its usual short forms made whole (ALIASES), are matched
+     * to the full name too.
+     */
+    static boolean listing(String title, Game g) {
+        if (title == null || g == null || !title.toLowerCase(Locale.ROOT).startsWith("live")) return false;
+        int v = title.indexOf(" v ");
+        if (v < 0) return false;
+        int colon = title.lastIndexOf(':', v);
+        String t1 = norm(title.substring(colon >= 0 ? colon + 1 : 4, v)), t2 = norm(title.substring(v + 3));
+        return side(t1, g.homeName, g.homeFull) && side(t2, g.awayName, g.awayFull)
+                || side(t1, g.awayName, g.awayFull) && side(t2, g.homeName, g.homeFull);
+    }
+
+    /** Pure: whether Sky's name for a side is the club: by ESPN's short name as before, else by its full name. */
+    static boolean side(String sky, String shortName, String full) {
+        if (shortName != null && !shortName.isEmpty() && same(sky, norm(shortName))) return true;
+        if (full == null || full.isEmpty()) return false;
+        String f = norm(full), s = whole(sky);
+        // The whole name, or its start ("Tottenham" for "Tottenham Hotspur"): never a word two clubs share alone.
+        return s.length() >= 3 && (f.equals(s) || f.startsWith(s + " ") && !SHARED_START.contains(s));
+    }
+
+    /** First words of more than one club's full name ("Manchester City", "Manchester United"): never a club alone. */
+    private static final java.util.Set<String> SHARED_START = new java.util.HashSet<>(java.util.Arrays.asList(
+            "manchester", "sheffield", "bristol", "nottingham", "birmingham", "borussia", "sporting", "real", "athletic",
+            "atletico", "inter", "racing", "deportivo", "olympique", "queens", "west", "aston", "paris", "club"));
+
+    /** Pure: Sky's name with its usual short form made whole ("man united" as "manchester united"), as same() reads it. */
+    static String whole(String sky) {
+        for (String[] alias : ALIASES) if (sky.equals(alias[0]) || sky.startsWith(alias[0] + " ")) return alias[1] + sky.substring(alias[0].length());
+        return sky;
+    }
+
+    /**
+     * Pure: the usual short forms of a club's name that a channel's or a guide's words may use instead ("Man United",
+     * "Man Utd" for Manchester United; "PSG" for Paris Saint-Germain), from ALIASES, as lower-case words; none of
+     * one letter or two.
+     */
+    public static List<String> shortForms(String name) {
+        List<String> out = new ArrayList<>();
+        if (name == null) return out;
+        String n = norm(name);
+        for (String[] alias : ALIASES) {
+            String to = norm(alias[1]);
+            if (alias[0].length() >= 3 && (n.equals(to) || n.startsWith(to + " ")) && !out.contains(alias[0])) out.add(alias[0]);
+        }
+        return out;
     }
 
     /** Every name to look for in the playlist, best first: the British channel, ESPN's, the competition's. */
