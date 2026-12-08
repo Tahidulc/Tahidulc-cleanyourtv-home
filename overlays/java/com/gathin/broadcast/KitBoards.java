@@ -821,11 +821,24 @@ public final class KitBoards {
     }
 
     /**
-     * A Sky board's competition colour: Team Capsule's for each competition, but the Premier League keeps the broadcast's
-     * own Sky blue (SKY_PREMIER, which skyShades draws as SKY_TOP to SKY_FOOT).
+     * A Sky board's competition colour (skyColour below); the Premier League keeps the broadcast's own Sky blue
+     * (SKY_PREMIER, which skyShades draws as SKY_TOP to SKY_FOOT).
      */
     private static int skyColour(CompBug.Data d) {
-        int c = capColour(d.compKind, d.compSlug, d.comp);
+        return skyColour(d.compKind, d.compSlug, d.comp);
+    }
+
+    /**
+     * Pure: a Sky board's competition colour by its slug, else its name: the Europa League's orange and the Conference
+     * League's green (the boards' own competition colours), the Premier League's Sky blue, any other as Team Capsule has it.
+     */
+    static int skyColour(CompBug.Kind watched, String slug, String name) {
+        switch (CompIcons.slugOf(slug, name)) {
+            case "uefa.europa": return 0xFF000000 | TilesBoard.compColour(CompBug.Kind.UEL);
+            case "uefa.europa.conf": return 0xFF000000 | TilesBoard.compColour(CompBug.Kind.UECL);
+            default: break;
+        }
+        int c = capColour(watched, slug, name);
         return c == 0xFF37003C || c == PL_PURPLE ? SKY_PREMIER : c;
     }
 

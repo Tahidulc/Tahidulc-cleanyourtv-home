@@ -226,4 +226,13 @@ public class KitBoardsTest {
         assertTrue(BoardColours.luminance(green[1]) < BoardColours.luminance(0xFF0B7A3E));
         assertEquals(0xFF000000, green[0] & 0xFF000000);
     }
+
+    @Test public void skyBoardsEuropaOrangeConferenceGreenPremierLeagueSkyBlue() {
+        assertEquals(0xFFE8650F, KitBoards.skyColour(null, "uefa.europa", "UEFA Europa League"));
+        assertEquals(0xFF16A34A, KitBoards.skyColour(null, "uefa.europa.conf", "UEFA Conference League"));
+        assertEquals(KitBoards.SKY_PREMIER, KitBoards.skyColour(null, "eng.1", "Premier League"));
+        assertEquals(0xFF0B7A3E, KitBoards.skyColour(null, "eng.league_cup", "Carabao Cup"));
+        // Team Capsule keeps the Europa League's charcoal
+        assertEquals(0xFF1F2024, KitBoards.capColour(null, "uefa.europa", "UEFA Europa League"));
+    }
 }
