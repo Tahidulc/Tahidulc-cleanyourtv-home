@@ -42,6 +42,14 @@ import java.util.concurrent.atomic.AtomicLong;
  * checked once (its answer kept on disk too, so the next start asks nothing again). Nothing is made or asked for while
  * the screens draw.
  *
+ * <p>Every version of a channel the same: a channel is known by its identity (PicVersions: "Sky Sports Main Event",
+ * "UK: Sky Sports Main Event FHD", its HD, UHD, 4K, ᴿᴬᵂ, backup, VIP and +1 copies one channel), and the apps give each
+ * programme with the same programme on the channel's other versions (Programme.versions). Each step above is tried for
+ * every version (the guide's pictures of any of them, each one's title and times in the catalogues), in one order
+ * whichever version asks (Programme.all()), and with other versions a game named by any of their titles (MatchArt) comes
+ * after what was found, before the app's own last resort; what is found is shared by every version (sharedKey). So a
+ * version whose guide has no picture, or names the programme otherwise, shows the same picture as the rest.
+ *
  * <p>Quick: find() checks Sky's and Virgin Media's pictures (a HEAD: never their "unavailable" card) before it answers;
  * quick() answers at once with what isn't known to be a card (Found.unvetted: those not checked yet), and vet() checks
  * them later, in the background, giving the programme's pictures again only when one was a card. Each catalogue's page
@@ -55,13 +63,23 @@ public final class PicFinder {
         String[] tmdb(Programme p, int season, int episode);
     }
 
-    /** A programme as the apps' guides have it. */
+    /**
+     * A programme as the apps' guides have it, with the same programme on the channel's other versions (versions: their
+     * names, titles, times and guide pictures, PicVersions), so every version of a channel finds the same picture.
+     */
     public static final class Programme {
         public final String channel, group, title, desc, category, epg, logo;
         public final long start, stop;
+        /** The same programme on the channel's other versions (UK:, HD, FHD, UHD, 4K, ᴿᴬᵂ, backup, VIP, +1); empty for none. */
+        public final List<Programme> versions;
 
         public Programme(String channel, String group, String title, String desc, String category, long start, long stop, String epg,
                          String logo) {
+            this(channel, group, title, desc, category, start, stop, epg, logo, Collections.emptyList());
+        }
+
+        private Programme(String channel, String group, String title, String desc, String category, long start, long stop, String epg,
+                          String logo, List<Programme> versions) {
             this.channel = channel == null ? "" : channel;
             this.group = group == null ? "" : group;
             this.title = title == null ? "" : title;
@@ -71,6 +89,36 @@ public final class PicFinder {
             this.stop = stop;
             this.epg = epg == null ? "" : epg;
             this.logo = logo == null ? "" : logo;
+            this.versions = versions;
+        }
+
+        /** This programme with the same programme on the channel's other versions (each with its own name and times). */
+        public Programme withVersions(List<Programme> others) {
+            List<Programme> v = new ArrayList<>(others == null ? 0 : others.size());
+            if (others != null) for (Programme o : others) if (o != null && o != this) v.add(o.versions.isEmpty() ? o : o.withVersions(null));
+            return new Programme(channel, group, title, desc, category, start, stop, epg, logo,
+                    v.isEmpty() ? Collections.<Programme>emptyList() : Collections.unmodifiableList(v));
+        }
+
+        /**
+         * Pure: this programme and its versions in one order whichever version asks (a channel before its +1, then by
+         * name, then by guide picture), so every version looks in the same places in the same order.
+         */
+        public List<Programme> all() {
+            List<Programme> out = new ArrayList<>(1 + versions.size());
+            out.add(this);
+            out.addAll(versions);
+            if (out.size() > 1) {
+                java.util.Collections.sort(out, (x, y) -> {
+                    int c = Integer.compare(Catalogues.plusHours(x.channel), Catalogues.plusHours(y.channel));
+                    if (c == 0) c = x.channel.toLowerCase(Locale.ROOT).compareTo(y.channel.toLowerCase(Locale.ROOT));
+                    if (c == 0) c = x.channel.compareTo(y.channel);
+                    if (c == 0) c = x.epg.compareTo(y.epg);
+                    if (c == 0) c = x.title.compareTo(y.title);
+                    return c;
+                });
+            }
+            return out;
         }
     }
 
@@ -116,6 +164,8 @@ public final class PicFinder {
     private final Map<String, Map<String, Catalogues.Listing>> virginSegments = lru(5);
     private final Map<String, Boolean> heads = lru(2000);
     private final Map<String, String> titles = lru(600);
+    /** Each programme's pictures as found, shared by every version of its channel (sharedKey). */
+    private final Map<String, Found> shared = lru(1500);
     /** The time spent on each source and the pictures checked, for the apps' log lines (Stats.take()). */
     public final Stats stats = new Stats();
 
@@ -165,12 +215,13 @@ public final class PicFinder {
         freeviewDays.clear();
         virginSegments.clear();
         heads.clear();
+        shared.clear();
         locks.clear();
     }
 
     /** A programme's own pictures, each catalogue's picture checked first (off the main thread; asks as it needs to). */
     public Found find(Programme p) {
-        return search(p, true);
+        return search(p, true, true);
     }
 
     /**
@@ -178,7 +229,7 @@ public final class PicFinder {
      * (Found.unvetted), so it can be shown now; vet() checks it later (off the main thread).
      */
     public Found quick(Programme p) {
-        return search(p, false);
+        return search(p, false, true);
     }
 
     /**
@@ -193,57 +244,133 @@ public final class PicFinder {
             Boolean ok = head(u);
             if (Boolean.FALSE.equals(ok)) bad = true;
         }
-        return bad ? search(p, true) : null;
+        return bad ? search(p, true, false) : null;
     }
 
-    private Found search(Programme p, boolean vetFirst) {
+    /**
+     * Pure: where a programme's pictures are shared between the versions of its channel: the channel's identity
+     * (PicVersions: UK:, HD, FHD, UHD, 4K, ᴿᴬᵂ, backup, VIP and +1 left out), the programme's time on the channel itself
+     * (a +1's an hour back) and its title, each taken from the first of Programme.all() so every version has the same;
+     * null for a channel with no name to tell.
+     */
+    static String sharedKey(Programme p) {
+        Programme first = p.all().get(0);
+        String id = PicVersions.identity(first.channel);
+        if (id.isEmpty()) return null;
+        long base = first.start - Catalogues.plusHours(first.channel) * HOUR;
+        return id + "|" + Math.floorDiv(base, 60_000L) + "|" + Catalogues.tidyTitle(first.title);
+    }
+
+    private Found search(Programme p, boolean vetFirst, boolean useShared) {
+        String shareAt = sharedKey(p);
+        if (useShared && shareAt != null) {
+            // Another version of the channel found this programme's pictures already: the same ones, so every version
+            // shows the same picture (one checked first when this look must check).
+            Found had = shared.get(shareAt);
+            if (had != null && !had.unvetted.isEmpty()) {
+                // Given before it was checked: as checked since (a card found out: looked for again).
+                boolean bad = false, open = false;
+                for (String u : had.unvetted) {
+                    Boolean ok = known(u);
+                    if (ok == null) open = true;
+                    else if (!ok) bad = true;
+                }
+                if (bad || open && vetFirst) {
+                    had = null;
+                } else if (!open) {
+                    had = new Found(had.chain, had.source, had.later);
+                    shared.put(shareAt, had);
+                }
+            }
+            if (had != null) return had;
+        }
+        Found f = searchAll(p, vetFirst);
+        if (shareAt != null && !f.later) shared.put(shareAt, f);
+        return f;
+    }
+
+    private Found searchAll(Programme p, boolean vetFirst) {
+        List<Programme> all = p.all();
         List<String> out = new ArrayList<>(4), unvetted = new ArrayList<>(2);
         String source = NONE;
         boolean later = false;
-        if (usable(p.epg, p)) {
-            out.add(p.epg);
-            source = EPG;
+        // 1 The guide's own picture of the programme: this version's, or another version's of the same programme.
+        for (Programme v : all) {
+            if (usable(v.epg, v) && !out.contains(v.epg)) {
+                out.add(v.epg);
+                source = EPG;
+            }
         }
-        String key = Catalogues.channelKey(p.channel);
-        long shift = Catalogues.plusHours(p.channel) * HOUR, a = p.start - shift, b = p.stop - shift;
+        // The catalogues by the channel's identity (every version the same), each version's title and times tried.
+        String key = PicVersions.identity(p.channel);
         String found = "", from = NONE;
         long t0 = System.nanoTime();
-        String[] sky = skyPictures(key, a, b, p.title);
-        if (sky.length > 0 && accept(sky[0], p, vetFirst, unvetted)) {
-            found = sky[0];
-            from = SKY;
+        List<String[]> skies = new ArrayList<>(2);
+        for (Programme v : all) {
+            long shift = Catalogues.plusHours(v.channel) * HOUR;
+            String[] sky = skyPictures(key, v.start - shift, v.stop - shift, v.title);
+            if (sky.length == 0) continue;
+            skies.add(sky);
+            if (accept(sky[0], p, vetFirst, unvetted)) {
+                found = sky[0];
+                from = SKY;
+                break;
+            }
         }
         stats.sky.addAndGet(since(t0));
         if (found.isEmpty()) {
             t0 = System.nanoTime();
-            found = freeview(key, a, b, p.title, p);
-            if (!found.isEmpty()) from = FREEVIEW;
+            for (Programme v : all) {
+                long shift = Catalogues.plusHours(v.channel) * HOUR;
+                found = freeview(key, v.start - shift, v.stop - shift, v.title, p);
+                if (!found.isEmpty()) {
+                    from = FREEVIEW;
+                    break;
+                }
+            }
             stats.freeview.addAndGet(since(t0));
         }
         if (found.isEmpty()) {
             t0 = System.nanoTime();
-            found = virgin(key, a, b, p.title, p, vetFirst, unvetted);
-            if (!found.isEmpty()) from = VIRGIN;
+            for (Programme v : all) {
+                long shift = Catalogues.plusHours(v.channel) * HOUR;
+                found = virgin(key, v.start - shift, v.stop - shift, v.title, p, vetFirst, unvetted);
+                if (!found.isEmpty()) {
+                    from = VIRGIN;
+                    break;
+                }
+            }
             stats.virgin.addAndGet(since(t0));
         }
         t0 = System.nanoTime();
-        for (int i = 1; found.isEmpty() && i < sky.length; i++) {
-            if (accept(sky[i], p, vetFirst, unvetted)) {
-                found = sky[i];
-                from = SKY_SERIES;
+        for (String[] sky : skies) {
+            for (int i = 1; found.isEmpty() && i < sky.length; i++) {
+                if (accept(sky[i], p, vetFirst, unvetted)) {
+                    found = sky[i];
+                    from = SKY_SERIES;
+                }
             }
         }
         stats.sky.addAndGet(since(t0));
-        String[] sides = PicSources.sides(p.title);
+        String[] sides = null;
+        Programme game = p;
+        for (Programme v : all) {
+            sides = PicSources.sides(v.title);
+            if (sides != null) {
+                game = v;
+                break;
+            }
+        }
         t0 = System.nanoTime();
         if (found.isEmpty() && sides != null) {
-            found = sportsdb(sides[0], sides[1], p.start);
+            found = sportsdb(sides[0], sides[1], game.start - Catalogues.plusHours(game.channel) * HOUR);
             if (!found.isEmpty()) from = SPORTSDB;
         }
         if (!found.isEmpty()) {
             stats.title.addAndGet(since(t0));
             if (from.equals(SKY) && skyChannel(key)) {
                 // A real Sky channel: Sky's own picture of the programme first, ahead of the guide's (the family's ask).
+                out.remove(found);
                 out.add(0, found);
                 source = SKY;
             } else {
@@ -252,16 +379,18 @@ public final class PicFinder {
             if (source.equals(NONE)) source = from;
             // Only the one used is left to check (those passed over were known cards).
             unvetted.retainAll(Collections.singleton(found));
+            addGame(p, all, out);
             return new Found(PicSources.chain(out.toArray(new String[0])), source, false, unvetted);
         }
         unvetted.clear();
-        // By its title: the episode's own picture first, then the series'.
-        String kind = PicSources.kindOf(p.channel, p.group, p.title, p.desc, p.category);
-        if (PicQuery.worth(p.title, p.channel, kind)) {
-            String name = PicQuery.name(p.title);
-            int[] se = PicQuery.episode(p.title, p.desc);
-            String[] maze = tvmaze(name, p.start);
-            String[] tmdb = byTitle == null ? new String[]{"", ""} : byTitle.tmdb(p, se[0], se[1]);
+        // By its title (the first version whose title is worth it): the episode's own picture first, then the series'.
+        for (Programme v : all) {
+            String kind = PicSources.kindOf(v.channel, v.group, v.title, v.desc, v.category);
+            if (!PicQuery.worth(v.title, v.channel, kind)) continue;
+            String name = PicQuery.name(v.title);
+            int[] se = PicQuery.episode(v.title, v.desc);
+            String[] maze = tvmaze(name, v.start);
+            String[] tmdb = byTitle == null ? new String[]{"", ""} : byTitle.tmdb(v, se[0], se[1]);
             if (tmdb == null) {
                 later = true;
                 tmdb = new String[]{"", ""};
@@ -269,14 +398,32 @@ public final class PicFinder {
             String[] order = {maze[1], tmdb[0], tmdb.length > 1 ? tmdb[1] : "", maze[0]};
             String[] src = {TVMAZE, TMDB, TMDB, TVMAZE};
             for (int i = 0; i < order.length; i++) {
-                if (usable(order[i], p)) {
+                if (usable(order[i], p) && !out.contains(order[i])) {
                     out.add(order[i]);
                     if (source.equals(NONE)) source = src[i];
                 }
             }
+            break;
         }
         stats.title.addAndGet(since(t0));
+        addGame(p, all, out);
         return new Found(PicSources.chain(out.toArray(new String[0])), source, later);
+    }
+
+    /**
+     * With other versions: a game named by any version's title (its clubs' crests on their colours: MatchArt), after
+     * the pictures found and before each app's own last resort (its kind's picture), so every version has the same one.
+     */
+    private static void addGame(Programme p, List<Programme> all, List<String> out) {
+        if (p.versions.isEmpty()) return;
+        for (Programme v : all) {
+            String kind = PicSources.kindOf(v.channel, v.group, v.title, v.desc, v.category);
+            String game = PicSources.fixtureOf(v.title, PicSources.sporting(kind));
+            if (game != null) {
+                out.add(game);
+                return;
+            }
+        }
     }
 
     /**
@@ -370,7 +517,7 @@ public final class PicFinder {
         Map<String, String> s = skyServices();
         java.util.Set<String> asked = new java.util.HashSet<>();
         for (String ch : channels) {
-            String key = Catalogues.channelKey(ch);
+            String key = PicVersions.identity(ch);
             long shift = Catalogues.plusHours(ch) * HOUR;
             String sid = s.get(SkyListing.keyOf(key));
             if (sid == null) continue;

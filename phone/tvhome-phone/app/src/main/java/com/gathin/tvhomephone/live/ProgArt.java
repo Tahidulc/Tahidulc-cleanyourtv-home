@@ -5,6 +5,7 @@ import android.content.Context;
 import com.gathin.broadcast.PicFinder;
 import com.gathin.broadcast.PicQuery;
 import com.gathin.broadcast.PicSources;
+import com.gathin.broadcast.PicVersions;
 import com.gathin.tvhomephone.watch.Tmdb;
 
 import org.json.JSONObject;
@@ -70,6 +71,12 @@ final class ProgArt {
     static final class Look {
         final PicFinder.Programme p;
         final String always, id;
+        /** The programme's channel, guide and place in it, for its other versions' same programme (withVersions). */
+        Channel ch;
+        Guide.Schedule s;
+        int i = -1;
+        /** The programme as it was looked for (with its versions), for its check. */
+        volatile PicFinder.Programme asked;
         volatile String url;
         boolean queued, warm;
 
@@ -151,9 +158,13 @@ final class ProgArt {
         return null;
     }
 
-    /** Pure: a programme's key in the kept file: its channel's key, its start and its title (the same across starts). */
+    /**
+     * Pure: a programme's key in the kept file: its channel's key, its start and its title (the same across starts), and
+     * the way it was looked for.
+     */
     static String keyOf(Channel ch, Guide.Schedule s, int i) {
-        return ch.key + "|" + s.start[i] + "|" + Integer.toHexString(s.title[i].hashCode());
+        // "v2": looked for with the channel's other versions (pictures kept before that are found again).
+        return ch.key + "|" + s.start[i] + "|" + Integer.toHexString(s.title[i].hashCode()) + "|v2";
     }
 
     /** In the JVM tests: nothing read ahead (the screens' tests draw the guide with no catalogues to ask). */
@@ -249,6 +260,9 @@ final class ProgArt {
         PicFinder.Programme p = new PicFinder.Programme(ch.name, ch.group, s.title[i], s.desc == null ? "" : s.desc[i], s.category(i),
                 s.start[i], s.stop[i], s.pic(i), ch.logo);
         Look k = new Look(p, fallback(ch, s, i), keyOf(ch, s, i));
+        k.ch = ch;
+        k.s = s;
+        k.i = i;
         if (loaded) {
             String last;
             synchronized (LOCK) {
@@ -262,6 +276,53 @@ final class ProgArt {
         }
         if (ask) ask(k);
         return k;
+    }
+
+    /** The playlist's channels by identity (PicVersions), made again when the playlists give other channels. */
+    private static volatile PicVersions.Index<Channel> versions;
+
+    private static PicVersions.Index<Channel> versionIndex(List<Channel> every) {
+        PicVersions.Index<Channel> ix = versions;
+        if (ix != null && ix.madeFrom(every)) return ix;
+        synchronized (ProgArt.class) {
+            ix = versions;
+            if (ix != null && ix.madeFrom(every)) return ix;
+            ix = new PicVersions.Index<>(every, ch -> ch.key, ProgArt::plainName);
+            versions = ix;
+            return ix;
+        }
+    }
+
+    /** A channel's name as the playlist gives it (not the family's own name for it): its versions are told by it. */
+    static String plainName(Channel ch) {
+        return ch.playlistName == null || ch.playlistName.isEmpty() ? (ch.name == null ? "" : ch.name) : ch.playlistName;
+    }
+
+    /**
+     * A look's programme with the same programme on its channel's other versions in the playlists ("Sky Sports Main
+     * Event", "UK: Sky Sports Main Event FHD", its UHD, ᴿᴬᵂ, backup, VIP and +1 copies: PicVersions), from their own
+     * guides, so every version finds the same picture. A worker's thread; how a channel plays is not touched.
+     */
+    static PicFinder.Programme withVersions(Context c, Look k) {
+        Channel ch = k.ch;
+        Guide.Schedule s = k.s;
+        int i = k.i;
+        if (c == null || ch == null || s == null || i < 0 || i >= s.start.length) return k.p;
+        Library lib = Library.get(c);
+        List<Channel> others = versionIndex(lib.every()).others(ch.key);
+        if (others.isEmpty()) return k.p;
+        List<PicFinder.Programme> found = new ArrayList<>(others.size());
+        for (Channel o : others) {
+            Guide.Schedule so = lib.schedule(o.key);
+            if (so == null || so.start.length == 0) continue;
+            long d = PicVersions.offset(plainName(ch), plainName(o));
+            int j = PicVersions.sameProgramme(plainName(ch), plainName(o), so.start, so.stop, so.title, s.start[i] + d, s.stop[i] + d,
+                    s.title[i]);
+            if (j < 0) continue;
+            found.add(new PicFinder.Programme(o.name, o.group, so.title[j], so.desc == null ? "" : so.desc[j], so.category(j), so.start[j],
+                    so.stop[j], so.pic(j), o.logo));
+        }
+        return found.isEmpty() ? k.p : k.p.withVersions(found);
     }
 
     /** The shared finder, its pages in the app's cache, TMDB through this app's own key (made the first time). */
@@ -365,7 +426,10 @@ final class ProgArt {
             }
             PicFinder.Found found;
             try {
-                found = f.quick(k.p);
+                // With the same programme on the channel's other versions (HD, FHD, UHD, backup, VIP, +1...): one picture for all.
+                PicFinder.Programme p = withVersions(c, k);
+                k.asked = p;
+                found = f.quick(p);
             } catch (RuntimeException e) {
                 found = null;
             }
@@ -384,7 +448,8 @@ final class ProgArt {
         Runnable job = () -> {
             PicFinder.Found again;
             try {
-                again = finder(app).vet(found, k.p);
+                PicFinder.Programme p = k.asked;
+                again = finder(app).vet(found, p != null ? p : k.p);
             } catch (RuntimeException e) {
                 again = null;
             }

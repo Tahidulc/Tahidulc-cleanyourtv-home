@@ -4,6 +4,7 @@ import android.content.Context;
 
 import com.gathin.broadcast.PicFinder;
 import com.gathin.broadcast.PicSources;
+import com.gathin.broadcast.PicVersions;
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Guide;
 import com.gathin.homefieldtv.engine.SkyGuide;
@@ -124,9 +125,12 @@ final class ProgrammePictures {
         return new Key().set(ch.key, start);
     }
 
-    /** Pure: a programme's key in the kept file: its channel's key, its start and its title (the same across starts). */
+    /**
+     * Pure: a programme's key in the kept file: its channel's key, its start and its title (the same across starts), and
+     * the way it was looked for ("v2": with its channel's other versions, so pictures kept before that are found again).
+     */
     static String keptKey(Channel ch, Guide.Schedule s, int i) {
-        return ch.key + "|" + s.start[i] + "|" + Integer.toHexString(s.title[i].hashCode());
+        return ch.key + "|" + s.start[i] + "|" + Integer.toHexString(s.title[i].hashCode()) + "|v2";
     }
 
     /** Previews: programme i's picture given straight in (a drawn picture's file: address), as if Sky had answered. */
@@ -195,18 +199,21 @@ final class ProgrammePictures {
 
     /** The look-up of programme i (its own thread): what was kept, else the finder's quick answer, then its check later. */
     private static Runnable lookUp(Context app, Key k, Channel ch, Guide.Schedule s, int i) {
-        PicFinder.Programme p = new PicFinder.Programme(ch.name, ch.group, s.title[i], s.desc[i], s.category(i), s.start[i], s.stop[i],
+        PicFinder.Programme own = new PicFinder.Programme(ch.name, ch.group, s.title[i], s.desc[i], s.category(i), s.start[i], s.stop[i],
                 s.pic(i), com.gathin.homefieldtv.engine.LogoPack.url(ch));
         String always = fallback(ch, s, i), id = keptKey(ch, s, i);
         return () -> {
             readKept(app);
             String last = kept.get(id);
             PicFinder.Found f = null;
+            PicFinder.Programme p = own;
             String use;
             if (last != null) {
                 use = last;
             } else {
                 try {
+                    // With the same programme on the channel's other versions (HD, FHD, UHD, backup, VIP, +1...): one picture for all.
+                    p = withVersions(app, ch, s, i, own);
                     f = SkyGuide.finder(app).quick(p);
                 } catch (RuntimeException e) {
                     f = null;
@@ -215,6 +222,7 @@ final class ProgrammePictures {
                 use = PicSources.chain(f == null ? "" : f.chain, always);
             }
             PicFinder.Found got = f;
+            PicFinder.Programme asked = p;
             boolean fresh = last == null;
             com.gathin.homefieldtv.engine.Exec.main(() -> {
                 boolean later = fresh && (got == null || got.later);
@@ -222,8 +230,46 @@ final class ProgrammePictures {
                 done(k, use);
                 if (fresh && !later) keep(app, id, use);
             });
-            if (got != null && !got.unvetted.isEmpty()) check(app, k, id, p, got, always);
+            if (got != null && !got.unvetted.isEmpty()) check(app, k, id, asked, got, always);
         };
+    }
+
+    /** The playlist's channels by identity (PicVersions), made again when the playlists give other channels. */
+    private static volatile PicVersions.Index<Channel> versions;
+
+    private static PicVersions.Index<Channel> versionIndex(List<Channel> every) {
+        PicVersions.Index<Channel> ix = versions;
+        if (ix != null && ix.madeFrom(every)) return ix;
+        synchronized (ProgrammePictures.class) {
+            ix = versions;
+            if (ix != null && ix.madeFrom(every)) return ix;
+            ix = new PicVersions.Index<>(every, c -> c.key, c -> c.name);
+            versions = ix;
+            return ix;
+        }
+    }
+
+    /**
+     * Programme i with the same programme on its channel's other versions in the playlists ("Sky Sports Main Event",
+     * "UK: Sky Sports Main Event FHD", its UHD, ᴿᴬᵂ, backup, VIP and +1 copies: PicVersions), from their own guides: so
+     * every version looks with the others' guide pictures, titles and times, and finds the same picture. A look-up's
+     * thread; how a channel plays is not touched.
+     */
+    static PicFinder.Programme withVersions(Context app, Channel ch, Guide.Schedule s, int i, PicFinder.Programme own) {
+        com.gathin.homefieldtv.engine.Library lib = com.gathin.homefieldtv.engine.Library.get(app);
+        List<Channel> others = versionIndex(lib.every()).others(ch.key);
+        if (others.isEmpty()) return own;
+        List<PicFinder.Programme> found = new ArrayList<>(others.size());
+        for (Channel o : others) {
+            Guide.Schedule so = lib.schedule(o.key);
+            if (so == null || so.start.length == 0) continue;
+            long d = PicVersions.offset(ch.name, o.name);
+            int j = PicVersions.sameProgramme(ch.name, o.name, so.start, so.stop, so.title, s.start[i] + d, s.stop[i] + d, s.title[i]);
+            if (j < 0) continue;
+            found.add(new PicFinder.Programme(o.name, o.group, so.title[j], so.desc[j], so.category(j), so.start[j], so.stop[j], so.pic(j),
+                    o.logo));
+        }
+        return found.isEmpty() ? own : own.withVersions(found);
     }
 
     /** A picture shown before it was checked, checked in the background; a placeholder replaced (the screens told). */

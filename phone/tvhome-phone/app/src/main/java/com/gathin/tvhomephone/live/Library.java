@@ -111,6 +111,9 @@ public final class Library {
     public int guideCount() { return guide.size(); }
     public List<String> groups() { return groups; }
 
+    /** Every channel as the lists have them (each quality version its own), as one list until the playlists change. */
+    public List<Channel> every() { return channels; }
+
     public Channel byKey(String key) {
         Integer i = key == null ? null : byKey.get(key);
         List<Channel> ch = channels;

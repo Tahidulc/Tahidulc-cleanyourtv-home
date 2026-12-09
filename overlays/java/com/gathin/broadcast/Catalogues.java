@@ -267,7 +267,7 @@ public final class Catalogues {
             "channel", "islands", "ci", "y", "l", "and", "lincs", "oxford", "eng", "england", "wst", "sth"));
     /** Other names of the big UK channels: tidied name → the one every catalogue is matched by. */
     static final String[][] ALIASES = {
-            {"channel5", "5"}, {"five", "5"}, {"channelfive", "5"}, {"bbc1", "bbcone"}, {"bbc2", "bbctwo"}, {"itv", "itv1"},
+            {"channel5", "5"}, {"five", "5"}, {"channelfive", "5"}, {"bbc1", "bbcone"}, {"bbc2", "bbctwo"}, {"bbc1hd", "bbcone"}, {"bbc2hd", "bbctwo"}, {"itv", "itv1"},
             {"skycinemapremiere", "skypremiere"}, {"skymoviespremiere", "skypremiere"}, {"skysportspl", "skysportspremierleague"},
             {"skysportsf1", "skysportsf1"}, {"skyspmainevent", "skysportsmainevent"}, {"skysportsmain", "skysportsmainevent"},
             {"btsport1", "tntsports1"}, {"btsport2", "tntsports2"}, {"btsport3", "tntsports3"}, {"tntsport1", "tntsports1"},
@@ -275,7 +275,8 @@ public final class Catalogues {
             {"udave", "dave"}, {"ukdave", "dave"}, {"uw", "w"}, {"udrama", "drama"}, {"uyesterday", "yesterday"}, {"ualibi", "alibi"},
             {"ueden", "eden"}, {"bbcnewschannel", "bbcnews"}, {"bbcnews24", "bbcnews"}, {"skynewshd", "skynews"},
             {"discoverychannel", "discovery"}, {"discoveryuk", "discovery"}, {"channel4hd", "channel4"}, {"c4", "channel4"},
-            {"e4uk", "e4"}, {"cbeebiesuk", "cbeebies"}, {"premiersports1", "premiersports1"}, {"laligatv", "laligatv"}};
+            {"e4uk", "e4"}, {"cbeebiesuk", "cbeebies"}, {"premiersports1", "premiersports1"}, {"laligatv", "laligatv"},
+            {"btsportespn", "tntsportsespn"}, {"itvx", "itv1"}, {"skysportsnewshq", "skysportsnews"}};
     private static final Map<String, String> ALIAS = new HashMap<>();
 
     static {
@@ -293,6 +294,22 @@ public final class Catalogues {
      * its country tag, quality, region, "U&" and +1 left out, letters and figures only, then the hand-kept table.
      */
     public static String channelKey(String name) {
+        return key(name, null);
+    }
+
+    /**
+     * Pure: the region a channel's name gives after its channel's own ("BBC One Scotland HD" "scotland", "ITV1 London"
+     * "london", "BBC One" ""), the words channelKey() leaves out as a region, run together.
+     */
+    static String regionOf(String name) {
+        StringBuilder r = new StringBuilder();
+        key(name, r);
+        return r.toString();
+    }
+
+    private static final Pattern REGIONAL = Pattern.compile("^(?:bbc ?(?:one|two|1|2)|itv ?1?|stv)\\b");
+
+    private static String key(String name, StringBuilder regions) {
         if (name == null) return "";
         String s = SkyListing.skyName(name);
         s = GLUED.matcher(s).replaceAll(" HD");
@@ -303,12 +320,16 @@ public final class Catalogues {
         s = s.replace("&", " and ");
         String[] w = WORDS.split(s.trim());
         StringBuilder b = new StringBuilder();
-        // A region after BBC One's or BBC Two's name (its third word on) or ITV's (its second on).
-        int from = s.startsWith("bbc one") || s.startsWith("bbc two") ? 2 : s.startsWith("itv") || s.startsWith("stv") ? 1 : Integer.MAX_VALUE;
+        // A region after BBC One's or BBC Two's name or ITV's ("BBC One London", "BBC1 Scotland", "ITV1 Granada").
+        Matcher rm = REGIONAL.matcher(s.trim());
+        int from = rm.find() ? WORDS.split(rm.group()).length : Integer.MAX_VALUE;
         for (int i = 0; i < w.length; i++) {
             String t = w[i];
             if (t.isEmpty() || QUALITY.contains(t)) continue;
-            if (i >= from && REGIONS.contains(t)) continue;
+            if (i >= from && REGIONS.contains(t)) {
+                if (regions != null) regions.append(t);
+                continue;
+            }
             b.append(t);
         }
         String k = b.toString();
