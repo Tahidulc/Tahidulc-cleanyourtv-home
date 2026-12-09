@@ -480,6 +480,65 @@ public class ScreenPopUpsTest {
         }
     }
 
+    // ---- the line-ups ------------------------------------------------------------------------------------------------------
+
+    /** A side's eleven as ESPN gives them (a 4-3-3 by place, numbered as their places) and four subs; made-up names. */
+    static List<String[]> eleven(String prefix) {
+        String[] places = {"G", "RB", "LB", "CM", "CD-R", "CD-L", "RM", "LM", "F", "RF", "LF"};
+        List<String[]> out = new ArrayList<>();
+        for (int i = 0; i < 15; i++) {
+            String[] p = new String[13];
+            java.util.Arrays.fill(p, "");
+            p[com.gathin.broadcast.LineupsBar.P_NUMBER] = String.valueOf(i + 1);
+            p[com.gathin.broadcast.LineupsBar.P_SHORT] = prefix + (char) ('a' + i) + "ley";
+            p[com.gathin.broadcast.LineupsBar.P_NAME] = "J. " + p[com.gathin.broadcast.LineupsBar.P_SHORT];
+            p[com.gathin.broadcast.LineupsBar.P_POSITION] = i < 11 ? places[i] : "";
+            p[com.gathin.broadcast.LineupsBar.P_STARTER] = i < 11 ? "1" : "0";
+            p[com.gathin.broadcast.LineupsBar.P_PLACE] = i < 11 ? String.valueOf(i + 1) : "";
+            out.add(p);
+        }
+        return out;
+    }
+
+    @Test public void theLineUpsPopUpIsTheBarInTheBoardsLookWhereTheFamilyPutItUpForAllItsPages() {
+        BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        for (BoardBug.Style st : new BoardBug.Style[]{BoardBug.Style.CLASSIC, BoardBug.Style.SKY_RIBBON}) {
+            for (boolean top : new boolean[]{true, false}) {
+                for (String place : PopUps.places(top)) {
+                    BoardPrefs.setNotifyPlace(app, top, place);
+                    BoardLayer l = layer(st, top);
+                    String what = st + (top ? " top " : " bottom ") + place;
+                    com.gathin.broadcast.LineupsBar.Data d = new com.gathin.broadcast.LineupsBar.Data();
+                    d.home = com.gathin.broadcast.LineupsBar.team("Whitebrook", "4-3-3", eleven("Whit"), l.bug.lineupsKit(true), null);
+                    d.away = com.gathin.broadcast.LineupsBar.team("Riverside", "4-3-3", eleven("Riv"), l.bug.lineupsKit(false), null);
+                    d.kickoff = "15:00";
+                    l.showBar(d);
+                    View up = l.lineupsBarUp();
+                    assertNotNull(what, up);
+                    l.measure(View.MeasureSpec.makeMeasureSpec(SW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(SH, View.MeasureSpec.EXACTLY));
+                    l.layout(0, 0, SW, SH);
+                    com.gathin.broadcast.LineupsBar.Theme t = l.bug.lineupsTheme();
+                    assertEquals(what, st == BoardBug.Style.SKY_RIBBON, t.shape == com.gathin.broadcast.LineupsBar.Theme.RIBBON);
+                    int[] size = com.gathin.broadcast.LineupsBar.size(SW, SH, t);
+                    Rect r = new Rect(up.getLeft(), up.getTop(), up.getRight(), up.getBottom()), board = l.boardBox();
+                    assertEquals(what, size[0], r.width());
+                    assertEquals(what, size[1], r.height());
+                    int[] at = PopUps.at(place, SW, SH, board.left, board.top, board.width(), board.height(), r.width(), r.height());
+                    assertEquals(what, at[0], r.left);
+                    assertEquals(what, at[1], r.top);
+                    assertFalse(what + " over the board " + r + " " + board, Rect.intersects(r, board));
+                    long shows = com.gathin.broadcast.LineupsBar.showFor(d);
+                    assertTrue(what, shows > PopUps.HOLD_MS);
+                    idle(shows - 1_000);
+                    assertSame(what, up, l.lineupsBarUp());
+                    idle(1_200);
+                    assertEquals(what, null, l.lineupsBarUp());
+                    assertEquals(what, -1, l.indexOfChild(up));
+                }
+            }
+        }
+    }
+
     /** A stand-in for the picture: a pitch's green, its stripes and lines. */
     private static void pitch(Canvas c) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);

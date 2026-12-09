@@ -537,6 +537,26 @@ final class BoardBug extends View {
         return tileKits()[home ? 0 : 1];
     }
 
+    /**
+     * The pre-match line-ups' bar in this board's look (LineupsBar.theme): its style, the competition it shows (a
+     * competition's own look its own, the kit boards and Sky's the game's).
+     */
+    com.gathin.broadcast.LineupsBar.Theme lineupsTheme() {
+        CompBug.Kind k = kind();
+        CompBug.Kind watched = k != null && !k.kitted() && !k.lab() ? k : gameKind;
+        return com.gathin.broadcast.LineupsBar.theme(style.name(), watched, compSlug, compName);
+    }
+
+    /** The kit a side wears for the line-ups' bar: the board's own (Tiles'). */
+    com.gathin.broadcast.TilesBoard.Kit lineupsKit(boolean home) {
+        return kitOf(home);
+    }
+
+    /** A side's crest (home) and the competition's logo (null) as the board has them, for the line-ups' bar; null for none. */
+    Bitmap lineupsPicture(Boolean home) {
+        return home == null ? comp : home ? homeCrest : awayCrest;
+    }
+
     private final Path kitPath = new Path();
 
     /** A block in a side's kit as Tiles draws its tiles: its body, its pattern scaled to the block (BoardPaint.kit). */

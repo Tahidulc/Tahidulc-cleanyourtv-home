@@ -225,4 +225,50 @@ public class ScreenPopUpsTest {
             }
         }
     }
+
+    // ---- the line-ups ------------------------------------------------------------------------------------------------------
+
+    @Test public void theLineUpsPopUpIsTheBarWhereTheFamilyPutItUpForAllItsPages() {
+        Context c = app();
+        ScoreBoard.setNotifyMode(c, PopUps.SCREEN);
+        for (int boardTop : new int[]{BOARD_TOP, H - BOARD_TOP - 60}) {
+            boolean top = boardTop < H / 2;
+            for (String place : PopUps.places(top)) {
+                ScoreBoard.setNotifyPlace(c, top, place);
+                FrameLayout root = new FrameLayout(c);
+                ScoreBoard b = board(c, root, boardTop);
+                b.bug.setVisibility(View.VISIBLE);
+                b.bug.set(look());
+                root.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
+                root.layout(0, 0, W, H);
+                String what = (top ? "top " : "bottom ") + place;
+                com.gathin.broadcast.LineupsBar.Data d = com.gathin.broadcast.LineupsBarTest.data();
+                b.testLineupsPop(d);
+                View up = b.lineupsPopUp();
+                assertNotNull(what, up);
+                assertEquals(what, "LineupsBar", up.getClass().getSimpleName());
+                assertSame(what, root, up.getParent());
+                root.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
+                root.layout(0, 0, W, H);
+                // in the board's look, its size; inside the picture's safe area, where the family put the pop-ups (PopUps.at)
+                int[] size = com.gathin.broadcast.LineupsBar.size(W, H, b.bug.lineupsTheme());
+                Rect r = new Rect(up.getLeft(), up.getTop(), up.getRight(), up.getBottom());
+                assertEquals(what, size[0], r.width());
+                assertEquals(what, size[1], r.height());
+                assertTrue(what + " " + r, r.left >= 0 && r.right <= W && r.top >= 0 && r.bottom <= H);
+                int[] at = PopUps.at(place, W, H, BOARD_X, boardTop, b.bug.getWidth(), b.bug.getHeight(), r.width(), r.height());
+                assertEquals(what, at[0], r.left);
+                assertEquals(what, at[1], r.top);
+                // up for every page (longer than a pop-up's six seconds), then gone
+                long shows = com.gathin.broadcast.LineupsBar.showFor(d);
+                assertTrue(what, shows > PopUps.hold(0));
+                idle(shows - 1_000);
+                assertSame(what, up, b.lineupsPopUp());
+                idle(1_200);
+                assertEquals(what, null, b.lineupsPopUp());
+                assertEquals(what, -1, root.indexOfChild(up));
+                b.stop();
+            }
+        }
+    }
 }

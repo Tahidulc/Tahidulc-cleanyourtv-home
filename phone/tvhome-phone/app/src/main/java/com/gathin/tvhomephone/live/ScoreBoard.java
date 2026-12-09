@@ -257,6 +257,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     /** The line-ups on screen (out of the board, before kick-off): on unless switched off. */
     /** Back over the player: the line-ups closed if they are out (true), so the press goes no further. */
     boolean closeLineups() {
+        if (lineupsPop != null) {
+            popGone(lineupsPop, true, true);
+            return true;
+        }
         if (!lineups.isOut()) return false;
         lineups.close();
         return true;
@@ -905,7 +909,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         pop.gone();
         dropping = false;
         stats.gone();
-        lineups.gone();
+        lineupsGone();
         under.gone();
         yellowsWaiting.clear();
         held.clear();
@@ -926,7 +930,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             pop.gone();
             dropping = false;
             stats.fold(null);
-            lineups.gone();
+            lineupsGone();
             under.gone();
             PhoneKits.stop(src.kitRoot());   // a goal's shirt would cover the small picture
         }
@@ -1199,7 +1203,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                     }
                     // Away only once the scores' latest read has it over too (or one source alone has said so a long
                     // while): the channel's "FT" read off a graphic, or FotMob ahead, never takes it off in play.
-                    if (ftGone(now - ftAt, dropping || lineups.isOut() || under.mode() == BoardUnder.PENS || bug.pensShown() || mapView != null)
+                    if (ftGone(now - ftAt, dropping || lineupsUp() || under.mode() == BoardUnder.PENS || bug.pensShown() || mapView != null)
                             && ftConfirmed(lastGot, id, now - ftAt)) {
                         l = null;
                         away = "full time (confirmed), shown its while";
@@ -1215,7 +1219,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                         htAt = now;
                         if (changed != null) changed.run();
                     }
-                    if (htGone(now - htAt, dropping || lineups.isOut() || stats.isOut() || mapView != null)) {
+                    if (htGone(now - htAt, dropping || lineupsUp() || stats.isOut() || mapView != null)) {
                         l = null;
                         away = "half time (back for the second half)";
                     }
@@ -1256,7 +1260,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             if (bug.getVisibility() == View.VISIBLE && !bug.closing()) {
                 stats.fold(null);
                 if (cur.isOut()) cur.fold(null);
-                lineups.gone();
+                lineupsGone();
                 bug.close(() -> bug.setVisibility(View.GONE));
             }
             return;
@@ -1302,7 +1306,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      */
     private void maybeShotMap(Game g) {
         if (small || preview || hidden || !shotMap(c) || g == null || g.id == null || !g.id.equals(shotsFor) || shots.isEmpty()) return;
-        if (dropping || mapView != null || lineups.isOut() || stats.isOut() || bug.closing() || !boardUp()) return;
+        if (dropping || mapView != null || lineupsUp() || stats.isOut() || bug.closing() || !boardUp()) return;
         String half = g.state == Game.POST ? "ft" : g.halftime ? "ht" : null;
         if (half == null || holdBreak) return;
         boolean statsDone = statsShown.contains(lastId + "|" + half) || statsPick(half).isEmpty();
@@ -1655,7 +1659,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      * moment on the picture (statsNow): no total moves, no name comes, before the goal or chance behind it is seen.
      */
     private void maybeStats(Game g, long now) {
-        if (small || preview || hidden || dropping || lineups.isOut() || stats.isOut() || bug.closing() || !boardUp()) return;
+        if (small || preview || hidden || dropping || lineupsUp() || stats.isOut() || bug.closing() || !boardUp()) return;
         if (!lastId.equals(statsFor) || now - goalShownAt < 90_000L || statsNow().isEmpty()) return;
         boolean pre = g.state == Game.PRE;
         if (!pre && screen.ahead(now)) return;
@@ -1892,7 +1896,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             bug.weather(sky);
         }
         // The stats wait: something out beside the board, a goal just in, the scores ahead of the picture.
-        if (dropping || lineups.isOut() || stats.isOut() || bug.closing()) return;
+        if (dropping || lineupsUp() || stats.isOut() || bug.closing()) return;
         if (now - goalShownAt < 90_000L || screen.ahead(now)) return;
         String hc = code(g.home, g.homeName), ac = code(g.away, g.awayName);
         // The momentum wave once a half: FotMob's momentum as it stood at the moment on the picture, its minutes up to the
@@ -2123,7 +2127,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      * the board.
      */
     private void underNow(Game g, OverlayBug.Look l, long now) {
-        if (l == null || l.f1 || small || preview || hidden || lineups.isOut() || !boardUp()) {
+        if (l == null || l.f1 || small || preview || hidden || lineupsUp() || !boardUp()) {
             under.away();
             bug.pens(null, null);
             return;
@@ -3070,7 +3074,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      * thread, a few seconds at most), the alerts and stats waiting while it shows.
      */
     private void lineupsCard(Events.Alert a) {
-        if (dropping || lineups.isOut()) {
+        if (dropping || lineupsUp()) {
             // After what is out now: queued as a drop that turns into the card when its turn comes.
             Drop d = drop(a);
             d.own = true;
@@ -3082,6 +3086,15 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         Espn.Summary sum = a.summary;
         float dp = c.getResources().getDisplayMetrics().density;
         int px = Math.round(28 * dp * 2);
+        // Notifications up on the screen (PopUps): the line-ups' bar in the board's look, where the family put the pop-ups.
+        if (popsOnScreen() && g != null && sum != null) {
+            com.gathin.broadcast.LineupsBar.Data d = barData(g, sum);
+            App.io.execute(() -> {
+                barPictures(c, g, d, px);
+                App.main.post(() -> showLineupsPop(d));
+            });
+            return;
+        }
         App.io.execute(() -> {
             BoardLineups.Data data = lineupsData(c, g, sum, px);
             App.main.post(() -> showLineups(data));
@@ -3145,6 +3158,112 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         }
         pool.shutdownNow();
         return d;
+    }
+
+    /**
+     * The line-ups' bar's words and kits, on the main thread (the board's kits, Tiles', and its crests and competition's
+     * logo when it has them): each side's starters by line from ESPN's rows, its subs, the kick-off's time.
+     */
+    com.gathin.broadcast.LineupsBar.Data barData(Game g, Espn.Summary sum) {
+        com.gathin.broadcast.LineupsBar.Data d = new com.gathin.broadcast.LineupsBar.Data();
+        d.home = com.gathin.broadcast.LineupsBar.team(g.homeName, sum.homeFormation, sum.homeLineup, bug.lineupsKit(true), bug.homeCrest);
+        d.away = com.gathin.broadcast.LineupsBar.team(g.awayName, sum.awayFormation, sum.awayLineup, bug.lineupsKit(false), bug.awayCrest);
+        d.kickoff = g.kickoff > 0 ? java.time.Instant.ofEpochMilli(g.kickoff).atZone(java.time.ZoneId.systemDefault())
+                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) : "";
+        d.compIcon = bug.comp;
+        return d;
+    }
+
+    /** The bar's pictures the board has not got: the crests, the competition's logo, each starter's headshot (8 s at most). Off the main thread. */
+    static void barPictures(Context c, Game g, com.gathin.broadcast.LineupsBar.Data d, int px) {
+        try {
+            if (d.home.crest == null) d.home.crest = LiveGames.picture(c, LiveGames.homeCrest(g), px);
+            if (d.away.crest == null) d.away.crest = LiveGames.picture(c, LiveGames.awayCrest(g), px);
+            if (d.compIcon == null) d.compIcon = LiveGames.picture(c, com.gathin.tvhomephone.sports.Competitions.logo(g), px);
+        } catch (RuntimeException ignored) {
+            // without them
+        }
+        com.gathin.broadcast.LineupsBar.photos(c, d, 8_000L);
+    }
+
+    /** The line-ups' bar on screen now, or null. */
+    private com.gathin.broadcast.LineupsBar lineupsPop;
+
+    /** Whether the line-ups are out: beside the board, or popped up on the screen. */
+    private boolean lineupsUp() {
+        return lineups.isOut() || lineupsPop != null;
+    }
+
+    /** The line-ups away at once, beside the board or popped up. */
+    private void lineupsGone() {
+        lineups.gone();
+        if (lineupsPop != null) popGone(lineupsPop, false, false);
+    }
+
+    /**
+     * The line-ups popped up on the screen: one lower-third bar in the board's look (LineupsBar), inside the picture's safe
+     * area where the family put the pop-ups for a board where this one is (PopUps.at), its pages each side's lines then the
+     * subs, up for all of them (LineupsBar.showFor: longer than a pop-up's PopUps.hold), building in and out by itself
+     * (fading only with lighter motion).
+     */
+    private void showLineupsPop(com.gathin.broadcast.LineupsBar.Data d) {
+        ViewGroup parent = pop.getParent() instanceof ViewGroup ? (ViewGroup) pop.getParent() : null;
+        long shows = d == null ? 0 : com.gathin.broadcast.LineupsBar.showFor(d);
+        if (shows <= 0 || parent == null || !running || small || !boardUp() || !popsOnScreen()) {
+            dropping = false;
+            h.post(nextDrop);
+            return;
+        }
+        com.gathin.broadcast.LineupsBar.Theme t = bug.lineupsTheme();
+        int[] size = com.gathin.broadcast.LineupsBar.size(frameW, frameH, t);
+        boolean top = boardAtTop();
+        int[] at = com.gathin.broadcast.PopUps.at(notifyPlace(c, top), frameW, frameH, boardX - frameX, boardY - frameY, boardW(), boardH(), size[0], size[1]);
+        com.gathin.broadcast.LineupsBar bar = new com.gathin.broadcast.LineupsBar(c);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size[0], size[1]);
+        lp.leftMargin = frameX + at[0];
+        lp.topMargin = frameY + at[1];
+        parent.addView(bar, lp);
+        lineupsPop = bar;
+        if (changed != null) changed.run();
+        stats.fold(null);
+        bar.show(d, t, com.gathin.tvhomephone.glass.Motion.reduced(c), () -> popGone(bar, false, true));
+        // its own timeline ends it once drawn; this, whatever it has drawn
+        h.postDelayed(() -> popGone(bar, false, true), shows);
+    }
+
+    /** The line-ups' bar going: built out where it is (LineupsBar.OUT_MS), or at once; then (next) what waits comes. */
+    private void popGone(com.gathin.broadcast.LineupsBar bar, boolean out, boolean next) {
+        if (bar == null || bar != lineupsPop) return;
+        lineupsPop = null;
+        Runnable away = () -> {
+            bar.gone();
+            if (bar.getParent() instanceof ViewGroup) ((ViewGroup) bar.getParent()).removeView(bar);
+        };
+        if (out && bar.isAttachedToWindow()) {
+            bar.close();
+            h.postDelayed(away, com.gathin.broadcast.LineupsBar.OUT_MS);
+        } else {
+            away.run();
+        }
+        if (changed != null) changed.run();
+        if (!next) return;
+        dropping = false;
+        h.post(nextDrop);
+    }
+
+    /**
+     * Tests: line-ups made already up on the screen as real ones come up, on a board that is up and running but reads
+     * nothing (no ticks to take it down for want of a game).
+     */
+    void testLineupsPop(com.gathin.broadcast.LineupsBar.Data d) {
+        running = true;
+        dropping = true;
+        showLineupsPop(d);
+    }
+
+    /** The line-ups' bar on the screen now (tests): null when none is up. */
+    View lineupsPopUp() {
+        return lineupsPop;
     }
 
     /** The card in line with the board, top to top: on its right, else its left, else under it. */
@@ -3766,7 +3885,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     /** Whether a test keeps the board up with its made-up game: a while, and until what it put out is back in. */
     private boolean testing(long now) {
         if (testGame == null || testUntil == 0) return false;
-        if (now < testUntil || dropping || stats.isOut() || lineups.isOut() || bug.bandLeft(now) > 0) return true;
+        if (now < testUntil || dropping || stats.isOut() || lineupsUp() || bug.bandLeft(now) > 0) return true;
         testUntil = 0;
         return false;
     }
@@ -3829,9 +3948,9 @@ public final class ScoreBoard implements LiveAlerts.Listener {
 
     /** Tests: the game's stats out beside the board, one after another. False while something else is out. */
     boolean testStats() {
-        if (dropping || stats.isOut() || lineups.isOut()) return false;
+        if (dropping || stats.isOut() || lineupsUp()) return false;
         return test(() -> {
-            if (dropping || stats.isOut() || lineups.isOut()) return;
+            if (dropping || stats.isOut() || lineupsUp()) return;
             showStats(testStats(mode == FOOTBALL_MODE && lastId.equals(statsFor) ? statsNow() : new HashMap<>()));
         });
     }

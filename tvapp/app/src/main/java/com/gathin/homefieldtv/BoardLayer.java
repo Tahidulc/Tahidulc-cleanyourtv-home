@@ -338,6 +338,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 v.stop();
                 removeView(v);
             }
+            barAway(false);
             // The lower thirds going up are let go with the rest (not shown again from the start); one still due waits.
             if (ftView != null) endFullTime();
             // What was out beside the board goes with it (the launcher's over TiviMate as its menu opens); what waits its
@@ -1564,7 +1565,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     private boolean popupShowing() {
-        return popup != null && !popup.isOver() || popupMaking || lineupsMaking;
+        return popup != null && !popup.isOver() || popupMaking || lineupsMaking || lineupsBar != null;
     }
 
     /**
@@ -1700,6 +1701,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         long now = System.currentTimeMillis();
         if (!asked && (shown.contains(key) || now - lineupsTried < Moments.RETRY_MS)) return;
         if (popupShowing()) return;
+        if (lineupsBar(g, key, asked, now)) return;
         lineupsMaking = true;
         lineupsTried = now;
         BroadcastData.Match m = match(g);
@@ -1738,6 +1740,89 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 showPopup(BroadcastView.page(getContext(), "lineups", got, this::popupGone), "lineups");
             });
         });
+    }
+
+    /** The line-ups' bar up on the screen now (notifications popping up there), or null. */
+    private com.gathin.broadcast.LineupsBar lineupsBar;
+
+    /**
+     * Notifications up on the screen: the line-ups as one lower-third bar in the board's look (LineupsBar) from ESPN's
+     * elevens, the players' headshots fetched first (a few seconds at most), where the family put the pop-ups; false (the
+     * classic line-ups instead) without both elevens, or with the board off.
+     */
+    private boolean lineupsBar(Game g, String key, boolean asked, long now) {
+        if (!popsOnScreen() || !BoardPrefs.on(getContext()) || starters(espnHome) < 11 || starters(espnAway) < 11) return false;
+        com.gathin.broadcast.LineupsBar.Data d = new com.gathin.broadcast.LineupsBar.Data();
+        d.home = com.gathin.broadcast.LineupsBar.team(full(g.homeName, g.home), homeShape, espnHome, bug.lineupsKit(true), bug.lineupsPicture(true));
+        d.away = com.gathin.broadcast.LineupsBar.team(full(g.awayName, g.away), awayShape, espnAway, bug.lineupsKit(false), bug.lineupsPicture(false));
+        d.kickoff = g.kickoff > 0 ? hhmm(g.kickoff) : "";
+        d.compIcon = bug.lineupsPicture(null);
+        lineupsMaking = true;
+        lineupsTried = now;
+        Context c = getContext();
+        Exec.io(() -> {
+            com.gathin.broadcast.LineupsBar.photos(c, d, 8_000L);
+            Exec.main(() -> {
+                lineupsMaking = false;
+                if (!started || game == null || !game.id.equals(g.id) || !asked && shown.contains(key)) return;
+                if (popup != null || lineupsBar != null || drop.isOut() && !drop.showingLineups()) return;
+                shown.add(key);
+                showBar(d);
+            });
+        });
+        return true;
+    }
+
+    /**
+     * The line-ups' bar on the screen, inside its safe area where the family put the pop-ups for a board where this one is
+     * (PopUps.at), up for all its pages (LineupsBar.showFor: longer than a pop-up's PopUps.hold), building in and out by
+     * itself (fading only with lighter motion). Tests call it with line-ups made already.
+     */
+    void showBar(com.gathin.broadcast.LineupsBar.Data d) {
+        int sw = getWidth(), sh = getHeight();
+        long shows = com.gathin.broadcast.LineupsBar.showFor(d);
+        if (sw <= 0 || sh <= 0 || shows <= 0) return;
+        barAway(false);
+        com.gathin.broadcast.LineupsBar.Theme t = bug.lineupsTheme();
+        int[] size = com.gathin.broadcast.LineupsBar.size(sw, sh, t);
+        boolean top = boardAtTop();
+        int[] at = com.gathin.broadcast.PopUps.at(BoardPrefs.notifyPlace(getContext(), top), sw, sh, boardRect.left, boardRect.top,
+                boardRect.width(), boardRect.height(), size[0], size[1]);
+        com.gathin.broadcast.LineupsBar bar = new com.gathin.broadcast.LineupsBar(getContext());
+        LayoutParams lp = new LayoutParams(size[0], size[1]);
+        lp.leftMargin = at[0];
+        lp.topMargin = at[1];
+        // over the picture and the board, under the menu and the card
+        addView(bar, indexOfChild(card), lp);
+        lineupsBar = bar;
+        drop.fold(null);
+        bar.show(d, t, Motion.light(), () -> barGone(bar));
+        // its own timeline ends it once drawn; this, whatever it has drawn
+        h.postDelayed(() -> barGone(bar), shows);
+    }
+
+    private void barGone(com.gathin.broadcast.LineupsBar bar) {
+        if (bar != lineupsBar) return;
+        lineupsBar = null;
+        bar.gone();
+        removeView(bar);
+    }
+
+    /** The line-ups' bar away: built out where it is (out: Back), or at once. */
+    private void barAway(boolean out) {
+        com.gathin.broadcast.LineupsBar bar = lineupsBar;
+        if (bar == null) return;
+        if (!out || !bar.isAttachedToWindow()) {
+            barGone(bar);
+            return;
+        }
+        bar.close();
+        h.postDelayed(() -> barGone(bar), com.gathin.broadcast.LineupsBar.OUT_MS);
+    }
+
+    /** The line-ups' bar up now (tests), or null. */
+    View lineupsBarUp() {
+        return lineupsBar;
     }
 
     private void showPopup(BroadcastView v, String kind) {
@@ -2189,6 +2274,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             v.stop();
             removeView(v);
         }
+        barAway(false);
     }
 
     /** Burn-in: a step round a slow circle each minute; dimmer after five minutes without a goal. */
@@ -2466,6 +2552,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         if (drop.showingLineups()) {
             hideDrop();
+            return true;
+        }
+        if (lineupsBar != null) {
+            barAway(true);
             return true;
         }
         return false;
@@ -2817,6 +2907,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 v.stop();
                 removeView(v);
             }
+            barAway(false);
             if (card.asking) card.away();
             boardAway("Scoreboard switched off in the menu");
         }
