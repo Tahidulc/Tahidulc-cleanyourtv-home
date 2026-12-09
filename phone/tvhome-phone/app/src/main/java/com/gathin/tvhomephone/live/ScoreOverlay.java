@@ -163,6 +163,10 @@ final class ScoreOverlay implements ScoreBoard.Source {
         com.gathin.broadcast.Sfx.warm(a, com.gathin.broadcast.Sfx.LAB);   // the Scoreboard Lab's quiet moments, ready with the board
         intro = new PlayerIntro(a, root, () -> started && !inPip && !editing, (on) -> {
             // the classic line-ups fill the picture: the scoreboard and the logo's cover out of their way meanwhile
+            if (on != (board.view.getAlpha() <= 0f)) {
+                if (on) com.gathin.broadcast.BoardLog.hide(a, "a page over the picture (line-ups, an intro, the strap)");
+                else com.gathin.broadcast.BoardLog.show(a, "the page over the picture went");
+            }
             board.view.setAlpha(on ? 0f : 1f);
             cover.setAlpha(on || logoAwayNow ? 0f : 1f);
             fill.setAlpha(on || logoAwayNow ? 0f : 1f);
@@ -177,6 +181,8 @@ final class ScoreOverlay implements ScoreBoard.Source {
         intro.liveVerdict(() -> board.play.verdict(System.currentTimeMillis()));
         // what comes out of the scoreboard waits while a pop-up is up, or a goal's restart pop-up is still to come
         board.introBusy(() -> intro.showing() || intro.restartWaiting());
+        // the board back by itself once no page is over the picture, even one that went without saying so
+        board.pageUp(intro::hidesBoardNow);
         board.afterGoal(intro::restartShowed);
         // the scoreboard itself away while a moment's pop-up is on (and kept away after a goal's replays until it has
         // been), back in with its swish once it has gone

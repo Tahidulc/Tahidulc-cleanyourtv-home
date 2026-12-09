@@ -173,6 +173,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     private String shownScore, phaseWas;
     private long htSince = -1, ftSince = -1, lastChange, lineupsTried;
+    /** When full time was first shown (ftSince waits for the scores to have it too: BoardKeep.ftCounts). */
+    private long ftSaid = -1;
+    /** The channel last seen playing: a reconnect on it keeps the board (BoardKeep.playing). */
+    private String playedKey = "";
     private boolean up, swishBack, dimmed;
     /** The board coming back as the strap that folded into it goes: at once, all there. */
     private boolean strapBack;
@@ -322,6 +326,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         boolean clear = clear();
         if (!clear && !covered) {
             covered = true;
+            noteHide("covered: a panel, a number or a question over the picture, or it is not full screen or live");
             setVisibility(INVISIBLE);
             menu.close();
             editor.close();
@@ -408,7 +413,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         editor.close();
         card.away();
         endMove(false);
-        hideAll();
+        hideAll("the live screen went (another screen, or the app left)");
         // Covered by whatever came over the live screen: shown again once it is back and the picture is clear.
         covered = true;
         setVisibility(INVISIBLE);
@@ -452,7 +457,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private final Runnable drawAway = () -> {
         if (!drawFailed) return;
         drawFailed = false;
-        hideAll();
+        hideAll("its drawing failed (back at the next second)");
     };
 
     private void update() {
@@ -461,9 +466,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         String key = c == null ? "" : c.key;
         if (!key.equals(chKey)) channelChanged(c, now);
         ch = c;
-        boolean playing = c != null && tv.live.state() == LiveTv.PLAYING;
+        boolean really = c != null && tv.live.state() == LiveTv.PLAYING;
+        if (really) playedKey = key;
+        // A stall or a dropped stream tried again on the same channel keeps the board, with what it last knew (BoardKeep).
+        boolean playing = c != null && BoardKeep.playing(tv.live.state(), key, playedKey);
         // The hub holds a game back to the channel watched now (or just before it was opened).
-        if (playing) InStep.watching(c.key, now);
+        if (really) InStep.watching(c.key, now);
         if (c != null && !finding && now >= nextFind) find(c, now);
         if (game != null && !polling && now >= nextPoll) poll();
         if (game != null && !summarising && now >= nextSummary && (game.state != Game.PRE || game.kickoff - now < 3_600_000L)) summary();
@@ -485,7 +493,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     private void channelChanged(Channel c, long now) {
         chKey = c == null ? "" : c.key;
+        playedKey = "";
         place = null;
+        if (game != null) noteHide("another channel");
         endFullTime();
         letGo();
         nextFind = now;
@@ -531,8 +541,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 if (!started || !key.equals(chKey)) return;
                 long t = System.currentTimeMillis();
                 nextFind = t + (got == null && game == null ? FIND_MS : REFIND_MS);
-                // Another game on the channel now (a double-header): taken once the one on is no longer live.
-                if (got != null && (game == null || !got.id.equals(game.id) && (game.state != Game.LIVE || byHand))) take(got, t);
+                // Another game on the channel now (a double-header): taken once the one on is no longer live. Nothing
+                // found (a read that failed, the guide moved on) keeps the game on (BoardKeep).
+                if (BoardKeep.takes(got, game, byHand)) take(got, t);
             });
         });
     }
@@ -600,7 +611,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         varMovedKey = null;
         shownScore = null;
         phaseWas = null;
-        htSince = ftSince = -1;
+        htSince = ftSince = ftSaid = -1;
         changeSeen = kickSeen = 0;
         firstSummary = true;
         eventKeys.clear();
@@ -1169,14 +1180,14 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // Up by hand with no game: the logo's cover alone, over the channel.
         if (g == null && playing && BoardPrefs.handOn(c) && BoardPrefs.NO_GAME.equals(BoardPrefs.handGame(c))) {
             if (moving == 0) {
-                boardUp(false);
+                boardUp(false, "up by hand with no game");
                 logoUp(BoardPrefs.logoOn(c));
             }
             return;
         }
         if (g == null || !playing) {
             if (moving == 0) {
-                boardUp(false);
+                boardUp(false, g == null ? "no game on this channel" : "the channel is not playing (state " + tv.live.state() + ")");
                 logoUp(false);
             }
             return;
@@ -1191,12 +1202,20 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         } else {
             htSince = -1;
         }
-        if (r != null && r.state == Game.POST && ftSince < 0) ftSince = now;
+        // Full time counts towards the board going only once the scores have it too (or one source alone has said so
+        // for a long while): FotMob ahead of ESPN, or a read gone wrong, never takes it off in play (BoardKeep).
+        if (r != null && r.state == Game.POST) {
+            if (ftSaid < 0) ftSaid = now;
+            if (ftSince < 0 && BoardKeep.ftCounts(r, readings.peekLast(), now - ftSaid)) ftSince = now;
+        } else {
+            ftSaid = -1;
+            ftSince = -1;
+        }
         int phase = BoardClock.phase(r, g.kickoff, now, htSince < 0 ? -1 : now - htSince, ftSince < 0 ? -1 : now - ftSince,
                 dropping || drop.isOut());
         if (phase == BoardClock.AWAY && r != null && r.state == Game.POST) {
             // Its day done: the board lets the game go (another may come on the channel).
-            boardUp(false);
+            boardUp(false, "full time (confirmed), its grace over: game " + g.id + " let go");
             logoUp(false);
             letGo();
             nextFind = now + REFIND_MS;
@@ -1241,11 +1260,16 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         boolean awayForPopup = Moments.boardAwayForPopup(moment, restartWaiting(), !up);
         // The strap draws the board itself as it folds into it: the board away at once from the strap's first frame.
         boolean strapOver = strap && popup.started();
-        if (strapOver && moving != 1) boardAway();
+        if (strapOver && moving != 1) boardAway("the strap pop-up draws it");
         boolean want = moving == 1 || (phase == BoardClock.PRE || phase == BoardClock.UP) && !awayForPopup && !lineupsOn && !strapOver;
         if (awayForPopup) swishBack = true;
         layoutAll();
-        boardUp(want && clear && (!only || moving == 1));
+        String why = !clear ? "covered" : only && moving != 1 ? "Scoreboard switched off in the menu"
+                : strapOver ? "the strap pop-up draws it" : lineupsOn ? "line-ups over the picture"
+                : awayForPopup ? "a moment's pop-up" : phase == BoardClock.REST ? (r != null && r.halftime ? "half time (back for the second half)" : "full time shown")
+                : phase == BoardClock.AWAY ? (r == null ? "no reading of the game yet" : "before kick-off, not soon") : "";
+        boardUp(want && clear && (!only || moving == 1), want && clear && (!only || moving == 1)
+                ? "game " + g.id + (r == null || r.state == Game.PRE ? " before kick-off" : r.state == Game.POST ? " FT" : r.halftime ? " HT" : " live") : why);
         // The logo's look on this channel (its own, else the general one; Leave the channel's own: no cover on it).
         logo.look = BoardPrefs.logoLookHere(c, chKey);
         boolean leave = BoardPrefs.LEAVE.equals(logo.look);
@@ -1769,6 +1793,13 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 && BoardPrefs.on(c) && BoardPrefs.dropsOn(c);
         Game g = game;
         BoardInbox.state(this, takes, g == null ? null : g.id, ftSince >= 0 && now - ftSince > FT_LATE_MS);
+        // The match the board is showing, even away a moment (its own pop-up, the strap, half time): the launcher's card
+        // for the same event is let go (BoardInbox.saidByBoard). Not while switched off, gone, or shown long ago.
+        if (started && up && bug.getVisibility() == VISIBLE && g != null && g.id != null) {
+            shownGame = g.id;
+            shownAt = now;
+        }
+        BoardInbox.following(following(started && BoardPrefs.on(c), g == null ? null : g.id, shownGame, shownAt, now));
     }
 
     /** Whether the board takes the launcher's alerts now (the tests). */
@@ -2068,8 +2099,14 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     // ---- up and away ----------------------------------------------------------------------------------------------------
 
+    /** The board up or away with no reason given (kept for the tests that call it). */
     private void boardUp(boolean want) {
+        boardUp(want, want ? "up" : "away");
+    }
+
+    private void boardUp(boolean want, String why) {
         if (want) {
+            noteShow(why);
             if (bug.getVisibility() != VISIBLE || bug.closing() || bug.stuck()) {
                 boolean fresh = bug.getVisibility() != VISIBLE;
                 bug.setVisibility(VISIBLE);
@@ -2085,16 +2122,50 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         if (!up) return;
         up = false;
+        noteHide(why);
         drop.fold(null);
         if (!bug.closing()) bug.close(() -> {
             if (!up) bug.setVisibility(INVISIBLE);
         });
     }
 
+    /** The game the board last showed, and when (the launcher's alerts for it are let go while it is still showing it). */
+    private String shownGame;
+    private long shownAt;
+    /** A board that showed its match this recently is showing it still (away a moment for a pop-up, half time). */
+    static final long FOLLOWING_MS = 3 * 60_000L;
+
+    /** Pure: the match the board is showing now (null: none): on, its game the one it last showed, that recently. */
+    static String following(boolean on, String game, String shownGame, long shownAt, long now) {
+        if (!on || game == null || !game.equals(shownGame) || now - shownAt > FOLLOWING_MS || now < shownAt) return null;
+        return game;
+    }
+
+    /** Whether the board was last noted up (BoardLog: only its comings and goings are written down). */
+    private boolean loggedUp;
+
+    private void noteShow(String why) {
+        if (loggedUp) return;
+        loggedUp = true;
+        com.gathin.broadcast.BoardLog.show(getContext(), why);
+    }
+
+    private void noteHide(String why) {
+        if (!loggedUp) return;
+        loggedUp = false;
+        com.gathin.broadcast.BoardLog.hide(getContext(), why);
+    }
+
     /** The board away at once, not closing as a broadcaster's goes (the strap over it draws it itself). */
+    /** The board away with no reason given (kept for the tests that call it). */
     private void boardAway() {
+        boardAway("away");
+    }
+
+    private void boardAway(String why) {
         if (!up && bug.getVisibility() != VISIBLE) return;
         up = false;
+        noteHide(why);
         drop.fold(null);
         bug.setVisibility(INVISIBLE);
     }
@@ -2105,7 +2176,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         extras.setVisibility(want ? VISIBLE : INVISIBLE);
     }
 
-    private void hideAll() {
+    private void hideAll(String why) {
+        noteHide(why);
         up = false;
         bug.setVisibility(INVISIBLE);
         drop.gone();
@@ -2113,6 +2185,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (popup != null) {
             BroadcastView v = popup;
             popup = null;
+            popupKind = "";
+            v.stop();
             removeView(v);
         }
     }
@@ -2744,7 +2818,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 removeView(v);
             }
             if (card.asking) card.away();
-            boardAway();
+            boardAway("Scoreboard switched off in the menu");
         }
         if (started) update();
     }

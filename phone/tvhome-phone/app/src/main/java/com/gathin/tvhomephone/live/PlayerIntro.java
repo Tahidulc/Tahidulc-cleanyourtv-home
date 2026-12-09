@@ -732,6 +732,9 @@ final class PlayerIntro {
     }
 
     private void show(BroadcastView v, String kind) {
+        // One page at a time: one still up is taken down first, so what it put out of the way (the board) comes back.
+        BroadcastView was = view;
+        if (was != null && was != v && !was.isOver()) was.stop();
         view = v;
         viewKind = kind;
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(pw > 0 ? Math.round(pw) : -1, ph > 0 ? Math.round(ph) : -1);
@@ -746,6 +749,11 @@ final class PlayerIntro {
         }
         if ("studio".equals(kind)) duck.accept(true);
         if (moment(kind)) momentChanged.run();
+    }
+
+    /** Whether a page that puts the board out of the way is up now (ScoreBoard brings it back once none is). */
+    boolean hidesBoardNow() {
+        return showing() && hidesBoard(viewKind);
     }
 
     /** The line-ups (either) and the strap (which draws the board itself as it folds into it): the board out of the way. */

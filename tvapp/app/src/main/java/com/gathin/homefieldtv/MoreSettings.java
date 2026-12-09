@@ -312,6 +312,9 @@ final class MoreSettings implements SettingsScreen.Pages {
         out.add(u);
         // If something goes wrong (AddedSettings' page): the last problem noted, and how to send it.
         out.add(AddedSettings.problemsRow());
+        // Why the scoreboard last went and came (BoardLog; all 50 with adb logcat -s HFBoard).
+        String board = com.gathin.broadcast.BoardLog.recent(tv, 3);
+        if (!board.isEmpty()) out.add(RowList.Row.note("The scoreboard's last shows and hides:\n" + board));
         // The logo catalogue's packs and their terms (AddedSettings' page).
         out.add(page(AddedSettings.LICENCES, "Logo packs' licences", "TV Logos and iptv-org, and the logos you make"));
         out.add(RowList.Row.note("Live TV, the guide, movies and TV shows come only from your own playlists, which stay on this TV "

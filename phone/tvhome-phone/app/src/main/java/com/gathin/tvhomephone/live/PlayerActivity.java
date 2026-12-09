@@ -735,6 +735,16 @@ public class PlayerActivity extends AppCompatActivity {
      * match the player found on the channel itself.
      */
     private Game channelGame() {
+        // Kept on the channel for the whole match (ChannelGame.Keep): the tile read again for the guide's next programme,
+        // a read that failed or Automatic finding nothing never takes it off the board.
+        long now = System.currentTimeMillis();
+        return keep.of(cur, tileOrFound(), g -> ScreenTime.game(g, now), now);
+    }
+
+    private final ChannelGame.Keep keep = new ChannelGame.Keep();
+
+    /** The tile's game for the channel playing, else (on Automatic) the match found on it. */
+    private Game tileOrFound() {
         return ChannelGame.of(info, cur, found, OverMatches.AUTO.equals(OverMatches.mode(this)));
     }
 

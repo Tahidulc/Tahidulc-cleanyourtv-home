@@ -564,6 +564,12 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             h.removeCallbacks(this);
             if (!running) return;
             long now = System.currentTimeMillis();
+            // Out of the way of a page over the picture (the line-ups, an intro, the strap): back by itself as soon as no
+            // page is up, even one that went without saying so (PlayerIntro).
+            if (view.getAlpha() < 1f && !pageUp.getAsBoolean()) {
+                view.setAlpha(1f);
+                com.gathin.broadcast.BoardLog.show(c, "a page over the picture went: the board back by itself");
+            }
             draw(now);
             varTick(now);
             // A pop-up on screen goes with the board's layer (the small window, the picture's own pop-ups over it).
@@ -886,6 +892,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
 
     void stop() {
         running = false;
+        noteHide(src instanceof FloatService ? "the board over other apps stopped" : "the player stopped (left, or the screen off)");
+        if (lastId != null && !lastId.isEmpty()) SHOWING.remove(lastId);
         testUntil = 0;
         addedUntil = 0;
         ScreenTime.clear(screen);
@@ -908,6 +916,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     /** The small window: the board alone, no drops (they'd cover the picture). */
     void small(boolean on) {
         small = on;
+        // The small window drops nothing: the alerts over other apps for its game are said as ever.
+        if (on && lastId != null && !lastId.isEmpty()) SHOWING.remove(lastId);
         if (on) {
             drops.clear();
             h.removeCallbacks(hide);
@@ -926,6 +936,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
 
     /** The channel or its game changed: everything read again at once. */
     void changed() {
+        if (lastId != null && !lastId.isEmpty()) SHOWING.remove(lastId);
+        noteHide("another channel or game");
         confirmedId = "";
         ScreenTime.clear(screen);
         screen.clear();
@@ -1117,6 +1129,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     // ---- drawing ---------------------------------------------------------------------------------------------------
 
     private void draw(long now) {
+        // Why the board is away when it is (BoardLog), set below as it is decided.
+        String away = null;
         OverlayBug.Look l = null;
         Game shown = null;
         if (mode == FOOTBALL_MODE) {
@@ -1183,7 +1197,13 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                         ftAt = now;
                         if (changed != null) changed.run();
                     }
-                    if (ftGone(now - ftAt, dropping || lineups.isOut() || under.mode() == BoardUnder.PENS || bug.pensShown() || mapView != null)) l = null;
+                    // Away only once the scores' latest read has it over too (or one source alone has said so a long
+                    // while): the channel's "FT" read off a graphic, or FotMob ahead, never takes it off in play.
+                    if (ftGone(now - ftAt, dropping || lineups.isOut() || under.mode() == BoardUnder.PENS || bug.pensShown() || mapView != null)
+                            && ftConfirmed(lastGot, id, now - ftAt)) {
+                        l = null;
+                        away = "full time (confirmed), shown its while";
+                    }
                 } else if (id.equals(ftFor)) {
                     ftFor = "";
                 }
@@ -1195,7 +1215,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                         htAt = now;
                         if (changed != null) changed.run();
                     }
-                    if (htGone(now - htAt, dropping || lineups.isOut() || stats.isOut() || mapView != null)) l = null;
+                    if (htGone(now - htAt, dropping || lineups.isOut() || stats.isOut() || mapView != null)) {
+                        l = null;
+                        away = "half time (back for the second half)";
+                    }
                 } else if (id.equals(htFor)) {
                     htFor = "";
                 }
@@ -1213,8 +1236,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             if (testGame != null) bug.game(testGame.id);
         }
         if (l != null && !l.f1 && now < addedUntil) testAdded(l, now);
-        // A replay on the channel (its own scoreboard gone, BugCover): away the same way, never in its own goal moment.
-        boolean replay = replayAway && l != null && !l.f1 && bug.bandLeft(now) <= 0;
+        // A replay on the channel (its own scoreboard gone, BugCover): away the same way, never in its own goal moment;
+        // and never longer than a replay can be (REPLAY_MOST_MS): back by itself, until the channel's is seen again.
+        if (replayAway && !replayCapped && replaySince > 0 && now - replaySince > REPLAY_MOST_MS) replayCapped = true;
+        boolean replay = replayAway() && l != null && !l.f1 && bug.bandLeft(now) <= 0;
         // A moment's pop-up (PlayerIntro: the kick-off, the restart after a goal, the second half) the same: the board is
         // never on the picture with it. Away in a goal's replays with the restart's pop-up still to come, it stays away until
         // that has been and gone, so it never comes back only to go again; then in with its swish.
@@ -1222,6 +1247,9 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 momentUp.getAsBoolean(), restartNext.getAsBoolean(), bug.getVisibility() != View.VISIBLE);
         if (popup) swishBack = true;
         if (l == null || hidden || replay || popup) {
+            noteHide(hidden ? "hidden by hand" : replay ? "the channel's own scoreboard gone (a replay)"
+                    : popup ? "a moment's pop-up (back once it has gone)" : away != null ? away
+                    : mode == NONE ? "no game for this channel" : "nothing to show");
             // Away as a broadcaster's goes: what is out beside it back in, wiped back into its first block, closed to a line.
             under.away();
             hideMap();
@@ -1235,6 +1263,9 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         }
         bug.set(l);
         live = l.live;
+        noteShow(shown == null ? (l.f1 ? "F1" : "a made-up game") : "game " + shown.id + (shown.state == Game.PRE ? " before kick-off"
+                : shown.state == Game.POST ? " FT" : shown.halftime ? " HT" : " live") + (channelGame ? "" : " (followed)"));
+        if (!small && shown != null && shown.id != null && mode == FOOTBALL_MODE) SHOWING.put(shown.id, now);
         if (bug.getVisibility() != View.VISIBLE || bug.closing() || bug.stuck()) {
             boolean fresh = bug.getVisibility() != View.VISIBLE;
             // From nothing when it was away (a new channel, switched back on); from where it was if it was going.
@@ -2617,6 +2648,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
 
     void hidden(boolean on) {
         hidden = on;
+        // Hidden by hand: the alerts over other apps for its game are the family's again.
+        if (on && lastId != null && !lastId.isEmpty()) SHOWING.remove(lastId);
         draw(System.currentTimeMillis());
     }
 
@@ -2630,6 +2663,13 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     final com.gathin.broadcast.LivePlay play = new com.gathin.broadcast.LivePlay();
     /** The classic pop-up up, or a goal's restart pop-up still to come (PlayerIntro): what comes out of the board waits. */
     private java.util.function.BooleanSupplier introBusy = () -> false;
+
+    /** A page over the picture the board is out of the way of now (the host's: PlayerIntro.hidesBoardNow). */
+    private java.util.function.BooleanSupplier pageUp = () -> true;
+
+    void pageUp(java.util.function.BooleanSupplier s) {
+        pageUp = s == null ? () -> true : s;
+    }
 
     void introBusy(java.util.function.BooleanSupplier s) {
         introBusy = s == null ? () -> false : s;
@@ -2677,15 +2717,72 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     void replay(boolean away) {
         if (away == replayAway) return;
         replayAway = away;
+        replaySince = away ? System.currentTimeMillis() : 0;
+        replayCapped = false;
         play.bug(away, System.currentTimeMillis());
         draw(System.currentTimeMillis());
         // Back for live play: what waited comes out.
         if (!away && !drops.isEmpty()) h.post(nextDrop);
     }
 
-    /** Whether the board is away in a replay now. */
+    /** Whether the board is away in a replay now (never longer than REPLAY_MOST_MS at a time). */
     boolean replayAway() {
-        return replayAway;
+        return replayAway && !replayCapped;
+    }
+
+    /** A replay is never longer than this: away for the channel's scoreboard gone longer, the board comes back by itself. */
+    static final long REPLAY_MOST_MS = 90_000L;
+    /** Since when the channel's own scoreboard has been gone (0: it is there), and whether its longest is up. */
+    private long replaySince;
+    private boolean replayCapped;
+
+    /** Full time said by one source alone counts for going after this long at most. */
+    static final long FT_UNCONFIRMED_MS = 15 * 60_000L;
+
+    /**
+     * Pure: whether full time on the board is confirmed by the data for game id: the scores' latest read (latest) has it
+     * over, or it has been shown unconfirmed for FT_UNCONFIRMED_MS.
+     */
+    static boolean ftConfirmed(Game latest, String id, long shownFor) {
+        if (latest != null && latest.id != null && latest.id.equals(id) && latest.state == Game.POST) return true;
+        return shownFor >= FT_UNCONFIRMED_MS;
+    }
+
+    // ---- why it went and came (BoardLog), and what it shows for the alerts over other apps ------------------------------
+
+    /** Whether the board was last noted up: only its comings and goings are written down. */
+    private boolean loggedUp;
+
+    private void noteShow(String why) {
+        if (loggedUp) return;
+        loggedUp = true;
+        com.gathin.broadcast.BoardLog.show(c, (src instanceof FloatService ? "over other apps: " : "") + why);
+    }
+
+    private void noteHide(String why) {
+        if (!loggedUp) return;
+        loggedUp = false;
+        com.gathin.broadcast.BoardLog.hide(c, (src instanceof FloatService ? "over other apps: " : "") + why);
+    }
+
+    /** Each game a board shows (the player's, the one over other apps) and when it last showed it (any thread reads it). */
+    static final java.util.concurrent.ConcurrentHashMap<String, Long> SHOWING = new java.util.concurrent.ConcurrentHashMap<>();
+    /** A board that showed the match this recently is showing it still (away a moment for a pop-up, a replay, half time). */
+    static final long SHOWING_MS = 3 * 60_000L;
+
+    /**
+     * Whether a board is showing the alert's match now and says this kind of event itself (its own drop or pop-up): then the
+     * alert's notification and its pop-up over other apps are let go, so the same goal (card, VAR, full time) never shows
+     * twice. Keyed by the match: another match's goal still notifies.
+     */
+    public static boolean saysItself(Context c, Events.Alert a, long now) {
+        if (a == null || a.game == null || a.game.id == null) return false;
+        return saysItself(SHOWING.get(a.game.id), now, shows(c, group(a.kind)) && !"lineups".equals(a.kind));
+    }
+
+    /** Pure: the board last showed the match at seenAt (null: never), now, and it says this kind itself (kindOn). */
+    static boolean saysItself(Long seenAt, long now, boolean kindOn) {
+        return kindOn && seenAt != null && now - seenAt >= 0 && now - seenAt <= SHOWING_MS;
     }
 
     void preview(boolean on) {
@@ -2796,7 +2893,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     @Override public void onShown(Events.Alert a) {
         if (!running || a == null || !shows(c, group(a.kind))) return;
         // Over a film or another app, the alert pops up instead (Popups); only the live player's board drops it.
-        if (!(src instanceof ScoreOverlay) && com.gathin.tvhomephone.sports.Popups.wants(c, a)) return;
+        if (!(src instanceof ScoreOverlay) && com.gathin.tvhomephone.sports.Popups.wants(c, a)
+                && !saysItself(c, a, System.currentTimeMillis())) return;
         if (small) return;
         Drop d = drop(a);
         Game g = a.game;

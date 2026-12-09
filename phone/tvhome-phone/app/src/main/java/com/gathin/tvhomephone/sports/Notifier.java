@@ -86,6 +86,13 @@ public final class Notifier {
     private static void show(Context c, Events.Alert a) {
         // The scoreboard over the picture drops it too, while one is up.
         com.gathin.tvhomephone.live.LiveAlerts.shown(a);
+        // A scoreboard showing this match says it itself (its own drop or pop-up): no notification or pop-up over the
+        // apps for the same event as well. Another match's still comes (ScoreBoard.saysItself: keyed by the match).
+        if (com.gathin.tvhomephone.live.ScoreBoard.saysItself(c, a, System.currentTimeMillis())) {
+            com.gathin.broadcast.BoardLog.note(c, "dedupe", "alert " + a.kind + " for game " + (a.game == null ? "" : a.game.id)
+                    + " said by the scoreboard: no notification over the apps too");
+            return;
+        }
         String channel = a.kind.startsWith("f1") ? F1 : "weather".equals(a.kind) ? WEATHER : "reminder".equals(a.kind) ? REMINDERS : ALERTS;
         if ("goal".equals(a.kind) && a.game != null && clubGoal(a.kind, NotifCard.side(a), a.game.homeId, a.game.awayId, Clubs.starred(c))) channel = CLUB_GOALS;
         // It pops up over the apps: the notification then sounds without its own banner covering the pop-up.

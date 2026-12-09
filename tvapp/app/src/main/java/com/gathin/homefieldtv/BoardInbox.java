@@ -39,6 +39,28 @@ final class BoardInbox {
         ftLate = late;
     }
 
+    /**
+     * The match the board is showing now (null: none): up, or away a moment for its own pop-up, the strap, a replay or
+     * half time. Its own events are said by the board itself, so the launcher's card over the app for the same event is let
+     * go even while the board is away for its own goal pop-up: never the same goal twice.
+     */
+    private static volatile String following;
+
+    /** The match the board is showing now (main thread), or null. */
+    static void following(String gameId) {
+        following = gameId;
+    }
+
+    /**
+     * Pure: whether the launcher's alert of kind for alertGame is let go because the board is showing that match
+     * (following) and says that kind of event itself (goals, cards, VAR, half and full time, the kick-off, substitutions).
+     * Another match's alert is not.
+     */
+    static boolean saidByBoard(String following, String alertGame, String kind) {
+        if (following == null || alertGame == null || !following.equals(alertGame)) return false;
+        return BoardAlert.boardSaysIt(kind) || "sub".equals(kind) || "subs".equals(kind) || "yellow".equals(kind) || "pen".equals(kind);
+    }
+
     /** The full-time graphics for this game are due or up (null: none): the launcher's own full time and table for it are let go. */
     static void hold(String gameId) {
         ftHold = gameId;
@@ -56,6 +78,7 @@ final class BoardInbox {
             up = false;
             game = null;
         }
+        following = null;
     }
 
     /** Whether the board takes alerts now (the tests; the launcher's answer). */
@@ -72,6 +95,11 @@ final class BoardInbox {
         int what = BoardAlert.decide(up && b != null, game, a.gameId, a.kind, paged, ftLate, ftHold);
         if (what == BoardAlert.SAID && com.gathin.broadcast.FullTime.holds(ftHold, a.gameId, a.kind)) {
             return BoardAlert.answer(true, "the full-time graphics say it");
+        }
+        // The board showing this match says its events itself, even away a moment for its own pop-up: no card as well.
+        if (what == BoardAlert.NOT_UP && !paged && saidByBoard(following, a.gameId, a.kind)) {
+            com.gathin.broadcast.BoardLog.note(null, "dedupe", "launcher's " + a.kind + " for game " + a.gameId + " let go: the scoreboard says it");
+            return BoardAlert.answer(true, "the scoreboard is showing this match and says it itself");
         }
         if (what == BoardAlert.NOT_UP) return BoardAlert.answer(false, b == null || !up ? "the scoreboard isn't up over the channel" : "full time is nearly over");
         if (what == BoardAlert.SAID) return BoardAlert.answer(true, "the scoreboard says its own game's itself");
