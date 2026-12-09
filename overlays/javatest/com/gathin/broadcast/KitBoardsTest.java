@@ -214,4 +214,26 @@ public class KitBoardsTest {
         // Team Capsule keeps the Europa League's charcoal
         assertEquals(0xFF1F2024, KitBoards.capColour(null, "uefa.europa", "UEFA Europa League"));
     }
+
+    @Test public void skyRibbonInTheChampionsLeagueIsTheBroadcastBarsColour() {
+        int bar = KitBoards.compColour(CompBug.Kind.UCL, "UEFA Champions League");
+        assertEquals(0xFF132A86, bar);
+        assertEquals(0xFF000000 | TilesBoard.compColour(CompBug.Kind.UCL), bar);
+        // by its slug, by the competition the board was told, or by its name alone
+        assertEquals(bar, KitBoards.ribbonColour(null, "uefa.champions", "UEFA Champions League"));
+        assertEquals(bar, KitBoards.ribbonColour(CompBug.Kind.UCL, "", ""));
+        assertEquals(bar, KitBoards.ribbonColour(null, "", "UEFA Champions League"));
+        // never Team Capsule's navy, which Sky Stack keeps for it
+        assertEquals(0xFF0A1A4F, KitBoards.capColour(null, "uefa.champions", "UEFA Champions League"));
+        assertEquals(0xFF0A1A4F, KitBoards.skyColour(null, "uefa.champions", "UEFA Champions League"));
+        assertTrue(KitBoards.ribbonColour(null, "uefa.champions", "") != KitBoards.skyColour(null, "uefa.champions", ""));
+        // its endcaps shaded as the Broadcast Bar shades its own: a touch lighter at the top, a touch deeper at the foot
+        int[] shades = KitBoards.ribbonShades(bar, null, "uefa.champions", "UEFA Champions League");
+        assertArrayEquals(new int[]{CompBug.lighter(bar, 0.07f), CompBug.darker(bar, 0.08f)}, shades);
+        // every other competition as before: the Sky blue for the Premier League, the Europa League's orange
+        assertEquals(KitBoards.SKY_PREMIER, KitBoards.ribbonColour(null, "eng.1", "Premier League"));
+        assertEquals(0xFFE8650F, KitBoards.ribbonColour(null, "uefa.europa", "UEFA Europa League"));
+        assertArrayEquals(KitBoards.skyShades(KitBoards.SKY_PREMIER),
+                KitBoards.ribbonShades(KitBoards.SKY_PREMIER, null, "eng.1", "Premier League"));
+    }
 }

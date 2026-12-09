@@ -492,14 +492,16 @@ public final class KitBoards {
         int saved = cv.save();
         cv.clipPath(outer);
         if (sky) {
-            // Sky Ribbon's endcaps in its own blue with the chevron over them (the clock's red in added time)
-            skyGround(cv, left, 0, x[1], u, skyColour(d));
+            // Sky Ribbon's endcaps in its own blue with the chevron over them (the clock's red in added time); in the
+            // Champions League the Broadcast Bar's colour for it, shaded as the Broadcast Bar shades it
+            int ribbon = ribbonColour(d.compKind, d.compSlug, d.comp);
+            skyGround(cv, left, 0, x[1], u, ribbon, ribbonShades(ribbon, d.compKind, d.compSlug, d.comp));
             if (d.stoppage) {
                 fill.setColor(0xFF000000);
                 fill.setShader(c.lgradient(0, 0, 0, u, CompBug.lighter(RED, 0.07f), CompBug.darker(RED, 0.08f)));
                 cv.drawRect(x[6], 0, right, u, fill);
             } else {
-                skyGround(cv, x[6], 0, right, u, skyColour(d));
+                skyGround(cv, x[6], 0, right, u, ribbon, ribbonShades(ribbon, d.compKind, d.compSlug, d.comp));
             }
             // the clubs' sections and the seam between their wells flat white
             fill.setShader(null);
@@ -753,7 +755,11 @@ public final class KitBoards {
      * (CompBug.lgradient), its bands made on size change.
      */
     private void skyGround(Canvas cv, float l, float t, float rr, float b, int comp) {
-        int[] shade = skyShades(comp);
+        skyGround(cv, l, t, rr, b, comp, skyShades(comp));
+    }
+
+    /** The same over shades of its own, {top, foot} (Sky Ribbon's in the Champions League: the Broadcast Bar's). */
+    private void skyGround(Canvas cv, float l, float t, float rr, float b, int comp, int[] shade) {
         fill.setColor(0xFF000000);
         fill.setShader(c.lgradient(0, t, 0, b, shade[0], shade[1]));
         cv.drawRect(l, t, rr, b, fill);
@@ -785,6 +791,28 @@ public final class KitBoards {
         }
         int c = capColour(watched, slug, name);
         return c == 0xFF37003C || c == PL_PURPLE ? SKY_PREMIER : c;
+    }
+
+    /**
+     * Pure: Sky Ribbon's endcaps' colour: in the Champions League the Broadcast Bar's colour for it (compColour, which is
+     * TilesBoard.compColour(UCL), never Team Capsule's navy), any other competition's its Sky colour (skyColour). Sky Stack
+     * keeps skyColour for the Champions League too.
+     */
+    public static int ribbonColour(CompBug.Kind watched, String slug, String name) {
+        if (champions(watched, slug, name)) return compColour(CompBug.Kind.UCL, name);
+        return skyColour(watched, slug, name);
+    }
+
+    /** Pure: Sky Ribbon's endcaps' {top, foot}: the Broadcast Bar's fall in the Champions League, else skyShades. */
+    static int[] ribbonShades(int ribbon, CompBug.Kind watched, String slug, String name) {
+        if (champions(watched, slug, name)) return new int[]{CompBug.lighter(ribbon, 0.07f), CompBug.darker(ribbon, 0.08f)};
+        return skyShades(ribbon);
+    }
+
+    /** Pure: a Champions League game (its slug, else the competition it is known as, else its name). */
+    static boolean champions(CompBug.Kind watched, String slug, String name) {
+        if ("uefa.champions".equals(CompIcons.slugOf(slug, name))) return true;
+        return TilesBoard.compOf(watched, name) == CompBug.Kind.UCL;
     }
 
     /** The Premier League's Sky ground, a marker colour for skyShades (its top shade). */
