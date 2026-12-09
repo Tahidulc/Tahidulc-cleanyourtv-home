@@ -2,10 +2,8 @@ package com.gathin.homefieldtv;
 
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
-import android.widget.FrameLayout;
 
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Library;
@@ -53,14 +51,9 @@ final class ReminderScreen extends Screen {
     }
 
     @Override View build() {
-        FrameLayout f = new FrameLayout(tv);
+        // The card placed from the size it is given (ReminderCard.place): whole inside the screen's safe area.
         face = new ReminderCard.Face(tv, r, answer);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.px(ReminderCard.Face.W), face.heightPx(),
-                Gravity.TOP | Gravity.END);
-        lp.topMargin = Ui.px(56);
-        lp.rightMargin = Ui.px(64);
-        f.addView(face, lp);
-        return f;
+        return new ReminderCard.Stage(tv, face);
     }
 
     @Override boolean overlay() {
@@ -72,9 +65,7 @@ final class ReminderScreen extends Screen {
     }
 
     @Override void opening() {
-        face.setAlpha(0f);
-        face.setTranslationX(Ui.f(60));
-        face.animate().alpha(1f).translationX(0f).setDuration(260).setInterpolator(Fade.EASE).start();
+        ReminderCard.slideIn(face);
         h.postDelayed(gone, ReminderCard.SHOW_MS);
     }
 

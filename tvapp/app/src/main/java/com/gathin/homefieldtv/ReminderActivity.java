@@ -6,8 +6,6 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
-import android.widget.FrameLayout;
 
 import com.gathin.homefieldtv.engine.Reminders;
 
@@ -37,14 +35,9 @@ public final class ReminderActivity extends Activity implements ReminderCard.Fac
         }
         r = got.get(0);
         ReminderCard.Looks.ready(this);
-        FrameLayout root = new FrameLayout(this);
+        // The card placed from the size the window is given (ReminderCard.place): whole inside the safe area.
         ReminderCard.Face face = new ReminderCard.Face(this, r, this);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(Ui.px(ReminderCard.Face.W), face.heightPx(),
-                Gravity.TOP | Gravity.END);
-        lp.topMargin = Ui.px(56);
-        lp.rightMargin = Ui.px(64);
-        root.addView(face, lp);
-        setContentView(root);
+        setContentView(new ReminderCard.Stage(this, face));
         face.requestFocus();
         h.postDelayed(this::close, ReminderCard.SHOW_MS);
         long left = r.start - System.currentTimeMillis();

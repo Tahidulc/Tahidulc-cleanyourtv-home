@@ -230,12 +230,15 @@ final class ReminderCard {
             Looks.ready(app);
             wm = app.getSystemService(WindowManager.class);
             face = new Face(app, r, this);
-            lp = new WindowManager.LayoutParams(Ui.px(Face.W), face.heightPx(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            // Placed from the screen's own size (never from margins counted off its right edge): whole inside its safe
+            // area whatever the scale the app worked out.
+            int[] screen = screen(wm, app), at = place(screen[0], screen[1], Ui.s, face.heightPx());
+            lp = new WindowManager.LayoutParams(at[2], at[3], WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
-            lp.gravity = Gravity.TOP | Gravity.END;
-            lp.x = Ui.px(64);
-            lp.y = Ui.px(56);
+            lp.gravity = Gravity.TOP | Gravity.LEFT;
+            lp.x = at[0];
+            lp.y = at[1];
             lp.setTitle("Homefield TV reminder");
         }
 
@@ -246,9 +249,7 @@ final class ReminderCard {
             } catch (RuntimeException e) {
                 return false;
             }
-            face.setAlpha(0f);
-            face.setTranslationX(Ui.f(60));
-            face.animate().alpha(1f).translationX(0f).setDuration(260).setInterpolator(Fade.EASE).start();
+            slideIn(face);
             // A second and a half, then the remote is the card's.
             h.postDelayed(() -> {
                 if (gone) return;
@@ -291,6 +292,93 @@ final class ReminderCard {
                 Reminders.Reminder next = waiting.poll();
                 if (next != null) show(app, next);
             }).start();
+        }
+    }
+
+    // ---- where the card goes ------------------------------------------------------------------------------------
+
+    /** The safe area's margin on each side, a share of the screen's width and height (a TV's overscan): 5 %. */
+    static final float SAFE = 0.05f;
+    /** How far the card slides in from (design px), toward the right. */
+    static final float SLIDE = 60f;
+
+    /**
+     * Pure: where the card goes on a screen sw x sh (px), at the app's scale s (screen px a design px) and its height
+     * fullH (px) at its full width: {left, top, width, height}, at the top right of the safe area (SAFE in from each
+     * edge) and always whole inside it. Where the screen is smaller than the scale says (a TV whose size changed, an
+     * overscanned or squeezed window) the card is made smaller as a whole, its words as they are, never pushed off.
+     */
+    static int[] place(int sw, int sh, float s, int fullH) {
+        int mx = (int) Math.ceil(Math.max(0, sw) * SAFE), my = (int) Math.ceil(Math.max(0, sh) * SAFE);
+        float fw = Face.W * (s > 0f ? s : 1f), fh = Math.max(1, fullH);
+        float k = Math.min(1f, Math.min(Math.max(1, sw - 2 * mx) / fw, Math.max(1, sh - 2 * my) / fh));
+        int w = Math.max(1, (int) Math.floor(fw * k)), h = Math.max(1, (int) Math.floor(fh * k));
+        return new int[]{Math.max(mx, sw - mx - w), my, w, h};
+    }
+
+    /** The screen's size in px {width, height}, as the window over other apps is placed on it. */
+    @SuppressWarnings("deprecation")
+    static int[] screen(WindowManager wm, Context c) {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Rect b = wm.getMaximumWindowMetrics().getBounds();
+                if (b.width() > 0 && b.height() > 0) return new int[]{b.width(), b.height()};
+            }
+            android.graphics.Point p = new android.graphics.Point();
+            wm.getDefaultDisplay().getRealSize(p);
+            if (p.x > 0 && p.y > 0) return new int[]{p.x, p.y};
+        } catch (RuntimeException ignored) {
+            // the metrics, below
+        }
+        android.util.DisplayMetrics dm = c.getResources().getDisplayMetrics();
+        return new int[]{Math.max(1, dm.widthPixels), Math.max(1, dm.heightPixels)};
+    }
+
+    /**
+     * The card coming in: faded in from a little to the right (Lite: faded only), its slide always back to nothing at
+     * the end, cut short or not.
+     */
+    static void slideIn(View face) {
+        boolean lite = Motion.lite();
+        face.animate().cancel();
+        face.setAlpha(0f);
+        face.setTranslationX(lite ? 0f : Ui.f(SLIDE));
+        face.animate().alpha(1f).translationX(0f).setDuration(lite ? 160 : 260).setInterpolator(Fade.EASE)
+                .setListener(new android.animation.AnimatorListenerAdapter() {
+                    @Override public void onAnimationCancel(android.animation.Animator a) {
+                        face.setTranslationX(0f);
+                    }
+
+                    @Override public void onAnimationEnd(android.animation.Animator a) {
+                        face.setTranslationX(0f);
+                        face.animate().setListener(null);
+                    }
+                }).start();
+    }
+
+    /**
+     * Where the card goes inside Homefield TV and ReminderActivity: the whole screen, the card placed (place) from
+     * the size this is actually given, so it is whole inside the safe area whatever the screen.
+     */
+    static final class Stage extends android.view.ViewGroup {
+        final Face face;
+
+        Stage(Context c, Face face) {
+            super(c);
+            this.face = face;
+            addView(face);
+        }
+
+        @Override protected void onMeasure(int ws, int hs) {
+            int w = MeasureSpec.getSize(ws), h = MeasureSpec.getSize(hs);
+            setMeasuredDimension(w, h);
+            int[] at = place(w, h, Ui.s, face.heightPx());
+            face.measure(MeasureSpec.makeMeasureSpec(at[2], MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(at[3], MeasureSpec.EXACTLY));
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int[] at = place(r - l, b - t, Ui.s, face.heightPx());
+            face.layout(at[0], at[1], at[0] + at[2], at[1] + at[3]);
         }
     }
 
@@ -340,6 +428,11 @@ final class ReminderCard {
         static final float TITLE_Y = 250f, SUB_GAP = 36f, MSG_GAP = 38f, BUTTONS_GAP = 60f, FOOT_GAP = 66f, PAD = 36f,
                 TITLE_ROOM = 0.62f, TITLE_SPACING = 0.95f, MSG_SPACING = 1.2f;
         static final int TITLE_LINES = 3, MSG_LINES = 2;
+        /**
+         * A game's picture at the right (design px: left, top, right, bottom; 16:9), its title and the line under it kept
+         * to its left (ART_GAP clear of it), the message and the buttons below it.
+         */
+        static final float ART_L = 416f, ART_T = 96f, ART_R = 764f, ART_B = 292f, ART_GAP = 20f;
         static final int WATCH = 0, AGAIN = 1, DISMISS = 2;
         static final String[] BUTTONS = {"Watch", "Remind again in 5 min", "Dismiss"}, KEYS = {"OK", "", "BACK"};
         private final Reminders.Reminder r;
@@ -434,11 +527,12 @@ final class ReminderCard {
             if (w == laidW && titleL != null) return;
             laidW = w;
             read();
-            float pad = Ui.f(PAD), across = w - pad * 2f;
+            float pad = Ui.f(PAD), across = w - pad * 2f, room = titleRoom(w);
             String title = r.title == null || r.title.isEmpty() ? (r.isGame() ? "Your game" : "Your programme") : r.title;
-            titleL = InfoCard.lines(title, titleP, Math.round(w * TITLE_ROOM), TITLE_LINES, TITLE_SPACING);
+            titleL = InfoCard.lines(title, titleP, Math.round(room), TITLE_LINES, TITLE_SPACING);
             msgL = InfoCard.lines(msg, msgP, Math.round(across), MSG_LINES, MSG_SPACING);
-            subFit = Ui.fit(sub, subP, across);
+            // A game's line under its title beside its picture: kept to the title's room.
+            subFit = Ui.fit(sub, subP, r.isGame() ? room : across);
             // A logo not there (yet): the channel's name on its tile, in two lines and smaller rather than cut (26 px
             // down to 15, then cut).
             int tile = Math.round(Ui.f(120f - 16f));
@@ -455,6 +549,23 @@ final class ReminderCard {
             msgTop = subBase + Ui.f(MSG_GAP) - msgL.getLineBaseline(0);
             buttonsY = msgTop + msgL.getLineBaseline(msgL.getLineCount() - 1) + Ui.f(BUTTONS_GAP);
             tall = buttonsY + Ui.f(FOOT_GAP);
+            if (r.isGame()) tall = Math.max(tall, Ui.f(ART_B + 140f));
+        }
+
+        /** The title's room (screen px) at width w: a game's to the left of its picture, a programme's TITLE_ROOM of it. */
+        float titleRoom(float w) {
+            return r.isGame() ? Ui.f(ART_L - PAD - ART_GAP) : w * TITLE_ROOM;
+        }
+
+        /** Where a game's picture goes (screen px, the card at its full width). */
+        void artRect(RectF into) {
+            into.set(Ui.f(ART_L), Ui.f(ART_T), Ui.f(ART_R), Ui.f(ART_B));
+        }
+
+        /** The title's lines and their widths, the title's room (for the tests): none wider than the room. */
+        android.text.StaticLayout titleLayout() {
+            lay(Ui.f(W));
+            return titleL;
         }
 
         /** Pure enough: a laid-out block whole in its width (no line cut, none wider). */
@@ -465,10 +576,20 @@ final class ReminderCard {
             return true;
         }
 
-        /** Its height (screen px) for its words at its width: Face.H, taller for more lines of title or message. */
+        /**
+         * Its height (screen px) for its words at its full width (Ui.f(W)): Face.H, taller for more lines of title or
+         * message (a game's never shorter than its picture needs). Given less room (ReminderCard.place) it is drawn
+         * smaller as a whole, never cut.
+         */
         int heightPx() {
             lay(Ui.f(W));
             return Math.round(tall);
+        }
+
+        /** How much smaller than its full width it is drawn (1: as designed). */
+        float k() {
+            float full = Ui.f(W);
+            return getWidth() <= 0 || full <= 0f ? 1f : Math.min(1f, getWidth() / full);
         }
 
         /** How many lines its title and its message take (for the tests). */
@@ -531,8 +652,10 @@ final class ReminderCard {
             return String.format(java.util.Locale.UK, "Starts in %d:%02d", s / 60, s % 60);
         }
 
-        @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
-            super.onSizeChanged(w, h, ow, oh);
+        @Override protected void onSizeChanged(int vw, int vh, int ow, int oh) {
+            super.onSizeChanged(vw, vh, ow, oh);
+            // Drawn at its full width, scaled to the room it was given (k).
+            float k = k(), w = vw / k, h = vh / k;
             float rad = Ui.f(Look07.R_MENU);
             clip.reset();
             clip.addRoundRect(new RectF(0, 0, w, h), rad, rad, android.graphics.Path.Direction.CW);
@@ -546,9 +669,12 @@ final class ReminderCard {
         @Override protected void onDraw(Canvas c) {
             read();
             if (pic == null && index >= 0) pic = ProgrammePictures.peek(ch, sched, index);
-            float w = getWidth(), h = getHeight(), pad = Ui.f(PAD);
-            if (w <= 0 || h <= 0) return;
+            if (getWidth() <= 0 || getHeight() <= 0) return;
+            // Laid out and drawn at its full width, scaled as a whole to the room it was given (never cut).
+            float k = k(), w = Ui.f(W), h = getHeight() / k, pad = Ui.f(PAD);
             lay(w);
+            c.save();
+            c.scale(k, k);
             c.save();
             c.clipPath(clip);
             // The programme's picture filling it; else the channel's logo large on its own colour (never blank).
@@ -560,7 +686,8 @@ final class ReminderCard {
                 int col = Logos.colour(r.logo);
                 fill.setColor(col == 0 ? 0xFF1E2430 : col);
                 c.drawRect(0, 0, w, h, fill);
-                rect.set(w * 0.52f, h * 0.16f, w - pad, h * 0.62f);
+                if (r.isGame()) artRect(rect);
+                else rect.set(w * 0.52f, h * 0.16f, w - pad, h * 0.62f);
                 Logos.draw(c, r.logo, rect, redraw);
             }
             c.drawRect(0, 0, w, h, shade);
@@ -605,15 +732,16 @@ final class ReminderCard {
             for (int i = 0; i < BUTTONS.length; i++) bx += button(c, bx, cy, KEYS[i], BUTTONS[i], i == focus) + Ui.f(14f);
 
             // Its time running out, along its foot.
-            float k = 1f - Math.min(1f, (android.os.SystemClock.uptimeMillis() - shownAt) / (float) SHOW_MS);
+            float left01 = 1f - Math.min(1f, (android.os.SystemClock.uptimeMillis() - shownAt) / (float) SHOW_MS);
             fill.setColor(0x1FFFFFFF);
             c.save();
             c.clipPath(clip);
             c.drawRect(0, h - Ui.f(6f), w, h, fill);
             fill.setColor(Look07.AMBER);
-            c.drawRect(0, h - Ui.f(6f), w * k, h, fill);
+            c.drawRect(0, h - Ui.f(6f), w * left01, h, fill);
             c.restore();
-            if (k > 0f && !com.gathin.homefieldtv.engine.Exec.inline) postInvalidateDelayed(250);
+            c.restore();
+            if (left01 > 0f && !com.gathin.homefieldtv.engine.Exec.inline) postInvalidateDelayed(250);
         }
 
         /** A button: its key in a chip (none for Remind again), then what it does; the remote's white, the others on glass. */
