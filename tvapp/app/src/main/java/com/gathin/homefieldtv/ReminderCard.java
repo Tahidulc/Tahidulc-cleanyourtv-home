@@ -28,6 +28,7 @@ import android.view.View;
 import android.view.WindowManager;
 
 import com.gathin.homefieldtv.engine.Reminders;
+import com.gathin.homefieldtv.sports.SportsData;
 
 import java.util.ArrayDeque;
 
@@ -409,6 +410,11 @@ final class ReminderCard {
      * them, the message two, and the panel grows taller for them (heightPx, which its window and its places take), its buttons
      * below them; only a title longer than three lines, or a message longer than two,
      * ends in an ellipsis.
+     *
+     * <p>A football game's card has the match's own picture at its right (MatchPicture, drawn by MatchArt): the two
+     * clubs' crests large on their kit colours either side of a split, the competition's icon and the kick-off; a
+     * featured player of each club over his side where both clubs' squads have a cut-out (looked for once, off the main
+     * thread, never in Light). Its title and the line under it keep to the left of it.
      */
     static final class Face extends View {
         interface Answer {
@@ -447,7 +453,9 @@ final class ReminderCard {
                 buttonP = Type.paint(21f, Type.SEMIBOLD, Look07.INK), nameP = Type.paint(26f, Type.BOLD, Look07.L1),
                 pillP = Type.paint(20f, Type.BOLD, Look07.INK);
         private final RectF rect = new RectF();
-        private final android.graphics.Path clip = new android.graphics.Path();
+        private final android.graphics.Path clip = new android.graphics.Path(), artClip = new android.graphics.Path();
+        /** A football game's own picture (MatchPicture: its crests on its kit colours, its players where found); "" none. */
+        private volatile String art = "";
         private final Runnable redraw = this::invalidate;
         /** The button the remote is on. */
         int focus = WATCH;
@@ -618,6 +626,7 @@ final class ReminderCard {
                 sub = KickOffs.sub(r, now);
                 msg = KickOffs.message(r.title, channel, r.sport, r.start, now);
                 pic = "";
+                matchArt();
                 return;
             }
             com.gathin.homefieldtv.engine.Guide.Schedule s = ch == null ? null : lib.schedule(ch.key);
@@ -635,6 +644,32 @@ final class ReminderCard {
             } else {
                 pic = "";
             }
+        }
+
+        /**
+         * A football game's picture at the right (MatchPicture): its crests at once, then, where both clubs' squads give
+         * a featured player's photo (looked for off the main thread), the players' picture in its place.
+         */
+        private void matchArt() {
+            com.gathin.homefieldtv.sports.Game g = SportsData.FOOTBALL.equals(r.sport) ? KickOffs.game(r) : null;
+            if (g == null) return;
+            art = MatchPicture.url(g, r.start, null, null);
+            if (com.gathin.homefieldtv.engine.Exec.inline) return;
+            Context app = getContext().getApplicationContext();
+            com.gathin.homefieldtv.engine.Exec.io(() -> {
+                String[] players = MatchPicture.players(app, g);
+                if (players == null) return;
+                com.gathin.homefieldtv.engine.Exec.main(() -> {
+                    art = MatchPicture.url(g, r.start, players[0], players[1]);
+                    invalidate();
+                });
+            });
+        }
+
+        /** The game's picture's address (for the tests): "" for a programme's, or a game the app can't draw. */
+        String art() {
+            read();
+            return art;
         }
 
         /** Pure: the reminder's message: "Your reminder: The Long Tide starts at 20:00 on Harbour TV", or that it has. */
@@ -664,6 +699,10 @@ final class ReminderCard {
                     new float[]{0f, 0.55f, 1f}, android.graphics.Shader.TileMode.CLAMP));
             foot.setShader(new android.graphics.LinearGradient(0, h * 0.42f, 0, h, 0x000B0B0F, 0xF00B0B0F,
                     android.graphics.Shader.TileMode.CLAMP));
+            RectF a = new RectF();
+            artRect(a);
+            artClip.reset();
+            artClip.addRoundRect(a, Ui.f(26f), Ui.f(26f), android.graphics.Path.Direction.CW);
         }
 
         @Override protected void onDraw(Canvas c) {
@@ -688,7 +727,19 @@ final class ReminderCard {
                 c.drawRect(0, 0, w, h, fill);
                 if (r.isGame()) artRect(rect);
                 else rect.set(w * 0.52f, h * 0.16f, w - pad, h * 0.62f);
-                Logos.draw(c, r.logo, rect, redraw);
+                // A football game's own picture (its crests on its kit colours; its players where found), rounded, a
+                // fine light edge round it; until it is made (or for another sport), the logo.
+                android.graphics.Bitmap m = art.isEmpty() ? null : Pics.get(art, Math.round(rect.width()), Math.round(rect.height()), Pics.FIT, redraw);
+                if (m != null) {
+                    c.save();
+                    c.clipPath(artClip);
+                    c.drawBitmap(m, null, rect, bmp);
+                    c.restore();
+                    edge.setStrokeWidth(Math.max(1f, Ui.f(1.5f)));
+                    c.drawRoundRect(rect, Ui.f(26f), Ui.f(26f), edge);
+                } else {
+                    Logos.draw(c, r.logo, rect, redraw);
+                }
             }
             c.drawRect(0, 0, w, h, shade);
             c.drawRect(0, 0, w, h, foot);

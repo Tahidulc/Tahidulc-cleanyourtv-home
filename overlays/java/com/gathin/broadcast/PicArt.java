@@ -26,7 +26,7 @@ import android.graphics.Shader;
  *   genre(kind, w, h)         a picture for what a programme is (PicSources.KINDS): a pitch, a court, a ring, a globe,
  *                             a projector's beam... in its colours, drawn in code (no picture of anyone, no words), its
  *                             motif toward the right where a place's words aren't
- *   fixture(home, away, ...)  a game: the two crests side by side on their clubs' colours
+ *   fixture(home, away, ...)  a game: the two crests on their kit colours either side of a split (MatchArt)
  *   brand(colour, w, h)       the channel's own ground with no logo: its colour, deep, softly lit
  * </pre>
  *
@@ -254,53 +254,12 @@ public final class PicArt {
     }
 
     /**
-     * A game's picture, w x h: the two clubs' colours either side of a slanted seam, their crests (null: a plain shield),
-     * toward the right where a place's words aren't.
+     * A game's picture, w x h, as a guide's place has it (MatchArt: the two clubs' kit colours either side of a slanted
+     * split, softly lit, their crests large; null: a plain shield), toward the right where a place's words aren't.
      */
     public static Bitmap fixture(Bitmap home, Bitmap away, int homeColour, int awayColour, int w, int h) {
-        Bitmap b = Bitmap.createBitmap(Math.max(2, w), Math.max(2, h), Bitmap.Config.ARGB_8888);
-        Canvas c = new Canvas(b);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
-        float W = b.getWidth(), H = b.getHeight(), u = H / 100f;
-        int hc = deep(homeColour), ac = deep(awayColour);
-        p.setShader(new LinearGradient(0, 0, W * 0.5f, H, lift(hc, 1.25f), hc, Shader.TileMode.CLAMP));
-        c.drawRect(0, 0, W, H, p);
-        Path right = new Path();
-        right.moveTo(W * 0.66f, 0);
-        right.lineTo(W, 0);
-        right.lineTo(W, H);
-        right.lineTo(W * 0.54f, H);
-        right.close();
-        p.setShader(new LinearGradient(W * 0.5f, 0, W, H, ac, lift(ac, 1.25f), Shader.TileMode.CLAMP));
-        c.drawPath(right, p);
-        // The seam: a thin light line.
-        p.setShader(null);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(1.2f * u);
-        p.setColor(0x55FFFFFF);
-        c.drawLine(W * 0.66f, 0, W * 0.54f, H, p);
-        p.setStyle(Paint.Style.FILL);
-        // A soft light behind each crest.
-        for (int i = 0; i < 2; i++) {
-            float cx = W * (i == 0 ? 0.42f : 0.78f);
-            p.setShader(new RadialGradient(cx, H * 0.5f, 46 * u, 0x40FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
-            c.drawCircle(cx, H * 0.5f, 46 * u, p);
-        }
-        p.setShader(null);
-        crest(c, p, home, W * 0.42f, H * 0.5f, 52 * u);
-        crest(c, p, away, W * 0.78f, H * 0.5f, 52 * u);
-        // Between them, a small light diamond.
-        Path d = new Path();
-        float cx = W * 0.6f, cy = H * 0.5f, r = 4.5f * u;
-        d.moveTo(cx, cy - r);
-        d.lineTo(cx + r, cy);
-        d.lineTo(cx, cy + r);
-        d.lineTo(cx - r, cy);
-        d.close();
-        p.setColor(0xE6FFFFFF);
-        c.drawPath(d, p);
-        vignette(c, p, W, H);
-        return b;
+        return MatchArt.draw(new MatchArt.Side(home, homeColour, null), new MatchArt.Side(away, awayColour, null), null, "",
+                MatchArt.GUIDE, false, w, h);
     }
 
     /** The channel's own ground with no logo: its colour, deep, lit softly from the right. */
@@ -315,31 +274,6 @@ public final class PicArt {
                 Shader.TileMode.CLAMP));
         c.drawRect(0, 0, w, h, p);
         return b;
-    }
-
-    private static void crest(Canvas c, Paint p, Bitmap crest, float cx, float cy, float size) {
-        if (crest != null && crest.getWidth() > 0 && crest.getHeight() > 0) {
-            float k = Math.min(size / crest.getWidth(), size / crest.getHeight());
-            float cw = crest.getWidth() * k, ch = crest.getHeight() * k;
-            Paint q = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
-            c.drawBitmap(crest, null, new RectF(cx - cw / 2f, cy - ch / 2f, cx + cw / 2f, cy + ch / 2f), q);
-            return;
-        }
-        Path s = new Path();
-        float w = size * 0.42f, t = cy - size * 0.46f;
-        s.moveTo(cx - w, t);
-        s.lineTo(cx + w, t);
-        s.lineTo(cx + w, cy + size * 0.05f);
-        s.cubicTo(cx + w, cy + size * 0.3f, cx + w * 0.4f, cy + size * 0.42f, cx, cy + size * 0.5f);
-        s.cubicTo(cx - w * 0.4f, cy + size * 0.42f, cx - w, cy + size * 0.3f, cx - w, cy + size * 0.05f);
-        s.close();
-        p.setColor(0x33FFFFFF);
-        c.drawPath(s, p);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(size * 0.035f);
-        p.setColor(0x80FFFFFF);
-        c.drawPath(s, p);
-        p.setStyle(Paint.Style.FILL);
     }
 
     // ---- the genres --------------------------------------------------------------------------------------------------

@@ -13,6 +13,7 @@ import android.graphics.Shader;
 import android.util.LruCache;
 
 import com.bumptech.glide.Glide;
+import com.gathin.broadcast.MatchArt;
 import com.gathin.broadcast.PicArt;
 import com.gathin.broadcast.PicPlace;
 import com.gathin.broadcast.PicSources;
@@ -323,11 +324,16 @@ final class ProgPics {
         String[] crests = PicSources.fixtureCrests(url);
         int[] cols = PicSources.fixtureColours(url);
         if (crests == null || cols == null) return null;
+        // A game's picture (MatchArt): a guide's (its crests, toward the right) or one seen whole (PicSources.match: the
+        // competition's icon, the kick-off and, where both are given, a featured player of each club).
+        String[] more = PicSources.matchMore(url);
         int cs = Math.round(size[1] * 0.6f);
         Bitmap home = crest(crests[0], cs), away = crest(crests[1], cs);
-        Bitmap b = PicArt.fixture(home, away, cols[0], cols[1], size[0], size[1]);
-        if (home != null) home.recycle();
-        if (away != null) away.recycle();
+        Bitmap comp = more == null ? null : crest(more[0], Math.round(size[1] * 0.16f));
+        Bitmap hp = more == null ? null : crest(more[2], size[1]), ap = hp == null ? null : crest(more[3], size[1]);
+        Bitmap b = MatchArt.draw(new MatchArt.Side(home, cols[0], hp), new MatchArt.Side(away, cols[1], ap), comp,
+                more == null ? "" : more[1], more == null ? MatchArt.GUIDE : MatchArt.CENTRE, false, size[0], size[1]);
+        for (Bitmap made : new Bitmap[]{home, away, comp, hp, ap}) if (made != null) made.recycle();
         return b;
     }
 

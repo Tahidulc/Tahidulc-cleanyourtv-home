@@ -154,6 +154,29 @@ public final class PicSources {
         return FIXTURE_AT + hex(homeColour) + FIELD + hex(awayColour) + FIELD + clean(homeCrest) + FIELD + clean(awayCrest);
     }
 
+    /**
+     * A game's picture seen whole (a reminder's, a match's tile: MatchArt, its split in the middle), with more on it: the
+     * competition's icon, the words under the "v" (its kick-off), each club's featured player's cut-out (addresses and
+     * words, "" for none).
+     */
+    public static String match(String homeCrest, String awayCrest, int homeColour, int awayColour, String comp, String label,
+            String homePlayer, String awayPlayer) {
+        return fixture(homeCrest, awayCrest, homeColour, awayColour) + FIELD + WHOLE + FIELD + clean(comp) + FIELD + clean(label)
+                + FIELD + clean(homePlayer) + FIELD + clean(awayPlayer);
+    }
+
+    /** match()'s mark: the picture is seen whole, its split in the middle. */
+    static final String WHOLE = "whole";
+
+    /** Pure: match()'s more {competition's icon, words, home player, away player}; null for a fixture() or another address. */
+    public static String[] matchMore(String url) {
+        String[] f = fields(url, FIXTURE_AT);
+        if (f == null || f.length < 5 || !WHOLE.equals(f[4])) return null;
+        String[] out = new String[4];
+        for (int i = 0; i < 4; i++) out[i] = f.length > 5 + i ? f[5 + i] : "";
+        return out;
+    }
+
     /** Pure: a fixture address's fields {home colour, away colour} and crests {home, away}; null for another address. */
     public static int[] fixtureColours(String url) {
         String[] f = fields(url, FIXTURE_AT);
