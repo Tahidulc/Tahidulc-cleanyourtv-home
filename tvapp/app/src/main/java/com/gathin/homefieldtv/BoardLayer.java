@@ -531,7 +531,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 List<Game> all = SportsData.football(5 * 60_000L);
                 handGames = pickable(all);
                 if (byHand && BoardPrefs.NO_GAME.equals(handGame)) g = null;
-                else if (byHand && !handGame.isEmpty()) g = byId(all, handGame);
+                else if (byHand && !handGame.isEmpty()) {
+                    // A game chosen (Choose a game: GamePickerScreen) stays on every channel until it has been over a
+                    // while (GamePick.KEEP_MS): then it goes, and the channel's own game is found again.
+                    g = GamePick.choose(handGame, all, () -> Matching.gameOn(lib, c, now, relevant(all, now)), GamePick.OVER,
+                            System.currentTimeMillis(), () -> BoardPrefs.setHand(getContext(), false, null, null));
+                }
                 else g = Matching.gameOn(lib, c, now, byHand ? all : relevant(all, now));
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // nothing found this time
@@ -564,6 +569,13 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private static Game byId(List<Game> all, String id) {
         if (all != null) for (Game g : all) if (g != null && id.equals(g.id)) return g;
         return null;
+    }
+
+    /** A game picked (or Automatic) in Choose a game: the board's game found again now, the old one let go. */
+    void handPicked() {
+        letGo();
+        nextFind = 0;
+        if (started) update();
     }
 
     /** The by-hand line stepped: off, or up by hand for its next choice (BoardPrefs.nextHand); the match found again at once. */
@@ -2889,6 +2901,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
      */
     void boardShown(boolean on) {
         BoardPrefs.setOn(getContext(), on);
+        // Switched off: a game chosen by hand goes with it (Choose a game).
+        if (!on && BoardPrefs.handOn(getContext())) BoardPrefs.setHand(getContext(), false, null, null);
         if (!on) {
             held = null;
             drops.clear();
@@ -3075,6 +3089,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
         @Override public boolean ok(int line) {
             Context c = getContext();
+            // Choose a game: every game today, whatever the channel shows; the one picked pinned (GamePickerScreen).
+            if (line == BoardMenu.M_HAND) {
+                menu.close();
+                tv.push(new GamePickerScreen(tv, ch, BoardLayer.this::handPicked));
+                return true;
+            }
             // What needs the match itself, with none on this channel now.
             if (line == BoardMenu.M_RESET_SIZE) {
                 BoardPrefs.resetSizes(c, chKey, resetEvery);

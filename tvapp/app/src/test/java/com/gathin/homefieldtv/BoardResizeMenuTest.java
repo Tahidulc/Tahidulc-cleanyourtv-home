@@ -50,7 +50,7 @@ public class BoardResizeMenuTest {
         // above the switches and the pickers
         assertEquals(BoardMenu.M_RESET_SIZE + 1, BoardMenu.M_HAND);
         assertEquals(BoardMenu.M_HAND + 1, BoardMenu.M_BOARD);
-        assertTrue(lines[BoardMenu.M_HAND].startsWith("Scoreboard and logo, by hand:  ‹  Off  ›"));
+        assertTrue(lines[BoardMenu.M_HAND].startsWith("Choose a game:  ‹  Off  ›"));
         assertTrue(lines[BoardMenu.M_BOARD].startsWith("Scoreboard:"));
         assertTrue(lines[BoardMenu.M_LOOK].startsWith("Scoreboard look:"));
         assertTrue(lines[BoardMenu.M_LOGO_LOOK].startsWith("Logo's look:"));
@@ -221,7 +221,7 @@ public class BoardResizeMenuTest {
         // it sits with the resize items at the top of the menu and says what it is
         BoardMenu.MenuState m = new BoardMenu.MenuState();
         m.hand = BoardPrefs.handWords(true, "g1", "A v B");
-        assertTrue(BoardMenu.menuLines(m)[BoardMenu.M_HAND].startsWith("Scoreboard and logo, by hand:  ‹  A v B  ›"));
+        assertTrue(BoardMenu.menuLines(m)[BoardMenu.M_HAND].startsWith("Choose a game:  ‹  A v B  ›"));
         assertTrue(BoardMenu.sizeLine(BoardMenu.M_HAND));
     }
 

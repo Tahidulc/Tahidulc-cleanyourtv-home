@@ -296,6 +296,13 @@ final class BoardMenus {
     private static void hand(Context c, ScoreOverlay o, OverlayMenu m, LinearLayout card) {
         boolean on = o.handOn();
         String id = on ? ScoreBoard.handGame(c) : null;
+        // Choose a game: every game today, live or still to come, whatever the channel shows; the one picked pinned.
+        String pinned = on && !"".equals(id) && !ScoreBoard.NO_GAME.equals(id) ? ScoreBoard.handLabel(c) : "";
+        m.action(card, R.drawable.live_ic_list, "Choose a game", pinned.isEmpty() ? "Every game today, on any channel"
+                : pinned + " · until full time", () -> {
+            m.close();
+            o.chooseGame();
+        });
         OverlayMenu.Pills p = m.choice(card, c.getString(R.string.live49_hand), "Now, whatever the channel shows (12 hours at most)",
                 new String[0], new String[0], "", k -> {});
         p.add(c.getString(R.string.live49_hand_off), !on, o::handOff, -1);

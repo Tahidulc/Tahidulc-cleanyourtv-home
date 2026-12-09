@@ -21,6 +21,8 @@ import com.gathin.tvhomephone.R;
 import com.gathin.tvhomephone.sports.Events;
 import com.gathin.tvhomephone.sports.Game;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.IntConsumer;
 
 /**
@@ -487,6 +489,58 @@ final class ScoreOverlay implements ScoreBoard.Source {
         return ScoreBoard.handOn(a);
     }
 
+    /** The game the channel itself was found to show (Choose a game's "On this channel"), whatever is pinned. */
+    Game channelGame() {
+        return host.game();
+    }
+
+    /** Choose a game: every game today, whatever the channel shows (GamePickerSheet). */
+    void chooseGame() {
+        GamePickerSheet.open(a, this);
+    }
+
+    /** The pin's full time watched: it goes KEEP_MS after the game is over (GamePick.Over). */
+    private final GamePick.Over over = new GamePick.Over();
+    static final long PIN_WATCH_MS = 60_000L;
+
+    /** Every minute while a game is pinned: it read again (its score fresh), and let go a few minutes after full time. */
+    private final Runnable pinWatch = new Runnable() {
+        @Override public void run() {
+            if (!started) return;
+            String id = ScoreBoard.handOn(a) ? ScoreBoard.handGame(a) : "";
+            if (!id.isEmpty() && !ScoreBoard.NO_GAME.equals(id)) {
+                App.io.execute(() -> {
+                    List<Game> all = new ArrayList<>();
+                    try {
+                        all.addAll(com.gathin.tvhomephone.sports.OnAir.today(60_000L));
+                    } catch (RuntimeException ignored) {
+                        // looked at again next time
+                    }
+                    App.main.post(() -> pinRead(id, all, System.currentTimeMillis()));
+                });
+            }
+            h.postDelayed(this, PIN_WATCH_MS);
+        }
+    };
+
+    /**
+     * Today's games read for the pin on id: its game fresh; over KEEP_MS since full time, the pin goes and the board is
+     * the channel's own again (up as the settings say). Tests call it with their own games and clock.
+     */
+    void pinRead(String id, List<Game> all, long now) {
+        if (!ScoreBoard.handOn(a) || !id.equals(ScoreBoard.handGame(a))) return;
+        Game g = null;
+        for (Game x : all) if (x != null && id.equals(x.id)) g = x;
+        if (over.letGo(id, g, now)) {
+            handOff();
+            return;
+        }
+        if (g != null && id.equals(handFor)) {
+            handGame = g;
+            if (started) board.changed();
+        }
+    }
+
     /** The channel's own setting changed (the options' "This channel"). */
     void channelChanged() {
         endAdBreak();
@@ -548,6 +602,7 @@ final class ScoreOverlay implements ScoreBoard.Source {
             handFor = ScoreBoard.handGame(a);
             readHandGame(handFor);
         }
+        h.postDelayed(pinWatch, PIN_WATCH_MS);
         guard.start();
         if (sampler == null) sampler = new FrameSampler();
         h.postDelayed(look, 4000);
@@ -731,6 +786,12 @@ final class ScoreOverlay implements ScoreBoard.Source {
     /** Switched on or off from Options. */
     void set(boolean on) {
         ScoreBoard.setOn(a, on);
+        // Switched off: a game chosen by hand goes with it (Choose a game).
+        if (!on && ScoreBoard.handOn(a)) {
+            ScoreBoard.setHand(a, false, "", "");
+            handGame = null;
+            handFor = "";
+        }
         if (on) {
             start();
         } else if (!wanted()) {

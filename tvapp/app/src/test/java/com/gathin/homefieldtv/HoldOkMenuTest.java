@@ -204,7 +204,7 @@ public class HoldOkMenuTest {
                 "Logo's width:  ‹  100%  ›",
                 "Logo's position  ·  OK: move it with the arrows",
                 "Reset size:  ‹  Every channel  ›  ·  OK: the sizes back, the places kept",
-                "Scoreboard and logo, by hand:  ‹  Off  ›  ·  up now, whatever is found on the channel",
+                "Choose a game:  ‹  Off  ›  ·  OK: every game today, on any channel",
                 "Scoreboard:  ‹  Off  ›",
                 "Logo's cover:  ‹  On  ›",
                 "Logo's look:  ‹  The channel's own logo  ›",

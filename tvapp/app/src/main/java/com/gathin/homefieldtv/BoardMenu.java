@@ -166,7 +166,7 @@ final class BoardMenu extends View {
                 "Logo's width:  ‹  " + m.logoWidth + "%  ›",
                 "Logo's position  ·  OK: move it with the arrows",
                 "Reset size:  ‹  " + (m.every ? "Every channel" : "This channel") + "  ›  ·  OK: the sizes back, the places kept",
-                "Scoreboard and logo, by hand:  ‹  " + m.hand + "  ›  ·  up now, whatever is found on the channel",
+                "Choose a game:  ‹  " + m.hand + "  ›  ·  OK: every game today, on any channel",
                 "Scoreboard:  ‹  " + onOff(m.boardShown) + "  ›",
                 "Logo's cover:  ‹  " + onOff(m.logoOn) + "  ›",
                 "Logo's look:  ‹  " + m.logoLook + "  ›",
