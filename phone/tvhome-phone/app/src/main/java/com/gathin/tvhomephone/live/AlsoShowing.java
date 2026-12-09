@@ -359,8 +359,7 @@ public final class AlsoShowing {
 
     /** Words made comparable (pure): lower case, accents and punctuation gone, a space either side. */
     static String words(String s) {
-        String n = java.text.Normalizer.normalize(s == null ? "" : s, java.text.Normalizer.Form.NFKD).replaceAll("\\p{M}", "")
-                .toLowerCase(java.util.Locale.ROOT).replace("&", " and ");
+        String n = com.gathin.tvhomephone.sports.OnAir.fold(s).replace("&", " and ");
         return " " + n.replaceAll("[^a-z0-9]+", " ").trim() + " ";
     }
 
@@ -394,17 +393,19 @@ public final class AlsoShowing {
             if (w.isEmpty()) continue;
             out.add(w);
             if ((" " + w + " ").contains(" united ")) out.add((" " + w + " ").replace(" united ", " utd ").trim());
+            // Its own word: the first of four letters or more no other club shares ("Tottenham", "LASK" of "LASK Linz").
             for (String part : w.split(" ")) {
-                if (part.length() >= 5 && !SHARED.contains(part)) {
+                if (part.length() >= 4 && !SHARED.contains(part) && !part.chars().allMatch(Character::isDigit)) {
                     out.add(part);
                     break;
                 }
             }
             // The usual short forms a channel's name uses where ESPN's short name is its own abbreviation ("Man United"
-            // for "Man Utd", "PSG"): ESPN's short names are no channel's.
+            // for "Man Utd", "PSG", "Inter" for Internazionale): ESPN's short names are no channel's. A short form is
+            // that one club's (ALIASES), so even a word others share ("Inter") stands for it.
             for (String s : com.gathin.tvhomephone.sports.Channels.shortForms(name)) {
                 String sw = words(s).trim();
-                if (!sw.isEmpty() && !SHARED.contains(sw)) out.add(sw);
+                if (!sw.isEmpty()) out.add(sw);
             }
         }
         return out.toArray(new String[0]);
@@ -416,7 +417,8 @@ public final class AlsoShowing {
             "manchester", "sheffield", "bristol", "nottingham", "birmingham", "borussia", "sporting", "olympique", "olympic",
             "racing", "deportivo", "union", "dynamo", "dinamo", "inter", "internacional", "real", "royal", "young", "saint",
             "queens", "rangers", "celtic", "academy", "women", "ladies", "reserves", "under", "north", "south", "east", "west",
-            "club", "football", "sport", "sports", "stade", "stadium"));
+            "club", "football", "sport", "sports", "stade", "stadium", "park", "live", "team", "milan", "madrid", "paris",
+            "london"));
 
     private static void show(Context c, Game g, List<Row> rows, Pick pick) {
         BottomSheetDialog[] mine = new BottomSheetDialog[1];

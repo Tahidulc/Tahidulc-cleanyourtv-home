@@ -51,17 +51,36 @@ public final class SportsData {
         }
     }
 
-    /** Today's football, every competition, as ESPN has it now (each game also noted on its Line). Off the main thread. */
+    /**
+     * Today's football, every competition, as ESPN has it now (each game also noted on its Line); the board's, for the
+     * game on the channel playing. Off the main thread.
+     */
     public static List<Game> football(long freshMs) {
         List<Game> out = new ArrayList<>();
-        LocalDate today = LocalDate.now(ZoneId.systemDefault());
         long now = System.currentTimeMillis();
-        for (String[] l : Espn.LEAGUES) {
-            for (Game g : Espn.scoreboard(l[0], today, freshMs)) {
-                out.add(g);
-                note(g, now);
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (LocalDate day : days(now, ZoneId.systemDefault())) {
+            for (String[] l : Espn.LEAGUES) {
+                for (Game g : Espn.scoreboard(l[0], day, freshMs)) {
+                    if (g.id != null && !ids.add(g.id)) continue;
+                    out.add(g);
+                    note(g, now);
+                }
             }
         }
+        return out;
+    }
+
+    /**
+     * Pure: the days whose games can be on now: the TV's own day, and the day in GMT when that is another (a TV set to a
+     * time zone far from Britain's, where an evening's games in Europe fall on its tomorrow or its yesterday).
+     */
+    static List<LocalDate> days(long now, ZoneId zone) {
+        List<LocalDate> out = new ArrayList<>();
+        java.time.Instant at = java.time.Instant.ofEpochMilli(now);
+        LocalDate own = at.atZone(zone).toLocalDate(), gmt = at.atZone(java.time.ZoneOffset.UTC).toLocalDate();
+        out.add(own);
+        if (!gmt.equals(own)) out.add(gmt);
         return out;
     }
 

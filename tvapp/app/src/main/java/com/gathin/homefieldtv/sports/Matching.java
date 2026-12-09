@@ -7,7 +7,6 @@ import com.gathin.homefieldtv.engine.Guide;
 import com.gathin.homefieldtv.engine.Library;
 import com.gathin.homefieldtv.engine.Names;
 
-import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -148,25 +147,125 @@ public final class Matching {
 
     /**
      * The game a channel shows at when, among games: its name named for one ("EPL 03: Arsenal v Chelsea"), else its guide's
-     * programme then; null for none. Off the main thread.
+     * programme then, else the game Sky's guide lists live on it when it is one of Sky's football channels ("UK: TNT
+     * Sports 1 FHD" with a guide that only says "Live: UEFA Champions League"); null for none. Why, either way, goes to
+     * the log (MatchLog: adb logcat -s HFMatch). Off the main thread.
      */
     public static Game gameOn(Library lib, Channel ch, long when, List<Game> games) {
-        if (ch == null || games == null || games.isEmpty()) return null;
+        StringBuilder why = new StringBuilder();
+        Game g = gameOn(lib, ch, when, games, why);
+        if (ch != null) {
+            String head = "channel \"" + ch.name + "\" at " + clock(when) + " (" + java.time.ZoneId.systemDefault().getId() + "): "
+                    + (g == null ? "no game" : "game " + label(g));
+            MatchLog.note(ch.key, head, why.toString(), when);
+        }
+        return g;
+    }
+
+    /** As above, why written into why, a line for each step and each game turned down. */
+    static Game gameOn(Library lib, Channel ch, long when, List<Game> games, StringBuilder why) {
+        if (ch == null) return null;
+        if (games == null || games.isEmpty()) {
+            why.append("no games live or kicking off soon (ESPN gave none for today, or could not be read)\n");
+            return null;
+        }
+        why.append(games.size()).append(" games live or kicking off soon: ");
+        for (int i = 0; i < games.size(); i++) why.append(i > 0 ? ", " : "").append(label(games.get(i)));
+        why.append('\n');
         String cw = channelWords(ch.name);
         for (Game g : games) {
-            if (names(cw, new String[][]{clubNames(g.homeName, g.homeFull), clubNames(g.awayName, g.awayFull)})) return g;
+            if (names(cw, new String[][]{clubNames(g.homeName, g.homeFull), clubNames(g.awayName, g.awayFull)})) {
+                why.append("found by the channel's name\n");
+                return g;
+            }
         }
+        why.append("name: names no game's two clubs\n");
         Guide.Schedule s = lib == null ? null : lib.schedule(ch.key);
         int at = s == null ? -1 : s.at(when);
-        if (at < 0) return null;
-        String title = s.title[at] == null ? "" : s.title[at], desc = s.desc == null || s.desc[at] == null ? "" : s.desc[at];
-        Game m = OnAir.matchEither(title, desc, s.start[at], s.stop[at], games);
-        if (m != null) return m;
-        String tw = words(title + " " + desc);
-        for (Game g : games) {
-            if (names(tw, new String[][]{clubNames(g.homeName, g.homeFull), clubNames(g.awayName, g.awayFull)})) return g;
+        String title = "", desc = "";
+        if (s == null) why.append("guide: none for this channel (not in the guide, or the guide not read yet)\n");
+        else if (at < 0) why.append("guide: nothing on now\n");
+        else {
+            title = s.title[at] == null ? "" : s.title[at];
+            desc = s.desc == null || s.desc[at] == null ? "" : s.desc[at];
+            why.append("guide: \"").append(title).append("\" ").append(clock(s.start[at])).append('-').append(clock(s.stop[at]));
+            if (!desc.isEmpty()) why.append(", \"").append(desc.length() > 120 ? desc.substring(0, 120) + "..." : desc).append('"');
+            why.append('\n');
+            Game m = OnAir.matchEither(title, desc, s.start[at], s.stop[at], games);
+            if (m != null) {
+                why.append("found by the guide\n");
+                return m;
+            }
+            String tw = words(title + " " + desc);
+            for (Game g : games) {
+                if (names(tw, new String[][]{clubNames(g.homeName, g.homeFull), clubNames(g.awayName, g.awayFull)})) {
+                    why.append("found by the clubs' names in the guide\n");
+                    return g;
+                }
+            }
+            for (Game g : games) {
+                String no = OnAir.whyNot(title, desc, s.start[at], s.stop[at], g);
+                why.append("  ").append(label(g)).append(": ").append(no == null ? "named, but another game too" : no).append('\n');
+            }
         }
-        return null;
+        // The programme next, starting within the hour, naming both clubs of a game on now: a guide an hour out (a
+        // provider's in CET given as GMT) has the game's programme still to come.
+        int next = s == null ? -1 : s.after(when);
+        if (next >= 0 && s.start[next] - when <= NEXT_MS) {
+            String nt = s.title[next] == null ? "" : s.title[next], nd = s.desc == null || s.desc[next] == null ? "" : s.desc[next];
+            Game m = OnAir.match(nt, nd, 0, 0, games);
+            if (m != null && m.kickoff <= s.start[next]) {
+                why.append("found by the guide's next programme \"").append(nt).append("\" ").append(clock(s.start[next]))
+                        .append(" (the guide is out by up to an hour)\n");
+                return m;
+            }
+        }
+        // The broadcaster: one of Sky's football channels as the playlist names it, and the game Sky's guide lists live on
+        // it now. Not where its own guide is another fixture (another sport's), nor for another country's channel.
+        String sky = Channels.skyChannel(ch.name);
+        if (sky == null) {
+            why.append("broadcaster: not one of Sky's guide's football channels\n");
+            return null;
+        }
+        if (english(ch.name + " " + (ch.group == null ? "" : ch.group)) == 0) {
+            why.append("broadcaster: ").append(sky).append(", but another country's channel\n");
+            return null;
+        }
+        if (OnAir.looksLikeFixture(title) || OnAir.looksLikeFixture(desc)) {
+            why.append("broadcaster: ").append(sky).append(", but its guide shows another fixture\n");
+            return null;
+        }
+        Game best = null;
+        for (Game g : games) {
+            List<String> on = Channels.ukAll(g);
+            if (!on.contains(sky)) {
+                why.append("  ").append(label(g)).append(": Sky's guide has it ").append(on.isEmpty() ? "on none of its channels" : "on " + String.join(", ", on)).append('\n');
+                continue;
+            }
+            if (best == null || better(g, best, when)) best = g;
+        }
+        if (best != null) why.append("found by Sky's guide: live on ").append(sky).append('\n');
+        else why.append("broadcaster: ").append(sky).append(", Sky's guide lists none of these games on it\n");
+        return best;
+    }
+
+    /** How soon the guide's next programme starts for its game to count as on now (a guide an hour out). */
+    static final long NEXT_MS = 60 * 60_000L;
+
+    /** Pure: of two games on one channel, the one on now (live first), else the nearer kick-off. */
+    static boolean better(Game a, Game b, long when) {
+        if ((a.state == Game.LIVE) != (b.state == Game.LIVE)) return a.state == Game.LIVE;
+        return Math.abs(a.kickoff - when) < Math.abs(b.kickoff - when);
+    }
+
+    private static String label(Game g) {
+        return g.homeName + " v " + g.awayName + " " + clock(g.kickoff) + (g.slug == null ? "" : " " + g.slug);
+    }
+
+    /** A time as HH:mm in UTC (the guide's and ESPN's times alike, whatever the TV's own zone). */
+    private static String clock(long t) {
+        if (t <= 0) return "--:--";
+        return java.time.Instant.ofEpochMilli(t).atZone(java.time.ZoneOffset.UTC).toLocalTime().withSecond(0).withNano(0) + "Z";
     }
 
     // ---- English first ----------------------------------------------------------------------------------------------
@@ -262,12 +361,11 @@ public final class Matching {
         return w;
     }
 
-    private static final Pattern MARKS = Pattern.compile("\\p{M}"), NOT_WORDS = Pattern.compile("[^a-z0-9]+");
+    private static final Pattern NOT_WORDS = Pattern.compile("[^a-z0-9]+");
 
     /** Pure: words made comparable: lower case, accents and punctuation gone, a space either side. */
     static String words(String s) {
-        String n = MARKS.matcher(Normalizer.normalize(s == null ? "" : s, Normalizer.Form.NFKD)).replaceAll("")
-                .toLowerCase(Locale.ROOT).replace("&", " and ");
+        String n = OnAir.fold(s).replace("&", " and ");
         return " " + NOT_WORDS.matcher(n).replaceAll(" ").trim() + " ";
     }
 
@@ -301,17 +399,19 @@ public final class Matching {
             if (w.isEmpty()) continue;
             out.add(w);
             if ((" " + w + " ").contains(" united ")) out.add((" " + w + " ").replace(" united ", " utd ").trim());
+            // Its own word: the first of four letters or more no other club shares ("Tottenham", "LASK" of "LASK Linz").
             for (String part : w.split(" ")) {
-                if (part.length() >= 5 && !SHARED.contains(part)) {
+                if (part.length() >= 4 && !SHARED.contains(part) && !part.chars().allMatch(Character::isDigit)) {
                     out.add(part);
                     break;
                 }
             }
             // The usual short forms a channel's name uses where ESPN's short name is its own abbreviation ("Man United"
-            // for "Man Utd", "PSG"): ESPN's short names are no channel's.
+            // for "Man Utd", "PSG", "Inter" for Internazionale): ESPN's short names are no channel's. A short form is
+            // that one club's (ALIASES), so even a word others share ("Inter") stands for it.
             for (String s : Channels.shortForms(name)) {
                 String sw = words(s).trim();
-                if (!sw.isEmpty() && !SHARED.contains(sw)) out.add(sw);
+                if (!sw.isEmpty()) out.add(sw);
             }
         }
         return out.toArray(new String[0]);
@@ -323,5 +423,6 @@ public final class Matching {
             "manchester", "sheffield", "bristol", "nottingham", "birmingham", "borussia", "sporting", "olympique", "olympic",
             "racing", "deportivo", "union", "dynamo", "dinamo", "inter", "internacional", "real", "royal", "young", "saint",
             "queens", "rangers", "celtic", "academy", "women", "ladies", "reserves", "under", "north", "south", "east", "west",
-            "club", "football", "sport", "sports", "stade", "stadium"));
+            "club", "football", "sport", "sports", "stade", "stadium", "park", "live", "team", "milan", "madrid", "paris",
+            "london"));
 }

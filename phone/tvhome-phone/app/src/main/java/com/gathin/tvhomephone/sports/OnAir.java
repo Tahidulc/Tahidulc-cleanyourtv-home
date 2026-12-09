@@ -35,12 +35,38 @@ public final class OnAir {
     /** Today's games (and yesterday's, for a programme running past midnight) in every competition read. Off the main thread. */
     public static List<Game> today(long freshMs) {
         List<Game> out = new ArrayList<>();
-        LocalDate day = LocalDate.now(ZoneId.systemDefault());
-        for (String[] l : Espn.LEAGUES) {
-            out.addAll(Espn.scoreboard(l[0], day, freshMs));
-            if (java.time.LocalTime.now().getHour() < 4) out.addAll(Espn.scoreboard(l[0], day.minusDays(1), freshMs));
+        java.util.Set<String> ids = new HashSet<>();
+        for (LocalDate day : days(System.currentTimeMillis(), ZoneId.systemDefault(), java.time.LocalTime.now().getHour() < 4)) {
+            for (String[] l : Espn.LEAGUES) {
+                for (Game g : Espn.scoreboard(l[0], day, freshMs)) if (g.id == null || ids.add(g.id)) out.add(g);
+            }
         }
         return out;
+    }
+
+    /**
+     * Pure: the days whose games can be on now: the phone's own day (and yesterday before 4am, for a game past
+     * midnight), and the day in GMT when that is another (a phone set to a time zone far from Britain's).
+     */
+    public static List<LocalDate> days(long now, ZoneId zone, boolean early) {
+        List<LocalDate> out = new ArrayList<>();
+        java.time.Instant at = java.time.Instant.ofEpochMilli(now);
+        LocalDate own = at.atZone(zone).toLocalDate(), gmt = at.atZone(java.time.ZoneOffset.UTC).toLocalDate();
+        out.add(own);
+        if (early) out.add(own.minusDays(1));
+        if (!out.contains(gmt)) out.add(gmt);
+        return out;
+    }
+
+    /**
+     * How long before a programme's start its game may kick off: half an hour of build-up the other way, and an hour
+     * more for a guide an hour out (a provider's guide given in the wrong time zone, CET as GMT): its game is still found.
+     */
+    static final long BEFORE_MS = 90 * 60_000L;
+
+    /** Pure: whether a game's kick-off falls in a programme's time (start and stop 0: any time). */
+    static boolean inTime(Game g, long start, long stop) {
+        return !(start > 0 && stop > start && (g.kickoff < start - BEFORE_MS || g.kickoff > stop));
     }
 
     /**
@@ -55,7 +81,7 @@ public final class OnAir {
         long bestGap = Long.MAX_VALUE;
         for (Game g : games) {
             if (g == null) continue;
-            if (start > 0 && stop > start && (g.kickoff < start - 30 * 60_000L || g.kickoff > stop)) continue;
+            if (!inTime(g, start, stop)) continue;
             if (!named(text, g.homeFull, g.homeName, g.home) || !named(text, g.awayFull, g.awayName, g.away)) continue;
             long gap = start > 0 ? Math.abs(g.kickoff - start) : 0;
             if (best == null || gap < bestGap) {
@@ -79,7 +105,7 @@ public final class OnAir {
         Game one = null;
         for (Game g : games) {
             if (g == null) continue;
-            if (start > 0 && stop > start && (g.kickoff < start - 30 * 60_000L || g.kickoff > stop)) continue;
+            if (!inTime(g, start, stop)) continue;
             if (!named(text, g.homeFull, g.homeName, g.home) && !named(text, g.awayFull, g.awayName, g.away)) continue;
             if (one != null && one != g) return null;
             one = g;
@@ -112,11 +138,31 @@ public final class OnAir {
         return ab.length() >= 3 && ab.length() <= 4 && text.contains(" " + ab + " ") && ab.equals(clean(shortName));
     }
 
+    private static final java.util.regex.Pattern MARKS = java.util.regex.Pattern.compile("\\p{M}");
+
+    /**
+     * Pure: accents gone and the letters no accent makes read as plain ones ("Bodø" as "Bodo", "Beşiktaş" as "Besiktas",
+     * "Łódź" as "Lodz"), in lower case: a club named the same in a guide, a channel and ESPN.
+     */
+    public static String fold(String s) {
+        if (s == null) return "";
+        String t = MARKS.matcher(java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKD)).replaceAll("").toLowerCase(Locale.ROOT);
+        StringBuilder b = null;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            String r = c == 'ø' ? "o" : c == 'æ' ? "ae" : c == 'œ' ? "oe" : c == 'ß' ? "ss" : c == 'đ' ? "d" : c == 'ł' ? "l"
+                    : c == 'ı' ? "i" : c == 'þ' ? "th" : c == 'ð' ? "d" : null;
+            if (r == null && b == null) continue;
+            if (b == null) b = new StringBuilder(t.substring(0, i));
+            b.append(r != null ? r : String.valueOf(c));
+        }
+        return b == null ? t : b.toString();
+    }
+
     /** Lower case, accents and punctuation gone, " fc" left out, single spaces. */
     static String clean(String s) {
         if (s == null) return "";
-        String t = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
-                .toLowerCase(Locale.ROOT).replace("&", " and ").replaceAll("[^a-z0-9' ]", " ").replace("'", "");
+        String t = fold(s).replace("&", " and ").replaceAll("[^a-z0-9' ]", " ").replace("'", "");
         t = (" " + t + " ").replace(" fc ", " ").replace(" afc ", " ");
         return t.replaceAll("\\s+", " ").trim();
     }

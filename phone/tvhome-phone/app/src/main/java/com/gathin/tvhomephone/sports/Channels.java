@@ -5,7 +5,6 @@ import com.gathin.tvhomephone.Net;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.text.Normalizer;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -56,25 +55,37 @@ public final class Channels {
 
     private static final Map<String, List<Object[]>> DAYS = new HashMap<>();
     private static final Map<String, Long> READ_AT = new HashMap<>();
-    private static final Map<String, String> FOUND = new HashMap<>();
+    private static final Map<String, List<String>> FOUND = new HashMap<>();
 
     /** The British channel showing g live, or null (from Sky's guide). */
-    public static synchronized String uk(Game g) {
-        if (g == null || g.kickoff == 0 || g.homeName == null || g.awayName == null) return null;
-        if (FOUND.containsKey(g.id)) return FOUND.get(g.id);
+    public static String uk(Game g) {
+        List<String> all = ukAll(g);
+        return all.isEmpty() ? null : all.get(0);
+    }
+
+    /**
+     * Every British football channel Sky's guide lists g live on, best first (a game Sky Sports shows on Main Event and
+     * Football at once is on both); empty for none, or when the guide could not be read.
+     */
+    public static synchronized List<String> ukAll(Game g) {
+        List<String> hit = new ArrayList<>();
+        if (g == null || g.kickoff == 0 || g.homeName == null || g.awayName == null) return hit;
+        List<String> known = FOUND.get(g.id);
+        if (known != null) return new ArrayList<>(known);
         String date = Instant.ofEpochMilli(g.kickoff).atZone(ZoneOffset.UTC).toLocalDate().format(DateTimeFormatter.BASIC_ISO_DATE);
         List<Object[]> events = schedule(date);
-        String hit = null;
-        outer:
         for (String[] ch : FOOTBALL) {
             for (Object[] e : events) {
                 if (!ch[0].equals(e[0])) continue;
                 long st = (Long) e[2], en = (Long) e[3];
                 if (g.kickoff < st || g.kickoff > en) continue;
-                if (listing((String) e[1], g)) { hit = ch[1]; break outer; }
+                if (listing((String) e[1], g)) {
+                    hit.add(ch[1]);
+                    break;
+                }
             }
         }
-        if (!events.isEmpty()) FOUND.put(g.id, hit);
+        if (!events.isEmpty()) FOUND.put(g.id, new ArrayList<>(hit));
         return hit;
     }
 
@@ -141,8 +152,8 @@ public final class Channels {
     /** The game's own channels: the British one Sky's guide shows it on, then ESPN's for it. Off the main thread. */
     public static List<String> own(Game g) {
         List<String> out = new ArrayList<>();
-        String uk = uk(g);
-        if (uk != null) out.add(uk);
+        // Every channel Sky's guide has it live on (Main Event and Football at once), the best first.
+        out.addAll(ukAll(g));
         for (String b : g.broadcasts) if (!out.contains(b)) out.add(b);
         return out;
     }
@@ -202,7 +213,7 @@ public final class Channels {
     }
 
     static String norm(String s) {
-        return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT)
+        return OnAir.fold(s)
                 .replace(" fc", "").replace("fc ", "").replaceAll("\\s+", " ").trim();
     }
 }

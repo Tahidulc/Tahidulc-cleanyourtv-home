@@ -4,7 +4,6 @@ package com.gathin.homefieldtv.sports;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.text.Normalizer;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -55,26 +54,55 @@ public final class Channels {
 
     private static final Map<String, List<Object[]>> DAYS = new HashMap<>();
     private static final Map<String, Long> READ_AT = new HashMap<>();
-    private static final Map<String, String> FOUND = new HashMap<>();
+    private static final Map<String, List<String>> FOUND = new HashMap<>();
+    /** Tests: Sky's schedule feed answers with this (null: the real one). */
+    static java.util.function.Function<String, String> answer;
 
     /** The British channel showing g live, or null (from Sky's guide). */
-    public static synchronized String uk(Game g) {
-        if (g == null || g.kickoff == 0 || g.homeName == null || g.awayName == null) return null;
-        if (FOUND.containsKey(g.id)) return FOUND.get(g.id);
+    public static String uk(Game g) {
+        List<String> all = ukAll(g);
+        return all.isEmpty() ? null : all.get(0);
+    }
+
+    /**
+     * Every British football channel Sky's guide lists g live on, best first (a game Sky Sports shows on Main Event and
+     * Football at once is on both); empty for none, or when the guide could not be read.
+     */
+    public static synchronized List<String> ukAll(Game g) {
+        List<String> hit = new ArrayList<>();
+        if (g == null || g.kickoff == 0 || g.homeName == null || g.awayName == null) return hit;
+        List<String> known = FOUND.get(g.id);
+        if (known != null) return new ArrayList<>(known);
         String date = Instant.ofEpochMilli(g.kickoff).atZone(ZoneOffset.UTC).toLocalDate().format(DateTimeFormatter.BASIC_ISO_DATE);
         List<Object[]> events = schedule(date);
-        String hit = null;
-        outer:
         for (String[] ch : FOOTBALL) {
             for (Object[] e : events) {
                 if (!ch[0].equals(e[0])) continue;
                 long st = (Long) e[2], en = (Long) e[3];
                 if (g.kickoff < st || g.kickoff > en) continue;
-                if (listing((String) e[1], g)) { hit = ch[1]; break outer; }
+                if (listing((String) e[1], g)) {
+                    hit.add(ch[1]);
+                    break;
+                }
             }
         }
-        if (!events.isEmpty()) FOUND.put(g.id, hit);
+        if (!events.isEmpty()) FOUND.put(g.id, new ArrayList<>(hit));
         return hit;
+    }
+
+    /** Pure: the name of Sky's guide's football channel a playlist channel's name is ("UK: TNT Sports 1 FHD"), or null. */
+    public static String skyChannel(String playlistName) {
+        String k = com.gathin.homefieldtv.engine.Names.key(playlistName);
+        if (k == null || k.isEmpty()) return null;
+        for (String[] ch : FOOTBALL) if (k.equals(com.gathin.homefieldtv.engine.Names.key(ch[1]))) return ch[1];
+        return null;
+    }
+
+    /** Tests: what was read of Sky's guide forgotten. */
+    static synchronized void forget() {
+        FOUND.clear();
+        DAYS.clear();
+        READ_AT.clear();
     }
 
     /**
@@ -163,7 +191,10 @@ public final class Channels {
             ids.append(ch[0]);
         }
         try {
-            JSONArray schedule = new JSONObject(Net.get(String.format(SCHEDULE, date, ids))).optJSONArray("schedule");
+            String url = String.format(SCHEDULE, date, ids);
+            String body = answer != null ? answer.apply(url) : Net.get(url);
+            if (body == null) throw new java.io.IOException("no answer");
+            JSONArray schedule = new JSONObject(body).optJSONArray("schedule");
             for (int i = 0; schedule != null && i < schedule.length(); i++) {
                 JSONObject s = schedule.getJSONObject(i);
                 JSONArray ev = s.optJSONArray("events");
@@ -192,7 +223,7 @@ public final class Channels {
     }
 
     static String norm(String s) {
-        return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT)
+        return OnAir.fold(s)
                 .replace(" fc", "").replace("fc ", "").replaceAll("\\s+", " ").trim();
     }
 }
