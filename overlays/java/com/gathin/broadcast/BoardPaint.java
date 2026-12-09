@@ -19,6 +19,45 @@ public final class BoardPaint {
 
     private static final Map<BoardSpec.Font, Typeface> FONTS = new EnumMap<>(BoardSpec.Font.class);
 
+    /**
+     * A block (l, t) to (rr, b) in a side's kit, as Tiles draws its tiles: its body, then its pattern (TilesBoard.pieces,
+     * scaled to the block) in its second colour, kept inside the block. Every look's club strip, wing and block is drawn
+     * so. fill and path are the caller's (nothing is made while drawing); fill is left with no shader.
+     */
+    public static void kit(Canvas cv, Paint fill, android.graphics.Path path, TilesBoard.Kit kit, float l, float t, float rr, float b) {
+        if (kit == null || rr <= l || b <= t) return;
+        fill.setShader(null);
+        fill.setColor(0xFF000000 | kit.body);
+        cv.drawRect(l, t, rr, b, fill);
+        pattern(cv, fill, path, kit, l, t, rr, b, 0f);
+    }
+
+    /**
+     * The kit's pattern alone over a block already in its body (a look's own shading or shape on it), its second colour
+     * deepened by deepen (0 to 1) where the look deepens the body, kept inside the block (and any clip the caller set).
+     */
+    public static void pattern(Canvas cv, Paint fill, android.graphics.Path path, TilesBoard.Kit kit, float l, float t, float rr, float b,
+            float deepen) {
+        float[][] ps = TilesBoard.pieces(kit, l, t, rr, b);
+        if (ps.length == 0) return;
+        int c = 0xFF000000 | kit.second;
+        if (deepen > 0f) c = BoardColours.mix(c, 0xFF000000, Math.min(1f, deepen));
+        fill.setShader(null);
+        fill.setColor(c);
+        int saved = cv.save();
+        cv.clipRect(l, t, rr, b);
+        for (float[] q : ps) {
+            path.reset();
+            path.moveTo(q[0], q[1]);
+            path.lineTo(q[2], q[3]);
+            path.lineTo(q[4], q[5]);
+            path.lineTo(q[6], q[7]);
+            path.close();
+            cv.drawPath(path, fill);
+        }
+        cv.restoreToCount(saved);
+    }
+
     /** The spec's typeface (the system's bold when its file can't be read); read once, off the drawing. */
     public static Typeface typeface(Context c, BoardSpec.Font f) {
         if (f == null || f.asset == null) return Typeface.create(Typeface.DEFAULT, Typeface.BOLD);

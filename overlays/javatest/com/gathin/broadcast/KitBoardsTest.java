@@ -198,27 +198,6 @@ public class KitBoardsTest {
         assertTrue(Math.abs((pill & 0xFF) - 0x26) <= 2);
     }
 
-    @Test public void theCapsulesWingsAreTheKitsToneOnTone() {
-        // a black-and-white striped kit: deep charcoal, its stripes a shade darker (never the white)
-        TilesBoard.Kit magpies = new TilesBoard.Kit("home", 0xFF000000, 0xFFFFFFFF, TilesBoard.Pattern.STRIPES, 7, false);
-        int[] t = KitBoards.wingTones(magpies);
-        assertEquals(KitBoards.CHARCOAL_WING, t[0]);
-        assertTrue(BoardColours.luminance(t[1]) < BoardColours.luminance(t[0]));
-        assertTrue(BoardColours.luminance(t[1]) > 0.004);
-        // the same with white as its body: its colour is still the dark one
-        TilesBoard.Kit white = new TilesBoard.Kit("home", 0xFFFFFFFF, 0xFF000000, TilesBoard.Pattern.STRIPES, 7, true);
-        assertEquals(KitBoards.CHARCOAL_WING, KitBoards.wingTones(white)[0]);
-        // red and white stripes: a deep scarlet, its stripes a darker scarlet
-        TilesBoard.Kit red = new TilesBoard.Kit("home", 0xFFEB172B, 0xFFFFFFFF, TilesBoard.Pattern.STRIPES, 7, false);
-        int[] r = KitBoards.wingTones(red);
-        assertTrue(((r[0] >> 16) & 0xFF) > 0x90 && ((r[0] >> 16) & 0xFF) < 0xB0);
-        assertTrue(((r[0] >> 8) & 0xFF) < 0x30);
-        assertTrue(BoardColours.luminance(r[1]) < BoardColours.luminance(r[0]));
-        // a plain kit: its own colour, no stripes
-        TilesBoard.Kit plain = new TilesBoard.Kit("home", 0xFF1F5FBF, 0xFF1F5FBF, TilesBoard.Pattern.PLAIN, 0, false);
-        assertArrayEquals(new int[]{0xFF1F5FBF, 0xFF1F5FBF}, KitBoards.wingTones(plain));
-    }
-
     @Test public void skyBoardsTakeTheCompetitionsColourButThePremierLeagueKeepsSkyBlue() {
         assertArrayEquals(new int[]{KitBoards.SKY_TOP, KitBoards.SKY_FOOT}, KitBoards.skyShades(KitBoards.SKY_PREMIER));
         int[] green = KitBoards.skyShades(0xFF0B7A3E);

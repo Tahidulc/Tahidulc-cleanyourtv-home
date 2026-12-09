@@ -14,7 +14,8 @@ import java.util.regex.Pattern;
 /**
  * The kit boards: Tiles' data in three more shapes, drawn by CompBug like every other look (so the goal's band, VAR's
  * scan, half time's face, the shootout, the pop-outs and full time come with them). Each side wears the kit it wears in
- * the game (TilesBoard.choose, as Tiles), the competition's colour and its icon (never its name) stand where the board
+ * the game, with its colours and its pattern, exactly as Tiles has it (TilesBoard.choose, CompBug.kitOf: one rule for
+ * every look; each board only shapes the block it lays the kit on), the competition's colour and its icon (never its name) stand where the board
  * keeps them, the clock and the scores are in tabular figures.
  * <ul>
  * <li>Tiles V2: one bar slanted to the right, the home and away wings in their kits with the crests, the score on the
@@ -24,7 +25,7 @@ import java.util.regex.Pattern;
  * <li>Broadcast Bar: one flat row of seven segments: the competition, home's kit strip, home, a seam, away (mirrored),
  * away's kit strip, the clock; the minutes added in a small tab under the clock.</li>
  * <li>Team Capsule: one round-ended capsule in three flush sections, the centre's sides bulging out into the wings: home's
- * wing in its kit (toned: its stripes faint, tone on tone) with its crest, the score on the competition's colour with its
+ * wing in its kit (Tiles' colours and pattern) with its crest, the score on the competition's colour with its
  * icon crisp in white between the two figures (no dash), away's wing mirrored; the clock in a small pill of the competition's colour deepened, standing over
  * the capsule's foot, the minutes added in a red tag joined to it. No clubs' codes: crests, score and clock only.</li>
  * <li>Sky Stack and Sky Ribbon: the Stacked card and the Broadcast Bar in a light palette of their own (the same shapes,
@@ -87,26 +88,6 @@ public final class KitBoards {
         return BoardColours.mix(comp | 0xFF000000, 0xFF000000, 0.38f);
     }
 
-    /** The darkest a toned wing is drawn (a black kit's charcoal), and how much a striped kit's colour is deepened. */
-    static final int CHARCOAL_WING = 0xFF1E1E22;
-    private static final float STRIPE_DEEPEN = 0.3f, STRIPE_TONE = 0.24f;
-
-    /**
-     * Pure: a wing's colours on Team Capsule, {body, stripe}, from the kit as worn: a plain kit its own colour (the stripe the
-     * same); a patterned one its main colour (the one that is not near white; the body where both or neither are), deepened,
-     * never darker than charcoal, its pattern a shade darker of it (tone on tone, never the kit's white).
-     */
-    public static int[] wingTones(TilesBoard.Kit kit) {
-        int body = CompBug.solid(kit.body);
-        if (kit.pattern == TilesBoard.Pattern.PLAIN || kit.second == kit.body) return new int[]{body, body};
-        int second = CompBug.solid(kit.second);
-        boolean bodyWhite = BoardColours.luminance(body) > 0.7, secondWhite = BoardColours.luminance(second) > 0.7;
-        int main = bodyWhite && !secondWhite ? second : body;
-        main = BoardColours.mix(main, 0xFF000000, STRIPE_DEEPEN);
-        if (BoardColours.luminance(main) < BoardColours.luminance(CHARCOAL_WING)) main = CHARCOAL_WING;
-        return new int[]{main, BoardColours.mix(main, 0xFF000000, STRIPE_TONE)};
-    }
-
     /** Pure: the competition's colour on these boards: its own (TilesBoard's), the PL's purple for the PL's and for none. */
     public static int compColour(CompBug.Kind watched, String name) {
         CompBug.Kind k = TilesBoard.compOf(watched, name);
@@ -166,11 +147,10 @@ public final class KitBoards {
     private final PorterDuffColorFilter crestShade = new PorterDuffColorFilter(0x66000000, PorterDuff.Mode.SRC_IN);
     private final RectF r = new RectF();
     /** The shapes, made again only when the board's size or blocks change (key). */
-    private final Path outer = new Path(), pill = new Path(), home = new Path(), mid = new Path(), away = new Path(), tab = new Path();
+    private final Path outer = new Path(), pill = new Path(), home = new Path(), mid = new Path(), away = new Path(), tab = new Path(),
+            kitPath = new Path();
     private final float[] key = new float[10], pts = new float[8];
     private CompBug.Kind keyKind;
-    /** Each side's plain kit for a board told no kits (its club's colour), kept while the colour is the same. */
-    private TilesBoard.Kit plainHome, plainAway;
 
     KitBoards(CompBug c) {
         this.c = c;
@@ -614,9 +594,9 @@ public final class KitBoards {
         ambient(cv, left, 0, right, u, rad, u);
         int saved = cv.save();
         cv.clipPath(outer);
-        TilesBoard.Kit hk = toned(kit(d, true), true), ak = toned(kit(d, false), false);
-        wing(cv, hk, left, x1 + b, u, false);
-        wing(cv, ak, x2 - b, right, u, true);
+        TilesBoard.Kit hk = kit(d, true), ak = kit(d, false);
+        wing(cv, hk, left, x1 + b, u);
+        wing(cv, ak, x2 - b, right, u);
         // the centre lies over the wings: a faint shade along each curved side, then the centre in the competition's colour
         fill.setShader(null);
         fill.setColor(0x33000000);
@@ -706,44 +686,9 @@ public final class KitBoards {
         c.lwords(cv, clk, (pl + pr) / 2f, pcy, u * CAP_CLOCK, pw - u * 0.18f, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
     }
 
-    /** Team Capsule's toned kits (wingTones), made again only when the kit worn changes (never each draw). */
-    private TilesBoard.Kit toneHome, toneAway, toneHomeOf, toneAwayOf;
-
-    private TilesBoard.Kit toned(TilesBoard.Kit kit, boolean homeSide) {
-        TilesBoard.Kit of = homeSide ? toneHomeOf : toneAwayOf, t = homeSide ? toneHome : toneAway;
-        if (t != null && of != null && (of == kit || sameKit(of, kit))) return t;
-        int[] tones = wingTones(kit);
-        t = new TilesBoard.Kit(kit.type, tones[0], tones[1], kit.pattern, kit.bands, kit.edgeSecond);
-        if (homeSide) {
-            toneHome = t;
-            toneHomeOf = kit;
-        } else {
-            toneAway = t;
-            toneAwayOf = kit;
-        }
-        return t;
-    }
-
-    private static boolean sameKit(TilesBoard.Kit a, TilesBoard.Kit b) {
-        return a.body == b.body && a.second == b.second && a.pattern == b.pattern && a.bands == b.bands && a.edgeSecond == b.edgeSecond;
-    }
-
-    /** A capsule's wing: its body, then its pattern (Tiles' own, toned) across the wing; away's mirrored. */
-    private void wing(Canvas cv, TilesBoard.Kit kit, float l, float rr, float u, boolean mirror) {
-        fill.setShader(null);
-        fill.setColor(kit.body);
-        cv.drawRect(l, 0, rr, u, fill);
-        if (kit.pattern == TilesBoard.Pattern.PLAIN || kit.second == kit.body) return;
-        cv.save();
-        if (mirror) {
-            cv.translate(rr, 0);
-            cv.scale(-(rr - l) / u, 1f);
-        } else {
-            cv.translate(l, 0);
-            cv.scale((rr - l) / u, 1f);
-        }
-        c.pattern(cv, kit, 0, 0, u);
-        cv.restore();
+    /** A capsule's wing in its kit as Tiles draws it: its body, its pattern across the wing (BoardPaint.kit). */
+    private void wing(Canvas cv, TilesBoard.Kit kit, float l, float rr, float u) {
+        BoardPaint.kit(cv, fill, kitPath, kit, l, 0, rr, u);
     }
 
     /** A capsule's crest in full colour with a soft shade under it; with none yet, a faint ring where it goes (never a code). */
@@ -937,42 +882,22 @@ public final class KitBoards {
         cv.drawRect(l, w * 0.5f, rr, w * 1.5f, fill);
     }
 
-    /** The kit a side wears (TilesBoard.choose's), else a plain one in its club's colour (kept, not made each draw). */
+    /** The kit a side wears: Tiles' own (CompBug.kitOf: TilesBoard.choose's, else a plain one in its club's colour). */
     private TilesBoard.Kit kit(CompBug.Data d, boolean homeSide) {
-        TilesBoard.Kit k = homeSide ? d.homeKit : d.awayKit;
-        if (k != null) return k;
-        int col = CompBug.solid(homeSide ? d.homeColour : d.awayColour);
-        if (homeSide) {
-            if (plainHome == null || plainHome.body != col) plainHome = new TilesBoard.Kit("home", col, col, null, 0, false);
-            return plainHome;
-        }
-        if (plainAway == null || plainAway.body != col) plainAway = new TilesBoard.Kit("away", col, col, null, 0, false);
-        return plainAway;
+        return c.kitOf(d, homeSide);
     }
 
-    /** A wing in its kit: the body, then the kit's pattern (Tiles' own) stretched across the wing's box, inside its shape. */
+    /** A wing in its kit: the body, then the kit's pattern (Tiles' own) scaled to the wing's box, inside its shape. */
     private void kitIn(Canvas cv, Path shape, TilesBoard.Kit kit, float l, float rr, float u) {
         cv.save();
         cv.clipPath(shape);
-        fill.setShader(null);
-        fill.setColor(CompBug.solid(kit.body));
-        cv.drawRect(l, 0, rr, u, fill);
-        cv.translate(l, 0);
-        cv.scale((rr - l) / u, 1f);
-        c.pattern(cv, kit, 0, 0, u);
+        BoardPaint.kit(cv, fill, kitPath, kit, l, 0, rr, u);
         cv.restore();
     }
 
-    /** A narrow kit strip, full height: the body, and its second colour as the right half where the kit has a pattern. */
+    /** A narrow kit strip, full height: the kit's body with its pattern scaled to the strip, as Tiles draws it on a tile. */
     private void kitStrip(Canvas cv, TilesBoard.Kit kit, float l, float t, float rr, float b) {
-        fill.setShader(null);
-        fill.setColor(CompBug.solid(kit.body));
-        cv.drawRect(l, t, rr, b, fill);
-        if (kit.pattern != TilesBoard.Pattern.PLAIN && kit.second != kit.body) {
-            fill.setColor(CompBug.solid(kit.second));
-            if (kit.pattern == TilesBoard.Pattern.HOOPS) cv.drawRect(l, (t + b) / 2f, rr, b, fill);
-            else cv.drawRect((l + rr) / 2f, t, rr, b, fill);
-        }
+        BoardPaint.kit(cv, fill, kitPath, kit, l, t, rr, b);
     }
 
     /** A recessed score cell: near black, rounded, a faint edge and a dark line inside its top. */

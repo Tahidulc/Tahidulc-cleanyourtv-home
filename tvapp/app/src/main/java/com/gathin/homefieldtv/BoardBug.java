@@ -499,7 +499,10 @@ final class BoardBug extends View {
         d.before = CompBug.scores(scoreWas);
         d.htFace = htFaceNow();
         d.figuresAway = figuresAway;
-        // Tiles and the kit boards: the kits, the competition and the minutes added (the kit boards draw them by their clocks)
+        // every look wears the kits as Tiles has them (TilesBoard.choose: the kit named for the game, else the clash rule)
+        d.homeKit = tileKits()[0];
+        d.awayKit = tileKits()[1];
+        // Tiles and the kit boards: the competition and the minutes added (the kit boards draw them by their clocks)
         if (kind() != null && kind().kitted()) {
             // the minutes added: a tab sliding down from under the panel when announced, back up when they end
             long tabNow = android.os.SystemClock.uptimeMillis();
@@ -507,8 +510,6 @@ final class BoardBug extends View {
             d.added = tilesTab.text;
             d.addedSlide = animFrozen >= 0 ? (tilesTab.on ? 1f : 0f) : tilesTab.slide(tabNow);
             if (tabMoving && animFrozen < 0) postInvalidateOnAnimation();
-            d.homeKit = tileKits()[0];
-            d.awayKit = tileKits()[1];
             d.compKind = gameKind;
             d.pop = shown;
             d.popClosing = closing;
@@ -529,6 +530,18 @@ final class BoardBug extends View {
                     look.homeAlt, look.awayBody != 0 ? look.awayBody : look.awayColour, look.awayAlt, homeName, awayName);
         }
         return tileKits;
+    }
+
+    /** The kit a side wears on every look, the board's own and the competitions' alike: Tiles' (tileKits). */
+    private com.gathin.broadcast.TilesBoard.Kit kitOf(boolean home) {
+        return tileKits()[home ? 0 : 1];
+    }
+
+    private final Path kitPath = new Path();
+
+    /** A block in a side's kit as Tiles draws its tiles: its body, its pattern scaled to the block (BoardPaint.kit). */
+    private void kitBlock(Canvas cv, com.gathin.broadcast.TilesBoard.Kit kit, float l, float t, float rr, float b) {
+        com.gathin.broadcast.BoardPaint.kit(cv, fill, kitPath, kit, l, t, rr, b);
     }
 
     /** Its colours now: a competition look's own (it draws its grounds itself), else its look's. */
@@ -1786,7 +1799,9 @@ final class BoardBug extends View {
 
     /** One club's part: (home) strip, crest, letters; (away) letters, crest, strip. Returns where it ends. */
     private float side(Canvas cv, float cx, float y, float h, float strip, float crestW, float codeW, float k, boolean home) {
-        int colour = home ? look.homeColour : look.awayColour;
+        // the kit it wears, as Tiles has it (TilesBoard.choose): its body for its colour, its pattern on its strip
+        com.gathin.broadcast.TilesBoard.Kit kit = kitOf(home);
+        int colour = 0xFF000000 | kit.body;
         float width = strip + crestW + codeW;
         boolean lit = flash > 0 && flashSide == (home ? 1 : 2);
         if (lit) {
@@ -1799,25 +1814,27 @@ final class BoardBug extends View {
         String code = home ? look.home : look.away;
         int ink = litInk(colour, lit);
         if (p.clubFill) {
-            // The whole side in the club's colour, its letters dark or light to suit.
-            fill.setColor(colour);
-            cv.drawRect(cx, y, cx + width, y + h, fill);
-            ink = ink(colour);
+            // The whole side in its kit (Tiles' colours and pattern), its letters in the kit's ink, on the soft shade a
+            // tile puts behind its code where the kit's colours are mid-tones.
+            kitBlock(cv, kit, cx, y, cx + width, y + h);
+            com.gathin.broadcast.TextInk.Pick ci = com.gathin.broadcast.TilesBoard.codeInk(kit);
+            ink = ci.ink;
+            if (ci.scrim != 0 && code != null && !code.isEmpty()) {
+                float size = h * 0.46f * k, sw = measure(code, size) + size * 0.59f, sh = size * 1.3f;
+                float mx = home ? cx + strip + crestW + codeW / 2 : cx + codeW / 2, my = y + h / 2;
+                fill.setColor(ci.scrim);
+                r.set(mx - sw / 2, my - sh / 2, mx + sw / 2, my + sh / 2);
+                cv.drawRoundRect(r, sh * 0.3f, sh * 0.3f, fill);
+            }
         }
         if (home) {
-            if (p.strips) {
-                fill.setColor(colour);
-                cv.drawRect(cx, y, cx + strip, y + h, fill);
-            }
+            if (p.strips) kitBlock(cv, kit, cx, y, cx + strip, y + h);
             if (crestW > 0 && crest != null) drawImage(cv, crest, cx + strip + crestW * 0.14f, y + (h - crestW * 0.72f) / 2, crestW * 0.72f);
             words(cv, code, cx + strip + crestW + codeW / 2, y, h, h * 0.46f * k, ink);
         } else {
             words(cv, code, cx + codeW / 2, y, h, h * 0.46f * k, ink);
             if (crestW > 0 && crest != null) drawImage(cv, crest, cx + codeW + crestW * 0.14f, y + (h - crestW * 0.72f) / 2, crestW * 0.72f);
-            if (p.strips) {
-                fill.setColor(colour);
-                cv.drawRect(cx + codeW + crestW, y, cx + width, y + h, fill);
-            }
+            if (p.strips) kitBlock(cv, kit, cx + codeW + crestW, y, cx + width, y + h);
         }
         return cx + width;
     }
@@ -2139,7 +2156,8 @@ final class BoardBug extends View {
 
     /** One club's crest (its letters until the crest comes) with its colour as a line at its foot; lit as it scores. */
     private void crestSide(Canvas cv, float x, float y, float w, float h, boolean home) {
-        int colour = home ? look.homeColour : look.awayColour;
+        com.gathin.broadcast.TilesBoard.Kit kit = kitOf(home);
+        int colour = 0xFF000000 | kit.body;
         boolean lit = flash > 0 && flashSide == (home ? 1 : 2);
         if (lit) {
             fill.setColor(colour);
@@ -2151,8 +2169,7 @@ final class BoardBug extends View {
         float size = Math.min(w, h) * 0.7f;
         if (crest != null) drawImage(cv, crest, x + (w - size) / 2, y + h * 0.1f, size);
         else words(cv, home ? look.home : look.away, x + w / 2, y - h * 0.04f, h, h * 0.42f, litInk(colour, lit));
-        fill.setColor(colour);
-        cv.drawRect(x + w * 0.2f, y + h * 0.86f, x + w * 0.8f, y + h * 0.93f, fill);
+        kitBlock(cv, kit, x + w * 0.2f, y + h * 0.86f, x + w * 0.8f, y + h * 0.93f);
     }
 
     // ---- Stacked ---------------------------------------------------------------------------------------------------
@@ -2242,7 +2259,8 @@ final class BoardBug extends View {
 
     private void stackedRow(Canvas cv, float x, float y, float w, float r, float strip, float crestW, float goalsW,
             boolean home, String goals, float k) {
-        int colour = home ? look.homeColour : look.awayColour;
+        com.gathin.broadcast.TilesBoard.Kit kit = kitOf(home);
+        int colour = 0xFF000000 | kit.body;
         boolean scored = flash > 0 && flashSide == (home ? 1 : 2);
         if (scored) {
             fill.setColor(colour);
@@ -2250,8 +2268,7 @@ final class BoardBug extends View {
             cv.drawRect(x, y, x + w, y + r, fill);
             fill.setAlpha(255);
         }
-        fill.setColor(colour);
-        cv.drawRect(x, y, x + strip, y + r, fill);
+        kitBlock(cv, kit, x, y, x + strip, y + r);
         Bitmap crest = home ? homeCrest : awayCrest;
         if (crestW > 0 && crest != null) drawImage(cv, crest, x + strip + crestW * 0.12f, y + (r - crestW * 0.76f) / 2, crestW * 0.76f);
         wordsFrom(cv, home ? look.home : look.away, x + strip + crestW + r * 0.22f, y, r, r * 0.5f * k, litInk(colour, scored));
@@ -2416,7 +2433,8 @@ final class BoardBug extends View {
         cv.drawRect(0, 0, w, top, fill);
         for (int i = 0; i < 2; i++) {
             boolean home = i == 0;
-            int own = home ? look.homeOwn : look.awayOwn, colour = own != 0 ? own : home ? look.homeColour : look.awayColour;
+            com.gathin.broadcast.TilesBoard.Kit kit = kitOf(home);
+            int colour = 0xFF000000 | kit.body;
             float x = home ? 0 : half;
             boolean lit = flash > 0 && flashSide == (home ? 1 : 2);
             if (lit) {
@@ -2425,8 +2443,7 @@ final class BoardBug extends View {
                 cv.drawRect(x, 0, x + half, top, fill);
                 fill.setAlpha(255);
             }
-            fill.setColor(colour);
-            cv.drawRect(x, top - line, x + half, top, fill);
+            kitBlock(cv, kit, x, top - line, x + half, top);
             Bitmap crest = home ? homeCrest : awayCrest;
             float size = Math.min(top * 0.74f, half * 0.78f);
             if (crest != null) drawImage(cv, crest, x + (half - size) / 2f, (top - line - size) / 2f, size);
@@ -2445,7 +2462,8 @@ final class BoardBug extends View {
 
     /** One club's end (x: where its part starts): its colour down the board's edge, its crest on the white (its letters until the crest comes); lit as it scores. */
     private void cardSide(Canvas cv, float x, float strip, float panel, int h, boolean home) {
-        int own = home ? look.homeOwn : look.awayOwn, colour = own != 0 ? own : home ? look.homeColour : look.awayColour;
+        com.gathin.broadcast.TilesBoard.Kit kit = kitOf(home);
+        int colour = 0xFF000000 | kit.body;
         float px = home ? x + strip : x, sx = home ? x : x + panel;
         boolean lit = flash > 0 && flashSide == (home ? 1 : 2);
         if (lit) {
@@ -2454,8 +2472,7 @@ final class BoardBug extends View {
             cv.drawRect(px, 0, px + panel, h, fill);
             fill.setAlpha(255);
         }
-        fill.setColor(colour);
-        cv.drawRect(sx, 0, sx + strip, h, fill);
+        kitBlock(cv, kit, sx, 0, sx + strip, h);
         Bitmap crest = home ? homeCrest : awayCrest;
         float size = Math.min(panel * 0.8f, h * 0.76f);
         if (crest != null) drawImage(cv, crest, px + (panel - size) / 2f, (h - size) / 2f, size);

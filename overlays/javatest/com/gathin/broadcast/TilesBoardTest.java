@@ -415,6 +415,73 @@ public class TilesBoardTest {
         assertNull(CompBug.iconBox(words, w, h));
     }
 
+    // ---- one kit rule for every look ---------------------------------------------------------------------------------
+
+    @Test
+    public void aBoardToldNoKitsWearsAPlainOneInItsClubsColourAsTilesDoes() {
+        TilesBoard.Kit chosen = new TilesBoard.Kit("away", RED, WHITE, TilesBoard.Pattern.PLAIN, 0, false);
+        assertTrue(chosen == TilesBoard.orPlain(chosen, BLUE, true));
+        TilesBoard.Kit plain = TilesBoard.orPlain(null, 0x0F5FD3, false);
+        assertEquals("away", plain.type);
+        assertEquals(BLUE, plain.body);
+        assertEquals(BLUE, plain.second);
+        assertEquals(TilesBoard.Pattern.PLAIN, plain.pattern);
+        // no colour at all: the tiles' own navy
+        assertEquals(0xFF2A3350, TilesBoard.orPlain(null, 0, true).body);
+    }
+
+    @Test
+    public void onASquareThePatternIsTheTilesOwn() {
+        // seven stripes, the edges in the second colour: the 1st, 3rd, 5th and 7th of seven bands across
+        TilesBoard.Kit stripes = new TilesBoard.Kit("home", WHITE, RED, TilesBoard.Pattern.STRIPES, 7, true);
+        float[][] p = TilesBoard.pieces(stripes, 10, 20, 80, 90);
+        assertEquals(4, p.length);
+        for (int i = 0; i < 4; i++) {
+            assertEquals(10 + 70f * (2 * i) / 7, p[i][0], 1e-3);
+            assertEquals(10 + 70f * (2 * i + 1) / 7, p[i][2], 1e-3);
+            assertEquals(20, p[i][1], 1e-3);
+            assertEquals(90, p[i][5], 1e-3);
+        }
+        // hoops the same down the tile; fifteen thin hoops, the edges the body (Leeds-like): the even bands
+        TilesBoard.Kit hoops = new TilesBoard.Kit("home", WHITE, BLUE, TilesBoard.Pattern.HOOPS, 15, false);
+        float[][] h = TilesBoard.pieces(hoops, 0, 0, 150, 150);
+        assertEquals(7, h.length);
+        assertEquals(10, h[0][1], 1e-3);
+        assertEquals(20, h[0][5], 1e-3);
+        // halves: its right half; a sash: the tile's band from top right to foot left
+        TilesBoard.Kit halves = new TilesBoard.Kit("home", BLUE, WHITE, TilesBoard.Pattern.HALVES, 0, false);
+        assertArrayEquals(new float[]{50, 0, 100, 0, 100, 100, 50, 100}, TilesBoard.pieces(halves, 0, 0, 100, 100)[0], 1e-3f);
+        TilesBoard.Kit sash = new TilesBoard.Kit("home", WHITE, RED, TilesBoard.Pattern.SASH, 0, false);
+        assertArrayEquals(new float[]{58, 0, 105, 0, 42, 100, -5, 100}, TilesBoard.pieces(sash, 0, 0, 100, 100)[0], 1e-3f);
+        // a plain kit, or one whose pattern is in its own body's colour: nothing over the body
+        assertEquals(0, TilesBoard.pieces(new TilesBoard.Kit("home", RED, WHITE, TilesBoard.Pattern.PLAIN, 0, false), 0, 0, 9, 9).length);
+        assertEquals(0, TilesBoard.pieces(new TilesBoard.Kit("home", RED, RED, TilesBoard.Pattern.STRIPES, 7, true), 0, 0, 9, 9).length);
+    }
+
+    @Test
+    public void onAStripThePatternIsScaledToItAndStillReads() {
+        TilesBoard.Kit stripes = new TilesBoard.Kit("home", WHITE, RED, TilesBoard.Pattern.STRIPES, 7, true);
+        // a narrow strip down a row (the Broadcast Bar's, 0.28 of a row wide): never thinner than three across, the
+        // edges still the second colour, all inside the strip
+        float[][] p = TilesBoard.pieces(stripes, 0, 0, 28, 100);
+        assertEquals(2, p.length);
+        assertEquals(0, p[0][0], 1e-3);
+        assertEquals(28f / 3, p[0][2], 1e-3);
+        assertEquals(28f * 2 / 3, p[1][0], 1e-3);
+        assertEquals(28, p[1][2], 1e-3);
+        // a wide wing (Team Capsule's, Tiles V2's): the seven stripes across it, as on the tile
+        assertEquals(4, TilesBoard.pieces(stripes, 0, 0, 170, 100).length);
+        assertEquals(170f / 7, TilesBoard.pieces(stripes, 0, 0, 170, 100)[0][2], 1e-3);
+        // hoops down a narrow strip keep the tile's seven, and never run past the strip
+        TilesBoard.Kit hoops = new TilesBoard.Kit("home", WHITE, 0xFF0B7A3E, TilesBoard.Pattern.HOOPS, 7, true);
+        float[][] h = TilesBoard.pieces(hoops, 5, 0, 33, 100);
+        assertEquals(4, h.length);
+        assertEquals(100f / 7, h[0][5], 1e-3);
+        for (float[] q : h) assertTrue(q[5] <= 100 + 1e-3);
+        // a thin line along a crest's foot (Crests and time, Floodlight): three hoops down it, no more than fit
+        assertEquals(2, TilesBoard.pieces(hoops, 0, 0, 120, 6).length);
+    }
+
     private static int red(int c) { return (c >> 16) & 0xFF; }
     private static int green(int c) { return (c >> 8) & 0xFF; }
     private static int blue(int c) { return c & 0xFF; }

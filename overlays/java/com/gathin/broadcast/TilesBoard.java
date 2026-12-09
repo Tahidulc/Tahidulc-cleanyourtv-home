@@ -175,6 +175,58 @@ public final class TilesBoard {
         return new Kit(type, b, s, d.pattern, d.bands, d.edgeSecond);
     }
 
+    /**
+     * Pure: the kit every board draws for a side: the one chosen for the game (choose), else, for a board told no kits, a
+     * plain one in the club's colour (0: the tiles' own navy). The one rule for Tiles and every other look.
+     */
+    public static Kit orPlain(Kit chosen, int clubColour, boolean homeSide) {
+        if (chosen != null) return chosen;
+        int c = clubColour == 0 ? 0xFF2A3350 : 0xFF000000 | clubColour;
+        return new Kit(homeSide ? "home" : "away", c, c, Pattern.PLAIN, 0, false);
+    }
+
+    /**
+     * Pure: a kit's pattern laid over a block from l to rr across and t to b down (a tile, a wing, a strip), as the tiles
+     * draw it: its pieces in the kit's second colour, each a four-cornered shape {x0, y0, x1, y1, x2, y2, x3, y3}
+     * (clockwise from top-left). Stripes and hoops are the kit's bands across the block (stripes across its width, hoops
+     * down its height), never thinner than the tile's own band for the block's other side would be, unless three of them
+     * would not show then; halves its right half; the sash the tile's, stretched to the block. On a square block it is
+     * the tile's pattern exactly. None for a plain kit, or one whose second colour is its body's.
+     */
+    public static float[][] pieces(Kit k, float l, float t, float rr, float b) {
+        float w = rr - l, h = b - t;
+        if (k == null || k.pattern == Pattern.PLAIN || k.second == k.body || w <= 0f || h <= 0f) return new float[0][];
+        List<float[]> out = new ArrayList<>();
+        int n = Math.max(1, k.bands);
+        switch (k.pattern) {
+            case STRIPES: case HOOPS: {
+                boolean across = k.pattern == Pattern.STRIPES;
+                float ext = across ? w : h, other = across ? h : w;
+                float p = Math.max(ext / n, Math.min(other / n, ext / 3f));
+                int count = (int) Math.ceil(ext / p - 1e-3f);
+                for (int i = 0; i < count; i++) {
+                    if ((i % 2 == 0) != k.edgeSecond) continue;
+                    float a = i * p, z = Math.min(ext, (i + 1) * p);
+                    out.add(across ? quad(l + a, t, l + z, b) : quad(l, t + a, rr, t + z));
+                }
+                break;
+            }
+            case HALVES:
+                out.add(quad(l + w / 2f, t, rr, b));
+                break;
+            case SASH:
+                out.add(new float[]{l + w * 0.58f, t, l + w * 1.05f, t, l + w * 0.42f, b, l - w * 0.05f, b});
+                break;
+            default:
+                break;
+        }
+        return out.toArray(new float[0][]);
+    }
+
+    private static float[] quad(float l, float t, float rr, float b) {
+        return new float[]{l, t, rr, t, rr, b, l, b};
+    }
+
     /** Pure: a colour is light (a white or yellow shirt: dark ink on it). */
     public static boolean light(int c) {
         return 0.299 * ((c >> 16) & 0xFF) + 0.587 * ((c >> 8) & 0xFF) + 0.114 * (c & 0xFF) > 150;

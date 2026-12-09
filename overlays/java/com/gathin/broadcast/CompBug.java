@@ -771,7 +771,7 @@ public final class CompBug {
         logoIn(cv, emblem(darkLogo(d), E_MARK), x[0], 0, x[1], u, u * 0.17f, white);
         vgrad(cv, x[1], 0, x[2], u, 0xFFFFFFFF, 0xFFE7EAF3);
         clock(cv, d, x[1], 0, x[2], u, 0, 0xFF0D1854, u * 0.661f, mont5);
-        rect(cv, x[3], 0, x[4], u, solid(d.homeColour));
+        kitRect(cv, kitOf(d, true), x[3], 0, x[4], u);
         fill.setShader(new LinearGradient(x[4], 0, x[8], 0, new int[]{0xFF141B8C, 0xFF2A31C0, 0xFF141B8C}, null, Shader.TileMode.CLAMP));
         cv.drawRect(x[4], 0, x[8], u, fill);
         fill.setShader(null);
@@ -785,7 +785,7 @@ public final class CompBug {
             words(cv, d.score, (x[5] + x[7]) / 2f, u / 2f, u * 0.566f, x[7] - x[5], INK, mont5, 0);
         }
         words(cv, d.away, (x[7] + x[8]) / 2f, u / 2f, u * 0.661f, x[8] - x[7] - u * 0.3f, INK, mont5, 0);
-        rect(cv, x[9], 0, x[10], u, solid(d.awayColour));
+        kitRect(cv, kitOf(d, false), x[9], 0, x[10], u);
     }
 
     /**
@@ -806,8 +806,8 @@ public final class CompBug {
         float edge = u * 0.12f;
         vgrad(cv, x[4], 0, x[5], u, 0xFFF7F7F7, 0xFFE4E4E4);
         vgrad(cv, x[6], 0, x[7], u, 0xFFF7F7F7, 0xFFE4E4E4);
-        rect(cv, x[4], 0, x[4] + edge, u, solid(d.homeColour));
-        rect(cv, x[7] - edge, 0, x[7], u, solid(d.awayColour));
+        kitRect(cv, kitOf(d, true), x[4], 0, x[4] + edge, u);
+        kitRect(cv, kitOf(d, false), x[7] - edge, 0, x[7], u);
         if (sc != null) {
             scoreOne(cv, d, sc[0], 1, (x[4] + edge + x[5]) / 2f, u / 2f, u * 0.72f, DARK, mont7);
             scoreOne(cv, d, sc[1], 2, (x[6] + x[7] - edge) / 2f, u / 2f, u * 0.72f, DARK, mont7);
@@ -845,19 +845,21 @@ public final class CompBug {
     private void spfl(Canvas cv, Data d, float[] x, float u, String[] sc) {
         rect(cv, x[0], 0, x[1], u, 0xF2ECEDEE);
         logoIn(cv, onLight(d, 0xFF1A1F1C), x[0], 0, x[1], u, u * 0.1f, null);
-        team(cv, d.home, x[1], 0, x[2], u, solid(d.homeColour), u * 0.62f, inter6);
+        team(cv, d.home, x[1], 0, x[2], u, kitOf(d, true), u * 0.62f, inter6);
         rect(cv, x[2], 0, x[3], u, 0xEB1A1F1C);
         score(cv, d, sc, x[2], x[3], 0, u, u * 0.62f, INK, inter6);
-        team(cv, d.away, x[3], 0, x[4], u, solid(d.awayColour), u * 0.62f, inter6);
+        team(cv, d.away, x[3], 0, x[4], u, kitOf(d, false), u * 0.62f, inter6);
         rect(cv, x[4], 0, x[5], u, 0xEB151917);
         clock(cv, d, x[4], 0, x[5], u, 0, INK, u * 0.713f, inter6);
     }
 
     /** EFL: four even blocks, no logo: the home club on its colour, the score on white, the away club, the clock on white. */
     private void efl(Canvas cv, Data d, float[] x, float u, String[] sc) {
-        int hc = solid(d.homeColour), ac = solid(d.awayColour);
-        rect(cv, x[0], 0, x[1], u, hc);
-        words(cv, d.home, (x[0] + x[1]) / 2f, u / 2f, u * 0.732f, x[1] - x[0] - u * 0.4f, ink(hc), rubik6, 0);
+        TilesBoard.Kit hk = kitOf(d, true), ak = kitOf(d, false);
+        int hc = solid(hk.body), ac = solid(ak.body);
+        kitRect(cv, hk, x[0], 0, x[1], u);
+        kitShade(cv, hk, d.home, (x[0] + x[1]) / 2f, u / 2f, u * 0.732f, x[1] - x[0] - u * 0.4f, rubik6, 0);
+        words(cv, d.home, (x[0] + x[1]) / 2f, u / 2f, u * 0.732f, x[1] - x[0] - u * 0.4f, kitInk(hk), rubik6, 0);
         rect(cv, x[1], 0, x[2], u, 0xFFFFFFFF);
         float mid = (x[1] + x[2]) / 2f;
         if (sc != null) {
@@ -868,8 +870,9 @@ public final class CompBug {
         } else {
             words(cv, d.score, mid, u / 2f, u * 0.61f, x[2] - x[1], 0xFF141B5E, rubik6, 0);
         }
-        rect(cv, x[2], 0, x[3], u, ac);
-        words(cv, d.away, (x[2] + x[3]) / 2f, u / 2f, u * 0.732f, x[3] - x[2] - u * 0.4f, ink(ac), rubik6, 0);
+        kitRect(cv, ak, x[2], 0, x[3], u);
+        kitShade(cv, ak, d.away, (x[2] + x[3]) / 2f, u / 2f, u * 0.732f, x[3] - x[2] - u * 0.4f, rubik6, 0);
+        words(cv, d.away, (x[2] + x[3]) / 2f, u / 2f, u * 0.732f, x[3] - x[2] - u * 0.4f, kitInk(ak), rubik6, 0);
         rect(cv, x[3], 0, x[4], u, 0xFFFFFFFF);
         clock(cv, d, x[3], 0, x[4], u, 0, 0xFF161616, u * 0.683f, rubik6);
     }
@@ -881,10 +884,13 @@ public final class CompBug {
     private void mls(Canvas cv, Data d, float[] x, float u, String[] sc) {
         rect(cv, x[0], 0, x[1], u, 0xF22B2D31);
         clock(cv, d, x[0], 0, x[1], u, 0, INK, u * 0.7f, inter5);
-        int hc = solid(d.homeColour), ac = solid(d.awayColour);
+        TilesBoard.Kit hk = kitOf(d, true), ak = kitOf(d, false);
+        int hc = solid(hk.body), ac = solid(ak.body);
         vgrad(cv, x[1], 0, x[2], u, hc, darker(hc, 0.1f));
+        kitOver(cv, hk, x[1], 0, x[2], u, 0.05f);
         vgrad(cv, x[2], 0, x[6], u, 0xFFF8F8F8, 0xFFD9DADC);
         vgrad(cv, x[6], 0, x[7], u, ac, darker(ac, 0.1f));
+        kitOver(cv, ak, x[6], 0, x[7], u, 0.05f);
         words(cv, d.home, (x[2] + x[3]) / 2f, u / 2f, u * 0.725f, x[3] - x[2] - u * 0.3f, 0xFF141414, inter5, 0);
         if (sc != null) {
             scoreOne(cv, d, sc[0], 1, (x[3] + x[4]) / 2f, u / 2f, u * 0.75f, 0xFF141414, inter5);
@@ -906,15 +912,18 @@ public final class CompBug {
         float ts = u * 0.38f, tabW = Math.min(w, tw(name, ts, mont6) + u * 0.5f);
         rect(cv, 0, 0, tabW, tab, 0xF0121212);
         words(cv, name, u * 0.25f, tab / 2f, ts, tabW - u * 0.4f, INK, mont6, -1);
-        int hc = solid(d.homeColour), ac = solid(d.awayColour);
+        TilesBoard.Kit hk = kitOf(d, true), ak = kitOf(d, false);
+        int hc = solid(hk.body), ac = solid(ak.body);
         boolean crests = d.homeCrest != null || d.awayCrest != null;
         vgrad(cv, x[0], top, x[1], h, hc, darker(hc, 0.12f));
+        kitOver(cv, hk, x[0], top, x[1], h, 0.06f);
         float hx = x[0];
         if (crests) {
             crest(cv, d.homeCrest, x[0] + u * 0.06f, top + u * 0.06f, u * 0.88f);
             hx += u;
         }
-        words(cv, d.home, (hx + x[1]) / 2f, cy, u * 0.775f, x[1] - hx - u * 0.2f, ink(hc), mont6, 0);
+        kitShade(cv, hk, d.home, (hx + x[1]) / 2f, cy, u * 0.775f, x[1] - hx - u * 0.2f, mont6, 0);
+        words(cv, d.home, (hx + x[1]) / 2f, cy, u * 0.775f, x[1] - hx - u * 0.2f, kitInk(hk), mont6, 0);
         float mid = (x[1] + x[2]) / 2f;
         vgrad(cv, x[1], top, mid, h, darker(hc, 0.2f), darker(hc, 0.3f));
         vgrad(cv, mid, top, x[2], h, darker(ac, 0.32f), darker(ac, 0.42f));
@@ -926,12 +935,14 @@ public final class CompBug {
             words(cv, d.score, mid, cy, u * 0.625f, x[2] - x[1], INK, mont6, 0);
         }
         vgrad(cv, x[2], top, x[3], h, ac, darker(ac, 0.12f));
+        kitOver(cv, ak, x[2], top, x[3], h, 0.06f);
         float ae = x[3];
         if (crests) {
             crest(cv, d.awayCrest, x[3] - u * 0.94f, top + u * 0.06f, u * 0.88f);
             ae -= u;
         }
-        words(cv, d.away, (x[2] + ae) / 2f, cy, u * 0.775f, ae - x[2] - u * 0.2f, ink(ac), mont6, 0);
+        kitShade(cv, ak, d.away, (x[2] + ae) / 2f, cy, u * 0.775f, ae - x[2] - u * 0.2f, mont6, 0);
+        words(cv, d.away, (x[2] + ae) / 2f, cy, u * 0.775f, ae - x[2] - u * 0.2f, kitInk(ak), mont6, 0);
         vgrad(cv, x[3], top, x[4], h, 0xFFF3F3F3, 0xFFDCDCDC);
         clock(cv, d, x[3], top, x[4], h, 0, 0xFF1E1E1E, u * 0.725f, mont5);
     }
@@ -942,7 +953,8 @@ public final class CompBug {
      */
     private void pl(Canvas cv, Data d, float[] x, float u, String[] sc) {
         float bt = u * PL_TOP, bb = bt + u, cy = (bt + bb) / 2f, tip = u * 0.3f, right = x[x.length - 1];
-        int hc = darker(solid(d.homeColour), 0.35f), ac = darker(solid(d.awayColour), 0.35f);
+        TilesBoard.Kit hk = kitOf(d, true), ak = kitOf(d, false);
+        int hc = darker(solid(hk.body), 0.35f), ac = darker(solid(ak.body), 0.35f);
         path.reset();
         path.moveTo(x[0], bt);
         path.lineTo(x[1], bt);
@@ -951,6 +963,7 @@ public final class CompBug {
         path.lineTo(x[0], bb);
         path.close();
         fillPath(cv, hc, bt, bb);
+        kitOverPath(cv, hk, 0.35f);
         path.reset();
         path.moveTo(right, bt);
         path.lineTo(x[6], bt);
@@ -959,6 +972,7 @@ public final class CompBug {
         path.lineTo(right, bb);
         path.close();
         fillPath(cv, ac, bt, bb);
+        kitOverPath(cv, ak, 0.35f);
         chevronBand(cv, x[1] + u * 0.1f, bt, bb, tip, u * 0.13f, 1, 0xFFF6F8FA, 0xFFAFB9C6);
         chevronBand(cv, x[1] + u * 0.27f, bt, bb, tip, u * 0.08f, 1, 0xB3DCE5EF, 0x80AFC0D4);
         chevronBand(cv, x[6] - u * 0.1f, bt, bb, tip, u * 0.13f, -1, 0xFFF6F8FA, 0xFFAFB9C6);
@@ -988,14 +1002,14 @@ public final class CompBug {
      */
     private void faCup(Canvas cv, Data d, float[] x, float u, String[] sc) {
         float bt = u * FA_TOP, bb = bt + u, cy = (bt + bb) / 2f, mid = (x[3] + x[4]) / 2f;
-        rect(cv, x[0], bt, x[1], bb, solid(d.homeColour));
+        kitRect(cv, kitOf(d, true), x[0], bt, x[1], bb);
         vgrad(cv, x[1], bt, x[2], bb, 0xFFF0F0F0, 0xFFD8D8D8);
         words(cv, d.home, (x[1] + x[2]) / 2f, cy, u * 0.744f, x[2] - x[1] - u * 0.3f, 0xFF3A3D41, mont7, 0);
         vgrad(cv, x[2], bt, x[3], bb, 0xFF383B3E, 0xFF25282A);
         vgrad(cv, x[4], bt, x[5], bb, 0xFF383B3E, 0xFF25282A);
         vgrad(cv, x[5], bt, x[6], bb, 0xFFF0F0F0, 0xFFD8D8D8);
         words(cv, d.away, (x[5] + x[6]) / 2f, cy, u * 0.744f, x[6] - x[5] - u * 0.3f, 0xFF3A3D41, mont7, 0);
-        rect(cv, x[6], bt, x[7], bb, solid(d.awayColour));
+        kitRect(cv, kitOf(d, false), x[6], bt, x[7], bb);
         if (sc != null) {
             scoreOne(cv, d, sc[0], 1, (x[2] + x[3]) / 2f, cy, u * 0.768f, INK, mont7);
             scoreOne(cv, d, sc[1], 2, (x[4] + x[5]) / 2f, cy, u * 0.768f, INK, mont7);
@@ -1029,9 +1043,10 @@ public final class CompBug {
      * white. No logo.
      */
     private void eredivisie(Canvas cv, Data d, float[] x, float u, String[] sc) {
-        int hc = solid(d.homeColour), ac = solid(d.awayColour);
+        TilesBoard.Kit hk = kitOf(d, true), ak = kitOf(d, false);
+        int hc = solid(hk.body), ac = solid(ak.body);
         hgrad(cv, x[0], 0, x[1], u, (darker(hc, 0.55f) & 0xFFFFFF) | 0x8C000000, hc);
-        rect(cv, x[1] - u * 0.28f, 0, x[1], u, lighter(hc, 0.15f));
+        kitRect(cv, hk, x[1] - u * 0.28f, 0, x[1], u);
         words(cv, d.home, (x[0] + x[1] - u * 0.28f) / 2f, u / 2f, u * 0.762f, x[1] - x[0] - u * 0.8f, INK, inter6, 0);
         vgrad(cv, x[1], 0, x[2], u, 0xFFE3E3E3, 0xFFC9C9C9);
         vgrad(cv, x[2], 0, x[3], u, 0xFFD4D4D4, 0xFFBBBBBB);
@@ -1041,7 +1056,7 @@ public final class CompBug {
         } else {
             words(cv, d.score, x[2], u / 2f, u * 0.61f, x[3] - x[1], 0xFF121212, inter6, 0);
         }
-        rect(cv, x[3], 0, x[4], u, lighter(ac, 0.15f));
+        kitRect(cv, ak, x[3], 0, x[4], u);
         hgrad(cv, x[4], 0, x[5], u, ac, (darker(ac, 0.55f) & 0xFFFFFF) | 0x8C000000);
         words(cv, d.away, (x[4] + x[5]) / 2f, u / 2f, u * 0.762f, x[5] - x[4] - u * 0.6f, INK, inter6, 0);
         vgrad(cv, x[6], 0, x[7], u, 0xFFF7F7F7, 0xFFDEDEDE);
@@ -1061,17 +1076,20 @@ public final class CompBug {
         words(cv, mxTitle(d), right / 2f, u * 0.47f, u * 0.538f, right - u * 0.6f, 0xFFE3E4E7, mont6, 0);
         logoIn(cv, emblem(darkLogo(d), E_MARK_LEFT), x[1], bt + u * 0.1f, x[2], bb - u * 0.1f, 0f, null);
         boolean crests = d.homeCrest != null || d.awayCrest != null;
-        int hc = solid(d.homeColour), ac = solid(d.awayColour);
+        TilesBoard.Kit hk = kitOf(d, true), ak = kitOf(d, false);
+        int hc = solid(hk.body), ac = solid(ak.body);
         for (int side = 0; side < 2; side++) {
             float l = side == 0 ? x[2] : x[4], rr = side == 0 ? x[3] : x[5];
             int colour = side == 0 ? hc : ac;
-            rect(cv, l, bt + in, rr, bb - in, colour);
+            TilesBoard.Kit kit = side == 0 ? hk : ak;
+            kitRect(cv, kit, l, bt + in, rr, bb - in);
             float tx = l + u * 0.25f;
             if (crests) {
                 crest(cv, side == 0 ? d.homeCrest : d.awayCrest, l + u * 0.08f, bt + in + u * 0.04f, u - 2 * in - u * 0.08f);
                 tx = l + u * 0.98f;
             }
-            int ink = inkHi(colour);
+            int ink = kit.pattern == TilesBoard.Pattern.PLAIN ? inkHi(colour) : kitInk(kit);
+            if (kit.pattern != TilesBoard.Pattern.PLAIN) kitShade(cv, kit, side == 0 ? d.home : d.away, tx, cy, u * 0.717f, rr - tx - u * 1.1f, mont5, -1);
             words(cv, side == 0 ? d.home : d.away, tx, cy, u * 0.717f, rr - tx - u * 1.1f, ink, mont5, -1);
             if (sc != null) scoreOne(cv, d, sc[side], side + 1, rr - u * 0.5f, cy, u * 0.768f, ink, mont6);
         }
@@ -1089,8 +1107,8 @@ public final class CompBug {
         rect(cv, x[1], 0, x[2], h, 0xFF0E0F1F);
         words(cv, d.home, (x[1] + x[2]) / 2f, u / 2f, u * 0.521f, x[2] - x[1] - u * 0.15f, INK, bcond8, 0);
         words(cv, d.away, (x[1] + x[2]) / 2f, u * 1.5f, u * 0.521f, x[2] - x[1] - u * 0.15f, INK, bcond8, 0);
-        rect(cv, x[2], 0, x[3], u, solid(d.homeColour));
-        rect(cv, x[2], u, x[3], h, solid(d.awayColour));
+        kitRect(cv, kitOf(d, true), x[2], 0, x[3], u);
+        kitRect(cv, kitOf(d, false), x[2], u, x[3], h);
         rect(cv, x[3], 0, x[4], h, 0xFFEFEFEF);
         rect(cv, x[3] + u * 0.14f, u - u * 0.012f, x[4] - u * 0.14f, u + u * 0.012f, 0xFF3C3C3C);
         stackScores(cv, d, sc, (x[3] + x[4]) / 2f, u, u * 0.67f, 0xFF111111, bcond8);
@@ -1120,31 +1138,36 @@ public final class CompBug {
         } else {
             words(cv, d.score, (x[2] + x[3]) / 2f, rh, u * 0.3f, x[3] - x[2], 0xFF0D2E73, mont7, 0);
         }
-        rect(cv, x[3], 0, x[4], rh, solid(d.homeColour));
-        rect(cv, x[3], rh, x[4], low, solid(d.awayColour));
+        kitRect(cv, kitOf(d, true), x[3], 0, x[4], rh);
+        kitRect(cv, kitOf(d, false), x[3], rh, x[4], low);
     }
 
     /** Bundesliga: the clock over the league's player (in black on grey); each club's column in its colour, its code over its score. */
     private void bundesliga(Canvas cv, Data d, float[] x, float h, String[] sc) {
         float u = h / 2f, split = u * 0.62f;
-        int hc = solid(d.homeColour), ac = solid(d.awayColour);
+        TilesBoard.Kit hk = kitOf(d, true), ak = kitOf(d, false);
+        int hc = solid(hk.body), ac = solid(ak.body);
         rect(cv, x[0], 0, x[1], split, 0xEB2C2C2C);
         clock(cv, d, x[0], 0, x[1], split, 0, INK, split * 0.68f, bsemi7);
         rect(cv, x[0], split, x[1], h, 0xFFE3E3E3);
         Bitmap dl = darkLogo(d), player = emblem(dl, E_MARK_WHITE);
         logoIn(cv, player, x[0], split, x[1], h, u * 0.14f, player != dl || isIcon(dl) ? black : null);
-        rect(cv, x[1], 0, x[2], h, hc);
-        rect(cv, x[2], 0, x[3], h, ac);
+        kitRect(cv, hk, x[1], 0, x[2], h);
+        kitRect(cv, ak, x[2], 0, x[3], h);
         rect(cv, x[1], h - u * 0.06f, x[2], h, darker(hc, 0.3f));
         rect(cv, x[2], h - u * 0.06f, x[3], h, darker(ac, 0.25f));
-        words(cv, d.home, (x[1] + x[2]) / 2f, split / 2f, split * 0.66f, x[2] - x[1] - u * 0.2f, (ink(hc) & 0xFFFFFF) | 0xE6000000, bsemi7, 0);
-        words(cv, d.away, (x[2] + x[3]) / 2f, split / 2f, split * 0.66f, x[3] - x[2] - u * 0.2f, (ink(ac) & 0xFFFFFF) | 0xE6000000, bsemi7, 0);
+        kitShade(cv, hk, d.home, (x[1] + x[2]) / 2f, split / 2f, split * 0.66f, x[2] - x[1] - u * 0.2f, bsemi7, 0);
+        kitShade(cv, ak, d.away, (x[2] + x[3]) / 2f, split / 2f, split * 0.66f, x[3] - x[2] - u * 0.2f, bsemi7, 0);
+        words(cv, d.home, (x[1] + x[2]) / 2f, split / 2f, split * 0.66f, x[2] - x[1] - u * 0.2f, (kitInk(hk) & 0xFFFFFF) | 0xE6000000, bsemi7, 0);
+        words(cv, d.away, (x[2] + x[3]) / 2f, split / 2f, split * 0.66f, x[3] - x[2] - u * 0.2f, (kitInk(ak) & 0xFFFFFF) | 0xE6000000, bsemi7, 0);
         float cy = split + (h - split) / 2f - u * 0.03f, size = (h - split) * 0.95f;
         if (sc != null) {
-            scoreOne(cv, d, sc[0], 1, (x[1] + x[2]) / 2f, cy, size, ink(hc), bsemi7);
-            scoreOne(cv, d, sc[1], 2, (x[2] + x[3]) / 2f, cy, size, ink(ac), bsemi7);
+            kitShade(cv, hk, sc[0], (x[1] + x[2]) / 2f, cy, size, x[2] - x[1], bsemi7, 0);
+            kitShade(cv, ak, sc[1], (x[2] + x[3]) / 2f, cy, size, x[3] - x[2], bsemi7, 0);
+            scoreOne(cv, d, sc[0], 1, (x[1] + x[2]) / 2f, cy, size, kitInk(hk), bsemi7);
+            scoreOne(cv, d, sc[1], 2, (x[2] + x[3]) / 2f, cy, size, kitInk(ak), bsemi7);
         } else {
-            words(cv, d.score, (x[1] + x[3]) / 2f, cy, size * 0.45f, x[3] - x[1], ink(hc), bsemi7, 0);
+            words(cv, d.score, (x[1] + x[3]) / 2f, cy, size * 0.45f, x[3] - x[1], kitInk(hk), bsemi7, 0);
         }
     }
 
@@ -1166,8 +1189,8 @@ public final class CompBug {
         } else {
             words(cv, d.score, sx, rh, u * 0.3f, u * 0.7f, INK, mont7, 0);
         }
-        rect(cv, x[3], 0, x[4], rh, solid(d.homeColour));
-        rect(cv, x[3], rh, x[4], low, solid(d.awayColour));
+        kitRect(cv, kitOf(d, true), x[3], 0, x[4], rh);
+        kitRect(cv, kitOf(d, false), x[3], rh, x[4], low);
     }
 
     // ---- the retro boards --------------------------------------------------------------------------------------------
@@ -1224,7 +1247,8 @@ public final class CompBug {
      */
     private void r2008(Canvas cv, Data d, float[] x, float u, String[] sc, boolean y2012) {
         float bt = u * R8_TOP, bb = bt + u, cy = (bt + bb) / 2f, right = x[x.length - 1];
-        int hc = solid(d.homeColour), ac = solid(d.awayColour);
+        TilesBoard.Kit hk = kitOf(d, true), ak = kitOf(d, false);
+        int hc = solid(hk.body), ac = solid(ak.body);
         path.reset();
         path.moveTo(x[0] + u * 1.7f, bt);
         path.lineTo(right, bt);
@@ -1241,8 +1265,8 @@ public final class CompBug {
         int ink = y2012 ? 0xFF16245C : INK;
         words(cv, shortName(d.homeName, d.home), (x[1] + x[2]) / 2f, cy, u * 0.775f, x[2] - x[1] - u * 0.3f, ink, bsemi7, 0);
         words(cv, shortName(d.awayName, d.away), (x[5] + x[6]) / 2f, cy, u * 0.775f, x[6] - x[5] - u * 0.3f, ink, bsemi7, 0);
-        slashes(cv, x[2] + u * 0.08f, bt, bb, hc, y2012);
-        slashes(cv, x[4] + u * 0.04f, bt, bb, ac, y2012);
+        slashes(cv, x[2] + u * 0.08f, bt, bb, hk, y2012);
+        slashes(cv, x[4] + u * 0.04f, bt, bb, ak, y2012);
         r.set(x[3], bt + u * 0.1f, x[4], bb - u * 0.1f);
         fill.setShader(lgradient(0, r.top, 0, r.bottom, 0xFFD42A38, 0xFF931521));
         float rad = y2012 ? u * 0.16f : u * 0.03f;
@@ -1294,8 +1318,8 @@ public final class CompBug {
         retroMark(cv, d, bx - br * 0.68f, by - br * 0.68f, bx + br * 0.68f, by + br * 0.68f, retroNavy);
     }
 
-    /** Two slanted stripes (a club's colour, then white), leaning back as the 2008 board's did. */
-    private void slashes(Canvas cv, float l, float t, float b, int colour, boolean light) {
+    /** Two slanted stripes (a club's kit, then white), leaning back as the 2008 board's did. */
+    private void slashes(Canvas cv, float l, float t, float b, TilesBoard.Kit kit, boolean light) {
         float sl = (b - t) * 0.35f, sw = (b - t) * 0.12f, gap = (b - t) * 0.07f;
         for (int i = 0; i < 2; i++) {
             float a = l + i * (sw + gap);
@@ -1305,8 +1329,9 @@ public final class CompBug {
             path.lineTo(a + sw + sl, b);
             path.lineTo(a + sl, b);
             path.close();
-            fill.setColor(i == 0 ? colour : light ? 0xFF9AA6BC : 0xFFFFFFFF);
+            fill.setColor(i == 0 ? solid(kit.body) : light ? 0xFF9AA6BC : 0xFFFFFFFF);
             cv.drawPath(path, fill);
+            if (i == 0) kitOverPath(cv, kit, 0f);
         }
     }
 
@@ -1326,7 +1351,7 @@ public final class CompBug {
     /** 2016: the clubs' codes on purple either side of the score on green, the lion standing over it, the clock in white under it. */
     private void r2016(Canvas cv, Data d, float[] x, float u, String[] sc) {
         float bt = u * R16_TOP, bb = bt + u, cy = (bt + bb) / 2f, right = x[x.length - 1], edge = u * 0.06f;
-        rect(cv, x[0], bt, x[0] + edge, bb, solid(d.homeColour));
+        kitRect(cv, kitOf(d, true), x[0], bt, x[0] + edge, bb);
         rect(cv, x[0] + edge, bt, x[1], bb, 0xFFFFFFFF);
         rect(cv, x[1], bt, x[2], bb, 0xFF38003C);
         words(cv, d.home, (x[1] + x[2]) / 2f, cy, u * 0.78f, x[2] - x[1] - u * 0.3f, INK, rubik6, 0);
@@ -1343,7 +1368,7 @@ public final class CompBug {
         rect(cv, x[3], bt, x[4], bb, 0xFF38003C);
         words(cv, d.away, (x[3] + x[4]) / 2f, cy, u * 0.78f, x[4] - x[3] - u * 0.3f, INK, rubik6, 0);
         rect(cv, x[4], bt, right - edge, bb, 0xFFFFFFFF);
-        rect(cv, right - edge, bt, right, bb, solid(d.awayColour));
+        kitRect(cv, kitOf(d, false), right - edge, bt, right, bb);
         retroMark(cv, d, x[2], 0, x[3], bt + u * 0.04f, retroPurple);
         rect(cv, x[2], bb, x[3], bb + u * 0.6f, d.stoppage ? RED : 0xFFFFFFFF);
         words(cv, d.clock, mid, bb + u * 0.3f, u * 0.66f, x[3] - x[2] - u * 0.3f, d.stoppage ? INK : 0xFF1A1A1A, rubik6, 0);
@@ -1366,7 +1391,7 @@ public final class CompBug {
         for (int side = 0; side < 2; side++) {
             float l = side == 0 ? x[0] : x[2], rr = side == 0 ? x[1] : x[3], cw = rr - l;
             lwords(cv, side == 0 ? d.home : d.away, (l + rr) / 2f, u * 0.48f, u * 0.44f, cw - u * 0.3f, FLOOD_INK, outfit, 0, W800, 0.04f);
-            rect(cv, l + cw * 0.18f, u - u * 0.085f, rr - cw * 0.18f, u, solid(side == 0 ? d.homeColour : d.awayColour));
+            kitRect(cv, kitOf(d, side == 0), l + cw * 0.18f, u - u * 0.085f, rr - cw * 0.18f, u);
         }
         digits(cv, d, sc, x[1], x[2], u / 2f, u * 0.44f, INK, outfit, W800, 0.04f, "–", 0.7f);
         // The tab under the row's start: the clock, then the competition in yellow.
@@ -1401,7 +1426,8 @@ public final class CompBug {
      */
     private void splitKit(Canvas cv, Data d, float[] x, float u, String[] sc) {
         float cut = u * 0.35f, rad = u * 0.15f, cy = u / 2f, num = numW(d, u * 0.55f);
-        int hc = solid(d.homeColour), ac = solid(d.awayColour);
+        TilesBoard.Kit hk = kitOf(d, true), ak = kitOf(d, false);
+        int hc = solid(hk.body), ac = solid(ak.body);
         path.reset();
         path.moveTo(x[0] + rad, 0);
         path.lineTo(x[1], 0);
@@ -1412,6 +1438,7 @@ public final class CompBug {
         path.quadTo(x[0], 0, x[0] + rad, 0);
         path.close();
         fillPath(cv, hc, 0, u);
+        kitOverPath(cv, hk, 0f);
         path.reset();
         path.moveTo(x[1], 0);
         path.lineTo(x[2], 0);
@@ -1419,9 +1446,16 @@ public final class CompBug {
         path.lineTo(x[1] - cut, u);
         path.close();
         fillPath(cv, ac, 0, u);
+        kitOverPath(cv, ak, 0f);
         block(cv, x[2], 0, x[3], u, d.stoppage ? RED : LAB_DARK, rad, false, true);
-        int hi = ink(hc), ai = ink(ac);
+        int hi = kitInk(hk), ai = kitInk(ak);
         float hn = x[1] - u * 0.7f - num / 2f, an = x[1] + u * 0.4f + num / 2f;
+        kitShade(cv, hk, d.home, x[0] + u * 0.5f, cy, u * 0.42f, hn - num / 2f - x[0] - u * 0.7f, outfit, -1);
+        kitShade(cv, ak, d.away, x[2] - u * 0.5f, cy, u * 0.42f, x[2] - u * 0.7f - (an + num / 2f), outfit, 1);
+        if (sc != null) {
+            kitShade(cv, hk, sc[0], hn, cy, u * 0.55f, num * 2f, outfit, 0);
+            kitShade(cv, ak, sc[1], an, cy, u * 0.55f, num * 2f, outfit, 0);
+        }
         lwords(cv, d.home, x[0] + u * 0.5f, cy, u * 0.42f, hn - num / 2f - x[0] - u * 0.7f, hi, outfit, -1, W800, 0.04f);
         lwords(cv, d.away, x[2] - u * 0.5f, cy, u * 0.42f, x[2] - u * 0.7f - (an + num / 2f), ai, outfit, 1, W800, 0.04f);
         if (sc != null) {
@@ -1474,7 +1508,8 @@ public final class CompBug {
 
     /** Duo pills: each side a dark pill of its own, its score on a disc in its colour; the clock on a white pill between them. */
     private void duo(Canvas cv, Data d, float[] x, float u, String[] sc) {
-        int hc = solid(d.homeColour), ac = solid(d.awayColour);
+        TilesBoard.Kit hk = kitOf(d, true), ak = kitOf(d, false);
+        int hc = solid(hk.body), ac = solid(ak.body);
         float disc = u * 0.78f, cy = u / 2f;
         for (int side = 0; side < 2; side++) {
             float l = side == 0 ? x[0] : x[4], rr = side == 0 ? x[1] : x[5];
@@ -1488,6 +1523,12 @@ public final class CompBug {
             float dcx = side == 0 ? rr - u * 0.11f - disc / 2f : l + u * 0.11f + disc / 2f;
             fill.setColor(colour);
             cv.drawCircle(dcx, cy, disc / 2f, fill);
+            TilesBoard.Kit kit = side == 0 ? hk : ak;
+            if (!face) {
+                path.reset();
+                path.addCircle(dcx, cy, disc / 2f, Path.Direction.CW);
+                kitOverPath(cv, kit, 0f);
+            }
             if (side == 0) {
                 lwords(cv, d.home, l + u * 0.35f, cy, u * 0.4f, dcx - disc / 2f - l - u * 0.5f, INK, outfit, -1, W760, 0.04f);
             } else {
@@ -1496,7 +1537,8 @@ public final class CompBug {
             if (sc != null) {
                 wght = W800;
                 d.htFace = false;
-                scoreOne(cv, d, sc[side], side + 1, dcx, cy, u * 0.44f, face ? LAB_DARK : ink(colour), outfit);
+                if (!face) kitShade(cv, kit, sc[side], dcx, cy, u * 0.44f, disc, outfit, 0);
+                scoreOne(cv, d, sc[side], side + 1, dcx, cy, u * 0.44f, face ? LAB_DARK : kitInk(kit), outfit);
                 d.htFace = face;
                 wght = W760;
             }
@@ -1688,8 +1730,7 @@ public final class CompBug {
             panel(cv, d, x[2] - u * 0.5f, x[3] + u * 0.5f, cx, top, foot, panelColour, u, sc, ph);
             cv.restore();
         }
-        TilesBoard.Kit hk = d.homeKit != null ? d.homeKit : new TilesBoard.Kit("home", solid(d.homeColour), solid(d.homeColour), null, 0, false);
-        TilesBoard.Kit ak = d.awayKit != null ? d.awayKit : new TilesBoard.Kit("away", solid(d.awayColour), solid(d.awayColour), null, 0, false);
+        TilesBoard.Kit hk = kitOf(d, true), ak = kitOf(d, false);
         float lit = d.glowSide == 1 ? Math.max(0f, Math.min(1f, d.glow)) : 0f, lit2 = d.glowSide == 2 ? Math.max(0f, Math.min(1f, d.glow)) : 0f;
         tile(cv, lLeft, 0, u, ph.tiles * (1f + 0.05f * lit), hk, d.homeCrest, d.home);
         tile(cv, rLeft, 0, u, ph.tiles * (1f + 0.05f * lit2), ak, d.awayCrest, d.away);
@@ -2110,34 +2151,67 @@ public final class CompBug {
 
     /** A kit's pattern over its body inside the tile (the caller has clipped to the tile's shape). */
     void pattern(Canvas cv, TilesBoard.Kit kit, float l, float t, float s) {
-        if (kit.pattern == TilesBoard.Pattern.PLAIN) return;
-        int c2 = solid(kit.second);
-        fill.setShader(null);
-        fill.setColor(c2);
-        int n = Math.max(1, kit.bands);
-        switch (kit.pattern) {
-            case STRIPES:
-                for (int i = 0; i < n; i++) if ((i % 2 == 0) == kit.edgeSecond) cv.drawRect(l + s * i / n, t, l + s * (i + 1) / n, t + s, fill);
-                break;
-            case HOOPS:
-                for (int i = 0; i < n; i++) if ((i % 2 == 0) == kit.edgeSecond) cv.drawRect(l, t + s * i / n, l + s, t + s * (i + 1) / n, fill);
-                break;
-            case HALVES:
-                cv.drawRect(l + s / 2f, t, l + s, t + s, fill);
-                break;
-            case SASH:
-                path.reset();
-                path.moveTo(l + s * 0.58f, t);
-                path.lineTo(l + s * 1.05f, t);
-                path.lineTo(l + s * 0.42f, t + s);
-                path.lineTo(l - s * 0.05f, t + s);
-                path.close();
-                cv.drawPath(path, fill);
-                break;
-            default:
-                break;
-        }
-        fill.setShader(null);
+        BoardPaint.pattern(cv, fill, kitPath, kit, l, t, l + s, t + s, 0f);
+    }
+
+    /** The pattern's own path (the looks' path may hold a shape being drawn). */
+    private final Path kitPath = new Path();
+    /** Each side's plain kit for a board told no kits (its club's colour), kept while the colour is the same. */
+    private TilesBoard.Kit plainHome, plainAway;
+
+    /**
+     * The kit a side wears on every look, Tiles' and the others' alike: the one TilesBoard.choose gave the board (the kit
+     * named for the game, else the clash rule, with its pattern), else a plain one in its club's colour (kept, not made
+     * each draw).
+     */
+    TilesBoard.Kit kitOf(Data d, boolean homeSide) {
+        TilesBoard.Kit k = homeSide ? d.homeKit : d.awayKit;
+        if (k != null) return k;
+        int col = solid(homeSide ? d.homeColour : d.awayColour);
+        TilesBoard.Kit was = homeSide ? plainHome : plainAway;
+        if (was != null && was.body == col) return was;
+        TilesBoard.Kit made = TilesBoard.orPlain(null, col, homeSide);
+        if (homeSide) plainHome = made;
+        else plainAway = made;
+        return made;
+    }
+
+    /** A block in a side's kit: its body, its pattern over it scaled to the block (BoardPaint.kit). */
+    private void kitRect(Canvas cv, TilesBoard.Kit kit, float l, float t, float rr, float b) {
+        BoardPaint.kit(cv, fill, kitPath, kit, l, t, rr, b);
+    }
+
+    /** The kit's pattern over a block a look has already shaded in its body (deepened as the look deepens it). */
+    private void kitOver(Canvas cv, TilesBoard.Kit kit, float l, float t, float rr, float b, float deepen) {
+        BoardPaint.pattern(cv, fill, kitPath, kit, l, t, rr, b, deepen);
+    }
+
+    /** The kit's pattern over the look's path (filled in its body already), over the path's box, kept inside the path. */
+    private void kitOverPath(Canvas cv, TilesBoard.Kit kit, float deepen) {
+        if (TilesBoard.pieces(kit, 0, 0, 1, 1).length == 0) return;
+        path.computeBounds(r2, true);
+        int saved = cv.save();
+        cv.clipPath(path);
+        BoardPaint.pattern(cv, fill, kitPath, kit, r2.left, r2.top, r2.right, r2.bottom, deepen);
+        cv.restoreToCount(saved);
+    }
+
+    /**
+     * The soft shade a tile puts behind its code where the kit's colours are mid-tones (TilesBoard.codeInk's scrim, none
+     * where the ink reads as it is), behind words s at (x, cy) of this size and room (align -1 from x, 0 about it, 1 to it),
+     * as wide as they are and a little more, as tall as the tile's.
+     */
+    private void kitShade(Canvas cv, TilesBoard.Kit kit, String s, float x, float cy, float size, float room, Typeface tf, int align) {
+        if (s == null || s.isEmpty()) return;
+        int scrim = TilesBoard.codeInk(kit).scrim;
+        if (scrim == 0) return;
+        float w = Math.min(tw(s, size, tf), room) + size * 0.59f, cx = align < 0 ? x + w / 2f - size * 0.3f : align > 0 ? x - w / 2f + size * 0.3f : x;
+        shade(cv, scrim, cx, cy, w, size * 1.3f, 1f);
+    }
+
+    /** The words on a block in a kit: TilesBoard.codeInk's (they read on the body and on the pattern). */
+    private static int kitInk(TilesBoard.Kit kit) {
+        return TilesBoard.codeInk(kit).ink;
     }
 
     /** The LED board's score: the two figures with a plain dash ("2-1"), or the score as it is before kick-off. */
@@ -2314,10 +2388,13 @@ public final class CompBug {
         fill.setShader(null);
     }
 
-    /** A club's block in its colour (lit from its top), its code on it in whichever of white or dark reads. */
-    private void team(Canvas cv, String code, float l, float t, float rr, float b, int colour, float size, Typeface tf) {
+    /** A club's block in its kit (its body lit from its top, its pattern over it), its code on it in the kit's ink. */
+    private void team(Canvas cv, String code, float l, float t, float rr, float b, TilesBoard.Kit kit, float size, Typeface tf) {
+        int colour = solid(kit.body);
         vgrad(cv, l, t, rr, b, lighter(colour, 0.1f), darker(colour, 0.12f));
-        words(cv, code, (l + rr) / 2f, (t + b) / 2f, size, rr - l - (b - t) * 0.3f, ink(colour), tf, 0);
+        kitOver(cv, kit, l, t, rr, b, 0f);
+        kitShade(cv, kit, code, (l + rr) / 2f, (t + b) / 2f, size, rr - l - (b - t) * 0.3f, tf, 0);
+        words(cv, code, (l + rr) / 2f, (t + b) / 2f, size, rr - l - (b - t) * 0.3f, kitInk(kit), tf, 0);
     }
 
     /** The clock in its box (ground 0: none), red and staying red in added time. */
