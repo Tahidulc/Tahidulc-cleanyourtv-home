@@ -145,12 +145,13 @@ final class ProgrammePictures {
      * and the hour a +1 is behind; a channel with no name to tell by its own key.
      */
     private static final class Ident {
-        final String id;
+        final String id, version;
         final long shift;
 
-        Ident(String id, long shift) {
+        Ident(String id, long shift, String version) {
             this.id = id;
             this.shift = shift;
+            this.version = version;
         }
     }
 
@@ -161,7 +162,8 @@ final class ProgrammePictures {
         if (had != null) return had;
         String id = PicVersions.identity(ch.name);
         id = id.isEmpty() ? "key:" + ch.key : id + "@" + PicVersions.place(ch.name);
-        Ident d = new Ident(id.replace('|', '/').replace('\t', ' '), Catalogues.plusHours(ch.name) * 3600_000L);
+        Ident d = new Ident(id.replace('|', '/').replace('\t', ' '), Catalogues.plusHours(ch.name) * 3600_000L,
+                PicFinder.keptVersion(ch.name));
         if (IDENTS.size() > 4096) IDENTS.clear();
         IDENTS.put(ch.name, d);
         return d;
@@ -169,12 +171,13 @@ final class ProgrammePictures {
 
     /**
      * Pure: a programme's key in the kept file: its channel's identity (every version the same), its start on the channel
-     * itself and its title (the same across starts), and the way it was looked for ("v3": by identity, ranked by source;
-     * what was kept per version before that is let go).
+     * itself and its title (the same across starts), and the way it was looked for (PicFinder.keptVersion: "v3" by
+     * identity, ranked by source; "v4" on Sky's family, Sky's pictures first and found by slot, so what was kept for
+     * those channels before is looked for again once).
      */
     static String keptKey(Channel ch, Guide.Schedule s, int i) {
         Ident d = ident(ch);
-        return d.id + "|" + (s.start[i] - d.shift) + "|" + Integer.toHexString(s.title[i].hashCode()) + "|v3";
+        return d.id + "|" + (s.start[i] - d.shift) + "|" + Integer.toHexString(s.title[i].hashCode()) + "|" + d.version;
     }
 
     /** Pure but for the choices: programme i's pictures with the one the family chose by hand first (none: as they are). */

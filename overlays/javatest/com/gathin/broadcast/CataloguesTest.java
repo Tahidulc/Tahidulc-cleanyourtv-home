@@ -105,6 +105,24 @@ public class CataloguesTest {
         assertEquals(-1, Catalogues.match(null, T, T + 1, "Bargain Hunt"));
     }
 
+    @Test public void inItsSlotWhateverItIsCalledNeverAnotherSlot() {
+        long m = 60_000L;
+        Catalogues.Listing l = listing("Live: UCL Goals Show Xtra", "Live: Arsenal v Chelsea", "Live: Arsenal v Chelsea", "Sky Sports News");
+        // The same slot (each start within ten minutes, most of it covered): found whatever the guide calls it.
+        assertEquals(0, Catalogues.inSlot(l, T, T + 30 * m));
+        assertEquals(1, Catalogues.inSlot(l, T + 38 * m, T + 60 * m));
+        assertEquals(1, Catalogues.inSlot(l, T + 22 * m, T + 58 * m));
+        // Across two of theirs: the one covering its middle, starting within ten minutes.
+        assertEquals(1, Catalogues.inSlot(l, T + 25 * m, T + 55 * m));
+        // Starting more than ten minutes from any of theirs, or half on each of two: none.
+        assertEquals(-1, Catalogues.inSlot(l, T + 15 * m, T + 45 * m));
+        assertEquals(-1, Catalogues.inSlot(l, T + 20 * m, T + 40 * m));
+        // Mostly after theirs ended: none.
+        assertEquals(-1, Catalogues.inSlot(l, T + 90 * m, T + 180 * m));
+        assertEquals(-1, Catalogues.inSlot(l, T + 5 * m, T + 5 * m));
+        assertEquals(-1, Catalogues.inSlot(null, T, T + m));
+    }
+
     @Test public void freeviewsDayIsReadSmall() throws Exception {
         JSONObject e1 = new JSONObject().put("main_title", "Morning Live").put("start_time", "2026-11-25T09:30:00+0000").put("duration", "PT1H15M")
                 .put("image_url", "https://img.invalid/pa1");

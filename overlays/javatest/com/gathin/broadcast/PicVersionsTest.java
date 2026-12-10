@@ -154,8 +154,12 @@ public class PicVersionsTest {
 
     @Test public void withoutItsVersionsAChannelCouldMissThePicture() {
         // The cause: a version whose guide names the programme otherwise found nothing of Sky's, and drew a generic picture.
+        // On Sky's family it is found by its slot on Sky's own schedule now; a slot of its own still finds nothing.
         PicFinder.Found alone = new PicFinder(null, null, 640, 640).find(prog("UK: Sky Sports Main Event FHD", "Premier League Football",
                 T + 60_000L, T + 2 * H, ""));
+        assertEquals(SkyListing.picture("ep-game", 640), PicSources.parts(alone.chain).get(0));
+        alone = new PicFinder(null, null, 640, 640).find(prog("UK: Sky Sports Main Event FHD", "Premier League Football",
+                T + 30 * 60_000L, T + 2 * H, ""));
         assertFalse(PicSources.parts(alone.chain).contains(SkyListing.picture("ep-game", 640)));
         PicFinder.Found with = new PicFinder(null, null, 640, 640).find(prog("UK: Sky Sports Main Event FHD", "Premier League Football",
                 T + 60_000L, T + 2 * H, "").withVersions(Collections.singletonList(prog("Sky Sports Main Event", "Live: Arsenal v Chelsea", T,

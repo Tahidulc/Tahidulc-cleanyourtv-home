@@ -257,6 +257,7 @@ public final class Catalogues {
 
     private static final Pattern GLUED = Pattern.compile("(?<=[a-z0-9])(?:FHD|UHD|HD)\\b");
     private static final Pattern PLUS_ONE = Pattern.compile("(?i)\\s*(?:\\+\\s*1|plus\\s*1|\\+1h)\\s*$|\\s*\\+\\s*1\\b");
+    private static final Pattern SPORTS_PLUS = Pattern.compile("(?i)\\b(sports?)\\s*\\+(?!\\s*1\\b)");
     private static final Pattern COUNTRY = Pattern.compile("(?i)^\\s*(?:\\[\\s*(?:uk|gb)\\s*\\]|(?:uk|gb|eng)\\s*[:|\\-]+)\\s*");
     private static final Pattern WORDS = Pattern.compile("[^a-z0-9]+");
     private static final java.util.Set<String> QUALITY = new java.util.HashSet<>(java.util.Arrays.asList("hd", "fhd", "uhd", "4k", "sd",
@@ -276,7 +277,14 @@ public final class Catalogues {
             {"ueden", "eden"}, {"bbcnewschannel", "bbcnews"}, {"bbcnews24", "bbcnews"}, {"skynewshd", "skynews"},
             {"discoverychannel", "discovery"}, {"discoveryuk", "discovery"}, {"channel4hd", "channel4"}, {"c4", "channel4"},
             {"e4uk", "e4"}, {"cbeebiesuk", "cbeebies"}, {"premiersports1", "premiersports1"}, {"laligatv", "laligatv"},
-            {"btsportespn", "tntsportsespn"}, {"itvx", "itv1"}, {"skysportsnewshq", "skysportsnews"}};
+            {"btsportespn", "tntsportsespn"}, {"itvx", "itv1"}, {"skysportsnewshq", "skysportsnews"},
+            // Sky's and TNT Sports' other names (BT Sport's, short forms, Sky's own short spellings).
+            {"btsport4", "tntsports4"}, {"btsportultimate", "tntsportsultimate"}, {"tntsportultimate", "tntsportsultimate"},
+            {"btsportboxoffice", "tntsportsboxoffice"}, {"tntsportboxoffice", "tntsportsboxoffice"},
+            {"skysportspremleague", "skysportspremierleague"}, {"skysportsmainev", "skysportsmainevent"},
+            {"skysportsfball", "skysportsfootball"}, {"skysportsboxoff", "skysportsboxoffice"}, {"skysportsformula1", "skysportsf1"},
+            {"skydocumntrs", "skydocumentaries"}, {"skydocs", "skydocumentaries"},
+            {"skycinemascfihor", "skycinemascifihorror"}, {"skycinemascifiandhorror", "skycinemascifihorror"}};
     private static final Map<String, String> ALIAS = new HashMap<>();
 
     static {
@@ -314,6 +322,8 @@ public final class Catalogues {
         String s = SkyListing.skyName(name);
         s = GLUED.matcher(s).replaceAll(" HD");
         s = COUNTRY.matcher(s).replaceFirst("");
+        // "Sky Sports+" (Sky's "SkySp+"): Sky Sports Plus, not a +1.
+        s = SPORTS_PLUS.matcher(s).replaceAll("$1 Plus ");
         s = PLUS_ONE.matcher(s).replaceAll(" ");
         s = Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);
         if (s.startsWith("u&")) s = s.substring(2);
@@ -424,6 +434,35 @@ public final class Catalogues {
             long ours = Math.max(1, end - start), theirs = Math.max(1, l.end[i] - l.start[i]);
             if (o * 3 < ours && o * 3 < theirs) continue;
             if (!sameTitle(title, l.title[i])) continue;
+            if (o > bestO) {
+                bestO = o;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /** How far a broadcaster's own start may be from the guide's for the same slot (inSlot). */
+    public static final long SLOT_START_MS = 10 * 60_000L;
+
+    /**
+     * Pure: the programme in a broadcaster's own listing for its channel in the slot from start to end (ms), whatever it
+     * is called: one starting within SLOT_START_MS of start, covering more than half of start to end, its middle
+     * included; the most covering of those. -1 when none is (never one from another slot: a programme starting half an
+     * hour later, or a short one before it, is another programme). Only for a channel's own listing on a broadcaster
+     * whose names the guides word otherwise (Sky's family: "UEFA Champions League Goals Show" for "Live: UCL Goals Show
+     * Xtra").
+     */
+    public static int inSlot(Listing l, long start, long end) {
+        if (l == null || end <= start) return -1;
+        long ours = end - start, mid = start + ours / 2;
+        int best = -1;
+        long bestO = 0;
+        for (int i = 0; i < l.size(); i++) {
+            if (Math.abs(l.start[i] - start) > SLOT_START_MS) continue;
+            if (l.start[i] > mid || l.end[i] <= mid) continue;
+            long o = Math.min(end, l.end[i]) - Math.max(start, l.start[i]);
+            if (o * 2 <= ours) continue;
             if (o > bestO) {
                 bestO = o;
                 best = i;

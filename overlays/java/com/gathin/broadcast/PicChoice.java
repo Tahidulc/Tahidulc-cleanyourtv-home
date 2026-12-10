@@ -24,7 +24,8 @@ import java.util.Map;
  * <pre>
  *   Prefs     which pictures they prefer: an order of the sources (the guide, Sky, Freeview, Virgin Media, the series
  *             picture, the match picture, the title search, the generic picture) PicFinder ranks every version's
- *             pictures by, as it comes (Automatic: the order before, Sky's own picture first on Sky's own channels),
+ *             pictures by, as it comes (Automatic: the order before; on Sky's family, every Sky channel and TNT Sports,
+ *             Sky's episode picture, then Sky's series picture, then the guide's own),
  *             a preset (broadcasters', the guide's, match pictures first) or their own order
  *   Choices   a picture chosen by hand for one programme: for this airing (its channel's identity, every version of
  *             it, its time and its title) or every time the show is on (its title, on any channel); Reset to automatic
@@ -47,7 +48,7 @@ public final class PicChoice {
     public static final int AUTO = 0, BROADCASTERS = 1, GUIDE_FIRST = 2, MATCH_FIRST = 3, CUSTOM = 4;
     public static final String[] PRESET_NAMES = {"Automatic", "Prefer broadcaster pictures (Sky, Freeview, Virgin Media)",
             "Prefer the guide's own pictures", "Prefer match pictures for football", "My own order"};
-    public static final String[] PRESET_LINES = {"As it comes: the guide's own picture, with Sky's first on Sky's own channels",
+    public static final String[] PRESET_LINES = {"As it comes: the guide's own picture, with Sky's first on Sky's and TNT Sports channels",
             "Sky's, Freeview's and Virgin Media's pictures before the guide's", "The guide's picture wherever it has one",
             "A game's own picture or its crests before anything else", "The order below, as you arranged it"};
 
@@ -148,15 +149,22 @@ public final class PicChoice {
         }
 
         /**
-         * Pure: the order a channel's pictures are ranked by (its key: Catalogues.channelKey): this order, Sky's first on
-         * one of Sky's own channels as it comes (Automatic).
+         * Pure: the order a channel's pictures are ranked by (its key: Catalogues.channelKey or its identity): this order;
+         * as it comes (Automatic) on Sky's family (every Sky channel, and TNT Sports: PicVersions.skyFamilyKey) Sky's
+         * episode picture, then Sky's series picture, then the guide's own, then the rest in this order. A preset or an
+         * order of the family's own is kept as it is.
          */
         public List<String> orderFor(String channelKey) {
-            if (!ownChannelFirst() || !PicFinder.skyChannel(channelKey)) return order;
-            List<String> o = new ArrayList<>(order);
-            o.remove(SKY);
-            o.add(0, SKY);
-            return o;
+            if (!ownChannelFirst() || !PicVersions.skyFamilyKey(channelKey)) return order;
+            return SKY_FAMILY;
+        }
+
+        private static final List<String> SKY_FAMILY;
+
+        static {
+            List<String> o = new ArrayList<>(Arrays.asList(SKY, SERIES, GUIDE));
+            for (String s : SOURCES) if (!o.contains(s)) o.add(s);
+            SKY_FAMILY = Collections.unmodifiableList(o);
         }
 
         /** The order as kept ("sky,guide,..."). */

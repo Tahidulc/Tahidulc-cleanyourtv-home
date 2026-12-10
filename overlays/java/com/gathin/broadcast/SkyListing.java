@@ -45,11 +45,14 @@ public final class SkyListing {
         return s.replaceAll("\\s+", " ").trim();
     }
 
+    // Sky's own short names as its list of channels has them (SkySp Golf, SkySp DartsHD, SkySp NFL, SkySp Racing, SkySp
+    // Mix, SkySp+, SkySpCricket, SkySp News, SkySp Tennis, TNTSports1 to 4, TNTSBoxOff, SkyDocmntrs, SkyPremiere...).
     private static final String[][] SPELL = {
-            {"SkySpMainEv", "Sky Sports Main Event"}, {"SkySp PL", "Sky Sports Premier League"},
+            {"SkySp+", "Sky Sports Plus "}, {"SkySpMainEv", "Sky Sports Main Event"}, {"SkySp PL", "Sky Sports Premier League"},
             {"SkySp F'ball", "Sky Sports Football"}, {"SkySpBoxOff", "Sky Sports Box Office"}, {"SkySp", "Sky Sports "},
-            {"TNTSBoxOff", "TNT Sports Box Office"}, {"TNTSports", "TNT Sports "}, {"ComedyXtra", "Comedy Central Extra"},
-            {"ComedyCent", "Comedy Central "}, {"SkyDocmntrs", "Sky Documentaries "}, {"SkyPremiere", "Sky Premiere "},
+            {"TNTSBoxOff", "TNT Sports Box Office "}, {"TNTSports", "TNT Sports "}, {"ComedyXtra", "Comedy Central Extra"},
+            {"ComedyCent", "Comedy Central "}, {"SkyDocmntrs", "Sky Documentaries "}, {"SkyDocumntrs", "Sky Documentaries "},
+            {"SkyPremiere", "Sky Premiere "}, {"SkyAnimation", "Sky Animation "}, {"ScFi/Hor", "Sci-Fi Horror "},
             {"Disc.", "Discovery "}, {"Animal Plnt", "Animal Planet"}, {"Food Netwrk", "Food Network"},
             {"Cartoon Netwrk", "Cartoon Network"}, {"Cartoon Net ", "Cartoon Network "}, {"Crime+Inv", "Crime and Investigation"},
             {"Premier 1", "Premier Sports 1"}, {"Premier 2", "Premier Sports 2"}, {"NatGeoWild", "Nat Geo Wild"},
@@ -74,21 +77,47 @@ public final class SkyListing {
             for (int i = 0; a != null && i < a.length(); i++) {
                 JSONObject s = a.optJSONObject(i);
                 if (s == null || s.optString("sid").isEmpty() || s.optBoolean("adult")) continue;
-                String raw = s.optString("t");
-                String k = keyOf(key.apply(skyName(raw)));
-                if (k.isEmpty()) continue;
+                String raw = s.optString("t"), name = skyName(raw);
                 // The family's region (Manchester) first, then HD, then the list's own order.
                 int r = (raw.contains(" NW ") || raw.endsWith(" NW") ? 4 : 0) + ("HD".equals(s.optString("sf")) ? 2 : 0);
-                Integer had = rank.get(k);
-                if (had == null || r > had) {
-                    out.put(k, s.optString("sid"));
-                    rank.put(k, r);
+                String cinema = cinemaName(name, s.optInt("sg", s.optInt("xsg", 0)));
+                if (cinema != null) {
+                    // Sky Cinema's channels by their full names ("Sky Comedy HD" among the films: Sky Cinema Comedy), and by
+                    // the short one only where no other channel is called so (Sky Comedy itself).
+                    put(out, rank, keyOf(key.apply(cinema)), s.optString("sid"), r);
+                    r -= 10;
                 }
+                put(out, rank, keyOf(key.apply(name)), s.optString("sid"), r);
             }
         } catch (JSONException e) {
             // none
         }
         return out;
+    }
+
+    private static void put(Map<String, String> out, Map<String, Integer> rank, String k, String sid, int r) {
+        if (k.isEmpty()) return;
+        Integer had = rank.get(k);
+        if (had == null || r > had) {
+            out.put(k, sid);
+            rank.put(k, r);
+        }
+    }
+
+    /** Sky's genre of its films' channels in its list ("sg"). */
+    static final int FILMS = 6;
+
+    /**
+     * Pure: one of Sky Cinema's channels by its full name, as playlists call it ("Sky Comedy HD" among the films "Sky
+     * Cinema Comedy HD", "Sky Premiere HD" "Sky Cinema Premiere HD", the season's "Favourites HD" "Sky Cinema Favourites
+     * HD"); null for any other channel (its genre not films, or not one of Sky's own).
+     */
+    static String cinemaName(String spelt, int genre) {
+        if (genre != FILMS || spelt == null) return null;
+        if (spelt.startsWith("Sky Cinema")) return null;
+        if (spelt.startsWith("Sky ")) return "Sky Cinema " + spelt.substring(4);
+        if (spelt.startsWith("Favourites")) return "Sky Cinema " + spelt;
+        return null;
     }
 
     /** A day's schedule ({"schedule": [{"sid", "events"}]}) for a channel's number: its events, empty for none. */

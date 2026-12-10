@@ -129,8 +129,17 @@ public class PicChoiceTest {
                 prog("TNT Sports 1 HD", "Live: Premiership Rugby", T, T + 2 * H, epg),
                 prog("TNT Sports 1 UHD", "Live: Premiership Rugby", T, T + 2 * H, "")));
         String sky = SkyListing.picture("ep-rugby", 640);
-        // As it comes: the guide's own first (not one of Sky's channels)...
-        for (PicFinder.Programme p : tnt) assertEquals(p.channel, epg, first(new PicFinder(null, null, 640, 640).find(p)));
+        // As it comes: Sky's first on TNT Sports (one of Sky's family), the guide's own after it...
+        for (PicFinder.Programme p : tnt) {
+            List<String> got = PicSources.parts(new PicFinder(null, null, 640, 640).find(p).chain);
+            assertEquals(p.channel, Arrays.asList(sky, epg), got);
+        }
+        // ...the guide's own first when the family prefers it...
+        for (PicFinder.Programme p : tnt) {
+            PicFinder f = new PicFinder(null, null, 640, 640);
+            f.prefer(PicChoice.Prefs.of(PicChoice.GUIDE_FIRST, ""));
+            assertEquals(p.channel, epg, first(f.find(p)));
+        }
         // ...broadcasters' pictures first...
         for (PicFinder.Programme p : tnt) {
             PicFinder f = new PicFinder(null, null, 640, 640);
@@ -172,6 +181,28 @@ public class PicChoiceTest {
         assertEquals(PicChoice.MATCH, PicChoice.preset(PicChoice.MATCH_FIRST).get(0));
         assertEquals(PicChoice.SKY, PicChoice.preset(PicChoice.BROADCASTERS).get(0));
         for (String s : PicChoice.SOURCES) assertFalse(s, PicChoice.label(s).isEmpty());
+    }
+
+    @Test public void automaticPutsSkysEpisodeThenSeriesThenTheGuideFirstOnSkysFamilyOnly() {
+        List<String> family = Arrays.asList(PicChoice.SKY, PicChoice.SERIES, PicChoice.GUIDE, PicChoice.FREEVIEW, PicChoice.VIRGIN,
+                PicChoice.MATCH, PicChoice.TITLE, PicChoice.GENERIC);
+        for (String ch : new String[]{"Sky Sports Main Event UHD", "UK: Sky Sports Golf HD", "Sky Sports+", "Sky Cinema Premiere +1",
+                "Sky Atlantic", "Sky Showcase HD", "Sky Max", "Sky Replay", "Sky News", "Sky Kids", "TNT Sports 4 HD", "TNT Sports Ultimate",
+                "TNT Sports Box Office", "BT Sport 2", "BT Sport Ultimate"}) {
+            assertTrue(ch, PicVersions.skyFamily(ch));
+            assertEquals(ch, family, PicChoice.Prefs.DEFAULT.orderFor(PicVersions.identity(ch)));
+        }
+        for (String ch : new String[]{"BBC One HD", "UK: Dave", "Premier Sports 1", "Channel 4 +1", "Eurosport 1"}) {
+            assertFalse(ch, PicVersions.skyFamily(ch));
+            assertEquals(ch, PicChoice.SOURCES, PicChoice.Prefs.DEFAULT.orderFor(PicVersions.identity(ch)));
+        }
+        // A preset or the family's own order is kept as it is on Sky's family too.
+        String sky = PicVersions.identity("Sky Sports Main Event");
+        for (int p : new int[]{PicChoice.BROADCASTERS, PicChoice.GUIDE_FIRST, PicChoice.MATCH_FIRST}) {
+            assertEquals(PicChoice.preset(p), PicChoice.Prefs.of(p, "").orderFor(sky));
+        }
+        List<String> mine = PicChoice.parseOrder("guide,title");
+        assertEquals(mine, PicChoice.Prefs.custom(mine).orderFor(sky));
     }
 
     @Test public void everyCandidateOfEveryVersionLabelledBySource() {

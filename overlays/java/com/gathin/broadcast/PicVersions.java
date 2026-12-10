@@ -108,6 +108,24 @@ public final class PicVersions {
         return country + "|" + Catalogues.regionOf(s);
     }
 
+    /**
+     * Pure: whether a channel (its name, any version: UK:, HD, FHD, UHD, 4K, a region's tag, +1) is one of Sky's family:
+     * every Sky-branded channel (Sky Sports of every kind, Sky Cinema of every kind, Sky Atlantic, Sky Showcase, Sky Max,
+     * Sky Comedy, Sky Witness, Sky Crime, Sky Documentaries, Sky Nature, Sky History, Sky Arts, Sky Kids, Sky News, Sky
+     * Mix, Sky Replay...) and every TNT Sports channel (1 to 4, Ultimate, Box Office; BT Sport's old names too). Sky's
+     * own schedule lists them, so their programmes take Sky's picture first and are matched by their slot
+     * (Catalogues.inSlot) when the guide words the title otherwise.
+     */
+    public static boolean skyFamily(String name) {
+        return skyFamilyKey(identity(name));
+    }
+
+    /** Pure: skyFamily() for a channel's identity (or Catalogues.channelKey). */
+    public static boolean skyFamilyKey(String key) {
+        if (key == null) return false;
+        return key.startsWith("sky") && key.length() > 3 || key.startsWith("tntsport") || key.startsWith("btsport");
+    }
+
     /** Pure: whether two channels are versions of one (the same identity, not empty). */
     public static boolean same(String a, String b) {
         String x = identity(a);

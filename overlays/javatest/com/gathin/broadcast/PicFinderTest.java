@@ -33,9 +33,17 @@ public class PicFinderTest {
                 .put(new JSONObject().put("sid", "4002").put("t", "SkySpMainEvHD").put("sf", "HD"))
                 .put(new JSONObject().put("sid", "3007").put("t", "BBC One NW HD").put("sf", "HD"))
                 .put(new JSONObject().put("sid", "4075").put("t", "Channel 4 HD").put("sf", "HD"))
-                .put(new JSONObject().put("sid", "3809").put("t", "U&Dave HD").put("sf", "HD"))).toString());
-        sky("4002", event("Live: Test Cricket", T, 3 * H, "ep-cricket", "", "series-cricket"),
+                .put(new JSONObject().put("sid", "3809").put("t", "U&Dave HD").put("sf", "HD"))
+                .put(new JSONObject().put("sid", "3625").put("t", "TNTSports1 HD").put("sf", "HD"))
+                .put(new JSONObject().put("sid", "4053").put("t", "Sky Atlantic HD").put("sf", "HD"))).toString());
+        sky("4002", event("Live: UCL Goals Show Xtra", T - 2 * H, 2 * H, "ep-goals", "", "series-goals"),
+                event("Live: Test Cricket", T, 3 * H, "ep-cricket", "", "series-cricket"),
                 event("Live: Arsenal v Chelsea", T + 3 * H, 2 * H, "ep-game", "", ""));
+        sky("3625", event("Live: Premiership Rugby: Bath v Saracens", T, 2 * H + 15 * 60_000L, "ep-rugby", "", "series-rugby"),
+                event("TNT Sports Reports", T + 2 * H + 15 * 60_000L, 45 * 60_000L, "ep-reports", "", ""));
+        sky("4053", event("The Long Harbour", T, H, "ep-harbour", "", "series-harbour"),
+                event("Harbour Extra", T + H, 20 * 60_000L, "ep-extra", "", ""),
+                event("Night Film", T + H + 20 * 60_000L, H + 40 * 60_000L, "ep-film", "", ""));
         sky("3007", event("Bargain Hunt", T, H, "ep-bargain", "season-bargain", "series-bargain"),
                 event("Escape to the Country", T + H, H, "ep-escape", "", ""));
         sky("4075", event("The Lantern House", T, H, "ep-lantern", "", ""));
@@ -152,6 +160,92 @@ public class PicFinderTest {
         got = new PicFinder(null, null, 640, 640).find(prog("Sky Sports Main Event", "Live: Arsenal v Chelsea", T + 3 * H, T + 5 * H, ""));
         assertEquals(Arrays.asList("https://img.invalid/tsdb/game.jpg"), parts(got));
         assertEquals(PicFinder.SPORTSDB, got.source);
+    }
+
+    @Test public void onSkysFamilyAGuideTitleWordedOtherwiseStillGetsSkysPicture() {
+        PicFinder f = new PicFinder(null, null, 640, 640);
+        String icon = "https://img.invalid/epg/icon.jpg";
+        // Sky Sports: the guide's "Premier League Football" is Sky's "Live: Arsenal v Chelsea" in the same slot.
+        PicFinder.Found got = f.find(prog("UK: Sky Sports Main Event FHD", "Premier League Football", T + 3 * H, T + 5 * H, icon));
+        assertEquals(Arrays.asList(skyPic("ep-game"), icon), parts(got));
+        assertEquals(PicFinder.SKY, got.source);
+        // "UEFA Champions League Goals Show" for Sky's "Live: UCL Goals Show Xtra", starting a few minutes apart.
+        got = f.find(prog("Sky Sports Main Event HD", "UEFA Champions League Goals Show", T - 2 * H + 5 * 60_000L, T, ""));
+        assertEquals(Arrays.asList(skyPic("ep-goals")), parts(got));
+        // TNT Sports (and its old name, BT Sport): the guide's own wording, Sky's picture first, then the guide's.
+        for (String ch : new String[]{"UK: TNT Sports 1 HD", "TNT Sports 1 UHD", "BT Sport 1 HD", "|UK| TNT SPORTS 1 FHD"}) {
+            got = new PicFinder(null, null, 640, 640).find(prog(ch, "Gallagher Premiership Rugby Union", T, T + 2 * H, icon));
+            assertEquals(ch, Arrays.asList(skyPic("ep-rugby"), icon), parts(got));
+        }
+        // Sky's episode picture its "Image unavailable" card: Sky's series picture, still before the guide's own.
+        PicFetch.fakeMissing.add(skyPic("ep-rugby"));
+        got = new PicFinder(null, null, 640, 640).find(prog("TNT Sports 1", "Rugby Union", T, T + 2 * H, icon));
+        assertEquals(Arrays.asList(skyPic("series-rugby"), icon), parts(got));
+        assertEquals(PicFinder.SKY_SERIES, got.source);
+    }
+
+    @Test public void theSameTitleIsPreferredOverTheSlot() {
+        // The guide's "Harbour Extra" runs on into Sky's film's slot: Sky's programme of the same title (a third of it
+        // overlapping) wins over the film, though the film covers most of the guide's slot.
+        PicFinder.Found got = new PicFinder(null, null, 640, 640).find(prog("UK: Sky Atlantic HD", "Harbour Extra",
+                T + H + 12 * 60_000L, T + 2 * H + 40 * 60_000L, ""));
+        assertEquals(Arrays.asList(skyPic("ep-extra")), parts(got));
+        // Called otherwise: the film in that slot.
+        got = new PicFinder(null, null, 640, 640).find(prog("UK: Sky Atlantic HD", "Movie Night", T + H + 12 * 60_000L,
+                T + 2 * H + 40 * 60_000L, ""));
+        assertEquals(Arrays.asList(skyPic("ep-film")), parts(got));
+    }
+
+    @Test public void aGuideIconLosesToSkyOnSkysFamilyButWinsElsewhere() {
+        String icon = "https://img.invalid/epg/icon.jpg";
+        PicFinder f = new PicFinder(null, null, 640, 640);
+        assertEquals(skyPic("ep-harbour"), parts(f.find(prog("UK: Sky Atlantic HD", "Long Harbour", T, T + H, icon))).get(0));
+        assertEquals(skyPic("ep-rugby"), parts(f.find(prog("TNT Sports 1 HD", "Rugby", T, T + 2 * H, icon))).get(0));
+        // Not one of Sky's family: the guide's own first, and Sky's only with a title that agrees.
+        assertEquals(Arrays.asList(icon, skyPic("ep-task")), parts(f.find(prog("UK: Dave HD", "Taskmaster", T, T + H, icon))));
+        assertEquals(Arrays.asList(icon), parts(f.find(prog("UK: Dave HD", "Comedy Panel", T, T + H, icon))));
+        assertEquals(Arrays.asList(icon), parts(f.find(prog("Channel 4 HD", "Countdown", T, T + H, icon))));
+    }
+
+    @Test public void theFamilysOwnOrderStillWinsOnSkysFamily() {
+        String icon = "https://img.invalid/epg/icon.jpg";
+        PicFinder.Programme rugby = prog("TNT Sports 1 HD", "Rugby Union", T, T + 2 * H, icon);
+        PicFinder f = new PicFinder(null, null, 640, 640);
+        f.prefer(PicChoice.Prefs.of(PicChoice.GUIDE_FIRST, ""));
+        assertEquals(Arrays.asList(icon, skyPic("ep-rugby")), parts(f.find(rugby)));
+        f.prefer(PicChoice.Prefs.custom(Arrays.asList(PicChoice.GUIDE, PicChoice.SKY)));
+        assertEquals(Arrays.asList(icon, skyPic("ep-rugby")), parts(f.find(rugby)));
+        // Matched by its slot whatever the order: Sky's picture is there to choose from (Change picture).
+        List<PicFinder.Candidate> all = f.candidates(rugby);
+        assertEquals(PicChoice.GUIDE, all.get(0).source);
+        assertEquals(skyPic("ep-rugby"), all.get(1).url);
+    }
+
+    @Test public void neverAProgrammeFromAnotherSlotOnSkysFamily() {
+        PicFinder f = new PicFinder(null, null, 640, 640);
+        // Half an hour after Sky's game began: another slot.
+        assertTrue(parts(f.find(prog("Sky Sports Main Event", "Football", T + 3 * H + 30 * 60_000L, T + 5 * H, ""))).isEmpty());
+        // Ten minutes either side of Sky's change-over, half on each: neither covers most of it.
+        assertTrue(parts(f.find(prog("Sky Sports Main Event", "Build-up", T + 3 * H - 10 * 60_000L, T + 3 * H + 10 * 60_000L, "")))
+                .isEmpty());
+        // Starting with Sky's game but three times as long: most of it is not the game.
+        assertTrue(parts(f.find(prog("Sky Sports Main Event", "Football Special", T + 3 * H, T + 9 * H, ""))).isEmpty());
+        // A short slot inside a long Sky programme, starting an hour in: not the programme's slot.
+        assertTrue(parts(f.find(prog("TNT Sports 1", "Rugby Highlights", T + H, T + H + 30 * 60_000L, ""))).isEmpty());
+    }
+
+    @Test public void aPlusOneOnSkysFamilyIsItsOwnAnHourOn() {
+        PicFinder f = new PicFinder(null, null, 640, 640);
+        assertEquals(Arrays.asList(skyPic("ep-harbour")), parts(f.find(prog("Sky Atlantic +1 HD", "Harbour: Episode 1", T + H, T + 2 * H, ""))));
+        // At the channel's own time the +1 shows what the channel showed an hour before: not Sky's programme at T.
+        assertTrue(parts(new PicFinder(null, null, 640, 640).find(prog("Sky Atlantic +1", "Harbour", T, T + H, ""))).isEmpty());
+    }
+
+    @Test public void theAppsKeptPicturesOfSkysFamilyAreLookedForAgainOnce() {
+        for (String ch : new String[]{"Sky Sports Main Event UHD", "UK: Sky Atlantic HD", "TNT Sports 2", "BT Sport 3 HD", "Sky Cinema Premiere +1"}) {
+            assertEquals(ch, "v4", PicFinder.keptVersion(ch));
+        }
+        for (String ch : new String[]{"BBC One HD", "UK: Dave", "Channel 4 +1", "Premier Sports 1"}) assertEquals(ch, "v3", PicFinder.keptVersion(ch));
     }
 
     @Test public void byTitleTheEpisodesThenTheSeries() throws Exception {

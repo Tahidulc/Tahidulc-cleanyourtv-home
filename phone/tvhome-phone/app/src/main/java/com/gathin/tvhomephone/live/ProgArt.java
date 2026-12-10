@@ -119,7 +119,7 @@ final class ProgArt {
         if (had != null) return had;
         String id = PicVersions.identity(name);
         id = id.isEmpty() ? "key:" + ch.key : id + "@" + PicVersions.place(name);
-        Object[] d = {id.replace('|', '/').replace('\t', ' '), Catalogues.plusHours(name) * 3600_000L};
+        Object[] d = {id.replace('|', '/').replace('\t', ' '), Catalogues.plusHours(name) * 3600_000L, PicFinder.keptVersion(name)};
         if (IDENTS.size() > 4096) IDENTS.clear();
         IDENTS.put(name, d);
         return d;
@@ -201,9 +201,11 @@ final class ProgArt {
      * the way it was looked for.
      */
     static String keyOf(Channel ch, Guide.Schedule s, int i) {
-        // "v3": by the channel's identity, every version the same, ranked by source (what was kept per version let go).
+        // PicFinder.keptVersion: "v3" by the channel's identity, every version the same, ranked by source (what was kept
+        // per version let go); "v4" on Sky's family, Sky's pictures first and found by slot (what was kept before for
+        // those channels looked for again once).
         Object[] d = ident(ch);
-        return d[0] + "|" + (s.start[i] - (Long) d[1]) + "|" + Integer.toHexString(s.title[i].hashCode()) + "|v3";
+        return d[0] + "|" + (s.start[i] - (Long) d[1]) + "|" + Integer.toHexString(s.title[i].hashCode()) + "|" + d[2];
     }
 
     /** Pure but for the identities: every version's programme at this time (its identity and start on the channel itself). */

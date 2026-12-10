@@ -36,7 +36,15 @@ import java.util.concurrent.atomic.AtomicLong;
  *                            picture (TMDB's backdrop, TVMaze's poster); never for a game, a live event or a bulletin
  * </pre>
  *
- * It stops at the first of 2 to 6 it finds. Found: the pictures found, best first (one chain: each place takes the first
+ * On Sky's family (PicVersions.skyFamily: every Sky channel, Sky Sports, Sky Cinema, Sky Atlantic, Sky News... and TNT
+ * Sports, BT Sport's old names too), as it comes (Automatic: PicChoice.Prefs.orderFor) Sky comes first: Sky's episode
+ * picture, then Sky's series picture, then the guide's own, then the rest as above. There the programme is found in
+ * Sky's schedule for the channel by its title when one agrees, else by its slot alone (Catalogues.inSlot: Sky's
+ * programme starting within ten minutes of the guide's, covering most of it and its middle), as guides word sport
+ * otherwise ("Premier League Football" for "Live: Arsenal v Chelsea"); never one from another slot. Elsewhere the title
+ * must agree. A preset or an order of the family's own, and a picture chosen by hand, still come first.
+ *
+ * <p>It stops at the first of 2 to 6 it finds. Found: the pictures found, best first (one chain: each place takes the first
  * large enough for it), where the first came from, and whether to ask again later (a source couldn't be asked now). Every
  * answer is kept: the catalogues' listings by channel and day (PicFetch on disk, and small in memory), each picture
  * checked once (its answer kept on disk too, so the next start asks nothing again). Nothing is made or asked for while
@@ -331,9 +339,10 @@ public final class PicFinder {
         List<String> out = new ArrayList<>(4), kinds = new ArrayList<>(4);
         String source = NONE;
         boolean paid = false;
-        // Every source in the family's order (PicChoice.Prefs: as it comes, the guide's first, Sky's on Sky's own
-        // channels), every version's pictures of each together: the best by its source, whichever version asks. The
-        // places that are asked (the catalogues, a game's, the title's) stop at the first that has one.
+        // Every source in the family's order (PicChoice.Prefs: as it comes, the guide's first, Sky's episode and series
+        // pictures before it on Sky's family), every version's pictures of each together: the best by its source,
+        // whichever version asks. The places that are asked (the catalogues, a game's, the title's) stop at the first
+        // that has one.
         List<String> order = prefs.orderFor(key);
         for (int k = 0; k < order.size(); k++) {
             String src = order.get(k);
@@ -521,14 +530,23 @@ public final class PicFinder {
             out.add(new String[]{url, source});
         }
 
-        /** Sky's pictures of the programme on each version (episode, season, series), each version's title and times tried. */
+        /**
+         * Sky's pictures of the programme on each version (episode, season, series), each version's title and times tried;
+         * on Sky's family, when no version's title agrees with Sky's, the programme in each version's slot on Sky's
+         * schedule for the channel (the guide words a game or a show otherwise: "Premier League Football" for "Live:
+         * Arsenal v Chelsea"), never one from another slot.
+         */
         private List<String[]> skies() {
             if (skies != null) return skies;
             List<String[]> out = new ArrayList<>(2);
-            for (Programme v : all) {
-                long shift = Catalogues.plusHours(v.channel) * HOUR;
-                String[] sky = skyPictures(key, v.start - shift, v.stop - shift, v.title);
-                if (sky.length > 0) out.add(sky);
+            for (int pass = 0; pass < 2 && out.isEmpty(); pass++) {
+                boolean bySlot = pass == 1;
+                if (bySlot && !skyChannel(key)) break;
+                for (Programme v : all) {
+                    long shift = Catalogues.plusHours(v.channel) * HOUR;
+                    String[] sky = skyPictures(key, v.start - shift, v.stop - shift, v.title, bySlot);
+                    if (sky.length > 0) out.add(sky);
+                }
             }
             skies = out;
             return out;
@@ -589,11 +607,20 @@ public final class PicFinder {
     }
 
     /**
-     * Pure: whether a channel (its key: Catalogues.channelKey) is one of Sky's own (Sky Sports, Sky Atlantic, Sky Cinema,
-     * Sky News...): its programmes take Sky's picture before the guide's own.
+     * Pure: whether a channel (its key: Catalogues.channelKey, or its identity) is one of Sky's family (PicVersions.
+     * skyFamilyKey: every Sky channel, and TNT Sports): its programmes take Sky's pictures before the guide's own as it
+     * comes (Automatic), and are found in Sky's schedule by their slot.
      */
     public static boolean skyChannel(String key) {
-        return key != null && key.startsWith("sky") && key.length() > 3;
+        return PicVersions.skyFamilyKey(key);
+    }
+
+    /**
+     * Pure: the version of the way a channel's programmes are looked for, the end of the apps' kept keys: "v4" on Sky's
+     * family (Sky's pictures first, matched by slot: what was kept before is looked for again once), "v3" elsewhere.
+     */
+    public static String keptVersion(String channel) {
+        return PicVersions.skyFamily(channel) ? "v4" : "v3";
     }
 
     /** Whether an address may be a programme's picture: not a known placeholder, not the channel's logo. */
@@ -706,15 +733,19 @@ public final class PicFinder {
 
     // ---- Sky ---------------------------------------------------------------------------------------------------------
 
-    /** Sky's pictures of the programme (episode, season, series), none when Sky doesn't have it. */
-    String[] skyPictures(String key, long a, long b, String title) {
+    /**
+     * Sky's pictures of the programme (episode, season, series), none when Sky doesn't have it: by its time and title
+     * together (Catalogues.match), or (bySlot, for Sky's family) by its slot alone (Catalogues.inSlot: the same start
+     * within ten minutes, most of it covered, its middle on), whatever the guide calls it.
+     */
+    String[] skyPictures(String key, long a, long b, String title, boolean bySlot) {
         Map<String, String> s = skyServices();
         String sid = s.get(SkyListing.keyOf(key));
         if (sid == null) return new String[0];
         String[] out = new String[0];
         for (String date : days(a, b)) {
             Catalogues.Listing l = skyDay(sid, date);
-            int i = Catalogues.match(l, a, b, title);
+            int i = bySlot ? Catalogues.inSlot(l, a, b) : Catalogues.match(l, a, b, title);
             if (i >= 0) return SkyListing.pictures(l.pic[i], skyWidth);
         }
         return out;

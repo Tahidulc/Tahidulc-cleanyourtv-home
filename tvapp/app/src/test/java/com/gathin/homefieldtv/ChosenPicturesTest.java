@@ -95,6 +95,23 @@ public class ChosenPicturesTest {
         assertEquals(auto, shown(hd, game));
     }
 
+    @Test public void skysFamilysKeptPicturesAreLookedForAgainOnce() throws Exception {
+        // Sky's and TNT Sports' channels are kept under the new way of looking (Sky's first, found by slot): what was kept
+        // before under the old one ("|v3") is not shown again, so they are looked for once more.
+        Channel tnt = new Channel("g:5", "UK: TNT Sports 1 HD", "UK| Sports", "", "http://provider.invalid/5.ts", "", null, null, 410);
+        assertTrue(ProgrammePictures.keptKey(hd, game, 0).endsWith("|v4"));
+        assertTrue(ProgrammePictures.keptKey(tnt, game, 0).endsWith("|v4"));
+        assertTrue(ProgrammePictures.keptKey(c4, show, 0).endsWith("|v3"));
+        String old = ProgrammePictures.keptKey(hd, game, 0).replaceAll("\\|v4$", "|v3");
+        File dir = new File(app.getFilesDir(), "live");
+        try (FileOutputStream o = new FileOutputStream(new File(dir, "pictures.tsv"))) {
+            o.write((old + "\t" + auto + "\n" + ProgrammePictures.keptKey(c4, show, 0) + "\t" + autoShow + "\n").getBytes(StandardCharsets.UTF_8));
+        }
+        ProgrammePictures.newSessionForTests(app);
+        assertEquals(autoShow, shown(c4, show));
+        assertNull(ProgrammePictures.peek(hd, game, 0));
+    }
+
     @Test public void aChosenPictureBeatsTheAutomaticOneOnEveryVersion() throws Exception {
         assertEquals(auto, shown(hd, game));
         assertFalse(ProgrammePictures.chosen(app, uhd, game, 0));

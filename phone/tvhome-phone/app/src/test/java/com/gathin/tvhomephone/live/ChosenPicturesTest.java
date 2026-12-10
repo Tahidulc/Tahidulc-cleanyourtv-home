@@ -27,6 +27,7 @@ import org.robolectric.annotation.Config;
 import java.io.File;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -123,6 +124,21 @@ public class ChosenPicturesTest {
         ProgArt.newSessionForTests(c);
         assertEquals(sky, first(await(hd, game(null))));
         assertEquals(sky, first(await(uhd, game("https://img.invalid/epg/uhd-guide-icon.png"))));
+    }
+
+    @Test public void aGuideTitleWordedOtherwiseStillGetsSkysPictureBeforeTheGuidesOwn() throws Exception {
+        // The guide calls Sky's "Live: Arsenal v Chelsea" "Premier League Football", with an icon of its own.
+        String icon = "https://img.invalid/epg/plf-icon.png";
+        com.gathin.broadcast.PicLinks.Builder links = new com.gathin.broadcast.PicLinks.Builder();
+        Guide.Builder b = new Guide.Builder();
+        b.add(NOW - 1800_000L, NOW + 5400_000L, "Premier League Football", "", links.add(icon));
+        Guide.Schedule s = b.build(links.build());
+        List<String> got = PicSources.parts(await(hd, s));
+        assertEquals(SkyListing.picture("made-up-1", ProgArt.WIDTH), got.get(0));
+        assertEquals(icon, got.get(1));
+        // Kept under the new way of looking on Sky's family (what was kept before looked for again once), as before elsewhere.
+        assertTrue(ProgArt.keyOf(hd, s, 0).endsWith("|v4"));
+        assertTrue(ProgArt.keyOf(c4, show(NOW), 0).endsWith("|v3"));
     }
 
     @Test public void aChosenPictureBeatsTheAutomaticOneOnEveryVersion() throws Exception {
