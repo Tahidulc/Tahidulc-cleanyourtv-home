@@ -2976,6 +2976,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.alerts = BoardPrefs.dropsOn(c);
             m.notify = com.gathin.broadcast.PopUps.modeWords(BoardPrefs.notifyMode(c));
             m.notifyTop = boardAtTop();
+            m.notifyScreen = popsOnScreen();
             m.notifyAt = com.gathin.broadcast.PopUps.placeWords(BoardPrefs.notifyPlace(c, m.notifyTop));
             m.var = BoardPrefs.varExplainedOn(c);
             m.popups = BoardPrefs.popupWords(BoardPrefs.popupStyle(c));
@@ -3054,6 +3055,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     boolean top = boardAtTop();
                     BoardPrefs.setNotifyPlace(c, top, com.gathin.broadcast.PopUps.step(com.gathin.broadcast.PopUps.places(top),
                             BoardPrefs.notifyPlace(c, top), step));
+                    // A place is only used on screen: choosing one pops them up there.
+                    BoardPrefs.setNotifyMode(c, com.gathin.broadcast.PopUps.SCREEN);
                     break;
                 }
                 case BoardMenu.M_VAR: BoardPrefs.setVarExplainedOn(c, !BoardPrefs.varExplainedOn(c)); break;

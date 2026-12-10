@@ -155,8 +155,11 @@ final class BoardMenus {
         for (boolean top : new boolean[]{true, false}) {
             String[] places = com.gathin.broadcast.PopUps.places(top), placeWords = new String[places.length];
             for (int i = 0; i < places.length; i++) placeWords[i] = com.gathin.broadcast.PopUps.placeWords(places[i]);
-            m.choice(p, top ? "Pop-ups, board at the top" : "Pop-ups, board at the bottom", "When they pop up on screen",
-                    places, placeWords, ScoreBoard.notifyPlace(c, top), v -> ScoreBoard.setNotifyPlace(c, top, v));
+            m.choice(p, top ? "Pop-ups, board at the top" : "Pop-ups, board at the bottom", "Only with Pop up on screen: choosing one turns it on",
+                    places, placeWords, ScoreBoard.notifyPlace(c, top), v -> {
+                        ScoreBoard.setNotifyPlace(c, top, v);
+                        ScoreBoard.setNotifyMode(c, com.gathin.broadcast.PopUps.SCREEN);
+                    });
         }
         m.choice(p, "Kick-off pop-up", "At each kick-off, after goals and for the second half", new String[]{"strap", "classic", "off"},
                 new String[]{c.getString(R.string.live35_style_strap), c.getString(R.string.live35_style_classic), c.getString(R.string.live35_style_off)},

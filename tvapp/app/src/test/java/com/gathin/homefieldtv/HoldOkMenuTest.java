@@ -230,7 +230,7 @@ public class HoldOkMenuTest {
                 "Ask at each kick-off:  ‹  On  ›",
                 "Alerts beside the board:  ‹  On  ›",
                 "Notifications:  ‹  Pop out of the board  ›  ·  every kind, in the board's look",
-                "Pop-ups, board at the top:  ‹  Lower-third centre  ›",
+                "Pop-ups, board at the top:  ‹  Lower-third centre  ›  ·  only with Pop up on screen: choosing one turns it on",
                 "VAR explained:  ‹  Off  ›",
                 "Kick-off and goal pop-ups:  ‹  In my scoreboard's look  ›",
                 "Goal animation:  ‹  As today  ›",

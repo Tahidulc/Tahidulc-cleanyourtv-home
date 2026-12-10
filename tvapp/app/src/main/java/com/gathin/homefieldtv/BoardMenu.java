@@ -103,6 +103,8 @@ final class BoardMenu extends View {
         String notify = com.gathin.broadcast.PopUps.modeWords(com.gathin.broadcast.PopUps.OUT),
                 notifyAt = com.gathin.broadcast.PopUps.placeWords(com.gathin.broadcast.PopUps.LOWER_THIRD);
         boolean notifyTop = true;
+        /** Whether the notifications pop up on the screen (where they go applies only then). */
+        boolean notifyScreen;
         /** Up by hand, in words (BoardPrefs.handWords). */
         String hand = "Off";
         /** The goal animation chosen, in words (GoalLooks.name). */
@@ -192,7 +194,8 @@ final class BoardMenu extends View {
                 "Ask at each kick-off:  ‹  " + onOff(m.ask) + "  ›",
                 "Alerts beside the board:  ‹  " + onOff(m.alerts) + "  ›",
                 "Notifications:  ‹  " + m.notify + "  ›  ·  every kind, in the board's look",
-                (m.notifyTop ? "Pop-ups, board at the top:  ‹  " : "Pop-ups, board at the bottom:  ‹  ") + m.notifyAt + "  ›",
+                (m.notifyTop ? "Pop-ups, board at the top:  ‹  " : "Pop-ups, board at the bottom:  ‹  ") + m.notifyAt + "  ›"
+                        + (m.notifyScreen ? "" : "  ·  only with Pop up on screen: choosing one turns it on"),
                 "VAR explained:  ‹  " + onOff(m.var) + "  ›",
                 "Kick-off and goal pop-ups:  ‹  " + m.popups + "  ›",
                 "Goal animation:  ‹  " + m.goalLook + "  ›",
