@@ -2,6 +2,8 @@ package com.gathin.tvhomephone.live;
 
 import android.content.Context;
 
+import com.gathin.broadcast.Catalogues;
+import com.gathin.broadcast.PicChoice;
 import com.gathin.broadcast.PicFinder;
 import com.gathin.broadcast.PicQuery;
 import com.gathin.broadcast.PicSources;
@@ -54,6 +56,13 @@ import java.util.concurrent.Executors;
  *                                                  while it is looked for
  *   ProgArt.listen(redraw) / unlisten(redraw)      told (main thread) as looks finish, a few together
  * </pre>
+ *
+ * One picture for every version of a channel: a programme is known by its channel's identity (PicVersions: "Sky Sports
+ * Main Event UHD" and "... HD" one channel, its place kept apart) and its time on the channel itself, in memory (SHARED)
+ * and in the file, so whichever version is drawn first, every version shows what was found with all of them (PicFinder:
+ * ranked by source in the family's order, Settings › Appearance › Programme pictures). A picture the family chose by hand
+ * (Change picture: PictureSheet) goes first, for that airing or every time the show is on (PicturePrefs); a choice or a
+ * new preference makes every look work its address out again (GEN), a new preference after letting go of what was found.
  */
 final class ProgArt {
     private ProgArt() {}
@@ -77,14 +86,43 @@ final class ProgArt {
         int i = -1;
         /** The programme as it was looked for (with its versions), for its check. */
         volatile PicFinder.Programme asked;
-        volatile String url;
+        /** What is drawn (the family's choice first), and what was found for it (shared by every version). */
+        volatile String url, auto;
         boolean queued, warm;
+        /** Every version's programme at this time: its channel's identity and its start on the channel itself. */
+        String share = "";
+        /** The choices and the preference it was worked out with (GEN): worked out again after either changed. */
+        int gen;
 
         Look(PicFinder.Programme p, String always, String id) {
             this.p = p;
             this.always = always;
             this.id = id;
         }
+    }
+
+    /** Bumped when a choice or the preference changes: every look worked out again as it is next drawn. */
+    private static volatile int GEN;
+    /** What was found for each programme by identity (Look.share), shared by every version of its channel. */
+    private static final Map<String, String> SHARED = new LinkedHashMap<String, String>(256, 0.75f, true) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, String> e) {
+            return size() > 3000;
+        }
+    };
+
+    /** A channel's identity for its pictures and the hour a +1 is behind, worked out once by its playlist's name. */
+    private static final Map<String, Object[]> IDENTS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static Object[] ident(Channel ch) {
+        String name = plainName(ch);
+        Object[] had = IDENTS.get(name);
+        if (had != null) return had;
+        String id = PicVersions.identity(name);
+        id = id.isEmpty() ? "key:" + ch.key : id + "@" + PicVersions.place(name);
+        Object[] d = {id.replace('|', '/').replace('\t', ' '), Catalogues.plusHours(name) * 3600_000L};
+        if (IDENTS.size() > 4096) IDENTS.clear();
+        IDENTS.put(name, d);
+        return d;
     }
 
     private static final Object LOCK = new Object();
@@ -148,7 +186,7 @@ final class ProgArt {
         Object[] art = s.art;
         if (art == null || art.length != s.start.length) s.art = art = new Object[s.start.length];
         Object a = art[i];
-        if (a == null) art[i] = a = resolve(c, ch, s, i);
+        if (a == null || a instanceof Look && ((Look) a).gen != GEN) art[i] = a = resolve(c, ch, s, i);
         if (a instanceof String) return (String) a;
         Look k = (Look) a;
         // The look is kept (not its address): a picture shown before it was checked may yet be replaced (check()).
@@ -163,8 +201,23 @@ final class ProgArt {
      * the way it was looked for.
      */
     static String keyOf(Channel ch, Guide.Schedule s, int i) {
-        // "v2": looked for with the channel's other versions (pictures kept before that are found again).
-        return ch.key + "|" + s.start[i] + "|" + Integer.toHexString(s.title[i].hashCode()) + "|v2";
+        // "v3": by the channel's identity, every version the same, ranked by source (what was kept per version let go).
+        Object[] d = ident(ch);
+        return d[0] + "|" + (s.start[i] - (Long) d[1]) + "|" + Integer.toHexString(s.title[i].hashCode()) + "|v3";
+    }
+
+    /** Pure but for the identities: every version's programme at this time (its identity and start on the channel itself). */
+    static String shareOf(Channel ch, Guide.Schedule s, int i) {
+        Object[] d = ident(ch);
+        return d[0] + "|" + (s.start[i] - (Long) d[1]);
+    }
+
+    /** A look's address: what was found, with the picture the family chose for it first (once the choices are read). */
+    private static String withChoice(Look k, String auto) {
+        if (auto == null || !PicturePrefs.loaded() || k.ch == null || k.s == null || k.i < 0) return auto;
+        PicChoice.Choices made = PicturePrefs.choices(app);
+        if (made.isEmpty()) return auto;
+        return PicChoice.apply(made.of(plainName(k.ch), k.s.start[k.i], k.s.title[k.i]), auto);
     }
 
     /** In the JVM tests: nothing read ahead (the screens' tests draw the guide with no catalogues to ask). */
@@ -263,14 +316,18 @@ final class ProgArt {
         k.ch = ch;
         k.s = s;
         k.i = i;
+        k.share = shareOf(ch, s, i);
+        k.gen = GEN;
         if (loaded) {
             String last;
             synchronized (LOCK) {
-                last = KEPT.get(k.id);
+                // Another version's found already (this run), else the pictures found last time: shown at once, nothing asked.
+                last = SHARED.get(k.share);
+                if (last == null) last = KEPT.get(k.id);
             }
             if (last != null) {
-                // The pictures found last time: shown at once, nothing asked.
-                k.url = last;
+                k.auto = last;
+                k.url = withChoice(k, last);
                 return k;
             }
         }
@@ -325,6 +382,125 @@ final class ProgArt {
         return found.isEmpty() ? k.p : k.p.withVersions(found);
     }
 
+    // ---- the family's own choices (Change picture, Settings › Appearance › Programme pictures) ---------------------
+
+    /** Change picture's look-ups: one at a time, of their own (a stream playing never holds them up). */
+    private static final ExecutorService CHOOSING = Executors.newSingleThreadExecutor(r -> {
+        Thread t = new Thread(r, "pic-choice");
+        t.setDaemon(true);
+        return t;
+    });
+
+    /** What Change picture offers: every picture found, each with its source, and the one drawn now (its first). */
+    interface Offered {
+        void offered(List<PicFinder.Candidate> all, String shown);
+    }
+
+    /**
+     * Every picture found for programme i on every version of its channel, by source, in the family's order (PicFinder
+     * .candidates, each checked), then the drawn ones always there (its game's crests, its kind's): off the main thread,
+     * then on it with the one drawn now.
+     */
+    static void candidates(Context c, Channel ch, Guide.Schedule s, int i, Offered then) {
+        if (ch == null || s == null || i < 0 || i >= s.start.length) return;
+        if (app == null) app = c.getApplicationContext();
+        Context a = app;
+        Object had = s.art != null && s.art.length == s.start.length ? s.art[i] : null;
+        String now0 = had instanceof Look ? ((Look) had).url : had instanceof String ? (String) had : null;
+        Runnable job = () -> {
+            if (!loaded) read(a);
+            Look k = new Look(new PicFinder.Programme(ch.name, ch.group, s.title[i], s.desc == null ? "" : s.desc[i], s.category(i),
+                    s.start[i], s.stop[i], s.pic(i), ch.logo), fallback(ch, s, i), keyOf(ch, s, i));
+            k.ch = ch;
+            k.s = s;
+            k.i = i;
+            List<PicFinder.Candidate> all;
+            try {
+                all = new ArrayList<>(finder(a).candidates(withVersions(a, k)));
+            } catch (RuntimeException e) {
+                all = new ArrayList<>();
+            }
+            String always = k.always;
+            if (!always.isEmpty()) {
+                boolean in = false;
+                for (PicFinder.Candidate x : all) in |= x.url.equals(always);
+                if (!in) all.add(new PicFinder.Candidate(always, PicSources.genreOf(always) != null ? PicChoice.GENERIC : PicChoice.MATCH));
+            }
+            String now = now0;
+            if (now == null) {
+                String auto;
+                synchronized (LOCK) {
+                    auto = SHARED.get(shareOf(ch, s, i));
+                    if (auto == null) auto = KEPT.get(k.id);
+                }
+                now = withChoice(k, auto == null ? always : auto);
+            }
+            List<String> parts = PicSources.parts(now);
+            String first = parts.isEmpty() ? "" : parts.get(0);
+            List<PicFinder.Candidate> got = all;
+            ProgPics.main().post(() -> then.offered(got, first));
+        };
+        if (UNDER_TEST) job.run();
+        else CHOOSING.execute(job);
+    }
+
+    /** The picture the family chose for programme i (this airing, or every time the show is on), on every version. */
+    static void choose(Context c, Channel ch, Guide.Schedule s, int i, String url, String source, int scope) {
+        if (ch == null || s == null || i < 0 || i >= s.start.length) return;
+        PicturePrefs.choices(c).choose(plainName(ch), s.start[i], s.title[i], url, source, scope, System.currentTimeMillis());
+        PicturePrefs.save(c);
+        choicesChanged();
+    }
+
+    /** Reset to automatic: programme i's own choice and its show's taken away; true when there was one. */
+    static boolean reset(Context c, Channel ch, Guide.Schedule s, int i) {
+        if (ch == null || s == null || i < 0 || i >= s.start.length) return false;
+        boolean had = PicturePrefs.choices(c).reset(plainName(ch), s.start[i], s.title[i]);
+        if (had) {
+            PicturePrefs.save(c);
+            choicesChanged();
+        }
+        return had;
+    }
+
+    /** Whether programme i has a picture chosen by hand (for its airing or its show). */
+    static boolean chosen(Context c, Channel ch, Guide.Schedule s, int i) {
+        if (ch == null || s == null || i < 0 || i >= s.start.length) return false;
+        return PicturePrefs.choices(c).of(plainName(ch), s.start[i], s.title[i]) != null;
+    }
+
+    /** A choice made or taken away: every look worked out again as it is drawn (from what was found), the screens told. */
+    static void choicesChanged() {
+        GEN++;
+        if (!told) {
+            told = true;
+            ProgPics.main().post(TELL);
+        }
+    }
+
+    /**
+     * Settings › Programme pictures changed: the finder ranks by the new order, and what was found before (in memory, in
+     * the file, the finder's own) is let go so it takes effect at once; the screens told.
+     */
+    static void prefsChanged(Context c, PicChoice.Prefs p) {
+        Context a = c.getApplicationContext();
+        if (app == null) app = a;
+        PicturePrefs.setPrefs(a, p);
+        finder(a).prefer(p);
+        synchronized (LOCK) {
+            GEN++;
+            SHARED.clear();
+            KEPT.clear();
+            keptUnsaved = 1;
+        }
+        if (UNDER_TEST) writeKept(a);
+        else CHOOSING.execute(() -> writeKept(a));
+        if (!told) {
+            told = true;
+            ProgPics.main().post(TELL);
+        }
+    }
+
     /** The shared finder, its pages in the app's cache, TMDB through this app's own key (made the first time). */
     static PicFinder finder(Context c) {
         PicFinder f = finder;
@@ -333,6 +509,8 @@ final class ProgArt {
             if (finder == null) {
                 File dir = c == null ? null : new File(c.getCacheDir(), "guide-pictures");
                 finder = new PicFinder(dir, ProgArt::tmdb, WIDTH, WIDTH);
+                // Ranked in the family's order (Settings › Appearance › Programme pictures).
+                finder.prefer(PicturePrefs.prefs(c));
             }
             return finder;
         }
@@ -417,7 +595,8 @@ final class ProgArt {
             Look k = (Look) job;
             String last;
             synchronized (LOCK) {
-                last = KEPT.get(k.id);
+                last = SHARED.get(k.share);
+                if (last == null) last = KEPT.get(k.id);
                 if (last != null && !k.warm) batchKept++;
             }
             if (last != null) {
@@ -434,6 +613,11 @@ final class ProgArt {
                 found = null;
             }
             String use = PicSources.chain(found == null ? k.p.epg : found.chain, k.always);
+            if (found != null && !found.later && k.gen == GEN) {
+                synchronized (LOCK) {
+                    SHARED.put(k.share, use);
+                }
+            }
             done(k, use);
             if (found != null && !found.later) keep(c, k.id, use);
             if (found != null && !found.unvetted.isEmpty()) check(k, found);
@@ -456,6 +640,9 @@ final class ProgArt {
             if (again == null) return;
             String use = PicSources.chain(again.chain, k.always);
             keep(app, k.id, use);
+            synchronized (LOCK) {
+                if (k.gen == GEN) SHARED.put(k.share, use);
+            }
             done(k, use);
         };
         synchronized (LOCK) {
@@ -540,8 +727,10 @@ final class ProgArt {
     }
 
     private static void done(Look k, String url) {
+        String shown = withChoice(k, url);
         synchronized (LOCK) {
-            k.url = url;
+            k.auto = url;
+            k.url = shown;
             k.queued = false;
         }
         if (!told) {
@@ -566,6 +755,8 @@ final class ProgArt {
             // The pictures found last time, for programmes not long past.
             readInto(picturesFile(c), pics, System.currentTimeMillis() - 36 * 3600_000L);
         }
+        // The pictures chosen by hand read with them: whenever what was found is shown, so are the choices.
+        PicturePrefs.choices(c);
         synchronized (LOCK) {
             if (loaded) return;
             for (Map.Entry<String, String> e : got.entrySet()) if (!FOUND.containsKey(e.getKey())) FOUND.put(e.getKey(), e.getValue());
@@ -637,6 +828,7 @@ final class ProgArt {
         if (loaded) writeKept(c);
         synchronized (LOCK) {
             KEPT.clear();
+            SHARED.clear();
             QUEUE.clear();
             WARM.clear();
             CHECKS.clear();

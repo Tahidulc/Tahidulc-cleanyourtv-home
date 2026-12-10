@@ -72,7 +72,7 @@ import java.util.Locale;
 final class PlayerBar extends FrameLayout implements PickerCard.Host {
     static final int SEARCH = 0, CHANNELS = 1, HISTORY = 2, MOVIES = 3, SHOWS = 4, RECORDINGS = 5, MY_LIST = 6, VIDEO = 7,
             AUDIO = 8, OFFSET = 9, CAPTIONS = 10, DISPLAY = 11, SLEEP = 12, FAVOURITE = 13, GUIDE = 14, OPTIONS = 15,
-            SETTINGS = 16, EXIT = 17, START_OVER = 18, LOCK = 19;
+            SETTINGS = 16, EXIT = 17, START_OVER = 18, LOCK = 19, PICTURE = 20;
     /** The pills in order, row one then row two (ROW each). */
     static final int[] ORDER = {GUIDE, SEARCH, CHANNELS, HISTORY, MOVIES, SHOWS, RECORDINGS, MY_LIST, SETTINGS,
             VIDEO, AUDIO, OFFSET, CAPTIONS, DISPLAY, SLEEP, FAVOURITE, OPTIONS, EXIT};
@@ -472,6 +472,9 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
                     rows.add(RowList.Row.item(LOCK, locked ? "Unlock this channel" : "Lock this channel",
                             locked ? "It plays again without the PIN" : "The PIN is asked before it plays"));
                 }
+                if (ch != null && nowOn(ch) >= 0) {
+                    rows.add(RowList.Row.item(PICTURE, "Change picture", "The programme on now: every picture found for it"));
+                }
                 if (rows.isEmpty()) rows.add(RowList.Row.note("Nothing to set for this channel"));
                 break;
             }
@@ -542,6 +545,13 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
                     return;
                 }
                 if (Integer.valueOf(LOCK).equals(tag) && ch != null) lock(ch);
+                if (Integer.valueOf(PICTURE).equals(tag) && ch != null) {
+                    closeAll();
+                    com.gathin.homefieldtv.engine.Guide.Schedule s = com.gathin.homefieldtv.engine.Library.get(c).schedule(ch.key);
+                    int at = nowOn(ch);
+                    if (PictureScreen.can(ch, s, at)) tv.push(new PictureScreen(tv, ch, s, at));
+                    return;
+                }
                 break;
         }
         closeAll();
@@ -549,6 +559,12 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
 
     @Override public boolean edge(PickerCard card, int dir) {
         return true;
+    }
+
+    /** The programme on a channel now in its guide (-1 for none). */
+    private int nowOn(Channel ch) {
+        com.gathin.homefieldtv.engine.Guide.Schedule s = com.gathin.homefieldtv.engine.Library.get(getContext()).schedule(ch.key);
+        return s == null ? -1 : s.at(System.currentTimeMillis());
     }
 
     /** Lock this channel, or unlock it (after the PIN), as OK held's menu did. */

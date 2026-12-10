@@ -2,6 +2,8 @@ package com.gathin.homefieldtv;
 
 import android.content.Context;
 
+import com.gathin.broadcast.Catalogues;
+import com.gathin.broadcast.PicChoice;
 import com.gathin.broadcast.PicFinder;
 import com.gathin.broadcast.PicSources;
 import com.gathin.broadcast.PicVersions;
@@ -9,6 +11,7 @@ import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Guide;
 import com.gathin.homefieldtv.engine.SkyGuide;
 import com.gathin.homefieldtv.engine.StreamGate;
+import com.gathin.homefieldtv.prefs.PicturePrefs;
 
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
@@ -53,6 +56,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * the channels in view over the next hours, the favourites and the recent channels, at low priority and paused while a
  * stream starts or the remote is moving fast (remoteMoved). Each guide screen's pictures are timed for the memory log
  * (screen: durations and counts only).
+ *
+ * <p>One picture for every version of a channel: a programme is known by its channel's identity (PicVersions: "Sky
+ * Sports Main Event UHD" and "... HD" one channel, its place kept apart) and its time on the channel itself (a +1's an
+ * hour back), in memory and in the file, so whichever version is asked first, every version shows what was found with
+ * all of them (PicFinder: ranked by source in the family's order, Settings › Appearance › Programme pictures). A picture
+ * the family chose by hand (Change picture: PictureScreen) goes first, for that airing or every time the show is on
+ * (PicturePrefs.choices); a new preference lets go of what was found, so it takes effect at once.
  */
 final class ProgrammePictures {
     private ProgrammePictures() {}
@@ -89,16 +99,20 @@ final class ProgrammePictures {
     private static volatile long movedAt;
     private static final List<Runnable> replacedListeners = new CopyOnWriteArrayList<>();
 
-    /** A programme by its channel's key and its start: looked up through one kept probe (a frame's cells make nothing). */
+    /**
+     * A programme by its channel's identity (every version of it: Ident) and its start on the channel itself: looked up
+     * through one kept probe (a frame's cells make nothing).
+     */
     private static final class Key {
         String ch;
         long start;
         int hash;
 
-        Key set(String c, long s) {
-            ch = c;
-            start = s;
-            hash = c.hashCode() * 31 + Long.hashCode(s);
+        Key set(Channel c, long s) {
+            Ident d = ident(c);
+            ch = d.id;
+            start = s - d.shift;
+            hash = ch.hashCode() * 31 + Long.hashCode(start);
             return this;
         }
 
@@ -117,20 +131,58 @@ final class ProgrammePictures {
 
     /** The probe set to a programme (main thread), for looking up. */
     private static Key probe(Channel ch, long start) {
-        return PROBE.set(ch.key, start);
+        return PROBE.set(ch, start);
     }
 
     /** A key of its own, to keep. */
     private static Key key(Channel ch, long start) {
-        return new Key().set(ch.key, start);
+        return new Key().set(ch, start);
     }
 
     /**
-     * Pure: a programme's key in the kept file: its channel's key, its start and its title (the same across starts), and
-     * the way it was looked for ("v2": with its channel's other versions, so pictures kept before that are found again).
+     * A channel's identity for its pictures, worked out once by its name: every version of it the same (PicVersions:
+     * UK:, HD, FHD, UHD, 4K, HDR, ᴿᴬᵂ, backup, VIP and +1 left out), its place kept apart (a region's own programmes),
+     * and the hour a +1 is behind; a channel with no name to tell by its own key.
+     */
+    private static final class Ident {
+        final String id;
+        final long shift;
+
+        Ident(String id, long shift) {
+            this.id = id;
+            this.shift = shift;
+        }
+    }
+
+    private static final Map<String, Ident> IDENTS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static Ident ident(Channel ch) {
+        Ident had = IDENTS.get(ch.name);
+        if (had != null) return had;
+        String id = PicVersions.identity(ch.name);
+        id = id.isEmpty() ? "key:" + ch.key : id + "@" + PicVersions.place(ch.name);
+        Ident d = new Ident(id.replace('|', '/').replace('\t', ' '), Catalogues.plusHours(ch.name) * 3600_000L);
+        if (IDENTS.size() > 4096) IDENTS.clear();
+        IDENTS.put(ch.name, d);
+        return d;
+    }
+
+    /**
+     * Pure: a programme's key in the kept file: its channel's identity (every version the same), its start on the channel
+     * itself and its title (the same across starts), and the way it was looked for ("v3": by identity, ranked by source;
+     * what was kept per version before that is let go).
      */
     static String keptKey(Channel ch, Guide.Schedule s, int i) {
-        return ch.key + "|" + s.start[i] + "|" + Integer.toHexString(s.title[i].hashCode()) + "|v2";
+        Ident d = ident(ch);
+        return d.id + "|" + (s.start[i] - d.shift) + "|" + Integer.toHexString(s.title[i].hashCode()) + "|v3";
+    }
+
+    /** Pure but for the choices: programme i's pictures with the one the family chose by hand first (none: as they are). */
+    static String withChoice(Context c, Channel ch, Guide.Schedule s, int i, String chain) {
+        if (!PicturePrefs.loaded() || ch == null) return chain;
+        PicChoice.Choices made = PicturePrefs.choices(c);
+        if (made.isEmpty()) return chain;
+        return PicChoice.apply(made.of(ch.name, s.start[i], s.title[i]), chain);
     }
 
     /** Previews: programme i's picture given straight in (a drawn picture's file: address), as if Sky had answered. */
@@ -140,6 +192,11 @@ final class ProgrammePictures {
         }
     }
 
+    /** Previews: programme i's pictures let go of, so the next ask looks again (with the choices made since). */
+    static void forget(Channel ch, Guide.Schedule s, int i) {
+        if (ch != null && s != null && i >= 0 && i < s.start.length) known.remove(probe(ch, s.start[i]));
+    }
+
     /** What is known of programme i's picture without asking: its address, "" when Sky has none, null when not known. */
     static String peek(Channel ch, Guide.Schedule s, int i) {
         if (ch == null || s == null || i < 0 || i >= s.start.length) return "";
@@ -147,8 +204,10 @@ final class ProgrammePictures {
         if (had != null || !keptRead) return had;
         // Found before (the last time the app ran): shown at once.
         String last = kept.get(keptKey(ch, s, i));
-        if (last != null) known.put(key(ch, s.start[i]), last);
-        return last;
+        if (last == null) return null;
+        String use = withChoice(c0(), ch, s, i, last);
+        known.put(key(ch, s.start[i]), use);
+        return use;
     }
 
     /**
@@ -168,8 +227,9 @@ final class ProgrammePictures {
         } else if (keptRead) {
             String last = kept.get(keptKey(ch, s, i));
             if (last != null) {
-                known.put(key(ch, s.start[i]), last);
-                return last;
+                String use = withChoice(c, ch, s, i, last);
+                known.put(key(ch, s.start[i]), use);
+                return use;
             }
         }
         List<Runnable> w = waiting.get(k);
@@ -183,6 +243,7 @@ final class ProgrammePictures {
         waiting.put(k, w);
         warming.remove(k);
         Context app = c.getApplicationContext();
+        appContext = app;
         Runnable job = lookUp(app, k, ch, s, i);
         if (com.gathin.homefieldtv.engine.Exec.inline) {
             // Previews and tests: on the caller's thread, as before.
@@ -202,8 +263,10 @@ final class ProgrammePictures {
         PicFinder.Programme own = new PicFinder.Programme(ch.name, ch.group, s.title[i], s.desc[i], s.category(i), s.start[i], s.stop[i],
                 s.pic(i), com.gathin.homefieldtv.engine.LogoPack.url(ch));
         String always = fallback(ch, s, i), id = keptKey(ch, s, i);
+        int made = gen;
         return () -> {
             readKept(app);
+            PicturePrefs.choices(app);
             String last = kept.get(id);
             PicFinder.Found f = null;
             PicFinder.Programme p = own;
@@ -224,13 +287,21 @@ final class ProgrammePictures {
             PicFinder.Found got = f;
             PicFinder.Programme asked = p;
             boolean fresh = last == null;
+            String auto = use, shown = withChoice(app, ch, s, i, use);
             com.gathin.homefieldtv.engine.Exec.main(() -> {
+                if (made != gen) {
+                    // Found with the preference before Settings changed it: asked again, with the new one.
+                    List<Runnable> w = waiting.remove(k);
+                    warming.remove(k);
+                    if (w != null) for (Runnable r : w) r.run();
+                    return;
+                }
                 boolean later = fresh && (got == null || got.later);
                 if (later) retry.put(k, System.currentTimeMillis() + RETRY_MS);
-                done(k, use);
-                if (fresh && !later) keep(app, id, use);
+                done(k, shown);
+                if (fresh && !later) keep(app, id, auto);
             });
-            if (got != null && !got.unvetted.isEmpty()) check(app, k, id, asked, got, always);
+            if (got != null && !got.unvetted.isEmpty() && made == gen) check(app, k, id, asked, got, always, ch, s, i);
         };
     }
 
@@ -273,7 +344,9 @@ final class ProgrammePictures {
     }
 
     /** A picture shown before it was checked, checked in the background; a placeholder replaced (the screens told). */
-    private static void check(Context app, Key k, String id, PicFinder.Programme p, PicFinder.Found f, String always) {
+    private static void check(Context app, Key k, String id, PicFinder.Programme p, PicFinder.Found f, String always, Channel ch,
+                              Guide.Schedule s, int i) {
+        int made = gen;
         Runnable job = () -> {
             PicFinder.Found again;
             try {
@@ -282,9 +355,10 @@ final class ProgrammePictures {
                 again = null;
             }
             if (again == null) return;
-            String use = PicSources.chain(again.chain, always);
+            String use = PicSources.chain(again.chain, always), shown = withChoice(app, ch, s, i, use);
             com.gathin.homefieldtv.engine.Exec.main(() -> {
-                known.put(k, use);
+                if (made != gen) return;
+                known.put(k, shown);
                 keep(app, id, use);
                 for (Runnable r : replacedListeners) r.run();
             });
@@ -304,6 +378,125 @@ final class ProgrammePictures {
         if (w != null) for (Runnable r : w) r.run();
         Screen t = timing;
         if (t != null) t.known(k);
+    }
+
+    /** Which preference the look-ups under way were made with: one made before a change is let go (asked again). */
+    private static volatile int gen;
+
+    /** The application's context, once a picture was asked for (peek has none of its own). */
+    private static volatile Context appContext;
+
+    private static Context c0() {
+        return appContext;
+    }
+
+    // ---- the family's own choices (Change picture, Settings › Appearance › Programme pictures) -------------------------
+
+    /** What Change picture offers for programme i: every picture found, each with its source, and the one shown now. */
+    interface Offered {
+        void offered(List<PicFinder.Candidate> all, String shown);
+    }
+
+    /**
+     * Every picture found for programme i on every version of its channel, by source, in the family's order (PicFinder
+     * .candidates, each checked), then the drawn ones always there (its game's crests, its kind's, the channel's own): on
+     * a look-up's thread, first in line; what is shown now (its first) with them, on the main thread.
+     */
+    static void candidates(Context c, Channel ch, Guide.Schedule s, int i, Offered then) {
+        if (ch == null || s == null || i < 0 || i >= s.start.length) return;
+        Context app = c.getApplicationContext();
+        appContext = app;
+        PicFinder.Programme own = new PicFinder.Programme(ch.name, ch.group, s.title[i], s.desc[i], s.category(i), s.start[i], s.stop[i],
+                s.pic(i), com.gathin.homefieldtv.engine.LogoPack.url(ch));
+        String always = fallback(ch, s, i), channel = ownPicture(ch);
+        Runnable job = () -> {
+            readKept(app);
+            PicturePrefs.choices(app);
+            List<PicFinder.Candidate> all;
+            try {
+                all = new ArrayList<>(SkyGuide.finder(app).candidates(withVersions(app, ch, s, i, own)));
+            } catch (RuntimeException e) {
+                all = new ArrayList<>();
+            }
+            addDrawn(all, always);
+            addDrawn(all, channel);
+            List<PicFinder.Candidate> got = all;
+            com.gathin.homefieldtv.engine.Exec.main(() -> {
+                String now = known.get(probe(ch, s.start[i]));
+                if (now == null) {
+                    String last = kept.get(keptKey(ch, s, i));
+                    now = withChoice(app, ch, s, i, last == null ? always : last);
+                }
+                List<String> parts = PicSources.parts(now);
+                then.offered(got, parts.isEmpty() ? "" : parts.get(0));
+            });
+        };
+        if (com.gathin.homefieldtv.engine.Exec.inline) {
+            job.run();
+            return;
+        }
+        synchronized (queue) {
+            queue.ask(job);
+            start();
+            queue.notifyAll();
+        }
+    }
+
+    private static void addDrawn(List<PicFinder.Candidate> all, String url) {
+        if (url == null || url.isEmpty()) return;
+        for (PicFinder.Candidate k : all) if (k.url.equals(url)) return;
+        String src = PicSources.genreOf(url) != null || url.startsWith(Pics.ON_COLOUR) || PicSources.brandColour(url) != 0 ? PicChoice.GENERIC
+                : PicChoice.MATCH;
+        all.add(new PicFinder.Candidate(url, src));
+    }
+
+    /** The picture the family chose for programme i (this airing, or every time the show is on), on every version. */
+    static void choose(Context c, Channel ch, Guide.Schedule s, int i, String url, String source, int scope) {
+        if (ch == null || s == null || i < 0 || i >= s.start.length) return;
+        PicturePrefs.choices(c).choose(ch.name, s.start[i], s.title[i], url, source, scope, System.currentTimeMillis());
+        PicturePrefs.save(c);
+        choicesChanged();
+    }
+
+    /** Reset to automatic: programme i's own choice and its show's taken away; true when there was one. */
+    static boolean reset(Context c, Channel ch, Guide.Schedule s, int i) {
+        if (ch == null || s == null || i < 0 || i >= s.start.length) return false;
+        boolean had = PicturePrefs.choices(c).reset(ch.name, s.start[i], s.title[i]);
+        if (had) {
+            PicturePrefs.save(c);
+            choicesChanged();
+        }
+        return had;
+    }
+
+    /** Whether programme i has a picture chosen by hand (for its airing or its show). */
+    static boolean chosen(Context c, Channel ch, Guide.Schedule s, int i) {
+        if (ch == null || s == null || i < 0 || i >= s.start.length) return false;
+        return PicturePrefs.choices(c).of(ch.name, s.start[i], s.title[i]) != null;
+    }
+
+    /** A choice made or taken away: what is shown worked out again (from what was found: nothing asked), the screens told. */
+    static void choicesChanged() {
+        known.clear();
+        for (Runnable r : replacedListeners) r.run();
+    }
+
+    /**
+     * Settings › Programme pictures changed: the finder ranks by the new order, and everything found before (in memory, in
+     * the file, the finder's own) is let go so it takes effect at once; the screens told.
+     */
+    static void prefsChanged(Context c, PicChoice.Prefs p) {
+        Context app = c.getApplicationContext();
+        PicturePrefs.setPrefs(app, p);
+        SkyGuide.finder(app).prefer(p);
+        gen++;
+        known.clear();
+        retry.clear();
+        warming.clear();
+        kept.clear();
+        unsaved = 0;
+        if (keptRead) com.gathin.homefieldtv.engine.Exec.io(() -> save(app));
+        for (Runnable r : replacedListeners) r.run();
     }
 
     /** A screen to tell when a picture shown is replaced (its placeholder found out): its cells look again. */
@@ -455,6 +648,8 @@ final class ProgrammePictures {
                     // found again
                 }
             }
+            // The pictures chosen by hand read with them: whenever what was found is shown, so are the choices.
+            PicturePrefs.choices(c);
             keptRead = true;
         }
     }

@@ -23,7 +23,7 @@ import java.util.List;
  *   Playlists          each playlist › (its own details), TorBox ›, Add playlist ›, Update all playlists, how often
  *   EPG                EPG sources ›, the guide's time shift, Update options: Update interval, hours, Update on app start,
  *                      Update EPG, Clear EPG, Latest update status
- *   Appearance         TV guide ›, Player ›, Categories ›, Logos ›, Font size, Color theme ›, then Homefield's Posters
+ *   Appearance         TV guide ›, Player ›, Categories ›, Logos ›, Programme pictures ›, Font size, Color theme ›, then Homefield's Posters
  *                      and programme times
  *   Channels &amp; categories   One row per channel (merge qualities), Hidden channels ›, Manage categories ›, Rename
  *                      channels ›, Channels sorting (the same pages as Appearance › TV guide's)
@@ -284,6 +284,7 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
             return added.picker(p) != null ? added : extra.picker(p) != null ? extra : edits.picker(p) != null ? edits : more;
         }
         if (SubtitleSettings.ownsPage(p)) return SubtitleSettings.of(this, tv);
+        if (PictureSettings.ownsPage(p)) return PictureSettings.of(this, tv);
         return added.owns(p) ? added : extra.owns(p) ? extra : edits.owns(p) ? edits : more;
     }
 

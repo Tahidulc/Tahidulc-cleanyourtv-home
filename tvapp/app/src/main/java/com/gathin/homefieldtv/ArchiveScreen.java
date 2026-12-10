@@ -397,6 +397,11 @@ final class ArchiveScreen extends Screen implements GuideMenu.Host, DialogCard.H
             return;
         }
         int i = programme();
+        if (GuideActions.PICTURE.equals(tag)) {
+            menu.close();
+            if (PictureScreen.can(ch, s, i)) tv.push(new PictureScreen(tv, ch, s, i));
+            return;
+        }
         String title = i >= 0 ? s.title[i] : ChannelEdits.name(ch), desc = i >= 0 ? s.desc[i] : "";
         menu.close();
         boolean ask = GuideActions.act(tv, tag, ch, title, desc, times());

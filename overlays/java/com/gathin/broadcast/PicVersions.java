@@ -37,7 +37,10 @@ public final class PicVersions {
             + "^\\s*[|\\[]\\s*[A-Za-z]{2,3}\\s*[|\\]]\\s*");
     private static final Pattern BRACKETS = Pattern.compile("[(\\[{][^)\\]}]*[)\\]}]");
     private static final Pattern COPY = Pattern.compile("(?i)(?<![a-z0-9])(?:\\d{3,4}\\s*[pi]|\\d{2,3}\\s*fps|h\\.?26[45]|hevc|avc|"
-            + "backup\\s*\\d*|bkp\\s*\\d*|alt\\s*\\d+|multi(?:\\s*audio)?|ultra\\s*hd|full\\s*hd|direct|vip|raw)(?![a-z0-9])");
+            + "backup\\s*\\d*|bkp\\s*\\d*|alt\\s*\\d+|multi(?:\\s*audio)?|ultra\\s*hd|full\\s*hd|direct|vip|raw|"
+            // The picture's own words: HDR, HLG, SDR, Dolby Vision and Atmos, a bare resolution ("HD 1080"), and a frame
+            // rate glued to its quality ("UHD⁵⁰" read as "UHD50"): "Sky Sports Main Event UHD HDR" is the Main Event.
+            + "hdr(?:10\\+?)?|hlg|sdr|dolby\\s*vision|dolby\\s*atmos|atmos|720|1080|1440|2160|4320|[uf]?hd\\s*\\d{2,3}(?:\\s*fps)?)(?![a-z0-9])");
 
     /**
      * Pure: a channel's identity for its pictures: its name as the catalogues match it (Catalogues.channelKey: case,

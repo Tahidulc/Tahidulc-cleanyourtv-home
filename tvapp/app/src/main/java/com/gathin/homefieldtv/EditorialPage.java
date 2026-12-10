@@ -1002,6 +1002,13 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
     }
 
     @Override public void held(Editorial.Row row, Editorial.Card card) {
+        if (card.channel != null) {
+            // Live now's card held: Change picture for the programme on now (every version of the channel the same).
+            com.gathin.homefieldtv.engine.Guide.Schedule s = com.gathin.homefieldtv.engine.Library.get(tv).schedule(card.channel.key);
+            int at = s == null ? -1 : s.at(System.currentTimeMillis());
+            if (PictureScreen.can(card.channel, s, at)) tv.push(new PictureScreen(tv, card.channel, s, at));
+            return;
+        }
         Catalog.Title t = card.pick.title;
         if (t == null) return;
         boolean on = MyList.toggle(tv, t.key);

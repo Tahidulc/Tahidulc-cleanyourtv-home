@@ -141,21 +141,31 @@ public final class PicFinder {
         public final String chain, source;
         public final boolean later;
         public final List<String> unvetted;
+        /** Each picture's source in the chain, as the family names them (PicChoice: "guide", "sky"...). */
+        public final List<String> kinds;
 
         Found(String chain, String source, boolean later) {
-            this(chain, source, later, Collections.emptyList());
+            this(chain, source, later, Collections.emptyList(), Collections.emptyList());
         }
 
-        Found(String chain, String source, boolean later, List<String> unvetted) {
+        Found(String chain, String source, boolean later, List<String> unvetted, List<String> kinds) {
             this.chain = chain;
             this.source = source;
             this.later = later;
-            this.unvetted = unvetted.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(unvetted);
+            this.unvetted = unvetted.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(unvetted));
+            this.kinds = kinds.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(new ArrayList<>(kinds));
+        }
+
+        /** The same, checked since (nothing left to check). */
+        Found vetted() {
+            return new Found(chain, source, later, Collections.emptyList(), kinds);
         }
     }
 
     public static final String EPG = "epg", SKY = "sky", FREEVIEW = "freeview", VIRGIN = "virgin", SKY_SERIES = "sky-series",
             SPORTSDB = "sportsdb", TVMAZE = "tvmaze", TMDB = "tmdb", NONE = "";
+    /** A game's crests on their colours (drawn by the apps: MatchArt), as a source of the chain. */
+    public static final String CREST = "crest";
 
     static final long HOUR = 3600_000L, LISTINGS_MS = 6 * HOUR, CHANNELS_MS = 7 * 24 * HOUR, TITLES_MS = 7 * 24 * HOUR, DAY_MS = 24 * HOUR;
     /** A picture checked: its answer kept this long (on disk and in memory). */
@@ -179,6 +189,20 @@ public final class PicFinder {
     private final Map<String, Found> shared = lru(1500);
     /** The time spent on each source and the pictures checked, for the apps' log lines (Stats.take()). */
     public final Stats stats = new Stats();
+    /** Which pictures the family prefers (Settings › Programme pictures): the order every version's pictures are ranked by. */
+    private volatile PicChoice.Prefs prefs = PicChoice.Prefs.DEFAULT;
+
+    /** The family's preference (each app's Settings): what was found before let go, so it takes effect at once. */
+    public void prefer(PicChoice.Prefs p) {
+        PicChoice.Prefs now = p == null ? PicChoice.Prefs.DEFAULT : p;
+        if (now.equals(prefs)) return;
+        prefs = now;
+        shared.clear();
+    }
+
+    public PicChoice.Prefs prefs() {
+        return prefs;
+    }
 
     /** Where the time went (ms, summed over the threads that looked), and how many pictures were checked. */
     public static final class Stats {
@@ -289,7 +313,7 @@ public final class PicFinder {
                 if (bad || open && vetFirst) {
                     had = null;
                 } else if (!open) {
-                    had = new Found(had.chain, had.source, had.later);
+                    had = had.vetted();
                     shared.put(shareAt, had);
                 }
             }
@@ -302,136 +326,263 @@ public final class PicFinder {
 
     private Found searchAll(Programme p, boolean vetFirst) {
         List<Programme> all = p.all();
-        List<String> out = new ArrayList<>(4), unvetted = new ArrayList<>(2);
-        String source = NONE;
-        boolean later = false;
-        // 1 The guide's own picture of the programme: this version's, or another version's of the same programme.
-        for (Programme v : all) {
-            if (usable(v.epg, v) && !out.contains(v.epg)) {
-                out.add(v.epg);
-                source = EPG;
-            }
-        }
-        // The catalogues by the channel's identity (every version the same), each version's title and times tried.
         String key = PicVersions.identity(p.channel);
-        String found = "", from = NONE;
-        long t0 = System.nanoTime();
-        List<String[]> skies = new ArrayList<>(2);
-        for (Programme v : all) {
-            long shift = Catalogues.plusHours(v.channel) * HOUR;
-            String[] sky = skyPictures(key, v.start - shift, v.stop - shift, v.title);
-            if (sky.length == 0) continue;
-            skies.add(sky);
-            if (accept(sky[0], p, vetFirst, unvetted)) {
-                found = sky[0];
-                from = SKY;
-                break;
-            }
-        }
-        stats.sky.addAndGet(since(t0));
-        if (found.isEmpty()) {
-            t0 = System.nanoTime();
-            for (Programme v : all) {
-                long shift = Catalogues.plusHours(v.channel) * HOUR;
-                found = freeview(key, v.start - shift, v.stop - shift, v.title, p);
-                if (!found.isEmpty()) {
-                    from = FREEVIEW;
-                    break;
+        Gather g = new Gather(p, all, key, vetFirst, false);
+        List<String> out = new ArrayList<>(4), kinds = new ArrayList<>(4);
+        String source = NONE;
+        boolean paid = false;
+        // Every source in the family's order (PicChoice.Prefs: as it comes, the guide's first, Sky's on Sky's own
+        // channels), every version's pictures of each together: the best by its source, whichever version asks. The
+        // places that are asked (the catalogues, a game's, the title's) stop at the first that has one.
+        List<String> order = prefs.orderFor(key);
+        for (int k = 0; k < order.size(); k++) {
+            String src = order.get(k);
+            boolean asks = asks(src);
+            if (asks && paid) {
+                // A game's crests are drawn, not asked for: still in their place.
+                String c = PicChoice.MATCH.equals(src) ? g.crest() : null;
+                if (c != null && !out.contains(c)) {
+                    out.add(c);
+                    kinds.add(PicChoice.MATCH);
                 }
+                continue;
             }
-            stats.freeview.addAndGet(since(t0));
-        }
-        if (found.isEmpty()) {
-            t0 = System.nanoTime();
-            for (Programme v : all) {
-                long shift = Catalogues.plusHours(v.channel) * HOUR;
-                found = virgin(key, v.start - shift, v.stop - shift, v.title, p, vetFirst, unvetted);
-                if (!found.isEmpty()) {
-                    from = VIRGIN;
-                    break;
-                }
+            // The generic picture last: each app's own last resort is that already.
+            if (PicChoice.GENERIC.equals(src) && k == order.size() - 1) continue;
+            List<String[]> got = g.of(src);
+            for (String[] u : got) {
+                if (out.contains(u[0])) continue;
+                out.add(u[0]);
+                kinds.add(PicChoice.sourceOf(u[1]));
+                if (source.equals(NONE)) source = u[1];
             }
-            stats.virgin.addAndGet(since(t0));
+            if (asks && g.found(src)) paid = true;
         }
-        t0 = System.nanoTime();
-        for (String[] sky : skies) {
-            for (int i = 1; found.isEmpty() && i < sky.length; i++) {
-                if (accept(sky[i], p, vetFirst, unvetted)) {
-                    found = sky[i];
-                    from = SKY_SERIES;
-                }
-            }
+        // Only those used are left to check (those passed over were known cards).
+        g.unvetted.retainAll(out);
+        int at = g.crest() == null ? -1 : out.indexOf(g.crest());
+        if (at > 0 && p.versions.isEmpty()) {
+            // One version: its game's crests are the app's own last resort already (unless preferred first).
+            out.remove(at);
+            kinds.remove(at);
         }
-        stats.sky.addAndGet(since(t0));
-        String[] sides = null;
-        Programme game = p;
-        for (Programme v : all) {
-            sides = PicSources.sides(v.title);
-            if (sides != null) {
-                game = v;
-                break;
-            }
-        }
-        t0 = System.nanoTime();
-        if (found.isEmpty() && sides != null) {
-            found = sportsdb(sides[0], sides[1], game.start - Catalogues.plusHours(game.channel) * HOUR);
-            if (!found.isEmpty()) from = SPORTSDB;
-        }
-        if (!found.isEmpty()) {
-            stats.title.addAndGet(since(t0));
-            if (from.equals(SKY) && skyChannel(key)) {
-                // A real Sky channel: Sky's own picture of the programme first, ahead of the guide's (the family's ask).
-                out.remove(found);
-                out.add(0, found);
-                source = SKY;
-            } else {
-                out.add(found);
-            }
-            if (source.equals(NONE)) source = from;
-            // Only the one used is left to check (those passed over were known cards).
-            unvetted.retainAll(Collections.singleton(found));
-            addGame(p, all, out);
-            return new Found(PicSources.chain(out.toArray(new String[0])), source, false, unvetted);
-        }
-        unvetted.clear();
-        // By its title (the first version whose title is worth it): the episode's own picture first, then the series'.
-        for (Programme v : all) {
-            String kind = PicSources.kindOf(v.channel, v.group, v.title, v.desc, v.category);
-            if (!PicQuery.worth(v.title, v.channel, kind)) continue;
-            String name = PicQuery.name(v.title);
-            int[] se = PicQuery.episode(v.title, v.desc);
-            String[] maze = tvmaze(name, v.start);
-            String[] tmdb = byTitle == null ? new String[]{"", ""} : byTitle.tmdb(v, se[0], se[1]);
-            if (tmdb == null) {
-                later = true;
-                tmdb = new String[]{"", ""};
-            }
-            String[] order = {maze[1], tmdb[0], tmdb.length > 1 ? tmdb[1] : "", maze[0]};
-            String[] src = {TVMAZE, TMDB, TMDB, TVMAZE};
-            for (int i = 0; i < order.length; i++) {
-                if (usable(order[i], p) && !out.contains(order[i])) {
-                    out.add(order[i]);
-                    if (source.equals(NONE)) source = src[i];
-                }
-            }
-            break;
-        }
-        stats.title.addAndGet(since(t0));
-        addGame(p, all, out);
-        return new Found(PicSources.chain(out.toArray(new String[0])), source, later);
+        return new Found(PicSources.chain(out.toArray(new String[0])), source, g.later, g.unvetted, kinds);
+    }
+
+    /** Whether a source is asked of the network (a catalogue, a game's picture, the title's): the first found is used. */
+    private static boolean asks(String src) {
+        return !PicChoice.GUIDE.equals(src) && !PicChoice.GENERIC.equals(src);
     }
 
     /**
-     * With other versions: a game named by any version's title (its clubs' crests on their colours: MatchArt), after
-     * the pictures found and before each app's own last resort (its kind's picture), so every version has the same one.
+     * Every picture found for a programme on every version of its channel, by source (PicChoice's), each checked first
+     * (off the main thread): what the family chooses from (Change picture), best first in their order.
      */
-    private static void addGame(Programme p, List<Programme> all, List<String> out) {
-        if (p.versions.isEmpty()) return;
-        for (Programme v : all) {
-            String kind = PicSources.kindOf(v.channel, v.group, v.title, v.desc, v.category);
-            String game = PicSources.fixtureOf(v.title, PicSources.sporting(kind));
-            if (game != null) {
-                out.add(game);
+    public List<Candidate> candidates(Programme p) {
+        List<Programme> all = p.all();
+        String key = PicVersions.identity(p.channel);
+        Gather g = new Gather(p, all, key, true, true);
+        List<Candidate> out = new ArrayList<>();
+        List<String> seen = new ArrayList<>();
+        for (String src : prefs.orderFor(key)) {
+            for (String[] u : g.of(src)) {
+                if (seen.contains(u[0])) continue;
+                seen.add(u[0]);
+                out.add(new Candidate(u[0], PicChoice.sourceOf(u[1])));
+            }
+        }
+        return out;
+    }
+
+    /** One picture the family may choose: its address and its source (PicChoice's: "guide", "sky"...). */
+    public static final class Candidate {
+        public final String url, source;
+
+        public Candidate(String url, String source) {
+            this.url = url;
+            this.source = source;
+        }
+
+        @Override public String toString() {
+            return source + " " + url;
+        }
+    }
+
+    /**
+     * One look's sources, each asked once and only when its turn comes (every: every picture of every version, for the
+     * family to choose from; else the first each source has, as the screens want). Each picture with its finder source.
+     */
+    private final class Gather {
+        final Programme p;
+        final List<Programme> all;
+        final String key;
+        final boolean vetFirst, every;
+        final List<String> unvetted = new ArrayList<>(2);
+        final Map<String, List<String[]>> got = new java.util.HashMap<>();
+        boolean later;
+        private String crest;
+        private boolean crestKnown;
+        private List<String[]> skies;
+
+        Gather(Programme p, List<Programme> all, String key, boolean vetFirst, boolean every) {
+            this.p = p;
+            this.all = all;
+            this.key = key;
+            this.vetFirst = vetFirst;
+            this.every = every;
+        }
+
+        /** Whether a source gave a picture of the programme itself (a game's crests are drawn, not found). */
+        boolean found(String src) {
+            List<String[]> l = got.get(src);
+            if (l == null) return false;
+            for (String[] u : l) if (!u[0].equals(crest())) return true;
+            return false;
+        }
+
+        List<String[]> of(String src) {
+            List<String[]> had = got.get(src);
+            if (had != null) return had;
+            List<String[]> out = new ArrayList<>(2);
+            long t0 = System.nanoTime();
+            switch (src) {
+                case PicChoice.GUIDE:
+                    // The guide's own picture of the programme: this version's, or another version's of the same programme.
+                    for (Programme v : all) if (usable(v.epg, v)) add(out, v.epg, EPG);
+                    break;
+                case PicChoice.SKY:
+                    for (String[] sky : skies()) {
+                        if (accept(sky[0], p, vetFirst, unvetted)) {
+                            add(out, sky[0], SKY);
+                            if (!every) break;
+                        }
+                    }
+                    stats.sky.addAndGet(since(t0));
+                    break;
+                case PicChoice.FREEVIEW:
+                    for (Programme v : all) {
+                        long shift = Catalogues.plusHours(v.channel) * HOUR;
+                        String f = freeview(key, v.start - shift, v.stop - shift, v.title, p);
+                        if (!f.isEmpty()) {
+                            add(out, f, FREEVIEW);
+                            if (!every) break;
+                        }
+                    }
+                    stats.freeview.addAndGet(since(t0));
+                    break;
+                case PicChoice.VIRGIN:
+                    for (Programme v : all) {
+                        long shift = Catalogues.plusHours(v.channel) * HOUR;
+                        String f = virgin(key, v.start - shift, v.stop - shift, v.title, p, vetFirst, unvetted);
+                        if (!f.isEmpty()) {
+                            add(out, f, VIRGIN);
+                            if (!every) break;
+                        }
+                    }
+                    stats.virgin.addAndGet(since(t0));
+                    break;
+                case PicChoice.SERIES:
+                    series:
+                    for (String[] sky : skies()) {
+                        for (int i = 1; i < sky.length; i++) {
+                            if (accept(sky[i], p, vetFirst, unvetted)) {
+                                add(out, sky[i], SKY_SERIES);
+                                if (!every) break series;
+                            }
+                        }
+                    }
+                    stats.sky.addAndGet(since(t0));
+                    break;
+                case PicChoice.MATCH:
+                    match(out);
+                    stats.title.addAndGet(since(t0));
+                    break;
+                case PicChoice.TITLE:
+                    title(out);
+                    stats.title.addAndGet(since(t0));
+                    break;
+                default:
+                    // The generic picture: the programme's kind's (football, news, film, kids...), drawn by the apps.
+                    for (Programme v : all) {
+                        String kind = PicSources.kindOf(v.channel, v.group, v.title, v.desc, v.category);
+                        if (kind != null) {
+                            add(out, PicSources.genre(kind), NONE);
+                            break;
+                        }
+                    }
+                    break;
+            }
+            got.put(src, out);
+            return out;
+        }
+
+        private void add(List<String[]> out, String url, String source) {
+            for (String[] u : out) if (u[0].equals(url)) return;
+            out.add(new String[]{url, source});
+        }
+
+        /** Sky's pictures of the programme on each version (episode, season, series), each version's title and times tried. */
+        private List<String[]> skies() {
+            if (skies != null) return skies;
+            List<String[]> out = new ArrayList<>(2);
+            for (Programme v : all) {
+                long shift = Catalogues.plusHours(v.channel) * HOUR;
+                String[] sky = skyPictures(key, v.start - shift, v.stop - shift, v.title);
+                if (sky.length > 0) out.add(sky);
+            }
+            skies = out;
+            return out;
+        }
+
+        /** A game: TheSportsDB's picture of it (on its day, the same two sides), then its clubs' crests on their colours. */
+        private void match(List<String[]> out) {
+            String[] sides = null;
+            Programme game = p;
+            for (Programme v : all) {
+                sides = PicSources.sides(v.title);
+                if (sides != null) {
+                    game = v;
+                    break;
+                }
+            }
+            if (sides != null) {
+                String f = sportsdb(sides[0], sides[1], game.start - Catalogues.plusHours(game.channel) * HOUR);
+                if (!f.isEmpty()) add(out, f, SPORTSDB);
+            }
+            if (crest() != null) add(out, crest, CREST);
+        }
+
+        /** The game's crests on their colours (MatchArt), named by any version's title; null for none. Drawn, not asked. */
+        String crest() {
+            if (crestKnown) return crest;
+            crestKnown = true;
+            for (Programme v : all) {
+                String kind = PicSources.kindOf(v.channel, v.group, v.title, v.desc, v.category);
+                String c = PicSources.fixtureOf(v.title, PicSources.sporting(kind));
+                if (c != null) {
+                    crest = c;
+                    break;
+                }
+            }
+            return crest;
+        }
+
+        /** By its title (the first version whose title is worth it): the episode's own picture first, then the series'. */
+        private void title(List<String[]> out) {
+            for (Programme v : all) {
+                String kind = PicSources.kindOf(v.channel, v.group, v.title, v.desc, v.category);
+                if (!PicQuery.worth(v.title, v.channel, kind)) continue;
+                String name = PicQuery.name(v.title);
+                int[] se = PicQuery.episode(v.title, v.desc);
+                String[] maze = tvmaze(name, v.start);
+                String[] tmdb = byTitle == null ? new String[]{"", ""} : byTitle.tmdb(v, se[0], se[1]);
+                if (tmdb == null) {
+                    later = true;
+                    tmdb = new String[]{"", ""};
+                }
+                String[] order = {maze[1], tmdb[0], tmdb.length > 1 ? tmdb[1] : "", maze[0]};
+                String[] src = {TVMAZE, TMDB, TMDB, TVMAZE};
+                for (int i = 0; i < order.length; i++) if (usable(order[i], p)) add(out, order[i], src[i]);
                 return;
             }
         }

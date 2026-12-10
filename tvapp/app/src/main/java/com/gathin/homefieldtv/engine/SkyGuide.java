@@ -43,6 +43,8 @@ public final class SkyGuide {
                     String still = WiderPictures.still(app, p.title, p.desc, p.channel, p.group, season, episode);
                     return new String[]{still, series};
                 }, WIDTH, WIDTH);
+                // Ranked in the family's order (Settings › Appearance › Programme pictures).
+                finder.prefer(com.gathin.homefieldtv.prefs.PicturePrefs.prefs(app));
             }
             return finder;
         }

@@ -644,6 +644,9 @@ final class HomeScreen extends Screen implements HomeCard.Host {
             Channel c = (Channel) o;
             if (card.at >= 0 && card.schedule != null && Catchup.source(c) != null) {
                 tv.watchFrom(c, card.schedule.start[card.at], card.schedule.stop[card.at]);
+            } else if (PictureScreen.can(c, card.schedule, card.at)) {
+                // No catch-up to start it from: MENU is Change picture for the programme on the card.
+                tv.push(new PictureScreen(tv, c, card.schedule, card.at));
             }
         } else if (o instanceof Resume.Point) {
             carryOn((Resume.Point) o, true);

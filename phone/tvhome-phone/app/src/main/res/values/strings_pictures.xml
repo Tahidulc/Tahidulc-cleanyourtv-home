@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Change picture (a programme's menu) and Settings › Appearance › Programme pictures. -->
+    <string name="pic_change">Change picture</string>
+    <string name="pic_change_now">Change picture (on now)</string>
+    <string name="pic_looking">Looking for every picture of it…</string>
+    <string name="pic_none">No pictures found for this programme</string>
+    <string name="pic_shown_now">Shown now</string>
+    <string name="pic_where">Use it for</string>
+    <string name="pic_reset">Reset to automatic</string>
+    <string name="pic_reset_line">The picture found for it, in your order (Settings › Appearance)</string>
+    <string name="pic_reset_done">Automatic picture again for %1$s</string>
+    <string name="pic_kept_once">Picture kept for this programme</string>
+    <string name="pic_kept_show">Picture kept for %1$s every time it is on</string>
+    <string name="pic_back">Other pictures</string>
+    <string name="pic_settings">Programme pictures</string>
+    <string name="pic_settings_prefer">Prefer</string>
+    <string name="pic_settings_order">Order</string>
+    <string name="pic_settings_order_line">Every version of a channel (HD, UHD, 4K, backup, +1) gets the same picture: the first found in this order. Use the arrows to move a source.</string>
+    <string name="pic_settings_chosen">Pictures you chose</string>
+    <string name="pic_settings_chosen_none">None chosen yet: a programme\'s menu, Change picture</string>
+    <plurals name="pic_settings_chosen_some">
+        <item quantity="one">%1$d programme or show</item>
+        <item quantity="other">%1$d programmes and shows</item>
+    </plurals>
+    <string name="pic_settings_forget">Forget them</string>
+    <string name="pic_settings_forgotten">The pictures you chose are forgotten: automatic again</string>
+    <string name="pic_up">Move up</string>
+    <string name="pic_down">Move down</string>
+</resources>

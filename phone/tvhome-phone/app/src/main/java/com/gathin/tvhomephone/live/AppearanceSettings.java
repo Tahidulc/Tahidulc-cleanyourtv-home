@@ -19,7 +19,8 @@ import com.gathin.tvhomephone.R;
 /**
  * Settings' Appearance section, Homefield TV's Appearance on the phone: the colour theme (a primary and an accent, each
  * a disc, the pair in use ringed and named; the app made again in it), programme times (24-hour or 12-hour), the
- * guide's style (Grid or List, as Live TV's top bar switches it), progress bars, and Behind logos. Posters stay in
+ * guide's style (Grid or List, as Live TV's top bar switches it), progress bars, Behind logos, and Programme pictures
+ * (PictureSettings: the sources' order, the pictures chosen by hand). Posters stay in
  * Films and TV shows, as before.
  */
 public final class AppearanceSettings {
@@ -82,6 +83,9 @@ public final class AppearanceSettings {
         col.addView(line(c, R.string.ps_progress_line));
 
         LiveTvSettings.behindLogos(c, col);
+
+        // Programme pictures: which the family prefers (every version of a channel the same), the ones chosen by hand.
+        col.addView(PictureSettings.build(c));
         return col;
     }
 

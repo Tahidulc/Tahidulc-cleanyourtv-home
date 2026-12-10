@@ -27,7 +27,7 @@ final class GuideActions {
 
     static final String SEARCH = "search", SETTINGS = "settings", WATCH = "watch", START = "start", REMIND = "remind",
             UNREMIND = "unremind", RECORD = "record", MY_LIST = "mylist", ABOUT = "about", FAVOURITE = "fav", ARCHIVE = "archive",
-            BLOCK = "block";
+            BLOCK = "block", PICTURE = "picture";
     /** The Quality choice's lines: Best (automatic), and a version by its key ("q.v:" + key). */
     static final String QUALITY = "q.", Q_BEST = "q.best", Q_VERSION = "q.v:";
 
@@ -41,6 +41,8 @@ final class GuideActions {
         if (Catchup.source(ch) != null) out.add(GuideMenu.Item.item(RECORD, "Record"));
         out.add(myListItem(c, title));
         out.add(GuideMenu.Item.item(ABOUT, "Programme description"));
+        // Its picture: every one found, the family's pick for this airing or every time it is on (PictureScreen).
+        out.add(GuideMenu.Item.item(PICTURE, "Change picture"));
         return out;
     }
 
@@ -136,6 +138,9 @@ final class GuideActions {
             if (kept) out.add(GuideMenu.Item.item(RECORD, "Record").value("From catch-up"));
             out.add(myListItem(c, s.title[i]));
             out.add(GuideMenu.Item.item(ABOUT, "Programme description"));
+            if (PictureScreen.can(ch, s, i)) {
+                out.add(GuideMenu.Item.item(PICTURE, "Change picture").value(ProgrammePictures.chosen(c, ch, s, i) ? "Chosen by you" : ""));
+            }
         }
         out.add(GuideMenu.Item.section(ChannelEdits.name(ch)));
         ChannelMenu.items(c, ch, archiveLink, movable, out);

@@ -216,6 +216,7 @@ final class MoreSettings implements SettingsScreen.Pages {
         out.add(page("appearance.player", "Live TV", "The clock, the information panel, the channel tiles"));
         out.add(page("appearance.groups", "Categories", ""));
         out.add(page("appearance.logos", "Logos", ""));
+        out.add(PictureSettings.row(tv));
         out.add(pick("text", "Font size", FONT_NAMES[Look.textSize]));
         out.add(page("theme", "Color theme", Theme.name()));
         out.add(pick("homestyle", "Home style", HomeStyle.NAMES[HomeStyle.get(tv)]));

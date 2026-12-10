@@ -70,8 +70,23 @@ final class Sheets {
     static BottomSheetDialog programme(Context c, Library lib, Channel ch, int index, Details.Actions actions) {
         NestedScrollView scroll = new NestedScrollView(c);
         Details d = new Details(c, lib, false, 40);
-        scroll.addView(d, new FrameLayout.LayoutParams(-1, -2));
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(d, new LinearLayout.LayoutParams(-1, -2));
+        scroll.addView(col, new FrameLayout.LayoutParams(-1, -2));
         BottomSheetDialog sheet = open(c, scroll, true);
+        // Its picture: every one found, the family's pick for this airing or every time it is on (PictureSheet).
+        Guide.Schedule ps = ch == null ? null : lib.schedule(ch.key);
+        if (ps != null && index >= 0 && index < ps.start.length && !ps.title[index].isEmpty()) {
+            LinearLayout acts = new LinearLayout(c);
+            acts.setOrientation(LinearLayout.VERTICAL);
+            acts.setPadding(Ui.dp(c, 20), 0, Ui.dp(c, 20), Ui.dp(c, 12));
+            action(c, acts, R.drawable.live_ic_edit, R.string.pic_change, () -> {
+                sheet.dismiss();
+                PictureSheet.open(c, ch, ps, index);
+            });
+            col.addView(acts, new LinearLayout.LayoutParams(-1, -2));
+        }
         d.setActions(new Details.Actions() {
             @Override public void watch(Channel x) {
                 sheet.dismiss();
@@ -164,6 +179,15 @@ final class Sheets {
             action(c, box, R.drawable.live_ic_edit, R.string.live_logo_pick, () -> {
                 d[0].dismiss();
                 LogoPicker.open((android.app.Activity) c, ch);
+            });
+        }
+        // The programme on now's picture (Change picture), as its sheet has it.
+        Guide.Schedule ps = lib.schedule(ch.key);
+        int on = ps == null ? -1 : ps.at(System.currentTimeMillis());
+        if (on >= 0 && !ps.title[on].isEmpty()) {
+            action(c, box, R.drawable.live_ic_edit, R.string.pic_change_now, () -> {
+                d[0].dismiss();
+                PictureSheet.open(c, ch, ps, on);
             });
         }
         action(c, box, R.drawable.live_ic_info, R.string.live_channel_info, () -> {

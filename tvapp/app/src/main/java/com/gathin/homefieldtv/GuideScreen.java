@@ -1082,6 +1082,14 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
             startMove(c);
             return;
         }
+        if (GuideActions.PICTURE.equals(tag)) {
+            // Change picture: its card over the guide, at the place Change logo's is; Back comes back to the programme.
+            Guide.Schedule ps = Library.get(tv).schedule(c.key);
+            int at = menuIndex;
+            closeMenu();
+            if (PictureScreen.can(c, ps, at)) tv.push(new PictureScreen(tv, c, ps, at));
+            return;
+        }
         if (ChannelMenu.LOGO.equals(tag)) {
             // Change logo: its card beside the menu (08c), the menu staying under it for the remote to come back to.
             holdMenu = true;
