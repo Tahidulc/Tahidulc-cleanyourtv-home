@@ -1768,6 +1768,8 @@
   function popLen(m) { return closeAt(m.kind) + (m.kind === 'still' ? 0.62 : 0.62 * SLOW); }
   // the whole pop-up's length in seconds, for the host (kickoff-host.js)
   window.POP_LEN = (kind) => (KINDS[kind] ? popLen({ kind }) : 0);
+  // where the pop-up starts to close (the app takes its bar from here into its board's place: cfg.handback)
+  window.POP_CLOSE = (kind) => (KINDS[kind] ? closeAt(kind) : 0);
 
   // ---------------------------------------------------------------- its layers (layers.js)
   // Every part is drawn once, when the pop-up is made ready, into a canvas of its own with its shadow and its glow (a

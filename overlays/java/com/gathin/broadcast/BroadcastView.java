@@ -46,6 +46,15 @@ public final class BroadcastView extends FrameLayout {
         void onReady(BroadcastView v);
     }
 
+    /**
+     * Told on the main thread when a moment's page reaches its end and holds there (cfg "handback"): its strap or bar at
+     * x, y, w, h on its 1920 x 1080 stage, for the host to move into the board's place; the host stops it after. None set:
+     * the page just ends.
+     */
+    public interface Handback {
+        void onHandback(BroadcastView v, float x, float y, float w, float h);
+    }
+
     private static final String TAG = "Broadcast";
     /** Each page's sounds in broadcast/sfx: the names that start so (the strap only its look's: BroadcastData.strapSound). */
     private static String[] sounds(Context c, String page, String cfg) {
@@ -103,6 +112,7 @@ public final class BroadcastView extends FrameLayout {
     private float volume = 1f;
     private boolean started, over, held, ready, going;
     private Ready onReady;
+    private Handback handback;
     private final long maxMs;
     /** When it was made (uptime), for the log of how long it took to show. */
     private long born;
@@ -227,6 +237,11 @@ public final class BroadcastView extends FrameLayout {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /** Who moves its last frame into the board's place (null: it ends itself). */
+    public void setHandback(Handback h) {
+        handback = h;
     }
 
     /** A held one shown now (at once if it is ready, else as soon as it is); the others are already going. */
@@ -380,6 +395,19 @@ public final class BroadcastView extends FrameLayout {
         @JavascriptInterface
         public void done() {
             main.post(BroadcastView.this::finish);
+        }
+
+        @JavascriptInterface
+        public void handback(float x, float y, float w, float h) {
+            main.post(() -> {
+                if (over) return;
+                // held on its last frame now: no longer cut short for running long while it is handed back
+                main.removeCallbacks(tooLong);
+                main.postDelayed(tooLong, 4000);
+                Handback hb = handback;
+                if (hb == null) finish();
+                else hb.onHandback(BroadcastView.this, x, y, w, h);
+            });
         }
 
         @JavascriptInterface

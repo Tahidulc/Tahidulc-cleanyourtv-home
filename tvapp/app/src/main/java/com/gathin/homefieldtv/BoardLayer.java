@@ -136,6 +136,36 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private com.gathin.broadcast.BoardSpec shownCustom;
     private BroadcastView popup;
     private String popupKind = "";
+    /**
+     * A goal's pop-up (GoalPop, native in both styles), its making (since when), and the goal it is for (its side, the
+     * scorer's ESPN id for his photo, his name, minute and mark, from the goal as it reached the picture).
+     */
+    private GoalPop goalPop;
+    /** How many goal pop-ups have been shown (the tests: one with the animations off is over within its first frame). */
+    int goalPopsShown;
+    private boolean goalMaking;
+    private long goalMakingAt;
+    private GoalInfo goalInfo;
+    /** The summary's events as last read (a goal's assist is found in them). */
+    private List<String[]> lastEvents = new ArrayList<>();
+    /** A moment's page handing back to the board (its strap or bar shrinking into the board's place, the board fading in). */
+    private android.animation.ValueAnimator pageBack;
+    /** The page ended by handing its strap or bar back to the board (the board up already, as it was). */
+    private boolean pageHanded;
+
+    /** A goal as its pop-up needs it. */
+    static final class GoalInfo {
+        String game = "", athlete = "", name = "", minute = "", mark = "";
+        int side;
+    }
+
+    /** The level of a pop-up's own sound under the programme (its commentary): about -12 dB. */
+    static final float POPUP_LEVEL = 0.25f;
+
+    /** Pure: the gain that plays a pop-up's sound at POPUP_LEVEL with every board sound scaled by level (Sfx.level). */
+    static float popupGain(float level) {
+        return level <= 0f ? 0f : Math.min(1f, POPUP_LEVEL / level);
+    }
     /** The full-time lower thirds (table, then stats) playing over the picture, and the run due for the game that just ended. */
     private BroadcastView ftView;
     private FtDue ftDue;
@@ -802,6 +832,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // The minutes added as this read had them: on the board once the picture reaches it (they give nothing else away).
         Game g0 = game;
         addedReads.add(new com.gathin.broadcast.AsSeen.Stamp(seen, phaseOf(g0), periodOf(g0), -1, -1, -1), announced.clone());
+        lastEvents = new ArrayList<>(s.events);
         if (!s.homeLineup.isEmpty()) espnHome = new ArrayList<>(s.homeLineup);
         if (!s.awayLineup.isEmpty()) espnAway = new ArrayList<>(s.awayLineup);
         if (game != null && (!s.homeLineup.isEmpty() || !s.awayLineup.isEmpty())) prefetchFaces(game.id, espnHome, espnAway, game.homeName, game.awayName);
@@ -1326,7 +1357,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         boolean awayForPopup = Moments.boardAwayForPopup(moment, restartDue(), !up);
         // The strap draws the board itself as it folds into it: the board away at once from the strap's first frame.
         boolean strapOver = strap && popup.started();
-        if (strapOver && moving != 1) boardAway("the strap pop-up draws it");
+        // A goal's pop-up, or a page handing back: it moves the board itself (away as it opens, back on its path at the end).
+        boolean goalOn = goalOn(), handing = goalOn || pageBack != null;
+        if (strapOver && moving != 1 && !handing) boardAway("the strap pop-up draws it");
         boolean want = moving == 1 || (phase == BoardClock.PRE || phase == BoardClock.UP) && !awayForPopup && !lineupsOn && !strapOver;
         if (awayForPopup) swishBack = true;
         layoutAll();
@@ -1334,10 +1367,13 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 : strapOver ? "the strap pop-up draws it" : lineupsOn ? "line-ups over the picture"
                 : awayForPopup ? "a moment's pop-up" : phase == BoardClock.REST ? (r != null && r.halftime ? "half time (back for the second half)" : "full time shown")
                 : phase == BoardClock.AWAY ? (r == null ? "no reading of the game yet" : "before kick-off, not soon") : "";
-        boardUp(want && clear && (!only || moving == 1), want && clear && (!only || moving == 1)
-                ? "game " + g.id + (r == null || r.state == Game.PRE ? " before kick-off" : r.state == Game.POST ? " FT" : r.halftime ? " HT" : " live") : why);
+        if (!handing) {
+            boardUp(want && clear && (!only || moving == 1), want && clear && (!only || moving == 1)
+                    ? "game " + g.id + (r == null || r.state == Game.PRE ? " before kick-off" : r.state == Game.POST ? " FT" : r.halftime ? " HT" : " live") : why);
+        }
         // Away for a moment only (the board's own reasons want it): looked after until it is back (keepBoard).
-        if (wantBase && moving == 0 && (awayForPopup || lineupsOn || strapOver) && momentAwayAt < 0) momentAwayAt = SystemClock.uptimeMillis();
+        boolean goalAway = goalOn && !goalPop.handingBack();
+        if (wantBase && moving == 0 && (awayForPopup || lineupsOn || strapOver || goalAway) && momentAwayAt < 0) momentAwayAt = SystemClock.uptimeMillis();
         // The logo's look on this channel (its own, else the general one; Leave the channel's own: no cover on it).
         logo.look = BoardPrefs.logoLookHere(c, chKey);
         boolean leave = BoardPrefs.LEAVE.equals(logo.look);
@@ -1549,6 +1585,28 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         String[] goal = nthGoal(game == null ? null : game.goals, side, score);
         String scorer = Moments.scorer(goal), minute = goal == null || goal.length < 3 ? "" : BroadcastData.minute(goal[2]);
         if (BoardPrefs.popupOn(c) && game != null) {
+            // what its pop-up shows: the side, the scorer (his photo fetched now, kept for when it comes), the sound ready
+            GoalInfo gi = new GoalInfo();
+            gi.game = game.id;
+            gi.side = side;
+            gi.name = goal == null || goal.length < 2 || goal[1] == null ? "" : goal[1];
+            gi.minute = minute;
+            gi.mark = goal != null && goal.length > 4 && goal[4] != null ? goal[4] : "";
+            gi.athlete = goal != null && goal.length > 5 && goal[5] != null ? goal[5] : "";
+            goalInfo = gi;
+            String id = gi.athlete;
+            if (!id.isEmpty() && !Exec.inline) Exec.io(() -> {
+                try {
+                    com.gathin.broadcast.LineupsBar.headshot(c, id);
+                } catch (RuntimeException | OutOfMemoryError ignored) {
+                    // the crest then
+                }
+            });
+            try {
+                Sfx.warm(c, goalSound(c, game));
+            } catch (RuntimeException e) {
+                Exec.trouble(e);
+            }
             restartLater(side, new int[]{r.home, r.away}, Moments.popupScorer(goal), scorer, minute);
         } else {
             goalAlert(side, scorer, goal == null || goal.length < 3 ? "" : nz(goal[2]));
@@ -1597,7 +1655,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 restartDueUntil = restartUntil;
                 if (go > 0) popup("restart", score, popScorer, minute);
                 // Held back while the picture is covered: the pop-up comes then (or not at all), not an alert as well.
-                if (go < 0 || popup == null && !popupMaking && held == null) goalAlert(side, scorer, minute);
+                if (go < 0 || popup == null && !popupMaking && goalPop == null && !goalMaking && held == null) goalAlert(side, scorer, minute);
             }
         }, LivePlay.FIRST_MS);
     }
@@ -1639,7 +1697,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     private boolean popupShowing() {
-        return popup != null && !popup.isOver() || popupMaking || lineupsMaking || lineupsBar != null;
+        return popup != null && !popup.isOver() || popupMaking || lineupsMaking || lineupsBar != null || goalOn() || goalMaking;
     }
 
     /**
@@ -1658,6 +1716,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return;
         }
         shown.add(key);
+        if ("restart".equals(kind)) {
+            // a goal's: native, either style (the score ticking from the one before, the scorer, the hand-back to the board)
+            goalPopup(g, score, scorer, minute);
+            return;
+        }
         popupMaking = true;
         popupMakingAt = SystemClock.uptimeMillis();
         Context c = getContext();
@@ -1681,6 +1744,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 popupMaking = false;
                 if (got == null || !started || popup != null || !BoardPrefs.on(getContext())) return;
                 if (strap) clockFromBoard(got);
+                try {
+                    // the page hands its strap or bar back to the board here (pageHandBack) rather than closing it itself
+                    got.put("handback", true);
+                } catch (org.json.JSONException ignored) {
+                    // its own ending, then
+                }
                 showPopup(BroadcastView.page(getContext(), strap ? "strap" : "kickoff", got, this::popupGone), strap ? "strap" : kind);
             });
         });
@@ -1906,6 +1975,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private void showPopup(BroadcastView v, String kind) {
         popup = v;
         popupKind = kind;
+        // its sound under the commentary
+        v.setVolume(popupGain(Sfx.level));
+        if ("strap".equals(kind) || Moments.boardMoment(kind)) v.setHandback(this::pageHandBack);
         // Over the picture and the board, under the menu and the card.
         addView(v, indexOfChild(card), new LayoutParams(-1, -1));
         drop.fold(null);
@@ -1935,7 +2007,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     private void popupGone(BroadcastView v) {
         if (v != popup) return;
-        boolean wasStrap = "strap".equals(popupKind);
+        boolean wasStrap = "strap".equals(popupKind) || pageHanded;
+        pageHanded = false;
         popup = null;
         popupKind = "";
         pageGone();
@@ -1953,6 +2026,264 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 strapBack = false;
             }
         }
+    }
+
+    // ---- a goal's pop-up (GoalPop: native, either style) and a moment's page handing back to the board ------------------
+
+    /** A goal's pop-up up now (not over). */
+    private boolean goalOn() {
+        return goalPop != null && !goalPop.isOver();
+    }
+
+    /** The goal pop-up up now (tests), or null. */
+    GoalPop goalPopUp() {
+        return goalOn() ? goalPop : null;
+    }
+
+    /** A goal pop-up's sound: the strap's look's own, the classic's the second half's (its tab's soft change). */
+    private static String goalSound(Context c, Game g) {
+        if (!"strap".equals(BoardPrefs.popupStyle(c))) return "popup-second";
+        return BroadcastData.strapSound(strapLook(BoardPrefs.style(c), g.slug, boardComp(g)));
+    }
+
+    private static int kit(String hex, int fallback) {
+        int v = hex(hex);
+        return v == 0 ? fallback : v;
+    }
+
+    /**
+     * Pure: the goal pop-up's words and pictures for game g (the score after the goal; the goal as it reached the picture,
+     * or null; the scorer as the pop-up names them, with (pen) or (og), when the goal is not known), the board's own pictures.
+     */
+    static GoalPop.Data goalData(Game g, int[] score, GoalInfo gi, String popScorer, String minute, String style, Bitmap home, Bitmap away,
+                                 Bitmap comp, int clockSecs, boolean light) {
+        GoalPop.Data d = new GoalPop.Data();
+        d.style = "classic".equals(style) ? "classic" : "strap";
+        d.homeName = full(g.homeFull, g.homeName).toUpperCase(Locale.ROOT);
+        d.awayName = full(g.awayFull, g.awayName).toUpperCase(Locale.ROOT);
+        d.compName = boardComp(g);
+        d.homeColour = kit(g.homeColor, 0xFFC8102E);
+        d.awayColour = kit(g.awayColor, 0xFF1B3F8F);
+        d.homeCrest = home;
+        d.awayCrest = away;
+        d.compLogo = comp;
+        d.score = score == null ? new int[]{g.homeScore, g.awayScore} : score.clone();
+        if (gi != null && g.id != null && g.id.equals(gi.game)) {
+            d.side = gi.side;
+            d.scorer = gi.name;
+            d.minute = gi.minute;
+            d.mark = gi.mark;
+        } else {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*?)\\s*\\((og|pen)\\)\\s*$", java.util.regex.Pattern.CASE_INSENSITIVE)
+                    .matcher(popScorer == null ? "" : popScorer.trim());
+            d.scorer = m.matches() ? m.group(1) : popScorer == null ? "" : popScorer.trim();
+            d.mark = m.matches() ? m.group(2).toLowerCase(Locale.ROOT) : "";
+            d.minute = minute == null ? "" : minute;
+        }
+        d.clockSecs = "strap".equals(d.style) ? clockSecs : -1;
+        d.light = light;
+        return d;
+    }
+
+    /** A goal's pop-up made (its parts drawn off the main thread: the scorer's photo, the assist), then shown. */
+    private void goalPopup(Game g, int[] score, String popScorer, String minute) {
+        Context c = getContext();
+        goalMaking = true;
+        goalMakingAt = SystemClock.uptimeMillis();
+        BoardBug.Look l = bug.look();
+        int secs = l.live ? clockSecs(l.clock) : -1;
+        GoalPop.Data d = goalData(g, score, goalInfo, popScorer, minute, BoardPrefs.popupStyle(c), crestHome, crestAway, compPic, secs, Motion.light());
+        String athlete = goalInfo != null && g.id.equals(goalInfo.game) ? goalInfo.athlete : "";
+        List<String[]> events = lastEvents;
+        int w = getWidth() > 0 ? getWidth() : 1920, h = getHeight() > 0 ? getHeight() : 1080;
+        float k = Math.min(w / 1920f, h / 1080f);
+        String sound = goalSound(c, g);
+        Exec.io(() -> {
+            GoalPop.Parts parts = null;
+            try {
+                if (!athlete.isEmpty()) d.photo = com.gathin.broadcast.LineupsBar.headshot(c, athlete);
+            } catch (RuntimeException | OutOfMemoryError ignored) {
+                // the crest then
+            }
+            d.assist = GoalPop.assistFor(events, d.scorer, d.minute);
+            try {
+                parts = GoalPop.make(c, d, k);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                Exec.trouble(e);
+            }
+            GoalPop.Parts got = parts;
+            Exec.main(() -> {
+                goalMaking = false;
+                if (got == null || !started || goalPop != null || popup != null && !popup.isOver() || !BoardPrefs.on(getContext())) {
+                    pageGone();
+                    return;
+                }
+                showGoalPop(got, w, h, sound);
+            });
+        });
+    }
+
+    private void showGoalPop(GoalPop.Parts parts, int w, int h, String sound) {
+        GoalPop p = new GoalPop(getContext(), parts, w, h, bug, goalHost);
+        goalPop = p;
+        goalPopsShown++;
+        // over the picture and the board, under the menu and the card
+        addView(p, indexOfChild(card), new LayoutParams(-1, -1));
+        drop.fold(null);
+        if (wantBase && moving == 0 && momentAwayAt < 0) momentAwayAt = SystemClock.uptimeMillis();
+        try {
+            Sfx.play(getContext(), sound, 0f, popupGain(Sfx.level));
+        } catch (RuntimeException e) {
+            Exec.trouble(e);
+        }
+        p.start();
+    }
+
+    /** What a goal's pop-up (and a page's hand-back) asks of the board. */
+    private final GoalPop.Host goalHost = new GoalPop.Host() {
+        @Override public void boardGone() {
+            if (up || bug.getVisibility() == VISIBLE) {
+                up = false;
+                noteHide("the goal's pop-up draws it");
+                drop.fold(null);
+                bug.setVisibility(INVISIBLE);
+            }
+            if (wantBase && moving == 0 && momentAwayAt < 0) momentAwayAt = SystemClock.uptimeMillis();
+        }
+
+        @Override public boolean boardBack() {
+            boolean wanted = started && !covered && clear() && wantBase && game != null && moving == 0 && BoardPrefs.on(getContext());
+            if (!wanted) return false;
+            bug.animate().cancel();
+            bug.setAlpha(0f);
+            bug.setVisibility(VISIBLE);
+            // all there at once (no coming in, no swish): it arrives on the pop-up's path
+            bug.allThere();
+            up = true;
+            swishBack = false;
+            noteShow("handed back by the pop-up");
+            return true;
+        }
+
+        @Override public void boardAt(RectF out) {
+            int[] d = moving != 0 ? new int[]{0, 0} : BoardClock.drift(System.currentTimeMillis(), edge);
+            int l = bug.getLeft(), t = bug.getTop();
+            if (bug.getWidth() <= 0) {
+                l = boardRect.left;
+                t = boardRect.top;
+            }
+            int bw = bug.getWidth() > 0 ? bug.getWidth() : boardRect.width(), bh = bug.getHeight() > 0 ? bug.getHeight() : boardRect.height();
+            out.set(l + d[0], t + d[1], l + d[0] + bw, t + d[1] + bh);
+        }
+
+        @Override public void done(GoalPop p) {
+            if (p != goalPop) return;
+            goalPop = null;
+            removeView(p);
+            pageGone();
+            try {
+                update();
+            } catch (RuntimeException e) {
+                Exec.trouble(e);
+                noteError("the goal pop-up's end", e);
+            }
+        }
+    };
+
+    /** The board's own size, alpha and pivot back (a hand-back cut short); where it sits is the board's second's. */
+    private void boardAsItWas() {
+        bug.setAlpha(1f);
+        bug.setScaleX(1f);
+        bug.setScaleY(1f);
+        bug.setPivotX(bug.getWidth() / 2f);
+        bug.setPivotY(bug.getHeight() / 2f);
+    }
+
+    /** A goal's pop-up taken down now (the screen going, the board switched off): the board as it was, looked after. */
+    private void endGoalPop() {
+        GoalPop p = goalPop;
+        goalPop = null;
+        if (p == null) return;
+        p.stop();
+        removeView(p);
+        boardAsItWas();
+        pageGone();
+    }
+
+    /**
+     * A moment's page (the strap, the classic pop-up) at its end, held there: its strap or bar (x, y, w, h on its 1920 x
+     * 1080 stage) shrinks along the goal pop-up's curve into the board's place while the board fades in on the same path
+     * (GoalPop.morph), then the page goes. No empty frame, no second swap.
+     */
+    private void pageHandBack(BroadcastView v, float x, float y, float w, float h) {
+        if (v != popup || v.isOver() || pageBack != null) return;
+        int sw = getWidth(), sh = getHeight();
+        if (sw <= 0 || sh <= 0 || w <= 0 || h <= 0) {
+            v.stop();
+            return;
+        }
+        float k = Math.min(sw / 1920f, sh / 1080f), ox = (sw - 1920f * k) / 2f, oy = (sh - 1080f * k) / 2f;
+        RectF from = new RectF(ox + x * k, oy + y * k, ox + (x + w) * k, oy + (y + h) * k), to = new RectF(), at = new RectF();
+        boolean comes = goalHost.boardBack();
+        goalHost.boardAt(to);
+        boolean light = Motion.light();
+        v.setPivotX(0f);
+        v.setPivotY(0f);
+        v.setLayerType(LAYER_TYPE_HARDWARE, null);
+        if (comes) {
+            bug.setPivotX(0f);
+            bug.setPivotY(0f);
+        }
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        a.setDuration(Math.round((GoalPop.MORPH1 - GoalPop.MORPH0) * 1000f));
+        a.setInterpolator(new android.view.animation.LinearInterpolator());
+        a.addUpdateListener(an -> {
+            float t = GoalPop.MORPH0 + an.getAnimatedFraction() * (GoalPop.MORPH1 - GoalPop.MORPH0);
+            GoalPop.morph(t, from, to, light, at);
+            float s = at.width() / from.width(), sy = at.height() / from.height();
+            v.setScaleX(s);
+            v.setScaleY(sy);
+            v.setTranslationX(at.left - from.left * s);
+            v.setTranslationY(at.top - from.top * sy);
+            v.setAlpha(GoalPop.popAlphaAt(t));
+            if (comes) {
+                bug.setScaleX(at.width() / Math.max(1f, bug.getWidth()));
+                bug.setScaleY(at.height() / Math.max(1f, bug.getHeight()));
+                bug.setTranslationX(at.left - bug.getLeft());
+                bug.setTranslationY(at.top - bug.getTop());
+                bug.setAlpha(GoalPop.boardAlphaAt(t));
+            }
+        });
+        a.addListener(new android.animation.AnimatorListenerAdapter() {
+            private boolean cancelled;
+
+            @Override public void onAnimationCancel(android.animation.Animator x) {
+                cancelled = true;
+            }
+
+            @Override public void onAnimationEnd(android.animation.Animator x) {
+                if (cancelled || pageBack != a) return;
+                pageBack = null;
+                if (comes) {
+                    boardAsItWas();
+                    bug.setTranslationX(to.left - bug.getLeft());
+                    bug.setTranslationY(to.top - bug.getTop());
+                }
+                pageHanded = comes;
+                v.stop();
+            }
+        });
+        pageBack = a;
+        a.start();
+    }
+
+    /** A page's hand-back cut short (the screen going): the board as it was, the page let go. */
+    private void endPageBack() {
+        android.animation.ValueAnimator a = pageBack;
+        pageBack = null;
+        if (a == null) return;
+        a.cancel();
+        boardAsItWas();
     }
 
     // ---- the launcher's alerts: the other games', out of this board as out of the launcher's over TiviMate ------------
@@ -2114,7 +2445,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         BoardDrop.Drop first = drops.peekFirst();
         boolean var = first != null && first.varCheck;
         // The board away (a pop-up, half time resting), or a goal's pop-up still to come: the alert waits for it.
-        if (!up || bug.closing() || popup != null && !popup.isOver() || !var && restartWaiting()) {
+        if (!up || bug.closing() || popup != null && !popup.isOver() || goalOn() || pageBack != null || !var && restartWaiting()) {
             h.postDelayed(nextDropRun, 1_500L);
             return;
         }
@@ -2289,8 +2620,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** Something of the board's moments up now, or on its way: a pop-up or page, one being made (for a while), the goal's due. */
     private boolean pageUp(long t) {
-        return popup != null && !popup.isOver() || ftView != null || lineupsBar != null || restartDue()
-                || popupMaking && t - popupMakingAt < BoardKeep.MAKING_MS || lineupsMaking && t - lineupsMakingAt < BoardKeep.MAKING_MS;
+        return popup != null && !popup.isOver() || ftView != null || lineupsBar != null || restartDue() || goalOn() || pageBack != null
+                || popupMaking && t - popupMakingAt < BoardKeep.MAKING_MS || lineupsMaking && t - lineupsMakingAt < BoardKeep.MAKING_MS
+                || goalMaking && t - goalMakingAt < BoardKeep.MAKING_MS;
     }
 
     /** The board there: up, visible on a visible layer, all of it shown or coming in, not closing, at alpha 1, its own size. */
@@ -2441,6 +2773,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     private void hideAll(String why) {
+        endGoalPop();
+        endPageBack();
         noteHide(why);
         up = false;
         bug.setVisibility(INVISIBLE);
@@ -2459,8 +2793,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     /** Burn-in: a step round a slow circle each minute; dimmer after five minutes without a goal. */
     private void guard(long now) {
         int[] d = moving != 0 ? new int[]{0, 0} : BoardClock.drift(now, edge);
-        bug.setTranslationX(d[0]);
-        bug.setTranslationY(d[1]);
+        // (a goal's pop-up or a page handing back moves the board itself meanwhile)
+        if (!goalOn() && pageBack == null) {
+            bug.setTranslationX(d[0]);
+            bug.setTranslationY(d[1]);
+        }
         drop.setTranslationX(d[0]);
         drop.setTranslationY(d[1]);
         logo.setTranslationX(d[0]);

@@ -2,7 +2,7 @@
 // The app (TV launcher or phone) loads a page, waits for ready(), then calls BROADCAST.start(json).
 (function () {
   const none = () => {};
-  const bridge = window.AndroidBroadcast || { ready: none, started: none, prepared: none, done: none, sound: none, musicLoad: none, music: none, musicStop: none, log: (m) => console.log(m) };
+  const bridge = window.AndroidBroadcast || { ready: none, started: none, prepared: none, done: none, sound: none, musicLoad: none, music: none, musicStop: none, handback: none, log: (m) => console.log(m) };
   const call = (f, ...a) => { try { bridge[f](...a); } catch (e) { /* the app has gone */ } };
   window.BX = {
     ready: () => call('ready'),
@@ -14,6 +14,8 @@
     musicLoad: (name, gain) => call('musicLoad', String(name), +(gain == null ? 1 : gain)),
     music: () => call('music'),
     musicStop: () => call('musicStop'),
+    // held on its last frame, its strap or bar at x, y, w, h on the 1920 x 1080 stage: the app moves it into its board
+    handback: (x, y, w, h) => call('handback', +x || 0, +y || 0, +w || 0, +h || 0),
     log: (m) => call('log', String(m)),
     // the 1920x1080 drawing, as large as fits, in the middle (the rest stays see-through). Looked at again on every
     // frame (refit): a WebView can learn its real size after the page has started, without a resize event.

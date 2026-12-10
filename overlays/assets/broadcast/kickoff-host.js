@@ -81,6 +81,14 @@
       if (finished) return;
       const t = (now - t0) / 1000 - LEAD;
       const d0 = performance.now();
+      // the app takes the bar from here into its board's place (it asked: cfg.handback), held on this frame: the bar between
+      // its crest discs (popup-part.js: OPEN_L - R_CREST to OPEN_R + R_CREST, CY - BAR_H / 2, BAR_H)
+      if (cfg.handback && window.POP_CLOSE && t >= window.POP_CLOSE(kind) - 0.02) {
+        window.drawFrame(window.POP_CLOSE(kind) - 0.02);
+        if (first) { first = false; BX.started(); }
+        BX.handback(317, 874, 1286, 88);
+        return;
+      }
       window.drawFrame(t);
       BX.meter(performance.now() - d0, now);
       if (first) { first = false; BX.started(); BX.log(BX.view()); }

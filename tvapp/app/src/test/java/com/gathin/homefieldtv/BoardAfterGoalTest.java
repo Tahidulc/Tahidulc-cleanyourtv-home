@@ -191,49 +191,77 @@ public class BoardAfterGoalTest {
         assertEquals(when + ": where it sits", r.top, lp.topMargin);
     }
 
+    /** The pop-up's page saying where its strap or bar is, held on its last frame (BX.handback). */
+    private static void handback(BroadcastView v, float x, float y, float w, float h) throws Exception {
+        WebView wv = null;
+        for (int i = 0; i < v.getChildCount(); i++) if (v.getChildAt(i) instanceof WebView) wv = (WebView) v.getChildAt(i);
+        assertNotNull("the page is still there", wv);
+        Object bridge = shadowOf(wv).getJavascriptInterface("AndroidBroadcast");
+        Method m = bridge.getClass().getDeclaredMethod("handback", float.class, float.class, float.class, float.class);
+        m.setAccessible(true);
+        m.invoke(bridge, x, y, w, h);
+    }
+
+    private static GoalPop goalPop(BoardLayer b) throws Exception {
+        return (GoalPop) field(b, "goalPop");
+    }
+
+    /** Waits (up to 45 s) for the next goal pop-up after the shown count was n: whether it came. */
+    private static boolean nextGoalPop(BoardLayer b, int n) {
+        long waited = 0;
+        while (b.goalPopsShown == n && waited < 45_000) {
+            idle(250);
+            waited += 250;
+        }
+        return b.goalPopsShown > n;
+    }
+
     /**
-     * A goal through to its pop-up after it (the restart's, forty seconds on), the page drawn after pageMs and done after
-     * doneMs (-1: never, its own time out ends it); then the board must be back within withinMs of the page going.
+     * A goal through to its pop-up after it (the restart's, forty seconds on: native, GoalPop, in either style), the pop-up
+     * through to its hand-back; then the board must be back within withinMs of it going, by its own hand-back, not forced.
      */
-    private void goalAndPopUp(String what, BoardLayer b, int side, long pageMs, long doneMs, long withinMs) throws Exception {
+    private void goalAndPopUp(String what, BoardLayer b, int side, long withinMs) throws Exception {
+        int n = b.goalPopsShown;
         goal(b, side);
         // The goal's own moment on the board: up all along.
         back(what + ": during the goal's moment", b);
         // Its pop-up comes once play starts again (Moments: forty seconds after the goal, blind).
-        long waited = 0;
-        while (popup(b) == null && waited < 45_000) {
-            idle(250);
-            waited += 250;
-        }
-        BroadcastView v = popup(b);
-        assertNotNull(what + ": the pop-up after the goal came", v);
+        assertTrue(what + ": the pop-up after the goal came", nextGoalPop(b, n));
         int forcedBefore = forced();
-        if (pageMs >= 0) {
-            idle(pageMs);
-            if (!v.isOver()) page(v, "started");
-        }
-        idle(1200);
-        if (pageMs >= 0) {
-            // the strap from its first frame, the classic as it comes: the board away for it
-            assertTrue(what + ": away for its pop-up", b.bug.getVisibility() != View.VISIBLE || b.bug.closing() || b.bug.shownNow() < 1f);
-        }
-        if (doneMs >= 0) {
-            idle(doneMs);
-            if (!v.isOver()) page(v, "done");
-            idle(10);
-        } else {
-            // never done: its time out (BroadcastView.maxMs) ends it
-            waited = 0;
-            while (!v.isOver() && waited < 30_000) {
-                idle(250);
-                waited += 250;
+        GoalPop p = goalPop(b);
+        if (p != null) {
+            idle(1200);
+            if (!p.isOver()) assertTrue(what + ": away for its pop-up", b.bug.getVisibility() != View.VISIBLE || b.bug.getAlpha() == 0f);
+            long waited = 0;
+            while (!p.isOver() && waited < 10_000) {
+                idle(100);
+                waited += 100;
             }
+            assertTrue(what + ": the pop-up is over", p.isOver());
+            assertTrue(what + ": over in about 6 s (" + (waited + 1200) + " ms)", waited + 1200 <= 6_600);
         }
-        assertTrue(what + ": the pop-up is over", v.isOver());
+        assertEquals(what + ": taken down", null, goalPop(b));
+        // handed back: the board there at once, where it sits
+        back(what + ": as the pop-up went", b);
         idle(withinMs);
         back(what + ": " + withinMs + " ms after the pop-up went", b);
-        // back by its own second, not by the keeper
+        // back by its own hand-back, not by the keeper
         assertEquals(what + ": not forced back", forcedBefore, forced());
+    }
+
+    /** The second goal's pop-up (if it came, after shown count n) through to its end. */
+    private static void throughNextGoalPop(BoardLayer b, int n, long waitMs) throws Exception {
+        long waited = 0;
+        while (b.goalPopsShown == n && waited < waitMs) {
+            idle(500);
+            waited += 500;
+        }
+        GoalPop p = goalPop(b);
+        waited = 0;
+        while (p != null && !p.isOver() && waited < 10_000) {
+            idle(100);
+            waited += 100;
+        }
     }
 
     /** How many times the board's log has it forced back so far. */
@@ -260,7 +288,7 @@ public class BoardAfterGoalTest {
                 back("light, no pop-up", b);
                 continue;
             }
-            goalAndPopUp("light, " + style, b, 1, 900, 7_000, BACK_MS);
+            goalAndPopUp("light, " + style, b, 1, BACK_MS);
         }
     }
 
@@ -271,7 +299,7 @@ public class BoardAfterGoalTest {
             durationScale(0f);
             BoardPrefs.setPopupStyle(app, style);
             BoardLayer b = up(BoardBug.Style.CARD);
-            goalAndPopUp("scale 0, " + style, b, 1, 600, 6_000, BACK_MS);
+            goalAndPopUp("scale 0, " + style, b, 1, BACK_MS);
         }
     }
 
@@ -284,21 +312,9 @@ public class BoardAfterGoalTest {
             goal(b, 1);
             idle(5_000);
             // the second, before the first's pop-up
-            goalAndPopUp(style + ", the second goal five seconds after the first", b, 2, 800, 7_000, BACK_MS);
+            goalAndPopUp(style + ", the second goal five seconds after the first", b, 2, BACK_MS);
             // the second's pop-up (or none, if it came while the first's was on): the board back after it as well
-            long waited = 0;
-            while (waited < 60_000) {
-                BroadcastView v = popup(b);
-                if (v != null && !v.isOver()) {
-                    page(v, "started");
-                    idle(7_000);
-                    if (!v.isOver()) page(v, "done");
-                    idle(10);
-                    break;
-                }
-                idle(500);
-                waited += 500;
-            }
+            throughNextGoalPop(b, b.goalPopsShown, 60_000);
             idle(BACK_MS);
             back(style + ", after both goals", b);
         }
@@ -322,6 +338,7 @@ public class BoardAfterGoalTest {
         page(v, "started");
         idle(2_500);
         assertTrue("the board is away for the line-ups", b.bug.getVisibility() != View.VISIBLE || b.bug.closing() || b.bug.shownNow() < 1f);
+        int n = b.goalPopsShown;
         goal(b, 1);
         idle(20_000);
         page(v, "done");
@@ -330,19 +347,7 @@ public class BoardAfterGoalTest {
         idle(BACK_MS);
         back("after the line-ups' page, with a goal during it", b);
         // and its pop-up after the goal, then back again
-        long waited = 0;
-        while (waited < 45_000) {
-            BroadcastView p = popup(b);
-            if (p != null && !p.isOver()) {
-                page(p, "started");
-                idle(7_000);
-                if (!p.isOver()) page(p, "done");
-                idle(10);
-                break;
-            }
-            idle(500);
-            waited += 500;
-        }
+        throughNextGoalPop(b, n, 45_000);
         idle(BACK_MS);
         back("after the goal's pop-up that followed the line-ups", b);
     }
@@ -365,7 +370,7 @@ public class BoardAfterGoalTest {
                     back(what + ", the scorer's card", b);
                     continue;
                 }
-                goalAndPopUp(what, b, 1, 700, 6_500, BACK_MS);
+                goalAndPopUp(what, b, 1, BACK_MS);
                 // what comes after it (the scorer's card, if the pop-up didn't say it) and goes
                 idle(12_000);
                 back(what + ", after all of it", b);
@@ -388,28 +393,33 @@ public class BoardAfterGoalTest {
                     back(what, b);
                     continue;
                 }
-                goalAndPopUp(what, b, 2, 800, 6_000, BACK_MS);
+                goalAndPopUp(what, b, 2, BACK_MS);
             }
         }
     }
 
+    /** A moment's page (the second half's: the strap or the classic pop-up as the style is) put up as its moment does. */
+    private static BroadcastView momentPage(BoardLayer b, String kind) throws Exception {
+        Method m = BoardLayer.class.getDeclaredMethod("popup", String.class, int[].class, String.class, String.class);
+        m.setAccessible(true);
+        m.invoke(b, kind, new int[]{1, 0}, "", "");
+        idle(50);
+        BroadcastView v = popup(b);
+        assertNotNull(kind + ": its page is up", v);
+        return v;
+    }
+
     /**
      * The board's second going wrong from the pop-up on (an error each second before it decides up or away): the keeper
-     * puts it back once the pop-up's grace is over, and writes why under HFBoard.
+     * puts it back once the pop-up's grace is over, and writes why under HFBoard. A moment's page that ends without handing
+     * back (an old page, say); and a goal's pop-up, which hands the board back itself.
      */
     @Test public void backByItsKeeperWhenItsSecondGoesWrong() throws Exception {
         for (String style : new String[]{"strap", "classic"}) {
             again();
             BoardPrefs.setPopupStyle(app, style);
             BoardLayer b = up(BoardBug.Style.TILES);
-            goal(b, 1);
-            long waited = 0;
-            while (popup(b) == null && waited < 45_000) {
-                idle(250);
-                waited += 250;
-            }
-            BroadcastView v = popup(b);
-            assertNotNull(v);
+            BroadcastView v = momentPage(b, "second");
             page(v, "started");
             idle(2_000);
             assertTrue(style + ": away for its pop-up", b.bug.getVisibility() != View.VISIBLE || b.bug.closing() || b.bug.shownNow() < 1f);
@@ -419,7 +429,7 @@ public class BoardAfterGoalTest {
             Object kept = time.get(b);
             time.set(b, null);
             try {
-                idle(5_000);
+                idle(3_000);
                 page(v, "done");
                 idle(10);
                 assertTrue(v.isOver());
@@ -431,10 +441,30 @@ public class BoardAfterGoalTest {
                 // and it stays there through the seconds that still go wrong
                 idle(5_000);
                 back(style + ": still there", b);
+                // a goal's pop-up while the seconds still go wrong: the board back after it all the same
+                int n = b.goalPopsShown;
+                time.set(b, kept);
+                goal(b, 1);
+                time.set(b, null);
+                assertTrue(style + ": the goal's pop-up came", nextGoalPop(b, n));
+                idle(1_000);
+                GoalPop p = goalPop(b);
+                assertTrue(style + ": the goal's pop-up is over", p == null || waitOver(p));
+                idle(BoardKeep.BACK_GRACE_MS + 200);
+                back(style + ": back after the goal's pop-up", b);
             } finally {
                 time.set(b, kept);
             }
         }
+    }
+
+    private static boolean waitOver(GoalPop p) {
+        long waited = 0;
+        while (!p.isOver() && waited < 10_000) {
+            idle(100);
+            waited += 100;
+        }
+        return p.isOver();
     }
 
     /**
@@ -484,14 +514,70 @@ public class BoardAfterGoalTest {
         assertNotNull(BoardKeep.forceBack(10_000, -1, 10_000 + g, false, true, false));
     }
 
-    /** The pop-up's page never says it is done (a slow TV's WebView): its own time out ends it, and the board comes back. */
+    /**
+     * A moment's page never says it is done nor hands back (a slow TV's WebView): its own time out ends it, and the board
+     * comes back.
+     */
     @Test public void aPopUpWhosePageNeverEnds() throws Exception {
         for (String style : new String[]{"strap", "classic"}) {
             again();
             Motion.set(app, Motion.LITE);
             BoardPrefs.setPopupStyle(app, style);
             BoardLayer b = up(BoardBug.Style.TILES);
-            goalAndPopUp(style + ", never done", b, 1, 1_500, -1, BACK_MS);
+            BroadcastView v = momentPage(b, "second");
+            idle(1_500);
+            page(v, "started");
+            long waited = 0;
+            while (!v.isOver() && waited < 30_000) {
+                idle(250);
+                waited += 250;
+            }
+            assertTrue(style + ": its time out ended it", v.isOver());
+            idle(BoardKeep.BACK_GRACE_MS + 1_100);
+            back(style + ", never done", b);
+        }
+    }
+
+    /**
+     * A moment's page (the second half's, each style, lighter motion or not) handing back: held on its last frame, it
+     * shrinks into the board's place while the board fades in on the same path. Every 40 ms one of them shows (no empty
+     * frame), the board's alpha only rises and ends at 1, the page goes, and the board is where it sits, not forced.
+     */
+    @Test public void aMomentsPageHandsBackToTheBoard() throws Exception {
+        for (String style : new String[]{"strap", "classic"}) {
+            for (boolean light : new boolean[]{false, true}) {
+                again();
+                if (light) Motion.set(app, Motion.LITE);
+                BoardPrefs.setPopupStyle(app, style);
+                BoardLayer b = up(BoardBug.Style.CARD);
+                String what = style + (light ? ", light" : "");
+                BroadcastView v = momentPage(b, "second");
+                page(v, "started");
+                idle(3_000);
+                int forcedBefore = forced();
+                if ("strap".equals(style)) handback(v, 310, 806, 1300, 124);
+                else handback(v, 317, 874, 1286, 88);
+                float last = -1f;
+                boolean boardSeen = false;
+                for (int i = 0; i < 40 && !v.isOver(); i++) {
+                    idle(40);
+                    boolean pageShows = !v.isOver() && v.getAlpha() > 0.02f;
+                    boolean boardShows = b.bug.getVisibility() == View.VISIBLE && b.bug.getAlpha() > 0.02f;
+                    assertTrue(what + ": frame " + i + " shows the page or the board", pageShows || boardShows);
+                    if (b.bug.getVisibility() == View.VISIBLE) {
+                        assertTrue(what + ": the board's alpha only rises (" + last + " to " + b.bug.getAlpha() + ")", b.bug.getAlpha() >= last - 1e-4f);
+                        last = b.bug.getAlpha();
+                        boardSeen = true;
+                    }
+                }
+                assertTrue(what + ": the page went", v.isOver());
+                assertTrue(what + ": the board came in on the page's path", boardSeen);
+                assertTrue(what + ": no dip at the end (" + b.bug.getAlpha() + ")", b.bug.getAlpha() >= 0.9f);
+                back(what + ": as the page went", b);
+                idle(BACK_MS);
+                back(what + ": " + BACK_MS + " ms after", b);
+                assertEquals(what + ": not forced back", forcedBefore, forced());
+            }
         }
     }
 }

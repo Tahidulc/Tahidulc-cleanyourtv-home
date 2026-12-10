@@ -63,6 +63,9 @@
   const END_T = OUT1 + 1.40;                          // the board held, its sheen past
   const FADE = 0.25;
   window.STRAP_LEN = END_T + FADE - LEAD;             // in the page's own seconds (about 6.6)
+  // where the app takes over (cfg.handback): the strap whole, just before it folds, held there while the app moves the page
+  // into its board's place (BroadcastView.Handback); in the page's own seconds
+  window.STRAP_HANDBACK = OUT0 - 0.04 - LEAD;
   const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
   const prog = (t, a, b) => clamp((t - a) / (b - a));
   const eo = (x) => 1 - Math.pow(1 - x, 3);
@@ -2719,6 +2722,23 @@
     fitNames();
     drawFrame(0);
     window.drawFrame = drawFrame;
+    // the strap's rect on the 1920 x 1080 stage as it is drawn now (its parts', where a look lays them out on their own)
+    window.STRAP_RECT = () => {
+      const stage = document.getElementById('stage'), st = $('strap');
+      const sr = stage.getBoundingClientRect(), k = sr.width / 1920 || 1;
+      let r = st.getBoundingClientRect();
+      if (!(r.width > 0 && r.height > 0)) {
+        let l = Infinity, tp = Infinity, rr = -Infinity, bb = -Infinity;
+        for (const e of st.querySelectorAll('*')) {
+          const q = e.getBoundingClientRect();
+          if (!(q.width > 0 && q.height > 0)) continue;
+          l = Math.min(l, q.left); tp = Math.min(tp, q.top); rr = Math.max(rr, q.right); bb = Math.max(bb, q.bottom);
+        }
+        if (!(rr > l)) return { x: X, y: Y, w: W, h: H };
+        r = { left: l, top: tp, width: rr - l, height: bb - tp };
+      }
+      return { x: (r.left - sr.left) / k, y: (r.top - sr.top) / k, w: r.width / k, h: r.height / k };
+    };
     window.INIT_MS = performance.now() - t0;
     window.READY = true;
     if (window.onBroadcastReady) window.onBroadcastReady();

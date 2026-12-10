@@ -5,7 +5,8 @@
 // board (its colour on the board), retro (its name on the retro boards)}), comp, compName, compLogo, compLight (the logo for
 // light grounds), compMark (the logo as the look's board cuts it), compShort, compTitle, sfx (the look's sound), stadium,
 // weather, score, scorer, goalMin, goalMark ('og', 'pen'; a goal's, 'restart' only: the clock runs on from its minute),
-// clock (seconds on the match clock as it starts, optional), board ({x, y, w, h}: where the app's board sits, in the
+// clock (seconds on the match clock as it starts, optional), handback (held just before the fold, for the app to move
+// into its board: BX.handback), board ({x, y, w, h}: where the app's board sits, in the
 // 1920 x 1080 the page is fitted to), sound, volume, q, hold}) plays it once over a see-through page, then calls done().
 // With hold it gets everything ready, calls prepared() and waits for BROADCAST.go(). The strap is page elements, not a
 // canvas (as the mock-up was): the stage is fitted to the screen every frame; q.scale has no part (the screen's own pixels
@@ -79,6 +80,14 @@
       const t = (now - t0) / 1000;
       fit();
       const d0 = performance.now();
+      // the app takes the strap from here into its board's place (it asked: cfg.handback): held on this frame
+      if (cfg.handback && window.STRAP_HANDBACK != null && window.STRAP_RECT && t >= window.STRAP_HANDBACK) {
+        window.drawFrame(window.STRAP_HANDBACK);
+        if (first) { first = false; BX.started(); }
+        const r = window.STRAP_RECT();
+        BX.handback(r.x, r.y, r.w, r.h);
+        return;
+      }
       window.drawFrame(Math.max(0, t));
       BX.meter(performance.now() - d0, now);
       if (first) { first = false; BX.started(); BX.log(BX.view()); }

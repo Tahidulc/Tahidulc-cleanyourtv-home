@@ -217,7 +217,15 @@ public class BoardComesBackTest {
                 BoardLayer b = up(st);
                 Method m = BoardLayer.class.getDeclaredMethod("popup", String.class, int[].class, String.class, String.class);
                 m.setAccessible(true);
+                // a goal's pop-up (native): it plays and hands the board back itself
+                int shown = b.goalPopsShown;
                 m.invoke(b, "restart", new int[]{1, 0}, "Ayo Bennett", "67'");
+                idle(1500);
+                assertTrue(style + " goal pop-up is on over the " + st + " board", b.goalPopsShown == shown + 1);
+                idle(8_000);
+                thereAndDrawn(st + " after the " + style + " goal pop-up", b);
+                // a moment's page (the second half's)
+                m.invoke(b, "second", new int[]{1, 0}, "", "");
                 idle(1500);
                 java.lang.reflect.Field pf = BoardLayer.class.getDeclaredField("popup");
                 pf.setAccessible(true);
