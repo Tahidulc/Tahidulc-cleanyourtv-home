@@ -962,3 +962,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.63 | Every version of a channel (HD, FHD, 4K, +1, region prefixes, backups) gets the same correct programme picture, for every channel |
 | 4.64 | Home no longer freezes while the catalogue updates (rows built off the main thread, reloads coalesced); no crash on a key during start-up; smoother line-ups bar and programme pictures |
 | 4.65 | HD and UHD versions of a channel share one programme picture; Change picture for a programme or every time a show is on; Settings › Appearance › Programme pictures to choose the preferred sources |
+| 4.66 | Sky's programme pictures first on every Sky and TNT Sports channel, found by the time slot when the guide words the title differently |
