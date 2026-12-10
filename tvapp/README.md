@@ -964,3 +964,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.65 | HD and UHD versions of a channel share one programme picture; Change picture for a programme or every time a show is on; Settings › Appearance › Programme pictures to choose the preferred sources |
 | 4.66 | Sky's programme pictures first on every Sky and TNT Sports channel, found by the time slot when the guide words the title differently |
 | 4.67 | The scoreboard always comes back after a goal's pop-up (a short wait only, a guarded update and a watchdog); choosing where pop-ups go turns on Pop up on screen |
+| 4.68 | Goal pop-up redone natively: the score ticks up, a scorer plate with photo and assist, one smooth hand-back into the board's corner, classic goals in 6 s, quieter sound; pop-ups can go in any corner |
