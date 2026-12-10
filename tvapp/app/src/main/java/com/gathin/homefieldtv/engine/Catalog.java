@@ -45,6 +45,8 @@ import java.util.regex.Pattern;
  * catalogue file for an Xtream account, and never logged.
  */
 public final class Catalog {
+    /** Tests: told on the thread of each title the lean store reads from the disk (Home never reads one on the main thread). */
+    public static volatile Runnable titleRead;
     /** As the setting comes (GuidePrefs.LISTS_DEFAULT): what refreshMs stands for unless a test sets it. */
     static final long REFRESH_MS = 12 * 3600_000L;
     /**

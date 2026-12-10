@@ -80,8 +80,15 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
     private final Set<String> asked = new HashSet<>(), paging = new HashSet<>();
     private List<Editorial.Card> heroCards = new ArrayList<>();
     private Shelves.Shelf heroFrom;
-    /** Raised when the catalogue changes: an answer for an older one is let go. */
-    private int round;
+    /**
+     * Raised when the catalogue changes: an answer for an older one is let go, and work for it that has not started yet is
+     * not done (read off the main thread too).
+     */
+    private volatile int round;
+    /** A catalogue change waiting to make the rows again (several in a burst: once, RELOAD_MS after the last). */
+    private final Runnable reloadSoon = this::reloadNow;
+    /** How long a change of the catalogue waits for the next before the rows are made again. */
+    static final long RELOAD_MS = 250;
     private Editorial.Card restingOn;
     private final Runnable rested = this::rested;
     /** TMDB's extras (the logo, the age) of the titles rested on, read once and kept here. */
@@ -211,14 +218,17 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
             reload();
             return;
         }
-        // Continue Watching may have changed while a film played: made again (quick); old TMDB rows asked again.
+        // Continue Watching may have changed while a film played: made again (quick, or off the main thread from the
+        // lean store); old TMDB rows asked again.
+        List<CategorySet.Entry> local = new ArrayList<>();
         for (CategorySet.Entry e : entries) {
-            if (!e.lazy()) shelves.put(e.id, Shelves.local(tv, e));
+            if (!e.lazy()) local.add(e);
             else if (asked.contains(e.id) && Shelves.stale(shelves.get(e.id))) {
                 asked.remove(e.id);
                 request(e);
             }
         }
+        make(new ArrayList<>(), local);
         if (heroEntry != null && Shelves.stale(shelves.get(heroEntry.id)) && asked.remove(heroEntry.id)) request(heroEntry);
         publish();
         autoIn(AUTO_MS);
@@ -262,10 +272,35 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
         if (trailer != null) trailer.hidden();
     }
 
+    /**
+     * The catalogue changed: the rows made again, once for a burst of changes (a refresh tells each playlist's part as it
+     * comes), RELOAD_MS after the last; the main thread never goes through the catalogue for them (fill). The rows kept
+     * are let go at once, and answers already on their way for the catalogue before are let go as they come.
+     */
     void catalogChanged() {
         Shelves.forget();
+        round++;
+        h.removeCallbacks(reloadSoon);
+        if (Exec.inline) {
+            reloadNow();
+            return;
+        }
+        reloadWaiting = true;
+        h.postDelayed(reloadSoon, RELOAD_MS);
+    }
+
+    private boolean reloadWaiting;
+
+    private void reloadNow() {
+        h.removeCallbacks(reloadSoon);
+        reloadWaiting = false;
         pick();
         reload();
+    }
+
+    /** Tests: whether a catalogue change is waiting to make the rows again. */
+    boolean reloadPending() {
+        return reloadWaiting;
     }
 
     /** Every row made again (from what Shelves keeps, where it is still for this catalogue). */
@@ -282,12 +317,18 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
 
     // ---- the rows ---------------------------------------------------------------------------------------------------
 
-    /** Every row as far as it can be made now: kept ones, the local ones, a row's local choice; TMDB's asked for. */
+    /**
+     * Every row as far as it can be made now: kept ones, the local ones, a row's local choice; TMDB's asked for. The
+     * kept rows are shown at once; the others are made in this frame only while the catalogue is held in memory (or its
+     * light row index: a few lists copied), else off the main thread (the lean store reads its titles from the disk and
+     * looks for each one's copies: the Streamer's "Input dispatching timed out", 10 Dec), coming in as they are made.
+     */
     private void fill() {
         if (view == null) return;
         int sync = 0;
         List<CategorySet.Entry> all = new ArrayList<>(entries);
         if (heroEntry != null) all.add(0, heroEntry);
+        List<CategorySet.Entry> make = new ArrayList<>(), local = new ArrayList<>();
         for (CategorySet.Entry e : all) {
             Shelves.Shelf kept = Shelves.kept(tv, e);
             if (kept != null) {
@@ -302,22 +343,71 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
                 continue;
             }
             if (e.category()) {
-                // The first few at once, in this frame (their first Shelves.ROW titles: from the light row index or the
-                // catalogue's list, nothing per title); the rest off the main thread as the remote goes down (ahead()).
+                // The first few at once (their first Shelves.ROW titles: from the light row index or the catalogue's
+                // list); the rest off the main thread as the remote goes down (ahead()).
                 if (sync < SYNC) {
                     sync++;
                     asked.add(e.id);
-                    shelves.put(e.id, Shelves.make(tv, e));
+                    make.add(e);
                 }
                 continue;
             }
-            // The family's own lists at once; a row's own local choice too (the newest) while TMDB's is read.
-            Shelves.Shelf local = Shelves.local(tv, e);
-            if (!e.tmdb() || !local.isEmpty()) shelves.put(e.id, local);
+            // The family's own lists; a row's own local choice too (the newest) while TMDB's is read.
+            local.add(e);
         }
+        make(make, local);
         if (heroEntry != null) request(heroEntry);
         ahead(-1);
         publish();
+    }
+
+    /**
+     * Whether rows may be made on the main thread now: the catalogue held in memory, or its light row index. Never the
+     * lean store (a small-memory TV's titles on the disk): each of its titles is read from the disk.
+     */
+    private boolean quick() {
+        return !Catalog.get(tv).lean();
+    }
+
+    /**
+     * The category rows to make (make: their first titles) and the family's own lists (local), put in shelves: at once
+     * where that is quick(), else off the main thread and the page made again with them. The carousel's own row is left
+     * to request() then (it is made off the main thread already).
+     */
+    private void make(List<CategorySet.Entry> make, List<CategorySet.Entry> local) {
+        if (make.isEmpty() && local.isEmpty()) return;
+        if (quick()) {
+            for (CategorySet.Entry e : make) shelves.put(e.id, Shelves.make(tv, e));
+            for (CategorySet.Entry e : local) {
+                Shelves.Shelf s = Shelves.local(tv, e);
+                if (!e.tmdb() || !s.isEmpty()) shelves.put(e.id, s);
+            }
+            return;
+        }
+        List<CategorySet.Entry> rows = new ArrayList<>(make), own = new ArrayList<>(local);
+        if (heroEntry != null) own.remove(heroEntry);
+        if (rows.isEmpty() && own.isEmpty()) return;
+        int was = round;
+        Exec.io(() -> {
+            if (was != round) return;
+            Map<String, Shelves.Shelf> got = new java.util.LinkedHashMap<>();
+            for (CategorySet.Entry e : rows) {
+                if (was != round) return;
+                got.put(e.id, Shelves.make(tv, e));
+            }
+            for (CategorySet.Entry e : own) {
+                if (was != round) return;
+                Shelves.Shelf s = Shelves.local(tv, e);
+                if (!e.tmdb() || !s.isEmpty()) got.put(e.id, s);
+            }
+            Runnable done = () -> {
+                if (was != round || view == null) return;
+                shelves.putAll(got);
+                publish();
+            };
+            if (Exec.inline) done.run();
+            else Exec.main(done);
+        });
     }
 
     /** The lazy rows from the first to AHEAD past the table's place of the remote's row (at least the first FIRST). */
@@ -337,6 +427,8 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
         if (!asked.add(e.id)) return;
         int was = round;
         Exec.io(() -> {
+            // Asked for a catalogue since changed: not made (the rows are made again for the new one).
+            if (was != round) return;
             Shelves.Shelf s = Shelves.make(tv, e);
             Runnable done = () -> {
                 if (was != round || view == null) return;
@@ -400,9 +492,18 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
 
     /** Home's Live now row (LiveNowRow), made again as a programme's picture comes. */
     private Editorial.Row liveRow;
-    private final Runnable liveKnown = () -> {
+    /** Its programmes' pictures come in a burst: the page made again once for them, after what came in this pass. */
+    private final Runnable liveAgain = () -> {
         liveRow = null;
         publish();
+    };
+    private final Runnable liveKnown = () -> {
+        if (Exec.inline) {
+            liveAgain.run();
+            return;
+        }
+        h.removeCallbacks(liveAgain);
+        h.post(liveAgain);
     };
 
     private Editorial.Row row(CategorySet.Entry e, Shelves.Shelf s) {
@@ -846,6 +947,12 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
         if (s == null || !s.more() || !paging.add(row.id)) return;
         int was = round;
         Exec.io(() -> {
+            if (was != round) {
+                Runnable gone = () -> paging.remove(row.id);
+                if (Exec.inline) gone.run();
+                else Exec.main(gone);
+                return;
+            }
             Shelves.Shelf next = Shelves.more(tv, s);
             Runnable done = () -> {
                 paging.remove(row.id);

@@ -549,7 +549,8 @@ final class HomeScreen extends Screen implements HomeCard.Host {
             return true;
         }
         if (editorial != null) return editorial.key(code, e);
-        return home.key(code);
+        // Not made yet (a start for the launcher's channel leaves it till it is needed): nothing of it to move.
+        return home != null && home.key(code);
     }
 
     /** The next or the last channel, full screen (Settings → Categories and Parental control: past hidden and locked ones). */
@@ -562,7 +563,7 @@ final class HomeScreen extends Screen implements HomeCard.Host {
 
     @Override void ok() {
         if (editorial != null) editorial.ok();
-        else home.ok();
+        else if (home != null) home.ok();
     }
 
     @Override void okLong() {
@@ -570,6 +571,7 @@ final class HomeScreen extends Screen implements HomeCard.Host {
             editorial.okLong();
             return;
         }
+        if (home == null) return;
         HomeCard.Card c = home.card();
         if (home.area() == HomeCard.CARD && c != null && c.item instanceof Channel) {
             Library.get(tv).toggleFavourite((Channel) c.item);
@@ -580,7 +582,7 @@ final class HomeScreen extends Screen implements HomeCard.Host {
 
     @Override boolean back() {
         if (editorial != null) return editorial.back();
-        if (home.back()) return true;
+        if (home != null && home.back()) return true;
         menu();
         return true;
     }
@@ -597,7 +599,7 @@ final class HomeScreen extends Screen implements HomeCard.Host {
         }
         if (tv.tabs() == null) return;
         tv.tabs().enter();
-        home.setActive(false);
+        if (home != null) home.setActive(false);
     }
 
     @Override boolean shell() {
@@ -608,12 +610,18 @@ final class HomeScreen extends Screen implements HomeCard.Host {
         return TabBar.HOME;
     }
 
-    /** Down from the tab bar: the sections along the top of the page. */
+    /**
+     * Down from the tab bar: the sections along the top of the page. A start for the launcher's channel leaves Home unmade
+     * under the tab bar (TvActivity.homeUnbuilt) until it is first needed: a key that goes down into it then makes it now
+     * (as Back to it would), never a page that isn't there (the NullPointerException of 1 and 8 Dec).
+     */
     @Override void fromTabs() {
+        if (editorial == null && home == null && tv.isTop(this)) tv.homeView();
         if (editorial != null) {
             editorial.fromTabs();
             return;
         }
+        if (home == null) return;
         home.setActive(true);
         home.fromAbove();
     }

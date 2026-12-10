@@ -148,8 +148,9 @@ final class TitleStore implements Closeable {
 
     /** The bytes its index holds in memory (the memory log, the tests). */
     long bytes() {
-        return 4L * (at.length + cat.length + nameYear.length + films.length + shows.length) + 8L * (keys.length + matchFilms.length
-                + matchShows.length) + n / 8;
+        int[] by = byNameYear;
+        return 4L * (at.length + cat.length + nameYear.length + films.length + shows.length + (by == null ? 0 : by.length))
+                + 8L * (keys.length + matchFilms.length + matchShows.length) + n / 8;
     }
 
     // ---- reading titles ---------------------------------------------------------------------------------------------
@@ -194,13 +195,44 @@ final class TitleStore implements Closeable {
         return t;
     }
 
+    /**
+     * The places sorted by their name and year's hash (then by place), made the first time a title's copies are looked for:
+     * its copies are then found at once, not by going through every title (215,166 on the TCL, for every title read: the
+     * Streamer's Home held its main thread past five seconds, 10 Dec).
+     */
+    private volatile int[] byNameYear;
+
+    private int[] byNameYear() {
+        int[] b = byNameYear;
+        if (b != null) return b;
+        synchronized (this) {
+            if (byNameYear != null) return byNameYear;
+            long[] pairs = new long[n];
+            for (int j = 0; j < n; j++) pairs[j] = (long) nameYear[j] << 32 | (j & 0xFFFFFFFFL);
+            Arrays.sort(pairs);
+            b = new int[n];
+            for (int j = 0; j < n; j++) b[j] = (int) pairs[j];
+            byNameYear = b;
+            return b;
+        }
+    }
+
     /** Its copies: the other playlists' titles of the same name and year (as the whole catalogue's merge finds them). */
     private List<Catalog.Title> copiesOf(int i, Catalog.Title t) {
         int h = nameYear[i];
         List<Catalog.Title> out = null;
         String k = null;
-        for (int j = 0; j < n; j++) {
-            if (j == i || nameYear[j] != h || series.get(j) != t.series) continue;
+        int[] by = byNameYear();
+        int lo = 0, hi = by.length;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (nameYear[by[mid]] < h) lo = mid + 1;
+            else hi = mid;
+        }
+        // Those of the same hash, in their places' order (as going through them all found them).
+        for (int x = lo; x < by.length && nameYear[by[x]] == h; x++) {
+            int j = by[x];
+            if (j == i || series.get(j) != t.series) continue;
             Catalog.Title o = read(j);
             if (o == null || o.source.equals(t.source)) continue;
             if (k == null) k = Catalog.key(t.name);
@@ -215,6 +247,8 @@ final class TitleStore implements Closeable {
 
     /** The title at place i read from store.dat. */
     private Catalog.Title read(int i) {
+        Runnable r = Catalog.titleRead;
+        if (r != null) r.run();
         int len = at[i + 1] - at[i];
         byte[] b = new byte[len];
         synchronized (one) {

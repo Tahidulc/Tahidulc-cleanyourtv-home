@@ -65,10 +65,26 @@ public final class Channel {
         return s == null || s.isEmpty() ? "" : s;
     }
 
-    /** A string many channels say: the one copy of it (Java's own pool, which lets go of what nothing holds). */
+    /**
+     * A string many channels say: the one copy of it (Java's own pool, which lets go of what nothing holds). The copies
+     * handed out lately are kept in SHARED, read without a lock, so a title made from the disk (every year, rating,
+     * category, a playlist's user agent) no longer waits on the pool's one lock for each (String.intern on the main
+     * thread in the Streamer's Home, 10 Dec); one not kept goes to the pool as before, so it is the same copy as ever.
+     */
     static String shared(String s) {
-        return s == null || s.isEmpty() ? "" : s.intern();
+        if (s == null || s.isEmpty()) return "";
+        String had = SHARED.get(s);
+        if (had != null) return had;
+        String one = s.intern();
+        // A few thousand words at most (groups, categories, years, ratings): let go of all of them once past that.
+        if (SHARED.size() >= SHARED_MOST) SHARED.clear();
+        SHARED.put(one, one);
+        return one;
     }
+
+    /** The shared strings kept for shared() (at most SHARED_MOST). */
+    private static final java.util.concurrent.ConcurrentHashMap<String, String> SHARED = new java.util.concurrent.ConcurrentHashMap<>();
+    static final int SHARED_MOST = 8192;
 
     /** The same channel under another key (a playlist's prefix before it). */
     public Channel keyed(String newKey) {
