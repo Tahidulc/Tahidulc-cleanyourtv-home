@@ -250,8 +250,10 @@ public class ScreenPopUpsTest {
     }
 
     @Test public void thePlacesFollowTheBoardEachKeptApart() {
-        assertArrayEquals(new String[]{PopUps.LOWER_THIRD, PopUps.UNDER, PopUps.CORNER}, PopUps.places(true));
-        assertArrayEquals(new String[]{PopUps.ABOVE, PopUps.BANNER, PopUps.CORNER}, PopUps.places(false));
+        assertArrayEquals(new String[]{PopUps.LOWER_THIRD, PopUps.UNDER, PopUps.BOTTOM_LEFT, PopUps.BOTTOM_RIGHT, PopUps.TOP_LEFT,
+                PopUps.TOP_RIGHT, PopUps.CORNER}, PopUps.places(true));
+        assertArrayEquals(new String[]{PopUps.ABOVE, PopUps.BANNER, PopUps.BOTTOM_LEFT, PopUps.BOTTOM_RIGHT, PopUps.TOP_LEFT,
+                PopUps.TOP_RIGHT, PopUps.CORNER}, PopUps.places(false));
         assertEquals(PopUps.LOWER_THIRD, BoardPrefs.notifyPlace(app, true));
         assertEquals(PopUps.ABOVE, BoardPrefs.notifyPlace(app, false));
         // A place another half has is not this half's: its default instead.
@@ -552,5 +554,21 @@ public class ScreenPopUpsTest {
         c.drawCircle(SW / 2f, SH / 2f, 190, p);
         c.drawRect(-5, 230, 300, SH - 230, p);
         c.drawRect(SW - 300, 230, SW + 5, SH - 230, p);
+    }
+
+    @Test public void anyCornerTheFamilyPicksInsideTheSafeAreaAndClearOfTheBoard() {
+        int sw = 1920, sh = 1080, mx = Math.round(sw * PopUps.SAFE), my = Math.round(sh * PopUps.SAFE), pw = 900, ph = 120;
+        // The board top left: the bottom-left corner sits at the bottom left, the top-right at the top right.
+        int bl = mx, bt = my, bw = 400, bh = 90;
+        assertArrayEquals(new int[]{mx, sh - my - ph}, PopUps.at(PopUps.BOTTOM_LEFT, sw, sh, bl, bt, bw, bh, pw, ph));
+        assertArrayEquals(new int[]{sw - mx - pw, sh - my - ph}, PopUps.at(PopUps.BOTTOM_RIGHT, sw, sh, bl, bt, bw, bh, pw, ph));
+        assertArrayEquals(new int[]{sw - mx - pw, my}, PopUps.at(PopUps.TOP_RIGHT, sw, sh, bl, bt, bw, bh, pw, ph));
+        // The board's own corner: moved off it, under it.
+        int[] tl = PopUps.at(PopUps.TOP_LEFT, sw, sh, bl, bt, bw, bh, pw, ph);
+        assertFalse(PopUps.overlaps(tl[0], tl[1], pw, ph, bl, bt, bw, bh));
+        assertTrue(tl[1] >= bt + bh);
+        assertEquals("Bottom-left corner", PopUps.placeWords(PopUps.BOTTOM_LEFT));
+        assertEquals(PopUps.BOTTOM_LEFT, PopUps.place(PopUps.BOTTOM_LEFT, true));
+        assertEquals(PopUps.BOTTOM_LEFT, PopUps.place(PopUps.BOTTOM_LEFT, false));
     }
 }

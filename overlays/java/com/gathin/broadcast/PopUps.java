@@ -28,7 +28,10 @@ public final class PopUps {
 
     /** Where a pop-up goes. A board at the top: LOWER_THIRD (the default), UNDER, CORNER; at the bottom: ABOVE (the default), BANNER, CORNER. */
     public static final String LOWER_THIRD = "lower_third", UNDER = "under", ABOVE = "above", BANNER = "banner", CORNER = "corner";
-    public static final String[] TOP = {LOWER_THIRD, UNDER, CORNER}, BOTTOM = {ABOVE, BANNER, CORNER};
+    /** Any corner the family picks (kept clear of the board: moved off it when the board stands there). */
+    public static final String BOTTOM_LEFT = "bottom_left", BOTTOM_RIGHT = "bottom_right", TOP_LEFT = "top_left", TOP_RIGHT = "top_right";
+    public static final String[] TOP = {LOWER_THIRD, UNDER, BOTTOM_LEFT, BOTTOM_RIGHT, TOP_LEFT, TOP_RIGHT, CORNER},
+            BOTTOM = {ABOVE, BANNER, BOTTOM_LEFT, BOTTOM_RIGHT, TOP_LEFT, TOP_RIGHT, CORNER};
 
     /** The settings' names as the family's devices sync them (SYNC.md), each a string. */
     public static final String SYNC_MODE = "board.notify", SYNC_TOP = "board.notify.top", SYNC_BOTTOM = "board.notify.bottom";
@@ -89,6 +92,10 @@ public final class PopUps {
             case ABOVE: return "Above the board";
             case BANNER: return "Top-centre banner";
             case CORNER: return "Opposite corner";
+            case BOTTOM_LEFT: return "Bottom-left corner";
+            case BOTTOM_RIGHT: return "Bottom-right corner";
+            case TOP_LEFT: return "Top-left corner";
+            case TOP_RIGHT: return "Top-right corner";
             default: return "";
         }
     }
@@ -130,6 +137,10 @@ public final class PopUps {
                 x = boardLeft ? sw - mx - pw : mx;
                 y = top ? sh - my - ph : my;
                 break;
+            case BOTTOM_LEFT: x = mx; y = sh - my - ph; break;
+            case BOTTOM_RIGHT: x = sw - mx - pw; y = sh - my - ph; break;
+            case TOP_LEFT: x = mx; y = my; break;
+            case TOP_RIGHT: x = sw - mx - pw; y = my; break;
             case LOWER_THIRD:
             default:
                 x = (sw - pw) / 2;
