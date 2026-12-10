@@ -155,6 +155,14 @@ public final class KitSheets {
     private static boolean pageReady;
     private static final ArrayDeque<Job> queue = new ArrayDeque<>();
     private static final Map<String, Job> running = new HashMap<>();
+    /** Jobs whose crest is being fetched (not queued yet): asked for again meanwhile, the same job, not a second one. */
+    private static final Map<String, Job> fetching = new HashMap<>();
+    /** The crests fetched on two threads of their own (a board's two sides at once), never a new thread for each sheet. */
+    private static final java.util.concurrent.ExecutorService CRESTS = java.util.concurrent.Executors.newFixedThreadPool(2, r -> {
+        Thread t = new Thread(r, "kit-crest");
+        t.setDaemon(true);
+        return t;
+    });
     private static int nextId = 1;
     /** The last sheets made, by key (two boards' and a goal's at most). */
     private static final Map<String, Sheet> made = new LinkedHashMap<String, Sheet>(8, 0.75f, true) {
@@ -234,6 +242,8 @@ public final class KitSheets {
         if (s != null) { done.sheet(s); return; }
         for (Job j : queue) if (j.key.equals(key)) { j.done.add(done); return; }
         for (Job j : running.values()) if (j.key.equals(key)) { j.done.add(done); return; }
+        Job waiting = fetching.get(key);
+        if (waiting != null) { waiting.done.add(done); return; }
         Context app = c.getApplicationContext();
         JSONObject job = new JSONObject();
         try {
@@ -249,7 +259,8 @@ public final class KitSheets {
         j.done.add(done);
         host = h;
         // the crest as a picture the page can draw, fetched off the main thread
-        new Thread(() -> {
+        fetching.put(key, j);
+        CRESTS.execute(() -> {
             JSONObject t = new JSONObject();
             try {
                 t = new JSONObject(team.toString());
@@ -264,10 +275,11 @@ public final class KitSheets {
                 // no crest on it
             }
             main().post(() -> {
+                fetching.remove(key);
                 queue.add(j);
                 pump(app);
             });
-        }, "kit-crest").start();
+        });
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})

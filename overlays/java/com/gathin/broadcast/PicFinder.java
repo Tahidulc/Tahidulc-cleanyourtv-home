@@ -105,6 +105,17 @@ public final class PicFinder {
          * name, then by guide picture), so every version looks in the same places in the same order.
          */
         public List<Programme> all() {
+            List<Programme> had = sorted;
+            if (had != null) return had;
+            // Worked out once (a look-up asks several times): it never changes.
+            List<Programme> out = Collections.unmodifiableList(order());
+            sorted = out;
+            return out;
+        }
+
+        private volatile List<Programme> sorted;
+
+        private List<Programme> order() {
             List<Programme> out = new ArrayList<>(1 + versions.size());
             out.add(this);
             out.addAll(versions);

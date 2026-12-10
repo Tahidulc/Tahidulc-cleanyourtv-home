@@ -45,7 +45,25 @@ public final class PicVersions {
      * letters read as letters, then a country tag, brackets, frame rate, codec, resolution, backup and VIP). "" for none.
      */
     public static String identity(String name) {
-        return Catalogues.channelKey(plain(name, null));
+        if (name == null || name.isEmpty()) return Catalogues.channelKey(plain(name, null));
+        String had = IDS.get(name);
+        if (had != null) return had;
+        String id = Catalogues.channelKey(plain(name, null));
+        remember(IDS, name, id);
+        return id;
+    }
+
+    /**
+     * identity() and place() as worked out before, by the channel's name: each is a Unicode normalisation and a dozen
+     * patterns, asked for every programme looked up (and every channel when the playlists' index is made), off the main
+     * thread. The channels looked up lately (KEPT), let go of past that; the playlists' index works each out itself.
+     */
+    private static final Map<String, String> IDS = new java.util.concurrent.ConcurrentHashMap<>(), PLACES = new java.util.concurrent.ConcurrentHashMap<>();
+    static final int KEPT = 4096;
+
+    private static void remember(Map<String, String> m, String name, String v) {
+        if (m.size() >= KEPT) m.clear();
+        m.put(name, v);
     }
 
     /** A name with its copies' tags left out (and its country tag's letters, upper case, into country). */
@@ -71,6 +89,15 @@ public final class PicVersions {
      * with the same title at the same time, never for another one in the same slot. "UK" and "GB" are one place.
      */
     public static String place(String name) {
+        if (name == null) return placeOf(null);
+        String had = PLACES.get(name);
+        if (had != null) return had;
+        String v = placeOf(name);
+        remember(PLACES, name, v);
+        return v;
+    }
+
+    private static String placeOf(String name) {
         StringBuilder c = new StringBuilder();
         String s = plain(name, c);
         String country = c.toString().replace("GB", "UK").replace("ENG", "UK");
@@ -140,7 +167,7 @@ public final class PicVersions {
             this.from = channels;
             for (T c : channels) {
                 if (c == null) continue;
-                String k = keyOf.apply(c), id = identity(nameOf.apply(c));
+                String k = keyOf.apply(c), id = Catalogues.channelKey(plain(nameOf.apply(c), null));
                 if (k == null || id.isEmpty() || ids.containsKey(k)) continue;
                 ids.put(k, id);
                 List<T> l = byId.get(id);

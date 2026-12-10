@@ -445,7 +445,11 @@ public final class LineupsBar extends View {
 
     /** Pure: how long the bar is up for these line-ups: in, every page, the changes between, out. */
     public static long showFor(Data d) {
-        int n = pages(d).size();
+        return showFor(pages(d).size());
+    }
+
+    /** Pure: how long the bar is up for n pages. */
+    static long showFor(int n) {
         return n == 0 ? 0 : IN_MS + n * PAGE_MS + (n - 1) * TURN_MS + OUT_MS;
     }
 
@@ -514,6 +518,20 @@ public final class LineupsBar extends View {
             image = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Path path = new Path(), outer = new Path(), clip = new Path();
     private final RectF r = new RectF();
+    /**
+     * Kept between frames, so drawing makes nothing new while the bar is up (at up to 60 frames a second over the
+     * programme): the font's measures, the tab's corners, the gradients, and the words worked out from the line-ups
+     * (names in capitals, initials, the subs' lines, the pages' labels, the kick-off).
+     */
+    private final Paint.FontMetrics fm = new Paint.FontMetrics();
+    private final float[] tabRadii = new float[8];
+    private final LinearGradient[] grads = new LinearGradient[8];
+    private final float[] gradAt = new float[16];
+    private final int[] gradInk = new int[16];
+    private int gradNext;
+    private final Map<String, String> upperKept = new HashMap<>(), initialsKept = new HashMap<>(), labelKept = new HashMap<>();
+    private final Map<Team, String> subsKept = new java.util.IdentityHashMap<>();
+    private String koFor, koWords;
     private final Typeface w900, w800, w700, w600;
 
     public LineupsBar(Context c) {
@@ -540,6 +558,7 @@ public final class LineupsBar extends View {
         theme = t == null ? new Theme() : t;
         this.lite = lite;
         done = then;
+        forgetWords();
         pages.clear();
         pages.addAll(pages(d));
         start = SystemClock.uptimeMillis();
@@ -558,6 +577,7 @@ public final class LineupsBar extends View {
         data = d;
         theme = t == null ? new Theme() : t;
         this.lite = lite;
+        forgetWords();
         pages.clear();
         pages.addAll(pages(d));
         frozen = Math.max(0, ms);
@@ -634,7 +654,8 @@ public final class LineupsBar extends View {
         if (data == null || pages.isEmpty()) return;
         long now = SystemClock.uptimeMillis();
         long t = frozen >= 0 ? frozen : now - start;
-        long total = showFor(data);
+        // The pages made in show(): never made again each frame only to count them.
+        long total = showFor(pages.size());
         long outT;
         if (frozen >= 0) outT = t >= total - OUT_MS ? t - (total - OUT_MS) : -1;
         else outT = closing ? now - closeAt : t >= total - OUT_MS ? t - (total - OUT_MS) : -1;
@@ -758,9 +779,48 @@ public final class LineupsBar extends View {
     private void vgrad(Canvas cv, Path p, float t, float b, int top, int foot) {
         // opaque paint: a shader is drawn at the paint's own alpha (the shadow's, before it)
         fill.setColor(0xFF000000);
-        fill.setShader(new LinearGradient(0, t, 0, b, top, foot, Shader.TileMode.CLAMP));
+        fill.setShader(gradient(t, b, top, foot));
         cv.drawPath(p, fill);
         fill.setShader(null);
+    }
+
+    /** A gradient from top (at t) to foot (at b), as made for an earlier frame where it is the same (a few kept). */
+    private LinearGradient gradient(float t, float b, int top, int foot) {
+        for (int i = 0; i < grads.length; i++) {
+            if (grads[i] != null && gradAt[i * 2] == t && gradAt[i * 2 + 1] == b && gradInk[i * 2] == top && gradInk[i * 2 + 1] == foot) {
+                return grads[i];
+            }
+        }
+        int i = gradNext;
+        gradNext = (gradNext + 1) % grads.length;
+        grads[i] = new LinearGradient(0, t, 0, b, top, foot, Shader.TileMode.CLAMP);
+        gradAt[i * 2] = t;
+        gradAt[i * 2 + 1] = b;
+        gradInk[i * 2] = top;
+        gradInk[i * 2 + 1] = foot;
+        return grads[i];
+    }
+
+    /** The words kept for the line-ups shown let go (new line-ups: show(), showAt()). */
+    private void forgetWords() {
+        upperKept.clear();
+        initialsKept.clear();
+        labelKept.clear();
+        subsKept.clear();
+        koFor = null;
+        koWords = null;
+        piecesKit[0] = piecesKit[1] = null;
+        piecesMade[0] = piecesMade[1] = null;
+    }
+
+    /** s in capitals, worked out once while these line-ups show. */
+    private String upper(String s) {
+        String u = upperKept.get(s);
+        if (u == null) {
+            u = s.toUpperCase(Locale.ROOT);
+            upperKept.put(s, u);
+        }
+        return u;
     }
 
     private void accent(Canvas cv, float x0, float y0, float x1, float y1, float h, int i) {
@@ -890,7 +950,9 @@ public final class LineupsBar extends View {
         } else {
             float rr = 8 * k;
             r.set(tx0, y0 - th, tx0 + tw, y0 + rr);
-            path.addRoundRect(r, new float[]{rr, rr, rr, rr, 0, 0, 0, 0}, Path.Direction.CW);
+            tabRadii[0] = tabRadii[1] = tabRadii[2] = tabRadii[3] = rr;
+            tabRadii[4] = tabRadii[5] = tabRadii[6] = tabRadii[7] = 0f;
+            path.addRoundRect(r, tabRadii, Path.Direction.CW);
         }
         vgrad(cv, path, y0 - th, y0, CompBug.lighter(theme.tab, 0.06f), CompBug.darker(theme.tab, 0.15f));
         int a = Math.round(255 * words);
@@ -910,7 +972,13 @@ public final class LineupsBar extends View {
         }
         float x = ix + 18 * k;
         x += words(cv, "LINE-UPS", x, ty, 15 * k, w800, 0xFFFFFFFF, 0.12f, Paint.Align.LEFT) + 10 * k;
-        if (data.kickoff != null && !data.kickoff.isEmpty()) words(cv, "·  Kick-off " + data.kickoff, x, ty, 15 * k, w600, 0xDCFFFFFF, 0f, Paint.Align.LEFT);
+        if (data.kickoff != null && !data.kickoff.isEmpty()) {
+            if (!data.kickoff.equals(koFor)) {
+                koFor = data.kickoff;
+                koWords = "·  Kick-off " + koFor;
+            }
+            words(cv, koWords, x, ty, 15 * k, w600, 0xDCFFFFFF, 0f, Paint.Align.LEFT);
+        }
         if (sv >= 0) cv.restoreToCount(sv);
     }
 
@@ -925,7 +993,7 @@ public final class LineupsBar extends View {
         int body = 0xFF000000 | kit.body;
         vgrad(cv, sh, y0, y1, CompBug.lighter(body, 0.12f), CompBug.darker(body, 0.35f));
         // Tiles' pattern over the block, faint so the words read on it
-        float[][] pcs = TilesBoard.pieces(kit, a, y0, b, y1);
+        float[][] pcs = pieces(kit, a, y0, b, y1);
         if (pcs.length == 0) return;
         cv.save();
         cv.clipPath(sh);
@@ -941,6 +1009,29 @@ public final class LineupsBar extends View {
         }
         cv.restore();
     }
+
+    /** The kits' pattern pieces for the block, kept for the kit and box they were made for (the same frame after frame). */
+    private final TilesBoard.Kit[] piecesKit = new TilesBoard.Kit[2];
+    private final float[][] piecesBox = new float[2][4];
+    private final float[][][] piecesMade = new float[2][][];
+
+    private float[][] pieces(TilesBoard.Kit kit, float a, float t, float b, float y1) {
+        for (int i = 0; i < 2; i++) {
+            float[] box = piecesBox[i];
+            if (piecesKit[i] == kit && piecesMade[i] != null && box[0] == a && box[1] == t && box[2] == b && box[3] == y1) return piecesMade[i];
+        }
+        // The home side's and the away side's kept side by side (the wipe between their pages draws both).
+        int i = piecesKit[0] == null ? 0 : piecesKit[1] == null ? 1 : (piecesTurn ^= 1);
+        piecesKit[i] = kit;
+        piecesBox[i][0] = a;
+        piecesBox[i][1] = t;
+        piecesBox[i][2] = b;
+        piecesBox[i][3] = y1;
+        piecesMade[i] = TilesBoard.pieces(kit, a, t, b, y1);
+        return piecesMade[i];
+    }
+
+    private int piecesTurn;
 
     private void blockWords(Canvas cv, Page p, float x0, float y0, float y1, float h) {
         boolean big = theme.shape != Theme.RIBBON;
@@ -972,7 +1063,14 @@ public final class LineupsBar extends View {
         boolean big = theme.shape != Theme.RIBBON;
         int ink = theme.endInk;
         if (big) {
-            String l = p.team == null ? "SUBS" : p.label.split(" · ")[0];
+            String l = "SUBS";
+            if (p.team != null) {
+                l = labelKept.get(p.label);
+                if (l == null) {
+                    l = p.label.split(" · ")[0];
+                    labelKept.put(p.label, l);
+                }
+            }
             words(cv, l, c, mid - 14 * k, 12 * k, w800, (ink & 0x00FFFFFF) | 0xD2000000, 0.12f, Paint.Align.CENTER);
         }
         float dw = 12 * k, ox = c - (pages.size() - 1) * dw / 2f;
@@ -992,11 +1090,15 @@ public final class LineupsBar extends View {
                 if (t == null) continue;
                 float yy = big ? mid - 15 * k + j * 30 * k : mid - 10 * k + j * 20 * k;
                 crest(cv, t, px0 + 12 * k, yy, (big ? 22 : 15) * k);
-                String nm = t.name.toUpperCase(Locale.ROOT);
+                String nm = upper(t.name);
                 float ns = (big ? 14 : 11) * k;
                 float w = words(cv, nm, px0 + 30 * k, yy, ns, w800, theme.muted, 0.1f, Paint.Align.LEFT);
                 float sx = px0 + 30 * k + w + 18 * k;
-                String line = subsLine(t);
+                String line = subsKept.get(t);
+                if (line == null) {
+                    line = subsLine(t);
+                    subsKept.put(t, line);
+                }
                 words(cv, line, sx, yy, fitSize(line, px1 - sx, (big ? 19 : 14) * k, w600, 0f), w600, theme.ink, 0f, Paint.Align.LEFT);
             }
             return;
@@ -1098,14 +1200,26 @@ public final class LineupsBar extends View {
         words(cv, initials(t.name), cx, cy, size * 0.3f, w900, TilesBoard.codeInk(kit).ink, 0f, Paint.Align.CENTER);
     }
 
-    private static String initials(String name) {
+    private String initials(String name) {
+        if (name == null) return "";
+        String i = initialsKept.get(name);
+        if (i == null) {
+            i = initialsOf(name);
+            initialsKept.put(name, i);
+        }
+        return i;
+    }
+
+    /** Pure: a club's initials ("Arsenal" "ARS"). */
+    static String initialsOf(String name) {
         if (name == null) return "";
         String n = name.replaceAll("[^\\p{L}]", "");
         return (n.length() > 3 ? n.substring(0, 3) : n).toUpperCase(Locale.ROOT);
     }
 
     private String name(String s) {
-        return theme.upper && s != null ? s.toUpperCase(Locale.ROOT) : s == null ? "" : s;
+        if (s == null) return "";
+        return theme.upper ? upper(s) : s;
     }
 
     private void fit(Canvas cv, Bitmap b, float x, float y, float size) {
@@ -1138,7 +1252,7 @@ public final class LineupsBar extends View {
         text.setLetterSpacing(spacing);
         text.setColor(colour);
         text.setTextAlign(align);
-        Paint.FontMetrics fm = text.getFontMetrics();
+        text.getFontMetrics(fm);
         cv.drawText(s, x, cy - (fm.ascent + fm.descent) / 2f, text);
         float w = text.measureText(s);
         text.setLetterSpacing(0f);
