@@ -1110,6 +1110,21 @@ final class BoardBug extends View {
         invalidate();
     }
 
+    /**
+     * All there at once, as if its coming in had ended (the board forced back after a moment: BoardLayer.keepBoard): what
+     * was bringing it in or taking it away stopped, not closing, no swish.
+     */
+    void allThere() {
+        ValueAnimator va = showing;
+        showing = null;
+        showAfter = null;
+        if (va != null) va.cancel();
+        closing = false;
+        shown = 1f;
+        showTarget = 1f;
+        invalidate();
+    }
+
     private void to(float target, long ms, Runnable after) {
         if (showing != null) showing.cancel();
         float from = shown;

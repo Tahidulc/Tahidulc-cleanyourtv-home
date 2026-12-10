@@ -36,6 +36,28 @@ final class BoardKeep {
     }
 
     /**
+     * How long after the last pop-up or page went (or after the board went away for one, if none was ever seen) the board
+     * may still be away for it: past this, with nothing up, it is put back by force (BoardLayer.keepBoard).
+     */
+    static final long BACK_GRACE_MS = 1_500L;
+    /** A pop-up or the line-ups still being made counts as up for this long at most (its making never ending, say). */
+    static final long MAKING_MS = 12_000L;
+
+    /**
+     * Pure: why the board must be put back by force now, or null. awayAt: when it went away for a moment's pop-up, the
+     * strap, a page or a goal (-1: it hasn't, or it is back since); pageSeenAt: when a pop-up or page was last up (-1:
+     * none); pageUp: one is up now (or being made, or the goal's pop-up is due now); wanted: the board's own reasons
+     * want it up (playing, plain picture, a game in play or before kick-off, switched on, not being moved); there: it is
+     * up, visible, not closing, at alpha 1 and its own size. All in uptime ms.
+     */
+    static String forceBack(long awayAt, long pageSeenAt, long now, boolean pageUp, boolean wanted, boolean there) {
+        if (awayAt < 0 || there || pageUp || !wanted) return null;
+        long from = Math.max(awayAt, pageSeenAt);
+        if (now - from < BACK_GRACE_MS) return null;
+        return "away for a pop-up " + (now - awayAt) / 1000 + " s, nothing up for " + (now - from) + " ms";
+    }
+
+    /**
      * Whether full time as the board shows it (shown) starts its count to going: the scores' latest read (latest) has
      * the game over too, or one source alone has said so for FT_UNCONFIRMED_MS. Until then the board stays up with FT.
      */
