@@ -963,3 +963,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.64 | Home no longer freezes while the catalogue updates (rows built off the main thread, reloads coalesced); no crash on a key during start-up; smoother line-ups bar and programme pictures |
 | 4.65 | HD and UHD versions of a channel share one programme picture; Change picture for a programme or every time a show is on; Settings › Appearance › Programme pictures to choose the preferred sources |
 | 4.66 | Sky's programme pictures first on every Sky and TNT Sports channel, found by the time slot when the guide words the title differently |
+| 4.67 | The scoreboard always comes back after a goal's pop-up (a short wait only, a guarded update and a watchdog); choosing where pop-ups go turns on Pop up on screen |
