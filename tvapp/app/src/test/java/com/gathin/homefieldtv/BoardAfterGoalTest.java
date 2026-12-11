@@ -66,6 +66,8 @@ public class BoardAfterGoalTest {
         Exec.inline = true;
         app = RuntimeEnvironment.getApplication();
         clear();
+        // the pop-up style's one-off move to the strap done now, so a style a test sets is the one it gets
+        BoardPrefs.popupStyle(app);
         AlertSwitches.reset();
         AlertSwitches.launcher = (c, q) -> null;
         LogoHere.launcher = (c, q) -> null;
@@ -216,9 +218,35 @@ public class BoardAfterGoalTest {
         return b.goalPopsShown > n;
     }
 
+    /** The classic page's quick goal up now (popup kind "restart"), or null. */
+    private static BroadcastView goalPage(BoardLayer b) throws Exception {
+        BroadcastView v = popup(b);
+        return v != null && !v.isOver() && "restart".equals(field(b, "popupKind")) ? v : null;
+    }
+
     /**
-     * A goal through to its pop-up after it (the restart's, forty seconds on: native, GoalPop, in either style), the pop-up
-     * through to its hand-back; then the board must be back within withinMs of it going, by its own hand-back, not forced.
+     * The classic page's quick goal played as its script does: started, up to its CLOSE (4.96 s), then its bar handed back
+     * (BX.handback: the bar between its crest discs) and shrunk into the board's place. How long it was up, in ms.
+     */
+    private static long playGoalPage(String what, BoardLayer b, BroadcastView v) throws Exception {
+        page(v, "started");
+        idle(1200);
+        assertTrue(what + ": away for its pop-up", b.bug.getVisibility() != View.VISIBLE || b.bug.getAlpha() == 0f || b.bug.closing());
+        idle(4960 - 1200);
+        handback(v, 317, 874, 1286, 88);
+        long waited = 0;
+        while (!v.isOver() && waited < 4_000) {
+            idle(40);
+            waited += 40;
+        }
+        assertTrue(what + ": the page went after its hand-back", v.isOver());
+        return 4960 + waited;
+    }
+
+    /**
+     * A goal through to its pop-up after it (the restart's, forty seconds on: native, GoalPop, in my scoreboard's look; the
+     * classic page made quick in the classic), the pop-up through to its hand-back; then the board must be back within
+     * withinMs of it going, by its own hand-back, not forced.
      */
     private void goalAndPopUp(String what, BoardLayer b, int side, long withinMs) throws Exception {
         int n = b.goalPopsShown;
@@ -229,6 +257,11 @@ public class BoardAfterGoalTest {
         assertTrue(what + ": the pop-up after the goal came", nextGoalPop(b, n));
         int forcedBefore = forced();
         GoalPop p = goalPop(b);
+        BroadcastView page = goalPage(b);
+        if (page != null) {
+            long up = playGoalPage(what, b, page);
+            assertTrue(what + ": the classic one over in about 5.6 s (" + up + " ms)", up <= 6_000);
+        }
         if (p != null) {
             idle(1200);
             if (!p.isOver()) assertTrue(what + ": away for its pop-up", b.bug.getVisibility() != View.VISIBLE || b.bug.getAlpha() == 0f);
@@ -256,6 +289,8 @@ public class BoardAfterGoalTest {
             idle(500);
             waited += 500;
         }
+        BroadcastView page = goalPage(b);
+        if (page != null) playGoalPage("the next goal's page", b, page);
         GoalPop p = goalPop(b);
         waited = 0;
         while (p != null && !p.isOver() && waited < 10_000) {
@@ -273,6 +308,56 @@ public class BoardAfterGoalTest {
 
     /** The board's time to come back after a pop-up: its next second, its opening, and the watchdog's grace. */
     private static final long BACK_MS = 2_600L;
+
+    private static String pageField(BroadcastView v, String name) throws Exception {
+        Field f = BroadcastView.class.getDeclaredField(name);
+        f.setAccessible(true);
+        return (String) f.get(v);
+    }
+
+    /**
+     * Where a goal's pop-up goes: in the classic style the classic page (kickoff.html) made quick, opening on the score
+     * before the goal and ticking the side that scored, handing its bar back; in my scoreboard's look the native GoalPop.
+     */
+    @Test public void aGoalsPopUpGoesByItsStyle() throws Exception {
+        for (boolean light : new boolean[]{false, true}) {
+            again();
+            if (light) Motion.set(app, Motion.LITE);
+            BoardPrefs.setPopupStyle(app, "classic");
+            BoardLayer b = up(BoardBug.Style.CARD);
+            int n = b.goalPopsShown;
+            goal(b, 2);
+            assertTrue("classic: its pop-up came", nextGoalPop(b, n));
+            assertEquals("classic: not the native one", null, goalPop(b));
+            BroadcastView v = goalPage(b);
+            assertNotNull("classic: the classic page", v);
+            assertEquals("classic: the kick-off pop-up's page", "kickoff", pageField(v, "page"));
+            JSONObject cfg = new JSONObject(pageField(v, "cfg"));
+            assertEquals("restart", cfg.getString("kind"));
+            assertTrue("in goal mode", cfg.getBoolean("goal"));
+            assertTrue("it hands its bar back", cfg.getBoolean("handback"));
+            assertEquals("the away side scored", 2, cfg.getInt("side"));
+            assertEquals("the score after", "[1,1]", cfg.getJSONArray("score").toString());
+            assertEquals("the score before, to tick from", "[1,0]", cfg.getJSONArray("prev").toString());
+            assertEquals("lighter motion as set", light, cfg.getBoolean("light"));
+            int forcedBefore = forced();
+            long upMs = playGoalPage("classic" + (light ? ", light" : ""), b, v);
+            assertTrue("classic: about 5.6 s (" + upMs + " ms)", upMs >= 5_000 && upMs <= 6_000);
+            back("classic: as its page went", b);
+            idle(BACK_MS);
+            back("classic: after", b);
+            assertEquals("classic: not forced back", forcedBefore, forced());
+        }
+        again();
+        BoardPrefs.setPopupStyle(app, "strap");
+        BoardLayer b = up(BoardBug.Style.CARD);
+        int n = b.goalPopsShown;
+        goal(b, 1);
+        // native (GoalPop): counted as shown with no page put up for it (a page stays up here until it is handed back)
+        assertTrue("strap: its pop-up came", nextGoalPop(b, n));
+        assertEquals("strap: native, no page", null, goalPage(b));
+        assertEquals("strap: no page at all", null, popup(b));
+    }
 
     /** Lighter motion on (Settings › Performance: Light, as the TCL is): every pop-up style. */
     @Test public void aGoalWithLighterMotion() throws Exception {
@@ -449,6 +534,15 @@ public class BoardAfterGoalTest {
                 assertTrue(style + ": the goal's pop-up came", nextGoalPop(b, n));
                 idle(1_000);
                 GoalPop p = goalPop(b);
+                BroadcastView gp = goalPage(b);
+                if (gp != null) {
+                    // the classic's page ending without handing back (an old page): the keeper has the board back
+                    page(gp, "started");
+                    idle(4_000);
+                    page(gp, "done");
+                    idle(10);
+                    assertTrue(style + ": the goal's page is over", gp.isOver());
+                }
                 assertTrue(style + ": the goal's pop-up is over", p == null || waitOver(p));
                 idle(BoardKeep.BACK_GRACE_MS + 200);
                 back(style + ": back after the goal's pop-up", b);

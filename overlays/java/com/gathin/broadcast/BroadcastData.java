@@ -213,7 +213,32 @@ public final class BroadcastData {
         return o;
     }
 
-    private static final java.util.regex.Pattern MARKED = java.util.regex.Pattern.compile("^(.*?)\\s*\\((og|pen)\\)\\s*$",
+    /**
+     * A goal's classic pop-up made quick (kickoff.html's "tick", from a "restart" made by kickoff): the same look without
+     * the kick-off opening, opening on the score before the goal (before) and ticking side's number (1 home, 2 away; 0:
+     * not known, no tick); the assist ("" when not known), the scorer's photo (null: his side's crest), lighter motion.
+     * The page then hands its bar back to the board (handback). Into o, which it returns.
+     */
+    public static JSONObject quickGoal(JSONObject o, int side, int[] before, String assist, Bitmap photo, boolean light) throws JSONException {
+        o.put("goal", true);
+        o.put("handback", true);
+        o.put("light", light);
+        if ((side == 1 || side == 2) && before != null && before.length == 2) {
+            o.put("side", side);
+            o.put("prev", new JSONArray().put(before[0]).put(before[1]));
+        }
+        if (assist != null && !assist.trim().isEmpty()) o.put("assist", assist.trim());
+        if (photo != null) {
+            try {
+                o.put("photo", dataUrl(photo, true));
+            } catch (RuntimeException | OutOfMemoryError ignored) {
+                // the crest, then
+            }
+        }
+        return o;
+    }
+
+    private static final java.util.regex.Pattern MARKED =java.util.regex.Pattern.compile("^(.*?)\\s*\\((og|pen)\\)\\s*$",
             java.util.regex.Pattern.CASE_INSENSITIVE);
 
     /** Pure: a scorer as the pop-up is given them ("Havertz (pen)", "Gabriel (OG)") as {name, its mark "og"/"pen" or ""}. */

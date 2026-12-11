@@ -530,6 +530,17 @@
       // after a goal, a beat after the score: its scorer as the board names them (the name, the minute, (og) or (pen))
       const words = [m.scorer || '', m.goalMin || '', m.goalMark ? '(' + m.goalMark + ')' : ''].filter(Boolean).join(' ');
       items.push(ball(30)); items.push(text(words, TABT.w, TABT.s, 1));
+    } else if (kind === 'goalscorer') {
+      // a quick goal's (cfg.goal): the scorer's photo (else his side's crest) in a disc, the ball, the name and minute in
+      // the tab's own lettering, then the assist when known, smaller and light blue, as the competition's pill has its words
+      const pic = IMG.photo || IMG[m.side === 2 ? 'away' : 'home'];
+      if (pic) items.push(discItem(g, pic, 44, !!IMG.photo));
+      const words = [m.scorer || '', m.goalMin || '', m.goalMark ? '(' + m.goalMark + ')' : ''].filter(Boolean).join(' ');
+      items.push(ball(30)); items.push(text(words, TABT.w, TABT.s, 1));
+      if (m.assist) {
+        const a = text('ASSIST', 600, 30, 1.6, '#a6d2ff'); a.gap = 22; items.push(a);
+        const b = text(m.assist, TABT.w, 38, 1, '#d8ebff'); b.gap = 10; items.push(b);
+      }
     }
     return items;
   }
@@ -577,6 +588,28 @@
       g.restore();
     } };
   }
+  // a round picture on the tab: a player's photo (filled, his face kept, from the top) or a crest (whole, on white)
+  function discItem(g, im, s, photo) {
+    return { w: s, draw: (x, cy) => {
+      const r = s / 2, cx = x + r;
+      g.save();
+      g.beginPath(); g.arc(cx, cy, r, 0, TAU);
+      const bg = g.createLinearGradient(0, cy - r, 0, cy + r); bg.addColorStop(0, '#ffffff'); bg.addColorStop(1, '#dfe6f2');
+      g.fillStyle = bg; g.fill();
+      g.save(); g.beginPath(); g.arc(cx, cy, r - 1.5, 0, TAU); g.clip();
+      g.imageSmoothingQuality = 'high';
+      if (photo) {
+        const k = Math.max(s / im.width, s / im.height);
+        g.drawImage(im, cx - (im.width * k) / 2, cy - r, im.width * k, im.height * k);
+      } else {
+        const k = Math.min((s * 0.74) / im.width, (s * 0.74) / im.height);
+        g.drawImage(im, cx - (im.width * k) / 2, cy - (im.height * k) / 2, im.width * k, im.height * k);
+      }
+      g.restore();
+      g.beginPath(); g.arc(cx, cy, r - 0.75, 0, TAU); g.lineWidth = 1.5; g.strokeStyle = 'rgba(166,210,255,0.9)'; g.stroke();
+      g.restore();
+    } };
+  }
   function tabWidth(items) { let w = 0; items.forEach((it, i) => { w += it.w + (i ? (it.gap || 14) : 0); }); return Math.max(300, w + 60); }
   function drawTabContent(g, items, cy, a, blur) {
     if (a <= 0.01) return;
@@ -610,7 +643,7 @@
     }
     g.restore();
   }
-  function centreBox(g, kind, m, cy, sc) { // "V" between the teams, or the score
+  function centreBox(g, kind, m, cy, sc, bare) { // "V" between the teams, or the score (bare: the box alone)
     if (sc <= 0.01 || (kind !== 'vs' && kind !== 'score')) return;
     const score = kind === 'score';
     const w = score ? 124 : 76, h = BAR_H + 2;   // the recording's box: 77 x 90 at 1080p
@@ -622,7 +655,7 @@
     g.strokeStyle = 'rgba(10,20,50,0.35)'; g.lineWidth = 1.2; g.stroke();
     const fsz = score ? 60 : 52, fls = score ? 2 : 0;   // the V's capitals 36 px, as in the recording
     fontBC(g, 700, fsz, fls); g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#0b1d4d';
-    g.fillText(score ? `${m.score[0]}-${m.score[1]}` : 'V', fls / 2, capOf(fsz) / 2 + 0.5);
+    if (!bare) g.fillText(score ? `${m.score[0]}-${m.score[1]}` : 'V', fls / 2, capOf(fsz) / 2 + 0.5);
     g.restore();
   }
   function drawBar(g, x0, x1, cy) {
@@ -682,11 +715,26 @@
     if (T <= rc) return OPENED + ((T - o) * (tc - OPENED)) / (rc - o);
     return tc + (T - rc) / SLOW;
   }
-  function popLen(m) { return closeAt(m.kind) + (m.kind === 'still' ? 0.62 : 0.62 * SLOW); }
+  // A goal, quick ('tick': the app's classic goal, cfg.goal): the same look without the kick-off opening, on its own clock
+  // (no warp). The bar opens quickly between its crests with the score before the goal, the scoring side's number ticks up
+  // (the old one out with ease-in, the new one in on a critically damped spring, a brief flash of the scorers' kit colour,
+  // the box's small bump), the tab rises with the scorer (his photo, else the crest; the name and minute; the assist) and
+  // is up three seconds, the trophy and the tab go back behind the bar, and at CLOSE the app takes the bar into its board's
+  // place (cfg.handback; without it the crests close back to the middle as the others' do). Lighter motion (cfg.light):
+  // every distance at 0.4 times, no flash, no glints. Only transforms and opacities change as it plays.
+  const GT = {
+    OPEN0: 0.06, OPEN1: 0.46, BAR0: 0.04, BAR1: 0.16, BOX0: 0.16, BOX1: 0.36, NAMES0: 0.22, NAMES1: 0.42, TROPHY0: 0.10, TROPHY1: 0.55,
+    TICK_OUT0: 0.70, TICK_OUT1: 0.90, TICK_IN0: 0.76, TICK_IN1: 1.20, FLASH0: 0.70, FLASH_PEAK: 0.78, FLASH1: 1.04,
+    BUMP0: 0.70, BUMP_PEAK: 0.80, BUMP1: 1.10, BUMP: 1.035, DIGIT_DY: 46,
+    TAB0: 1.22, TAB1: 1.52, WORDS0: 1.30, WORDS1: 1.50, TAB_BACK0: 4.52, TAB_BACK1: 4.76, TROPHY_BACK0: 4.52, TROPHY_BACK1: 4.88,
+    CLOSE: 4.96, LIGHT: 0.4,
+  };
+  window.GOAL_TIMES = GT;
+  function popLen(m) { return m.kind === 'tick' ? GT.CLOSE + 0.62 : closeAt(m.kind) + (m.kind === 'still' ? 0.62 : 0.62 * SLOW); }
   // the whole pop-up's length in seconds, for the host (kickoff-host.js)
-  window.POP_LEN = (kind) => (KINDS[kind] ? popLen({ kind }) : 0);
+  window.POP_LEN = (kind) => (kind === 'tick' || KINDS[kind] ? popLen({ kind }) : 0);
   // where the pop-up starts to close (the app takes its bar from here into its board's place: cfg.handback)
-  window.POP_CLOSE = (kind) => (KINDS[kind] ? closeAt(kind) : 0);
+  window.POP_CLOSE = (kind) => (kind === 'tick' ? GT.CLOSE : KINDS[kind] ? closeAt(kind) : 0);
 
   // ---------------------------------------------------------------- its layers (layers.js)
   // Every part is drawn once, when the pop-up is made ready, into a canvas of its own with its shadow and its glow (a
@@ -1092,12 +1140,166 @@
     }
   }
 
+  // ---- a goal, quick ('tick'): its parts, drawn once
+  // a critically damped spring from 0 to 1 over its span: settled with no overshoot (as the native pop-up's)
+  const SPRING_W = 9.2, SPRING_END = 1 - (1 + SPRING_W) * Math.exp(-SPRING_W);
+  const spring = (k) => (k >= 1 ? 1 : k <= 0 ? 0 : (1 - (1 + SPRING_W * k) * Math.exp(-SPRING_W * k)) / SPRING_END);
+  const SCORE_F = 60, SCORE_LS = 2;
+  // where the score's parts stand: the dash in the middle of the box, each side's number against it
+  function scoreGeom(g) {
+    fontBC(g, 700, SCORE_F, SCORE_LS);
+    const wd = g.measureText('-').width - SCORE_LS;
+    return { wd, base: CY + capOf(SCORE_F) / 2 + 0.5 };
+  }
+  // one side's number (or the dash: which 0), dark on the box's white, a sprite the size of the box
+  function digitBake(which, n) {
+    const key = 'dg:' + which + ':' + n;
+    return SPR[key] || (SPR[key] = bake(960 - 70, CY - 50, 140, 100, (g) => {
+      const G = scoreGeom(g);
+      fontBC(g, 700, SCORE_F, SCORE_LS); g.textBaseline = 'alphabetic'; g.fillStyle = '#0b1d4d';
+      if (which === 0) { g.textAlign = 'center'; g.fillText('-', 960 + SCORE_LS / 2, G.base); }
+      else if (which === 1) { g.textAlign = 'right'; g.fillText(String(n), 960 - G.wd / 2 - 1, G.base); }
+      else { g.textAlign = 'left'; g.fillText(String(n), 960 + G.wd / 2 + 1 + SCORE_LS, G.base); }
+    }));
+  }
+  // the scorers' kit colour over the box, with its glow round it
+  function flashBake(col) {
+    return SPR.flash || (SPR.flash = bake(960 - 62 - 40, CY - 45 - 40, 124 + 80, 90 + 80, (g) => {
+      g.shadowColor = col; g.shadowBlur = 26;
+      g.beginPath(); g.roundRect(960 - 62, CY - 46, 124, 92, 5); g.fillStyle = col; g.fill();
+    }));
+  }
+  // the trophy standing behind the bar, still: one turn of the 3D model (or the drawing), cut to its pixels
+  function trophyStill(kind3) {
+    const T3 = window.TROPHY3D, fit = T3_FIT[kind3] || T3_FIT.generic, t0 = performance.now();
+    const cv = T3.render(kind3, 0.04, 0, 1.0);
+    const k = (T3_H * fit[0]) / (cv.height * 0.9), dw = Math.ceil(cv.width * k), dh = Math.ceil(cv.height * k);
+    const X0 = 960 - dw / 2, Y0 = T_TOP - cv.height * 0.08 * k + fit[1];
+    const full = mk(dw, dh), fg = full.getContext('2d', { willReadFrequently: true });
+    fg.imageSmoothingQuality = 'high'; fg.drawImage(cv, 0, 0, dw, dh);
+    const d = fg.getImageData(0, 0, dw, dh).data;
+    let x0 = dw, y0 = dh, x1 = -1, y1 = -1;
+    for (let y = 0; y < dh; y += 2) for (let x = 0; x < dw; x += 2) if (d[(y * dw + x) * 4 + 3] > 1) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) { x0 = 0; y0 = 0; x1 = dw - 1; y1 = dh - 1; }
+    x0 = Math.max(0, x0 - 4); y0 = Math.max(0, y0 - 4); x1 = Math.min(dw - 1, x1 + 4); y1 = Math.min(dh - 1, y1 + 4);
+    const c = mk(x1 - x0 + 1, y1 - y0 + 1); c.getContext('2d').drawImage(full, -x0, -y0);
+    SPR.trStill = { c, x: Math.floor(X0) + x0, y: Math.floor(Y0) + y0 };
+    if (window.BX) BX.log('trophy: one turn of ' + c.width + 'x' + c.height + ' drawn in ' + (performance.now() - t0).toFixed(0) + ' ms');
+  }
+  function bakeGoal(m) {
+    const g0 = mk(8, 8).getContext('2d');
+    const tab = m.scorer ? 'goalscorer' : null;
+    if (tab) { TABW[tab] = tabWidth(tabItems(g0, tab, m)); tabContentBake(tab, m, 0); }
+    barTextBake('score', m);
+    SPR.box = bake(960 - 62 - 24, CY - 45 - 24, 124 + 48, 90 + 48, (g) => centreBox(g, 'score', m, CY, 1, true));
+    const side = m.side === 2 ? 'away' : 'home';
+    flashBake(TEAMS[side] ? TEAMS[side].c1 : '#ffffff');
+    for (const n of new Set([m.prev[0], m.prev[1], m.score[0], m.score[1]])) { digitBake(1, n); digitBake(2, n); }
+    digitBake(0, 0);
+  }
+
+  function goalLayers(m, T) {
+    const light = !!m.light, D = light ? GT.LIGHT : 1, C = GT.CLOSE;
+    // closing back to the middle, only when the app does not take the bar (no hand-back)
+    const closeK = eIn3(ramp(C, C + 0.25, T)), endK = ramp(C + 0.3, C + 0.45, T);
+    // the crests: from a touch bigger at the middle, touching, out to the bar's ends (FastOutSlowIn-like ease out)
+    const openK = eOut3(ramp(GT.OPEN0, GT.OPEN1, T));
+    const spread = clamp(openK - closeK);
+    const sc = (1 + 0.18 * D * (1 - openK)) * lerp(1, 0.8, eIn3(endK));
+    const touch = R_CREST * sc * 0.985;
+    const lx = OPEN_L + (960 - touch - OPEN_L) * D * (1 - spread), rx = OPEN_R - (OPEN_R - 960 - touch) * D * (1 - spread);
+    const cyM = CY - 4;
+    const medA = ramp(0, 0.08, T) * (1 - endK);
+    // the trophy behind: up from behind the bar as it opens, standing; back down behind it before the hand-back
+    const kind3 = m.trophy || MATCH.trophy || MATCH.comp;
+    const trA = ramp(GT.TROPHY0, GT.TROPHY0 + 0.14, T) * (1 - ramp(GT.TROPHY_BACK0 + 0.08, GT.TROPHY_BACK1, T));
+    const tY = 680 + (1 - eOut3(ramp(GT.TROPHY0, GT.TROPHY1, T))) * 200 * D + eIn3(ramp(GT.TROPHY_BACK0, GT.TROPHY_BACK1, T)) * 220 * D;
+    const top0 = TROPHY_TOP0(), tS = 0.75;
+    const MT = LM(LT(960, tY), [tS, 0, 0, tS, 0, 0], LT(-960, -top0));
+    if (trA > 0.01) {
+      if (SPR.frame) at(SPR.frame, MT, trA);
+      at(SPR.trStill || SPR.tr2d, MT, trA);
+      if (!light) {
+        const gl = [[-62, 18, 1.2], [0, 4, 2.4], [62, 18, 3.6], [-48, 140, 5.0], [55, 175, 0.6]];
+        const gf = T3_FIT[kind3] || T3_FIT.generic, gs = sparkleBake(26 * Math.max(0.7, gf[2]));
+        for (const [x, y, ph] of gl) {
+          const a = Math.pow(Math.max(0, Math.sin(T * 2.1 + ph * 1.7)), 14) * 0.9 * trA;
+          if (a > 0.01) at(gs, LM(MT, LT(960 + x * gf[2], top0 + gf[3] + y * gf[2]), [1 / tS, 0, 0, 1 / tS, 0, 0]), a, 'lighter');
+        }
+      }
+    }
+    const bx0 = Math.max(BAR_L, lx + R_CREST * 0.35 * sc), bx1 = Math.min(BAR_R, rx - R_CREST * 0.35 * sc);
+    // the tab with the scorer: widening from the middle and rising from behind the bar, up three seconds, then back down
+    const tab = m.scorer ? 'goalscorer' : null;
+    if (tab) {
+      const upK = eOut3(ramp(GT.TAB0, GT.TAB1, T)), downK = eIn3(ramp(GT.TAB_BACK0, GT.TAB_BACK1, T));
+      const rise = (1 - (1 - upK) * D) * (1 - downK);
+      const widen = 1 - (1 - eOut3(ramp(GT.TAB0, GT.TAB0 + 0.22, T))) * D;
+      const shown = ramp(GT.TAB0, GT.TAB0 + 0.06, T) * (1 - ramp(GT.TAB_BACK1 - 0.04, GT.TAB_BACK1, T));
+      const tw = TABW[tab], half = (tw / 2 + 24) * widen, cx0 = Math.max(bx0, 960 - half), cx1 = Math.min(bx1, 960 + half);
+      if (shown > 0.01 && cx1 - cx0 > 2) {
+        const top = CY - BAR_H / 2 - TAB_H, G = LT(0, 0);
+        LK.clip('tab', LT(cx0, top - 40), cx1 - cx0, TAB_H + 40);
+        const M = LT(0, (1 - rise) * TAB_H);
+        tabLayers(G, tw, rise);
+        const wa = ramp(GT.WORDS0, GT.WORDS1, T) * (1 - ramp(GT.TAB_BACK0, GT.TAB_BACK0 + 0.14, T));
+        if (wa > 0.01) at(tabContentBake(tab, m, 0), M, wa);
+        LK.endClip();
+      }
+    }
+    // the bar between the crests, the names on it, a sheen along it as it opens
+    const barA = ramp(GT.BAR0, GT.BAR1, T) * (1 - endK);
+    if (bx1 - bx0 >= 2 && barA > 0.002) {
+      LK.clip('bar', LT(bx0, CY - BAR_H / 2 - 2), bx1 - bx0, BAR_H + 4);
+      at(SPR.bar, LT(0, 0), barA);
+      const ta = ramp(GT.NAMES0, GT.NAMES1, T) * (1 - ramp(C + 0.04, C + 0.2, T)) * barA;
+      if (ta > 0.01) at(barTextBake('score', m), LT(0, 0), ta);
+      const sw = ramp(0.4, 0.85, T);
+      if (!light && sw > 0 && sw < 1) at(SPR.sheen, LT(lerp(bx0 - 200, bx1 + 200, sw), 0), ta, 'lighter');
+      LK.endClip();
+    }
+    // the score box: in with a small overshoot (lighter: from most of its size), its bump as the number ticks
+    const boxK = ramp(GT.BOX0, GT.BOX1, T);
+    const vIn = (1 - (1 - eOutBack(boxK, 1.6)) * D) * (1 - eIn3(ramp(C + 0.05, C + 0.2, T)));
+    const boxA = ramp(GT.BOX0, GT.BOX0 + 0.06, T);
+    const bump = GT.BUMP0 <= T && T <= GT.BUMP1
+      ? (T < GT.BUMP_PEAK ? eOut3(ramp(GT.BUMP0, GT.BUMP_PEAK, T)) : 1 - spring(ramp(GT.BUMP_PEAK, GT.BUMP1, T))) : 0;
+    const ticks = m.side === 1 || m.side === 2;
+    const bs = vIn * (1 + (GT.BUMP - 1) * D * (ticks ? bump : 0));
+    if (bs > 0.01 && boxA > 0.01) {
+      const MB = [bs, 0, 0, bs, 960 - 960 * bs, CY - CY * bs];
+      at(SPR.box, MB, boxA);
+      const flashA = !light && ticks ? (T < GT.FLASH_PEAK ? ramp(GT.FLASH0, GT.FLASH_PEAK, T) : 1 - ramp(GT.FLASH_PEAK, GT.FLASH1, T)) : 0;
+      if (flashA > 0.01) at(SPR.flash, MB, 0.6 * flashA);
+      // the numbers, inside the box: the scoring side's old one up and out, the new one up from below
+      LK.clip('score', Lmul(MB, LT(960 - 62, CY - 45)), 124, 90);
+      const sideN = (s, n) => at(digitBake(s, n), MB, boxA);
+      at(digitBake(0, 0), MB, boxA);
+      for (const s of [1, 2]) {
+        const was = m.prev[s - 1], now = m.score[s - 1];
+        if (!ticks || s !== m.side || was === now) { sideN(s, T < GT.TICK_IN0 ? was : now); continue; }
+        const outK = ramp(GT.TICK_OUT0, GT.TICK_OUT1, T), inK = ramp(GT.TICK_IN0, GT.TICK_IN1, T);
+        if (outK < 1) at(digitBake(s, was), Lmul(MB, LT(0, -eIn3(outK) * GT.DIGIT_DY * D)), boxA * (1 - outK));
+        if (inK > 0) at(digitBake(s, now), Lmul(MB, LT(0, (1 - spring(inK)) * GT.DIGIT_DY * D)), boxA * ramp(0, 0.25, inK));
+      }
+      LK.endClip();
+    }
+    // the crests, in front, face on, their blue light steady (drawn once)
+    medalLayers('home', lx, cyM, sc, medA, 0, 0, 0.3);
+    medalLayers('away', rx, cyM, sc, medA, 0, 0, 0.3);
+    const meet = light ? 0 : Math.sin(PI * ramp(C + 0.22, C + 0.5, T));
+    if (meet > 0.01) at(flareBake(150, true)[0], [1.5, 0, 0, 1.5, 960, CY - 40], 0.8 * meet, 'lighter');
+  }
+
   // ---------------------------------------------------------------- the frame: the layers placed for second t
   function drawFrame(t) {
     LK.begin();
     for (const m of POP.moments) {
       const T = t - m.t0;
-      if (T >= -0.001 && T <= popLen(m)) popupLayers(m, warp(m.kind, T));
+      if (T >= -0.001 && T <= popLen(m)) {
+        if (m.kind === 'tick') goalLayers(m, T);
+        else popupLayers(m, warp(m.kind, T));
+      }
     }
     LK.end();
   }
@@ -1119,6 +1321,7 @@
     for (const side of ['home', 'away']) { const im = await img(A[side]); if (im) IMG[side] = im; }
     for (const [k, url] of Object.entries(A.logos || {})) { const im = await img(url); if (im) LOGO[k] = im; }
     if (A.mark) { const im = await img(A.mark); if (im) LOGO.mark = im; }   // the competition's own: its logo, then its name
+    if (A.photo) { const im = await img(A.photo); if (im) IMG.photo = im; }   // a quick goal's scorer (else his crest)
     if (POP.background !== 'none') { GL = groundLight(); buildCrowd(); buildSky(); }   // the live overlay draws no ground
     window.RIBBON_COLORS = [TEAMS.home.c1, TEAMS.away.c1];
     for (let i = 0; i < 50 && !window.TROPHY3D_READY; i++) await new Promise((r) => setTimeout(r, 100));
@@ -1131,8 +1334,15 @@
     // a goal with no scorer given: its score under the competition alone
     for (const m of POP.moments) if (m.kind === 'restart' && !m.scorer) m.kind = 'goal';
     for (const m of POP.moments) {
-      bakeMoment(m);
       const kind3 = m.trophy || MATCH.trophy || MATCH.comp;
+      if (m.kind === 'tick') {
+        // a quick goal: its own parts, the trophy one still turn (no turning in or away)
+        bakeGoal(m);
+        if (window.TROPHY3D) trophyStill(kind3);
+        else { const c = trophyCanvas(kind3); SPR.tr2d = { c, x: 960 - c.width / 2, y: T_TOP - 10 }; }
+        continue;
+      }
+      bakeMoment(m);
       if (window.TROPHY3D) {
         if (+Q.t3res > 0 && +Q.t3res < 1 && window.TROPHY3D.setRes) window.TROPHY3D.setRes(+Q.t3res);
         await trophySprites(kind3, KINDS[m.kind].close);

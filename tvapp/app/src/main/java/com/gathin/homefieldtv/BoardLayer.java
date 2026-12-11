@@ -1716,15 +1716,22 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return;
         }
         shown.add(key);
-        if ("restart".equals(kind)) {
-            // a goal's: native, either style (the score ticking from the one before, the scorer, the hand-back to the board)
+        Context c = getContext();
+        boolean strap = "strap".equals(BoardPrefs.popupStyle(c));
+        if (goalRoute(kind, BoardPrefs.popupStyle(c)) == GOAL_NATIVE) {
+            // a goal's in my scoreboard's look: native (the score ticking from the one before, the scorer, the hand-back)
             goalPopup(g, score, scorer, minute);
             return;
         }
+        // a goal's in the classic look: the classic page made quick (its "tick": no kick-off opening, the score before the
+        // goal ticking, the scorer's tab, the bar handed back to the board), with what it shows found off the main thread
+        boolean quick = goalRoute(kind, BoardPrefs.popupStyle(c)) == GOAL_CLASSIC_PAGE;
+        int goalSide = quick ? goalSide(g, goalInfo) : 0;
+        String athlete = quick && goalInfo != null && g.id != null && g.id.equals(goalInfo.game) ? goalInfo.athlete : "";
+        List<String[]> events = lastEvents;
+        boolean quickLight = Motion.light();
         popupMaking = true;
         popupMakingAt = SystemClock.uptimeMillis();
-        Context c = getContext();
-        boolean strap = "strap".equals(BoardPrefs.popupStyle(c));
         BroadcastData.Match m = match(g);
         BoardBug.Style style = BoardPrefs.style(c);
         com.gathin.broadcast.BoardSpec custom = shownCustom;
@@ -1736,6 +1743,16 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             try {
                 cfg = strap ? strapCfg(g, m, kind, score, scorer, minute, style, comp, light, at, custom)
                         : BroadcastData.withMark(assets, BroadcastData.kickoff(kind, m, score, scorer, minute));
+                if (quick && cfg != null) {
+                    Bitmap photo = null;
+                    try {
+                        if (!athlete.isEmpty()) photo = com.gathin.broadcast.LineupsBar.headshot(c, athlete);
+                    } catch (RuntimeException | OutOfMemoryError ignored) {
+                        // the crest then
+                    }
+                    BroadcastData.quickGoal(cfg, goalSide, GoalPop.before(score, goalSide),
+                            GoalPop.assistFor(events, scorer, minute), photo, quickLight);
+                }
             } catch (Exception | OutOfMemoryError ignored) {
                 // none, then
             }
@@ -1751,8 +1768,28 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     // its own ending, then
                 }
                 showPopup(BroadcastView.page(getContext(), strap ? "strap" : "kickoff", got, this::popupGone), strap ? "strap" : kind);
+                if (quick) goalPopsShown++;
             });
         });
+    }
+
+    /** How a moment's pop-up is made (goalRoute): not a goal's (its page as the style is), native (GoalPop), the classic page quick. */
+    static final int GOAL_NONE = 0, GOAL_NATIVE = 1, GOAL_CLASSIC_PAGE = 2;
+
+    /**
+     * Pure: how a moment's pop-up of kind is made in pop-up style: a goal's ("restart") in my scoreboard's look natively
+     * (GoalPop), in the classic look by the classic page made quick (kickoff.html's "tick", keeping its look); any other
+     * moment's by its page.
+     */
+    static int goalRoute(String kind, String style) {
+        if (!"restart".equals(kind)) return GOAL_NONE;
+        return "strap".equals(style) ? GOAL_NATIVE : GOAL_CLASSIC_PAGE;
+    }
+
+    /** Pure: the side that scored the goal now on the board for game g (1 home, 2 away), as gi has it; 0 when not known. */
+    static int goalSide(Game g, GoalInfo gi) {
+        if (g == null || gi == null || g.id == null || !g.id.equals(gi.game)) return 0;
+        return gi.side == 1 || gi.side == 2 ? gi.side : 0;
     }
 
     /** The strap's clock from the board's own as it shows now, while it runs: the two agree as the strap folds into it. */
