@@ -115,13 +115,17 @@ public class PopupPagesTest {
         // the host: each moment's length and its sound (one the app has)
         String host = text("src/host/kickoff-host.js");
         Map<String, String> sounds = table(host, "SOUND");
-        assertEquals(Arrays.asList(Moments.KINDS), Arrays.asList(sounds.keySet().toArray(new String[0])));
+        // every moment, then the classic page's quick goal ('tick') with the restart's sound
+        java.util.List<String> want = new java.util.ArrayList<>(Arrays.asList(Moments.KINDS));
+        want.add("tick");
+        assertEquals(want, Arrays.asList(sounds.keySet().toArray(new String[0])));
+        assertEquals(sounds.get("restart"), sounds.get("tick"));
         for (String s : sounds.values()) assertTrue(s, StrapLooksTest.overlays("src/sfx/" + s + ".ogg").exists());
         Matcher len = Pattern.compile("const LEN = \\{([^}]*)\\};").matcher(host);
         assertTrue(len.find());
         for (String kind : Moments.KINDS) assertTrue(kind, len.group(1).contains(kind + ":"));
         // the scorer, its minute and mark taken for a goal's only
-        assertTrue(host.contains("scorer: kind === 'restart' ? String(cfg.scorer || '') : ''"));
-        assertTrue(host.contains("goalMark: kind === 'restart' && /^(og|pen)$/.test(cfg.goalMark || '') ? cfg.goalMark : ''"));
+        assertTrue(host.contains("scorer: goal ? String(cfg.scorer || '') : ''"));
+        assertTrue(host.contains("goalMark: goal && /^(og|pen)$/.test(cfg.goalMark || '') ? cfg.goalMark : ''"));
     }
 }
