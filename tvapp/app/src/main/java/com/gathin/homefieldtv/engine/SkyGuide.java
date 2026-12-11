@@ -15,7 +15,8 @@ import java.util.Map;
  * shared): the programme found by its channel and time in Sky's public guide (episode, then season and series pictures,
  * Sky's "Image unavailable" card passed over), Freeview's and Virgin Media's public guides, a game's own picture
  * (TheSportsDB), then by its title (TVMaze, and TMDB through WiderPictures: the episode's still, then the series'
- * picture). Every answer kept on the TV (PicFetch: the app's cache folder, listings for hours, titles for days) and
+ * picture), then by its keywords (PicKeywords: TheSportsDB's game or competition, TMDB and TVMaze by the show's name).
+ * Every answer kept on the TV (PicFetch: the app's cache folder, listings for hours, titles for days) and
  * small in memory; requests kept a little apart, a plain user agent, no login, nothing about the family. Off the main
  * thread only.
  */
@@ -43,6 +44,8 @@ public final class SkyGuide {
                     String still = WiderPictures.still(app, p.title, p.desc, p.channel, p.group, season, episode);
                     return new String[]{still, series};
                 }, WIDTH, WIDTH);
+                // TMDB by keywords (the keyword search, after the title's), within the same spacing.
+                finder.keywords(words -> WiderPictures.keywords(app, words));
                 // Ranked in the family's order (Settings › Appearance › Programme pictures).
                 finder.prefer(com.gathin.homefieldtv.prefs.PicturePrefs.prefs(app));
             }

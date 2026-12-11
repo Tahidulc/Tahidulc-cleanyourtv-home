@@ -1,6 +1,7 @@
 package com.gathin.broadcast;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.net.URLEncoder;
@@ -34,6 +35,12 @@ import java.util.concurrent.atomic.AtomicLong;
  *   6 a game                 TheSportsDB's picture of the game itself (on its day, the same two sides)
  *   7 by its title           TVMaze's episode that day, TMDB's episode still (the app's own key), then the series'
  *                            picture (TMDB's backdrop, TVMaze's poster); never for a game, a live event or a bulletin
+ *   8 by its keywords        (PicKeywords) the title tidied ("Live:", "S5 E3", "Special", "Xtra", the channel's name
+ *                            taken off) and its key phrases: Sky's picture of a programme on the same channel that day
+ *                            whose title has the same keywords, a game's own picture any day (the same two sides) and the
+ *                            competition's (TheSportsDB), then TMDB and TVMaze by the show's name, most specific first;
+ *                            three searches at most, every answer scored (an answer's every word one the programme has),
+ *                            what was found kept by the keywords
  * </pre>
  *
  * On Sky's family (PicVersions.skyFamily: every Sky channel, Sky Sports, Sky Cinema, Sky Atlantic, Sky News... and TNT
@@ -69,6 +76,15 @@ public final class PicFinder {
     public interface ByTitle {
         /** TMDB's pictures of a programme: {its episode's still, its series' picture} ("" for none), null if not asked now. */
         String[] tmdb(Programme p, int season, int episode);
+    }
+
+    /** TMDB's search by words, by the app's own client and key (the keyword search: PicKeywords). */
+    public interface ByKeywords {
+        /**
+         * TMDB's answer to search/multi for these words ({"results": [...]}); an empty answer when TMDB can't be asked at
+         * all (no key), null when not now (the searches spaced out, away from the network: asked again later).
+         */
+        JSONObject tmdb(String words);
     }
 
     /**
@@ -171,7 +187,7 @@ public final class PicFinder {
     }
 
     public static final String EPG = "epg", SKY = "sky", FREEVIEW = "freeview", VIRGIN = "virgin", SKY_SERIES = "sky-series",
-            SPORTSDB = "sportsdb", TVMAZE = "tvmaze", TMDB = "tmdb", NONE = "";
+            SPORTSDB = "sportsdb", TVMAZE = "tvmaze", TMDB = "tmdb", KEYWORDS = "keywords", NONE = "";
     /** A game's crests on their colours (drawn by the apps: MatchArt), as a source of the chain. */
     public static final String CREST = "crest";
 
@@ -183,6 +199,7 @@ public final class PicFinder {
 
     private final PicFetch fetch;
     private final ByTitle byTitle;
+    private volatile ByKeywords byKeywords;
     private final int skyWidth, virginWidth;
     /** One lock a catalogue page (its kind and day): a page is read once at a time, different pages side by side. */
     private final Map<String, Object> locks = new ConcurrentHashMap<>();
@@ -210,6 +227,11 @@ public final class PicFinder {
 
     public PicChoice.Prefs prefs() {
         return prefs;
+    }
+
+    /** TMDB's search by words for the keyword search (each app's own client and key); null: TVMaze and TheSportsDB only. */
+    public void keywords(ByKeywords k) {
+        byKeywords = k;
     }
 
     /** Where the time went (ms, summed over the threads that looked), and how many pictures were checked. */
@@ -508,6 +530,17 @@ public final class PicFinder {
                     break;
                 case PicChoice.TITLE:
                     title(out);
+                    stats.title.addAndGet(since(t0));
+                    break;
+                case PicChoice.KEYWORDS:
+                    boolean[] wait = new boolean[1];
+                    for (PicKeywords.Hit h : keywordHits(p, all, null, every, wait)) {
+                        if (accept(h.url, p, vetFirst, unvetted)) {
+                            add(out, h.url, KEYWORDS);
+                            if (!every) break;
+                        }
+                    }
+                    if (wait[0]) later = true;
                     stats.title.addAndGet(since(t0));
                     break;
                 default:
@@ -869,6 +902,169 @@ public final class PicFinder {
             virginSegments.put(stamp, m);
             return m;
         }
+    }
+
+    // ---- by keywords -------------------------------------------------------------------------------------------------
+
+    /**
+     * Pure: what Change picture's Search by keywords starts with: the programme's title tidied (PicKeywords.clean: no
+     * "Live:", no "S5 E3", no "Special", the channel's name taken off).
+     */
+    public static String keywordsOf(Programme p) {
+        if (p == null) return "";
+        String w = PicKeywords.clean(p.title, p.channel);
+        return w.isEmpty() ? p.title.trim() : w;
+    }
+
+    /**
+     * The pictures found by the family's own words (Change picture's Search by keywords; off the main thread): every
+     * answer that fits them (PicKeywords.score, looser than the app's own), best first, each checked; a few searches at
+     * most, each answer kept.
+     */
+    public List<Candidate> searchKeywords(Programme p, String words) {
+        List<Candidate> out = new ArrayList<>();
+        if (p == null || words == null || words.trim().isEmpty()) return out;
+        List<String> seen = new ArrayList<>();
+        for (PicKeywords.Hit h : keywordHits(p, p.all(), words, true, new boolean[1])) {
+            if (seen.contains(h.url) || !checked(h.url, p)) continue;
+            seen.add(h.url);
+            out.add(new Candidate(h.url, PicChoice.KEYWORDS));
+            if (out.size() >= 12) break;
+        }
+        return out;
+    }
+
+    /**
+     * A programme's pictures by its keywords (typed: the family's own words instead), best first: Sky's picture of a
+     * programme on the same channel that day with the same keywords (no search: Sky's day is read for its own step), then
+     * the searches, most specific first, at most PicKeywords.MOST_ASKED (by hand MOST_ASKED_BY_HAND), stopping at the
+     * first that fits unless every. What the searches found is kept by the keywords (another programme with the same
+     * keywords asks nothing); later[0] set when TMDB couldn't be asked now (nothing kept then).
+     */
+    List<PicKeywords.Hit> keywordHits(Programme p, List<Programme> all, String typed, boolean every, boolean[] later) {
+        boolean byHand = typed != null;
+        float least = byHand ? PicKeywords.BY_HAND : PicKeywords.AUTO;
+        List<PicKeywords.Hit> out = new ArrayList<>();
+        PicKeywords.Keys k = null;
+        Programme from = p;
+        if (byHand) {
+            k = PicKeywords.typed(typed, p.desc);
+        } else {
+            for (Programme v : all) {
+                String kind = PicSources.kindOf(v.channel, v.group, v.title, v.desc, v.category);
+                PicKeywords.Keys kv = PicKeywords.of(v.title, v.desc, v.channel, kind);
+                if (!kv.isEmpty()) {
+                    k = kv;
+                    from = v;
+                    break;
+                }
+            }
+        }
+        if (k == null || k.isEmpty()) return out;
+        long at = from.start - Catalogues.plusHours(from.channel) * HOUR;
+        // Sky's day for the channel: another of its programmes with the same keywords (asked for its own step already).
+        if (!byHand && !k.queries.isEmpty()) {
+            for (PicKeywords.Hit h : skyByKeywords(PicVersions.identity(from.channel), at, from.stop - Catalogues.plusHours(from.channel) * HOUR,
+                    k, least, from.title)) {
+                out.add(h);
+                if (!every) return out;
+            }
+        }
+        String cacheKey = "kw|" + (byHand ? "h|" : "a|") + k.cacheKey();
+        String had = titles.get(cacheKey);
+        if (had != null) {
+            for (String line : had.split("\n")) {
+                int tab = line.indexOf('\t');
+                if (tab > 0) out.add(new PicKeywords.Hit(line.substring(0, tab), "", line.substring(tab + 1), 1f));
+            }
+            return out;
+        }
+        int most = byHand ? PicKeywords.MOST_ASKED_BY_HAND : PicKeywords.MOST_ASKED, asked = 0;
+        List<PicKeywords.Hit> found = new ArrayList<>();
+        boolean wait = false;
+        // A game: its own picture any day (the same two sides), then the competition's.
+        if (k.sides != null && asked < most) {
+            asked++;
+            String q = Catalogues.sportsdbQuery(k.sides[0], k.sides[1]);
+            String json = fetch.text(String.format(Catalogues.SPORTSDB_EVENTS, enc(q)), DAY_MS);
+            if (json != null) found.addAll(PicKeywords.events(json, k.sides[0], k.sides[1], at));
+        }
+        for (String league : k.leagues) {
+            if (asked >= most || !every && !found.isEmpty()) break;
+            asked++;
+            String json = fetch.text(String.format(PicKeywords.SPORTSDB_LEAGUE, league), TITLES_MS);
+            if (json != null) {
+                List<PicKeywords.Hit> l = PicKeywords.league(json);
+                found.addAll(every ? l : l.subList(0, Math.min(1, l.size())));
+            }
+        }
+        // By the show's name, most specific first: TMDB (the app's key), then TVMaze.
+        ByKeywords tmdb = byKeywords;
+        // The title search asked TMDB for the title's own name already: not asked again by the same words.
+        String titled = "";
+        if (!byHand) {
+            String kind = PicSources.kindOf(from.channel, from.group, from.title, from.desc, from.category);
+            if (PicQuery.worth(from.title, from.channel, kind)) titled = PicQuery.norm(PicQuery.name(from.title));
+        }
+        for (String q : k.queries) {
+            if (asked >= most || !every && !found.isEmpty()) break;
+            if (tmdb != null && !PicQuery.norm(q).equals(titled)) {
+                asked++;
+                JSONObject j = tmdb.tmdb(q);
+                if (j == null) wait = true;
+                else found.addAll(PicKeywords.tmdb(j, q, k.support, byHand));
+            }
+            if (asked >= most || !every && best(found, least) != null) break;
+            asked++;
+            String json = fetch.text(String.format(PicKeywords.TVMAZE_SEARCH, enc(q)), TITLES_MS);
+            if (json != null) found.addAll(PicKeywords.tvmaze(json, q, k.support, byHand));
+        }
+        StringBuilder keep = new StringBuilder();
+        for (PicKeywords.Hit h : found) {
+            if (h.score < least || !usable(h.url, from)) continue;
+            out.add(h);
+            keep.append(h.url).append('\t').append(h.from).append('\n');
+        }
+        if (!wait) titles.put(cacheKey, keep.toString());
+        later[0] |= wait;
+        return out;
+    }
+
+    private static PicKeywords.Hit best(List<PicKeywords.Hit> hits, float least) {
+        for (PicKeywords.Hit h : hits) if (h.score >= least) return h;
+        return null;
+    }
+
+    /**
+     * Sky's pictures of the programmes on the channel's day (around the programme's time) whose titles have its keywords
+     * (PicKeywords.score both ways: "UCL Goals Show" at 10pm for "Live: UCL Goals Show Xtra" at 7pm; never a companion,
+     * "Harbour Extra" for "Harbour"), nearest first.
+     */
+    private List<PicKeywords.Hit> skyByKeywords(String key, long a, long b, PicKeywords.Keys k, float least, String title) {
+        List<PicKeywords.Hit> out = new ArrayList<>();
+        String sid = skyServices().get(SkyListing.keyOf(key));
+        if (sid == null) return out;
+        String q = k.queries.get(0);
+        List<Long> gaps = new ArrayList<>();
+        for (String date : days(a, b)) {
+            Catalogues.Listing l = skyDay(sid, date);
+            for (int i = 0; l != null && i < l.title.length; i++) {
+                // "Harbour Extra" is another programme than "Harbour".
+                if (PicKeywords.companion(l.title[i], title)) continue;
+                String other = PicKeywords.clean(l.title[i], key);
+                float sc = Math.min(PicKeywords.score(other, q, k.support, false),
+                        PicKeywords.score(q, other, new java.util.HashSet<>(PicKeywords.tokens(other)), false));
+                if (sc < least) continue;
+                String[] pics = SkyListing.pictures(l.pic[i], skyWidth);
+                if (pics.length == 0) continue;
+                long gap = Math.abs(l.start[i] - a);
+                int at = 0;
+                while (at < gaps.size() && gaps.get(at) <= gap) at++;
+                gaps.add(at, gap);
+                out.add(at, new PicKeywords.Hit(pics[0], l.title[i], SKY, sc));
+            }
+        }
+        return out;
     }
 
     // ---- by title and by game ----------------------------------------------------------------------------------------

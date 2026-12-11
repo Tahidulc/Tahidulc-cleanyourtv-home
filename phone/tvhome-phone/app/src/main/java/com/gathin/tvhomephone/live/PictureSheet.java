@@ -3,9 +3,12 @@ package com.gathin.tvhomephone.live;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.text.InputType;
 import android.text.TextUtils;
+import android.view.inputmethod.EditorInfo;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -27,7 +30,9 @@ import java.util.List;
  * every picture found for it from every source and every version of its channel (the guide, Sky, Freeview, Virgin
  * Media, the series picture, the match picture, the title search, the generic picture: ProgArt.candidates), best first in
  * the family's order, each as a 16:9 thumbnail with its source in words, the one shown now ticked; Reset to automatic at
- * the foot once one was chosen. A tap on one asks where: This programme (this airing, every version of the channel) or
+ * the foot once one was chosen. Search by keywords at the top: a tap shows the programme's keywords (its title tidied:
+ * PicFinder.keywordsOf) in a field to change or keep, Search looks by them (ProgArt.searchKeywords) and lists the pictures
+ * found under it, to choose as any other. A tap on one asks where: This programme (this airing, every version of the channel) or
  * Every time this show is on (its title, any channel); the choice is kept (PicturePrefs) and every screen shows it at once.
  */
 final class PictureSheet {
@@ -35,6 +40,8 @@ final class PictureSheet {
 
     /** The thumbnails (dp). */
     static final int THUMB_W = 128, THUMB_H = 72;
+    /** A picture's row in the list, by its address (its tag). */
+    static final String PIC = "pic:";
 
     /** Change picture for programme i of a channel's guide (nothing for an empty slot). */
     static BottomSheetDialog open(Context c, Channel ch, Guide.Schedule s, int i) {
@@ -53,6 +60,7 @@ final class PictureSheet {
     static void list(Context c, BottomSheetDialog sheet, LinearLayout box, Channel ch, Guide.Schedule s, int i) {
         box.removeAllViews();
         head(c, box, ch, s, i);
+        box.addView(keywords(c, sheet, box, ch, s, i));
         TextView wait = Ui.text(c, c.getString(R.string.pic_looking), 14, Ui.DIM, false);
         wait.setPadding(0, Ui.dp(c, 12), 0, Ui.dp(c, 12));
         box.addView(wait);
@@ -61,6 +69,118 @@ final class PictureSheet {
             box.removeView(wait);
             fill(c, sheet, box, ch, s, i, all, shown);
         });
+    }
+
+    /** The last words searched by (the programme's keywords at first), for the sheet's next look, and what they found. */
+    private static String lastWords, lastFor;
+    private static final java.util.Set<String> lastFound = new java.util.HashSet<>();
+
+    /**
+     * Search by keywords: a line with the words (the programme's title tidied); a tap opens a field with them to change and
+     * Search, and the pictures found are listed under it (each one asks where, as any other).
+     */
+    static View keywords(Context c, BottomSheetDialog sheet, LinearLayout box, Channel ch, Guide.Schedule s, int i) {
+        String id = ch.name + "|" + s.start[i] + "|" + s.title[i];
+        String start = id.equals(lastFor) && lastWords != null ? lastWords : ProgArt.keywordsOf(ch, s, i);
+        LinearLayout block = new LinearLayout(c);
+        block.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row = new LinearLayout(c);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int p = Ui.dp(c, 6);
+        row.setPadding(p, p, p, p);
+        row.setBackground(Ui.touch(c, false, 0, 14));
+        FrameLayout icon = new FrameLayout(c);
+        icon.setBackground(Ui.round(c, Ui.GLASS, 10));
+        ImageView glass = new ImageView(c);
+        glass.setImageResource(R.drawable.live_ic_search);
+        glass.setImageTintList(android.content.res.ColorStateList.valueOf(Ui.TEXT));
+        FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(Ui.dp(c, 28), Ui.dp(c, 28), Gravity.CENTER);
+        icon.addView(glass, gl);
+        row.addView(icon, new LinearLayout.LayoutParams(Ui.dp(c, THUMB_W), Ui.dp(c, THUMB_H)));
+        LinearLayout texts = new LinearLayout(c);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(Ui.dp(c, 14), 0, Ui.dp(c, 8), 0);
+        texts.addView(Ui.text(c, c.getString(R.string.pic_keywords), 15, Ui.TEXT, true));
+        TextView line = Ui.text(c, c.getString(R.string.pic_keywords_line, start), 13, Ui.DIM, false);
+        line.setMaxLines(2);
+        line.setEllipsize(TextUtils.TruncateAt.END);
+        texts.addView(line);
+        row.addView(texts, new LinearLayout.LayoutParams(0, -2, 1f));
+        block.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout field = new LinearLayout(c);
+        field.setGravity(Gravity.CENTER_VERTICAL);
+        field.setVisibility(View.GONE);
+        EditText words = new EditText(c);
+        words.setSingleLine(true);
+        words.setText(start);
+        words.setHint(R.string.pic_keywords_hint);
+        words.setHintTextColor(Ui.DIM);
+        words.setTextColor(Ui.TEXT);
+        words.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        words.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        field.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView go = LiveTvSettings.pill(c, c.getString(R.string.pic_keywords_go), true);
+        field.addView(go);
+        block.addView(field, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout found = new LinearLayout(c);
+        found.setOrientation(LinearLayout.VERTICAL);
+        block.addView(found, new LinearLayout.LayoutParams(-1, -2));
+        Runnable search = () -> {
+            String w = words.getText().toString().trim();
+            if (w.isEmpty()) return;
+            lastWords = w;
+            lastFor = id;
+            line.setText(c.getString(R.string.pic_keywords_line, w));
+            found.removeAllViews();
+            TextView wait = Ui.text(c, c.getString(R.string.pic_keywords_looking, w), 14, Ui.DIM, false);
+            wait.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 8));
+            found.addView(wait);
+            ProgArt.searchKeywords(c, ch, s, i, w, all -> {
+                if (sheet != null && !sheet.isShowing()) return;
+                showFound(c, sheet, box, found, ch, s, i, w, all);
+            });
+        };
+        row.setOnClickListener(v -> {
+            field.setVisibility(View.VISIBLE);
+            words.requestFocus();
+            words.setSelection(words.getText().length());
+        });
+        go.setOnClickListener(v -> search.run());
+        words.setOnEditorActionListener((v, action, e) -> {
+            if (action != EditorInfo.IME_ACTION_SEARCH && action != EditorInfo.IME_ACTION_DONE) return false;
+            search.run();
+            return true;
+        });
+        block.setTag(search);
+        if (id.equals(lastFor) && lastWords != null) {
+            // Back from where: the words searched and what they found again (kept: nothing asked twice).
+            field.setVisibility(View.VISIBLE);
+            search.run();
+        }
+        return block;
+    }
+
+    /** What Search by keywords found, listed under it (none: a line saying so). */
+    static void showFound(Context c, BottomSheetDialog sheet, LinearLayout box, LinearLayout found, Channel ch, Guide.Schedule s, int i,
+                          String words, List<PicFinder.Candidate> all) {
+        found.removeAllViews();
+        lastFound.clear();
+        for (PicFinder.Candidate k : all) lastFound.add(k.url);
+        for (int n = 0; n < box.getChildCount(); n++) {
+            View v = box.getChildAt(n);
+            if (v.getTag() instanceof String && ((String) v.getTag()).startsWith(PIC)) {
+                v.setVisibility(lastFound.contains(((String) v.getTag()).substring(PIC.length())) ? View.GONE : View.VISIBLE);
+            }
+        }
+        TextView said = Ui.text(c, all.isEmpty() ? c.getString(R.string.pic_keywords_none, words)
+                : c.getResources().getQuantityString(R.plurals.pic_keywords_found, all.size(), all.size(), words), 13, Ui.DIM, false);
+        said.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 4));
+        found.addView(said);
+        for (PicFinder.Candidate k : all) {
+            View row = row(c, k.url, PicChoice.label(k.source), about(k.source), false);
+            row.setOnClickListener(v -> where(c, sheet, box, ch, s, i, k));
+            found.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
     }
 
     private static void head(Context c, LinearLayout box, Channel ch, Guide.Schedule s, int i) {
@@ -88,6 +208,9 @@ final class PictureSheet {
             boolean now = k.url.equals(shown);
             View row = row(c, k.url, PicChoice.label(k.source), now ? c.getString(R.string.pic_shown_now) : about(k.source), now);
             row.setOnClickListener(v -> where(c, sheet, box, ch, s, i, k));
+            // Listed once: one Search by keywords found is shown under it.
+            row.setTag(PIC + k.url);
+            if (lastFound.contains(k.url) && (ch.name + "|" + s.start[i] + "|" + s.title[i]).equals(lastFor)) row.setVisibility(View.GONE);
             box.addView(row, new LinearLayout.LayoutParams(-1, -2));
         }
         if (ProgArt.chosen(c, ch, s, i)) {
@@ -196,6 +319,7 @@ final class PictureSheet {
             case PicChoice.SERIES: return "The season's or series' picture";
             case PicChoice.MATCH: return "The game's own picture, or its crests";
             case PicChoice.TITLE: return "Found by its title";
+            case PicChoice.KEYWORDS: return "Found by its keywords";
             default: return "Drawn for its kind";
         }
     }

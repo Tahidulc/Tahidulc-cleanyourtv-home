@@ -445,6 +445,49 @@ final class ProgrammePictures {
         }
     }
 
+    /** What Change picture's Search by keywords starts with for programme i: its title tidied (PicFinder.keywordsOf). */
+    static String keywordsOf(Channel ch, Guide.Schedule s, int i) {
+        if (ch == null || s == null || i < 0 || i >= s.start.length) return "";
+        return PicFinder.keywordsOf(new PicFinder.Programme(ch.name, ch.group, s.title[i], s.desc[i], s.category(i), s.start[i], s.stop[i],
+                s.pic(i), ""));
+    }
+
+    /** What Search by keywords found. */
+    interface Searched {
+        void searched(List<PicFinder.Candidate> found);
+    }
+
+    /**
+     * The pictures found by the family's own words for programme i (PicFinder.searchKeywords: TheSportsDB, TMDB and
+     * TVMaze, each answer scored and checked): on a look-up's thread, first in line; then on the main thread.
+     */
+    static void searchKeywords(Context c, Channel ch, Guide.Schedule s, int i, String words, Searched then) {
+        if (ch == null || s == null || i < 0 || i >= s.start.length) return;
+        Context app = c.getApplicationContext();
+        appContext = app;
+        PicFinder.Programme own = new PicFinder.Programme(ch.name, ch.group, s.title[i], s.desc[i], s.category(i), s.start[i], s.stop[i],
+                s.pic(i), com.gathin.homefieldtv.engine.LogoPack.url(ch));
+        Runnable job = () -> {
+            List<PicFinder.Candidate> found;
+            try {
+                found = new ArrayList<>(SkyGuide.finder(app).searchKeywords(own, words));
+            } catch (RuntimeException e) {
+                found = new ArrayList<>();
+            }
+            List<PicFinder.Candidate> got = found;
+            com.gathin.homefieldtv.engine.Exec.main(() -> then.searched(got));
+        };
+        if (com.gathin.homefieldtv.engine.Exec.inline) {
+            job.run();
+            return;
+        }
+        synchronized (queue) {
+            queue.ask(job);
+            start();
+            queue.notifyAll();
+        }
+    }
+
     private static void addDrawn(List<PicFinder.Candidate> all, String url) {
         if (url == null || url.isEmpty()) return;
         for (PicFinder.Candidate k : all) if (k.url.equals(url)) return;

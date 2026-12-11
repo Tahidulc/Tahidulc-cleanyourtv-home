@@ -28,7 +28,10 @@ import java.util.List;
  *   Pictures   every picture found for the programme, from every source and every version of its channel (the guide,
  *              Sky, Freeview, Virgin Media, the series picture, the match picture, the title search, the generic
  *              picture: ProgrammePictures.candidates), best first in the family's order, each as a 16:9 thumbnail with
- *              its source in words; the one shown now ticked; Reset to automatic at the foot once one was chosen
+ *              its source in words; the one shown now ticked; Reset to automatic at the foot once one was chosen.
+ *              Search by keywords at the top: OK opens the on-screen keyboard (RenameScreen) with the programme's
+ *              keywords in it (its title tidied: PicFinder.keywordsOf), to change or keep; Done searches by them
+ *              (ProgrammePictures.searchKeywords) and the pictures found are listed under it, to choose as any other
  *   Where      This programme (this airing, on every version of the channel) or Every time this show is on (its title,
  *              on any channel): OK keeps it (PicturePrefs), the card closes and every screen shows it at once
  * </pre>
@@ -43,7 +46,7 @@ final class PictureScreen extends Screen {
     /** A picture's line and its 16:9 thumbnail; a choice's line (Where). */
     static final float ROW = 132f, THUMB_W = 208f, THUMB_H = 117f, CHOICE = 96f;
     static final int BASE = 0xE60E0E12, THUMB_GROUND = 0xFF20232B;
-    static final String RESET = "reset";
+    static final String RESET = "reset", SEARCH = "search";
     static final int PICTURES = 0, WHERE = 1;
 
     private final Channel ch;
@@ -60,6 +63,10 @@ final class PictureScreen extends Screen {
     private int step = PICTURES, focus, where;
     private float scroll;
     private PicFinder.Candidate picked;
+    /** Search by keywords: the words (the title tidied at first), what they found (null: not searched), whether it looks. */
+    private String keywords;
+    private List<PicFinder.Candidate> searched;
+    private boolean searching;
 
     PictureScreen(TvActivity tv, Channel ch, Guide.Schedule s, int i) {
         super(tv);
@@ -94,7 +101,8 @@ final class PictureScreen extends Screen {
             offered = all;
             shown = now == null ? "" : now;
             layOut();
-            // The remote on the one shown now.
+            // The remote on the one shown now (else the first picture, past Search by keywords).
+            focus = rows.size() > 1 && rows.get(1) instanceof PicFinder.Candidate ? 1 : 0;
             for (int k = 0; k < rows.size(); k++) {
                 if (rows.get(k) instanceof PicFinder.Candidate && ((PicFinder.Candidate) rows.get(k)).url.equals(shown)) focus = k;
             }
@@ -105,7 +113,15 @@ final class PictureScreen extends Screen {
 
     private void layOut() {
         rows.clear();
-        if (offered != null) rows.addAll(offered);
+        rows.add(SEARCH);
+        if (searched != null) rows.addAll(searched);
+        if (offered != null) {
+            for (PicFinder.Candidate k : offered) {
+                boolean twice = false;
+                if (searched != null) for (PicFinder.Candidate f : searched) twice |= f.url.equals(k.url);
+                if (!twice) rows.add(k);
+            }
+        }
         if (ProgrammePictures.chosen(tv, ch, s, i)) rows.add(RESET);
         focus = Math.max(0, Math.min(focus, rows.size() - 1));
         settle();
@@ -136,6 +152,13 @@ final class PictureScreen extends Screen {
         }
         if (focus < 0 || focus >= rows.size()) return;
         Object row = rows.get(focus);
+        if (SEARCH.equals(row)) {
+            if (searching) return;
+            tv.push(new RenameScreen(tv, "Search pictures by keywords", keywords(), words -> {
+                if (!words.trim().isEmpty()) search(words.trim());
+            }));
+            return;
+        }
         if (RESET.equals(row)) {
             ProgrammePictures.reset(tv, ch, s, i);
             Toast.makeText(tv, "Automatic picture again for " + s.title[i], Toast.LENGTH_SHORT).show();
@@ -146,6 +169,29 @@ final class PictureScreen extends Screen {
         step = WHERE;
         where = 0;
         if (card != null) card.invalidate();
+    }
+
+    /** The words Search by keywords starts with: the last searched, else the programme's title tidied. */
+    String keywords() {
+        if (keywords == null) keywords = ProgrammePictures.keywordsOf(ch, s, i);
+        return keywords;
+    }
+
+    /** Pictures looked for by these words (off the main thread), listed under Search by keywords as they come. */
+    void search(String words) {
+        keywords = words;
+        searching = true;
+        searched = null;
+        layOut();
+        ProgrammePictures.searchKeywords(tv, ch, s, i, words, found -> {
+            searching = false;
+            searched = found;
+            layOut();
+            // The remote on the first found (or on the search again, when none).
+            focus = found.isEmpty() ? 0 : 1;
+            settle();
+            if (card != null) card.invalidate();
+        });
     }
 
     /** Back from Where: the pictures again (the card stays); from the pictures, the card closes. */
@@ -186,12 +232,17 @@ final class PictureScreen extends Screen {
 
     String url(int k) {
         Object r = rows.get(k);
-        return r instanceof PicFinder.Candidate ? ((PicFinder.Candidate) r).url : RESET;
+        return r instanceof PicFinder.Candidate ? ((PicFinder.Candidate) r).url : (String) r;
     }
 
     String source(int k) {
         Object r = rows.get(k);
-        return r instanceof PicFinder.Candidate ? ((PicFinder.Candidate) r).source : RESET;
+        return r instanceof PicFinder.Candidate ? ((PicFinder.Candidate) r).source : (String) r;
+    }
+
+    /** Tests: the pictures Search by keywords found (null: not searched yet). */
+    List<PicFinder.Candidate> searched() {
+        return searched;
     }
 
     String shownNow() {
@@ -254,6 +305,7 @@ final class PictureScreen extends Screen {
                 if (y > CARD_TOP + CARD_H || y + ROW < body - 8f) continue;
                 Object row = rows.get(k);
                 if (row instanceof PicFinder.Candidate) drawPicture(c, (PicFinder.Candidate) row, y, k == focus);
+                else if (SEARCH.equals(row)) drawSearch(c, y, k == focus);
                 else drawReset(c, y, k == focus);
             }
             float foot = top + rows.size() * ROW + 40f;
@@ -309,6 +361,28 @@ final class PictureScreen extends Screen {
             aboutP.setColor(lit ? Look07.INK2 : Look07.L3);
             c.drawText(Ui.fit(now ? "Shown now" : about(k.source), aboutP, Ui.f(room)), Ui.f(textX), Ui.f(cy + 22f), aboutP);
             if (now) Icons07.draw(c, Icons07.CHECK, Ui.f(right - 34f), Ui.f(cy), Ui.f(26f), lit ? Look07.INK : Look07.GREEN);
+            aboutP.setColor(Look07.L3);
+        }
+
+        /** Search by keywords: a magnifier where a picture goes, the words to search by under it (or what it found). */
+        private void drawSearch(Canvas c, float y, boolean lit) {
+            rowGround(c, y, ROW, lit, false);
+            float left = CARD_LEFT + PAD, right = CARD_LEFT + CARD_W - PAD, cy = y + (ROW - 8f) / 2f;
+            float tx0 = left + 12f, ty0 = cy - THUMB_H / 2f;
+            box.set(Ui.f(tx0), Ui.f(ty0), Ui.f(tx0 + THUMB_W), Ui.f(ty0 + THUMB_H));
+            float rad = Ui.f(Look07.R_TILE);
+            fill.setColor(lit ? 0x33000000 : THUMB_GROUND);
+            c.drawRoundRect(box, rad, rad, fill);
+            Icons07.draw(c, Icons07.SEARCH, box.centerX(), box.centerY(), Ui.f(36f), lit ? Look07.INK : Look07.L2);
+            float textX = tx0 + THUMB_W + 22f, room = right - 14f - textX;
+            titleP.setColor(lit ? Look07.INK : Look07.L1);
+            c.drawText("Search by keywords", Ui.f(textX), Ui.f(cy - 6f), titleP);
+            aboutP.setColor(lit ? Look07.INK2 : Look07.L3);
+            String line = searching ? "Looking for “" + keywords + "”…"
+                    : searched == null ? "“" + keywords() + "”  ·  OK to change the words"
+                    : searched.isEmpty() ? "Nothing found for “" + keywords + "”: OK to try other words"
+                    : searched.size() + (searched.size() == 1 ? " picture" : " pictures") + " for “" + keywords + "”  ·  OK to search again";
+            c.drawText(Ui.fit(line, aboutP, Ui.f(room)), Ui.f(textX), Ui.f(cy + 22f), aboutP);
             aboutP.setColor(Look07.L3);
         }
 
@@ -372,6 +446,7 @@ final class PictureScreen extends Screen {
             case PicChoice.SERIES: return "The season's or series' picture";
             case PicChoice.MATCH: return "The game's own picture, or its crests";
             case PicChoice.TITLE: return "Found by its title";
+            case PicChoice.KEYWORDS: return "Found by its keywords";
             default: return "Drawn for its kind, or the channel's own";
         }
     }

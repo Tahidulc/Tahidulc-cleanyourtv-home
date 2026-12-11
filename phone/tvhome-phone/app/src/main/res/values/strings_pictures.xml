@@ -13,6 +13,16 @@
     <string name="pic_kept_once">Picture kept for this programme</string>
     <string name="pic_kept_show">Picture kept for %1$s every time it is on</string>
     <string name="pic_back">Other pictures</string>
+    <string name="pic_keywords">Search by keywords</string>
+    <string name="pic_keywords_line">“%1$s”: tap to change the words and search</string>
+    <string name="pic_keywords_hint">A show, a team, a competition</string>
+    <string name="pic_keywords_go">Search</string>
+    <string name="pic_keywords_looking">Looking for “%1$s”…</string>
+    <string name="pic_keywords_none">Nothing found for “%1$s”: try other words</string>
+    <plurals name="pic_keywords_found">
+        <item quantity="one">%1$d picture for “%2$s”</item>
+        <item quantity="other">%1$d pictures for “%2$s”</item>
+    </plurals>
     <string name="pic_settings">Programme pictures</string>
     <string name="pic_settings_prefer">Prefer</string>
     <string name="pic_settings_order">Order</string>

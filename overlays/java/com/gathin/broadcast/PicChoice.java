@@ -23,7 +23,7 @@ import java.util.Map;
  *
  * <pre>
  *   Prefs     which pictures they prefer: an order of the sources (the guide, Sky, Freeview, Virgin Media, the series
- *             picture, the match picture, the title search, the generic picture) PicFinder ranks every version's
+ *             picture, the match picture, the title search, the keyword search, the generic picture) PicFinder ranks every version's
  *             pictures by, as it comes (Automatic: the order before; on Sky's family, every Sky channel and TNT Sports,
  *             Sky's episode picture, then Sky's series picture, then the guide's own),
  *             a preset (broadcasters', the guide's, match pictures first) or their own order
@@ -39,10 +39,10 @@ public final class PicChoice {
     private PicChoice() {}
 
     public static final String GUIDE = "guide", SKY = "sky", FREEVIEW = "freeview", VIRGIN = "virgin", SERIES = "series", MATCH = "match",
-            TITLE = "title", GENERIC = "generic";
+            TITLE = "title", KEYWORDS = "keywords", GENERIC = "generic";
     /** Every source, in the order the pictures were always looked for (Automatic's order). */
     public static final List<String> SOURCES = Collections.unmodifiableList(Arrays.asList(GUIDE, SKY, FREEVIEW, VIRGIN, SERIES, MATCH,
-            TITLE, GENERIC));
+            TITLE, KEYWORDS, GENERIC));
 
     /** The presets, then the family's own order. */
     public static final int AUTO = 0, BROADCASTERS = 1, GUIDE_FIRST = 2, MATCH_FIRST = 3, CUSTOM = 4;
@@ -63,6 +63,7 @@ public final class PicChoice {
             case SERIES: return "The series picture";
             case MATCH: return "The match picture";
             case TITLE: return "The title search";
+            case KEYWORDS: return "The keyword search";
             case GENERIC: return "The generic picture";
             default: return source;
         }
@@ -81,6 +82,7 @@ public final class PicChoice {
             case PicFinder.CREST: return MATCH;
             case PicFinder.TVMAZE:
             case PicFinder.TMDB: return TITLE;
+            case PicFinder.KEYWORDS: return KEYWORDS;
             default: return GENERIC;
         }
     }
@@ -88,8 +90,8 @@ public final class PicChoice {
     /** Pure: a preset's order of the sources (AUTO's and GUIDE_FIRST's the same; AUTO puts Sky first on Sky's channels). */
     public static List<String> preset(int p) {
         switch (p) {
-            case BROADCASTERS: return list(SKY, FREEVIEW, VIRGIN, SERIES, GUIDE, MATCH, TITLE, GENERIC);
-            case MATCH_FIRST: return list(MATCH, SKY, FREEVIEW, VIRGIN, SERIES, GUIDE, TITLE, GENERIC);
+            case BROADCASTERS: return list(SKY, FREEVIEW, VIRGIN, SERIES, GUIDE, MATCH, TITLE, KEYWORDS, GENERIC);
+            case MATCH_FIRST: return list(MATCH, SKY, FREEVIEW, VIRGIN, SERIES, GUIDE, TITLE, KEYWORDS, GENERIC);
             default: return SOURCES;
         }
     }
@@ -98,7 +100,11 @@ public final class PicChoice {
         return Collections.unmodifiableList(Arrays.asList(s));
     }
 
-    /** Pure: an order as kept ("sky,guide,..."), every source once: unknown ones left out, missing ones added in SOURCES' order. */
+    /**
+     * Pure: an order as kept ("sky,guide,..."), every source once: unknown ones left out, missing ones added in SOURCES'
+     * order, each just after the source before it in SOURCES (an order kept before the keyword search was added has it
+     * after its title search, before the generic picture).
+     */
     public static List<String> parseOrder(String kept) {
         List<String> out = new ArrayList<>(SOURCES.size());
         if (kept != null) {
@@ -107,7 +113,14 @@ public final class PicChoice {
                 if (SOURCES.contains(t) && !out.contains(t)) out.add(t);
             }
         }
-        for (String s : SOURCES) if (!out.contains(s)) out.add(s);
+        boolean given = !out.isEmpty();
+        for (int k = 0; k < SOURCES.size(); k++) {
+            String s = SOURCES.get(k);
+            if (out.contains(s)) continue;
+            int before = k == 0 || !given ? -1 : out.indexOf(SOURCES.get(k - 1));
+            if (before >= 0 && KEYWORDS.equals(s)) out.add(before + 1, s);
+            else out.add(s);
+        }
         return Collections.unmodifiableList(out);
     }
 

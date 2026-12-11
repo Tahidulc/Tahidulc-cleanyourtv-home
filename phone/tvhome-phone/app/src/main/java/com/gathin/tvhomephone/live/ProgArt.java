@@ -446,6 +446,42 @@ final class ProgArt {
         else CHOOSING.execute(job);
     }
 
+    /** What Change picture's Search by keywords starts with for programme i: its title tidied (PicFinder.keywordsOf). */
+    static String keywordsOf(Channel ch, Guide.Schedule s, int i) {
+        if (ch == null || s == null || i < 0 || i >= s.start.length) return "";
+        return PicFinder.keywordsOf(new PicFinder.Programme(ch.name, ch.group, s.title[i], s.desc == null ? "" : s.desc[i], s.category(i),
+                s.start[i], s.stop[i], s.pic(i), ch.logo));
+    }
+
+    /** What Search by keywords found. */
+    interface Searched {
+        void searched(List<PicFinder.Candidate> found);
+    }
+
+    /**
+     * The pictures found by the family's own words for programme i (PicFinder.searchKeywords: TheSportsDB, TMDB and
+     * TVMaze, each answer scored and checked): off the main thread, then on it.
+     */
+    static void searchKeywords(Context c, Channel ch, Guide.Schedule s, int i, String words, Searched then) {
+        if (ch == null || s == null || i < 0 || i >= s.start.length) return;
+        if (app == null) app = c.getApplicationContext();
+        Context a = app;
+        PicFinder.Programme p = new PicFinder.Programme(ch.name, ch.group, s.title[i], s.desc == null ? "" : s.desc[i], s.category(i),
+                s.start[i], s.stop[i], s.pic(i), ch.logo);
+        Runnable job = () -> {
+            List<PicFinder.Candidate> found;
+            try {
+                found = new ArrayList<>(finder(a).searchKeywords(p, words));
+            } catch (RuntimeException e) {
+                found = new ArrayList<>();
+            }
+            List<PicFinder.Candidate> got = found;
+            ProgPics.main().post(() -> then.searched(got));
+        };
+        if (UNDER_TEST) job.run();
+        else CHOOSING.execute(job);
+    }
+
     /** The picture the family chose for programme i (this airing, or every time the show is on), on every version. */
     static void choose(Context c, Channel ch, Guide.Schedule s, int i, String url, String source, int scope) {
         if (ch == null || s == null || i < 0 || i >= s.start.length) return;
@@ -511,6 +547,8 @@ final class ProgArt {
             if (finder == null) {
                 File dir = c == null ? null : new File(c.getCacheDir(), "guide-pictures");
                 finder = new PicFinder(dir, ProgArt::tmdb, WIDTH, WIDTH);
+                // TMDB by keywords too (the keyword search, after the title's), a little apart as the title's.
+                finder.keywords(ProgArt::tmdbWords);
                 // Ranked in the family's order (Settings › Appearance › Programme pictures).
                 finder.prefer(PicturePrefs.prefs(c));
             }
@@ -721,6 +759,32 @@ final class ProgArt {
             }
         }
         return new String[]{still, series};
+    }
+
+    /**
+     * TMDB's search for words for the finder's keyword search (its worker's thread): kept on disk a fortnight (Tmdb.getKept),
+     * a search a little apart; an empty answer without a key, null when TMDB can't be asked now.
+     */
+    static JSONObject tmdbWords(String words) {
+        Context c = app;
+        if (c == null || words == null || words.trim().isEmpty() || !Tmdb.ready(c)) return new JSONObject();
+        long wait = lastSearch + SPACING_MS - System.currentTimeMillis();
+        if (wait > 0) {
+            try {
+                Thread.sleep(wait);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+        }
+        lastSearch = System.currentTimeMillis();
+        try {
+            String q = java.net.URLEncoder.encode(words.trim(), "UTF-8");
+            return Tmdb.getKept(c, "search/multi?query=" + q + "&include_adult=false&language=en-GB", SEASON_KEEP_MS);
+        } catch (IOException | RuntimeException e) {
+            // Away from the network or TMDB busy: looked for again later.
+            return null;
+        }
     }
 
     private static String url(String path) {

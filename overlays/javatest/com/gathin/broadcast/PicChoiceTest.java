@@ -185,7 +185,7 @@ public class PicChoiceTest {
 
     @Test public void automaticPutsSkysEpisodeThenSeriesThenTheGuideFirstOnSkysFamilyOnly() {
         List<String> family = Arrays.asList(PicChoice.SKY, PicChoice.SERIES, PicChoice.GUIDE, PicChoice.FREEVIEW, PicChoice.VIRGIN,
-                PicChoice.MATCH, PicChoice.TITLE, PicChoice.GENERIC);
+                PicChoice.MATCH, PicChoice.TITLE, PicChoice.KEYWORDS, PicChoice.GENERIC);
         for (String ch : new String[]{"Sky Sports Main Event UHD", "UK: Sky Sports Golf HD", "Sky Sports+", "Sky Cinema Premiere +1",
                 "Sky Atlantic", "Sky Showcase HD", "Sky Max", "Sky Replay", "Sky News", "Sky Kids", "TNT Sports 4 HD", "TNT Sports Ultimate",
                 "TNT Sports Box Office", "BT Sport 2", "BT Sport Ultimate"}) {

@@ -606,6 +606,35 @@ public final class Tmdb {
         }
     }
 
+    /** TMDB's search for words (search/multi) kept from before on the TV (a fortnight), else null. */
+    static JSONObject keptWords(Context c, String words) {
+        JSONObject j = read(file(c, "kw|" + plainWords(words)));
+        if (j == null) return null;
+        long age = System.currentTimeMillis() - j.optLong("_at");
+        return age < 0 || age > KEEP_MS ? null : j;
+    }
+
+    /**
+     * TMDB's search for words (search/multi, the programme pictures' keyword search), asked now with the launcher's key
+     * and kept; null without a key or when TMDB couldn't be asked. Off the main thread.
+     */
+    static JSONObject searchWords(Context c, String words) {
+        String k = key(c);
+        if (k == null) return null;
+        try {
+            JSONObject j = get(k, "search/multi?query=" + enc(words) + "&include_adult=false&language=en-GB");
+            j.put("_at", System.currentTimeMillis());
+            write(file(c, "kw|" + plainWords(words)), j.toString());
+            return j;
+        } catch (IOException | JSONException e) {
+            return null;
+        }
+    }
+
+    private static String plainWords(String words) {
+        return words == null ? "" : words.trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
+    }
+
     /** One TMDB answer; an error never carries the address (the key is in it). */
     private static JSONObject get(String key, String path) throws IOException, JSONException {
         HttpURLConnection h;

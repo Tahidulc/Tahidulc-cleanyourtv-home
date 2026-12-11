@@ -164,6 +164,20 @@ public final class WiderPictures {
         return !m.backdrop.isEmpty() ? m.backdrop : m.poster;
     }
 
+    /**
+     * TMDB's search for words, for the programme pictures' keyword search (PicFinder.ByKeywords; off the main thread):
+     * kept from before, else asked now within the same spacing as the title searches; an empty answer without a key,
+     * null when not now (spaced out, or TMDB couldn't be asked).
+     */
+    public static org.json.JSONObject keywords(Context c, String words) {
+        if (words == null || words.trim().isEmpty()) return new org.json.JSONObject();
+        org.json.JSONObject kept = Tmdb.keptWords(c, words);
+        if (kept != null) return kept;
+        if (!Tmdb.ready(c)) return new org.json.JSONObject();
+        if (!mayAsk(System.currentTimeMillis())) return null;
+        return Tmdb.searchWords(c, words);
+    }
+
     /** Whether a search may go now (spaced SPACING_MS, at most BURST in WINDOW_MS); counted when it may. */
     static synchronized boolean mayAsk(long now) {
         if (now - windowAt > WINDOW_MS || now < windowAt) {
