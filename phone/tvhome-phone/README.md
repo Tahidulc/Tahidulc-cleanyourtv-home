@@ -1010,4 +1010,6 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 
 **Pictures by keywords (5.87).** Programme pictures are also found by keywords from the title and description, and Change picture has Search by keywords.
 
+**Broadcast lower thirds (5.88).** Pop up on screen uses new lower thirds in every scoreboard style, with player photos and the team's main kit colour.
+
 **The playlist's own categories.** Watch's Movies is every film category your IPTV playlist gives (Xtream's get_vod_categories, an M3U's group-title) in the provider's order and with its names, TV shows its series categories, and Discover Continue watching, My list and a mix of the two; Home's films and TV rows are the first of each. With several playlists, each category is named for its playlist. A category for adults (XXX, Adult, 18+) or one hidden from Live TV's groups never shows. TMDB only gives a title's pictures and words, found by its name and year as it is opened; a title plays from its playlist and from your TorBox, both listed under Play, and TorBox is looked in only for the title opened.
