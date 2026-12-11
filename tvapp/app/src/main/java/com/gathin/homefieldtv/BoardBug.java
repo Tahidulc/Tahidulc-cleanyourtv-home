@@ -547,6 +547,16 @@ final class BoardBug extends View {
         return com.gathin.broadcast.LineupsBar.theme(style.name(), watched, compSlug, compName);
     }
 
+    /**
+     * The on-screen notifications' lower third in this board's look (LowerThird.skin): its style, the competition it
+     * shows, as the line-ups' bar has them.
+     */
+    com.gathin.broadcast.LowerThird.Skin lowerThirdSkin() {
+        CompBug.Kind k = kind();
+        CompBug.Kind watched = k != null && !k.kitted() && !k.lab() ? k : gameKind;
+        return com.gathin.broadcast.LowerThird.skin(style.name(), watched, compSlug, compName);
+    }
+
     /** The kit a side wears for the line-ups' bar: the board's own (Tiles'). */
     com.gathin.broadcast.TilesBoard.Kit lineupsKit(boolean home) {
         return kitOf(home);

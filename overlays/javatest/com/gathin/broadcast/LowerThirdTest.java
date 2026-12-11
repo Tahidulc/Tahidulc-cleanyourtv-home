@@ -1,0 +1,457 @@
+package com.gathin.broadcast;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.RectF;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The broadcast lower third the scoreboard's notifications pop up as on screen (LowerThird): about 900 px wide at 1080p
+ * and scaled with the screen, its label tab, bar and info strip; every kind of event read from the alerts as the apps
+ * build them; every scoreboard look its own version; the accent line in the side's main kit colour, its trim only where
+ * that clashes with the bar; long names fitting their room, nothing over anything else (the VAR decision's badge never
+ * over the name); its motion staged in and out. Made-up clubs (Whitebrook v Riverside) and players.
+ */
+@RunWith(RobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = 34)
+public class LowerThirdTest {
+    /** Every look the apps have (BoardBug.Style / OverlayBug.Style), and one no look knows. */
+    static final String[] STYLES = {"CLASSIC", "GLASS", "LIGHT", "CLUB", "MINIMAL", "CRESTS", "STACKED", "CARD", "FROSTED", "KITS",
+            "FLOODLIGHT", "SPLITKIT", "TICKER", "DUO", "LED", "TILES", "TILES_V2", "STACK_CARD", "BROADCAST_BAR", "TEAM_CAPSULE",
+            "SKY_STACK", "SKY_RIBBON", "COMPETITION", "SOMETHING_NEW"};
+    static final String LONG = "Maximiliano Alejandro Fernández-Castellanos de la Vega y Montenegro";
+
+    private static Context app() {
+        return RuntimeEnvironment.getApplication();
+    }
+
+    static LowerThird.Skin skin(String style) {
+        return LowerThird.skin(style, CompBug.Kind.PL, "eng.1", "Northern Shield");
+    }
+
+    static TilesBoard.Kit kit(int body, int trim) {
+        return new TilesBoard.Kit("home", body, trim, TilesBoard.Pattern.PLAIN, 0, false);
+    }
+
+    static LowerThird.Match match() {
+        LowerThird.Match m = new LowerThird.Match();
+        m.homeName = "Whitebrook";
+        m.awayName = "Riverside";
+        m.homeCode = "WHI";
+        m.awayCode = "RIV";
+        m.home = 2;
+        m.away = 1;
+        m.homeKit = kit(0xFF1B458F, 0xFFF2C230);
+        m.awayKit = kit(0xFFC8102E, 0xFFFFFFFF);
+        m.stats = "Possession 54% – 46%  ·  Shots 7 – 5  ·  On target 3 – 2";
+        LowerThird.Scorer a = new LowerThird.Scorer();
+        a.name = "J. Smith";
+        a.minute = "23'";
+        a.side = 1;
+        LowerThird.Scorer b = new LowerThird.Scorer();
+        b.name = "M. Okafor";
+        b.minute = "51' pen";
+        b.side = 2;
+        m.scorers.addAll(Arrays.asList(a, b));
+        return m;
+    }
+
+    /** The board's line-ups as ESPN gives them: a few players with numbers and places. */
+    static List<String[]> rows(String... names) {
+        List<String[]> out = new ArrayList<>();
+        for (int i = 0; i < names.length; i++) {
+            String[] p = new String[13];
+            Arrays.fill(p, "");
+            p[LineupsBar.P_NUMBER] = String.valueOf(9 + i);
+            p[LineupsBar.P_NAME] = names[i];
+            p[LineupsBar.P_POSITION] = i == 0 ? "F" : "CM";
+            p[LineupsBar.P_ID] = String.valueOf(100 + i);
+            out.add(p);
+        }
+        return out;
+    }
+
+    static LowerThird.Alert alert(String chip, String line) {
+        LowerThird.Alert a = new LowerThird.Alert();
+        a.chip = chip;
+        a.title = line;
+        a.line = line;
+        a.own = true;
+        a.side = 1;
+        a.homeRows = rows("Jordan Smith", "Theo Reyes");
+        a.awayRows = rows("Marco Okafor", "Eli Brandt");
+        return a;
+    }
+
+    /** An alert of every kind, as the apps build them (their chips and words). */
+    static Map<String, LowerThird.Alert> everyKind(String name) {
+        Map<String, LowerThird.Alert> m = new HashMap<>();
+        LowerThird.Alert goal = alert("GOAL", name + " 23'");
+        goal.assist = "Theo Reyes";
+        m.put(LowerThird.GOAL, goal);
+        m.put(LowerThird.OWN_GOAL, alert("GOAL", name + " 31' (og)"));
+        LowerThird.Alert pen = alert("PENALTY", "Foul in the box");
+        pen.player = name;
+        m.put(LowerThird.PEN_AWARDED, pen);
+        LowerThird.Alert miss = alert("PENALTY MISSED", "Over the bar");
+        miss.player = name;
+        m.put(LowerThird.PEN_MISSED, miss);
+        LowerThird.Alert saved = alert("PENALTY", "Saved by the keeper");
+        saved.player = name;
+        m.put(LowerThird.PEN_SAVED, saved);
+        m.put(LowerThird.YELLOW, alert("YELLOW CARD", name + " 34'"));
+        m.put(LowerThird.SECOND_YELLOW, alert("RED CARD", name + " 61' second yellow"));
+        m.put(LowerThird.RED, alert("RED CARD", name + " 61'"));
+        LowerThird.Alert sub = alert("SUBSTITUTION", "63'");
+        sub.on = new String[]{name, "Theo Reyes"};
+        sub.off = new String[]{"Jordan Smith", "Ari Long"};
+        sub.subsMinute = "63'";
+        m.put(LowerThird.SUB, sub);
+        LowerThird.Alert check = alert("VAR", "Checking for a penalty");
+        check.title = "Possible penalty";
+        check.varCheck = true;
+        m.put(LowerThird.VAR_CHECK, check);
+        LowerThird.Alert decision = alert("VAR", "Penalty overturned");
+        decision.title = "No penalty";
+        decision.player = name;
+        decision.pages = new String[][]{{"No penalty", "Penalty overturned"}, {"Why", "Contact outside the area"}};
+        m.put(LowerThird.VAR_DECISION, decision);
+        LowerThird.Alert hurt = alert("INJURY", name + " 70'");
+        hurt.tag = "Treatment on the pitch";
+        m.put(LowerThird.INJURY, hurt);
+        m.put(LowerThird.POTM, alert("PLAYER OF THE MATCH", name));
+        m.put(LowerThird.KICK_OFF, alert("KICK-OFF", "Whitebrook v Riverside"));
+        m.put(LowerThird.SECOND_HALF, alert("SECOND HALF", "Whitebrook 1–0 Riverside"));
+        m.put(LowerThird.HALF_TIME, alert("HALF TIME", "Whitebrook 1–0 Riverside"));
+        m.put(LowerThird.FULL_TIME, alert("FULL TIME", "Whitebrook 2–1 Riverside"));
+        LowerThird.Alert added = alert("ADDED TIME", "+4 minutes");
+        added.addedMins = 4;
+        m.put(LowerThird.ADDED, added);
+        LowerThird.Alert other = alert("WEATHER", "Light rain at the ground");
+        other.title = "12°C";
+        m.put(LowerThird.OTHER, other);
+        return m;
+    }
+
+    // ---- the kinds -------------------------------------------------------------------------------------------------------
+
+    @Test public void everyKindIsReadFromTheAlertsAsTheAppsBuildThem() {
+        Map<String, LowerThird.Alert> all = everyKind("Jordan Smith");
+        for (String kind : LowerThird.KINDS) {
+            LowerThird.Alert a = all.get(kind);
+            assertNotNull("an alert for " + kind, a);
+            assertEquals(kind, kind, LowerThird.kindOf(a));
+            LowerThird.Note n = LowerThird.note(a, match());
+            assertEquals(kind, n.kind);
+            assertFalse(kind, n.label.isEmpty());
+            assertFalse(kind, n.pages.isEmpty());
+        }
+        // A goal: his name apart from the minute, his number from the line-ups, the score after it, the assist after it.
+        LowerThird.Note g = LowerThird.note(all.get(LowerThird.GOAL), match());
+        assertEquals("23'", g.minute);
+        assertEquals("Smith", g.page(0).who.last);
+        assertEquals("9", g.page(0).who.number);
+        assertEquals("Striker", g.page(0).who.position);
+        assertEquals(2, g.scoreHome);
+        assertEquals(1, g.changed);
+        assertEquals("Reyes", g.page(0).second.last);
+        assertEquals("Assist", g.page(0).secondWord);
+        // An own goal counts for the other side: the player in his own club's kit.
+        LowerThird.Note og = LowerThird.note(all.get(LowerThird.OWN_GOAL), match());
+        assertEquals(2, og.page(0).who.side);
+        // Two substitutions at once: a page each, the one coming on and the one going off.
+        LowerThird.Note sub = LowerThird.note(all.get(LowerThird.SUB), match());
+        assertEquals(2, sub.pages.size());
+        assertEquals("Smith", sub.page(0).second.last);
+        // Half time's figures and full time's scorers.
+        assertTrue(LowerThird.note(all.get(LowerThird.HALF_TIME), match()).page(0).note.startsWith("Possession"));
+        assertEquals(LowerThird.WHITE, LowerThird.colourOf(LowerThird.FULL_TIME, 0));
+        // The decision's why after its line; the badge says the decision.
+        LowerThird.Note dec = LowerThird.note(all.get(LowerThird.VAR_DECISION), match());
+        assertEquals("NO PENALTY", dec.page(0).decision);
+        assertTrue(dec.page(0).note.contains("Contact outside the area"));
+        // A penalty missed as the launcher says it ("M. Okafor 88'", the miss in its tag): the taker, the minute, the miss.
+        LowerThird.Alert missed = alert("PENALTY MISSED", "Marco Okafor 88'");
+        missed.tag = "Over the bar";
+        LowerThird.Note pm = LowerThird.note(missed, match());
+        assertEquals(LowerThird.PEN_MISSED, pm.kind);
+        assertEquals("Okafor", pm.page(0).who.last);
+        assertEquals("88'", pm.minute);
+        assertEquals("Over the bar", pm.page(0).note);
+        // Another game's goal: its words, its clubs' crests, never this game's score.
+        LowerThird.Alert away = alert("GOAL", "Harbour Town 1–0 Westmere");
+        away.own = false;
+        LowerThird.Note other = LowerThird.note(away, match());
+        assertEquals(-1, other.scoreHome);
+        assertNull(other.page(0).who);
+    }
+
+    @Test public void theBoardsDataReadTheSameWayByBothApps() {
+        List<String[]> stats = new ArrayList<>();
+        stats.add(new String[]{"Possession", "54%", "46%"});
+        stats.add(new String[]{"Player of the match", "C. Player · 2 goals", "", "one"});
+        stats.add(new String[]{"Shots", "7", "5"});
+        stats.add(new String[]{"On target", "3", "2"});
+        stats.add(new String[]{"Corners", "4", "1"});
+        assertEquals("Possession 54% – 46%  ·  Shots 7 – 5  ·  On target 3 – 2", LowerThird.statsLine(stats));
+        assertEquals("", LowerThird.statsLine(null));
+        List<String[]> goals = new ArrayList<>();
+        goals.add(new String[]{"G|1|23'|Jordan Smith", "Jordan Smith", "23'", "home", "", "100"});
+        goals.add(new String[]{"G|1|51'|Marco Okafor", "Marco Okafor", "51'", "away", "pen", "200"});
+        goals.add(new String[]{"G|1|80'|Eli Brandt", "Eli Brandt", "80'", "home", "og", "201"});
+        Map<String, Bitmap> faces = new HashMap<>();
+        Bitmap face = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888);
+        faces.put("Jordan Smith", face);
+        List<LowerThird.Scorer> sc = LowerThird.scorersOf(goals, faces);
+        assertEquals(3, sc.size());
+        assertEquals("Smith", sc.get(0).name);
+        assertEquals(face, sc.get(0).photo);
+        assertEquals("51' pen", sc.get(1).minute);
+        assertEquals(2, sc.get(1).side);
+        assertEquals("80' OG", sc.get(2).minute);
+        assertNull(sc.get(1).photo);
+        assertEquals(2, LowerThird.scoreOf("2–1")[0]);
+        assertEquals(1, LowerThird.scoreOf("Whitebrook 2-1 Riverside")[1]);
+        assertEquals(-1, LowerThird.scoreOf(null)[0]);
+        List<String[]> events = new ArrayList<>();
+        events.add(new String[]{"23'", "Goal", "Jordan Smith", "home", "E|1", "Theo Reyes", "100", "101"});
+        events.add(new String[]{"40'", "Yellow Card", "Theo Reyes", "home", "E|2", "", "101", ""});
+        assertEquals("Theo Reyes", LowerThird.assistOf(events, "Jordan Smith")[0]);
+        assertEquals("101", LowerThird.assistOf(events, "J. Smith")[1]);
+        assertNull(LowerThird.assistOf(events, "Eli Brandt"));
+    }
+
+    // ---- fitting ---------------------------------------------------------------------------------------------------------
+
+    private static void inside(String what, RectF part, RectF room) {
+        if (part.isEmpty()) return;
+        assertTrue(what + " " + part + " in " + room, part.left >= room.left - 0.5f && part.right <= room.right + 0.5f);
+    }
+
+    private static void apart(String what, RectF a, RectF b) {
+        if (a.isEmpty() || b.isEmpty()) return;
+        assertFalse(what + " " + a + " over " + b, RectF.intersects(a, b));
+    }
+
+    @Test public void longNamesFitTheirRoomAndNothingRunsOverAnythingElseInEveryLook() {
+        LowerThird lt = new LowerThird(app());
+        for (String style : STYLES) {
+            LowerThird.Skin s = skin(style);
+            for (String name : new String[]{"Jordan Smith", LONG, "Ö"}) {
+                Map<String, LowerThird.Alert> all = everyKind(name);
+                for (String kind : LowerThird.KINDS) {
+                    LowerThird.Note n = LowerThird.note(all.get(kind), match());
+                    LowerThird.Geo g = LowerThird.geo(s, n);
+                    // about 900 px wide at 1080p, its bar its whole width
+                    assertEquals(LowerThird.NW, g.x1 - g.x0, 0f);
+                    for (int i = 0; i < n.pages.size(); i++) {
+                        String what = style + " " + kind + " page " + i + " " + name.length();
+                        LowerThird.Lay l = lt.lay(n, s, i);
+                        RectF room = new RectF(g.x0, l.room.top, g.x1, l.room.bottom);
+                        inside(what + " name", l.name, room);
+                        inside(what + " info", l.info, room);
+                        inside(what + " second", l.second, room);
+                        inside(what + " strip note", l.note, l.strip);
+                        inside(what + " strip detail", l.detail, room);
+                        inside(what + " the minute", l.minute, l.strip);
+                        for (RectF r : l.scorers) inside(what + " a scorer", r, l.strip);
+                        // the words stop short of the kind's pictogram, the badge and the score
+                        apart(what + " name/pictogram", l.name, l.pictogram);
+                        apart(what + " name/badge", l.name, l.badge);
+                        apart(what + " info/badge", l.info, l.badge);
+                        apart(what + " name/score", l.name, l.score);
+                        apart(what + " minute/score", l.minute, l.score);
+                        apart(what + " score/note", l.score, l.note);
+                        apart(what + " detail/note", l.detail, l.note);
+                        assertTrue(what, l.nameSize >= 14f || l.nameSaid.isEmpty());
+                    }
+                }
+            }
+        }
+    }
+
+    @Test public void aLongNameShrinksThenGoesToAnInitialThenIsCutNeverOverItsRoom() {
+        LowerThird lt = new LowerThird(app());
+        LowerThird.Skin s = skin("BROADCAST_BAR");
+        LowerThird.Note shortOne = LowerThird.note(everyKind("Jordan Smith").get(LowerThird.GOAL), match());
+        LowerThird.Lay a = lt.lay(shortOne, s, 0);
+        assertEquals(LowerThird.NAME_PX, a.nameSize, 0f);
+        assertTrue(a.nameSaid, "Jordan Smith".equalsIgnoreCase(a.nameSaid));
+        LowerThird.Note longOne = LowerThird.note(everyKind(LONG).get(LowerThird.GOAL), match());
+        LowerThird.Lay b = lt.lay(longOne, s, 0);
+        assertTrue(b.nameSize < LowerThird.NAME_PX);
+        assertFalse(LONG.equalsIgnoreCase(b.nameSaid));
+        assertTrue(b.nameSaid, b.nameSaid.startsWith("M. ") || b.nameSaid.endsWith("…"));
+    }
+
+    @Test public void theVarDecisionsBadgeNeverRunsOverTheName() {
+        LowerThird lt = new LowerThird(app());
+        String[] decisions = {"Goal", "No penalty", "Goal disallowed for offside in the build-up", "Red card upgraded after review"};
+        for (String style : STYLES) {
+            for (String dec : decisions) {
+                for (String name : new String[]{"Jordan Smith", LONG, "Theo Reyes-Castellanos Hernández"}) {
+                    LowerThird.Alert a = alert("VAR", "Overturned");
+                    a.title = dec;
+                    a.player = name;
+                    LowerThird.Note n = LowerThird.note(a, match());
+                    LowerThird.Lay l = lt.lay(n, skin(style), 0);
+                    String what = style + " " + dec + " " + name;
+                    assertFalse(what, l.badge.isEmpty());
+                    assertTrue(what + " name " + l.name + " badge " + l.badge, l.name.right <= l.badge.left - 8f);
+                    assertTrue(what + " info " + l.info + " badge " + l.badge, l.info.right <= l.badge.left - 8f);
+                    apart(what, l.badge, l.pictogram);
+                }
+            }
+        }
+    }
+
+    @Test public void theStripsNoteOnlyWhereThereIsRoomForIt() {
+        LowerThird lt = new LowerThird(app());
+        LowerThird.Skin s = skin("CLASSIC");
+        LowerThird.Alert card = alert("YELLOW CARD", "Jordan Smith 34'");
+        card.tag = "One more and he's banned";
+        LowerThird.Lay l = lt.lay(LowerThird.note(card, match()), s, 0);
+        assertTrue(l.noteShown);
+        // the assist and a long note: the note left out rather than squeezed
+        LowerThird.Alert goal = everyKind("Jordan Smith").get(LowerThird.GOAL);
+        goal.assist = "Theo Reyes-Castellanos Hernández de la Vega";
+        goal.mark = "pen";
+        LowerThird.Lay g = lt.lay(LowerThird.note(goal, match()), s, 0);
+        if (g.noteShown) assertTrue(g.note.width() > 0 && g.note.left >= g.detail.right);
+    }
+
+    // ---- the accent: the main kit colour ------------------------------------------------------------------------------------
+
+    @Test public void theAccentIsTheSidesMainKitColourItsTrimOnlyWhereThatClashes() {
+        int dark = 0xFF12141B, light = 0xFFF4F6FA;
+        TilesBoard.Kit blue = kit(0xFF1B458F, 0xFFF2C230);
+        TilesBoard.Kit black = kit(0xFF111111, 0xFFF2C230);
+        TilesBoard.Kit white = kit(0xFFFFFFFF, 0xFF0B2A6B);
+        TilesBoard.Kit allDark = kit(0xFF121318, 0xFF15161C);
+        assertEquals(0xFF1B458F, LowerThird.accent(blue, dark));
+        assertEquals(0xFF1B458F, LowerThird.accent(blue, light));
+        // the main colour too near the bar's ground: the trim
+        assertTrue(LowerThird.clashes(0xFF111111, dark));
+        assertEquals(0xFFF2C230, LowerThird.accent(black, dark));
+        assertEquals(0xFFFFFFFF, LowerThird.accent(white, dark));
+        assertEquals(0xFF0B2A6B, LowerThird.accent(white, light));
+        // both clash: the main colour moved until it reads, never the bar's own colour
+        int moved = LowerThird.accent(allDark, dark);
+        assertFalse(LowerThird.clashes(moved, dark) && BoardColours.contrast(moved, dark) < 3.0);
+        assertEquals(LowerThird.WHITE, LowerThird.accent(null, dark));
+    }
+
+    @Test public void eachLookIsItsOwnVersionAndSkyKeepsItsCompetitionColours() {
+        java.util.Set<String> keys = new java.util.HashSet<>();
+        for (String style : STYLES) {
+            LowerThird.Skin s = skin(style);
+            assertNotNull(style, s);
+            assertFalse(style, s.key.isEmpty());
+            keys.add(s.key);
+        }
+        // the mock-ups' eleven and the families the rest follow
+        assertTrue(keys.toString(), keys.size() >= 11);
+        assertEquals("classic", skin("CLUB").key);
+        assertEquals("glass", skin("FROSTED").key);
+        assertEquals("light", skin("FLOODLIGHT").key);
+        LowerThird.Skin sky = skin("SKY_STACK"), ribbon = skin("SKY_RIBBON");
+        assertTrue(sky.card);
+        assertEquals(LowerThird.RIBBON, ribbon.shape);
+        // the competition's colours, not a club's: the same whatever the clubs' kits are
+        assertEquals(sky.tabTop, LowerThird.skin("SKY_STACK", CompBug.Kind.PL, "eng.1", "Northern Shield").tabTop);
+        assertNotEquals(skin("TILES_V2").groundTop, LowerThird.skin("TILES_V2", CompBug.Kind.UCL, "uefa.champions", "Champions League").groundTop);
+    }
+
+    // ---- drawn ------------------------------------------------------------------------------------------------------------
+
+    private static int opaque(Bitmap b) {
+        int n = 0;
+        for (int y = 0; y < b.getHeight(); y += 3) for (int x = 0; x < b.getWidth(); x += 3) if ((b.getPixel(x, y) >>> 24) > 0xC0) n++;
+        return n;
+    }
+
+    @Test public void everyKindDrawsInEveryLookAtItsSizeScaledWithTheScreen() {
+        LowerThird lt = new LowerThird(app());
+        Map<String, LowerThird.Alert> all = everyKind("Jordan Smith");
+        for (String style : STYLES) {
+            LowerThird.Skin s = skin(style);
+            for (String kind : LowerThird.KINDS) {
+                LowerThird.Note n = LowerThird.note(all.get(kind), match());
+                LowerThird.Frames f = lt.render(n, s, 1920, 1080);
+                String what = style + " " + kind;
+                int[] size = LowerThird.size(s, n, 1920, 1080);
+                assertEquals(what, size[0], f.width);
+                assertEquals(what, size[1], f.height);
+                assertEquals(what, f.width, f.base.getWidth());
+                assertEquals(what, n.pages.size(), f.pages.length);
+                assertTrue(what + ": its shapes", opaque(f.base) > 500);
+                assertTrue(what + ": its words", opaque(f.pages[0]) > 20);
+                // its tab and bar inside it; its corners' outside clear (it stands on its own)
+                assertTrue(what, f.tab.left >= 0 && f.tab.right <= f.width && f.bar.right <= f.width);
+                assertTrue(what, (f.base.getPixel(0, f.height - 1) >>> 24) < 0x80);
+                assertEquals(what, kind.equals(LowerThird.VAR_CHECK), f.scanning);
+            }
+        }
+        // about 900 px of bar at 1080p; two thirds of that at 720p; never wider than the safe area on a narrow picture
+        assertEquals(932, LowerThird.size(skin("CLASSIC"), new LowerThird.Note(), 1920, 1080)[0]);
+        assertEquals(621, LowerThird.size(skin("CLASSIC"), new LowerThird.Note(), 1280, 720)[0]);
+        assertTrue(LowerThird.size(skin("CLASSIC"), new LowerThird.Note(), 800, 1080)[0] <= 800 * 0.9f + 1);
+    }
+
+    // ---- motion ------------------------------------------------------------------------------------------------------------
+
+    @Test public void itComesInStagedHoldsAndGoesAndTheLighterTiersOnlyFade() {
+        float[] st = new float[4];
+        LowerThird.stage(0f, -1f, false, st);
+        assertEquals(0f, st[LowerThird.S_TAB], 0f);
+        assertEquals(0f, st[LowerThird.S_BAR], 0f);
+        assertEquals(0f, st[LowerThird.S_WORDS], 0f);
+        // the tab first (by 110 ms), the bar opening (60-220 ms), the words and the photo rising last (150-300 ms)
+        LowerThird.stage(110f / LowerThird.IN_MS, -1f, false, st);
+        assertEquals(1f, st[LowerThird.S_TAB], 1e-4f);
+        assertTrue(st[LowerThird.S_BAR] > 0f && st[LowerThird.S_BAR] < 1f);
+        assertEquals(0f, st[LowerThird.S_WORDS], 0f);
+        assertTrue(st[LowerThird.S_RISE] > 0f);
+        LowerThird.stage(1f, -1f, false, st);
+        assertEquals(1f, st[LowerThird.S_BAR], 0f);
+        assertEquals(1f, st[LowerThird.S_WORDS], 0f);
+        assertEquals(0f, st[LowerThird.S_RISE], 0f);
+        // going: the words first, the bar, the tab last
+        LowerThird.stage(-1f, 130f / LowerThird.OUT_MS, false, st);
+        assertEquals(0f, st[LowerThird.S_WORDS], 0f);
+        assertTrue(st[LowerThird.S_BAR] > 0f);
+        assertEquals(1f, st[LowerThird.S_TAB], 0f);
+        LowerThird.stage(-1f, 1f, false, st);
+        assertEquals(0f, st[LowerThird.S_TAB], 0f);
+        // lighter motion: all there, the view's own fade alone
+        LowerThird.stage(0.2f, -1f, true, st);
+        assertEquals(1f, st[LowerThird.S_BAR], 0f);
+        assertEquals(1f, st[LowerThird.S_WORDS], 0f);
+        assertEquals(0f, st[LowerThird.S_RISE], 0f);
+        // about 0.3 s in, about 6 s held, 0.25 s out; pages longer
+        assertEquals(300L, LowerThird.IN_MS);
+        assertEquals(250L, LowerThird.OUT_MS);
+        assertEquals(300L + 6_000L + 250L, LowerThird.showFor(1));
+        assertTrue(LowerThird.showFor(2) > LowerThird.showFor(1));
+    }
+}

@@ -561,6 +561,9 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         /** The penalty card: out until its kick is in (PENALTY_MAX_MS at most), turning over to each of turns in order. */
         boolean penalty;
         Drop[] turns;
+        /** For the lower third on screen (LowerThird): who made a goal (the summary's), and his photo; "" and null when not known. */
+        String assist = "";
+        Bitmap assistPhoto;
     }
 
     private final Runnable tick = new Runnable() {
@@ -612,6 +615,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         });
         view.addView(strip, new FrameLayout.LayoutParams(Math.round(280 * d), Math.round(30 * d)));
         pop = new BoardDrop(ctx);
+        pop.notes = notes;
         pop.setLayoutParams(new FrameLayout.LayoutParams(Math.round(280 * d), Math.round(30 * d), android.view.Gravity.TOP | android.view.Gravity.START));
         pop.setOnClickListener(v -> {
             Drop now = pop.drop();
@@ -804,6 +808,120 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     private int popRoom() {
         int bh = boardH();
         return Math.max(bh * 3, Math.min(Math.round(frameW * POP_W), Math.round(unit() * 15)));
+    }
+
+    // ---- the lower third's words (LowerThird) --------------------------------------------------------------------------
+
+    /** The board's game's summary as last read (its game's id), for the lower third: its events and both line-ups. */
+    private String ltFor = "";
+    private List<String[]> ltEvents = new ArrayList<>(), ltHomeRows = new ArrayList<>(), ltAwayRows = new ArrayList<>();
+    /** Full time's scorers' photos as they came, by their names (the game's own, ltFacesFor). */
+    private final Map<String, Bitmap> scorerFaces = new HashMap<>();
+    private String ltFacesFor = "";
+
+    /** What an alert says as the lower third reads it, about its game as the board has it. */
+    private final BoardDrop.Notes notes = new BoardDrop.Notes() {
+        @Override public com.gathin.broadcast.LowerThird.Note note(Drop d) {
+            Game g = d.alert != null && d.alert.game != null ? d.alert.game : screen.game(System.currentTimeMillis());
+            boolean rows = g != null && g.id != null && g.id.equals(ltFor);
+            return com.gathin.broadcast.LowerThird.note(alertOf(d, rows ? ltHomeRows : null, rows ? ltAwayRows : null), lowerThirdMatch(g));
+        }
+
+        @Override public com.gathin.broadcast.LowerThird.Skin skin() {
+            return bug.lowerThirdSkin();
+        }
+    };
+
+    /** Pure: an alert as the lower third reads it, with the line-ups (ESPN's rows) for its players' numbers and places. */
+    static com.gathin.broadcast.LowerThird.Alert alertOf(Drop d, List<String[]> home, List<String[]> away) {
+        com.gathin.broadcast.LowerThird.Alert a = new com.gathin.broadcast.LowerThird.Alert();
+        a.chip = d.chip == null ? "" : d.chip;
+        a.title = d.title == null ? "" : d.title;
+        a.line = d.line == null ? "" : d.line;
+        a.line2 = d.line2 == null ? "" : d.line2;
+        a.tag = d.tag == null ? "" : d.tag;
+        a.side = d.side;
+        a.colour = d.colour == PLAIN ? 0 : d.colour;
+        a.own = d.own;
+        a.varCheck = d.varCheck;
+        a.addedMins = d.addedMins;
+        a.photo = d.photo;
+        a.homeCrest = d.homeCrest;
+        a.awayCrest = d.awayCrest;
+        a.assist = d.assist == null ? "" : d.assist;
+        a.assistPhoto = d.assistPhoto;
+        // VAR's decision: its why after its line
+        if (d.why != null && d.why.text != null && !d.why.text.isEmpty()) a.pages = new String[][]{{a.title, a.line}, {"Why", d.why.text}};
+        if (d.subs != null) {
+            a.on = d.subs.onFull.length > 0 ? d.subs.onFull : d.subs.on;
+            a.off = d.subs.offFull.length > 0 ? d.subs.offFull : d.subs.off;
+            a.onFaces = d.subs.onFaces;
+            a.offFaces = d.subs.offFaces;
+            a.subsMinute = d.subs.minute == null ? "" : d.subs.minute;
+        }
+        a.homeRows = home;
+        a.awayRows = away;
+        return a;
+    }
+
+    /** A game for the lower third: its clubs, its score, the kits and crests the board wears, the half's figures, its scorers. */
+    private com.gathin.broadcast.LowerThird.Match lowerThirdMatch(Game g) {
+        com.gathin.broadcast.LowerThird.Match m = new com.gathin.broadcast.LowerThird.Match();
+        m.homeKit = bug.lineupsKit(true);
+        m.awayKit = bug.lineupsKit(false);
+        m.homeCrest = bug.homeCrest;
+        m.awayCrest = bug.awayCrest;
+        m.compIcon = bug.comp;
+        m.stats = com.gathin.broadcast.LowerThird.statsLine(statsFor("ht", statsNow()));
+        if (g == null) return m;
+        m.homeName = g.homeName != null && !g.homeName.isEmpty() ? g.homeName : g.home == null ? "" : g.home;
+        m.awayName = g.awayName != null && !g.awayName.isEmpty() ? g.awayName : g.away == null ? "" : g.away;
+        m.homeCode = g.home == null ? "" : g.home;
+        m.awayCode = g.away == null ? "" : g.away;
+        m.home = g.homeScore;
+        m.away = g.awayScore;
+        m.scorers.addAll(com.gathin.broadcast.LowerThird.scorersOf(g.goals, g.id != null && g.id.equals(ltFacesFor) ? scorerFaces : null));
+        return m;
+    }
+
+    /** Full time's scorers' photos (each by his name), off the main thread; d out once they have come, PHOTO_WAIT_MS at most. */
+    private void scorerFaces(Drop d, Game g) {
+        if (g.id != null && !g.id.equals(ltFacesFor)) {
+            scorerFaces.clear();
+            ltFacesFor = g.id;
+        }
+        List<String[]> want = new ArrayList<>();
+        if (g.goals != null) for (String[] row : g.goals) {
+            if (row != null && row.length > 3 && row[1] != null && !row[1].isEmpty() && !scorerFaces.containsKey(row[1])) want.add(row);
+        }
+        if (want.isEmpty()) {
+            drop(d);
+            return;
+        }
+        boolean[] done = {false};
+        Runnable go = () -> {
+            if (done[0]) return;
+            done[0] = true;
+            drop(d);
+        };
+        h.postDelayed(go, PHOTO_WAIT_MS);
+        String home = g.homeName, away = g.awayName, id = g.id;
+        App.io.execute(() -> {
+            Map<String, Bitmap> got = new HashMap<>();
+            for (String[] row : want) {
+                try {
+                    Bitmap b = PlayerPhotos.get(c, row[1], "away".equals(row[3]) ? away : home, null);
+                    if (b != null) got.put(row[1], b);
+                } catch (RuntimeException ignored) {
+                    // his crest then
+                }
+            }
+            App.main.post(() -> {
+                if (id != null && id.equals(ltFacesFor)) scorerFaces.putAll(got);
+                h.removeCallbacks(go);
+                go.run();
+            });
+        });
     }
 
     /** The pop-up, w x hh (its strip at its foot, head over it), where the family put it for the board where it is: clear of it. */
@@ -1486,6 +1604,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         penaltyTurn = () -> {
             Drop out = cur.isOut() ? cur.drop() : null;
             if (!running || out == null || !out.penalty || first.gameId == null || !first.gameId.equals(out.gameId)) return;
+            if (cur == pop && pop.detached()) pop.lowerThird(first.turns[i], frameW, frameH);
             cur.turnTo(first.turns[i]);
             turnPenalty(first, i + 1);
         };
@@ -2024,6 +2143,13 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             int[] fg = fm == null ? new int[]{-1, -1} : com.gathin.broadcast.AsSeen.goals(fm.shotsRaw, fm.homeTeamId);
             App.main.post(() -> {
                 statsReading = false;
+                if (got != null) {
+                    // the lower third's: who made a goal, the players' numbers and places
+                    ltFor = id;
+                    ltEvents = new ArrayList<>(got.events);
+                    if (!got.homeLineup.isEmpty()) ltHomeRows = new ArrayList<>(got.homeLineup);
+                    if (!got.awayLineup.isEmpty()) ltAwayRows = new ArrayList<>(got.awayLineup);
+                }
                 com.gathin.broadcast.AsSeen.Stamp st = stamp(g, System.currentTimeMillis(), upTo, fg[0], fg[1]);
                 if (recoloured) Espn.wornOn(g);   // the kits they wear in this game, from the next look on
                 // A penalty given (its card out until the kick) and VAR's checks and decisions: once the picture reaches this read.
@@ -2920,6 +3046,11 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             }
             // The board's own game: its scorer and minute (the board says the clubs and the score).
             if (d.own && who != null) d.line = who[1] + " " + who[2] + kindWords(who[4]);
+            // who made it (the summary's), for the lower third on screen
+            if (d.own && who != null && "goal".equals(a.kind) && !"og".equals(who[4]) && g.id.equals(ltFor)) {
+                String[] made = com.gathin.broadcast.LowerThird.assistOf(ltEvents, who[1]);
+                if (made != null) d.assist = made[0];
+            }
             if (d.own) {
                 d.homeCrest = bug.homeCrest;
                 d.awayCrest = bug.awayCrest;
@@ -2931,7 +3062,9 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         if (d.own) {
             d.homeCrest = bug.homeCrest;
             d.awayCrest = bug.awayCrest;
-            drop(d);
+            // full time's lower third: its scorers' photos first, PHOTO_WAIT_MS at most
+            if ("FULL TIME".equals(d.chip) && popsOnScreen() && g != null) scorerFaces(d, g);
+            else drop(d);
             return;
         }
         enrich(d, g, null, null);
@@ -2995,8 +3128,9 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         }
         int px = Math.round(28 * c.getResources().getDisplayMetrics().density * 2);
         App.io.execute(() -> {
-            Bitmap photo = null, home = null, away = null;
+            Bitmap photo = null, home = null, away = null, made = null;
             try {
+                if (!d.assist.isEmpty()) made = PlayerPhotos.get(c, d.assist, club, null);
                 // his id's picture first (FotMob's), then the name lookup (TheSportsDB's), then none (his initials)
                 if (who != null && fotmobOn(c)) photo = fotmobPhoto(c, FotMob.playerId(who));
                 if (photo == null && who != null) photo = PlayerPhotos.get(c, who, club, null);
@@ -3007,7 +3141,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             } catch (RuntimeException ignored) {
                 // without them
             }
-            Bitmap p = photo, hc = home, ac = away;
+            Bitmap p = photo, hc = home, ac = away, mp = made;
             App.main.post(() -> {
                 if (done[0]) {
                     // out already without it: it swaps in as it comes
@@ -3018,6 +3152,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                     return;
                 }
                 d.photo = p;
+                if (mp != null) d.assistPhoto = mp;
                 if (hc != null) d.homeCrest = hc;
                 if (ac != null) d.awayCrest = ac;
                 one.run();
@@ -3590,9 +3725,13 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         boolean pictured = d.photo != null || d.subs != null;
         if (d.turns != null) for (Drop t : d.turns) pictured |= t.photo != null;
         int popHead = pictured ? Math.round(bh * POP_HEAD) : 0;
+        // The broadcast lower third (LowerThird), drawn whole for the picture before it comes: all but the line-ups.
+        int[] lt = null;
         if (popUp) {
-            cur.place(bug.popLook(), unit() * TEXT, 0, false, popHead);
+            cur.place(bug.popLook(), unit() * TEXT, 0, false, 0);
             cur.detach(true, true, com.gathin.tvhomephone.glass.Motion.reduced(c));
+            lt = pop.lowerThird(d, frameW, frameH);
+            if (lt == null) cur.place(bug.popLook(), unit() * TEXT, 0, false, popHead);
         } else {
             strip.detach(false, true, false);
             // On its own (no board up): where the board would be, round at both ends.
@@ -3600,6 +3739,18 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                     pictured ? (onBoard && bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES ? tilesHead() : head) : 0);
             cur.alone(!onBoard);
         }
+        if (lt != null) {
+            cur.strap(0);
+            onScreen(lt[0], lt[1], 0);
+        } else {
+            sized(d, popUp, onBoard, bh, popHead, pictured);
+        }
+        cur.show(d);
+        held(d, popUp, lt != null);
+    }
+
+    /** The strip's (or the old pop-up's) size for d, and where it goes: its words' width, the strap under it. */
+    private void sized(Drop d, boolean popUp, boolean onBoard, int bh, int popHead, boolean pictured) {
         int room = popUp ? popRoom() : onBoard ? sideMax : Math.max(Math.round(unit() * 6), sideMax - tuck);
         // Two or more substitutions at once: the room beside the board, wider than an alert's, for every player on a page.
         boolean many = d.subs != null && Math.max(d.subs.on.length, d.subs.off.length) > 1;
@@ -3623,7 +3774,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         if (strap) w = Math.min(room, Math.max(w, tuck + Math.round(com.gathin.broadcast.Stride.width(com.gathin.broadcast.Stride.strapHeight(bh)))));
         if (popUp) onScreen(w, bh + popHead + cur.strap, popHead);
         else beside(strip, w, pictured);
-        cur.show(d);
+    }
+
+    /** How long d stays out once it is (lt: as the lower third, its WHY in its own words), and what it waits for. */
+    private void held(Drop d, boolean popUp, boolean lt) {
         // The minutes added: out until their half is over (keepAdded takes them in), not for a few seconds; as a pop-up
         // on screen, held as the rest.
         if (d == standing && !popUp) return;
@@ -3645,7 +3799,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         }
         if (d.why != null) {
             Drop shown = d;
-            h.postDelayed(() -> showWhy(shown), BoardSide.SLIDE_MS);
+            if (!lt) h.postDelayed(() -> showWhy(shown), BoardSide.SLIDE_MS);
             h.postDelayed(hide, Math.max(VarExplained.WHY_MS, cur.showFor(popUp ? POP_LEAST : DROP_MS)));
             return;
         }
@@ -3730,14 +3884,17 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             int bh = boardH();
             boolean onBoard = boardUp();
             int room = onBoard ? sideMax : Math.max(Math.round(unit() * 6), sideMax - tuck);
-            if (cur == pop) {
+            int[] lt = cur == pop ? pop.lowerThird(d, frameW, frameH) : null;
+            if (lt != null) {
+                onScreen(lt[0], lt[1], 0);
+            } else if (cur == pop) {
                 int ph = popHeight();
                 onScreen(cur.widthFor(d, ph, shortRoom(ph, popRoom())), ph + pop.head + pop.strap, pop.head);
             } else {
                 beside(strip, cur.widthFor(d, bh, shortRoom(bh, room)), false);
             }
             cur.turnTo(d);
-            h.postDelayed(() -> showWhy(d), 360L);
+            if (lt == null) h.postDelayed(() -> showWhy(d), 360L);
             h.postDelayed(hide, VarExplained.WHY_MS);
             if ("no_penalty".equals(call.kind)) penaltyGone(g.id);
             return;

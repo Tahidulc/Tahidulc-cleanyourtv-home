@@ -6,6 +6,9 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.os.SystemClock;
+
+import com.gathin.broadcast.LowerThird;
 import android.graphics.Typeface;
 
 /**
@@ -150,6 +153,7 @@ final class BoardDrop extends BoardSide {
             return;
         }
         onFolding();
+        ltTake(d, true);
         prevDrop = drop;
         prevPage = page;
         drop = d;
@@ -178,6 +182,7 @@ final class BoardDrop extends BoardSide {
     /** Out with this alert (after widthFor() and its size set): the line-ups' second eleven turning up after the first. */
     void show(ScoreBoard.Drop d) {
         onFolding();
+        ltTake(d, false);
         prevDrop = null;
         drop = d;
         shownDrop = d;
@@ -195,7 +200,7 @@ final class BoardDrop extends BoardSide {
         run = 0f;
         slideOut();
         postDelayed(startRun, SLIDE_MS + RUN_WAIT_MS);
-        if (pages(d) > 1) postDelayed(nextPage, SLIDE_MS + pageFor(0));
+        if (lt == null && pages(d) > 1) postDelayed(nextPage, SLIDE_MS + pageFor(0));
         setContentDescription(d.chip + ". " + d.title + (d.line.isEmpty() ? "" : ". " + d.line) + (d.line2.isEmpty() ? "" : ". " + d.line2)
                 + (d.tag == null || d.tag.isEmpty() ? "" : ". " + d.tag));
     }
@@ -203,6 +208,7 @@ final class BoardDrop extends BoardSide {
     /** How long it stays out: at least least, long enough for a long line to run to its end, each eleven its page. */
     long showFor(long least) {
         if (drop == null) return least;
+        if (lt != null) return Math.max(least, LowerThird.showFor(lt.pageCount()) - LowerThird.OUT_MS);
         if (pages(drop) < 2) return Math.max(least, SLIDE_MS + RUN_WAIT_MS + runTime(0) + RUN_END_MS);
         return SLIDE_MS + pageFor(0) + TURN_MS + pageFor(1);
     }
@@ -210,9 +216,11 @@ final class BoardDrop extends BoardSide {
     /** Previews and tests: shown at once, this far out, on this page, its line this far along. */
     void showNow(ScoreBoard.Drop d, int pg, float along, float howFar) {
         onFolding();
+        ltTake(d, false);
+        removeCallbacks(ltNext);
         drop = d;
         chipColour = d.colour == ScoreBoard.PLAIN ? look.block : d.colour;
-        page = pages(d) > 1 ? Math.max(0, Math.min(1, pg)) : 0;
+        page = lt != null ? Math.max(0, Math.min(lt.pageCount() - 1, pg)) : pages(d) > 1 ? Math.max(0, Math.min(1, pg)) : 0;
         turn = 1f;
         run = along;
         outNow(howFar);
@@ -230,6 +238,7 @@ final class BoardDrop extends BoardSide {
     }
 
     @Override protected void onFolding() {
+        removeCallbacks(ltNext);
         removeCallbacks(nextPage);
         removeCallbacks(startRun);
         if (turning != null) turning.cancel();
@@ -240,6 +249,8 @@ final class BoardDrop extends BoardSide {
     @Override protected void onGone() {
         drop = null;
         prevDrop = null;
+        lt = null;
+        ltPrev = null;
     }
 
     private long pageFor(int p) {
@@ -248,7 +259,7 @@ final class BoardDrop extends BoardSide {
 
     /** How far page p's line has to run to show its end, in pixels (0: it fits). */
     private float runMax(int p) {
-        if (drop == null || drop.subs != null || givenW <= 0) return 0;
+        if (drop == null || drop.subs != null || givenW <= 0 || lt != null) return 0;
         float room = givenW - ends(look, unit, givenH, tuck, true);
         room /= fit(part(p), givenH, room);
         float[] m = lay(null, part(p), 0, givenH, 0, 255, room, 0);
@@ -295,6 +306,102 @@ final class BoardDrop extends BoardSide {
         turning = va;
         va.start();
         postDelayed(startRun, TURN_MS + RUN_WAIT_MS);
+    }
+
+    // ---- the broadcast lower third (Pop up on screen) -----------------------------------------------------------------
+
+    /**
+     * What the host reads an alert into for the lower third (LowerThird: its kind, player, minute, score, assist, crests
+     * and photos as the board has them), and the look the board wears now. Null: the strip as before.
+     */
+    interface Notes {
+        LowerThird.Note note(ScoreBoard.Drop d);
+
+        LowerThird.Skin skin();
+    }
+
+    Notes notes;
+    private LowerThird painter;
+    /** The lower third out now (null: the strip as before), the one it turned from (a VAR check's), and the next, drawn ready. */
+    private LowerThird.Frames lt, ltPrev, ltReady;
+    private ScoreBoard.Drop ltFor;
+    private final float[] ltStage = new float[4];
+    private final Paint ltPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final Runnable ltNext = this::ltNextPage;
+
+    /** Pure: whether an alert pops up on screen as the lower third: all but the line-ups, which keep their own bar. */
+    static boolean lowerThird(ScoreBoard.Drop d) {
+        return d != null && !d.lineups;
+    }
+
+    /**
+     * d's lower third drawn for a screen sw by sh, all of it, before it comes (show() and turnTo() then only move it): its
+     * size {w, h}; null when it has none (no notes, the line-ups).
+     */
+    int[] lowerThird(ScoreBoard.Drop d, int sw, int sh) {
+        ltReady = null;
+        ltFor = null;
+        if (notes == null || !lowerThird(d)) return null;
+        LowerThird.Note n = notes.note(d);
+        LowerThird.Skin s = notes.skin();
+        if (n == null || s == null) return null;
+        if (painter == null) painter = new LowerThird(getContext());
+        ltReady = painter.render(n, s, sw, sh);
+        ltFor = d;
+        return new int[]{ltReady.width, ltReady.height};
+    }
+
+    /** The lower third out now (null: none, or the strip). */
+    LowerThird.Frames lowerThirdNow() {
+        return isOut() ? lt : null;
+    }
+
+    /** Takes d's lower third drawn ready (a pop-up on screen only); turning: the one out now kept to turn from. */
+    private void ltTake(ScoreBoard.Drop d, boolean turning) {
+        LowerThird.Frames f = detached && ltFor == d ? ltReady : null;
+        ltReady = null;
+        ltFor = null;
+        ltPrev = turning && f != null ? lt : null;
+        lt = f;
+        removeCallbacks(ltNext);
+        if (lt != null && lt.pageCount() > 1) postDelayed(ltNext, (turning ? LowerThird.TURN_MS : LowerThird.IN_MS) + LowerThird.PAGE_MS);
+    }
+
+    /** The lower third's next page, its words crossing over (the shapes stay). */
+    private void ltNextPage() {
+        if (!isOut() || lt == null || page >= lt.pageCount() - 1) return;
+        ltPrev = null;
+        page++;
+        swish();
+        if (turning != null) turning.cancel();
+        ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
+        va.setDuration(LowerThird.TURN_MS);
+        va.addUpdateListener(a -> {
+            turn = (float) a.getAnimatedValue();
+            invalidate();
+        });
+        turning = va;
+        turn = 0f;
+        va.start();
+        if (page < lt.pageCount() - 1) postDelayed(ltNext, LowerThird.TURN_MS + LowerThird.PAGE_MS);
+    }
+
+    @Override protected int slideHeight() {
+        // the lower third slides as far as its strip's height would (about 24 px at 1080p), as the mock-ups do
+        return lt != null && detached ? Math.round(LowerThird.STRIP_H * lt.k) : super.slideHeight();
+    }
+
+    @Override protected void onDraw(Canvas cv) {
+        if (lt == null || !detached) {
+            super.onDraw(cv);
+            return;
+        }
+        if (out <= 0f) return;
+        boolean in = comingIn();
+        LowerThird.stage(in ? out : -1f, in ? -1f : 1f - out, plainFade(), ltStage);
+        LowerThird.draw(cv, lt, ltPrev, page, turn, ltStage, popDy(), ltPaint, SystemClock.uptimeMillis());
+        // a VAR check's light running along its track while it checks
+        if (lt.scanning && page == 0) postInvalidateDelayed(33);
     }
 
     // ---- what it says --------------------------------------------------------------------------------------------------

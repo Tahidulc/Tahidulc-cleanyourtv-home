@@ -214,7 +214,8 @@ public class ScreenPopUpsTest {
                 if (PopUps.BANNER.equals(place) || PopUps.CORNER.equals(place) && !top) assertTrue(what, pop.bottom < H / 2);
                 if (PopUps.UNDER.equals(place)) assertTrue(what, pop.top > boardTop);
                 if (PopUps.ABOVE.equals(place)) assertTrue(what, pop.bottom < boardTop);
-                if (PopUps.CORNER.equals(place)) assertTrue(what, pop.left > W / 2);
+                // (the lower third is about 900 px wide at 1080p: in a corner it stands across from the board, past the middle)
+                if (PopUps.CORNER.equals(place)) assertTrue(what, pop.centerX() > W / 2 && pop.right >= W - Math.round(W * PopUps.SAFE) - 1);
                 // Held its time, then gone, and only then the next, in the same place.
                 idle(ScoreBoard.POP_LEAST - 1_500);
                 assertSame(what, a, b.pop.drop());

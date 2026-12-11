@@ -57,6 +57,8 @@ abstract class BoardSide extends View {
     /** A pop-up on screen (PopUps), not out of the board; sliding up as it comes (else down); a plain fade. */
     protected boolean detached;
     private boolean slidesUp = true, plainFade;
+    /** Whether its last move was coming in (else going). */
+    private boolean comingNow = true;
     private final float[] popNow = new float[2];
     /** 0 in under the board, 1 all the way out. */
     protected float out;
@@ -117,6 +119,26 @@ abstract class BoardSide extends View {
             if (getTranslationY() != 0f) setTranslationY(0f);
             if (getAlpha() != 1f) setAlpha(1f);
         }
+    }
+
+    /** Its last move was coming in (out rising), else going. */
+    protected boolean comingIn() {
+        return comingNow;
+    }
+
+    /** A pop-up that comes in a plain fade, nothing moving (the lighter tiers). */
+    protected boolean plainFade() {
+        return plainFade;
+    }
+
+    /** The height a pop-up's slide in is a share of (PopUps.slide): its strip's. */
+    protected int slideHeight() {
+        return getHeight() - head - strap;
+    }
+
+    /** Its slide as it comes in now, drawn by the view itself here (its translation): 0. */
+    protected float popDy() {
+        return 0f;
     }
 
     /** Whether it is a pop-up on screen now. */
@@ -247,6 +269,7 @@ abstract class BoardSide extends View {
         if (sliding != null) sliding.cancel();
         ValueAnimator va = ValueAnimator.ofFloat(out, target);
         boolean coming = target > out;
+        comingNow = coming;
         // A pop-up: in over IN_MS, out over OUT_MS (PopUps); out of the board: SLIDE_MS.
         long ms = detached ? (coming ? com.gathin.broadcast.PopUps.IN_MS : com.gathin.broadcast.PopUps.OUT_MS) : SLIDE_MS;
         va.setDuration(Math.max(1, Math.round(ms * Math.abs(target - out))));
@@ -256,7 +279,7 @@ abstract class BoardSide extends View {
             if (detached) {
                 // Its alpha and slide, the view's own: coming, sliding and fading in; going, fading where it is.
                 if (coming) {
-                    com.gathin.broadcast.PopUps.in(out, getHeight() - head - strap, slidesUp, plainFade, popNow);
+                    com.gathin.broadcast.PopUps.in(out, slideHeight(), slidesUp, plainFade, popNow);
                     setTranslationY(popNow[1]);
                     setAlpha(popNow[0]);
                 } else {

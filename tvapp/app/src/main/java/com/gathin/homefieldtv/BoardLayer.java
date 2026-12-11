@@ -264,6 +264,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         extras.setVisibility(INVISIBLE);
         addView(extras, new LayoutParams(-1, -1));
         drop = new BoardDrop(tv);
+        drop.notes = notes;
         addView(drop, new LayoutParams(1, 1));
         bug = new BoardBug(tv);
         bug.setVisibility(INVISIBLE);
@@ -833,6 +834,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         Game g0 = game;
         addedReads.add(new com.gathin.broadcast.AsSeen.Stamp(seen, phaseOf(g0), periodOf(g0), -1, -1, -1), announced.clone());
         lastEvents = new ArrayList<>(s.events);
+        if (!s.stats.isEmpty()) lastStats = new ArrayList<>(s.stats);
         if (!s.homeLineup.isEmpty()) espnHome = new ArrayList<>(s.homeLineup);
         if (!s.awayLineup.isEmpty()) espnAway = new ArrayList<>(s.awayLineup);
         if (game != null && (!s.homeLineup.isEmpty() || !s.awayLineup.isEmpty())) prefetchFaces(game.id, espnHome, espnAway, game.homeName, game.awayName);
@@ -963,6 +965,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         d.line = (nz(e[2]) + " " + nz(e[0])).trim();
         d.title = d.line;
         d.what = chip + " " + d.line;
+        d.playerId = e.length > 6 ? nz(e[6]) : "";
         return d;
     }
 
@@ -1080,8 +1083,29 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     /** A goal beside the board with its scorer's photo (by his name), waiting for it a little when it is due. */
     private void goalAlert(int side, String scorer, String minute) {
         BoardDrop.Drop gd = goalDrop(side, scorer, minute);
-        face(gd, scorer, "", clubOf(side == 2 ? "away" : "home"));
+        String club = clubOf(side == 2 ? "away" : "home");
+        // for the lower third: how it went (the scores' penalty or own goal), his id, and who made it with his photo
+        String[] row = goalRow(game == null ? null : game.goals, side, scorer);
+        if (row != null) {
+            gd.mark = row.length > 4 ? nz(row[4]) : "";
+            gd.playerId = row.length > 5 ? nz(row[5]) : "";
+        }
+        String[] assist = com.gathin.broadcast.LowerThird.assistOf(lastEvents, scorer);
+        if (assist != null && !"og".equals(gd.mark)) {
+            gd.assist = assist[0];
+            askFace(gd, assist[0], club, assist[1], b -> gd.assistPhoto = b);
+        }
+        face(gd, scorer, gd.playerId, club);
         dropWhenFaces(gd, System.currentTimeMillis());
+    }
+
+    /** Pure: the scores' row of a side's goal by its scorer (the latest of his), else null. */
+    static String[] goalRow(List<String[]> goals, int side, String scorer) {
+        if (goals == null || scorer == null || scorer.isEmpty()) return null;
+        String want = side == 2 ? "away" : "home";
+        String[] found = null;
+        for (String[] g : goals) if (g != null && g.length > 3 && want.equals(g[3]) && scorer.equals(g[1])) found = g;
+        return found;
     }
 
     /** One club's substitutions at once ({type, minute, side, on, on id, off, off id}): OFF, then ON. */
@@ -1464,7 +1488,16 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             if (kind != null) lastChange = now;
             String[] out = momentOut(was, ph, kind, BoardPrefs.popupOn(c));
             if (out[0] != null) popup(out[0], "kickoff".equals(kind) || r == null ? null : new int[]{r.home, r.away}, null, null);
-            if (out[1] != null) drop(momentDrop(out[1], "KICK-OFF".equals(out[1]) ? null : score));
+            if (out[1] != null) {
+                BoardDrop.Drop md = momentDrop(out[1], "KICK-OFF".equals(out[1]) ? null : score);
+                // full time's lower third: its scorers' photos asked for (most kept from the line-ups), waited for a little
+                if ("FULL TIME".equals(out[1]) && popsOnScreen()) {
+                    scorerFaces(md, g);
+                    dropWhenFaces(md, System.currentTimeMillis());
+                } else {
+                    drop(md);
+                }
+            }
         }
         if (pop && "pre".equals(ph) && g.kickoff > 0 && BoardPrefs.lineupsOn(c) && Moments.lineupsDue(g.kickoff - screenNow)) {
             lineups(false);
@@ -2506,12 +2539,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // board where this one is; else out of the board as always. Chosen as each comes, never while one is out.
         boolean pop = out == null ? popsOnScreen() : drop.detached();
         if (pop) {
-            int room = popRoom();
-            int head = pictured(d) ? Math.round(dh * POP_HEAD) : 0;
-            drop.place(bug.popLook(), boardH * TEXT, 0, false, head);
-            drop.detach(true, true, Motion.light());
-            int dw = drop.widthFor(d, dh, many ? Math.max(shortRoom(bh, room), Math.min(room, bh * 16)) : shortRoom(bh, room));
-            onScreen(dw, dh + head, head);
+            popUp(d, dh, many ? Math.max(shortRoom(bh, popRoom()), Math.min(popRoom(), bh * 16)) : shortRoom(bh, popRoom()));
         } else {
             drop.detach(false, true, false);
             drop.place(bug.stripLook(), boardH * TEXT, tuck, sideLeft, dropHead());
@@ -2577,6 +2605,114 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (d.photo != null) return true;
         if (d.photos != null) for (Bitmap b : d.photos) if (b != null) return true;
         return false;
+    }
+
+    /**
+     * A pop-up on screen set for d, where it goes: the broadcast lower third (LowerThird) drawn whole for this screen in the
+     * board's look, all but the line-ups; they keep their strip, dh high and up to room wide, its photo's head over it.
+     */
+    private void popUp(BoardDrop.Drop d, int dh, int room) {
+        drop.place(bug.popLook(), boardH * TEXT, 0, false, 0);
+        drop.detach(true, true, Motion.light());
+        int[] lt = drop.lowerThird(d, getWidth() > 0 ? getWidth() : 1920, getHeight() > 0 ? getHeight() : 1080);
+        if (lt != null) {
+            onScreen(lt[0], lt[1], 0);
+            return;
+        }
+        int head = pictured(d) ? Math.round(dh * POP_HEAD) : 0;
+        drop.place(bug.popLook(), boardH * TEXT, 0, false, head);
+        drop.detach(true, true, Motion.light());
+        onScreen(drop.widthFor(d, dh, room), dh + head, head);
+    }
+
+    // ---- the lower third's words (LowerThird) ------------------------------------------------------------------------------
+
+    /** The summary's figures as last read ({name, home, away}), for half time's strip. */
+    private List<String[]> lastStats = new ArrayList<>();
+    /** Full time's scorers' photos as they came, by their names (the game's own; let go with it). */
+    private final java.util.Map<String, Bitmap> scorerFaces = new java.util.HashMap<>();
+    private String scorerFacesFor;
+
+    /** What an alert says as the lower third reads it, about the board's game as the board has it. */
+    private final BoardDrop.Notes notes = new BoardDrop.Notes() {
+        @Override public com.gathin.broadcast.LowerThird.Note note(BoardDrop.Drop d) {
+            return com.gathin.broadcast.LowerThird.note(alertOf(d, espnHome, espnAway), lowerThirdMatch());
+        }
+
+        @Override public com.gathin.broadcast.LowerThird.Skin skin() {
+            return bug.lowerThirdSkin();
+        }
+    };
+
+    /** Pure: an alert as the lower third reads it, with the line-ups (ESPN's rows) for its players' numbers and places. */
+    static com.gathin.broadcast.LowerThird.Alert alertOf(BoardDrop.Drop d, List<String[]> home, List<String[]> away) {
+        com.gathin.broadcast.LowerThird.Alert a = new com.gathin.broadcast.LowerThird.Alert();
+        a.chip = nz(d.chip);
+        a.title = nz(d.title);
+        a.line = nz(d.line);
+        a.line2 = nz(d.line2);
+        a.what = nz(d.what);
+        a.tag = nz(d.tag);
+        a.side = d.side;
+        a.colour = d.colour == BoardDrop.PLAIN ? 0 : d.colour;
+        a.own = d.own;
+        a.varCheck = d.varCheck;
+        a.addedMins = d.addedMins;
+        a.photo = d.photo;
+        a.homeCrest = d.homeCrest;
+        a.awayCrest = d.awayCrest;
+        a.pages = d.pages;
+        a.photos = d.photos;
+        a.playerId = nz(d.playerId);
+        a.mark = nz(d.mark);
+        a.assist = nz(d.assist);
+        a.assistPhoto = d.assistPhoto;
+        if (d.subs != null) {
+            a.on = d.subs.onFull.length > 0 ? d.subs.onFull : d.subs.on;
+            a.off = d.subs.offFull.length > 0 ? d.subs.offFull : d.subs.off;
+            a.onFaces = d.subs.onFaces;
+            a.offFaces = d.subs.offFaces;
+            a.subsMinute = nz(d.subs.minute);
+        }
+        a.homeRows = home;
+        a.awayRows = away;
+        return a;
+    }
+
+    /** The board's game for the lower third: its clubs, the score it shows, the kits and crests it wears, the figures, the scorers. */
+    private com.gathin.broadcast.LowerThird.Match lowerThirdMatch() {
+        com.gathin.broadcast.LowerThird.Match m = new com.gathin.broadcast.LowerThird.Match();
+        Game g = game;
+        m.homeKit = bug.lineupsKit(true);
+        m.awayKit = bug.lineupsKit(false);
+        m.homeCrest = crestHome;
+        m.awayCrest = crestAway;
+        m.compIcon = bug.lineupsPicture(null);
+        m.stats = com.gathin.broadcast.LowerThird.statsLine(lastStats);
+        if (g == null) return m;
+        m.homeName = full(g.homeName, g.home);
+        m.awayName = full(g.awayName, g.away);
+        m.homeCode = nz(g.home);
+        m.awayCode = nz(g.away);
+        int[] sc = com.gathin.broadcast.LowerThird.scoreOf(shownScore);
+        m.home = sc[0] >= 0 ? sc[0] : g.homeScore;
+        m.away = sc[0] >= 0 ? sc[1] : g.awayScore;
+        m.scorers.addAll(com.gathin.broadcast.LowerThird.scorersOf(g.goals, g.id != null && g.id.equals(scorerFacesFor) ? scorerFaces : null));
+        return m;
+    }
+
+    /** Full time's scorers' photos asked for (each by his id, else his name), the alert waiting for them a little. */
+    private void scorerFaces(BoardDrop.Drop d, Game g) {
+        if (g == null || g.goals == null) return;
+        if (!nz(g.id).equals(scorerFacesFor)) {
+            scorerFaces.clear();
+            scorerFacesFor = g.id;
+        }
+        for (String[] row : g.goals) {
+            if (row == null || row.length < 4 || nz(row[1]).isEmpty() || scorerFaces.containsKey(row[1])) continue;
+            String name = row[1];
+            askFace(d, name, "away".equals(row[3]) ? g.awayName : g.homeName, row.length > 5 ? row[5] : "", b -> scorerFaces.put(name, b));
+        }
     }
 
     /** The pop-up, w x hh (its strip at its foot, head over it), where the family put it for the board where it is: clear of it. */
@@ -3794,10 +3930,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (d != null && popsOnScreen()) {
             // Notifications up on the screen: the pop-up where it goes, all there.
             LayoutParams b = (LayoutParams) bug.getLayoutParams();
-            int dh = dropHeight(b.height), head = pictured(d) ? Math.round(dh * POP_HEAD) : 0;
-            drop.place(bug.popLook(), boardH * TEXT, 0, false, head);
-            drop.detach(true, true, Motion.light());
-            onScreen(drop.widthFor(d, dh, shortRoom(b.height, popRoom())), dh + head, head);
+            popUp(d, dropHeight(b.height), shortRoom(b.height, popRoom()));
             drop.showNow(d, 0, 0f, 1f);
         } else if (d != null) {
             LayoutParams b = (LayoutParams) bug.getLayoutParams();
