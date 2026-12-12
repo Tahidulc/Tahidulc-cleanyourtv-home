@@ -17,8 +17,10 @@ import java.util.Locale;
  * <p>Half time and full time come as the whistle reaches the picture (Whistle: the data's flips, the channel's clock
  * stopping or gone, the minutes added), not when the delayed read gets there. The score only goes as a score can: a
  * goal a side at a time, the picture's own read steadily or one the scores have had, and back only when the scores
- * have it back (a goal ruled out) or the picture steadily shows it; HT and FT read off the picture count only when the
- * data or the channel's clock (stopped, or gone, at a half's end) say so too. Pure: the tests drive it.
+ * have it back (a goal ruled out) or the picture steadily shows it; and never short of a goal the scores have had for
+ * OVERDUE_MS past the picture's delay and still have, whatever the channel's scoreboard is read as. HT and FT read off
+ * the picture count only when the data or the channel's clock (stopped, or gone, at a half's end) say so too. Pure: the
+ * tests drive it.
  */
 public final class OnScreen {
     /** One read of the scores: the game, when it came, and when its clock's minute was first read. */
@@ -58,6 +60,12 @@ public final class OnScreen {
     static final long OUTLIER_MS = 20_000L;
     /** The channel's clock is read running on the picture when it was read this lately and not standing still. */
     static final long RUNNING_MS = 5_000L;
+    /**
+     * A goal the scores have had this long past the picture's delay is on the board, whatever the channel's scoreboard is
+     * read as (a misread, the read stuck on another part of the picture); the delay counted at most OVERDUE_DELAY_MS (the
+     * most a channel can be set behind).
+     */
+    static final long OVERDUE_MS = 30_000L, OVERDUE_DELAY_MS = 180_000L;
 
     private final List<Read> reads = new ArrayList<>();
     private long behindMs;
@@ -292,6 +300,23 @@ public final class OnScreen {
         return r == null ? null : new int[]{r.g.homeScore, r.g.awayScore};
     }
 
+    /**
+     * The score the scores had OVERDUE_MS past the picture's delay (counted OVERDUE_DELAY_MS at most) at now, each side no
+     * more than their latest read has (a goal taken back, ruled out, is not forced on); null before there is such a read.
+     */
+    private int[] overdue(long now) {
+        if (reads.isEmpty()) return null;
+        long by = now - Math.min(behindMs, OVERDUE_DELAY_MS) - OVERDUE_MS;
+        Read r = null;
+        for (Read x : reads) {
+            if (x.at <= by) r = x;
+            else break;
+        }
+        if (r == null) return null;
+        Game latest = reads.get(reads.size() - 1).g;
+        return new int[]{Math.min(r.g.homeScore, latest.homeScore), Math.min(r.g.awayScore, latest.awayScore)};
+    }
+
     /** Whether the scores' latest read has this score. */
     private boolean latestIs(int home, int away) {
         if (reads.isEmpty()) return false;
@@ -404,6 +429,16 @@ public final class OnScreen {
                 }
             }
         }
+        int[] want = score != null ? score : new int[]{r.g.homeScore, r.g.awayScore};
+        // A goal the scores have had OVERDUE_MS past the delay and still have: on the board whatever the channel's
+        // scoreboard is read as (read on and on as the score before it, the board held it there for as long as it was),
+        // the read the screen is at then the one shown.
+        int[] due = overdue(now);
+        boolean behindScores = due != null && (due[0] > want[0] || due[1] > want[1]);
+        if (behindScores) {
+            if (score != null) r = at(now - behindMs);
+            want = new int[]{Math.max(want[0], due[0]), Math.max(want[1], due[1])};
+        }
         int state0 = r.g.state, period0 = r.g.period, stateNow = state0, periodNow = period0;
         boolean ht0 = r.g.halftime, htNow = ht0;
         if ("FT".equals(st)) {
@@ -429,7 +464,7 @@ public final class OnScreen {
                 htNow = true;
             }
         }
-        int[] sc = steadyScore(score != null ? score : new int[]{r.g.homeScore, r.g.awayScore}, score != null, r.g.id, now);
+        int[] sc = steadyScore(want, score != null && !behindScores, r.g.id, now);
         if (sc[0] == r.g.homeScore && sc[1] == r.g.awayScore && stateNow == state0 && htNow == ht0 && periodNow == period0) return r.g;
         String key = sc[0] + "-" + sc[1] + "|" + stateNow + "|" + htNow + "|" + periodNow;
         if (shown == null || shownFrom != r || !key.equals(shownKey)) {

@@ -1162,14 +1162,16 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         long fresh = screen.nearEnd(readAt) ? com.gathin.broadcast.MatchEnd.FAST_FRESH_MS : LiveGames.FRESH_MS;
         // A followed game the board shows, gone from the games on now (over): kept until its full time has been shown.
         Game finishing = keepFinishing(lastGot, was, ftFor, ftAt, readAt) ? lastGot : null;
+        Game last = lastGot;
         App.io.execute(() -> {
             Game g = null;
             F1Live.Session s = null;
             boolean mine = false;
             try {
                 if (own != null) {
-                    g = LiveGames.again(own, fresh);
-                    if (g == null) g = own;
+                    // Not read again this time (ESPN not answering): the last read stands (notReadAgain).
+                    Game again = LiveGames.again(own, fresh);
+                    g = again != null ? again : notReadAgain(own, last);
                     mine = true;
                 } else if (f1) {
                     s = F1Live.now();
@@ -1213,7 +1215,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                     boolean mineNow = channel || (got.id != null && got.id.equals(confirmedId));
                     channelGame = mineNow;
                     screen.behind(src.behindMs(mineNow));
-                    screen.add(got, now);
+                    // A new read only: the last one kept (not read again) is not added to the board's reads a second time.
+                    if (got != last) screen.add(got, now);
                     lastGot = got;
                     readStats(got, now);
                     mode = FOOTBALL_MODE;
@@ -1728,6 +1731,17 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         if (last.state == Game.LIVE) return true;
         if (last.state != Game.POST) return false;
         return !was.equals(ftFor) || now - ftAt < FT_KEEP_MS;
+    }
+
+    /**
+     * Pure: the channel's game to go on with when it could not be read again (ESPN not answering): the last read of it
+     * (last, the same game), kept and not added again; the channel's own copy only when none has been read yet. That copy
+     * is the tile's, read when it was made (before kick-off, before a goal): added as the newest read, its older score
+     * took a goal on the board off again and held the next one back.
+     */
+    static Game notReadAgain(Game own, Game last) {
+        if (own == null) return null;
+        return last != null && last.id != null && last.id.equals(own.id) ? last : own;
     }
 
     /** Pure: how long to the next read of the scores: READ_MS, near the end of a game MatchEnd.FAST_POLL_MS. */

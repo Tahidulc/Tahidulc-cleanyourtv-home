@@ -555,4 +555,24 @@ public class ScoreBoardTest {
         assertEquals(15_000L, ScoreBoard.readEvery(g, true));
         assertEquals(15_000L, ScoreBoard.readEvery(null, true));
     }
+
+    /**
+     * The channel's game not read again (ESPN not answering): its last read stands, never the tile's older copy fed in
+     * as the newest read (its 0-0 took a goal on the board off again); the copy only when nothing of it was read yet.
+     */
+    @Test public void aReadThatFailedKeepsTheLastReadNotTheTilesCopy() {
+        Game tile = new Game();
+        tile.id = "401878742";
+        tile.state = Game.PRE;
+        Game read = new Game();
+        read.id = "401878742";
+        read.state = Game.LIVE;
+        read.awayScore = 1;
+        assertTrue(ScoreBoard.notReadAgain(tile, read) == read);
+        assertTrue(ScoreBoard.notReadAgain(tile, null) == tile);
+        Game other = new Game();
+        other.id = "g2";
+        assertTrue(ScoreBoard.notReadAgain(tile, other) == tile);
+        assertNull(ScoreBoard.notReadAgain(null, read));
+    }
 }
