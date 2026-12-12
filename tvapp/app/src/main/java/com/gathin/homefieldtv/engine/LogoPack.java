@@ -100,7 +100,8 @@ public final class LogoPack {
         Library.get(app).addListener(LogoPack::channelsChanged);
         Exec.io(() -> {
             read(app);
-            if (System.currentTimeMillis() - prefs(app).getLong(AT, 0) > WEEK_MS) fetch(app);
+            // The weekly look for new logos once the live picture the app opened on has settled (StartQuiet).
+            if (System.currentTimeMillis() - prefs(app).getLong(AT, 0) > WEEK_MS) StartQuiet.after(() -> fetch(app));
         });
     }
 

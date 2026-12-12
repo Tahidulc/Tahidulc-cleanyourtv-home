@@ -51,7 +51,8 @@ public final class StartClock {
 
     /**
      * r once the first screen is up (off the main thread): at once when it is, or when nothing is being started
-     * (begin() not called: the tests, a reminder's alarm).
+     * (begin() not called: the tests, a reminder's alarm). While the live picture the app opened on is still starting or
+     * settling (StartQuiet), it waits for that too, and then goes on the quiet thread.
      */
     public static void whenPainted(Runnable r) {
         synchronized (StartClock.class) {
@@ -60,7 +61,8 @@ public final class StartClock {
                 return;
             }
         }
-        r.run();
+        if (StartQuiet.holding()) StartQuiet.after(r);
+        else r.run();
     }
 
     /** A step's time (ms), the first time it is noted since begin(). */
@@ -81,7 +83,11 @@ public final class StartClock {
                 waiting.clear();
             }
         }
-        if (run != null) for (Runnable r : run) Exec.io(r);
+        // The stream the app opened on first (StartQuiet: held until it has settled, then on the quiet thread).
+        if (run != null) for (Runnable r : run) {
+            if (StartQuiet.holding()) StartQuiet.after(r);
+            else Exec.io(r);
+        }
     }
 
     /** Tests: as before any start (nothing waits). */

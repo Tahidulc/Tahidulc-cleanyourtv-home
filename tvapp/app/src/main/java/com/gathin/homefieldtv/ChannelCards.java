@@ -90,8 +90,16 @@ final class ChannelCards {
         Exec.main.postDelayed(build, ms);
     }
 
+    /** A build asked for while the app's start was held (StartQuiet): made once the live picture has settled. */
+    private final Runnable settled = () -> Exec.main(this::build);
+
     /** Made again off the main thread (once more afterwards when asked meanwhile). */
     private void build() {
+        // As the app starts, the cards (and their programme pictures' look-ups) wait for the live picture to settle.
+        if (com.gathin.homefieldtv.engine.StartQuiet.holding()) {
+            com.gathin.homefieldtv.engine.StartQuiet.after(settled);
+            return;
+        }
         if (!making.compareAndSet(false, true)) {
             again.set(true);
             return;

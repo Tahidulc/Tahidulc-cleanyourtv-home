@@ -99,6 +99,12 @@ public final class TvActivity extends Activity {
         // films' catalogue and the update check once the channel is on (afterChannel), What's new and a problem's note
         // at the next ordinary start, the playlists' refresh once the picture has started (Library.holdRefresh).
         channelFirst = reopenSettings < 0 && PlayChannel.asks(getIntent());
+        // The live picture first (StartQuiet): what can wait (the films' catalogue, the refreshes, the update look, the
+        // launcher's cards) is held until the channel the app opens on has played a few seconds, then done quietly.
+        if (!Guard.underTest()) {
+            com.gathin.homefieldtv.engine.StartQuiet.begin(channelFirst
+                    || fresh && com.gathin.homefieldtv.prefs.General.start(this) == com.gathin.homefieldtv.prefs.General.START_LIVE);
+        }
         // The theme's colours before any screen is made, its dark ground behind them all.
         Theme.apply(this);
         // Settings → Appearance → Animations: Full or Lite (Automatic: Lite on a slower TV), before any screen draws.
@@ -137,7 +143,7 @@ public final class TvActivity extends Activity {
         cat.addListener(catalog);
         // Home's rows from the light row index at once (not "none" while the catalogue is read).
         if (!channelFirst) cat.indexNow();
-        if (!channelFirst) cat.ensure();
+        if (!channelFirst) catalogueAtStart();
         // The shell first, so every page is put under it (push raises it); the app starts with the remote on its Home.
         tabs = new TabBar(this);
         screens.addView(tabs, full());
@@ -149,9 +155,9 @@ public final class TvActivity extends Activity {
         Updates.folder(this);
         Updates.addListener(updates);
         if (!channelFirst) {
-            Updates.check(this, null);
-            // Automatic updates: the update address looked at as the app opens (Settings › About › Updates).
-            AutoUpdate.opened(this, true);
+            // The update folder looked in, and (Automatic updates) the update address as the app opens (Settings › About ›
+            // Updates): once the live picture has settled (StartQuiet), never over its start.
+            com.gathin.homefieldtv.engine.StartQuiet.after(updatesSettled);
             // If something goes wrong: a line once when the app had a problem last time (its note in Settings › About).
             Exec.io(() -> {
                 if (com.gathin.homefieldtv.engine.Problems.takeUntold() == null) return;
@@ -229,10 +235,21 @@ public final class TvActivity extends Activity {
         catalogueFollows();
         if (checkLater) {
             checkLater = false;
-            Updates.check(this, null);
+            com.gathin.homefieldtv.engine.StartQuiet.after(folderSettled);
         }
         homeView();
     }
+
+    /** The start's update look (Updates' folder, the update address), once the live picture has settled (StartQuiet). */
+    private final Runnable updatesSettled = () -> Exec.main(() -> {
+        if (isFinishing() || isDestroyed()) return;
+        Updates.check(this, null);
+        AutoUpdate.opened(this, true);
+    });
+    /** The launcher's channel's: the update folder only (its installer would come over the picture). */
+    private final Runnable folderSettled = () -> Exec.main(() -> {
+        if (!isFinishing() && !isDestroyed()) Updates.check(this, null);
+    });
 
     /** Home put in its place at the foot of the stack without its page made (homeView makes it when first needed). */
     private void homeUnbuilt(HomeScreen home) {
@@ -471,10 +488,31 @@ public final class TvActivity extends Activity {
             // Home, Movies and TV Shows draw from the light row index at once: the whole catalogue is read back a moment
             // later, after their first rows and posters, not before them (the family's "taking ages").
             boolean rows = t instanceof HomeScreen || t instanceof BrowseScreen;
-            if (rows && cat.asleep() && cat.fromIndex() && (!Exec.inline || deferWakeInTests)) h.postDelayed(catalogueWake, WAKE_AFTER_MS);
+            // As the app starts, the rows' light index is on screen already: the whole catalogue waits for the live
+            // picture to settle (StartQuiet), so its read never competes with the stream's first seconds.
+            if (rows && com.gathin.homefieldtv.engine.StartQuiet.holding()) com.gathin.homefieldtv.engine.StartQuiet.after(catalogueSettled);
+            else if (rows && cat.asleep() && cat.fromIndex() && (!Exec.inline || deferWakeInTests)) h.postDelayed(catalogueWake, WAKE_AFTER_MS);
             else cat.wake();
         }
     }
+
+    /**
+     * The films and series read (Catalog.ensure): at once, or while the start is held (StartQuiet) once the live picture
+     * has settled, on the quiet thread.
+     */
+    private void catalogueAtStart() {
+        if (com.gathin.homefieldtv.engine.StartQuiet.holding()) com.gathin.homefieldtv.engine.StartQuiet.after(catalogueSettled);
+        else Catalog.get(this).ensure();
+    }
+
+    /**
+     * The start's catalogue read, the live picture settled: only while a screen that shows the films and series is still
+     * up (live TV alone would let them go again: catalogueSleep; Home reads them when it comes back: catalogueFollows).
+     */
+    private final Runnable catalogueSettled = () -> Exec.main(() -> {
+        if (isFinishing() || isDestroyed() || onlyLiveTv()) return;
+        Catalog.get(this).wakeQuietly();
+    });
 
     /** How long Home, Movies or TV Shows show the light row index before the catalogue is read back (after live TV). */
     static final long WAKE_AFTER_MS = 1_500L;
@@ -498,14 +536,15 @@ public final class TvActivity extends Activity {
         // catalogue once the channel is on (afterChannel).
         boolean channel = channelFirst;
         channelFirst = false;
-        if (!channel) AutoUpdate.opened(this, false);
+        // (Not while the start's own look is still held: StartQuiet, updatesSettled.)
+        if (!channel && !com.gathin.homefieldtv.engine.StartQuiet.holding()) AutoUpdate.opened(this, false);
         // A reminder due now comes as a panel inside the app (ReminderScreen).
         ReminderCard.front = new java.lang.ref.WeakReference<>(this);
         nextMinute();
         Library.get(this).ensure();
         if (!channel) {
             // The films and series read again when a day old, but not read back while only live TV is on screen.
-            if (!onlyLiveTv()) Catalog.get(this).ensure();
+            if (!onlyLiveTv()) catalogueAtStart();
             catalogueFollows();
         }
         // Coming back (Settings → General → Start on: Last channel): the channel watched last, full screen with its card.

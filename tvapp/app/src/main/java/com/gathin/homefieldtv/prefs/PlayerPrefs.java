@@ -41,6 +41,20 @@ public final class PlayerPrefs {
      * but after a stall it waits for five (Normal): a live stream comes no
      * faster than it plays, so what is kept then is all there is to ride out the next wobble (it was two seconds).
      */
+    /** What live TV has in before the app's first channel starts, while the rest of the app is still starting (2 s). */
+    public static final int START_CUSHION_MS = 2_000;
+
+    /**
+     * Pure: what live TV has in before it starts playing while the app is starting (StartQuiet: its first channel, the
+     * films' catalogue and the refreshes still to come): at least START_CUSHION_MS, so that first picture has something
+     * to ride out the start's work on rather than stalling and waiting for five seconds more; Minimal (the family's own
+     * choice of the least wait) and the larger sizes as they are. Every channel change after it starts as before.
+     */
+    public static int startMs(int size, int[] b) {
+        if (size <= MINIMAL || b[2] >= START_CUSHION_MS) return b[2];
+        return Math.min(b[0], START_CUSHION_MS);
+    }
+
     public static int[] bufferMs(boolean live, int size) {
         int s = Math.max(live ? MINIMAL : SMALL, Math.min(VERY_LARGE, size));
         if (live) {

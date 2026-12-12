@@ -470,13 +470,28 @@ final class Pics {
         FADES.clear();
     }
 
+    /** How often a picture thread held by the start (StartQuiet) looks again. */
+    private static final long QUIET_LOOK_MS = 250L;
+
+    /**
+     * Pure: whether a picture thread may take a picture now. As the app starts and its live picture settles (quiet:
+     * StartQuiet), one picture at a time and only those a screen asked for, so the stream keeps the network and the
+     * cores (what a screen expects to need next waits till after); else any, as before.
+     */
+    static boolean may(boolean quiet, int asked, int ahead, int reading) {
+        if (quiet) return asked > 0 && reading == 0;
+        return asked > 0 || ahead > 0;
+    }
+
     private static void work() {
         while (true) {
             Job j;
             synchronized (waiting) {
-                while (queue.isEmpty() && later.isEmpty()) {
+                boolean quiet;
+                while (!may(quiet = com.gathin.homefieldtv.engine.StartQuiet.holding(), queue.size(), later.size(), reading)) {
                     try {
-                        waiting.wait();
+                        // While the start is held, looked at again now and then (nothing tells it when the hold ends).
+                        waiting.wait(quiet ? QUIET_LOOK_MS : 0);
                     } catch (InterruptedException e) {
                         return;
                     }

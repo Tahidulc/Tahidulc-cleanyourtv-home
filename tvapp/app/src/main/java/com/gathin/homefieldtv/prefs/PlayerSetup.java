@@ -77,10 +77,42 @@ public final class PlayerSetup {
         int size = PlayerPrefs.buffer(c, live);
         int[] b = PlayerPrefs.bufferMs(live, size);
         DefaultAllocator a = new DefaultAllocator(true, C.DEFAULT_BUFFER_SEGMENT_SIZE);
-        if (live) liveAllocator = a;
+        int bytes = PlayerPrefs.bufferBytes(live, size, Runtime.getRuntime().maxMemory());
+        if (live) {
+            liveAllocator = a;
+            return new Cushioned(a, b, bytes, PlayerPrefs.startMs(size, b));
+        }
         return new DefaultLoadControl.Builder().setAllocator(a).setBufferDurationsMs(b[0], b[1], b[2], b[3])
-                .setTargetBufferBytes(PlayerPrefs.bufferBytes(live, size, Runtime.getRuntime().maxMemory()))
-                .setPrioritizeTimeOverSizeThresholds(false).build();
+                .setTargetBufferBytes(bytes).setPrioritizeTimeOverSizeThresholds(false).build();
+    }
+
+    /**
+     * Live TV's buffer as Settings chose it, with one thing more: while the app is starting (StartQuiet) a channel starts
+     * only once PlayerPrefs.startMs is in (or the buffer is full), so its first seconds aren't a stall while the rest of
+     * the app loads behind it. After a stall, and every start once the app has settled, exactly as before.
+     */
+    static final class Cushioned extends DefaultLoadControl {
+        private final long startUs;
+        private final int bytes;
+
+        Cushioned(DefaultAllocator a, int[] b, int bytes, int startMs) {
+            super(a, b[0], b[1], b[2], b[3], bytes, false, DefaultLoadControl.DEFAULT_BACK_BUFFER_DURATION_MS, false);
+            this.startUs = startMs * 1000L;
+            this.bytes = bytes;
+        }
+
+        @Override public boolean shouldStartPlayback(@NonNull Parameters p) {
+            if (!super.shouldStartPlayback(p)) return false;
+            if (p.rebuffering || !com.gathin.homefieldtv.engine.StartQuiet.holding()) return true;
+            return cushioned(p.bufferedDurationUs, p.targetLiveOffsetUs, getAllocator().getTotalBytesAllocated());
+        }
+
+        /** Whether what is in is the start's cushion (at most half the live offset, as Media3 has it), or the buffer is full. */
+        boolean cushioned(long bufferedUs, long liveOffsetUs, long allocated) {
+            long need = startUs;
+            if (liveOffsetUs != C.TIME_UNSET) need = Math.min(need, liveOffsetUs / 2);
+            return bufferedUs >= need || allocated >= bytes;
+        }
     }
 
     /** The live player's buffer (its bytes, for the play log); null before one is made. */

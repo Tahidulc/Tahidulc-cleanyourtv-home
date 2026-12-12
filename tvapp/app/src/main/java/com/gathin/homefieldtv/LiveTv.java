@@ -684,6 +684,8 @@ final class LiveTv {
         framedNow = true;
         ZapClock.mark(ZapClock.FIRST_FRAME);
         ring.firstFrame();
+        // The start's held work (StartQuiet) goes once this first picture has played a few seconds.
+        com.gathin.homefieldtv.engine.StartQuiet.framed();
     }
 
     // ---- the recent channels: a channel counts once it has played RecentChannels.COUNT_MS -------------------------------
@@ -1037,6 +1039,8 @@ final class LiveTv {
         player.prepare();
         player.setPlayWhenReady(!held);
         ZapClock.mark(ZapClock.PREPARE);
+        // As the app starts, what can wait waits for this stream's first frame (StartQuiet).
+        com.gathin.homefieldtv.engine.StartQuiet.streamAsked();
         bufferingSince = SystemClock.elapsedRealtime();
         // A step between the channel's versions keeps it playing on screen (its last picture held): no ring.
         if (!stepping) set(LOADING);

@@ -54,7 +54,8 @@ public final class TvSync {
     public static synchronized void start(Context c) {
         if (app != null) return;
         app = c.getApplicationContext();
-        Exec.main.postDelayed(TICK, 3_000L);
+        // The first sync once the live picture the app opened on has settled (StartQuiet), then every ten minutes.
+        com.gathin.homefieldtv.engine.StartQuiet.after(() -> Exec.main.postDelayed(TICK, 3_000L));
     }
 
     /** Something shared changed here: a sync ten seconds later (several changes together go in one). */

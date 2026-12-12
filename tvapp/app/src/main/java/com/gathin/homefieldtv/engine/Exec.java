@@ -25,6 +25,26 @@ public final class Exec {
         t.setPriority(Thread.NORM_PRIORITY - 1);
         return t;
     });
+    /**
+     * The quiet thread: the start's own work that can wait (StartQuiet: the catalogue read, the refreshes' first look, the
+     * update look, the launcher's cards), one at a time at Android's background priority, so it never takes a core or the
+     * collector's time from the live picture starting. Never the player's threads (those are Media3's own).
+     */
+    public static final int QUIET_THREADS = 1;
+    /** The quiet thread's name (the tests: the work ran there). */
+    public static final String QUIET_NAME = "homefield-quiet";
+    /** The quiet thread's Linux id once it is running (0 before): hurryQuiet() raises it while someone waits. */
+    private static volatile int quietTid;
+    private static final ExecutorService QUIET = Executors.newFixedThreadPool(QUIET_THREADS, r -> {
+        Thread t = new Thread(() -> {
+            quietTid = android.os.Process.myTid();
+            background();
+            r.run();
+        }, QUIET_NAME);
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        return t;
+    });
     private static final AtomicInteger busy = new AtomicInteger();
     public static final Handler main = new Handler(Looper.getMainLooper());
     /** Previews and tests: work that would go off the main thread runs at once on the caller's. */
@@ -44,6 +64,45 @@ public final class Exec {
     public static void work(Runnable r) {
         if (inline) r.run();
         else WORK.execute(guarded(r));
+    }
+
+    /**
+     * Work of the start's that can wait, on the quiet thread (background priority, one at a time, in the order asked; at
+     * once in a preview). Each piece starts at background priority again, even after hurryQuiet().
+     */
+    public static void quiet(Runnable r) {
+        if (inline) {
+            r.run();
+            return;
+        }
+        Runnable g = guarded(r);
+        QUIET.execute(() -> {
+            background();
+            g.run();
+        });
+    }
+
+    /**
+     * Someone waits for what the quiet thread is doing now (a screen asked for the catalogue it is reading): it goes on
+     * at the ordinary priority until its piece is done.
+     */
+    public static void hurryQuiet() {
+        int tid = quietTid;
+        if (tid == 0 || inline) return;
+        try {
+            android.os.Process.setThreadPriority(tid, android.os.Process.THREAD_PRIORITY_DEFAULT);
+        } catch (RuntimeException ignored) {
+            // not allowed here: it finishes at its own pace
+        }
+    }
+
+    /** The calling thread at Android's background priority (the quiet thread's). */
+    private static void background() {
+        try {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+        } catch (RuntimeException ignored) {
+            // not allowed here: Java's lowest priority stands
+        }
     }
 
     /** On the main thread, next. */

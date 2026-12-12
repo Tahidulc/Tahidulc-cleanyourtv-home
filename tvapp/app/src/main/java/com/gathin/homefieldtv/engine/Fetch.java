@@ -158,7 +158,8 @@ final class Fetch {
         }
         InputStream raw;
         try {
-            raw = new BufferedInputStream(h.getInputStream(), 64 * 1024);
+            // Paced on the line's own bytes (before gzip) while a picture needs the line (Pace).
+            raw = new BufferedInputStream(new Pace.Paced(h.getInputStream()), 64 * 1024);
             raw.mark(4);
             int b1 = raw.read(), b2 = raw.read();
             raw.reset();

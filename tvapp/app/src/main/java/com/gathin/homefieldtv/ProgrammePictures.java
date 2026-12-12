@@ -561,7 +561,9 @@ final class ProgrammePictures {
 
     /** Whether the work that can wait waits now: a stream starting, or the remote moving fast. */
     static boolean paused() {
-        return StreamGate.starting() || System.currentTimeMillis() - movedAt < MOVING_MS;
+        // The app's start too, until its live picture has settled (StartQuiet): the warm-up's look-ups wait for it.
+        return StreamGate.starting() || com.gathin.homefieldtv.engine.StartQuiet.holding()
+                || System.currentTimeMillis() - movedAt < MOVING_MS;
     }
 
     /**

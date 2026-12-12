@@ -830,13 +830,27 @@ public final class Catalog {
      * providers when a day old. Any thread.
      */
     public void ensure() {
+        ensure(false);
+    }
+
+    /**
+     * As ensure(), read on the quiet thread (Exec.quiet: background priority): the start's read, once the live picture has
+     * settled (StartQuiet). A screen that wants them meanwhile hurries it (wake). Any thread.
+     */
+    public void wakeQuietly() {
+        wants.incrementAndGet();
+        ensure(true);
+    }
+
+    private void ensure(boolean quiet) {
         if (read) {
             // The files looked at off the main thread (a coming back never waits on the disk), once the first screen is up.
             StartClock.whenPainted(comingBack);
             return;
         }
         if (!reading.compareAndSet(false, true)) return;
-        Exec.io(() -> {
+        quietRead = quiet;
+        Runnable job = () -> {
             boolean woke;
             // The light row index first (a few hundred KB): the rows and their posters show while the catalogue is read.
             long t0 = StreamGate.now();
@@ -868,8 +882,13 @@ public final class Catalog {
                 if (!woke || System.currentTimeMillis() - ownAt > OWN_MS) ownTitles();
                 if (stale()) refreshQuietly();
             });
-        });
+        };
+        if (quiet) Exec.quiet(job);
+        else Exec.io(job);
     }
+
+    /** Whether the read under way is the start's quiet one (a screen waiting for it hurries it: wake). */
+    private volatile boolean quietRead;
 
     private final Runnable comingBack = () -> Exec.io(() -> {
         if (stale()) refreshQuietly();
@@ -896,6 +915,8 @@ public final class Catalog {
     public void wake() {
         // A sleep asked for before this, not yet done (off the main thread), doesn't happen now.
         wants.incrementAndGet();
+        // The start's quiet read under way (StartQuiet): at the ordinary priority now someone waits for it.
+        if (!read && reading.get() && quietRead) Exec.hurryQuiet();
         if (!read) ensure();
     }
 
