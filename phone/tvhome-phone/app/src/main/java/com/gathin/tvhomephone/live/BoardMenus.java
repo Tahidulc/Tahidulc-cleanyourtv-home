@@ -161,8 +161,10 @@ final class BoardMenus {
                         ScoreBoard.setNotifyMode(c, com.gathin.broadcast.PopUps.SCREEN);
                     });
         }
-        m.choice(p, "Kick-off pop-up", "At each kick-off, after goals and for the second half", new String[]{"strap", "classic", "off"},
-                new String[]{c.getString(R.string.live35_style_strap), c.getString(R.string.live35_style_classic), c.getString(R.string.live35_style_off)},
+        // the strap, the classic, the fifteen pop-up looks (PopLooks, the same on Homefield TV) and off
+        String[] popStyles = com.gathin.broadcast.PopLooks.styles(), popWords = new String[popStyles.length];
+        for (int i = 0; i < popStyles.length; i++) popWords[i] = popupWords(c, popStyles[i]);
+        m.choice(p, "Kick-off pop-up", "At each kick-off, after goals and for the second half", popStyles, popWords,
                 PlayerIntro.popupStyle(c), st -> PlayerIntro.setPopupStyle(c, st));
         m.choice(p, "Line-ups over the picture", "Before kick-off; Back closes them", new String[]{"classic", "stadium", "studio", "off"},
                 new String[]{c.getString(R.string.live35_style_beam), c.getString(R.string.live35_style_stadium),
@@ -522,5 +524,13 @@ final class BoardMenus {
         }
         if (l == LogoCover.Look.COMPETITION) lc.competition(null, "League");
         return lc;
+    }
+
+    /** A pop-up style in the menu's words: a look's own (PopLooks.words), else the strap's, the classic's or off's. */
+    static String popupWords(Context c, String style) {
+        String look = com.gathin.broadcast.PopLooks.words(style);
+        if (look != null) return look;
+        return c.getString("strap".equals(style) ? R.string.live35_style_strap : "classic".equals(style) ? R.string.live35_style_classic
+                : R.string.live35_style_off);
     }
 }

@@ -100,6 +100,7 @@ and passes them on like the rest.
 | `posters.landscape` | `posters`: `landscape` | `look`: `posters_wide` (shows the next time it opens) |
 | `board.on`, `board.lineups` | `score_overlay`: `on`, `lineups` | `scoreboard`: `on`, `lineups` |
 | `board.notify`, `board.notify.top`, `board.notify.bottom` | `score_overlay`: `notify` (`out` of the board, the default, or `screen`: pop-ups on screen), `notify_top` (`lower_third`, `under`, `corner`), `notify_bottom` (`above`, `banner`, `corner`) | `scoreboard`: the same keys |
+| `board.popup` | `classic_intro`: `popup_pick`, the moments' pop-up style as last picked (`strap`, `classic`, `off`, or a pop-up look: `look_angled`, `look_glossy`, `look_silver`, `look_blocks`, `look_clean`, `look_neon`, `look_minimal`, `look_chrome`, `look_panels`, `look_pills`, `look_gold`, `look_purple`, `look_stars`, `look_pattern`, `look_mint`: PopLooks); none until someone picks, so each device keeps its own until then | `scoreboard`: `popup_pick` |
 | `board.cover`, `board.style`, `board.custom`, `board.logo`, `board.subs`, `board.fotmob`, `board.seethrough` | `score_overlay`: the same names (`see_through`; `custom`: the id of the board of My scoreboards in use) | |
 | `subs.on`, `subs.langs`, `subs.size`, `subs.look`, `subs.hi`, `subs.auto`, `captions.live` | `subtitles`: `on`, `langs`, `size`, `look`, `hi`, `auto`, `auto_live` | |
 | `sports.kind.<kind>` | `sports_kinds`: each alert kind's switch | |

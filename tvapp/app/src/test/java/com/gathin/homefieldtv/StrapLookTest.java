@@ -107,15 +107,26 @@ public class StrapLookTest {
         assertEquals("strap", BoardPrefs.followBoard("classic", true));
         assertEquals("off", BoardPrefs.followBoard("off", true));
         assertEquals("strap", BoardPrefs.followBoard("strap", false));
-        // OK and Right: in my scoreboard's look, classic, off, round again; Left the other way
+        // a look picked after the switch is kept
+        assertEquals("look_angled", BoardPrefs.followBoard("look_angled", true));
+        // OK and Right: in my scoreboard's look, classic, the fifteen pop-up looks, off, round again; Left the other way
         assertEquals("classic", BoardPrefs.nextPopup("strap", 1));
-        assertEquals("off", BoardPrefs.nextPopup("classic", 1));
+        assertEquals("look_angled", BoardPrefs.nextPopup("classic", 1));
+        assertEquals("look_glossy", BoardPrefs.nextPopup("look_angled", 1));
+        assertEquals("off", BoardPrefs.nextPopup("look_mint", 1));
         assertEquals("strap", BoardPrefs.nextPopup("off", 1));
         assertEquals("off", BoardPrefs.nextPopup("strap", -1));
         assertEquals("strap", BoardPrefs.nextPopup("classic", -1));
         assertEquals("In my scoreboard's look", BoardPrefs.popupWords("strap"));
         assertEquals("Classic", BoardPrefs.popupWords("classic"));
         assertEquals("Off", BoardPrefs.popupWords("off"));
+        assertEquals("Angled yellow (BT Sport style)", BoardPrefs.popupWords("look_angled"));
+        // the same choices, ids and words as the phone's menu (PopLooks)
+        assertEquals(java.util.Arrays.asList(com.gathin.broadcast.PopLooks.styles()), java.util.Arrays.asList(BoardPrefs.POPUPS));
+        assertEquals(18, BoardPrefs.POPUPS.length);
+        for (String l : com.gathin.broadcast.PopLooks.LOOKS) {
+            assertEquals(com.gathin.broadcast.PopLooks.words("look_" + l), BoardPrefs.popupWords("look_" + l));
+        }
     }
 
     @Test public void theSwitchIsMadeOnceOnTheTvsOwnSettings() {
@@ -137,6 +148,17 @@ public class StrapLookTest {
             p.edit().clear().commit();
             assertEquals("strap", BoardPrefs.popupStyle(c));
             assertTrue(BoardPrefs.popupOn(c));
+            // the style each had stays until one is picked; a pick (here or synced from another device) is the one
+            p.edit().clear().putString("popup_style", "classic").putBoolean("popup_follows_board", true).commit();
+            assertEquals("classic", BoardPrefs.popupStyle(c));
+            BoardPrefs.setPopupStyle(c, "look_pills");
+            assertEquals("look_pills", BoardPrefs.popupStyle(c));
+            assertEquals("look_pills", p.getString(com.gathin.broadcast.PopLooks.KEY_PICK, null));
+            p.edit().putString(com.gathin.broadcast.PopLooks.KEY_PICK, "look_stars").commit();
+            assertEquals("look_stars", BoardPrefs.popupStyle(c));
+            // one this TV does not know (a newer device's): what it had
+            p.edit().putString(com.gathin.broadcast.PopLooks.KEY_PICK, "look_future").commit();
+            assertEquals("look_pills", BoardPrefs.popupStyle(c));
         } finally {
             p.edit().clear().commit();
         }

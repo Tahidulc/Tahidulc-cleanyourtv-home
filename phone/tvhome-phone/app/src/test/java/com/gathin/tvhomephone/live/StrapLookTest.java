@@ -54,5 +54,7 @@ public class StrapLookTest {
         assertEquals("off", PlayerIntro.followBoard(null, false));
         assertEquals("off", PlayerIntro.followBoard("off", true));
         assertEquals("strap", PlayerIntro.followBoard("strap", false));
+        // a pop-up look picked after the switch is kept
+        assertEquals("look_glossy", PlayerIntro.followBoard("look_glossy", true));
     }
 }

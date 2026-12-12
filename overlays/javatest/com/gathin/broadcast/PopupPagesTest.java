@@ -60,6 +60,48 @@ public class PopupPagesTest {
     }
 
     @Test
+    public void theAppsGetTheLooksPageAsItIsWritten() throws IOException {
+        // build.sh copies the pop-up looks (src/looks) and their host page (src/host) as they are, and their sounds
+        assertTrue(text("build.sh").contains("cp src/looks/looks.js src/looks/looks.css \"$OUT/\""));
+        for (String[] f : new String[][]{{"src/looks/looks.js", "looks.js"}, {"src/looks/looks.css", "looks.css"},
+                {"src/host/looks.html", "looks.html"}, {"src/host/looks-host.js", "looks-host.js"}}) {
+            assertTrue("assets/broadcast/" + f[1] + " is not " + f[0], Arrays.equals(read(f[0]), read("assets/broadcast/" + f[1])));
+        }
+        // its sounds, for now the classic pop-up's for each moment (in the apps as they are), loaded for its page
+        Map<String, String> sounds = table(text("src/host/looks-host.js"), "SOUND");
+        Map<String, String> classic = table(text("src/host/kickoff-host.js"), "SOUND");
+        assertEquals(Arrays.asList(Moments.KINDS), Arrays.asList(sounds.keySet().toArray(new String[0])));
+        for (String k : Moments.KINDS) assertEquals(k, classic.get(k), sounds.get(k));
+        for (String s : PopLooks.SOUNDS) {
+            assertTrue(s, sounds.containsValue(s));
+            assertTrue("assets/broadcast/sfx/" + s + ".ogg", StrapLooksTest.overlays("assets/broadcast/sfx/" + s + ".ogg").length() > 2_000);
+        }
+        assertTrue(text("java/com/gathin/broadcast/BroadcastView.java").contains("\"kickoff\".equals(page) || PopLooks.PAGE.equals(page) ? \"popup-\""));
+        // the page loads its look's drawing and the bundled lettering it names
+        String html = text("src/host/looks.html");
+        assertTrue(html.contains("<link rel=\"stylesheet\" href=\"looks.css\">"));
+        assertTrue(text("src/host/looks-host.js").contains("BX.load('looks.js')"));
+        Matcher font = Pattern.compile("url\\('fonts/([^']+)'\\)").matcher(html);
+        int n = 0;
+        while (font.find()) {
+            n++;
+            assertTrue(font.group(1), StrapLooksTest.overlays("assets/broadcast/fonts/" + font.group(1)).exists());
+        }
+        assertTrue(n >= 10);
+        // every moment drawn as itself, with its word (after a goal GOAL, as the looks' mock-ups have it)
+        String js = text("src/looks/looks.js");
+        Map<String, String> state = table(js, "STATE");
+        assertEquals(Arrays.asList(Moments.KINDS), Arrays.asList(state.keySet().toArray(new String[0])));
+        assertEquals("KICK-OFF", state.get("kickoff"));
+        assertEquals("SECOND HALF", state.get("second"));
+        assertEquals("FULL TIME", state.get("full"));
+        // the scorer (the minute, (og) or (pen), and the assist when known) only after a goal
+        assertTrue(js.contains("const SCORER = GOAL && C.scorer ? String(C.scorer) : '';"));
+        assertTrue(js.contains("(C.goalMark === 'og' || C.goalMark === 'pen' ? ' (' + C.goalMark + ')' : '')"));
+        assertTrue(js.contains("a.textContent = 'ASSIST ' + String(C.assist);"));
+    }
+
+    @Test
     public void theStrapsWordsAreTheScoreThenTheScorerAfterAGoalAndFullTimeAtTheEnd() throws IOException {
         String js = text("src/strap/strap.js");
         Map<String, String> labels = table(js, "LABELS");

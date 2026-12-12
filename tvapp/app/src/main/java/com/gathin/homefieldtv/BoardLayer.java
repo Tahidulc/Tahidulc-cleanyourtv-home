@@ -1735,7 +1735,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /**
      * A moment's pop-up ("kickoff", "restart", "second", "full"), once each: in my scoreboard's look (the strap, which folds
-     * into the board where it is), or the classic.
+     * into the board where it is), the classic, or one of the pop-up looks (looks.html, PopLooks: a goal's opening on the
+     * score before it and ticking, each handing its bar back to the board as the classic does).
      */
     private void popup(String kind, int[] score, String scorer, String minute) {
         Game g = game;
@@ -1750,16 +1751,20 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         shown.add(key);
         Context c = getContext();
-        boolean strap = "strap".equals(BoardPrefs.popupStyle(c));
-        if (goalRoute(kind, BoardPrefs.popupStyle(c)) == GOAL_NATIVE) {
+        String popStyle = BoardPrefs.popupStyle(c);
+        boolean strap = "strap".equals(popStyle);
+        boolean looks = com.gathin.broadcast.PopLooks.isLook(popStyle);
+        if (goalRoute(kind, popStyle) == GOAL_NATIVE) {
             // a goal's in my scoreboard's look: native (the score ticking from the one before, the scorer, the hand-back)
             goalPopup(g, score, scorer, minute);
             return;
         }
         // a goal's in the classic look: the classic page made quick (its "tick": no kick-off opening, the score before the
         // goal ticking, the scorer's tab, the bar handed back to the board), with what it shows found off the main thread
-        boolean quick = goalRoute(kind, BoardPrefs.popupStyle(c)) == GOAL_CLASSIC_PAGE;
-        int goalSide = quick ? goalSide(g, goalInfo) : 0;
+        int route = goalRoute(kind, popStyle);
+        boolean quick = route == GOAL_CLASSIC_PAGE, lookGoal = route == GOAL_LOOK_PAGE;
+        int goalSide = quick || lookGoal ? goalSide(g, goalInfo) : 0;
+        String assist = lookGoal ? GoalPop.assistFor(lastEvents, scorer, minute) : "";
         String athlete = quick && goalInfo != null && g.id != null && g.id.equals(goalInfo.game) ? goalInfo.athlete : "";
         List<String[]> events = lastEvents;
         boolean quickLight = Motion.light();
@@ -1775,6 +1780,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             JSONObject cfg = null;
             try {
                 cfg = strap ? strapCfg(g, m, kind, score, scorer, minute, style, comp, light, at, custom)
+                        : looks ? com.gathin.broadcast.PopLooks.cfg(BroadcastData.kickoff(kind, m, score, scorer, minute), popStyle,
+                                goalSide, assist, quickLight, true)
                         : BroadcastData.withMark(assets, BroadcastData.kickoff(kind, m, score, scorer, minute));
                 if (quick && cfg != null) {
                     Bitmap photo = null;
@@ -1800,22 +1807,27 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 } catch (org.json.JSONException ignored) {
                     // its own ending, then
                 }
-                showPopup(BroadcastView.page(getContext(), strap ? "strap" : "kickoff", got, this::popupGone), strap ? "strap" : kind);
-                if (quick) goalPopsShown++;
+                String page = strap ? "strap" : looks ? com.gathin.broadcast.PopLooks.PAGE : "kickoff";
+                showPopup(BroadcastView.page(getContext(), page, got, this::popupGone), strap ? "strap" : kind);
+                if (quick || lookGoal) goalPopsShown++;
             });
         });
     }
 
-    /** How a moment's pop-up is made (goalRoute): not a goal's (its page as the style is), native (GoalPop), the classic page quick. */
-    static final int GOAL_NONE = 0, GOAL_NATIVE = 1, GOAL_CLASSIC_PAGE = 2;
+    /**
+     * How a moment's pop-up is made (goalRoute): not a goal's (its page as the style is), native (GoalPop), the classic page
+     * quick, or a pop-up look's page (looks.html: opening on the score before the goal, ticking, handing back).
+     */
+    static final int GOAL_NONE = 0, GOAL_NATIVE = 1, GOAL_CLASSIC_PAGE = 2, GOAL_LOOK_PAGE = 3;
 
     /**
      * Pure: how a moment's pop-up of kind is made in pop-up style: a goal's ("restart") in my scoreboard's look natively
-     * (GoalPop), in the classic look by the classic page made quick (kickoff.html's "tick", keeping its look); any other
-     * moment's by its page.
+     * (GoalPop), in the classic look by the classic page made quick (kickoff.html's "tick", keeping its look), in one of
+     * the pop-up looks by its page; any other moment's by its page.
      */
     static int goalRoute(String kind, String style) {
         if (!"restart".equals(kind)) return GOAL_NONE;
+        if (com.gathin.broadcast.PopLooks.isLook(style)) return GOAL_LOOK_PAGE;
         return "strap".equals(style) ? GOAL_NATIVE : GOAL_CLASSIC_PAGE;
     }
 

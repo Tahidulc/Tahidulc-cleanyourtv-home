@@ -44,6 +44,8 @@ final class SyncSettingsList {
             {com.gathin.broadcast.PopUps.SYNC_MODE, "score_overlay", com.gathin.broadcast.PopUps.KEY_MODE, "s"},
             {com.gathin.broadcast.PopUps.SYNC_TOP, "score_overlay", com.gathin.broadcast.PopUps.KEY_TOP, "s"},
             {com.gathin.broadcast.PopUps.SYNC_BOTTOM, "score_overlay", com.gathin.broadcast.PopUps.KEY_BOTTOM, "s"},
+            // The moments' pop-up style picked (the strap, classic, a pop-up look or off; Homefield TV the same): PopLooks.
+            {com.gathin.broadcast.PopLooks.SYNC, "classic_intro", com.gathin.broadcast.PopLooks.KEY_PICK, "s"},
             // Homefield TV's Appearance and Channels & categories, under its own preference names where it has them.
             {"times.24h", "look", "times24", "b"},
             {"look.progress", "look", "progress", "b"},

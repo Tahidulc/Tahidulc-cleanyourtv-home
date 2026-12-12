@@ -75,4 +75,16 @@ public class PopUpsSyncTest {
         }
         assertEquals(3, found);
     }
+
+    /** The pop-up style picked (a pop-up look among them) goes and comes back by name; nothing until one is picked. */
+    @Test public void thePopUpStylePickedGoesAndComesBack() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        board().edit().putString("popup_style", "classic").commit();
+        assertFalse("not picked: not said", TvSettingsList.read(c).containsKey(com.gathin.broadcast.PopLooks.SYNC));
+        board().edit().putString(com.gathin.broadcast.PopLooks.KEY_PICK, "look_angled").commit();
+        assertEquals("look_angled", TvSettingsList.read(c).get("board.popup").optString("v"));
+        board().edit().clear().commit();
+        TvSettingsList.write(c, Arrays.asList(item("board.popup", "look_glossy", "s")));
+        assertEquals("look_glossy", board().getString(com.gathin.broadcast.PopLooks.KEY_PICK, null));
+    }
 }

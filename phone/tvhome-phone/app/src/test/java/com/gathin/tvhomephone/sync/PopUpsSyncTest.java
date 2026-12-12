@@ -57,4 +57,21 @@ public class PopUpsSyncTest {
         assertEquals("board.notify.top", PopUps.SYNC_TOP);
         assertEquals("board.notify.bottom", PopUps.SYNC_BOTTOM);
     }
+
+    /** The pop-up style picked (a pop-up look among them) goes and comes back by name, as Homefield TV's does. */
+    @Test public void thePopUpStylePickedGoesAndComesBack() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        SharedPreferences intro = c.getSharedPreferences("classic_intro", Context.MODE_PRIVATE);
+        try {
+            intro.edit().putString("popup_style", "classic").commit();
+            assertFalse("not picked: not said", SyncSettingsList.read(c).containsKey(com.gathin.broadcast.PopLooks.SYNC));
+            intro.edit().putString(com.gathin.broadcast.PopLooks.KEY_PICK, "look_mint").commit();
+            assertEquals("look_mint", SyncSettingsList.read(c).get("board.popup").optString("v"));
+            intro.edit().clear().commit();
+            SyncSettingsList.write(c, Arrays.asList(item("board.popup", "look_purple", "s")));
+            assertEquals("look_purple", intro.getString(com.gathin.broadcast.PopLooks.KEY_PICK, null));
+        } finally {
+            intro.edit().clear().commit();
+        }
+    }
 }

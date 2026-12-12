@@ -125,15 +125,19 @@ final class PlayerIntro {
 
     /**
      * The pop-up's style: "strap" (in my scoreboard's look, whichever look the board is in: a new install's), "classic"
-     * (crests, trophy and teams) or "off". Once, the family's classic was switched to the strap, as they asked (followBoard).
+     * (crests, trophy and teams), one of the pop-up looks ("look_" and its name: PopLooks) or "off". Once, the family's
+     * classic was switched to the strap, as they asked (followBoard). A style picked here or on another device
+     * (PopLooks.KEY_PICK, synced) is the one, once there is one.
      */
     static String popupStyle(Context c) {
         SharedPreferences p = prefs(c);
+        String pick = com.gathin.broadcast.PopLooks.known(p.getString(com.gathin.broadcast.PopLooks.KEY_PICK, null));
+        if (pick != null) return pick;
         if (!p.getBoolean(FOLLOWS_BOARD, false)) {
             p.edit().putString("popup_style", followBoard(p.getString("popup_style", null), p.getBoolean("popup", true)))
                     .putBoolean(FOLLOWS_BOARD, true).apply();
         }
-        String s = p.getString("popup_style", null);
+        String s = com.gathin.broadcast.PopLooks.known(p.getString("popup_style", null));
         return s != null ? s : "strap";
     }
 
@@ -147,6 +151,8 @@ final class PlayerIntro {
     static String followBoard(String style, boolean wasOn) {
         if ("off".equals(style)) return "off";
         if (style == null) return wasOn ? "strap" : "off";
+        // a look was picked after the switch (there were none before it): kept
+        if (com.gathin.broadcast.PopLooks.isLook(style)) return style;
         return "strap";
     }
 
@@ -175,8 +181,9 @@ final class PlayerIntro {
         return o;
     }
 
+    /** A style picked: kept, and kept as the pick the family's devices share. */
     static void setPopupStyle(Context c, String style) {
-        prefs(c).edit().putString("popup_style", style).apply();
+        prefs(c).edit().putString("popup_style", style).putString(com.gathin.broadcast.PopLooks.KEY_PICK, style).apply();
     }
 
     /**
@@ -673,21 +680,30 @@ final class PlayerIntro {
         if (shown.contains(key) || showing() || !canShow.getAsBoolean()) return;
         shown.add(key);
         BroadcastData.Match m = match(g);
-        boolean strap = "strap".equals(popupStyle(a));
+        String style = popupStyle(a);
+        boolean strap = "strap".equals(style);
+        boolean looks = com.gathin.broadcast.PopLooks.isLook(style);
+        // a look's goal ticks from the score before it when the side that scored is known (the restart waited for)
+        int side = "restart".equals(kind) && g.id != null && g.id.equals(restartGame) ? restartSide : 0;
+        boolean light = com.gathin.tvhomephone.glass.Motion.reduced(a);
         float[] board = boardAt.get();
         android.content.res.AssetManager assets = a.getAssets();
         Context app = a.getApplicationContext();
         io.execute(() -> {
             JSONObject cfg;
             try {
+                // the looks play to their own close here: the phone's board takes nothing back
                 cfg = strap ? strapCfg(app, g, m, kind, score, scorer, minute, board)
+                        : looks ? com.gathin.broadcast.PopLooks.cfg(BroadcastData.kickoff(kind, m, score, scorer, minute), style, side, "",
+                                light, false)
                         : BroadcastData.withMark(assets, BroadcastData.kickoff(kind, m, score, scorer, minute));
             } catch (Exception e) {
                 return;
             }
             h.post(() -> {
                 if (showing() || !canShow.getAsBoolean() || a.isFinishing()) return;
-                show(BroadcastView.page(a, strap ? "strap" : "kickoff", cfg, this::gone), strap ? "strap" : kind);
+                String page = strap ? "strap" : looks ? com.gathin.broadcast.PopLooks.PAGE : "kickoff";
+                show(BroadcastView.page(a, page, cfg, this::gone), strap ? "strap" : kind);
                 // A goal's: its scorer beside the scoreboard is left out (ScoreBoard), the pop-up said it.
                 if ("restart".equals(kind) && g.id != null && g.id.equals(restartGame)) {
                     String k = Moments.restartKey(g.id, restartSide, score);

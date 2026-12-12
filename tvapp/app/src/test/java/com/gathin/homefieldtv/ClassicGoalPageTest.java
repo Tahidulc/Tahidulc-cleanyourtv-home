@@ -36,6 +36,11 @@ public class ClassicGoalPageTest {
     @Test public void routing() {
         assertEquals(BoardLayer.GOAL_CLASSIC_PAGE, BoardLayer.goalRoute("restart", "classic"));
         assertEquals(BoardLayer.GOAL_NATIVE, BoardLayer.goalRoute("restart", "strap"));
+        // every pop-up look: its own page (looks.html)
+        for (String l : com.gathin.broadcast.PopLooks.LOOKS) {
+            assertEquals(l, BoardLayer.GOAL_LOOK_PAGE, BoardLayer.goalRoute("restart", "look_" + l));
+            for (String k : new String[]{"kickoff", "second", "full"}) assertEquals(l, BoardLayer.GOAL_NONE, BoardLayer.goalRoute(k, "look_" + l));
+        }
         for (String k : new String[]{"kickoff", "second", "full"}) {
             assertEquals(k, BoardLayer.GOAL_NONE, BoardLayer.goalRoute(k, "classic"));
             assertEquals(k, BoardLayer.GOAL_NONE, BoardLayer.goalRoute(k, "strap"));

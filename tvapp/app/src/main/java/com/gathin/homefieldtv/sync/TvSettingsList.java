@@ -29,6 +29,8 @@ final class TvSettingsList {
             {com.gathin.broadcast.PopUps.SYNC_MODE, "scoreboard", com.gathin.broadcast.PopUps.KEY_MODE, "s"},
             {com.gathin.broadcast.PopUps.SYNC_TOP, "scoreboard", com.gathin.broadcast.PopUps.KEY_TOP, "s"},
             {com.gathin.broadcast.PopUps.SYNC_BOTTOM, "scoreboard", com.gathin.broadcast.PopUps.KEY_BOTTOM, "s"},
+            // The moments' pop-up style picked (the strap, classic, a pop-up look or off): PopLooks.
+            {com.gathin.broadcast.PopLooks.SYNC, "scoreboard", com.gathin.broadcast.PopLooks.KEY_PICK, "s"},
     };
 
     private static SharedPreferences prefs(Context c, String file) {

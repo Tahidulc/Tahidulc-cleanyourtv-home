@@ -1,0 +1,268 @@
+/* The pop-up looks (looks.js): one shared lower third and one block per look, ported from the mock-ups. Nothing here is a
+   broadcaster's: no logos, wordmarks or marks, only colours, shapes and the bundled fonts. Everything that moves moves by
+   transform and opacity (the custom properties below feed nothing else): a wipe is the part's background scaling from its
+   edge (.bg, .pbg, .tbg, .ubg), its words fading and sliding in after it. */
+
+#look { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+#look * { box-sizing: border-box; }
+#look i { font-style: normal; display: block; }
+
+/* ---- the shared layout: [tab] / [crest NAME | score | NAME crest] / [scorer] ---- */
+.lt { position: absolute; left: 0; right: 0; bottom: var(--bottom, 78px); display: flex; justify-content: center;
+  font-family: 'BSC', sans-serif; font-weight: 700; color: #fff; text-transform: uppercase; }
+.wrap { position: relative; width: var(--w, 1040px); }
+.bar { position: relative; display: flex; height: var(--h, 86px); align-items: stretch; }
+.bar > .bg { position: absolute; left: 0; top: 0; right: 0; bottom: 0; transform: scaleX(var(--a)); transform-origin: 50% 50%; }
+.bar .sheen { position: absolute; left: 0; top: 0; bottom: 0; width: 34%; opacity: 0; pointer-events: none;
+  background: linear-gradient(100deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.35) 50%, rgba(255,255,255,0) 100%); }
+.team { flex: 1; display: flex; align-items: center; gap: 18px; padding: 0 24px; position: relative; z-index: 1; opacity: var(--b); min-width: 0; }
+.team > .pbg { position: absolute; left: 0; top: 0; right: 0; bottom: 0; z-index: -1; }
+.home { justify-content: flex-end; }
+.crest { width: var(--cw, 56px); height: var(--cw, 56px); display: flex; align-items: center; justify-content: center; flex: none; position: relative; }
+.crest img { height: 100%; width: 100%; object-fit: contain; display: block; }
+.crest .disc { width: 100%; height: 100%; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: calc(var(--cw, 56px) * .5); color: #fff; }
+.nm { font-size: var(--fs, 40px); letter-spacing: .02em; white-space: nowrap; }
+.nm b { font-weight: inherit; }
+.full { display: inline; }
+.code { display: none; }
+.lt.short .full { display: none; }
+.lt.short .code { display: inline; }
+.score { position: relative; display: flex; align-items: center; justify-content: center; gap: var(--sg, 14px); padding: 0 22px;
+  min-width: var(--sw, 150px); font-size: var(--ss, 56px); z-index: 1; overflow: hidden; opacity: var(--b); }
+.dg { position: relative; overflow: hidden; height: 1.1em; line-height: 1.1em; }
+.dg i { text-align: center; }
+.dg .o { transform: translateY(calc(var(--r, 0) * 110%)); }
+.dg .n { position: absolute; left: 0; right: 0; top: 0; transform: translateY(calc((var(--r, 0) - 1) * 110%)); }
+.dg.hit { transform: scale(calc(1 + var(--p) * .25)); }
+.sep::before { content: "-"; }
+.flash { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background: var(--fc, #fff); opacity: calc(var(--f) * var(--fo, .7)); pointer-events: none; }
+.tab { position: absolute; left: 0; bottom: 100%; font-size: 26px; letter-spacing: .08em; padding: 4px 18px; white-space: nowrap; }
+.sub { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); font-size: 30px; padding: 6px 26px; white-space: nowrap; letter-spacing: .04em; }
+.tab > .tbg, .sub > .ubg { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.tab > .tx, .sub > .tx { position: relative; display: block; }
+#look .min { margin-left: .4em; }
+#look .ast { margin-left: .6em; opacity: .8; font-size: .8em; }
+/* the default motion: the bar opening from its middle, the content fading in, the tab rising, the scorer dropping */
+.tab > .tbg { transform: scaleY(var(--c)); transform-origin: 50% 100%; }
+.tab > .tx { opacity: var(--c); transform: translateY(calc((1 - var(--c)) * 30%)); }
+.sub > .ubg { transform: scaleY(var(--s)); transform-origin: 50% 0; }
+.sub > .tx { opacity: var(--s); transform: translateY(calc((1 - var(--s)) * -30%)); }
+/* a part that moves as a whole (its look's own transform on .tab or .sub): its background and words stay put in it */
+.tab-whole .tab > .tbg, .sub-whole .sub > .ubg { transform: none; }
+.tab-whole .tab > .tx, .sub-whole .sub > .tx { opacity: 1; transform: none; }
+/* a part wiped from its left edge */
+.tab-wipe .tab > .tbg, .sub-wipe .sub > .ubg { transform: scaleX(var(--c)); transform-origin: 0 50%; }
+.sub-wipe .sub > .ubg { transform: scaleX(var(--s)); }
+.tab-wipe .tab > .tx { transform: translateX(calc((1 - var(--c)) * -20px)); }
+.sub-wipe .sub > .tx { transform: translateX(calc((1 - var(--s)) * -20px)); }
+
+/* 1. Blue and silver glass (Setanta style): dark blue glass, silver rims, crests in round badges */
+.look-silver.lt { font-family: 'BSC'; }
+.look-silver .bar > .bg { border-radius: 10px; background: linear-gradient(#24407e, #0c1f4c 48%, #06143a 52%, #0a1d4a);
+  box-shadow: inset 0 0 0 3px #c9d1dc, inset 0 4px 0 3px rgba(255,255,255,.18), 0 6px 18px rgba(0,0,0,.5); opacity: var(--a); }
+.look-silver .bar > .bg { overflow: hidden; }
+.look-silver .bar .sheen { top: 3px; bottom: 3px; opacity: calc(1 - var(--b)); transform: translateX(calc((var(--b) * 3.4 - .5) * 100%)); }
+.look-silver .crest { --cw: 70px; border-radius: 50%; padding: 9px; background: radial-gradient(circle at 35% 30%, #fff, #b7c0cc 60%, #7d8898);
+  box-shadow: 0 0 0 3px #0a1d4a, 0 0 0 5px #c9d1dc; }
+.look-silver .score { background: linear-gradient(#f4f6f9, #c3cad4 50%, #a7b0bd 51%, #dfe4ea); color: #0a1d4a; margin: 8px 0; border-radius: 6px;
+  font-family: 'BC'; font-weight: 800; }
+.look-silver .tab { left: 24px; }
+.look-silver .tab > .tbg { background: linear-gradient(#eef1f5, #aab3bf); border-radius: 6px 6px 0 0; }
+.look-silver .tab { color: #0a1d4a; }
+.look-silver .sub > .ubg { background: linear-gradient(#1d3670, #081a44); border: 2px solid #c9d1dc; border-top: 0; border-radius: 0 0 8px 8px; }
+.look-silver .sub { color: #e3e8ef; }
+.look-silver { --fc: #cfe3ff; }
+
+/* 2. Bold colour blocks (ITV tournament style): flat colour blocks in the clubs' colours, a huge score */
+.look-blocks.lt { --w: 1100px; --h: 96px; font-family: 'BC'; font-weight: 800; --fs: 48px; }
+.look-blocks .bar { gap: 8px; overflow: hidden; }
+.look-blocks .bar > .bg { display: none; }
+.look-blocks .team { transform: translateY(calc((1 - var(--a)) * 130%)); opacity: 1; }
+.look-blocks .home > .pbg { background: var(--hc); }
+.look-blocks .away > .pbg { background: var(--ac); }
+.look-blocks .home { color: var(--hink); }
+.look-blocks .away { color: var(--aink); }
+.look-blocks .score { background: #fff; color: #111; --ss: 84px; min-width: 200px; transform: translateY(calc((1 - var(--b)) * 130%)); opacity: 1; font-weight: 800; }
+.look-blocks .tab { color: #111; font-size: 30px; bottom: calc(100% + 8px); transform: translateX(calc((1 - var(--c)) * -110%)); opacity: var(--c); }
+.look-blocks .tab > .tbg { background: #ffcc00; }
+.look-blocks .sub { color: #111; margin-top: 8px; font-size: 34px; }
+.look-blocks .sub > .ubg { background: #ffcc00; }
+.look-blocks .wrap { overflow: visible; }
+.look-blocks { --fc: #ffcc00; --fo: 1; }
+
+/* 3. Clean and light (BBC style): clean, light, flat bars, a simple slide */
+.look-clean.lt { font-family: 'IN'; font-weight: 600; --fs: 34px; --h: 78px; }
+.look-clean .nm { letter-spacing: 0; text-transform: none; }
+.look-clean .bar { transform: translateX(calc((1 - var(--a)) * -60px)); opacity: var(--a); color: #141414; }
+.look-clean .bar > .bg { background: #fff; transform: none; }
+.look-clean .score { background: #141414; color: #fff; --ss: 46px; font-family: 'IN'; font-weight: 600; }
+.look-clean .tab { color: #141414; font-size: 22px; letter-spacing: .04em; font-family: 'IN'; transform: translateX(calc((1 - var(--c)) * -40px)); opacity: var(--c); }
+.look-clean .tab > .tbg { background: #ffd230; }
+.look-clean .sub { color: #141414; font-family: 'IN'; font-size: 26px; text-transform: none; }
+.look-clean .sub > .ubg { background: #f2f2f2; border-bottom: 4px solid #ffd230; }
+.look-clean { --fc: #ffd230; --fo: 1; }
+
+/* 4. Dark with neon pink (TNT Sports style): near-black, neon pink, sharp angular cuts, fast */
+.look-neon.lt { font-family: 'KH'; font-weight: 700; --fs: 46px; --h: 84px; }
+.look-neon .bar { transform: skewX(-14deg); }
+.look-neon .bar > .bg { background: #0b0b10; box-shadow: inset 0 -5px 0 #ff1f8f; clip-path: polygon(0 0, 100% 0, calc(100% - 30px) 100%, 0 100%);
+  transform: scaleX(var(--a)); transform-origin: 0 50%; }
+.look-neon .team > *, .look-neon .score > .dg, .look-neon .score > .sep { transform: skewX(14deg); }
+.look-neon .score > .dg.hit { transform: skewX(14deg) scale(calc(1 + var(--p) * .25)); }
+.look-neon .score { background: #ff1f8f; color: #0b0b10; --ss: 62px; }
+.look-neon .tab { color: #0b0b10; transform: skewX(-14deg); left: 30px; }
+.look-neon .tab > .tbg { background: #ff1f8f; }
+.look-neon .sub { color: #fff; transform: translateX(-50%) skewX(-14deg); top: calc(100% + 6px); }
+.look-neon .sub > .ubg { background: #0b0b10; border-left: 10px solid #ff1f8f; }
+.look-neon { --fc: #fff; --fo: 1; }
+
+/* 5. Dark minimal, blue accent (Prime Video style): short codes, a rounded dark bar */
+.look-minimal.lt { font-family: 'IN'; font-weight: 600; --w: 720px; --h: 76px; --fs: 36px; --cw: 46px; }
+.look-minimal .full { display: none; }
+.look-minimal .code { display: inline; }
+.look-minimal .bar { opacity: var(--a); transform: scale(calc(.96 + var(--a) * .04)); }
+.look-minimal .bar > .bg { background: rgba(15,23,30,.92); border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.45); transform: none; }
+.look-minimal .score { --ss: 44px; font-family: 'IN'; font-weight: 600; color: #fff; }
+.look-minimal .score::after { content: ""; position: absolute; left: 22px; right: 22px; bottom: 10px; height: 4px; border-radius: 2px; background: #1a98ff; }
+.look-minimal .tab { color: #1a98ff; font-size: 22px; letter-spacing: .14em; left: 6px; padding-bottom: 10px; opacity: var(--c); }
+.look-minimal .sub { top: calc(100% + 10px); font-size: 24px; font-family: 'IN'; text-transform: none; color: #d7e3ee; opacity: var(--s);
+  transform: translate(-50%, calc((1 - var(--s)) * -10px)); }
+.look-minimal .sub > .ubg { background: rgba(15,23,30,.92); border-radius: 10px; }
+.look-minimal .sub > .tx::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #1a98ff; margin-right: 12px; vertical-align: middle; }
+.look-minimal { --fc: #1a98ff; }
+
+/* 6. Glossy bars, 3D crests (Sky Italia style): glossy black-blue bars, a chrome edge, the crests turning in */
+.look-chrome.lt { font-family: 'MO'; font-weight: 800; --fs: 34px; --h: 80px; --cw: 104px; --bottom: 84px; }
+.look-chrome .nm { letter-spacing: .04em; }
+.look-chrome .bar > .bg { border-radius: 40px; background: linear-gradient(#3d4a5e, #0d1626 50%, #02060e 51%, #0f1c32);
+  box-shadow: inset 0 0 0 2px rgba(200,215,235,.7), 0 0 0 3px #0a64d6, 0 10px 26px rgba(0,0,0,.6); }
+.look-chrome .team { perspective: 600px; }
+.look-chrome .crest { margin: -24px 0; transform: rotateY(calc((1 - var(--b)) * 90deg)) scale(calc(.6 + var(--b) * .4)); filter: drop-shadow(0 6px 8px rgba(0,0,0,.6)); }
+.look-chrome .score { background: linear-gradient(#ffffff, #d5dce6 50%, #bcc6d3 51%, #eef2f6); color: #0d1626; margin: 10px 0; border-radius: 30px; --ss: 50px; }
+.look-chrome .tab { left: 50%; transform: translateX(-50%); font-size: 22px; font-family: 'MO'; }
+.look-chrome .tab > .tbg { background: linear-gradient(#1a7cff, #0a4fb4); border-radius: 14px 14px 0 0; }
+.look-chrome .sub { font-family: 'MO'; font-size: 24px; }
+.look-chrome .sub > .ubg { background: linear-gradient(#1a7cff, #0a4fb4); border-radius: 0 0 16px 16px; }
+.look-chrome { --fc: #9cc6ff; }
+
+/* 7. Bold flat panels (Bundesliga style): white panels sliding in from the sides, a red score, hard motion */
+.look-panels.lt { font-family: 'BC'; font-weight: 800; --fs: 46px; --h: 88px; --w: 1080px; }
+.look-panels .bar > .bg { display: none; }
+.look-panels .team { color: #111; opacity: 1; }
+.look-panels .team > .pbg { background: #fff; }
+.look-panels .home { transform: translateX(calc((1 - var(--a)) * -900px)); }
+.look-panels .away { transform: translateX(calc((1 - var(--a)) * 900px)); }
+.look-panels .score { background: #d3010c; color: #fff; --ss: 68px; transform: scaleY(var(--b)); opacity: 1; }
+.look-panels .tab { color: #fff; font-size: 28px; transform: translateY(calc((1 - var(--c)) * 100%)); }
+.look-panels .tab > .tbg { background: #111; }
+.look-panels .sub { color: #fff; }
+.look-panels .sub > .ubg { background: #111; border-bottom: 6px solid #d3010c; }
+.look-panels { --fc: #fff; --fo: 1; }
+
+/* 8. White on colour pills (LaLiga style): clean white type on the clubs' colours, rounded, separate pills */
+.look-pills.lt { font-family: 'MO'; font-weight: 700; --fs: 32px; --h: 76px; --cw: 48px; }
+.look-pills .bar { gap: 10px; }
+.look-pills .bar > .bg { display: none; }
+.look-pills .team { opacity: 1; }
+.look-pills .team > .pbg { border-radius: 38px; transform: scaleX(var(--a)); }
+.look-pills .home > .pbg { background: linear-gradient(90deg, var(--hc), var(--hc2l)); }
+.look-pills .away > .pbg { background: linear-gradient(90deg, var(--ac2l), var(--ac)); }
+.look-pills .home { color: var(--hink); }
+.look-pills .away { color: var(--aink); }
+.look-pills .team > .nm, .look-pills .team > .crest { opacity: var(--b); }
+.look-pills .score { background: #ff4b3a; border-radius: 38px; --ss: 46px; font-family: 'MO'; font-weight: 800; opacity: 1; transform: scale(var(--b)); }
+.look-pills .tab { left: 50%; transform: translateX(-50%); bottom: calc(100% + 10px); color: #1b2a4a; font-size: 20px; font-family: 'MO'; }
+.look-pills .tab > .tbg { background: #fff; border-radius: 20px; }
+.look-pills .sub { top: calc(100% + 10px); color: #1b2a4a; font-family: 'MO'; font-size: 24px; }
+.look-pills .sub > .ubg { background: #fff; border-radius: 24px; }
+.look-pills { --fc: #fff; }
+
+/* 9. Black and gold (Canal+ style): black, thin gold rules, white spaced type, a slow, elegant slide */
+.look-gold.lt { font-family: 'MO'; font-weight: 500; --fs: 30px; --h: 80px; --cw: 50px; }
+.look-gold .nm { letter-spacing: .18em; }
+.look-gold .bar > .bg { background: #050505; border-top: 2px solid #c8a24a; border-bottom: 2px solid #c8a24a; transform-origin: 0 50%; }
+.look-gold .team { opacity: var(--b); transform: translateX(calc((1 - var(--b)) * 30px)); }
+.look-gold .score { color: #d9b65e; font-family: 'MO'; font-weight: 600; --ss: 48px; border-left: 1px solid #5a4a22; border-right: 1px solid #5a4a22; }
+.look-gold .tab { color: #d9b65e; font-family: 'MO'; font-weight: 600; font-size: 20px; letter-spacing: .3em; }
+.look-gold .tab > .tbg { background: #050505; border-top: 2px solid #c8a24a; }
+.look-gold .sub { color: #fff; font-family: 'MO'; font-weight: 500; font-size: 22px; letter-spacing: .2em; }
+.look-gold .sub > .ubg { background: #050505; border-bottom: 2px solid #c8a24a; }
+.look-gold { --fc: #d9b65e; }
+
+/* 10. Purple, angled crest cards (beIN style): purple, angled ends, big white crest cards */
+.look-purple.lt { font-family: 'RU'; font-weight: 600; --fs: 36px; --h: 82px; --cw: 118px; --w: 1160px; }
+.look-purple .bar > .bg { background: linear-gradient(90deg, #3b0f6b, #6a1fb0 50%, #3b0f6b); clip-path: polygon(40px 0, 100% 0, calc(100% - 40px) 100%, 0 100%); }
+.look-purple .crest { background: #fff; padding: 12px; margin: -30px 0; clip-path: polygon(14% 0, 100% 0, 86% 100%, 0 100%); width: 140px;
+  transform: translateY(calc((1 - var(--b)) * 60px)); }
+.look-purple .home .crest { order: 2; }
+.look-purple .score { background: #fff; color: #3b0f6b; --ss: 56px; clip-path: polygon(12% 0, 100% 0, 88% 100%, 0 100%); margin: 0 4px; font-family: 'RU'; }
+.look-purple .tab { color: #3b0f6b; left: 60px; font-family: 'RU'; font-size: 22px; bottom: calc(100% + 26px); }
+.look-purple .tab > .tbg { background: #fff; clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+.look-purple .sub { top: calc(100% + 26px); font-family: 'RU'; font-size: 26px; }
+.look-purple .sub > .ubg { background: #6a1fb0; clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }
+.look-purple { --fc: #e7c8ff; }
+
+/* 11. Navy and stars (Champions League feed style): deep navy, a scattered star field, silver type */
+.look-stars.lt { font-family: 'IN'; font-weight: 600; --fs: 32px; --h: 82px; --cw: 52px; }
+.look-stars .nm { letter-spacing: .12em; color: #e9eef8; }
+.look-stars .bar { opacity: var(--a); transform: scale(calc(.94 + .06 * var(--a))); }
+.look-stars .bar > .bg { border-radius: 4px; transform: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='82'%3E%3Cg fill='%23ffffff'%3E%3Cpath d='M20 14l1.6 4.4 4.4 1.6-4.4 1.6-1.6 4.4-1.6-4.4-4.4-1.6 4.4-1.6z' opacity='.5'/%3E%3Cpath d='M92 50l1 3 3 1-3 1-1 3-1-3-3-1 3-1z' opacity='.35'/%3E%3Cpath d='M138 22l1.3 3.6 3.6 1.3-3.6 1.3-1.3 3.6-1.3-3.6-3.6-1.3 3.6-1.3z' opacity='.4'/%3E%3Ccircle cx='60' cy='66' r='1.2' opacity='.5'/%3E%3Ccircle cx='118' cy='70' r='1' opacity='.4'/%3E%3Ccircle cx='44' cy='34' r='.9' opacity='.45'/%3E%3C/g%3E%3C/svg%3E"), radial-gradient(ellipse at 50% 0, #1c3a8c, #0a1a52 55%, #040c2e);
+  box-shadow: inset 0 0 0 1px rgba(190,205,240,.45), 0 8px 30px rgba(0,0,30,.6); }
+.look-stars .score { color: #fff; --ss: 50px; font-family: 'IN'; border-left: 1px solid rgba(190,205,240,.35); border-right: 1px solid rgba(190,205,240,.35);
+  background: linear-gradient(rgba(255,255,255,.08), transparent); }
+.look-stars .tab { left: 50%; transform: translateX(-50%); color: #c9d6f2; font-family: 'IN'; font-size: 20px; letter-spacing: .32em; bottom: calc(100% + 8px); opacity: var(--c); }
+.look-stars .tab > .tbg { background: #040c2e; box-shadow: inset 0 0 0 1px rgba(190,205,240,.45); }
+.look-stars .sub { top: calc(100% + 8px); color: #e9eef8; font-family: 'IN'; font-size: 22px; letter-spacing: .2em; opacity: var(--s); }
+.look-stars .sub > .ubg { background: #040c2e; box-shadow: inset 0 0 0 1px rgba(190,205,240,.45); }
+.look-stars { --fc: #bcd0ff; }
+
+/* 12. Bold pattern (World Cup feed style): a bold multicolour geometric pattern either end, a white bar, chunky type */
+.look-pattern.lt { font-family: 'BC'; font-weight: 800; --fs: 46px; --h: 88px; --w: 1100px; }
+.look-pattern .bar { color: #1a1033; }
+.look-pattern .bar > .bg { background: #fff; transform-origin: 0 50%; }
+.look-pattern .bar > .pat { position: relative; width: 64px; flex: none; opacity: var(--a);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='88'%3E%3Cpath d='M0 0h32L0 32z' fill='%23ff3b6b'/%3E%3Cpath d='M32 0h32v32z' fill='%23ffb400'/%3E%3Cpath d='M0 32l32-32v44H0z' fill='%2300b3a4'/%3E%3Cpath d='M32 0l32 32v12H32z' fill='%233d2bd6'/%3E%3Cpath d='M0 44h32v44z' fill='%23ffb400'/%3E%3Cpath d='M0 88V44l32 44z' fill='%233d2bd6'/%3E%3Cpath d='M32 44h32L32 88z' fill='%23ff3b6b'/%3E%3Cpath d='M64 44v44H32z' fill='%2300b3a4'/%3E%3C/svg%3E") 0 0 / 64px 100%; }
+.look-pattern .score { background: #3d2bd6; color: #fff; --ss: 70px; }
+.look-pattern .tab { color: #fff; font-size: 30px; left: 64px; transform: translateY(calc((1 - var(--c)) * 100%)); }
+.look-pattern .tab > .tbg { background: #ff3b6b; }
+.look-pattern .sub { font-size: 34px; }
+.look-pattern .sub > .ubg { background: #00b3a4; }
+.look-pattern { --fc: #ffb400; --fo: 1; }
+
+/* 13. Purple and green (Premier League feed style): deep purple and bright green flat panels, a quick slide */
+.look-mint.lt { font-family: 'BSC'; --fs: 40px; --h: 84px; }
+.look-mint .bar > .bg { background: #38003c; transform-origin: 0 50%; }
+.look-mint .bar > .bg::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 10px; background: #00ff85; }
+.look-mint .team { transform: translateX(calc((1 - var(--b)) * -40px)); }
+.look-mint .score { background: #00ff85; color: #38003c; --ss: 60px; font-family: 'BC'; font-weight: 800; }
+.look-mint .tab { color: #38003c; }
+.look-mint .tab > .tbg { background: #00ff85; }
+.look-mint .sub { left: auto; right: 0; transform: none; color: #38003c; }
+.look-mint .sub > .ubg { background: #fff; border-left: 10px solid #e90052; }
+.look-mint { --fc: #ffffff; --fo: 1; }
+
+/* ---- the two looks drawn part by part (looks.js: angled, glossy) ---- */
+.ab { position: absolute; }
+.cc { display: flex; align-items: center; justify-content: center; }
+.fill { position: absolute; left: 0; top: 0; right: 0; bottom: 0; }
+.nowrap { white-space: nowrap; }
+/* Angled yellow (BT Sport style) */
+.look-angled { font-family: 'BC'; font-weight: 800; text-transform: uppercase; }
+.look-angled .navy { background: linear-gradient(180deg, #17264a 0%, #0c1631 55%, #070e22 100%); }
+.look-angled .ycol { background: #ffd400; }
+/* Glossy red (ESPN style) */
+.look-glossy { font-family: 'BC'; font-weight: 700; text-transform: uppercase; }
+.look-glossy .red { background: linear-gradient(180deg, #ff5a66 0%, #e2132b 46%, #b8001a 54%, #86000f 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55), inset 0 -2px 0 rgba(0,0,0,.35); }
+.look-glossy .blk { background: linear-gradient(180deg, #4a4b50 0%, #202125 48%, #070708 52%, #141416 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 0 0 2px #000; }
+.look-glossy .char { background: linear-gradient(180deg, #5b5e65 0%, #33353a 48%, #1d1e22 52%, #2a2b30 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.4), inset 0 -2px 0 rgba(0,0,0,.5); }
+.look-glossy .bf { backface-visibility: hidden; }
+.sh { position: absolute; top: 0; bottom: 0; width: 150px; opacity: 0; pointer-events: none;
+  background: linear-gradient(100deg, rgba(255,255,255,0) 0%, rgba(255,255,255,.55) 50%, rgba(255,255,255,0) 100%); }
+
+/* a slower TV: no blurs or shadows */
+html.flat #look * { filter: none !important; box-shadow: none !important; text-shadow: none !important; }

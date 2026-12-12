@@ -208,9 +208,9 @@ public class BoardComesBackTest {
         }
     }
 
-    /** A moment's pop-up (the classic one, or the strap) over the board, then gone: the board comes back. */
+    /** A moment's pop-up (the classic one, the strap, or a pop-up look) over the board, then gone: the board comes back. */
     @Test public void backAfterThePopUpScoreboard() throws Exception {
-        for (String style : new String[]{"classic", "strap"}) {
+        for (String style : new String[]{"classic", "strap", "look_silver"}) {
             for (BoardBug.Style st : new BoardBug.Style[]{BoardBug.Style.TILES, BoardBug.Style.CARD}) {
                 setUp2();
                 BoardPrefs.setPopupStyle(app, style);
@@ -222,7 +222,9 @@ public class BoardComesBackTest {
                 m.invoke(b, "restart", new int[]{1, 0}, "Ayo Bennett", "67'");
                 idle(1500);
                 assertTrue(style + " goal pop-up is on over the " + st + " board", b.goalPopsShown == shown + 1);
-                idle(8_000);
+                // the strap's is native and hands back itself; the classic's and a look's are pages, which play nothing
+                // here: they run their time out (the watchdog), as one whose page never ends does
+                idle("strap".equals(style) ? 8_000 : 60_000);
                 thereAndDrawn(st + " after the " + style + " goal pop-up", b);
                 // a moment's page (the second half's)
                 m.invoke(b, "second", new int[]{1, 0}, "", "");

@@ -416,22 +416,26 @@ final class BoardPrefs {
 
     /**
      * The kick-off pop-up's style (and the restart's after a goal, and the second half's): "strap" (in my scoreboard's look,
-     * whichever look the board is in, folding into it where it is: a new install's), "classic" (crests, trophy and teams)
-     * or "off", as on the phone and the launcher. Once, a pop-up that was on (the classic, the only one here before) was
-     * switched to the strap, as the family asked (followBoard); off stays off.
+     * whichever look the board is in, folding into it where it is: a new install's), "classic" (crests, trophy and teams),
+     * one of the pop-up looks ("look_" and its name: PopLooks) or "off", as on the phone. Once, a pop-up that was on (the
+     * classic, the only one here before) was switched to the strap, as the family asked (followBoard); off stays off. A
+     * style picked here or on another device (PopLooks.KEY_PICK, synced) is the one, once there is one.
      */
     static String popupStyle(Context c) {
         SharedPreferences p = prefs(c);
+        String pick = com.gathin.broadcast.PopLooks.known(p.getString(com.gathin.broadcast.PopLooks.KEY_PICK, null));
+        if (pick != null) return pick;
         if (!p.getBoolean(FOLLOWS_BOARD, false)) {
             p.edit().putString("popup_style", followBoard(p.getString("popup_style", null), p.getBoolean("popup", true)))
                     .putBoolean(FOLLOWS_BOARD, true).apply();
         }
-        String s = p.getString("popup_style", null);
+        String s = com.gathin.broadcast.PopLooks.known(p.getString("popup_style", null));
         return s != null ? s : "strap";
     }
 
+    /** A style picked: kept, and kept as the pick the family's devices share. */
     static void setPopupStyle(Context c, String style) {
-        prefs(c).edit().putString("popup_style", style).apply();
+        prefs(c).edit().putString("popup_style", style).putString(com.gathin.broadcast.PopLooks.KEY_PICK, style).apply();
     }
 
     /** The kick-off pop-up (and the second half's, and after a goal), in either style: on unless off. */
@@ -449,21 +453,23 @@ final class BoardPrefs {
     static String followBoard(String style, boolean wasOn) {
         if ("off".equals(style)) return "off";
         if (style == null) return wasOn ? "strap" : "off";
+        // a look was picked after the switch (there were none before it): kept
+        if (com.gathin.broadcast.PopLooks.isLook(style)) return style;
         return "strap";
     }
 
-    /** The pop-up's styles, in the order OK and the arrows step through them. */
-    static final String[] POPUPS = {"strap", "classic", "off"};
+    /** The pop-up's styles, in the order OK and the arrows step through them: the strap, classic, the looks, off. */
+    static final String[] POPUPS = com.gathin.broadcast.PopLooks.styles();
 
-    /** Pure: the style step away from style (1 the next, -1 the one before), round the three. */
+    /** Pure: the style step away from style (1 the next, -1 the one before), round them all. */
     static String nextPopup(String style, int step) {
-        int i = 0;
-        for (int k = 0; k < POPUPS.length; k++) if (POPUPS[k].equals(style)) i = k;
-        return POPUPS[((i + step) % POPUPS.length + POPUPS.length) % POPUPS.length];
+        return com.gathin.broadcast.PopLooks.step(style, step);
     }
 
-    /** Pure: a style in words, as the phone's and the launcher's settings say it. */
+    /** Pure: a style in words, as the phone's settings say it. */
     static String popupWords(String style) {
+        String look = com.gathin.broadcast.PopLooks.words(style);
+        if (look != null) return look;
         return "strap".equals(style) ? "In my scoreboard's look" : "classic".equals(style) ? "Classic" : "Off";
     }
 

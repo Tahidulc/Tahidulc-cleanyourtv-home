@@ -25,8 +25,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * One of the live overlays playing once: the kick-off pop-up (kickoff.html) or the line-ups (lineups.html, stadium.html,
- * studio.html), drawn
+ * One of the live overlays playing once: the kick-off pop-up (kickoff.html, or one of the pop-up looks: looks.html) or
+ * the line-ups (lineups.html, stadium.html, studio.html), drawn
  * by the page over a see-through view (put it over the channel's picture, the size of the picture), its sounds played
  * here as the page calls for them. It takes no keys or touches; Back for the line-ups is the app's, through back().
  * When it is over (or fails, or runs too long) the listener is told once and the view is empty: take it down then.
@@ -56,9 +56,12 @@ public final class BroadcastView extends FrameLayout {
     }
 
     private static final String TAG = "Broadcast";
-    /** Each page's sounds in broadcast/sfx: the names that start so (the strap only its look's: BroadcastData.strapSound). */
+    /**
+     * Each page's sounds in broadcast/sfx: the names that start so (the strap only its look's: BroadcastData.strapSound; the
+     * pop-up looks the classic pop-up's, PopLooks.SOUNDS).
+     */
     private static String[] sounds(Context c, String page, String cfg) {
-        String prefix = "kickoff".equals(page) ? "popup-" : "lineups".equals(page) || "fulltime".equals(page) ? "swish-" : page + "-";
+        String prefix = "kickoff".equals(page) || PopLooks.PAGE.equals(page) ? "popup-" : "lineups".equals(page) || "fulltime".equals(page) ? "swish-" : page + "-";
         if ("strap".equals(page)) {
             try {
                 JSONObject o = new JSONObject(cfg);
@@ -97,7 +100,7 @@ public final class BroadcastView extends FrameLayout {
 
     private static String pageOf(String page) {
         return "lineups".equals(page) || "strap".equals(page) || "stadium".equals(page) || "studio".equals(page) || "reveal".equals(page)
-                || "match".equals(page) || "fulltime".equals(page) ? page : "kickoff";
+                || "match".equals(page) || "fulltime".equals(page) || PopLooks.PAGE.equals(page) ? page : "kickoff";
     }
 
     private final Handler main = new Handler(Looper.getMainLooper());

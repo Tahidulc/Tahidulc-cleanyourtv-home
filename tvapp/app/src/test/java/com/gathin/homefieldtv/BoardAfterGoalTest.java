@@ -359,9 +359,49 @@ public class BoardAfterGoalTest {
         assertEquals("strap: no page at all", null, popup(b));
     }
 
+    /**
+     * A goal's pop-up in one of the pop-up looks: their page (looks.html), opening on the score before the goal and
+     * ticking the side that scored, the assist and lighter motion as set, its sound as the classic's; it hands its
+     * bar back and the board is there, by its own hand-back, not forced.
+     */
+    @Test public void aGoalsPopUpInALook() throws Exception {
+        String[] looks = {"angled", "glossy", "silver", "minimal", "pattern"};
+        for (int i = 0; i < looks.length; i++) {
+            boolean light = i % 2 == 1;
+            again();
+            if (light) Motion.set(app, Motion.LITE);
+            BoardPrefs.setPopupStyle(app, "look_" + looks[i]);
+            BoardLayer b = up(BoardBug.Style.CARD);
+            int n = b.goalPopsShown;
+            goal(b, 2);
+            String what = looks[i] + (light ? ", light" : "");
+            assertTrue(what + ": its pop-up came", nextGoalPop(b, n));
+            assertEquals(what + ": not the native one", null, goalPop(b));
+            BroadcastView v = goalPage(b);
+            assertNotNull(what + ": the looks page", v);
+            assertEquals(what, "looks", pageField(v, "page"));
+            JSONObject cfg = new JSONObject(pageField(v, "cfg"));
+            assertEquals(looks[i], cfg.getString("look"));
+            assertEquals("restart", cfg.getString("kind"));
+            assertTrue(what + ": it hands its bar back", cfg.getBoolean("handback"));
+            assertEquals(what + ": the away side scored", 2, cfg.getInt("side"));
+            assertEquals("[1,1]", cfg.getJSONArray("score").toString());
+            assertEquals(what + ": the score before, to tick from", "[1,0]", cfg.getJSONArray("prev").toString());
+            assertEquals(what + ": lighter motion as set", light, cfg.getBoolean("light"));
+            assertTrue(what + ": its sound on, as the classic's (the app's level sets how loud)", cfg.getBoolean("sound"));
+            int forcedBefore = forced();
+            long upMs = playGoalPage(what, b, v);
+            assertTrue(what + ": about 5 s (" + upMs + " ms)", upMs >= 4_500 && upMs <= 6_000);
+            back(what + ": as its page went", b);
+            idle(BACK_MS);
+            back(what + ": after", b);
+            assertEquals(what + ": not forced back", forcedBefore, forced());
+        }
+    }
+
     /** Lighter motion on (Settings › Performance: Light, as the TCL is): every pop-up style. */
     @Test public void aGoalWithLighterMotion() throws Exception {
-        for (String style : new String[]{"strap", "classic", "off"}) {
+        for (String style : new String[]{"strap", "classic", "look_glossy", "look_neon", "off"}) {
             again();
             Motion.set(app, Motion.LITE);
             assertTrue(Motion.light());
@@ -379,7 +419,7 @@ public class BoardAfterGoalTest {
 
     /** The animations off (the system's animator duration scale at 0): the openings and closings end at once. */
     @Test public void aGoalWithTheAnimationsOff() throws Exception {
-        for (String style : new String[]{"strap", "classic"}) {
+        for (String style : new String[]{"strap", "classic", "look_chrome"}) {
             again();
             durationScale(0f);
             BoardPrefs.setPopupStyle(app, style);
@@ -390,7 +430,7 @@ public class BoardAfterGoalTest {
 
     /** Two goals back to back: the second during the first's pop-up, and its own pop-up after; the board back after both. */
     @Test public void twoGoalsBackToBack() throws Exception {
-        for (String style : new String[]{"strap", "classic"}) {
+        for (String style : new String[]{"strap", "classic", "look_angled"}) {
             again();
             BoardPrefs.setPopupStyle(app, style);
             BoardLayer b = up(BoardBug.Style.TILES);
