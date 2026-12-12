@@ -343,9 +343,12 @@ final class PosterArt {
         return h + cap;
     }
 
-    /** Asks for the poster's picture early, so it is there when the row slides on to it. */
+    /**
+     * Asks for the poster's picture early, so it is there when the row slides on to it: after everything on screen
+     * (Pics.prefetch: never ahead of the posters shown, and not while the app's start is held), at the size it is drawn.
+     */
     void prefetch(Item it, Runnable redraw) {
-        if (it != null && it.title != null) Pics.get(picture(it), pw, ph, Pics.CROP, redraw);
+        if (it != null && it.title != null) Pics.prefetch(picture(it), pw, ph, Pics.CROP);
     }
 
     /** One card at (x, y): its picture, its caption under it; where the remote is, the strip lit and the edge drawn. */

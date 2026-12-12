@@ -71,6 +71,8 @@ public final class Streams {
                 http.setDefaultRequestProperties(headers);
             }
             f = new Gated.Factory(http, session, live);
+            // A live HLS stream's playlists fetched ahead for the channels either side (ZapAhead) read from memory first.
+            if (live) f = new Ahead.Factory(f);
         }
         MediaItem.Builder item = new MediaItem.Builder().setUri(url);
         if (asHls) item.setMimeType(MimeTypes.APPLICATION_M3U8);
@@ -116,11 +118,92 @@ public final class Streams {
     }
 
     /**
+     * A live HLS stream's playlist fetched ahead (ZapAhead, while the channel before played) read from memory: only a
+     * whole GET of exactly the address kept, once, while still fresh (AheadCache); its address after redirects given as
+     * its own, so the playlist's relative addresses resolve as they would have. Anything else goes to the network.
+     */
+    static final class Ahead implements DataSource {
+        static final class Factory implements DataSource.Factory {
+            private final DataSource.Factory upstream;
+
+            Factory(DataSource.Factory upstream) {
+                this.upstream = upstream;
+            }
+
+            @NonNull @Override public DataSource createDataSource() {
+                return new Ahead(upstream.createDataSource());
+            }
+        }
+
+        private final DataSource upstream;
+        private byte[] kept;
+        private int at;
+        private Uri keptUri;
+
+        Ahead(DataSource upstream) {
+            this.upstream = upstream;
+        }
+
+        @Override public void addTransferListener(@NonNull TransferListener l) {
+            upstream.addTransferListener(l);
+        }
+
+        @Override public long open(@NonNull DataSpec spec) throws IOException {
+            kept = null;
+            if (whole(spec)) {
+                AheadCache.Entry e = ZapAhead.CACHE.take(spec.uri.toString(), StreamGate.now());
+                if (e != null) {
+                    kept = e.bytes;
+                    at = 0;
+                    keptUri = Uri.parse(e.finalUrl);
+                    return kept.length;
+                }
+            }
+            return upstream.open(spec);
+        }
+
+        /** Pure enough: a plain GET of a whole resource (a playlist as Media3 asks for one). */
+        static boolean whole(DataSpec spec) {
+            return spec.httpMethod == DataSpec.HTTP_METHOD_GET && spec.position == 0 && spec.length == C.LENGTH_UNSET
+                    && spec.httpBody == null;
+        }
+
+        @Override public int read(@NonNull byte[] buffer, int offset, int length) throws IOException {
+            if (kept == null) return upstream.read(buffer, offset, length);
+            if (length == 0) return 0;
+            if (at >= kept.length) return C.RESULT_END_OF_INPUT;
+            int n = Math.min(length, kept.length - at);
+            System.arraycopy(kept, at, buffer, offset, n);
+            at += n;
+            return n;
+        }
+
+        @Nullable @Override public Uri getUri() {
+            return kept != null ? keptUri : upstream.getUri();
+        }
+
+        @NonNull @Override public Map<String, List<String>> getResponseHeaders() {
+            return kept != null ? java.util.Collections.emptyMap() : upstream.getResponseHeaders();
+        }
+
+        @Override public void close() throws IOException {
+            if (kept != null) {
+                kept = null;
+                keptUri = null;
+                return;
+            }
+            upstream.close();
+        }
+    }
+
+    /**
      * Media3's HTTP for one stream, through StreamGate (one stream at a time: another stream's connections closed or
      * waited for first; this stream's own playlists and segments don't wait for each other), its bytes counted for the
-     * play log, and a live stream's loading thread favoured as LiveHttp's is.
+     * play log, and a live stream's loading thread favoured as LiveHttp's is. A live stream's connection can be told to
+     * stop by the next stream (StreamGate kill): its next read ends it, so a channel change waits for one read of the
+     * last channel's segment rather than for the rest of it (up to StreamGate.WAIT_MS before).
      */
-    static final class Gated implements DataSource {
+    static final class Gated implements DataSource, StreamGate.Closable {
         static final class Factory implements DataSource.Factory {
             private final DataSource.Factory upstream;
             private final int session;
@@ -141,6 +224,8 @@ public final class Streams {
         private final int session;
         private final boolean live;
         private StreamGate.Entry entry;
+        /** A newer stream wants the connection: the next read ends this one. */
+        private volatile boolean killed;
 
         Gated(DataSource upstream, int session, boolean live) {
             this.upstream = upstream;
@@ -156,7 +241,9 @@ public final class Streams {
             if (live) LiveHttp.favour();
             if (entry == null) {
                 try {
-                    entry = StreamGate.enter(session, null);
+                    // Live: closable by the next stream (its next read ends); a film's and the archive's waited for.
+                    entry = StreamGate.enter(session, live ? this : null);
+                    killed = false;
                 } catch (InterruptedException e) {
                     if (!(e instanceof StreamGate.Superseded)) Thread.currentThread().interrupt();
                     throw HttpDataSource.HttpDataSourceException.createForIOException(new InterruptedIOException(), spec,
@@ -172,9 +259,23 @@ public final class Streams {
         }
 
         @Override public int read(@NonNull byte[] buffer, int offset, int length) throws IOException {
+            if (killed) throw new InterruptedIOException("a newer stream has the connection");
             int n = upstream.read(buffer, offset, length);
             if (n > 0) StreamStats.bytes(n);
             return n;
+        }
+
+        @Override public void kill() {
+            killed = true;
+        }
+
+        /** Never told it has gone quiet (Media3's own timeouts and tries look after an HLS stream). */
+        @Override public long quietMs(long now) {
+            return 0;
+        }
+
+        @Override public void quiet() {
+            // Media3's own read timeout covers it
         }
 
         @Nullable @Override public Uri getUri() {

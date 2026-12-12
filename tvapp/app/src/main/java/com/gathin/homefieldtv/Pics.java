@@ -21,6 +21,7 @@ import com.gathin.broadcast.PicArt;
 import com.gathin.broadcast.PicPlace;
 import com.gathin.broadcast.PicSources;
 import com.gathin.homefieldtv.engine.Exec;
+import com.gathin.homefieldtv.engine.PerfMarks;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
@@ -265,8 +266,11 @@ final class Pics {
     /** Light: a poster or backdrop (CROP, at least LIGHT_MIN px across) read at this share of the size it is drawn. */
     static final float LIGHT_SCALE = 0.7f;
     static final int LIGHT_MIN = 200;
-    private static final long DISK_MAX = 160L << 20, DISK_KEEP = 120L << 20;
-    /** The pictures in memory: at most this many bytes. */
+    /** The pictures on disk are looked at again (kept under their most) after this many bytes more are fetched. */
+    private static final long PRUNE_EVERY = 16L << 20;
+    private static final java.util.concurrent.atomic.AtomicLong sincePrune = new java.util.concurrent.atomic.AtomicLong();
+    private static final java.util.concurrent.atomic.AtomicBoolean pruning = new java.util.concurrent.atomic.AtomicBoolean();
+    /** The pictures in memory: at most this many bytes (PicSize.memoryBudget: a share of the heap, less on a small one). */
     static final int BUDGET = budget();
 
     /** A picture as it is kept: its address, mode and size (one is looked up without making a new one). */
@@ -328,8 +332,7 @@ final class Pics {
     }
 
     private static int budget() {
-        long max = Runtime.getRuntime().maxMemory();
-        return (int) Math.max(12L << 20, Math.min(40L << 20, max / 8));
+        return PicSize.memoryBudget(Runtime.getRuntime().maxMemory());
     }
 
     static synchronized void init(Context c) {
@@ -606,17 +609,72 @@ final class Pics {
         return null;
     }
 
-    /** One picture at w x h in mode; strict: null when it is too small for a programme picture's place. */
+    /**
+     * Each picture thread's last read, for HFPerf's sampled line: {fetch ms (-1: from the disk), bytes fetched, its width
+     * and height as stored}.
+     */
+    private static final ThreadLocal<long[]> READ = ThreadLocal.withInitial(() -> new long[4]);
+
+    /**
+     * One picture at w x h in mode; strict: null when it is too small for a programme picture's place. Asked for at the
+     * size it is drawn where its source takes one (sized, PicSize.at); one that can't be had at that size is asked for as
+     * it came.
+     */
     private static Bitmap one(String url, int w, int h, int mode, boolean strict) {
         if (url.startsWith(ON_COLOUR)) return onColour(url.substring(ON_COLOUR.length()), w, h);
-        Source src = PicSources.madeUp(url) ? madeUp(url, w, h) : source(placedMode(mode) ? sized(url, w, h) : url);
+        long[] read = READ.get();
+        read[0] = -1;
+        read[1] = read[2] = read[3] = 0;
+        Source src;
+        if (PicSources.madeUp(url)) {
+            src = madeUp(url, w, h);
+        } else {
+            String want = smaller(url, w, h, mode);
+            // A size its source turned down once: as it came from then on (never asked for twice).
+            if (!want.equals(url) && failed.contains(want)) want = url;
+            src = source(want);
+            if (src == null && !want.equals(url)) {
+                failed.add(want);
+                if (!failed.contains(url)) src = source(url);
+            }
+        }
         if (src == null) return null;
         loads++;
+        boolean timed = PerfMarks.pic();
+        long t0 = timed ? System.nanoTime() : 0;
         try {
-            return decode(src, url, w, h, mode, strict);
+            Bitmap b = decode(src, url, w, h, mode, strict);
+            if (timed && b != null) {
+                PerfMarks.picLine(read[0], read[1], (System.nanoTime() - t0) / 1_000_000L, (int) read[2], (int) read[3],
+                        b.getWidth(), b.getHeight());
+            }
+            return b;
         } catch (IOException | RuntimeException e) {
             return null;
         }
+    }
+
+    /**
+     * The address a picture is read from for a place w x h in mode: at the width it is drawn where its source takes one
+     * (a programme picture's by its place, PicSources; any TMDB, Wikimedia or TheSportsDB picture by PicSize), or the
+     * larger one already on disk (read smaller, never fetched again).
+     */
+    static String smaller(String url, int w, int h, int mode) {
+        String want = placedMode(mode) ? sized(url, w, h) : url;
+        String at = PicSize.at(want, need(w, h, mode));
+        if (at.equals(want)) return want;
+        if (disk == null || onDisk(at)) return at;
+        return onDisk(want) ? want : at;
+    }
+
+    /** Pure: the width a picture needs to be read at for a place w x h in mode (as decode() makes it). */
+    static int need(int w, int h, int mode) {
+        if (placedMode(mode)) return PicSources.drawnWidth(w, h);
+        if (mode == BLUR) return Math.max(1, Math.round(w / (float) Look07.BLUR_DOWNSCALE));
+        boolean fit = mode == FIT || mode == TILE || mode == READY || mode == LOGO_ART || mode == LOGO || mode == TINT
+                || mode == MARK || mode == CELL_COLOUR || mode == CELL_NONE || mode == CELL_BLACK;
+        if (mode == CROP && Motion.light() && w >= LIGHT_MIN) w = Math.max(1, Math.round(w * LIGHT_SCALE));
+        return PicSize.needWidth(fit, w, h);
     }
 
     /** Whether a mode is a programme picture's, placed by PicPlace. */
@@ -690,19 +748,17 @@ final class Pics {
             BitmapFactory.decodeStream(s, null, o);
         }
         if (o.outWidth <= 0 || o.outHeight <= 0) return null;
+        long[] read = READ.get();
+        read[2] = o.outWidth;
+        read[3] = o.outHeight;
         if (mode == BLUR) return blurred(in, url, o, w, h);
         if (placedMode(mode)) return placed(in, o, url, w, h, mode, strict);
         if (mode == CELL_COLOUR || mode == CELL_NONE || mode == CELL_BLACK) {
             Bitmap logo = sharp(in, o, w, h);
             return logo == null ? null : Logos.cell(url, logo, w, h, mode);
         }
-        int sample = 1;
         boolean fit = mode == FIT || mode == TILE || mode == READY || mode == LOGO_ART || mode == LOGO || mode == TINT;
-        if (!fit) {
-            while (o.outWidth / (sample * 2) >= w && o.outHeight / (sample * 2) >= h) sample *= 2;
-        } else {
-            while (o.outWidth / (sample * 2) >= w || o.outHeight / (sample * 2) >= h) sample *= 2;
-        }
+        int sample = PicSize.sample(o.outWidth, o.outHeight, w, h, fit);
         BitmapFactory.Options d = new BitmapFactory.Options();
         d.inSampleSize = sample;
         d.inPreferredConfig = fit ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
@@ -1006,8 +1062,7 @@ final class Pics {
      */
     private static Bitmap blurred(Source in, String url, BitmapFactory.Options o, int w, int h) throws IOException {
         int bw = Math.max(2, Math.round(w / (float) Look07.BLUR_DOWNSCALE)), bh = Math.max(2, Math.round(h / (float) Look07.BLUR_DOWNSCALE));
-        int sample = 1;
-        while (o.outWidth / (sample * 2) >= bw && o.outHeight / (sample * 2) >= bh) sample *= 2;
+        int sample = PicSize.sample(o.outWidth, o.outHeight, bw, bh, false);
         BitmapFactory.Options d = new BitmapFactory.Options();
         d.inSampleSize = sample;
         d.inPreferredConfig = Bitmap.Config.RGB_565;
@@ -1216,8 +1271,7 @@ final class Pics {
      * (so even after its margins are trimmed it is drawn from enough pixels), in full colour; null when it can't be.
      */
     private static Bitmap sharp(Source in, BitmapFactory.Options o, int w, int h) throws IOException {
-        int sample = 1;
-        while (o.outWidth / (sample * 2) >= w && o.outHeight / (sample * 2) >= h) sample *= 2;
+        int sample = PicSize.sample(o.outWidth, o.outHeight, w, h, false);
         BitmapFactory.Options d = new BitmapFactory.Options();
         d.inSampleSize = sample;
         d.inPreferredConfig = Bitmap.Config.ARGB_8888;
@@ -1317,6 +1371,7 @@ final class Pics {
             return b == null ? null : () -> new ByteArrayInputStream(b);
         }
         File tmp = new File(f.getPath() + "." + Thread.currentThread().getId() + ".part");
+        long t0 = System.nanoTime();
         try (OutputStream o = new FileOutputStream(tmp)) {
             if (download(url, o) == null) {
                 //noinspection ResultOfMethodCallIgnored
@@ -1334,7 +1389,22 @@ final class Pics {
             if (!f.exists()) return null;
         }
         fetched++;
-        fetchedBytes += f.length();
+        long got = f.length();
+        fetchedBytes += got;
+        long[] read = READ.get();
+        read[0] = (System.nanoTime() - t0) / 1_000_000L;
+        read[1] = got;
+        // The disk kept under its most as pictures come in, not only as the app starts.
+        if (sincePrune.addAndGet(got) >= PRUNE_EVERY && pruning.compareAndSet(false, true)) {
+            sincePrune.set(0);
+            Exec.io(() -> {
+                try {
+                    prune();
+                } finally {
+                    pruning.set(false);
+                }
+            });
+        }
         return () -> new BufferedInputStream(new FileInputStream(f), 32 * 1024);
     }
 
@@ -1397,16 +1467,21 @@ final class Pics {
         }
     }
 
-    /** The disk cache kept under its size: the pictures not drawn for longest go first. */
+    /**
+     * The disk cache kept under its most (PicSize.diskMax: 220 MB, less where the TV has little free space): the pictures
+     * not drawn for longest go first, down to five sixths of it.
+     */
     private static void prune() {
         File[] all = disk == null ? null : disk.listFiles();
         if (all == null) return;
         long total = 0;
         for (File f : all) total += f.length();
-        if (total <= DISK_MAX) return;
+        long most = PicSize.diskMax(disk.getUsableSpace(), total);
+        if (total <= most) return;
+        long keep = PicSize.diskKeep(most);
         Arrays.sort(all, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
         for (File f : all) {
-            if (total <= DISK_KEEP) break;
+            if (total <= keep) break;
             total -= f.length();
             //noinspection ResultOfMethodCallIgnored
             f.delete();

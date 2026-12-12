@@ -455,7 +455,44 @@ final class CineRows extends View {
     private void told() {
         Row rw = current();
         if (host != null && rw != null) host.focused(rw, rw.focus);
+        ahead();
         invalidate();
+    }
+
+    /** Cards past the screen's edge read ahead: this many on along the shelf, and of the shelf below. */
+    static final int AHEAD_ALONG = 4;
+
+    /**
+     * The pictures the remote comes to next read ahead (Pics.prefetch: after everything on screen, at the size they are
+     * drawn, and only once the app's start has let go: StartQuiet): the shelf's next cards past the screen's right edge,
+     * and the shelf below's first screenful from where its remote stands.
+     */
+    private void ahead() {
+        if (area != SHELVES || rows.isEmpty() || getWidth() <= 0) return;
+        Row rw = current();
+        if (rw != null) {
+            int shown = shown(rw);
+            prefetch(rw, rw.focus + shown, rw.focus + shown + AHEAD_ALONG);
+        }
+        if (row + 1 < rows.size()) {
+            Row below = rows.get(row + 1);
+            prefetch(below, below.focus, below.focus + shown(below) + 1);
+        }
+    }
+
+    /** How many of a shelf's cards fit across the screen. */
+    private int shown(Row rw) {
+        float step = Ui.f(tileW(rw)) + Ui.f(gap(rw));
+        return step <= 0 ? 1 : Math.max(1, (int) Math.ceil(getWidth() / step));
+    }
+
+    private void prefetch(Row rw, int from, int to) {
+        Card07 cards = rw.kind == WIDE ? wides : posters;
+        float w = Ui.f(tileW(rw)), h = Ui.f(tileH(rw));
+        for (int k = Math.max(0, from); k < Math.min(to, rw.tiles.size()); k++) {
+            Tile t = rw.tiles.get(k);
+            if (!t.picture.isEmpty()) Pics.prefetch(t.picture, cards.picW(w), cards.picH(h), Pics.CROP);
+        }
     }
 
     void ok() {

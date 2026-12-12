@@ -103,8 +103,16 @@ public final class PlayerSetup {
 
         @Override public boolean shouldStartPlayback(@NonNull Parameters p) {
             if (!super.shouldStartPlayback(p)) return false;
-            if (p.rebuffering || !com.gathin.homefieldtv.engine.StartQuiet.holding()) return true;
+            if (!cushionNow(p.rebuffering, zapped, com.gathin.homefieldtv.engine.StartQuiet.holding())) return true;
             return cushioned(p.bufferedDurationUs, p.targetLiveOffsetUs, getAllocator().getTotalBytesAllocated());
+        }
+
+        /**
+         * Pure: whether the start's cushion applies: the app's start still held, its first channel (no change made since),
+         * not after a stall (that waits as Settings say).
+         */
+        static boolean cushionNow(boolean rebuffering, boolean zapped, boolean holding) {
+            return holding && !zapped && !rebuffering;
         }
 
         /** Whether what is in is the start's cushion (at most half the live offset, as Media3 has it), or the buffer is full. */
@@ -113,6 +121,23 @@ public final class PlayerSetup {
             if (liveOffsetUs != C.TIME_UNSET) need = Math.min(need, liveOffsetUs / 2);
             return bufferedUs >= need || allocated >= bytes;
         }
+    }
+
+    /**
+     * The channel has been changed since the app started (LiveTv): the start's cushion is the first channel's only, so a
+     * change made while the start is still held starts as every change does (as soon as the live buffer's own
+     * three quarters of a second is in, Normal and Small), not two seconds in.
+     */
+    private static volatile boolean zapped;
+
+    /** LiveTv: a new live screen (the app's start, its first channel to come), or (true) a change of channel made. */
+    public static void zapped(boolean on) {
+        zapped = on;
+    }
+
+    /** Whether a change of channel has been made since the live screen was made (the start's cushion no longer applies). */
+    public static boolean zapped() {
+        return zapped;
     }
 
     /** The live player's buffer (its bytes, for the play log); null before one is made. */

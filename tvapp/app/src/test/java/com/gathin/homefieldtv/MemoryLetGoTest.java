@@ -19,8 +19,8 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 /**
- * What live TV holds while a channel plays for hours: the pictures in memory within their budget in bytes (an eighth of
- * the Java heap at most, 40 MB on the streamer's 384) and let go as Android asks; the trailers' YouTube page (a WebView,
+ * What live TV holds while a channel plays for hours: the pictures in memory within their budget in bytes (a share of
+ * the Java heap, PicSize.memoryBudget: 19 MB on the TCL's 192, 54 MB on the streamer's 384) and let go as Android asks; the trailers' YouTube page (a WebView,
  * with its scripts and player in the app's own native memory) let go once a channel has played full screen a while, or
  * when memory runs low, instead of being kept from Home or a title page for the rest of the evening (the streamer's log:
  * native memory at 450 MB and the app at nearly 1 GB after the films' pages, swinging by 100 MB back on live TV).
@@ -35,8 +35,9 @@ public class MemoryLetGoTest {
 
     @Test public void thePicturesKeepToABudgetInBytesTiedToTheHeap() throws Exception {
         long max = Runtime.getRuntime().maxMemory();
-        assertTrue("an eighth of the heap at most (or 12 MB): " + Pics.BUDGET, Pics.BUDGET <= Math.max(12L << 20, max / 8));
-        assertTrue("40 MB at most: " + Pics.BUDGET, Pics.BUDGET <= 40L << 20);
+        // PicSize.memoryBudget: a tenth of a small heap (the TCL's 192 MB), an eighth to 256 MB, a seventh above; 56 MB most.
+        assertTrue("a seventh of the heap at most (or 12 MB): " + Pics.BUDGET, Pics.BUDGET <= Math.max(12L << 20, max / 7));
+        assertTrue("56 MB at most: " + Pics.BUDGET, Pics.BUDGET <= 56L << 20);
         // Many more pictures than fit, as the guide and Home would read them: kept to the budget by their bytes.
         java.lang.reflect.Field memF = Pics.class.getDeclaredField("mem");
         memF.setAccessible(true);

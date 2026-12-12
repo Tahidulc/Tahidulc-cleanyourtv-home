@@ -455,6 +455,18 @@ public final class PlayerPrefs {
     }
 
     /** The provider's adaptive (HLS) stream tried first for a channel given as MPEG-TS, kept only where it plays. */
+    /**
+     * Settings → Player → Stream problems → Next channels ready (on as it comes): the channels either side of the one
+     * playing looked up ahead, and their HLS playlists fetched where the provider allows another connection (ZapAhead).
+     */
+    public static boolean zapAhead(Context c) {
+        return prefs(c).getBoolean("zap.ahead", true);
+    }
+
+    public static void setZapAhead(Context c, boolean on) {
+        prefs(c).edit().putBoolean("zap.ahead", on).apply();
+    }
+
     public static boolean hlsFirst(Context c) {
         return prefs(c).getBoolean("hls.first", true);
     }

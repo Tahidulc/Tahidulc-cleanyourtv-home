@@ -265,6 +265,8 @@ final class MoreSettings implements SettingsScreen.Pages {
                 PlayerPrefs.retries(tv))]));
         out.add(tog("hls", "The provider's adaptive stream", "HLS tried first for a channel given as MPEG-TS, kept only where it plays",
                 PlayerPrefs.hlsFirst(tv)));
+        out.add(tog("zapahead", "Next channels ready", "The channels either side looked up ahead, so a change starts sooner",
+                PlayerPrefs.zapAhead(tv)));
         out.add(RowList.Row.note("While watching, MENU brings up the player's settings: Display mode, Audio offset and Audio "
                 + "tracks there are each channel's own. Changes here start with the next channel or film."));
     }
@@ -446,6 +448,7 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "tunnel": PlayerPrefs.setTunnelled(tv, !PlayerPrefs.tunnelled(tv)); break;
             case "downmix": PlayerPrefs.setDownmix(tv, !PlayerPrefs.downmix(tv)); break;
             case "hls": PlayerPrefs.setHlsFirst(tv, !PlayerPrefs.hlsFirst(tv)); break;
+            case "zapahead": PlayerPrefs.setZapAhead(tv, !PlayerPrefs.zapAhead(tv)); break;
             case "history": OtherPrefs.setShowHistory(tv, !OtherPrefs.showHistory(tv)); break;
             case "favfirst": OtherPrefs.setFavouritesFirst(tv, !OtherPrefs.favouritesFirst(tv)); break;
             case "autonext": OtherPrefs.setAutoplayNext(tv, !OtherPrefs.autoplayNext(tv)); break;

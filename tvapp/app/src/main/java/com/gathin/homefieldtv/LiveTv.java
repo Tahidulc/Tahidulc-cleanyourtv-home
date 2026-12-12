@@ -36,10 +36,13 @@ import com.gathin.homefieldtv.engine.Guide;
 import com.gathin.homefieldtv.engine.History;
 import com.gathin.homefieldtv.engine.Library;
 import com.gathin.homefieldtv.engine.Names;
+import com.gathin.homefieldtv.engine.PerfMarks;
 import com.gathin.homefieldtv.engine.RecentChannels;
 import com.gathin.homefieldtv.engine.StreamGate;
 import com.gathin.homefieldtv.engine.Streams;
+import com.gathin.homefieldtv.engine.Sources;
 import com.gathin.homefieldtv.engine.Versions;
+import com.gathin.homefieldtv.engine.ZapAhead;
 import com.gathin.homefieldtv.engine.ZapClock;
 import com.gathin.homefieldtv.prefs.Abr;
 import com.gathin.homefieldtv.prefs.Adaptive;
@@ -202,6 +205,15 @@ final class LiveTv {
 
     /** The channel changed to has drawn its first frame (its picture is up; until then the last one's is held). */
     private boolean framedNow;
+    /**
+     * The channels either side made ready ahead (ZapAhead) this long after a change's first frame (off the moment the
+     * picture comes up); the one before's key, so the next change's way (on or back) is known; the live stream's address now
+     * (its host only is compared: never logged).
+     */
+    static final long AHEAD_AFTER_MS = 400L;
+    private String aheadPrev, liveUrl;
+    private int lastDir = 1;
+    private final Runnable ahead = this::ahead;
     /** Tests: the streams started (each prepared on the one player, never a new one), counted as prepare is called. */
     int streamsStarted;
 
@@ -243,6 +255,8 @@ final class LiveTv {
     LiveTv(Context c, FrameLayout layer) {
         this.app = c.getApplicationContext();
         this.layer = layer;
+        // A new live screen: its first channel is the start's (PlayerSetup's cushion while StartQuiet holds).
+        PlayerSetup.zapped(false);
         if (Exec.inline) {
             ImageView still = new ImageView(c);
             still.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -631,8 +645,15 @@ final class LiveTv {
         inWindow = false;
         held = false;
         if (!same) {
-            // A change: timed from its key to its first frame (ZapClock, debug only); its picture not up yet.
+            // A change: timed from its key to its first frame (ZapClock, debug only; PerfMarks' HFPerf line always);
+            // its picture not up yet.
             ZapClock.tune();
+            PerfMarks.zapTuned();
+            // Which way it went (the channel after or before the last one), so the right one is made ready first next.
+            lastDir = c.key.equals(aheadPrev) ? -1 : 1;
+            // The start's cushion is the first channel's only: every change after it starts as changes do.
+            if (streamsStarted > 0) PlayerSetup.zapped(true);
+            h.removeCallbacks(ahead);
             framedNow = false;
             subs.channelChanged();
             diag.channel();
@@ -683,9 +704,66 @@ final class LiveTv {
     private void shownFirstFrame() {
         framedNow = true;
         ZapClock.mark(ZapClock.FIRST_FRAME);
+        PerfMarks.zapFramed();
+        // The channels either side made ready a moment after this picture is up (not on the frame that brings it).
+        h.removeCallbacks(ahead);
+        if (!Exec.inline) h.postDelayed(ahead, AHEAD_AFTER_MS);
         ring.firstFrame();
         // The start's held work (StartQuiet) goes once this first picture has played a few seconds.
         com.gathin.homefieldtv.engine.StartQuiet.framed();
+    }
+
+    // ---- the channels either side made ready ahead (ZapAhead) -----------------------------------------------------------
+
+    /**
+     * The channels either side of the one playing live (in the order Up and Down go, past hidden and locked ones), the
+     * way the last change went first, handed to ZapAhead with their streams' addresses as prepare() would ask for them:
+     * the version that would start, the provider's HLS form where it is tried first. Their playlists are fetched only
+     * where the provider allows another connection (Sources' max_connections; a plain M3U on another server). Main
+     * thread, a moment after a change's first frame.
+     */
+    private void ahead() {
+        if (Exec.inline || cur == null || arc != null || inWindow || player == null) return;
+        if (!PlayerPrefs.zapAhead(app)) {
+            ZapAhead.set(null);
+            return;
+        }
+        Library lib = Library.get(app);
+        Channel next = lib.step(cur, 1), prev = lib.step(cur, -1);
+        aheadPrev = prev == null ? null : prev.key;
+        String playingHost = ZapAhead.host(liveUrl);
+        List<ZapAhead.Target> out = new ArrayList<>(2);
+        int fetching = 0;
+        for (Channel c : ZapAhead.pick(cur, next, prev, lastDir, ch -> ch.key)) {
+            if (com.gathin.homefieldtv.prefs.Parental.blocks(app, c)) continue;
+            Channel s = firstStream(c);
+            String url = s.url;
+            if (url == null || url.isEmpty()) continue;
+            boolean hls = Streams.looksHls(url);
+            String hlsUrl = !PlayerPrefs.hlsFirst(app) || Adaptive.hlsFailed(app, PlayerPrefs.playlistOf(s.key)) ? null
+                    : Adaptive.hlsFor(url);
+            if (hlsUrl != null) {
+                url = hlsUrl;
+                hls = true;
+            }
+            Sources.Info info = Sources.info(app, PlayerPrefs.playlistOf(s.key));
+            int slots = ZapAhead.playlistSlots(info != null, info == null ? 0 : info.maxConnections,
+                    info == null ? 0 : info.activeConnections, ZapAhead.host(url).equals(playingHost));
+            boolean fetch = hls && fetching < slots;
+            if (fetch) fetching++;
+            out.add(new ZapAhead.Target(url, PlayerPrefs.agent(app, s.key, s.userAgent), s.referrer, hls, fetch));
+        }
+        ZapAhead.set(out);
+    }
+
+    /** The stream a channel would start on (versions() at once: its best, or the one picked by hand), without the look-up. */
+    private Channel firstStream(Channel c) {
+        List<Channel> vs = Library.get(app).versions(c);
+        if (vs.size() <= 1) return c;
+        Channel pick = QualityPicks.of(app, c, vs);
+        Ladder l = pick != null ? Ladder.picked(vs, pick) : Ladder.of(vs, vs.get(0), PlayerPrefs.quality(app));
+        Channel s = l.stream();
+        return s == null ? c : s;
     }
 
     // ---- the recent channels: a channel counts once it has played RecentChannels.COUNT_MS -------------------------------
@@ -721,6 +799,9 @@ final class LiveTv {
     /** Let go of the stream (another screen, a film, the TV leaving the app); the channel is kept for next time. */
     void stop() {
         h.removeCallbacks(retry);
+        // Nothing plays live: nothing kept ready either side.
+        h.removeCallbacks(ahead);
+        ZapAhead.stop();
         h.removeCallbacks(stallCheck);
         h.removeCallbacks(bufferTick);
         h.removeCallbacks(upCheck);
@@ -1034,6 +1115,7 @@ final class LiveTv {
             // A playlist's own user agent (Settings → Stream problems) over the channel's. Live MPEG-TS connects a dropped
             // stream again itself (LiveHttp), the player playing on from what it kept.
             diag.starting(hlsTried ? "HLS-for-TS" : hls ? "HLS" : "TS");
+            liveUrl = url;
             player.setMediaSource(Streams.source(url, PlayerPrefs.agent(app, s.key, s.userAgent), s.referrer, hls, Streams.LIVE));
         }
         player.prepare();
@@ -1391,6 +1473,8 @@ final class LiveTv {
     private void set(int s) {
         if (s == state) return;
         state = s;
+        // The channels either side are made ready only while this one plays (a stall or a try again pauses it).
+        ZapAhead.playing(s == PLAYING);
         if (s == PLAYING) {
             h.removeCallbacks(historyTick);
             h.post(historyTick);

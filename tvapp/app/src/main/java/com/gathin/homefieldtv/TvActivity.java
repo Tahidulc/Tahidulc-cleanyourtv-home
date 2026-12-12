@@ -1033,8 +1033,11 @@ public final class TvActivity extends Activity {
         int code = e.getKeyCode();
         if (s == null) return super.dispatchKeyEvent(e);
         // A key that may change channel: the change's clock starts as it goes down (ZapClock, debug only).
-        if (com.gathin.homefieldtv.engine.ZapClock.on && e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0 && zapKey(code)) {
-            com.gathin.homefieldtv.engine.ZapClock.key();
+        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0 && zapKey(code)) {
+            if (com.gathin.homefieldtv.engine.ZapClock.on) com.gathin.homefieldtv.engine.ZapClock.key();
+            // HFPerf's change line timed from here; the channels either side kept ready a while longer (ZapAhead).
+            com.gathin.homefieldtv.engine.PerfMarks.zapKey();
+            com.gathin.homefieldtv.engine.ZapAhead.active();
         }
         if (isOk(code)) {
             if (e.getAction() == KeyEvent.ACTION_DOWN) {
