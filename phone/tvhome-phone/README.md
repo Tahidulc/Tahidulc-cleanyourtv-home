@@ -1014,4 +1014,6 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 
 **New pop-up looks (5.89).** Scoreboard menu › Pop-ups and alerts › Kick-off pop-up offers 15 new looks next to Strap and Classic, synced with the TV.
 
+**Full time on time (5.90).** The scoreboard switches to FT with the picture, reads scores faster near the end, keeps a followed game on the board until FT shows, and its clock never counts on past a plausible finish.
+
 **The playlist's own categories.** Watch's Movies is every film category your IPTV playlist gives (Xtream's get_vod_categories, an M3U's group-title) in the provider's order and with its names, TV shows its series categories, and Discover Continue watching, My list and a mix of the two; Home's films and TV rows are the first of each. With several playlists, each category is named for its playlist. A category for adults (XXX, Adult, 18+) or one hidden from Live TV's groups never shows. TMDB only gives a title's pictures and words, found by its name and year as it is opened; a title plays from its playlist and from your TorBox, both listed under Play, and TorBox is looked in only for the title opened.
