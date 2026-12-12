@@ -95,6 +95,15 @@ public final class BoardClock {
     }
 
     /**
+     * Pure: the clock a reading gave, in seconds, without counting on: its clock, or its minute's start when later
+     * ("90'+4'": 93:00); -1 for none.
+     */
+    public static double dataSecs(Reading r) {
+        if (r == null) return -1;
+        return Math.max(r.clockSec, (minuteOf(r.detail) - 1) * 60.0);
+    }
+
+    /**
      * Pure: the clock to show from what is said now and the one running on from the last shown (-1: none): the later of
      * the two, unless the running one is half a minute or more ahead (a real correction).
      */

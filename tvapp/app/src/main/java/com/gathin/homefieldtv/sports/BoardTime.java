@@ -1,5 +1,6 @@
 package com.gathin.homefieldtv.sports;
 
+import com.gathin.broadcast.MatchEnd;
 import com.gathin.broadcast.Whistle;
 
 import java.util.ArrayDeque;
@@ -42,6 +43,8 @@ public final class BoardTime {
         public double secs = -1;
         /** The whistle said it before the reading the screen is at did; a reading's break held for the channel's clock. */
         public boolean whistled, held;
+        /** The clock stopped at its cap (MatchEnd.stalled): no source has said the half is over long past its end. */
+        public boolean stalled;
     }
 
     /** Everything forgotten (another game, or none). */
@@ -132,8 +135,18 @@ public final class BoardTime {
             double said = set >= 0 ? set : BoardClock.clockSecs(r, screenNow);
             if (said < 0) return s;
             double secs = steady.shown(id, r.detail, said, now);
-            int to = whistle.over(now, id, half(r.detail, secs), (long) secs, wait, set >= 0);
+            int p = half(r.detail, secs);
+            int to = whistle.over(now, id, p, (long) secs, wait, set >= 0);
             if (to == Whistle.NONE) {
+                // Past any plausible end of the half (its end, the minutes added and six more) with no source saying it is
+                // over: the clock stops at the last minute the scores gave rather than counting on (MatchEnd). Not full
+                // time: the scores' flip, or the next half starting, moves it on.
+                int more = added[p] > 0 ? added[p] : whistle.addedOf(p);
+                if (MatchEnd.stalled(p, secs, more)) {
+                    s.secs = MatchEnd.frozen(p, BoardClock.dataSecs(r), more);
+                    s.stalled = true;
+                    return s;
+                }
                 s.secs = secs;
                 return s;
             }
@@ -155,6 +168,18 @@ public final class BoardTime {
         return s;
     }
 
+    /**
+     * Whether the game is near its end on the scores' latest read now (MatchEnd.nearEnd: from 85:00, through the minutes
+     * added): the scores and FotMob are read faster, so full time is caught soon after the whistle.
+     */
+    public boolean nearEnd(long now) {
+        BoardClock.Reading r = readings.peekLast();
+        if (r == null || r.state != Game.LIVE || r.halftime) return false;
+        double secs = BoardClock.clockSecs(r, now);
+        int p = half(r.detail, Math.max(0, secs));
+        return MatchEnd.nearEnd(p, secs, added[p]);
+    }
+
     // ---- FotMob's read, for the whistle and the VAR check -----------------------------------------------------------------
 
     /** FotMob's read of the board's game: its status for the whistle, whether it flags a VAR check, when it was read. */
@@ -169,8 +194,13 @@ public final class BoardTime {
      * doesn't have the game.
      */
     public static FotMobRead readFotMob(Game g) {
+        return readFotMob(g, FotMob.READ_FRESH_MS);
+    }
+
+    /** FotMob's read of game g, no older than freshMs (near the end of a game: MatchEnd, so its full time comes soon). */
+    public static FotMobRead readFotMob(Game g, long freshMs) {
         if (g == null || g.id == null) return null;
-        FotMob.Match m = FotMob.forGame(g.id, g.homeName, g.awayName, g.kickoff);
+        FotMob.Match m = FotMob.forGame(g.id, g.homeName, g.awayName, g.kickoff, freshMs);
         if (m == null) return null;
         FotMobRead r = new FotMobRead();
         r.status = m.status;

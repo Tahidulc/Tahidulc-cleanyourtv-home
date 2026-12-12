@@ -525,4 +525,34 @@ public class ScoreBoardTest {
         assertFalse(ScoreBoard.htGone(ScoreBoard.HT_SHOWN_MS + 1_000L, true));
         assertTrue(ScoreBoard.htGone(ScoreBoard.HT_MOST_MS + 1_000L, true));
     }
+
+    /** A followed game over (gone from the games on) is kept until its full time has been shown, then let go. */
+    @Test public void aFollowedGameOverIsKeptForItsFullTime() {
+        Game g = new Game();
+        g.id = "g1";
+        g.state = Game.LIVE;
+        long now = 1_000_000L;
+        assertTrue(ScoreBoard.keepFinishing(g, "g1", "", 0, now));
+        assertFalse(ScoreBoard.keepFinishing(g, "g2", "", 0, now));
+        assertFalse(ScoreBoard.keepFinishing(null, "g1", "", 0, now));
+        g.state = Game.POST;
+        // full time not shown yet (the picture behind): kept
+        assertTrue(ScoreBoard.keepFinishing(g, "g1", "", 0, now));
+        // shown a minute ago: kept; long ago: let go
+        assertTrue(ScoreBoard.keepFinishing(g, "g1", "g1", now - 60_000L, now));
+        assertFalse(ScoreBoard.keepFinishing(g, "g1", "g1", now - ScoreBoard.FT_KEEP_MS, now));
+        g.state = Game.PRE;
+        assertFalse(ScoreBoard.keepFinishing(g, "g1", "", 0, now));
+    }
+
+    /** The scores read faster near the end of a live game, so full time is caught soon after the whistle. */
+    @Test public void scoresReadFasterNearTheEnd() {
+        Game g = new Game();
+        g.state = Game.LIVE;
+        assertEquals(com.gathin.broadcast.MatchEnd.FAST_POLL_MS, ScoreBoard.readEvery(g, true));
+        assertEquals(15_000L, ScoreBoard.readEvery(g, false));
+        g.state = Game.POST;
+        assertEquals(15_000L, ScoreBoard.readEvery(g, true));
+        assertEquals(15_000L, ScoreBoard.readEvery(null, true));
+    }
 }

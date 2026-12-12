@@ -18,14 +18,19 @@ public final class LiveGames {
     private LiveGames() {}
 
     /** How old a scoreboard read may be for the overlay: it reads every 15 seconds. */
-    private static final long FRESH_MS = 10_000L;
+    public static final long FRESH_MS = 10_000L;
 
     /** The game read again from its competition's scoreboard (its kick-off's day, then today); null when not found. */
     public static Game again(Game g) {
+        return again(g, FRESH_MS);
+    }
+
+    /** The same, from a read no older than freshMs (near the end of a game: a few seconds, for its full time). */
+    public static Game again(Game g, long freshMs) {
         if (g == null || g.id == null || g.slug == null) return null;
         LocalDate day = g.kickoff > 0 ? Instant.ofEpochMilli(g.kickoff).atZone(ZoneId.systemDefault()).toLocalDate() : LocalDate.now();
         for (LocalDate d : new LocalDate[]{day, LocalDate.now()}) {
-            for (Game x : Espn.scoreboard(g.slug, d, FRESH_MS)) if (g.id.equals(x.id)) return x;
+            for (Game x : Espn.scoreboard(g.slug, d, freshMs)) if (g.id.equals(x.id)) return x;
             if (d.equals(LocalDate.now())) break;
         }
         return null;
@@ -33,12 +38,17 @@ public final class LiveGames {
 
     /** The starred clubs' games on now, in the competitions switched on; the first is the one to show. */
     public static List<Game> followed(Context c) {
+        return followed(c, FRESH_MS);
+    }
+
+    /** The same, from reads no older than freshMs. */
+    public static List<Game> followed(Context c, long freshMs) {
         List<Game> out = new ArrayList<>();
         Set<String> teams = Clubs.starred(c);
         if (teams.isEmpty()) return out;
         for (String slug : Watcher.leagues(c, teams)) {
             if (!Competitions.on(c, slug)) continue;
-            for (Game g : Espn.scoreboard(slug, LocalDate.now(), FRESH_MS)) {
+            for (Game g : Espn.scoreboard(slug, LocalDate.now(), freshMs)) {
                 if (g.state == Game.LIVE && g.involves(teams)) out.add(g);
             }
         }

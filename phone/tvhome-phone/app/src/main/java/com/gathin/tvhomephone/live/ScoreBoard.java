@@ -1157,23 +1157,33 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         String had = crestsFor, was = lastId;
         boolean next = cycle;
         cycle = false;
+        long readAt = System.currentTimeMillis();
+        // Near the end of the game (MatchEnd: from 85:00, through the minutes added): a read no older than a few seconds.
+        long fresh = screen.nearEnd(readAt) ? com.gathin.broadcast.MatchEnd.FAST_FRESH_MS : LiveGames.FRESH_MS;
+        // A followed game the board shows, gone from the games on now (over): kept until its full time has been shown.
+        Game finishing = keepFinishing(lastGot, was, ftFor, ftAt, readAt) ? lastGot : null;
         App.io.execute(() -> {
             Game g = null;
             F1Live.Session s = null;
             boolean mine = false;
             try {
                 if (own != null) {
-                    g = LiveGames.again(own);
+                    g = LiveGames.again(own, fresh);
                     if (g == null) g = own;
                     mine = true;
                 } else if (f1) {
                     s = F1Live.now();
                 } else {
-                    List<Game> followed = LiveGames.followed(c);
+                    List<Game> followed = LiveGames.followed(c, fresh);
                     int at = -1;
                     for (int i = 0; i < followed.size(); i++) if (was.equals(followed.get(i).id)) at = i;
                     if (next && followed.size() > 1) g = followed.get((at + 1) % followed.size());
                     else if (at >= 0) g = followed.get(at);
+                    else if (finishing != null && !next) {
+                        // Over (no longer among the games on): read again so the board goes to full time, not away.
+                        Game over = LiveGames.again(finishing, fresh);
+                        g = over != null && over.state != Game.PRE ? over : !followed.isEmpty() ? followed.get(0) : null;
+                    }
                     else if (!followed.isEmpty()) g = followed.get(0);
                     if (g == null && shows(c, SPORT)) s = F1Live.now();
                 }
@@ -1243,7 +1253,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 if (stories != null) BreakingNews.post(c, stories);
                 draw(now);
                 // A shootout's kicks read more often, each in step with the picture.
-                h.postDelayed(read, got != null && inShootout(got) ? PENS_READ_MS : READ_MS);
+                // Near the end (from 85:00, through the minutes added) every MatchEnd.FAST_POLL_MS: full time caught soon.
+                h.postDelayed(read, got != null && inShootout(got) ? PENS_READ_MS : readEvery(got, screen.nearEnd(System.currentTimeMillis())));
             });
         });
     }
@@ -1705,6 +1716,25 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         }
     }
 
+    /** How long a followed game over is kept on the board after its full time showed (its while, and a little more). */
+    static final long FT_KEEP_MS = 3 * 60_000L;
+
+    /**
+     * Pure: whether the followed game last read (last, the board's game was) is kept when it is no longer among the games
+     * on: it was live, or over with its full time not shown yet (ftFor, from ftAt) or shown less than FT_KEEP_MS ago.
+     */
+    static boolean keepFinishing(Game last, String was, String ftFor, long ftAt, long now) {
+        if (last == null || last.id == null || !last.id.equals(was)) return false;
+        if (last.state == Game.LIVE) return true;
+        if (last.state != Game.POST) return false;
+        return !was.equals(ftFor) || now - ftAt < FT_KEEP_MS;
+    }
+
+    /** Pure: how long to the next read of the scores: READ_MS, near the end of a game MatchEnd.FAST_POLL_MS. */
+    static long readEvery(Game g, boolean nearEnd) {
+        return g != null && g.state == Game.LIVE && nearEnd ? Math.min(READ_MS, com.gathin.broadcast.MatchEnd.FAST_POLL_MS) : READ_MS;
+    }
+
     /** Pure: how often the summary is read: every half minute near the ends of halves (for the added time), else every two. */
     static long readEvery(int minute) {
         boolean ends = minute >= 42 && minute <= 52 || minute >= 87 && minute <= 100 || minute >= 102 && minute <= 110
@@ -2091,8 +2121,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         // A shootout: every ten seconds. While VAR checks, every half a minute: its decision comes out of the board soon after.
         // In play: every half minute, so a substitution is known soon after it is made; just after the channel showed one:
         // every few seconds until it is in the data (SubsTiming).
+        boolean ending = g.state == Game.LIVE && screen.nearEnd(now);
         long every = pensDue(g) ? PENS_READ_MS
                 : now < subsSeenUntil || now < penaltyUntil ? com.gathin.broadcast.SubsTiming.SEEN_READ_MS
+                : ending ? com.gathin.broadcast.MatchEnd.FAST_SUMMARY_MS
                 : g.state == Game.LIVE || VarExplained.checking(g.id, now) ? Math.min(com.gathin.broadcast.SubsTiming.LIVE_READ_MS, readEvery(boardMinute))
                 : readEvery(boardMinute);
         if (g.id.equals(statsFor) && now - statsReadAt < every) return;
@@ -2120,7 +2152,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             FotMob.Match fm = null;
             // Before kick-off only in its last quarter of an hour: the head to head and each side's run for its stats.
             if (fotmob && (state != Game.PRE || kickoff - System.currentTimeMillis() <= PRE_STATS_MS + 5 * 60_000L)) {
-                fm = FotMob.forGame(id, homeName, awayName, kickoff);
+                // Near the end its status read sooner (its full time for the whistle).
+                fm = FotMob.forGame(id, homeName, awayName, kickoff, ending ? com.gathin.broadcast.MatchEnd.FAST_SUMMARY_MS : FotMob.READ_FRESH_MS);
                 if (fm != null) {
                     by.putAll(FotMob.statsOf(fm, homeCode, awayCode));
                     by.putAll(BoardLab.before(fm, homeCode, awayCode));

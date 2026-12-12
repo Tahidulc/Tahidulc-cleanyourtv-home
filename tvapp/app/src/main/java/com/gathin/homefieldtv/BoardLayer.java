@@ -729,11 +729,14 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private void poll() {
         polling = true;
         Game g0 = game;
+        // Near the end of the game (MatchEnd: from 85:00, through the minutes added) a read no older than a few seconds,
+        // so full time is caught soon after the whistle.
+        long freshMs = time.nearEnd(System.currentTimeMillis()) ? com.gathin.broadcast.MatchEnd.FAST_FRESH_MS : 15_000L;
         Exec.io(() -> {
             Game fresh = null;
             try {
                 LocalDate day = g0.kickoff > 0 ? Instant.ofEpochMilli(g0.kickoff).atZone(ZoneId.systemDefault()).toLocalDate() : LocalDate.now();
-                for (Game x : Espn.scoreboard(g0.slug, day, 15_000L)) {
+                for (Game x : Espn.scoreboard(g0.slug, day, freshMs)) {
                     if (g0.id.equals(x.id)) {
                         fresh = x;
                         break;
@@ -750,10 +753,19 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 if (got != null) took(got, seen);
                 long t = System.currentTimeMillis();
                 Game cur = game;
-                nextPoll = t + (cur.state == Game.LIVE ? POLL_LIVE_MS
-                        : cur.state == Game.PRE && cur.kickoff - t < 30 * 60_000L ? POLL_SOON_MS : POLL_IDLE_MS);
+                nextPoll = t + pollEvery(cur, time.nearEnd(t), t);
             });
         });
+    }
+
+    /**
+     * Pure: how long to the next read of the scores: live every POLL_LIVE_MS, near the end (from 85:00, through the minutes
+     * added: MatchEnd) every MatchEnd.FAST_POLL_MS so full time is caught soon after the whistle; before kick-off and after.
+     */
+    static long pollEvery(Game g, boolean nearEnd, long now) {
+        if (g == null) return POLL_IDLE_MS;
+        if (g.state == Game.LIVE) return nearEnd ? Math.min(POLL_LIVE_MS, com.gathin.broadcast.MatchEnd.FAST_POLL_MS) : POLL_LIVE_MS;
+        return g.state == Game.PRE && g.kickoff - now < 30 * 60_000L ? POLL_SOON_MS : POLL_IDLE_MS;
     }
 
     /** A reading of the scores, seen at seen (main thread). */
@@ -780,10 +792,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // FotMob only while the game is on and the board or the cover shows (its clock is what the whistle stops; with
         // the board switched off it goes on underneath, so it is right when it comes back).
         boolean live = g0.state == Game.LIVE && (BoardPrefs.on(getContext()) || BoardPrefs.logoOn(getContext()));
+        // Near the end, FotMob's status read sooner and the summary more often (its full time, the minutes added).
+        boolean ending = live && time.nearEnd(System.currentTimeMillis());
         Exec.io(() -> {
             Espn.Summary s = null;
             try {
-                s = Espn.summary(g0.slug, g0.id, 30_000L);
+                s = Espn.summary(g0.slug, g0.id, ending ? 10_000L : 30_000L);
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // read again next time
             }
@@ -794,7 +808,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             BoardTime.FotMobRead fm = null;
             if (live) {
                 try {
-                    fm = BoardTime.readFotMob(g0);
+                    fm = ending ? BoardTime.readFotMob(g0, com.gathin.broadcast.MatchEnd.FAST_SUMMARY_MS) : BoardTime.readFotMob(g0);
                 } catch (RuntimeException | OutOfMemoryError ignored) {
                     // read again next time
                 }
@@ -802,7 +816,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             BoardTime.FotMobRead fotmob = fm;
             Exec.main(() -> {
                 summarising = false;
-                nextSummary = System.currentTimeMillis() + (g0.state == Game.LIVE ? SUMMARY_MS : 120_000L);
+                nextSummary = System.currentTimeMillis() + (ending ? com.gathin.broadcast.MatchEnd.FAST_SUMMARY_MS
+                        : g0.state == Game.LIVE ? SUMMARY_MS : 120_000L);
                 if (game == null || !game.id.equals(g0.id)) return;
                 if (fotmob != null) fotmobRead(fotmob, seen);
                 if (got == null) return;

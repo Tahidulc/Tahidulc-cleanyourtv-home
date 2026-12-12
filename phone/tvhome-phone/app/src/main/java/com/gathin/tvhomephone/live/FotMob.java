@@ -127,18 +127,23 @@ public final class FotMob {
 
     /** Each game read lately, by ESPN's id: {the Match (or null when not found), when}. Shared by every scoreboard. */
     private static final Map<String, Object[]> read = new HashMap<>();
-    private static final long READ_FRESH_MS = 60_000L;
+    static final long READ_FRESH_MS = 60_000L;
 
     /**
      * The game's FotMob figures, read at most once a minute whichever scoreboard asks (off the main thread); null when
      * FotMob doesn't have it.
      */
     static Match forGame(String espnId, String home, String away, long kickoff) {
+        return forGame(espnId, home, away, kickoff, READ_FRESH_MS);
+    }
+
+    /** The same, read again when the last read is freshMs old (near the end of a game: sooner, for its full time). */
+    static Match forGame(String espnId, String home, String away, long kickoff, long freshMs) {
         if (espnId == null) return null;
         long now = System.currentTimeMillis();
         synchronized (read) {
             Object[] r = read.get(espnId);
-            if (r != null && now - (Long) r[1] < READ_FRESH_MS) return (Match) r[0];
+            if (r != null && now - (Long) r[1] < Math.min(READ_FRESH_MS, Math.max(5_000L, freshMs))) return (Match) r[0];
         }
         Match m = null;
         try {

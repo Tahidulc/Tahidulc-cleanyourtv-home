@@ -190,18 +190,21 @@ public final class Espn {
         // The minute's start, not ESPN's minute being played (a minute ahead of the broadcasters' clocks).
         g.clock = GameClock.minuteStart(status.optDouble("clock", 0), g.displayClock);
         String state = type.optString("state");
-        if ("in".equals(state)) {
+        // What the status says (MatchEnd.espn): "in" with a full-time or final name, completed, or "FT" in its words is
+        // over (the board's clock stops there), never counted on as play; a break (half time, before extra time or a
+        // shootout) is a break.
+        int said = com.gathin.broadcast.MatchEnd.espn(type.optString("name"), state, type.optBoolean("completed"),
+                type.optString("shortDetail"));
+        if ("in".equals(state) && said != com.gathin.broadcast.MatchEnd.OVER) {
             g.state = Game.LIVE;
             g.detail = type.optString("shortDetail", "LIVE");
-            // A break with no clock running: half time (extra time's too), the end of normal time before extra time, of extra
-            // time before a shootout (Whistle.atBreak, as the launcher's and the phone's scores read it).
-            g.halftime = com.gathin.broadcast.Whistle.atBreak(type.optString("name"));
+            g.halftime = said == com.gathin.broadcast.MatchEnd.BREAK;
         } else if ("pre".equals(state)) {
             g.state = Game.PRE;
             g.detail = when.format(DateTimeFormatter.ofPattern("HH:mm"));
         } else {
             g.state = Game.POST;
-            g.detail = type.optString("shortDetail", "FT");
+            g.detail = "in".equals(state) ? "FT" : type.optString("shortDetail", "FT");
         }
         JSONArray geo = c.optJSONArray("geoBroadcasts");
         for (int i = 0; geo != null && i < geo.length(); i++) {

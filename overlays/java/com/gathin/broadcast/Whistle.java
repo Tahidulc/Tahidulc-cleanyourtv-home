@@ -187,7 +187,8 @@ public final class Whistle {
         org.json.JSONObject reason = st.optJSONObject("reason"), live = st.optJSONObject("liveTime");
         String why = reason == null ? "" : reason.optString("short", ""), now = live == null ? "" : live.optString("short", "");
         boolean ht = "HT".equalsIgnoreCase(why.trim()) || "HT".equalsIgnoreCase(now.trim());
-        if (st.optBoolean("finished")) {
+        // Over: finished, or its reason full time (MatchEnd.fotmobOver: "FT", "AET", "After penalties"), never a break.
+        if (MatchEnd.fotmobOver(st.optBoolean("finished"), why, reason == null ? "" : reason.optString("long", ""))) {
             s.period = Math.max(2, Math.max(lastEnded, lastStarted));
             s.phase = AT_END;
         } else if (ht || lastEnded > 0 && lastEnded >= lastStarted) {
@@ -201,6 +202,11 @@ public final class Whistle {
     public void added(String id, int period, int minutes) {
         forGame(id);
         if (half(period) && minutes > 0 && minutes < 20) added[period] = minutes;
+    }
+
+    /** The minutes added put up for a half (1 to 4), as told (-1: not yet). */
+    public int addedOf(int period) {
+        return half(period) ? added[period] : -1;
     }
 
     /** The channel's own clock read off the picture at at: its seconds, and whether it has stood still there. */

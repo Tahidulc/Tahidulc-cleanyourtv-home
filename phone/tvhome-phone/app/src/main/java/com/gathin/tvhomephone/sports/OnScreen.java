@@ -525,7 +525,40 @@ public final class OnScreen {
         // The channel's clock standing still (the whistle, a stop): the board's with it, not counting on past it.
         long ms = reading(now) && frozen && !stoppedAtEnd() ? hold(key, src, now) : running(key, src, now);
         long s = ms / 1000;
+        // Past any plausible end of the half (its end, the minutes added and six more) with no source saying it is over,
+        // the clock the board's own count (not the channel's read off it, going or stopped, except one standing at the
+        // half's end while the board counts the minutes added): it stops at the last minute the scores gave rather than
+        // counting on (MatchEnd). Not full time: the scores' flip, or the next half starting, moves it on.
+        if (!reading(now) || frozen && stoppedAtEnd()) {
+            int more = Math.max(whistle.addedOf(half), reading(now) ? added : -1);
+            if (com.gathin.broadcast.MatchEnd.stalled(half, s, more)) {
+                s = (long) com.gathin.broadcast.MatchEnd.frozen(half, dataSecs(now), more);
+                return new String[]{String.format(Locale.UK, "%02d:%02d", s / 60, s % 60), ""};
+            }
+        }
         return new String[]{String.format(Locale.UK, "%02d:%02d", s / 60, s % 60), reading(now) && added > 0 ? "+" + added : ""};
+    }
+
+    /** The clock the scores last gave for the read the screen is at, in seconds, without counting on; -1 for none. */
+    private double dataSecs(long now) {
+        Read r = at(now - behindMs);
+        if (r == null) return -1;
+        int minute = Game.minute(words(r.g));
+        return Math.max(r.secs, minute > 0 ? (minute - 1) * 60.0 : 0);
+    }
+
+    /**
+     * Whether the game is near its end on the scores' latest read at now (MatchEnd.nearEnd: from 85:00, through the
+     * minutes added): the scores are read faster then, so full time is caught soon after the whistle.
+     */
+    public boolean nearEnd(long now) {
+        if (reads.isEmpty()) return false;
+        Read r = reads.get(reads.size() - 1);
+        if (r.g.state != Game.LIVE || r.g.halftime) return false;
+        int minute = Game.minute(words(r.g));
+        double secs = Math.max(r.secs, minute > 0 ? (minute - 1) * 60.0 : 0) + Math.max(0, Math.min(RUN_ON_MS, now - r.minuteAt)) / 1000.0;
+        int p = r.g.period >= 1 && r.g.period <= 4 ? r.g.period : com.gathin.broadcast.Whistle.periodOf((long) secs);
+        return com.gathin.broadcast.MatchEnd.nearEnd(p, secs, whistle.addedOf(p));
     }
 
     /** Whether the channel's clock stands at a half's end itself (45:00, 90:00, 105:00, 120:00): added time runs on there. */
