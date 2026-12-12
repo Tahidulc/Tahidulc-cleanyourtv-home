@@ -82,6 +82,25 @@ public final class Library {
     private volatile boolean read;
     /** The guide was cut to the hours around now to give memory back (trim): read whole again from its disk copy. */
     private volatile boolean trimmed;
+    /**
+     * The guide's channels watched first (guideFirst) only, read from its disk copy as the app starts: the rest read after
+     * on the quiet thread (restOfGuide), a channel a screen shows meanwhile read from the copy at once (wantGuide).
+     */
+    private volatile boolean guidePartial;
+    /** Goes up each time the guide is put in place whole: a part read for an older one is not put in. */
+    private volatile int guideGen;
+    /** The rest of the guide being read from its disk copy (guideBusy says so). */
+    private volatile boolean guideRest;
+    /** Channels a screen showed before the rest of the guide was read: read from the copy at once (fillWanted). */
+    private final Set<String> guideWanted = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    /** Looked for in the copy and not there (for this guide): not looked for again. */
+    private final Set<String> guideMissing = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean guideFilling = new AtomicBoolean();
+    /**
+     * The channels whose programmes the last guide read left out (hidden away: their category hidden, not a favourite or a
+     * recent one, or the channel hidden by the family); one shown again reads the guide again (guideShown).
+     */
+    private volatile Set<String> guideLeftOut = Collections.emptySet();
     private final AtomicBoolean busy = new AtomicBoolean(), guideBusy = new AtomicBoolean();
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
     /** The favourites and the recent channels as last read from the TV's settings (read again once the kept line changes). */
@@ -109,6 +128,8 @@ public final class Library {
             instance = new Library(c.getApplicationContext());
             // A category hidden or shown, a channel locked, the PIN entered: the lists made again at once, off the main thread.
             Shown.listen(instance::relist);
+            // A hidden category shown again: the guide read again if its channels were left out of it.
+            Shown.listen(instance::guideShown);
         }
         return instance;
     }
@@ -237,7 +258,7 @@ public final class Library {
         return new long[]{g.size(), n, chars};
     }
     public int guideChannels() { return guide.size(); }
-    public boolean guideBusy() { return guideBusy.get(); }
+    public boolean guideBusy() { return guideBusy.get() || guideRest || guideFilling.get(); }
 
     /** Settings → EPG → Update EPG: the guide read again now (the channels as they are). */
     public void updateGuide() {
@@ -729,6 +750,8 @@ public final class Library {
     public Guide.Schedule schedule(String key) {
         Guide.Schedule s = ownSchedule(key);
         if (s != null || key == null) return s;
+        // Only the channels watched first read yet (the start): this one a screen shows read from the copy now.
+        if (guidePartial) wantGuide(key);
         Channel into = mergedInto(key);
         if (into != null) {
             key = into.key;
@@ -1254,6 +1277,8 @@ public final class Library {
                     }
                 }
                 log.step(LIVE, "get", StreamGate.now() - t, UpdateLog.size(bytes(got)));
+                Perf.ms("playlist.fetch", StreamGate.now() - t, (same ? "unchanged" : "changed") + " playlists=" + in.size()
+                        + " bytes=" + bytes(got));
                 List<Channel> all = new ArrayList<>();
                 List<String> guides = new ArrayList<>(), problems = new ArrayList<>();
                 for (int i = 0; i < in.size(); i++) {
@@ -1390,7 +1415,8 @@ public final class Library {
     }
 
     private void clearGuide() {
-        guide = Collections.emptyMap();
+        guideWhole(Collections.emptyMap());
+        guideLeftOut = Collections.emptySet();
         guideAt = 0;
         //noinspection ResultOfMethodCallIgnored
         file("guide.tsv").delete();
@@ -1506,28 +1532,40 @@ public final class Library {
     private Loaded fetch(Source s, String id, UpdateLog log, boolean ask) throws IOException {
         if (Source.M3U.equals(s.type)) {
             Loaded l;
-            // Its films and episodes kept for Movies and TV shows (Catalog), written to their file as they are read (never
-            // all in memory: a provider's M3U can list hundreds of thousands), the channels for Live TV. Its guide's address
-            // is in it, so it is read whole every time (no 304), but one the same as last time is not written again.
-            try (Catalog.M3uSink vod = Catalog.m3uSink(app, id); Fetch.Answer a = Fetch.get(app, s.m3uUrl, null, false);
-                 Reader r = new InputStreamReader(a.body, StandardCharsets.UTF_8)) {
-                M3u.Result res = M3u.parse(r, vod);
-                Fetch.finish(a);
-                boolean same = ask && Fetch.same(app, a) && Catalog.file(app, id).exists();
-                if (!same) {
-                    try {
-                        vod.save();
-                    } catch (IOException e) {
-                        // the films and series kept from before, until the playlist is read again
+            // The guide's address its text gave last time (kept as it was parsed): with it, an unchanged playlist needs
+            // nothing of its text, so it is asked with what the server said then and read into a file before it is parsed.
+            String keptGuide = prefs().getString(M3U_GUIDE + id, null);
+            if (ask && keptGuide != null && Catalog.file(app, id).exists()) {
+                try (Fetch.Spool sp = Fetch.spool(app, s.m3uUrl, null, true, m3uSpool(id))) {
+                    if (sp.notModified || sp.same) {
+                        // A 304, or the very playlist parsed last time: nothing parsed, made or written again.
+                        l = new Loaded(null, s.guideUrl.isEmpty() ? keptGuide : s.guideUrl);
+                        l.unchanged = true;
+                        l.answers.add(sp.answer);
+                    } else {
+                        try (InputStream in = sp.open()) {
+                            l = m3u(s, id, in, sp.answer, false);
+                        }
                     }
                 }
-                l = new Loaded(res.channels, s.guideUrl.isEmpty() ? res.guideUrl : s.guideUrl);
-                l.unchanged = same;
-                l.answers.add(a);
+            } else {
+                // Its films and episodes kept for Movies and TV shows (Catalog), written to their file as they are read
+                // (never all in memory: a provider's M3U can list hundreds of thousands), the channels for Live TV; one the
+                // same as last time is not written again.
+                try (Fetch.Answer a = Fetch.get(app, s.m3uUrl, null, false)) {
+                    l = m3u(s, id, a.body, a, ask);
+                }
             }
             // An Xtream server's M3U address: its account's expiry date asked for too (no matter if it doesn't answer).
             String[] x = Sources.xtreamOf(s.m3uUrl);
-            if (x != null) {
+            if (x != null && l.channels == null) {
+                // Unchanged: its catch-up as the channels kept have it; only the account's expiry date read again.
+                try {
+                    Sources.note(app, id, new JSONObject(text(Xtream.api(x[0], x[1], x[2], null))).optJSONObject("user_info"));
+                } catch (IOException | JSONException | RuntimeException ignored) {
+                    // no expiry date for it
+                }
+            } else if (x != null) {
                 String zone = "";
                 try {
                     JSONObject acct = new JSONObject(text(Xtream.api(x[0], x[1], x[2], null)));
@@ -1546,6 +1584,45 @@ public final class Library {
             return l;
         }
         return xtream(s, id, ask);
+    }
+
+    /** How many M3U playlists' and guides' texts were parsed (the tests: an unchanged one is not). */
+    static final java.util.concurrent.atomic.AtomicInteger m3uParses = new java.util.concurrent.atomic.AtomicInteger(),
+            guideParses = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Where an M3U playlist's guide address is kept (by its id), as its text gave it when last parsed. */
+    private static final String M3U_GUIDE = "m3uGuide:";
+
+    /** Where an M3U playlist is read into before it is parsed (Fetch.Spool). */
+    private File m3uSpool(String id) {
+        return new File(app.getCacheDir(), "m3u-" + (id == null ? "" : id.replaceAll("[^A-Za-z0-9]", "")) + ".gz");
+    }
+
+    /**
+     * An M3U playlist's text parsed: the channels for Live TV, its films and episodes into their catalogue file as they
+     * come (Catalog.M3uSink); ask: one whose digest is the same as last time is not written again.
+     */
+    private Loaded m3u(Source s, String id, InputStream body, Fetch.Answer a, boolean ask) throws IOException {
+        Loaded l;
+        m3uParses.incrementAndGet();
+        try (Catalog.M3uSink vod = Catalog.m3uSink(app, id); Reader r = new InputStreamReader(body, StandardCharsets.UTF_8)) {
+            M3u.Result res = M3u.parse(r, vod);
+            // Read from the network: its end read too (its digest whole). From a spool: read whole already.
+            if (body == a.body) Fetch.finish(a);
+            boolean same = ask && Fetch.same(app, a) && Catalog.file(app, id).exists();
+            if (!same) {
+                try {
+                    vod.save();
+                } catch (IOException e) {
+                    // the films and series kept from before, until the playlist is read again
+                }
+            }
+            l = new Loaded(res.channels, s.guideUrl.isEmpty() ? res.guideUrl : s.guideUrl);
+            l.unchanged = same;
+            l.answers.add(a);
+            prefs().edit().putString(M3U_GUIDE + id, res.guideUrl == null ? "" : res.guideUrl).apply();
+        }
+        return l;
     }
 
     /** A background read's result: its own errors as they were. */
@@ -1602,9 +1679,12 @@ public final class Library {
         if (c.answer.notModified && r.answer.notModified && acctSig.equals(keptSig)) {
             l = new Loaded(null, guide);
             l.unchanged = true;
+        } else if (ask && acctSig.equals(keptSig) && Fetch.same(app, c.answer) && Fetch.same(app, r.answer)) {
+            // The very lists read last time (no validators from the server, the same digest): no channels made from them.
+            l = new Loaded(null, guide);
+            l.unchanged = true;
         } else {
             l = new Loaded(channels(r.rows, c.cats, base, s, ext, zone), guide);
-            l.unchanged = ask && acctSig.equals(keptSig) && Fetch.same(app, c.answer) && Fetch.same(app, r.answer);
         }
         if (!acctSig.equals(keptSig)) prefs().edit().putString("account:" + id, acctSig).apply();
         l.answers.add(c.answer);
@@ -1908,7 +1988,7 @@ public final class Library {
             }
             synchronized (this) {
                 if (guide != g) return;
-                guide = cut;
+                guideWhole(cut);
                 trimmed = true;
             }
         });
@@ -1936,7 +2016,12 @@ public final class Library {
     }
 
     static void setGuide(Library l, Map<String, Guide.Schedule> g) {
-        l.guide = g;
+        l.guideWhole(g);
+    }
+
+    /** Tests: whether only the guide's first part is in yet (the rest being read from its copy). */
+    static boolean guidePartialForTests(Library l) {
+        return l.guidePartial;
     }
 
     static void forgetRead(Library l) {
@@ -1974,7 +2059,7 @@ public final class Library {
     public void useForPreview(List<Channel> list, Map<String, Guide.Schedule> schedules) {
         // As if just read from the playlists in use, so nothing is read again from a provider.
         apply(list, Sources.fingerprint(app), "", System.currentTimeMillis());
-        guide = schedules;
+        guideWhole(schedules);
         read = true;
         changed();
     }
@@ -2003,62 +2088,48 @@ public final class Library {
         }
         Exec.io(() -> {
             long t0 = StreamGate.now();
+            List<Fetch.Spool> spools = new ArrayList<>();
             try {
+                // Only the channels the screens can show: one hidden away (its category hidden and not a favourite or a
+                // recent one, or hidden by the family) is never parsed into memory (guideShown reads it again if shown).
+                Set<String> leftOut = leftOutNow(channels);
+                // The channels watched first (favourites, recent, the last one, the guide's first rows): parsed first when
+                // there is no guide on screen at all, so those show while the rest is read.
+                Set<String> first = guide.isEmpty() ? guideFirst() : Collections.emptySet();
                 Map<String, List<String>> ids = new HashMap<>(), names = new HashMap<>();
+                Map<String, List<String>> firstIds = new HashMap<>(), firstNames = new HashMap<>();
+                int kept = 0, firstCount = 0;
                 for (Channel main : channels) {
-                    // A channel's guide by its own guide id, or one of its backups' (another playlist's guide may have it).
-                    List<Channel> all = new ArrayList<>(1 + main.alternates.size());
-                    all.add(main);
-                    all.addAll(main.alternates);
-                    boolean named = false;
-                    for (Channel c : all) {
-                        if (!c.tvgId.isEmpty()) {
-                            String k = c.tvgId.toLowerCase(Locale.ROOT);
-                            List<String> l = ids.get(k);
-                            if (l == null) ids.put(k, l = new ArrayList<>(1));
-                            if (!l.contains(main.key)) l.add(main.key);
-                        } else if (!named) {
-                            named = true;
-                            String k = Names.key(c.name);
-                            if (k.isEmpty()) continue;
-                            List<String> l = names.get(k);
-                            if (l == null) names.put(k, l = new ArrayList<>(1));
-                            if (!l.contains(main.key)) l.add(main.key);
-                        }
-                    }
+                    if (leftOut.contains(main.key)) continue;
+                    kept++;
+                    boolean early = first.contains(main.key);
+                    if (early) firstCount++;
+                    guideKeys(main, ids, names);
+                    if (early) guideKeys(main, firstIds, firstNames);
                 }
                 IOException last = null;
                 long now = System.currentTimeMillis();
                 Map<String, Long> since = GuideShift.since(since(channels, now), shift);
-                String sig = Fetch.key(urls + "|" + shift + "|" + fingerprint);
+                String sig = Fetch.key(urls + "|" + shift + "|" + fingerprint + "|" + leftOutKey(leftOut));
                 // The servers asked with what they said last time while the guide on the TV is theirs and still new enough.
                 boolean ask = !guide.isEmpty() && !trimmed && now - guideAt < GUIDE_FRESH_MS && guideKept()
                         && sig.equals(prefs().getString(GUIDE_URLS, ""));
                 List<String> list = new ArrayList<>();
                 for (String url : urls.split(" ")) if (!url.isEmpty() && !list.contains(url)) list.add(url);
-                Map<String, Guide.Schedule> g = new HashMap<>();
-                List<Fetch.Answer> got = new ArrayList<>();
                 boolean same = ask;
                 for (int pass = 0; pass < 2; pass++) {
                     boolean again = false;
-                    for (String url : list) {
-                        try (Fetch.Answer a = Fetch.get(app, url, null, pass == 0 && ask)) {
-                            got.add(a);
-                            if (a.notModified) {
+                    for (int i = 0; i < list.size(); i++) {
+                        // Each read whole into a file first (Fetch.Spool): one the same as last time is never parsed.
+                        try {
+                            Fetch.Spool sp = Fetch.spool(app, list.get(i), null, pass == 0 && ask, spoolFile(i));
+                            spools.add(sp);
+                            if (sp.notModified) {
                                 if (log != null) log.notModified();
                                 again = true;
                                 continue;
                             }
-                            Map<Guide.Schedule, Guide.Schedule> shifted = new java.util.IdentityHashMap<>();
-                            for (Map.Entry<String, Guide.Schedule> e : Guide.read(a.body, ids, names, now - shift, since).entrySet()) {
-                                if (g.containsKey(e.getKey())) continue;
-                                // A shared schedule shifted once, still shared.
-                                Guide.Schedule sh = shifted.get(e.getValue());
-                                if (sh == null) shifted.put(e.getValue(), sh = GuideShift.by(e.getValue(), shift));
-                                g.put(e.getKey(), sh);
-                            }
-                            Fetch.finish(a);
-                            same &= Fetch.same(app, a);
+                            same &= sp.same;
                         } catch (IOException e) {
                             last = e;
                             same = false;
@@ -2067,27 +2138,43 @@ public final class Library {
                     // Every server said nothing changed (or gave the same guide again): the TV's guide stays as it is.
                     if (same || !again) break;
                     // Some changed, some said not: the guide is made of them all, in their order, so all read whole again.
-                    g.clear();
-                    got.clear();
+                    for (Fetch.Spool sp : spools) sp.close();
+                    spools.clear();
                     last = null;
                 }
                 long bytes = 0;
-                for (Fetch.Answer a : got) if (a != null) bytes += a.bytes();
-                if (log != null) log.step(GUIDE, "get", StreamGate.now() - t0, UpdateLog.size(bytes));
+                for (Fetch.Spool sp : spools) bytes += sp.answer.bytes();
+                long got = StreamGate.now() - t0;
+                if (log != null) log.step(GUIDE, "get", got, UpdateLog.size(bytes));
+                Perf.ms("guide.fetch", got, same ? "unchanged" : "changed");
                 if (same) {
                     if (log != null) log.unchanged(GUIDE);
                 } else {
+                    // Nothing on screen yet: the channels watched first parsed alone and shown, then the whole guide.
+                    if (firstCount > 0 && firstCount < kept) {
+                        long t = StreamGate.now();
+                        Map<String, Guide.Schedule> early = parseGuide(spools, firstIds, firstNames, now, shift, since);
+                        if (!early.isEmpty() && guide.isEmpty()) {
+                            guideWhole(early);
+                            changed();
+                            Perf.ms("guide.first", StreamGate.now() - t, "net channels=" + early.size());
+                        }
+                    }
+                    long tp = StreamGate.now();
+                    Map<String, Guide.Schedule> g = parseGuide(spools, ids, names, now, shift, since);
                     if (g.isEmpty() && last != null) throw last;
+                    Perf.ms("guide.full", StreamGate.now() - tp, "net channels=" + g.size() + " leftOut=" + leftOut.size());
                     long t = StreamGate.now();
-                    guide = g;
+                    guideWhole(g);
+                    guideLeftOut = leftOut;
                     trimmed = false;
                     guideAt = System.currentTimeMillis();
                     writeGuide();
                     if (log != null) log.step(GUIDE, "store", StreamGate.now() - t, null);
                     changed();
                 }
-                for (Fetch.Answer a : got) Fetch.keep(app, a);
-                prefs().edit().putString(GUIDE_URLS, sig).apply();
+                for (Fetch.Spool sp : spools) Fetch.keep(app, sp.answer);
+                prefs().edit().putString(GUIDE_URLS, sig).putString(GUIDE_LEFT_OUT, leftOutKey(leftOut)).apply();
                 if (log != null) {
                     long[] n = guideSize();
                     log.count(GUIDE, "n=" + n[0] + "/" + n[1]);
@@ -2096,9 +2183,234 @@ public final class Library {
                 // The channels play without it; tried again at the next refresh. Never the address (it holds the login).
                 android.util.Log.w("HomefieldTv", "guide not read: " + e.getClass().getSimpleName());
             } finally {
+                for (Fetch.Spool sp : spools) sp.close();
                 guideBusy.set(false);
                 if (log != null) log.end(GUIDE);
             }
+        });
+    }
+
+    /** What the leftOut channels were, kept with the guide's copy (a start finds a category shown since: guideShown). */
+    private static final String GUIDE_LEFT_OUT = "guideLeftOut";
+
+    /** Where the i-th guide is read into before it is parsed (Fetch.Spool). */
+    private File spoolFile(int i) {
+        return new File(app.getCacheDir(), "guide-" + i + ".xml.gz");
+    }
+
+    /** A channel's guide ids (its own, or its backups': another playlist's guide may have it), else its name, into ids/names. */
+    private static void guideKeys(Channel main, Map<String, List<String>> ids, Map<String, List<String>> names) {
+        List<Channel> all = new ArrayList<>(1 + main.alternates.size());
+        all.add(main);
+        all.addAll(main.alternates);
+        boolean named = false;
+        for (Channel c : all) {
+            if (!c.tvgId.isEmpty()) {
+                String k = c.tvgId.toLowerCase(Locale.ROOT);
+                List<String> l = ids.get(k);
+                if (l == null) ids.put(k, l = new ArrayList<>(1));
+                if (!l.contains(main.key)) l.add(main.key);
+            } else if (!named) {
+                named = true;
+                String k = Names.key(c.name);
+                if (k.isEmpty()) continue;
+                List<String> l = names.get(k);
+                if (l == null) names.put(k, l = new ArrayList<>(1));
+                if (!l.contains(main.key)) l.add(main.key);
+            }
+        }
+    }
+
+    /** The guides read (spools, in their order) parsed for these channels: the first guide with a channel wins it. */
+    private static Map<String, Guide.Schedule> parseGuide(List<Fetch.Spool> spools, Map<String, List<String>> ids,
+                                                          Map<String, List<String>> names, long now, long shift,
+                                                          Map<String, Long> since) throws IOException {
+        Map<String, Guide.Schedule> g = new HashMap<>();
+        for (Fetch.Spool sp : spools) {
+            try (InputStream in = sp.open()) {
+                if (in == null) continue;
+                guideParses.incrementAndGet();
+                Map<Guide.Schedule, Guide.Schedule> shifted = new java.util.IdentityHashMap<>();
+                for (Map.Entry<String, Guide.Schedule> e : Guide.read(in, ids, names, now - shift, since).entrySet()) {
+                    if (g.containsKey(e.getKey())) continue;
+                    // A shared schedule shifted once, still shared.
+                    Guide.Schedule sh = shifted.get(e.getValue());
+                    if (sh == null) shifted.put(e.getValue(), sh = GuideShift.by(e.getValue(), shift));
+                    g.put(e.getKey(), sh);
+                }
+            }
+        }
+        return g;
+    }
+
+    /**
+     * The channels whose programmes the guide leaves out now (never parsed into memory): those hidden by the family, and
+     * those in a hidden category that aren't a favourite or a recent channel (Favourites and Recent keep showing them).
+     * Locked channels are kept (the PIN shows them). Off the main thread.
+     */
+    private Set<String> leftOutNow(List<Channel> channels) {
+        Set<String> hiddenGroups;
+        try {
+            ChannelEdits.load(app);
+            hiddenGroups = com.gathin.homefieldtv.prefs.Categories.hidden(app);
+        } catch (RuntimeException e) {
+            return Collections.emptySet();
+        }
+        boolean anyHidden = ChannelEdits.snapshot(app).anyHidden();
+        if (hiddenGroups.isEmpty() && !anyHidden) return Collections.emptySet();
+        Set<String> recent = new HashSet<>(recentPicks().keys);
+        Set<String> out = new HashSet<>();
+        for (Channel c : channels) {
+            if (anyHidden && ChannelEdits.hidden(c)) out.add(c.key);
+            else if (hiddenGroups.contains(c.group) && !recent.contains(c.key) && !isFavourite(c)) out.add(c.key);
+        }
+        return out;
+    }
+
+    /** Pure: a short key for a set of channel keys (the same set, the same key, in any order). */
+    static String leftOutKey(Set<String> keys) {
+        if (keys.isEmpty()) return "";
+        long h = 0;
+        for (String k : keys) h += k.hashCode() * 0x9E3779B97F4A7C15L + (k.length() << 7);
+        return keys.size() + ":" + Long.toHexString(h);
+    }
+
+    /**
+     * What is hidden changed (Shown): a channel the guide left out (leftOutNow) now shown reads the guide again, so it
+     * has its programmes; nothing is done when channels were only hidden. Quick on the caller's thread.
+     */
+    private void guideShown() {
+        if (Exec.inline || guide.isEmpty()) return;
+        Exec.work(() -> {
+            Set<String> was = guideLeftOut;
+            List<Channel> channels = current.index.channels;
+            if (was.isEmpty() || channels.isEmpty()) return;
+            Set<String> now = leftOutNow(channels);
+            for (String k : was) {
+                if (!now.contains(k)) {
+                    refreshGuide();
+                    return;
+                }
+            }
+        });
+    }
+
+    /**
+     * The guide's channels watched first: the favourites, the recent channels, the last channel and the one before it,
+     * and the guide's first rows and those around the last channel (the rows the guide opens on). Its disk copy keeps
+     * these ahead of the rest (GuideCopy), so a start reads them alone first.
+     */
+    Set<String> guideFirst() {
+        Set<String> out = new HashSet<>();
+        try {
+            for (String k : picks().keys) firstRow(out, k);
+            for (String k : recentPicks().keys) firstRow(out, k);
+            String lastKey = prefs().getString("last", null);
+            firstRow(out, lastKey);
+            firstRow(out, prefs().getString("before", null));
+            List<Channel> all = lists().all;
+            for (int i = 0; i < Math.min(FIRST_ROWS, all.size()); i++) out.add(all.get(i).key);
+            Channel last = lastKey == null ? null : byKey(lastKey);
+            int at = last == null ? -1 : all.indexOf(last);
+            for (int i = Math.max(0, at - FIRST_ROWS / 2); at >= 0 && i < Math.min(all.size(), at + FIRST_ROWS / 2); i++) {
+                out.add(all.get(i).key);
+            }
+        } catch (RuntimeException ignored) {
+            // what there is of them
+        }
+        return out;
+    }
+
+    /** How many of the guide's first rows (and around the last channel) count as watched first. */
+    static final int FIRST_ROWS = 40;
+
+    private void firstRow(Set<String> out, String key) {
+        if (key == null || key.isEmpty()) return;
+        out.add(key);
+        Channel c = byKey(key);
+        if (c != null) out.add(c.key);
+    }
+
+    /** The guide put in place whole (any part still being read for the one before is not put in after it). */
+    private synchronized void guideWhole(Map<String, Guide.Schedule> g) {
+        guide = g;
+        guidePartial = false;
+        guideGen++;
+        guideMissing.clear();
+        guideWanted.clear();
+    }
+
+    /** A part of the guide read for guide gen put in beside what is there (never over it); false once it is another. */
+    private boolean guideMore(Map<String, Guide.Schedule> part, int gen) {
+        synchronized (this) {
+            if (gen != guideGen) return false;
+            Map<String, Guide.Schedule> m = new HashMap<>(guide.size() + part.size() * 2);
+            m.putAll(guide);
+            for (Map.Entry<String, Guide.Schedule> e : part.entrySet()) m.putIfAbsent(e.getKey(), e.getValue());
+            guide = m;
+        }
+        changed();
+        return true;
+    }
+
+    /** A channel a screen shows while only the guide's first part is in: read from the copy now, with others asked meanwhile. */
+    private void wantGuide(String key) {
+        if (guideMissing.contains(key) || !guideWanted.add(key)) return;
+        if (guideFilling.compareAndSet(false, true)) Exec.io(this::fillWanted);
+    }
+
+    /** The channels asked for (wantGuide) read from the guide's copy, at the ordinary priority, and put in. */
+    private void fillWanted() {
+        try {
+            // The rest being read meanwhile on the quiet thread: at the ordinary priority too, someone is waiting.
+            Exec.hurryQuiet();
+            while (guidePartial && !guideWanted.isEmpty()) {
+                Set<String> keys = new HashSet<>(guideWanted);
+                guideWanted.removeAll(keys);
+                int gen = guideGen;
+                long t = StreamGate.now(), wall = System.currentTimeMillis();
+                GuideCopy.Got got = GuideCopy.readKeys(file(GUIDE_COPY), fingerprint, since(current.index.channels, wall),
+                        wall - Guide.BEHIND_MS, keys);
+                if (got == null) break;
+                for (String k : keys) if (!got.guide.containsKey(k)) guideMissing.add(k);
+                if (!got.guide.isEmpty()) guideMore(got.guide, gen);
+                Perf.ms("guide.onDemand", StreamGate.now() - t, "asked=" + keys.size() + " found=" + got.guide.size());
+            }
+        } finally {
+            guideFilling.set(false);
+        }
+        if (guidePartial && !guideWanted.isEmpty() && guideFilling.compareAndSet(false, true)) Exec.io(this::fillWanted);
+    }
+
+    /** How many guide channels the rest of the guide is put in at a time (restOfGuide: the screens told after each). */
+    static final int GUIDE_CHUNK = 2_000;
+
+    /**
+     * The rest of the guide after its first part, read from its copy once the live picture has settled (StartQuiet), on
+     * the quiet thread, GUIDE_CHUNK channels at a time, each put in beside what is there; not when the guide was put in
+     * place whole meanwhile (a refresh, a trim).
+     */
+    private void restOfGuide(String fp, int gen) {
+        StartQuiet.after(() -> {
+            if (gen != guideGen) return;
+            guideRest = true;
+            long t = StreamGate.now();
+            try {
+                long wall = System.currentTimeMillis();
+                boolean whole = GuideCopy.readRest(file(GUIDE_COPY), fp, since(current.index.channels, wall), wall - Guide.BEHIND_MS,
+                        GUIDE_CHUNK, part -> guideMore(part, gen));
+                synchronized (this) {
+                    if (gen == guideGen) guidePartial = false;
+                }
+                if (whole) {
+                    long ms = StreamGate.now() - t;
+                    StartClock.note("cache.guide.rest", ms);
+                    Perf.ms("guide.full", ms, "disk channels=" + guide.size());
+                }
+            } finally {
+                guideRest = false;
+            }
+            changed();
         });
     }
 
@@ -2177,7 +2489,8 @@ public final class Library {
     private void writeGuide() {
         long t = StreamGate.now();
         try {
-            GuideCopy.write(file(GUIDE_COPY), fingerprint, guideAt, guide, System.currentTimeMillis());
+            // The channels watched first ahead of the rest, so the next start reads those alone first (readGuide).
+            GuideCopy.write(file(GUIDE_COPY), fingerprint, guideAt, guide, System.currentTimeMillis(), guideFirst());
             //noinspection ResultOfMethodCallIgnored
             file("guide.tsv").delete();
             StartClock.note("guide.write", StreamGate.now() - t);
@@ -2298,26 +2611,61 @@ public final class Library {
 
     private void readGuide(String fp) {
         long t = StreamGate.now(), now = System.currentTimeMillis();
-        GuideCopy.Got got = file("guide.tsv").exists() ? null
-                : GuideCopy.read(file(GUIDE_COPY), fp, since(current.index.channels, now), now - Guide.BEHIND_MS);
-        if (got != null) {
-            guide = got.guide;
-            guideAt = got.at;
-            StartClock.note("cache.guide", StreamGate.now() - t);
-            return;
+        if (!file("guide.tsv").exists()) {
+            Map<String, Long> since = since(current.index.channels, now);
+            // The channels watched first alone (the copy keeps them ahead), the rest after the live picture has settled,
+            // on the quiet thread (restOfGuide); a copy with nothing after them (or an older one) read whole as before.
+            GuideCopy.Got got = GuideCopy.readFirst(file(GUIDE_COPY), fp, since, now - Guide.BEHIND_MS);
+            if (got != null) {
+                int gen;
+                synchronized (this) {
+                    guideWhole(got.guide);
+                    guidePartial = got.rest;
+                    gen = guideGen;
+                    guideAt = got.at;
+                }
+                long ms = StreamGate.now() - t;
+                StartClock.note(got.rest ? "cache.guide.first" : "cache.guide", ms);
+                Perf.ms(got.rest ? "guide.first" : "guide.full", ms, "disk channels=" + got.guide.size());
+                if (got.rest) restOfGuide(fp, gen);
+                leftOutKept();
+                return;
+            }
         }
         readGuideText(fp);
         StartClock.note("cache.guide.tsv", StreamGate.now() - t);
         // Read from the text copy once: kept in the binary form from now on.
         if (!guide.isEmpty() && file("guide.tsv").exists()) {
             try {
-                GuideCopy.write(file(GUIDE_COPY), fp, guideAt, guide, now);
+                GuideCopy.write(file(GUIDE_COPY), fp, guideAt, guide, now, guideFirst());
                 //noinspection ResultOfMethodCallIgnored
                 file("guide.tsv").delete();
             } catch (IOException ignored) {
                 // read from the text copy again next time
             }
         }
+    }
+
+    /**
+     * The guide read from its copy: which channels it left out (leftOutNow), as they are now when the copy was made with
+     * the same ones hidden; else a category shown since it was made has no programmes in it, so the guide is read again
+     * once the first screen is up (and the live picture has settled). Off the main thread, after the start's own work.
+     */
+    private void leftOutKept() {
+        if (Exec.inline) return;
+        StartQuiet.after(() -> {
+            List<Channel> channels = current.index.channels;
+            Set<String> now = leftOutNow(channels);
+            String was = prefs().getString(GUIDE_LEFT_OUT, null);
+            // Kept by a build that left nothing out (none said): every channel is in it.
+            if (was == null) return;
+            if (leftOutKey(now).equals(was)) {
+                guideLeftOut = now;
+                return;
+            }
+            // Made with other channels hidden: those shown now read in again.
+            StartClock.whenPainted(this::refreshGuide);
+        });
     }
 
     private void readGuideText(String fp) {
@@ -2355,7 +2703,7 @@ public final class Library {
         com.gathin.broadcast.PicLinks all = links.build();
         Map<String, Guide.Schedule> g = new HashMap<>();
         for (Map.Entry<String, Guide.Builder> e : b.entrySet()) g.put(e.getKey(), e.getValue().build(all));
-        guide = g;
+        guideWhole(g);
         guideAt = at;
     }
 

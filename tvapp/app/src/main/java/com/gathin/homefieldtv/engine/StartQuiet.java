@@ -63,7 +63,25 @@ public final class StartQuiet {
     /** The live picture's first frame is up (LiveTv.onRenderedFirstFrame): the held work goes SETTLE_MS on. */
     public static void framed() {
         long now = StreamGate.now();
-        if (framed(now)) schedule(now);
+        if (framed(now)) {
+            schedule(now);
+            perfFrame(now);
+        }
+    }
+
+    /** The timing log (Perf): the app's start to the first frame, and the process's own start to it. */
+    private static void perfFrame(long now) {
+        long since;
+        synchronized (StartQuiet.class) {
+            since = now - begunAt;
+        }
+        long process = -1;
+        try {
+            process = android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis();
+        } catch (RuntimeException ignored) {
+            // not known here
+        }
+        Perf.ms("start.firstFrame", since, "process=" + process + "ms");
     }
 
     /** The first frame noted at now; true when it is the first since begin(). */

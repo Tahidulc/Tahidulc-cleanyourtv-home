@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 
 import java.io.BufferedInputStream;
 import java.io.Closeable;
+import java.io.File;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -203,6 +204,62 @@ final class Fetch {
             }
         };
         return new Answer(body, false, key, etag, modified, md, counted);
+    }
+
+    /**
+     * An answer read whole into a file first (gzipped at its quickest: a 50 MB guide some 5 MB on the TV's storage), its
+     * digest worked out on the way, so one the same as last time (same) is never parsed at all, and one that changed is
+     * parsed from the file (open()) as often as needed. close() deletes the file.
+     */
+    static final class Spool implements Closeable {
+        /** What to keep of the answer (keep()) once what it gave is in the TV's own copy. */
+        final Answer answer;
+        /** The server said nothing changed (no body, no file). */
+        final boolean notModified;
+        /** The body is the very one read last time (its digest the same): nothing to parse. */
+        final boolean same;
+        private final File file;
+
+        Spool(Answer answer, File file, boolean same) {
+            this.answer = answer;
+            this.notModified = answer.notModified;
+            this.file = file;
+            this.same = same;
+        }
+
+        /** The body again, from the file (null when the server said nothing changed). */
+        InputStream open() throws IOException {
+            if (file == null) return null;
+            return new GZIPInputStream(new BufferedInputStream(new java.io.FileInputStream(file), 64 * 1024), 64 * 1024);
+        }
+
+        @Override public void close() {
+            //noinspection ResultOfMethodCallIgnored
+            if (file != null) file.delete();
+        }
+    }
+
+    /** url read whole into the file into (see Spool), asked with what the server said last time when conditional. */
+    static Spool spool(Context c, String url, String agent, boolean conditional, File into) throws IOException {
+        Answer a = get(c, url, agent, conditional);
+        try {
+            if (a.notModified) return new Spool(a, null, true);
+            try (java.io.OutputStream o = new java.util.zip.GZIPOutputStream(new java.io.FileOutputStream(into), 64 * 1024) {
+                {
+                    def.setLevel(java.util.zip.Deflater.BEST_SPEED);
+                }
+            }) {
+                byte[] buf = new byte[64 * 1024];
+                for (int n; (n = a.body.read(buf)) >= 0; ) if (n > 0) o.write(buf, 0, n);
+            } catch (IOException e) {
+                //noinspection ResultOfMethodCallIgnored
+                into.delete();
+                throw e;
+            }
+            return new Spool(a, into, same(c, a));
+        } finally {
+            a.close();
+        }
     }
 
     /** The rest of an answer read (a parser stops at its closing bracket): its digest whole, its connection free again. */

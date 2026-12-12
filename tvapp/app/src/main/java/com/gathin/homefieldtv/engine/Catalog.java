@@ -507,6 +507,12 @@ public final class Catalog {
          * rows): views of the categories' lists above (a playlist's titles in one are side by side), never a copy.
          */
         volatile List<Category> filmByPlaylist = Collections.emptyList(), seriesByPlaylist = Collections.emptyList();
+        /**
+         * Where each M3U series' episodes are in its playlist's file ({playlist, series id, {from, to}} by the series' key),
+         * as merge() found them: what the merged catalogue's copy keeps (CatalogCache); null when episodes are held in
+         * memory (a catalogue read from text: the tests), which the copy can't keep.
+         */
+        Map<String, Object[]> spans;
 
         /** Tests and previews: from a map of keys and one of episodes. */
         Model(List<Title> films, List<Title> series, List<Category> fc, List<Category> sc, Map<String, Title> byKey,
@@ -657,6 +663,7 @@ public final class Catalog {
         }
         if (s == null) return false;
         StartClock.note(made ? "films.store.made" : "films.store", StreamGate.now() - t0);
+        Perf.ms(made ? "catalog.lean.build" : "catalog.lean.cache", StreamGate.now() - t0, "n=" + s.size());
         TitleStore was = store;
         store = s;
         if (was != null && was != s) was.close();
@@ -852,6 +859,7 @@ public final class Catalog {
         quietRead = quiet;
         Runnable job = () -> {
             boolean woke;
+            String staleFrom = null;
             // The light row index first (a few hundred KB): the rows and their posters show while the catalogue is read.
             long t0 = StreamGate.now();
             if (!asleep && RowIndex.read(app, filesOf(Sources.visible(app)))) {
@@ -864,9 +872,19 @@ public final class Catalog {
                     if (!read) {
                         List<Sources.Entry> in = Sources.visible(app);
                         String from = filesOf(in);
-                        // A small-memory TV: the lean store (the index only), else the whole catalogue.
-                        if (!(leanWanted(in) && openLean(in, from))) setBase(build(in));
-                        builtFrom = from;
+                        String made = from;
+                        // A small-memory TV: the lean store (the index only), else the whole catalogue: as it was last
+                        // built (CatalogCache), or built now from the playlists' own copies (and kept so).
+                        if (!(leanWanted(in) && openLean(in, from))) {
+                            CatalogCache.Got got = cached(from);
+                            if (got != null) {
+                                setBase(got.model);
+                                if (got.stale) made = staleFrom = got.from;
+                            } else {
+                                setBase(buildAndKeep(in, from));
+                            }
+                        }
+                        builtFrom = made;
                         read = true;
                     }
                     asleep = false;
@@ -876,6 +894,8 @@ public final class Catalog {
             }
             changed();
             StartClock.mark("films");
+            // Shown from a copy made from older files: built again behind it and put in its place.
+            if (staleFrom != null) rebuildStale(staleFrom);
             // What reads from the network (TorBox, a provider) waits for the first screen to be drawn.
             StartClock.whenPainted(() -> {
                 // Woken: the family's TorBox titles kept from before, unless it is time they were read again anyway.
@@ -1066,7 +1086,7 @@ public final class Catalog {
                     List<Sources.Entry> shown = Sources.visible(app);
                     if (!(leanWanted(shown) && openLean(shown, from))) {
                         closeLean();
-                        setBase(build(shown));
+                        setBase(buildAndKeep(shown, from));
                     }
                     builtFrom = from;
                     read = true;
@@ -1485,7 +1505,8 @@ public final class Catalog {
             for (int i = 0; i < 4; i++) got[i] = wait(pending.get(i));
             boolean any304 = false, all304 = true, same = ask;
             for (Part p : got) {
-                any304 |= p.answer != null && p.answer.notModified;
+                // A list the same as last time (a 304, or its digest) left unparsed: its rows are the file's own.
+                any304 |= p.answer != null && (p.answer.notModified || p.skipped);
                 all304 &= p.answer != null && p.answer.notModified;
                 same &= p.answer != null && Fetch.same(app, p.answer);
             }
@@ -1500,7 +1521,9 @@ public final class Catalog {
             if (any304) {
                 String[] starts = {"c\tm\t", "c\ts\t", "m\t", "s\t"};
                 for (int i = 0; i < 4; i++) {
-                    if (got[i].answer != null && got[i].answer.notModified) got[i] = new Part(rows(f, starts[i], parts[i]), got[i].answer);
+                    if (got[i].answer != null && (got[i].answer.notModified || got[i].skipped)) {
+                        got[i] = new Part(rows(f, starts[i], parts[i]), got[i].answer);
+                    }
                 }
             }
             if (got[0].rows + got[1].rows + got[2].rows + got[3].rows == 0) throw new IOException("No films or series in it");
@@ -1548,15 +1571,39 @@ public final class Catalog {
     private static final class Part {
         final int rows;
         final Fetch.Answer answer;
+        /** Read whole but the same as last time (its digest): not parsed, its rows left to be taken from the file. */
+        final boolean skipped;
 
         Part(int rows, Fetch.Answer answer) {
+            this(rows, answer, false);
+        }
+
+        Part(int rows, Fetch.Answer answer, boolean skipped) {
             this.rows = rows;
             this.answer = answer;
+            this.skipped = skipped;
         }
     }
 
+    /** How many film or series lists were parsed after being asked again (the tests: an unchanged one is not). */
+    static final java.util.concurrent.atomic.AtomicInteger listParses = new java.util.concurrent.atomic.AtomicInteger();
+
     /** List k (the film or series categories, the films, the series) read into its part file. */
     private Part part(int k, String url, File out, boolean ask) throws IOException {
+        // The films and the series (the big two) asked with what the server said last time: read into a file first, so
+        // a list the same as last time is never parsed (its rows are the catalogue file's own).
+        if (ask && k >= 2) {
+            File spool = new File(out.getPath() + ".gz");
+            try (Fetch.Spool sp = Fetch.spool(app, url, null, true, spool)) {
+                if (sp.notModified) return new Part(0, sp.answer);
+                if (sp.same) return new Part(0, sp.answer, true);
+                listParses.incrementAndGet();
+                try (Writer w = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(out), StandardCharsets.UTF_8), 64 * 1024);
+                     InputStream in = sp.open()) {
+                    return new Part(readList(in, k == 3, w), sp.answer);
+                }
+            }
+        }
         try (Fetch.Answer a = Fetch.get(app, url, null, ask)) {
             if (a.notModified) return new Part(0, a);
             int n;
@@ -1826,6 +1873,81 @@ public final class Catalog {
         return s;
     }
 
+    /** The merged catalogue's copy (CatalogCache): beside the playlists' own files. */
+    static File cacheFile(Context c) {
+        return new File(dir(c), "merged.bin");
+    }
+
+    /** Tests: the merged copy never read (false), or as it comes (true). */
+    static volatile boolean useCache = true;
+
+    /**
+     * The catalogue as it was last built (CatalogCache), for these files (from), or a stale one of the same playlists
+     * (built again behind it: rebuildStale); null when there is none (it is built). Timed for the log (Perf).
+     */
+    private CatalogCache.Got cached(String from) {
+        if (!useCache) return null;
+        long t = StreamGate.now();
+        CatalogCache.Got got = CatalogCache.read(cacheFile(app), BuildStamp.of(app), from, true, id -> file(app, id));
+        if (got == null) return null;
+        long ms = StreamGate.now() - t;
+        StartClock.note("cache.films.merged", ms);
+        Perf.ms("catalog.cache", ms, "n=" + (got.model.films.size() + got.model.series.size()) + (got.stale ? " stale" : ""));
+        return got;
+    }
+
+    /** As build(in), the result kept as the merged catalogue's copy for the next start (CatalogCache). Timed (Perf). */
+    private Model buildAndKeep(List<Sources.Entry> in, String from) {
+        long t = StreamGate.now();
+        Model m = build(in);
+        Perf.ms("catalog.build", StreamGate.now() - t, "n=" + (m.films.size() + m.series.size()));
+        keep(m, from);
+        return m;
+    }
+
+    /** m written as the merged catalogue's copy (none kept when it can't be: the next start builds it). */
+    private void keep(Model m, String from) {
+        File f = cacheFile(app);
+        try {
+            if (!CatalogCache.write(f, BuildStamp.of(app), from, m)) {
+                //noinspection ResultOfMethodCallIgnored
+                f.delete();
+            }
+        } catch (IOException | RuntimeException e) {
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        }
+    }
+
+    /**
+     * The catalogue shown from a stale copy (made from older files, staleFrom) built again from the playlists' copies now
+     * and put in its place, the screens told: on the thread that read it (the quiet one at the start). The titles that are
+     * the same keep their very objects (build reads with what is held), so the two are never both held whole. Not while a
+     * refresh is under way (it builds them itself).
+     */
+    private void rebuildStale(String staleFrom) {
+        if (!busy.compareAndSet(false, true)) return;
+        boolean made = false;
+        try {
+            synchronized (this) {
+                if (!read || asleep || store != null || !staleFrom.equals(builtFrom)) return;
+                List<Sources.Entry> in = Sources.visible(app);
+                String from = filesOf(in);
+                setBase(buildAndKeep(in, from));
+                builtFrom = from;
+                made = true;
+            }
+            synchronized (details) {
+                details.clear();
+            }
+        } catch (RuntimeException e) {
+            // the stale one stays on screen; the next refresh builds it again
+        } finally {
+            busy.set(false);
+            if (made) changed();
+        }
+    }
+
     /** Every playlist in use read and made one: a title in several of them shown once, the others' copies its backups. */
     private Model build(List<Sources.Entry> in) {
         List<Read> reads = new ArrayList<>();
@@ -1920,7 +2042,7 @@ public final class Catalog {
                 episodes.put(r.source + "|s|" + e.getKey(), l);
             }
             for (Map.Entry<String, long[]> e : r.spans.entrySet()) {
-                spans.put(r.source + "|s|" + e.getKey(), new Object[]{r.file, e.getKey(), e.getValue()});
+                spans.put(r.source + "|s|" + e.getKey(), new Object[]{r.file, e.getKey(), e.getValue(), r.source});
             }
         }
         // Each title's copies put in place whole (a title kept from last time has its list replaced, not added to).
@@ -1947,6 +2069,7 @@ public final class Catalog {
                 Model.dated(films), Model.dated(series));
         out.filmByPlaylist = Collections.unmodifiableList(fby);
         out.seriesByPlaylist = Collections.unmodifiableList(sby);
+        out.spans = episodes.isEmpty() ? spans : null;
         return out;
     }
 
@@ -2423,8 +2546,9 @@ public final class Catalog {
         Runnable again = () -> {
             synchronized (this) {
                 List<Sources.Entry> shown = Sources.visible(app);
-                setBase(build(shown));
-                builtFrom = filesOf(shown);
+                String from = filesOf(shown);
+                setBase(buildAndKeep(shown, from));
+                builtFrom = from;
             }
             synchronized (details) {
                 details.clear();

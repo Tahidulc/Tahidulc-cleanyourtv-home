@@ -130,12 +130,21 @@ public class StartupTimingTest {
             Catalog.forgetForTests(cat);
             cat.ensure();
         };
-        double ctext = best("catalogue: text file read, titles made (30k + 10k)", 3,
-                () -> CatalogCopy.of(catalogue).delete(), films);
+        // The playlists' own copies first (the merged catalogue's copy left out), then the merged one (CatalogCache).
+        Catalog.useCache = false;
+        try {
+            double ctext = best("catalogue: text file read, titles made (30k + 10k)", 3,
+                    () -> CatalogCopy.of(catalogue).delete(), films);
+            assertEquals(StartBench.FILMS + StartBench.SERIES, cat.films().size() + cat.series().size());
+            double ccopy = best("catalogue: binary copy read, titles made (30k + 10k)", 3, null, films);
+            assertEquals(StartBench.FILMS + StartBench.SERIES, cat.films().size() + cat.series().size());
+            assertTrue("the binary copy " + took, ccopy < ctext * 0.6);
+            assertTrue(StartClock.line(), StartClock.step("cache.films") >= 0);
+        } finally {
+            Catalog.useCache = true;
+        }
+        best("catalogue: merged copy read (CatalogCache, 30k + 10k)", 3, null, films);
         assertEquals(StartBench.FILMS + StartBench.SERIES, cat.films().size() + cat.series().size());
-        double ccopy = best("catalogue: binary copy read, titles made (30k + 10k)", 3, null, films);
-        assertEquals(StartBench.FILMS + StartBench.SERIES, cat.films().size() + cat.series().size());
-        assertTrue("the binary copy " + took, ccopy < ctext * 0.6);
-        assertTrue(StartClock.line(), StartClock.step("cache.films") >= 0);
+        assertTrue(StartClock.line(), StartClock.step("cache.films.merged") >= 0);
     }
 }
