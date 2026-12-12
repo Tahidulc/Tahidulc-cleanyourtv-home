@@ -969,3 +969,4 @@ The APK is `app/build/outputs/apk/release/app-release.apk`, signed with the debu
 | 4.70 | Pop up on screen uses new broadcast lower thirds in every scoreboard style: player photos for everyone mentioned, the team's main kit colour as the accent, half-time stats and full-time scorers |
 | 4.71 | 15 new kick-off and goal pop-up looks, chosen in the scoreboard menu next to Strap and Classic. Each opens on the old score, ticks it up, shows the scorer and hands back to the scoreboard. They use the existing pop-up sounds; nothing changes until a look is picked. |
 | 4.72 | The scoreboard goes to full time with the picture: scores are read every 10 s from the 85th minute, more full-time statuses are recognised, and the clock never counts on past a plausible finish. |
+| 4.73 | Smooth start: the stream plays first with a 2 s start buffer, and everything else loads gently on one low-priority thread once the picture has settled; downloads alongside the stream are slowed. |

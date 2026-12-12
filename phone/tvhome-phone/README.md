@@ -1016,4 +1016,6 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 
 **Full time on time (5.90).** The scoreboard switches to FT with the picture, reads scores faster near the end, keeps a followed game on the board until FT shows, and its clock never counts on past a plausible finish.
 
+**Goals always reach the board (5.91).** A stuck on-screen scoreboard reading can no longer hold back a goal: once the live score has been higher for 30 s past the picture's delay, the board shows it. A failed score check no longer brings back an older score.
+
 **The playlist's own categories.** Watch's Movies is every film category your IPTV playlist gives (Xtream's get_vod_categories, an M3U's group-title) in the provider's order and with its names, TV shows its series categories, and Discover Continue watching, My list and a mix of the two; Home's films and TV rows are the first of each. With several playlists, each category is named for its playlist. A category for adults (XXX, Adult, 18+) or one hidden from Live TV's groups never shows. TMDB only gives a title's pictures and words, found by its name and year as it is opened; a title plays from its playlist and from your TorBox, both listed under Play, and TorBox is looked in only for the title opened.
