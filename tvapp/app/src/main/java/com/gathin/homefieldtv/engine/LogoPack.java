@@ -97,7 +97,7 @@ public final class LogoPack {
         app = c.getApplicationContext();
         SharedPreferences p = prefs(app);
         bust = p.getInt(BUST, 0);
-        Library.get(app).addListener(LogoPack::channelsChanged);
+        Library.get(app).addListener("LogoPack", LogoPack::channelsChanged);
         Exec.io(() -> {
             read(app);
             // The weekly look for new logos once the live picture the app opened on has settled (StartQuiet).

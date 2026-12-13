@@ -71,8 +71,18 @@ public final class Library {
     private volatile List<Channel> raw = Collections.emptyList();
     /** The playlists switched off as last told (playlistsShown), else as Sources keeps them. */
     private volatile Set<String> hiddenNow;
-    /** The guide's one playlist (playlist()): kept for the lists it was made from and its id. */
-    private volatile Playlist playlistKept;
+    /** Each playlist's own list (playlist()), by its id, kept for the lists they were made from. */
+    private volatile PlaylistsKept playlistKept;
+
+    /** The playlists' own lists made for one version of the lists (every playlist kept, not only the last asked for). */
+    private static final class PlaylistsKept {
+        final Lists lists;
+        final Map<String, Playlist> byId = new java.util.concurrent.ConcurrentHashMap<>();
+
+        PlaylistsKept(Lists lists) {
+            this.lists = lists;
+        }
+    }
     private final AtomicBoolean listing = new AtomicBoolean();
     private volatile Map<String, Guide.Schedule> guide = Collections.emptyMap();
     private volatile String fingerprint = "", guideUrl = "", status = "";
@@ -225,7 +235,10 @@ public final class Library {
                 listing.set(false);
             }
             if (!current.fresh()) relist();
-            if (made) changed();
+            if (made) {
+                warmPlaylists();
+                changed();
+            }
         });
     }
 
@@ -369,8 +382,37 @@ public final class Library {
     /** The playlist's channels (Playlist), made once for the lists as they are now and kept; at once after. */
     public Playlist playlist(String id) {
         Lists l = lists();
-        Playlist p = playlistKept;
-        if (p != null && p.lists == l && p.id.equals(id)) return p;
+        PlaylistsKept kept = playlistKept;
+        if (kept == null || kept.lists != l) playlistKept = kept = new PlaylistsKept(l);
+        Playlist p = kept.byId.get(id);
+        if (p != null) return p;
+        p = makePlaylist(l, id);
+        kept.byId.put(id, p);
+        return p;
+    }
+
+    /**
+     * Several playlists shown: each one's own list made now, for lists just made (off the main thread, before the screens
+     * are told), so the guide's sections and channel up and down find them made rather than going through every channel.
+     */
+    private void warmPlaylists() {
+        if (current.index.channels.isEmpty()) return;
+        List<Sources.Entry> shown = Sources.visible(app);
+        if (shown.size() < 2) return;
+        long t0 = System.nanoTime();
+        for (Sources.Entry e : shown) playlist(e.id);
+        Perf.ms("library.playlists", (System.nanoTime() - t0) / 1_000_000L, shown.size() + " playlists");
+    }
+
+    /** Tests: how many playlists' own lists have been made. */
+    private final java.util.concurrent.atomic.AtomicInteger playlistsMade = new java.util.concurrent.atomic.AtomicInteger();
+
+    public int playlistsMade() {
+        return playlistsMade.get();
+    }
+
+    private Playlist makePlaylist(Lists l, String id) {
+        playlistsMade.incrementAndGet();
         Lists.Index ix = l.index;
         List<Channel> source = raw;
         // Each channel's place in its own playlist, for its number when the playlist gives none.
@@ -420,9 +462,7 @@ public final class Library {
             ga2[i] = ga[q];
             fa2[i] = fa[q];
         }
-        p = new Playlist(id, Collections.unmodifiableList(all), na2, ga2, fa2, Collections.unmodifiableList(new ArrayList<>(gs)), l);
-        playlistKept = p;
-        return p;
+        return new Playlist(id, Collections.unmodifiableList(all), na2, ga2, fa2, Collections.unmodifiableList(new ArrayList<>(gs)), l);
     }
 
     /** Where a channel first comes in its own playlist (one in several qualities: its first version), from place. */
@@ -1990,6 +2030,8 @@ public final class Library {
         fingerprint = fp;
         guideUrl = gUrl == null ? "" : gUrl;
         loadedAt = at;
+        // On the thread that read them (never the main one, but in previews): each playlist's own list made now too.
+        warmPlaylists();
     }
 
     /**
@@ -2835,15 +2877,83 @@ public final class Library {
 
     // ---- listeners ------------------------------------------------------------------------------------------
 
+    /** A listener's time on the main thread over this (ms) is written to the HFPerf log with its name (library.listener). */
+    public static final long SLOW_LISTENER_MS = 16;
+
+    /** Each listener's name for the HFPerf log (a constant word: the class that listens), by the listener itself. */
+    private final Map<Runnable, String> names = new java.util.concurrent.ConcurrentHashMap<>();
+    /** The main thread's message that tells the listeners (its what; its obj the library): one waiting at a time. */
+    private static final int TELL = 0x4c43;
+    /** Tests: how many times the listeners have been told (each telling: every listener once). */
+    private final java.util.concurrent.atomic.AtomicInteger tellings = new java.util.concurrent.atomic.AtomicInteger();
+
     public void addListener(Runnable r) { listeners.add(r); }
 
-    public void removeListener(Runnable r) { listeners.remove(r); }
+    /** A listener with its name for the HFPerf log (the class that listens: a constant word, never a channel's). */
+    public void addListener(String name, Runnable r) {
+        if (name != null) names.put(r, name);
+        listeners.add(r);
+    }
 
+    public void removeListener(Runnable r) {
+        listeners.remove(r);
+        // (Kept while the same listener is still added under another call: a listener is added once.)
+        if (!listeners.contains(r)) names.remove(r);
+    }
+
+    /** Tests: the tellings so far. */
+    public int tellings() {
+        return tellings.get();
+    }
+
+    /**
+     * The screens told the channels or the guide changed, on the main thread: once for a burst of changes (the channels
+     * read, the lists made again, the guide read: told once, with what is there by then), each listener in a message of
+     * its own (so a frame can be drawn between two), timed: one over SLOW_LISTENER_MS is written with its name.
+     */
     private void changed() {
+        android.os.Handler h = Exec.main;
+        synchronized (tell) {
+            // A telling already waiting: this change goes with it (it is taken off the queue as it starts, so a change
+            // while the listeners are being told is told again).
+            if (h.hasMessages(TELL, this)) return;
+            android.os.Message m = android.os.Message.obtain(h, Exec.guardMain ? Exec.onMain(tell) : tell);
+            m.what = TELL;
+            m.obj = this;
+            h.sendMessage(m);
+        }
+    }
+
+    private final Runnable tell = this::tell;
+
+    private void tell() {
+        tellings.incrementAndGet();
         for (Runnable r : listeners) Exec.main(() -> {
-            // What a stall's line says the main thread was doing (MainWatch): the channels or the guide taken in.
-            com.gathin.homefieldtv.engine.Perf.tag("library.changed");
-            r.run();
+            // Taken away meanwhile (a screen closed, a once-only listener done): not told.
+            if (listeners.contains(r)) told(r, names.get(r));
         });
+    }
+
+    /** One listener told (main thread), what a stall's line says the main thread was doing (MainWatch) set around it. */
+    private static void told(Runnable r, String name) {
+        String who = name != null ? name : nameOf(r);
+        Perf.tag("library.changed " + who);
+        long t0 = System.nanoTime();
+        try {
+            r.run();
+        } finally {
+            long ms = (System.nanoTime() - t0) / 1_000_000L;
+            if (ms > SLOW_LISTENER_MS) Perf.ms("library.listener", ms, who);
+            // A stall after it (a frame drawn with what it changed) says so.
+            Perf.tag("library.changed.after " + who);
+        }
+    }
+
+    /** A listener's class for the log when it has no name of its own (a lambda: the class it was written in). */
+    static String nameOf(Object r) {
+        String n = r.getClass().getName();
+        int d = n.indexOf('$');
+        if (d > 0) n = n.substring(0, d);
+        return n.substring(n.lastIndexOf('.') + 1);
     }
 }

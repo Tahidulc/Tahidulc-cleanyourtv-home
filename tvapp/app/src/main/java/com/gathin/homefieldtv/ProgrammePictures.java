@@ -263,11 +263,12 @@ final class ProgrammePictures {
 
     /** The look-up of programme i (its own thread): what was kept, else the finder's quick answer, then its check later. */
     private static Runnable lookUp(Context app, Key k, Channel ch, Guide.Schedule s, int i) {
-        PicFinder.Programme own = new PicFinder.Programme(ch.name, ch.group, s.title[i], s.desc[i], s.category(i), s.start[i], s.stop[i],
-                s.pic(i), com.gathin.homefieldtv.engine.LogoPack.url(ch));
-        String always = fallback(ch, s, i), id = keptKey(ch, s, i);
         int made = gen;
         return () -> {
+            // Its words read here, off the main thread (its kind and game from the title: string work for each programme).
+            PicFinder.Programme own = new PicFinder.Programme(ch.name, ch.group, s.title[i], s.desc[i], s.category(i), s.start[i], s.stop[i],
+                    s.pic(i), com.gathin.homefieldtv.engine.LogoPack.url(ch));
+            String always = fallback(ch, s, i), id = keptKey(ch, s, i);
             readKept(app);
             PicturePrefs.choices(app);
             String last = kept.get(id);

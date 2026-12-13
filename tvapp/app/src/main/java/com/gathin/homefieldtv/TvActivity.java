@@ -47,9 +47,40 @@ public final class TvActivity extends Activity {
         }
     };
     private final Runnable channels = () -> {
-        for (Screen s : new ArrayList<>(stack)) s.channelsChanged();
+        for (Screen s : new ArrayList<>(stack)) {
+            // Under a page of its own (out of sight): made again once it is on top again (reveal), not now.
+            if (covered(s)) s.channelsStale = true;
+            else channelsTo(s);
+        }
         watchReminder();
     };
+
+    /** Whether a screen is out of sight under another page (one that is not an overlay, which leaves it on screen). */
+    private boolean covered(Screen s) {
+        int i = stack.indexOf(s);
+        for (int k = i + 1; k > 0 && k < stack.size(); k++) if (!stack.get(k).overlay()) return true;
+        return false;
+    }
+
+    /**
+     * A screen told the channels or the guide changed, timed (HFPerf library.screen when over Library.SLOW_LISTENER_MS),
+     * what a stall's line says the main thread was doing set to it (MainWatch).
+     */
+    private static void channelsTo(Screen s) {
+        s.channelsStale = false;
+        String who = s.getClass().getSimpleName();
+        com.gathin.homefieldtv.engine.Perf.tag("library.changed " + who);
+        long t0 = System.nanoTime();
+        s.channelsChanged();
+        long ms = (System.nanoTime() - t0) / 1_000_000L;
+        if (ms > Library.SLOW_LISTENER_MS) com.gathin.homefieldtv.engine.Perf.ms("library.screen", ms, who);
+    }
+
+    /** A screen on top again: told first of the channels that changed while it was out of sight, then shown. */
+    private void reveal(Screen t) {
+        if (t.channelsStale) channelsTo(t);
+        t.shown();
+    }
     /** A reminder's card answered with OK before the playlists were in: its channel, played once they are. */
     private String reminderKey;
     /** The same for a game's card: its reminder (the game's channel is looked for once the playlists are in). */
@@ -152,7 +183,7 @@ public final class TvActivity extends Activity {
         ambient = new Ambient(this, root);
         Library lib = Library.get(this);
         if (lean) lib.holdRefresh(PlayChannel.QUIET_MS);
-        lib.addListener(channels);
+        lib.addListener("TvActivity.channels", channels);
         lib.ensure();
         Catalog cat = Catalog.get(this);
         cat.addListener(catalog);
@@ -171,7 +202,7 @@ public final class TvActivity extends Activity {
             // Its full screen (its card up as on any start), and the check once the channels are in (quickChecked).
             checkLater = false;
             quickPlayed = quick;
-            lib.addListener(quickCheck);
+            lib.addListener("TvActivity.quickCheck", quickCheck);
             fromHome(new LiveScreen(this, quick));
             // Home made out of sight, the update look and the rest, once the picture has settled (never over its start).
             com.gathin.homefieldtv.engine.StartQuiet.after(() -> Exec.main(afterChannel));
@@ -645,7 +676,7 @@ public final class TvActivity extends Activity {
         }
         Screen t = top();
         long shownAt = android.os.SystemClock.uptimeMillis();
-        if (t != null) t.shown();
+        if (t != null) reveal(t);
         if (warm) MainWatch.resumed(began, t == null ? "" : t.getClass().getSimpleName(), android.os.SystemClock.uptimeMillis() - shownAt);
     }
 
@@ -800,13 +831,13 @@ public final class TvActivity extends Activity {
         })) {
             // Its own way out over the page under it (T3: the poster flying home).
             covered();
-            if (resumed) t.shown();
+            if (resumed) reveal(t);
             catalogueFollows();
             return;
         } else if (s.overlay() && s.closing(() -> detach(gone))) {
             // The overlay goes its own way (its panel sliding out), then is taken away.
             covered();
-            if (resumed) t.shown();
+            if (resumed) reveal(t);
             catalogueFollows();
             return;
         } else {
@@ -818,7 +849,7 @@ public final class TvActivity extends Activity {
                     }).start();
         }
         covered();
-        if (resumed) t.shown();
+        if (resumed) reveal(t);
         covered();
         catalogueFollows();
     }

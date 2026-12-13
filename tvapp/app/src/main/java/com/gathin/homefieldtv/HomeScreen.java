@@ -59,16 +59,16 @@ final class HomeScreen extends Screen implements HomeCard.Host {
     private HomeCard.Card pending, extrasFor, scoreFor;
     private final Runnable fetch = this::fetchDetails, extras = this::fetchExtras, score = this::fetchScore;
     /** The sport channels on now (their cards look for a match's score). */
-    private final List<String> sportKeys = new ArrayList<>();
+    private volatile List<String> sportKeys = new ArrayList<>();
     /** Each channel's match as last found: {time asked, the game held back to its delay or null}. */
     private final Map<String, Object[]> scores = new HashMap<>();
     /**
      * TMDB's extras of the titles the remote has rested on, by key: read once (Tmdb's kept file, or TMDB) and kept here,
      * so making Home's cards each minute reads nothing from the disk.
      */
-    private final Map<String, Tmdb.Extras> extrasKnown = new HashMap<>();
+    private final Map<String, Tmdb.Extras> extrasKnown = java.util.Collections.synchronizedMap(new HashMap<>());
     /** The playlists' names by id, read once each time the cards are made. */
-    private final Map<String, String> playlistNames = new HashMap<>();
+    private final Map<String, String> playlistNames = new java.util.concurrent.ConcurrentHashMap<>();
 
     HomeScreen(TvActivity tv) {
         super(tv);
@@ -134,22 +134,73 @@ final class HomeScreen extends Screen implements HomeCard.Host {
 
     // ---- the sections -------------------------------------------------------------------------------------------
 
+    /** The sections being made off the main thread, and whether they are asked for again meanwhile. */
+    private boolean filling, fillAgain;
+    /** Tests: whether the sections were last made on the main thread. */
+    volatile boolean madeOnMain;
+
+    /**
+     * The sections made again: their cards made off the main thread (every channel's and title's words, logos, numbers
+     * and programmes), handed to the page on it (at once in previews and tests); asked for again while they are being
+     * made, made once more after.
+     */
     private void fill() {
         if (home == null) return;
-        Library lib = Library.get(tv);
-        Catalog cat = Catalog.get(tv);
         // The films and series let go while live TV played (Catalog.sleep): the sections as they were until they are
         // read back (catalogChanged fills them then).
-        if (cat.asleep()) return;
+        if (Catalog.get(tv).asleep()) return;
         long now = System.currentTimeMillis();
+        if (Exec.inline) {
+            show(sections(now));
+            return;
+        }
+        if (filling) {
+            fillAgain = true;
+            return;
+        }
+        filling = true;
+        Exec.work(() -> {
+            Made m;
+            try {
+                m = sections(now);
+            } catch (RuntimeException e) {
+                m = null;
+            }
+            Made got = m;
+            Exec.main(() -> {
+                filling = false;
+                if (got != null && home != null) show(got);
+                if (fillAgain) {
+                    fillAgain = false;
+                    fill();
+                }
+            });
+        });
+    }
+
+    /** The sections as made, and the sport channels on now among them. */
+    private static final class Made {
+        final List<HomeCard.Section> list;
+        final List<String> sport;
+
+        Made(List<HomeCard.Section> list, List<String> sport) {
+            this.list = list;
+            this.sport = sport;
+        }
+    }
+
+    /** The sections' cards at now (any thread: what it reads is the library's, the catalogue's and the kept settings'). */
+    private Made sections(long now) {
+        madeOnMain = Looper.myLooper() == Looper.getMainLooper();
+        Library lib = Library.get(tv);
+        Catalog cat = Catalog.get(tv);
         List<HomeCard.Section> list = new ArrayList<>();
-        playlistNames.clear();
         for (Sources.Entry e : Sources.list(tv)) playlistNames.put(e.id, e.name);
 
         // What's on now and the sport in it: found off the main thread (Library.onNow), made again when it is.
         Library.OnNow on = lib.onNow(now, this::fill);
-        sportKeys.clear();
-        for (Channel c : on.sport) sportKeys.add(c.key);
+        List<String> sportNow = new ArrayList<>();
+        for (Channel c : on.sport) sportNow.add(c.key);
         String onName = lib.hasGuide() ? "On now" : "Your channels";
         List<HomeCard.Card> onNow = new ArrayList<>(), sport = new ArrayList<>(), favs = new ArrayList<>();
         for (Channel c : on.channels) if (onNow.size() < MAX) onNow.add(channelCard(lib, c, now, onName));
@@ -185,6 +236,15 @@ final class HomeScreen extends Screen implements HomeCard.Host {
         if (!sport.isEmpty()) list.add(new HomeCard.Section("Sport on now", SPORT, sport));
         if (!favs.isEmpty()) list.add(new HomeCard.Section("Favourites", FAVOURITES, favs));
 
+        return new Made(list, sportNow);
+    }
+
+    /** The sections made handed to the page (main thread). */
+    private void show(Made m) {
+        if (home == null) return;
+        sportKeys = m.sport;
+        List<HomeCard.Section> list = m.list;
+        Library lib = Library.get(tv);
         if (list.isEmpty()) {
             if (!lib.hasSource()) home.empty("Welcome to Homefield", "Add your family's playlist in Settings: live TV, films and shows all come from it.");
             else home.empty("Homefield", lib.busy() || lib.status().isEmpty() ? "Loading your channels…" : lib.status());

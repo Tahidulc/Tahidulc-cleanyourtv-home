@@ -339,6 +339,17 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
      */
     private void fill() {
         if (view == null) return;
+        MainWatch.tag("editorial.fill");
+        long t0 = System.nanoTime();
+        try {
+            fillNow();
+        } finally {
+            long ms = (System.nanoTime() - t0) / 1_000_000L;
+            if (ms > Library.SLOW_LISTENER_MS) Perf.ms("editorial.fill", ms, page);
+        }
+    }
+
+    private void fillNow() {
         int sync = 0;
         List<CategorySet.Entry> all = new ArrayList<>(entries);
         if (heroEntry != null) all.add(0, heroEntry);
@@ -392,12 +403,18 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
     private void make(List<CategorySet.Entry> make, List<CategorySet.Entry> local) {
         if (make.isEmpty() && local.isEmpty()) return;
         if (quick()) {
-            for (CategorySet.Entry e : make) shelves.put(e.id, Shelves.make(tv, e));
+            // The family's own lists at once (a few titles each); a category's row goes through the catalogue's list of it:
+            // off the main thread (the Streamer: a second as Movies opened), at once only in previews and tests.
             for (CategorySet.Entry e : local) {
                 Shelves.Shelf s = Shelves.local(tv, e);
                 if (!e.tmdb() || !s.isEmpty()) shelves.put(e.id, s);
             }
-            return;
+            if (Exec.inline) {
+                for (CategorySet.Entry e : make) shelves.put(e.id, Shelves.make(tv, e));
+                return;
+            }
+            local = new ArrayList<>();
+            if (make.isEmpty()) return;
         }
         List<CategorySet.Entry> rows = new ArrayList<>(make), own = new ArrayList<>(local);
         if (heroEntry != null) own.remove(heroEntry);
@@ -466,6 +483,7 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
         publishing = true;
         publishes++;
         MainWatch.tag("editorial.publish");
+        long t0 = System.nanoTime();
         try {
             do {
                 again = false;
@@ -473,20 +491,59 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
             } while (again);
         } finally {
             publishing = false;
+            long ms = (System.nanoTime() - t0) / 1_000_000L;
+            if (ms > Library.SLOW_LISTENER_MS) Perf.ms("editorial.publish", ms, page + " rows=" + made.size());
+            // A stall after it (the frame drawn with the new rows) says so.
+            MainWatch.tag("editorial.publish.after");
         }
+    }
+
+    /**
+     * The most one publish spends making rows' cards on the main thread (ms): the rows not made by then are made in the
+     * next message (a row already shown stays as it was until then; a new one comes in then), so a frame goes between.
+     * At least one row each time; all at once in previews and tests.
+     */
+    static final long PUBLISH_SLICE_MS = 8;
+    /** Tests: the slice's time in ns (0: one row a message). */
+    static long sliceNanos = PUBLISH_SLICE_MS * 1_000_000L;
+    private final Runnable publishRest = () -> {
+        restDue = false;
+        publish();
+    };
+    private boolean restDue;
+
+    /** Tests: whether rows are still waiting to be made in a later message. */
+    boolean publishPending() {
+        return restDue;
     }
 
     private void publishOnce() {
         List<Editorial.Row> rows = new ArrayList<>();
+        long t0 = System.nanoTime(), slice = sliceNanos;
+        boolean more = false;
+        int built = 0;
         for (CategorySet.Entry e : entries) {
             Shelves.Shelf s = shelves.get(e.id);
             if (s == null || s.isEmpty() || s.title.contains("{")) continue;
             Editorial.Row r = made.get(e.id);
             if (r == null || r.from != s) {
+                if (!Exec.inline && built > 0 && System.nanoTime() - t0 >= slice) {
+                    // Out of this message's time: made in the next one (meanwhile as it was, or not yet shown).
+                    more = true;
+                    if (r != null) rows.add(r);
+                    continue;
+                }
                 r = row(e, s);
+                // Its cards' names fitted to the posters here, in the slice's time (not all of them as the view takes them).
+                view.fitNames(r);
                 made.put(e.id, r);
+                built++;
             }
             rows.add(r);
+        }
+        if (more && !restDue) {
+            restDue = true;
+            h.post(publishRest);
         }
         if (CategorySet.HOME.equals(page)) {
             // Home's What's on now among the films and series, after the first row (Continue Watching): made off the main

@@ -184,6 +184,18 @@ public final class BigPlaylist {
         return Library.get(c).onNowAt(System.currentTimeMillis());
     }
 
+    /** A start's library: no channels in place yet and a read under way (as LibraryLoading.begin). */
+    public static void reading(Context c) {
+        Library.loadingForTests(Library.get(c));
+    }
+
+    /** That read done: these channels and their guide in place, the screens told (as a read from the disk copy). */
+    public static void read(Context c, List<Channel> chans) {
+        Library l = Library.get(c);
+        Library.loadedForTests(l);
+        l.useForPreview(chans, guide(chans, System.currentTimeMillis()));
+    }
+
     /** Everything taken away again, so the tests after this one start from nothing. */
     public static void unload(Context c) {
         Parental.clearPin(c);

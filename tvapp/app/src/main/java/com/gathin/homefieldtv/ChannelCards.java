@@ -71,7 +71,7 @@ final class ChannelCards {
         if (instance != null) instance.stop();
         ChannelCards cc = new ChannelCards(app);
         instance = cc;
-        Library.get(cc.app).addListener(cc.changed);
+        Library.get(cc.app).addListener("ChannelCards", cc.changed);
         cc.app.getSharedPreferences("live_tv", Context.MODE_PRIVATE).registerOnSharedPreferenceChangeListener(cc.picks);
         Exec.main.postDelayed(cc.tick, SOON_MS);
     }
@@ -169,16 +169,43 @@ final class ChannelCards {
         return true;
     }
 
+    /** How many programmes' pictures are asked for in one message on the main thread (the rest in the next ones). */
+    static final int PICTURES_SLICE = 6;
+
+    /** A programme whose picture a card wants: its card's key, its channel and guide, and its place there. */
+    static final class Want {
+        final String key;
+        final Channel ch;
+        final Guide.Schedule sc;
+        final int i;
+
+        Want(String key, Channel ch, Guide.Schedule sc, int i) {
+            this.key = key;
+            this.ch = ch;
+            this.sc = sc;
+            this.i = i;
+        }
+    }
+
     /**
-     * Main thread: the pictures of what is on now and next on each card, as the screens find them (ProgrammePictures);
-     * those already known go in at once, the others are asked for and come in a little later (asked here again then).
+     * The pictures of what is on now and next on each card, as the screens find them (ProgrammePictures): which programmes
+     * want one is worked out off the main thread (every card's channel and guide looked through); they are asked for on
+     * it a few at a time (PICTURES_SLICE a message, so frames are drawn between), those already known going in at once
+     * and the others coming in a little later (asked here again then).
      */
     private void askPictures() {
         CardsSnapshot s = last;
         if (s == null) return;
-        Library lib = Library.get(app);
         long now = System.currentTimeMillis();
-        Map<String, Map<Long, String>> found = new HashMap<>();
+        Exec.work(() -> {
+            List<Want> wants = wanted(Library.get(app), s, now);
+            if (!wants.isEmpty()) Exec.main(() -> pictureSlice(wants, 0, new HashMap<>()));
+        });
+    }
+
+    /** Pure but for the library: the programmes (at most two ahead on each card) whose pictures the cards still want. */
+    static List<Want> wanted(Library lib, CardsSnapshot s, long now) {
+        List<Want> out = new java.util.ArrayList<>();
         for (CardsSnapshot.Card k : s.channels.values()) {
             Channel ch = lib.byKey(k.key);
             Guide.Schedule sc = ch == null ? null : lib.schedule(ch.key);
@@ -190,14 +217,28 @@ final class ChannelCards {
                 if (!p.picture.isEmpty()) continue;
                 int i = sc.at(p.start);
                 if (i < 0 || sc.start[i] != p.start) continue;
-                // Previews and tests: only what is known (nothing is asked of Sky's guide there).
-                String u = Exec.inline ? ProgrammePictures.peek(ch, sc, i) : ProgrammePictures.get(app, ch, sc, i, this::picturesCame);
-                if (u != null && !u.isEmpty()) {
-                    Map<Long, String> mine = found.get(k.key);
-                    if (mine == null) found.put(k.key, mine = new HashMap<>());
-                    mine.put(p.start, u);
-                }
+                out.add(new Want(k.key, ch, sc, i));
             }
+        }
+        return out;
+    }
+
+    /** Main thread: wants from..from+PICTURES_SLICE asked for; the rest in the next message; then the cards written again. */
+    private void pictureSlice(List<Want> wants, int from, Map<String, Map<Long, String>> found) {
+        int end = Math.min(wants.size(), from + PICTURES_SLICE);
+        for (int n = from; n < end; n++) {
+            Want w = wants.get(n);
+            // Previews and tests: only what is known (nothing is asked of Sky's guide there).
+            String u = Exec.inline ? ProgrammePictures.peek(w.ch, w.sc, w.i) : ProgrammePictures.get(app, w.ch, w.sc, w.i, this::picturesCame);
+            if (u != null && !u.isEmpty()) {
+                Map<Long, String> mine = found.get(w.key);
+                if (mine == null) found.put(w.key, mine = new HashMap<>());
+                mine.put(w.sc.start[w.i], u);
+            }
+        }
+        if (end < wants.size()) {
+            Exec.main(() -> pictureSlice(wants, end, found));
+            return;
         }
         if (found.isEmpty()) return;
         Exec.work(() -> {

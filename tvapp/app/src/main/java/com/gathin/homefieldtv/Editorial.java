@@ -327,6 +327,11 @@ final class Editorial extends View {
      * The carousel's cards and the rows. The remote stays where it was: on the same carousel card (by its title), on the
      * row with the same id and its card; a row that comes in above it moves the page with it, so nothing jumps.
      */
+    /** A row's cards' names fitted to their posters (as set() does for any it is given without). Main thread. */
+    void fitNames(Row rw) {
+        for (Card c : rw.cards) if (c.shortName.isEmpty()) c.shortName = Ui.fit(c.name, nameP, Ui.f(POSTER_W - 32f));
+    }
+
     void set(List<Card> carousel, List<Row> list) {
         Object heroWas = heroAt < hero.size() ? key(hero.get(heroAt)) : null;
         String rowWas = row < rows.size() ? rows.get(row).id : null;
@@ -364,7 +369,7 @@ final class Editorial extends View {
                 }
             }
             if (rw.id.equals(rowWas)) row = i;
-            for (Card c : rw.cards) if (c.shortName.isEmpty()) c.shortName = Ui.fit(c.name, nameP, Ui.f(POSTER_W - 32f));
+            fitNames(rw);
         }
         if (rowWas == null || row >= rows.size() || !rows.get(row).id.equals(rowWas)) row = Math.min(was, Math.max(0, rows.size() - 1));
         if (area == ROWS && rows.isEmpty() && !hero.isEmpty()) area = HERO;

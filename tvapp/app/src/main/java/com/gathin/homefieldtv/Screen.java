@@ -112,6 +112,9 @@ abstract class Screen {
     /** The channels or the guide changed. */
     void channelsChanged() {}
 
+    /** The channels or the guide changed while it was out of sight under another page: told once it is on top again. */
+    boolean channelsStale;
+
     /** The films and series changed. */
     void catalogChanged() {}
 

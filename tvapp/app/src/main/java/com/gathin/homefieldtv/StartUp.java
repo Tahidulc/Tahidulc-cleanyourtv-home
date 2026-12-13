@@ -98,6 +98,6 @@ final class StartUp {
             lib.removeListener(once[0]);
             if (c != null && !tv.isFinishing() && tv.top() instanceof HomeScreen) tv.watch(c);
         };
-        lib.addListener(once[0]);
+        lib.addListener("StartUp", once[0]);
     }
 }

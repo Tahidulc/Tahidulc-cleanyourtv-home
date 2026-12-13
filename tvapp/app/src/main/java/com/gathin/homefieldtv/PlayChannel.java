@@ -164,7 +164,7 @@ final class PlayChannel {
             if (starting) tv.screens.setVisibility(View.INVISIBLE);
             // The picture first: the playlists and the guide read again from their providers once it has started.
             lib.holdRefresh(QUIET_MS);
-            lib.addListener(this);
+            lib.addListener("PlayChannel", this);
             Exec.main.postDelayed(giveUp, WAIT_MS);
             run();
         }

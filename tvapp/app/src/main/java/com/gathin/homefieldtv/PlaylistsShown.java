@@ -28,7 +28,7 @@ final class PlaylistsShown {
                     tv.live.play(next);
                 }
             };
-            lib.addListener(once[0]);
+            lib.addListener("PlaylistsShown", once[0]);
         }
         lib.playlistsShown(tv);
         Catalog.get(tv).playlistsShown();
