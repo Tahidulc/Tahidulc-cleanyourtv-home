@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The match centre beside the picture, on its side: the tab at the edge that brings it back once hidden. -->
+    <string name="match_centre_tab">‹  Match centre</string>
+    <string name="match_centre_tab_desc">Show the match centre</string>
+</resources>

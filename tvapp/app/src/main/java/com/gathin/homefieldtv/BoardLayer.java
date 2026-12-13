@@ -176,6 +176,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private Channel ch;
     private String chKey = "";
     private Game game;
+    /** The match centre over the picture (made when first opened) for the game the board follows. */
+    private com.gathin.broadcast.MatchCentre centre;
     /**
      * The game as the picture shows it (BoardTime): the readings kept, the clock as last shown, the clock set at a kick-off
      * on the screen (OK at the card), and half and full time as the whistle reaches the picture (Whistle).
@@ -378,6 +380,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             setVisibility(INVISIBLE);
             menu.close();
             editor.close();
+            closeCentre();
             endMove(true);
             if (popup != null) {
                 BroadcastView v = popup;
@@ -463,6 +466,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (popup != null) popup.stop();
         menu.close();
         editor.close();
+        closeCentre();
         card.away();
         endMove(false);
         hideAll("the live screen went (another screen, or the app left)");
@@ -687,6 +691,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     /** The game let go (another channel, or its day done): what was kept of it too. */
     private void letGo() {
         game = null;
+        closeCentre();
         time.reset();
         Arrays.fill(announced, 0);
         varOut.off();
@@ -3166,11 +3171,100 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         card.note("Clock set", "The scoreboard's clock is your channel's from here" + (d >= 0 ? " · " + InStep.words(d) : ""));
     }
 
+    // ---- the match centre --------------------------------------------------------------------------------------------------
+
+    /** Where its shape (the full overlay or the column down the right) is kept on this TV. */
+    static final String CENTRE_PREFS = "match_centre", CENTRE_SHAPE = "shape";
+
+    /** Whether the match centre is up over the picture. */
+    boolean centreOpen() {
+        return centre != null && centre.isOpen();
+    }
+
+    /** The match centre the board's synced data is shown in (the tests). */
+    com.gathin.broadcast.MatchCentre centre() {
+        return centre;
+    }
+
+    /**
+     * The match centre over the playing match for the game the board follows (the one chosen in Choose a game too): its
+     * stats, line-ups, table, other scores and timeline in time with the picture, the channel's wait (InStep) the board's
+     * own. False with no game on the channel (a note says so).
+     */
+    boolean openCentre() {
+        if (covered) return false;
+        Game g = game;
+        if (g == null || g.id == null || g.id.isEmpty() || g.slug == null) {
+            card.note("No match on this channel now", "The match centre opens on the game the scoreboard follows");
+            return false;
+        }
+        if (centre == null) {
+            centre = new com.gathin.broadcast.MatchCentre(getContext(), centreHost);
+            // the launcher's Match Centre in its own lettering: Inter for the words (Outfit stays on the score and the cards)
+            centre.view.fonts(Type.face(400), Type.face(600));
+        }
+        View v = centre.view;
+        if (v.getParent() == null) addView(v, indexOfChild(card), new LayoutParams(-1, -1));
+        v.setVisibility(VISIBLE);
+        int shape = getContext().getSharedPreferences(CENTRE_PREFS, Context.MODE_PRIVATE)
+                .getInt(CENTRE_SHAPE, com.gathin.broadcast.MatchCentreView.TV_FULL);
+        centre.view.shape(shape == com.gathin.broadcast.MatchCentreView.TV_COMPACT ? shape : com.gathin.broadcast.MatchCentreView.TV_FULL, false);
+        centre.open(g.slug, g.id);
+        return true;
+    }
+
+    /** The match centre away (its reads stop); the picture as it was. */
+    void closeCentre() {
+        if (centre == null || !centre.isOpen()) return;
+        centre.close();
+        centre.view.setVisibility(GONE);
+    }
+
+    /**
+     * Pure: the channel's own clock as the board has it, set at a kick-off on the screen (OK at the card, kept moved with
+     * each nudge): {half, seconds, 0 running, now}, which PictureSync takes for the picture's moment; null without one.
+     */
+    static double[] centreClock(long[] anchor, long now) {
+        double secs = BoardClock.anchoredSecs(anchor, now, "");
+        if (secs < 0) return null;
+        int p = anchor.length > 2 && anchor[2] > 0 ? (int) anchor[2] : secs < 2700 ? 1 : secs < 5400 ? 2 : secs < 6300 ? 3 : 4;
+        return new double[]{p, secs, 0, now};
+    }
+
+    private final com.gathin.broadcast.MatchCentre.Host centreHost = new com.gathin.broadcast.MatchCentre.Host() {
+        @Override public long delayMs() {
+            return waitMs();
+        }
+
+        @Override public long nudge(int steps) {
+            // the board's own Timing on this channel: the scoreboard, its alerts and the match centre move together
+            timing(steps);
+            return waitMs();
+        }
+
+        @Override public double[] pictureClock(long now) {
+            return centreClock(time.anchor, now);
+        }
+
+        @Override public Bitmap[] crests() {
+            return new Bitmap[]{crestHome, crestAway};
+        }
+
+        @Override public void quiet(Runnable start) {
+            // after the channel's stream has settled (4.73's quiet start), never during it
+            com.gathin.homefieldtv.engine.StartQuiet.after(start);
+        }
+
+        @Override public void shapeChanged(int shape) {
+            getContext().getSharedPreferences(CENTRE_PREFS, Context.MODE_PRIVATE).edit().putInt(CENTRE_SHAPE, shape).apply();
+        }
+    };
+
     // ---- the remote (the live screen asks first) ---------------------------------------------------------------------------
 
     /** Whether the board has the remote now: its menu is up, the editor, or it is being moved. */
     boolean takesKeys() {
-        return !covered && (moving != 0 || menu.open || editor.open);
+        return !covered && (moving != 0 || menu.open || editor.open || centreOpen());
     }
 
     /** Whether the scoreboard and logo menu is up. */
@@ -3221,6 +3315,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             menu.ok();
             return true;
         }
+        if (centreOpen()) return centre.view.ok();
         if (card.asking) {
             lineUp();
             return true;
@@ -3240,7 +3335,14 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             }
         }
         if (editor.open) return editor.key(code);
-        return menu.open && menu.key(code);
+        if (menu.open) return menu.key(code);
+        // The match centre: the remote's while it is up; the info (TV data) key opens and closes it.
+        if (code == KeyEvent.KEYCODE_TV_DATA_SERVICE) {
+            if (centreOpen()) closeCentre();
+            else openCentre();
+            return true;
+        }
+        return centreOpen() && centre.view.key(code);
     }
 
     boolean back() {
@@ -3255,6 +3357,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         if (menu.open) {
             menu.close();
+            return true;
+        }
+        if (centreOpen()) {
+            closeCentre();
             return true;
         }
         if (card.getVisibility() == VISIBLE) {
@@ -3829,6 +3935,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 case BoardMenu.M_NEW:
                     menu.close();
                     editor.show(null, true);
+                    return true;
+                case BoardMenu.M_MATCH:
+                    menu.close();
+                    openCentre();
                     return true;
                 case BoardMenu.M_TRY:
                     // the test screen over the channel, its place this channel's when saved

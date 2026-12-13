@@ -1139,6 +1139,11 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         return screen;
     }
 
+    /** The clubs' crests as the board has them {home, away} (either null), for the match centre. */
+    android.graphics.Bitmap[] crests() {
+        return new android.graphics.Bitmap[]{bug.homeCrest, bug.awayCrest};
+    }
+
     /** The picture's delay changed (the alerts' chips): the board follows. */
     void behind() {
         screen.behind(src.behindMs(channelGame));

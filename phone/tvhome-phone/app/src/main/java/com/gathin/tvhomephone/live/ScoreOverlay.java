@@ -2554,6 +2554,16 @@ final class ScoreOverlay implements ScoreBoard.Source {
         place();
     }
 
+    /** The clubs' crests as the board has them, for the match centre. */
+    android.graphics.Bitmap[] crests() {
+        return board.crests();
+    }
+
+    /** The channel's own clock read off the picture for game id (the match centre's moment), null without one. */
+    double[] pictureClock(long now, String id) {
+        return board.screen().pictureClock(now, id);
+    }
+
     /** The board's clock and score put later (seconds above 0) or sooner on this channel. */
     void later(int seconds) {
         String key = chKey();
