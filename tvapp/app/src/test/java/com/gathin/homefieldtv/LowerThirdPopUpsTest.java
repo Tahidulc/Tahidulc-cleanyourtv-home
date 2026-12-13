@@ -266,6 +266,45 @@ public class LowerThirdPopUpsTest {
         assertEquals(View.VISIBLE, l.bug.getVisibility());
     }
 
+    @Test public void aVarDecisionsWholeReasonIsReadBeforeTheNextPopUpComes() {
+        BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        BoardLayer l = layer(BoardBug.Style.TEAM_CAPSULE, true);
+        tv.get().setContentView(l);
+        idle(100);
+        String why = "Offside in the build-up: Riverside's number 9 was beyond the last defender when the ball was played through,"
+                + " and he then set up the scorer, so he was involved in the move and the goal can't count.";
+        BoardDrop.Drop v = l.cardDrop("VAR", VarExplained.CYAN, new String[]{"67'", "VAR", "Jordan Smith", "home", "v1", "", "9"});
+        v.title = "No goal";
+        v.line = "Goal disallowed";
+        v.pages = new String[][]{{"No goal", "Goal disallowed"}, {"Why", why}};
+        v.what = "VAR No goal";
+        BoardDrop.Drop c = l.cardDrop("YELLOW CARD", BoardPrefs.YELLOW, new String[]{"68'", "Yellow Card", "Marco Okafor", "away", "k1", "", "21"});
+        for (BoardDrop.Drop d : new BoardDrop.Drop[]{v, c}) {
+            d.checked = true;
+            l.drop(d);
+        }
+        assertSame(v, l.drop.showing());
+        LowerThird.Frames f = l.drop.lowerThirdNow();
+        assertNotNull(f);
+        // its first step, then the whole reason in the panel under the bar: up for its reading time more
+        assertEquals(1, f.explainAt);
+        assertEquals(2, f.pageCount());
+        long held = l.drop.showFor(PopUps.IN_MS + PopUps.HOLD_MS);
+        assertEquals(LowerThird.showFor(1) - LowerThird.OUT_MS + LowerThird.readMs(why), held);
+        assertTrue(held > PopUps.IN_MS + PopUps.HOLD_MS + LowerThird.READ_MIN_MS - 1);
+        // the card waits its turn until the reason has been read
+        // the card waits its turn: the decision up for its first step and the whole reading time after it
+        // (less the half second it takes to fold away and the next to come)
+        long read = PopUps.HOLD_MS + LowerThird.readMs(why) - 500L;
+        for (long t = 0; t < read; t += 200) {
+            assertSame("still up at " + t, v, l.drop.showing());
+            idle(200);
+        }
+        idle(Math.max(VarExplained.WHY_MS, held) - read);
+        idle(PopUps.OUT_MS + 600);
+        assertSame(c, l.drop.showing());
+    }
+
     @Test public void theOverAppsNotificationStillLeavesTheBoardsOwnGameToTheBoard() {
         // the de-dup rule as it was: the board's own game's goal is the board's to say, another game's is shown
         assertEquals(BoardAlert.SAID, BoardAlert.decide(true, "g1", "g1", "goal", false, false));

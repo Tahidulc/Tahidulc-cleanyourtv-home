@@ -208,7 +208,7 @@ final class BoardDrop extends BoardSide {
     /** How long it stays out: at least least, long enough for a long line to run to its end, each eleven its page. */
     long showFor(long least) {
         if (drop == null) return least;
-        if (lt != null) return Math.max(least, LowerThird.showFor(lt.pageCount()) - LowerThird.OUT_MS);
+        if (lt != null) return Math.max(least, LowerThird.showFor(lt) - LowerThird.OUT_MS);
         if (pages(drop) < 2) return Math.max(least, SLIDE_MS + RUN_WAIT_MS + runTime(0) + RUN_END_MS);
         return SLIDE_MS + pageFor(0) + TURN_MS + pageFor(1);
     }
@@ -364,7 +364,7 @@ final class BoardDrop extends BoardSide {
         ltPrev = turning && f != null ? lt : null;
         lt = f;
         removeCallbacks(ltNext);
-        if (lt != null && lt.pageCount() > 1) postDelayed(ltNext, (turning ? LowerThird.TURN_MS : LowerThird.IN_MS) + LowerThird.PAGE_MS);
+        if (lt != null && lt.pageCount() > 1) postDelayed(ltNext, (turning ? LowerThird.TURN_MS : LowerThird.IN_MS) + LowerThird.pageMs(lt, 0));
     }
 
     /** The lower third's next page, its words crossing over (the shapes stay). */
@@ -375,7 +375,7 @@ final class BoardDrop extends BoardSide {
         swish();
         if (turning != null) turning.cancel();
         ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
-        va.setDuration(LowerThird.TURN_MS);
+        va.setDuration(LowerThird.turnMs(lt, page));
         va.addUpdateListener(a -> {
             turn = (float) a.getAnimatedValue();
             invalidate();
@@ -383,7 +383,7 @@ final class BoardDrop extends BoardSide {
         turning = va;
         turn = 0f;
         va.start();
-        if (page < lt.pageCount() - 1) postDelayed(ltNext, LowerThird.TURN_MS + LowerThird.PAGE_MS);
+        if (page < lt.pageCount() - 1) postDelayed(ltNext, LowerThird.turnMs(lt, page) + LowerThird.pageMs(lt, page));
     }
 
     @Override protected int slideHeight() {

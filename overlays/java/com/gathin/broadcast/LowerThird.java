@@ -11,6 +11,8 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -36,7 +38,9 @@ import java.util.regex.Pattern;
  * middle, the words and photos rise and fade up; going, the reverse. On the lighter tiers a fade alone.
  *
  * <p>Words never run out of their room: a long name is set smaller (to NAME_MIN) and then cut with an ellipsis, a note that
- * has no room is left out, the VAR decision's badge keeps its own place and the name stops before it.
+ * has no room is left out, the VAR decision's badge keeps its own place and the name stops before it. A VAR decision's
+ * explanation is never cut: after its first step its strip opens down into a panel under the bar, the whole reason wrapped
+ * in it (a second step for a very long one), and it stays up for as long as it takes to read.
  */
 public final class LowerThird {
     // ---- the kinds ------------------------------------------------------------------------------------------------------
@@ -57,12 +61,20 @@ public final class LowerThird {
 
     /** In, held, out (PopUps'), each page of several, the turn between two. */
     public static final long IN_MS = PopUps.IN_MS, HOLD_MS = PopUps.HOLD_MS, OUT_MS = PopUps.OUT_MS, PAGE_MS = 4_500L, TURN_MS = 320L;
+    /**
+     * A VAR decision's explanation: the strip opening into its panel (and its second step crossing over), and the time it
+     * adds to read it: about a second for each four words, three seconds at least and ten at most.
+     */
+    public static final long EXPAND_MS = 250L, READ_WORD_MS = 250L, READ_MIN_MS = 3_000L, READ_MAX_MS = 10_000L;
 
     // ---- design pixels at 1080 lines ------------------------------------------------------------------------------------
 
     public static final float NW = 600f, BAR_H = 96f, RIBBON_H = 84f, STRIP_H = 44f, FT_STRIP = 6f, TAB_H = 32f, HEAD_H = 34f,
             PW = 172f, PW_SUB = 200f, PW_RIBBON = 150f, EW = 150f, EW_RIBBON = 136f, RISE = 48f, PAD_X = 16f, PAD_B = 12f,
             NAME_PX = 40f, NAME_MIN = 18f, NOTE_ROOM = 100f;
+    /** The explanation panel's words (size, extra line spacing, padding above and below) and its most lines in a step. */
+    public static final float WHY_PX = 18f, WHY_LEAD = 5f, WHY_PAD = 12f;
+    public static final int WHY_LINES = 4;
 
     // ---- what it says ---------------------------------------------------------------------------------------------------
 
@@ -147,6 +159,8 @@ public final class LowerThird {
         public String compSlug = "", compName = "";
         public final List<Page> pages = new ArrayList<>();
         public Match match = new Match();
+        /** A VAR decision's explanation, shown whole in its panel after its pages ("": none, as before). */
+        public String why = "";
 
         public boolean team() {
             return KICK_OFF.equals(kind) || SECOND_HALF.equals(kind) || HALF_TIME.equals(kind) || FULL_TIME.equals(kind);
@@ -346,6 +360,22 @@ public final class LowerThird {
         }
     }
 
+    /** subLook's colours: the tab's chip and its words, the badge of the one coming on and its arrow, the one going off. */
+    public static final int SL_CHIP = 0, SL_CHIP_INK = 1, SL_ON = 2, SL_ON_INK = 3, SL_OFF = 4;
+
+    /**
+     * Pure: a substitution's colours in its board's own look (no green or red of its own, as the boards have none): the
+     * chip the tab's own ink with its words in the tab's colour, the one coming on in his side's kit as the bar's accent
+     * wears it (accent(): the main colour, its trim where that clashes), the one going off in the board's muted ink.
+     */
+    public static int[] subLook(Skin s, Note n) {
+        Skin k = skinFor(s, n);
+        int tab = BoardColours.mix(k.tabTop, k.tabFoot, 0.5f), chip = inkOn(tab);
+        TilesBoard.Kit kit = n == null ? null : n.match.kit(n.side == 0 ? 1 : n.side);
+        int on = accent(kit, k.groundMid());
+        return new int[]{chip, BoardColours.legible(CompBug.darker(tab, 0.1f), chip, 4.5), on, inkOn(on), k.muted};
+    }
+
     /** Pure: a kind's colour (its tab's chip); one of no kind of its own keeps the alert's own (0: white). */
     public static int colourOf(String kind, int own) {
         switch (kind) {
@@ -484,10 +514,9 @@ public final class LowerThird {
                     p.small = check ? "VAR  ·  checking" : "VAR  ·  decision";
                     p.note = line;
                 }
-                // the decision's why, after its line
+                // the decision's why: whole, in the panel its strip opens into after this step (never cut in the strip)
                 if (!check && a.pages != null && a.pages.length > 1 && a.pages[1] != null && a.pages[1].length > 1) {
-                    String why = nz(a.pages[1][1]);
-                    if (!why.isEmpty()) p.note = p.note.isEmpty() ? why : p.note + "  ·  " + why;
+                    n.why = nz(a.pages[1][1]).replaceAll("\\s+", " ");
                 }
                 break;
             }
@@ -1135,6 +1164,34 @@ public final class LowerThird {
         return IN_MS + Math.max(HOLD_MS, n * PAGE_MS + (n - 1) * TURN_MS) + OUT_MS;
     }
 
+    /** Pure: how long these frames are up: as showFor(pages), and a VAR decision's explanation its reading time more. */
+    public static long showFor(Frames f) {
+        if (f == null) return showFor(1);
+        return showFor(f.explainAt > 0 ? f.explainAt : f.pageCount()) + f.readMs;
+    }
+
+    /** Pure: how long page i is held once it has turned in (a lone page HOLD_MS, pages PAGE_MS, an explanation's step its share). */
+    public static long pageMs(Frames f, int i) {
+        return f == null || f.holds == null || i < 0 || i >= f.holds.length ? PAGE_MS : f.holds[i];
+    }
+
+    /** Pure: how long page i takes to turn in (TURN_MS; into the explanation and between its steps EXPAND_MS). */
+    public static long turnMs(Frames f, int i) {
+        return f == null || f.turns == null || i < 0 || i >= f.turns.length ? TURN_MS : f.turns[i];
+    }
+
+    /** Pure: the words in s. */
+    public static int words(String s) {
+        String t = s == null ? "" : s.trim();
+        return t.isEmpty() ? 0 : t.split("\\s+").length;
+    }
+
+    /** Pure: the time an explanation adds to read it: about 1 s for each 4 words, READ_MIN_MS at least, READ_MAX_MS at most (0: none). */
+    public static long readMs(String why) {
+        int w = words(why);
+        return w == 0 ? 0L : Math.max(READ_MIN_MS, Math.min(READ_MAX_MS, w * READ_WORD_MS));
+    }
+
     // ---- motion (pure) -----------------------------------------------------------------------------------------------------
 
     public static float span(float t, float a, float b) {
@@ -1144,6 +1201,12 @@ public final class LowerThird {
     public static float easeOut(float x) {
         float y = 1f - Math.max(0f, Math.min(1f, x));
         return 1f - y * y * y;
+    }
+
+    /** Smoothly from 0 to 1 (eased at both ends). */
+    public static float smooth(float x) {
+        float y = Math.max(0f, Math.min(1f, x));
+        return y * y * (3f - 2f * y);
     }
 
     public static float easeIn(float x) {
@@ -1195,6 +1258,17 @@ public final class LowerThird {
         public int width, height;
         public boolean scanning;
         public Note note;
+        /**
+         * A VAR decision's explanation: the first page that is it (-1: none), its panel drawn whole, the bar's foot, the
+         * panel's foot and how far it grows past the strip's (pixels), its lines on each step, and the time it adds.
+         */
+        public int explainAt = -1;
+        public Bitmap panel;
+        public float foot, panelFoot, grow;
+        public String[][] why = new String[0][];
+        public long readMs;
+        /** Each page's hold once in, and its turn in (pageMs(), turnMs()). */
+        long[] holds, turns;
 
         public int pageCount() {
             return Math.max(1, pages.length);
@@ -1298,7 +1372,10 @@ public final class LowerThird {
         f.note = n;
         float k = scale(frameW, frameH);
         Geo g = geo(s, n);
-        int w = Math.max(1, Math.round(g.w * k)), h = Math.max(1, Math.round(g.height * k));
+        // a VAR decision's explanation, wrapped whole once now (never per frame): the room it needs under the bar
+        Why ex = n.why == null || n.why.trim().isEmpty() ? null : why(n.why.trim(), s, g);
+        float tall = ex == null ? g.height : Math.max(g.height, ex.foot + PAD_B);
+        int w = Math.max(1, Math.round(g.w * k)), h = Math.max(1, Math.round(tall * k));
         f.k = k;
         f.width = w;
         f.height = h;
@@ -1309,8 +1386,15 @@ public final class LowerThird {
         base(cv, n, s, g, l);
         f.tab.set(l.tab.left * k, l.tab.top * k, l.tab.right * k, l.tab.bottom * k);
         f.bar.set(g.x0 * k, (s.card ? g.hy0 : g.y0) * k, g.x1 * k, g.sy1 * k);
-        int pages = Math.max(1, n.pages.size());
-        f.pages = new Bitmap[pages];
+        int pages = Math.max(1, n.pages.size()), steps = ex == null ? 0 : ex.steps;
+        f.pages = new Bitmap[pages + steps];
+        f.holds = new long[pages + steps];
+        f.turns = new long[pages + steps];
+        for (int i = 0; i < pages; i++) {
+            f.holds[i] = pages == 1 ? HOLD_MS : PAGE_MS;
+            f.turns[i] = i == 0 ? 0L : TURN_MS;
+        }
+        if (ex != null) explained(f, ex, s, g, k, pages);
         for (int i = 0; i < pages; i++) {
             Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(b);
@@ -1324,6 +1408,116 @@ public final class LowerThird {
             f.pages[i] = b;
         }
         return f;
+    }
+
+    /** A VAR decision's explanation laid out: its words wrapped, its panel's sides and foot, its steps. */
+    static final class Why {
+        StaticLayout text;
+        float x0, x1, tx0, top, foot, chipW;
+        int steps, per;
+    }
+
+    /** The panel's sides for a look: the bar's width (inside a capsule's round ends). */
+    private static float[] whySides(Skin s, Geo g) {
+        float in = !s.card && s.shape == ROUND ? 26f : 0f;
+        return new float[]{g.x0 + in, g.x1 - in - (!s.card && s.shape == SLANT ? g.s : 0f)};
+    }
+
+    /** The explanation wrapped (no ellipsis, every word) to the panel's width, a step of at most WHY_LINES lines, two if longer. */
+    private Why why(String words, Skin s, Geo g) {
+        Why y = new Why();
+        float[] sides = whySides(s, g);
+        y.x0 = sides[0];
+        y.x1 = sides[1];
+        y.tx0 = y.x0 + 22f;
+        y.chipW = width("WHY", 800, 12.5f, 0.12f) + 14f;
+        TextPaint tp = new TextPaint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        tp.setTypeface(face(600));
+        tp.setTextSize(WHY_PX);
+        tp.setTextSkewX(-s.italic);
+        tp.setColor(s.stripInk);
+        int tw = Math.max(40, (int) Math.floor(y.x1 - 22f - y.tx0));
+        y.text = StaticLayout.Builder.obtain(words, 0, words.length(), tp, tw)
+                .setIncludePad(false)
+                .setLineSpacing(WHY_LEAD, 1f)
+                .setIndents(new int[]{Math.round(y.chipW + 10f), 0}, null)
+                .build();
+        int lines = Math.max(1, y.text.getLineCount());
+        y.steps = lines <= WHY_LINES ? 1 : 2;
+        y.per = (lines + y.steps - 1) / y.steps;
+        float most = 0f;
+        for (int j = 0; j < y.steps; j++) {
+            int a = j * y.per, e = Math.min(lines, a + y.per);
+            if (e > a) most = Math.max(most, y.text.getLineBottom(e - 1) - y.text.getLineTop(a));
+        }
+        y.top = g.y1 + WHY_PAD + (s.card ? 2f : 0f);
+        y.foot = Math.max(g.sy1 + 4f, y.top + most + WHY_PAD);
+        return y;
+    }
+
+    /** Its explanation drawn once: the panel (the strip's look, grown) and each step's lines; each step's time to read. */
+    private void explained(Frames f, Why y, Skin s, Geo g, float k, int at) {
+        f.explainAt = at;
+        f.foot = g.y1 * k;
+        f.panelFoot = y.foot * k;
+        f.grow = Math.max(0f, (y.foot - g.sy1) * k);
+        f.readMs = readMs(y.text.getText().toString());
+        // -- the panel: the strip's colours and corners, the bar's width, its top tucked under the bar's foot
+        f.panel = Bitmap.createBitmap(f.width, f.height, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(f.panel);
+        cv.scale(k, k);
+        float rad = s.card ? s.radius : s.stripShape == PILL ? 20f : s.stripShape == TAB ? 12f : Math.min(s.radius, 12f);
+        Path pp = rrectEnds(new Path(), y.x0, s.card ? g.y1 : g.y1 - 14f, y.x1, y.foot, rad, false);
+        shadow(cv, pp, 5, 10, s.shadow, s.light);
+        vgrad(cv, pp, g.y1, y.foot, s.stripTop, s.stripFoot);
+        if (s.chevrons && !s.light) chevrons(cv, pp, y.x0, g.y1, y.x1, y.foot);
+        if (s.light && s.stripTop == KitBoards.SKY_WELL_TOP) {
+            line.setColor(KitBoards.SKY_HAIRLINE);
+            line.setStrokeWidth(1f);
+            cv.drawPath(pp, line);
+        }
+        if (s.card) {
+            fill.setShader(null);
+            fill.setColor(s.light ? KitBoards.SKY_HAIRLINE : 0x5A000000);
+            cv.drawRect(y.x0, g.y1, y.x1, g.y1 + 1.2f, fill);
+        }
+        // -- each step's lines (the first after a small "WHY" chip), and its share of the time to read
+        StaticLayout t = y.text;
+        int lines = Math.max(1, t.getLineCount()), all = Math.max(1, words(t.getText().toString()));
+        f.why = new String[y.steps][];
+        // the steps and their turns add up to the reading time exactly: each its words' share, the last what is left
+        long avail = f.readMs - y.steps * EXPAND_MS, used = 0L;
+        for (int j = 0; j < y.steps; j++) {
+            int a = j * y.per, e = Math.min(lines, a + y.per);
+            String[] said = new String[Math.max(0, e - a)];
+            int ws = 0;
+            for (int i = a; i < e; i++) {
+                said[i - a] = t.getText().subSequence(t.getLineStart(i), t.getLineEnd(i)).toString().trim();
+                ws += words(said[i - a]);
+            }
+            f.why[j] = said;
+            Bitmap b = Bitmap.createBitmap(f.width, f.height, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            c.scale(k, k);
+            if (e > a) {
+                float top0 = t.getLineTop(a);
+                c.save();
+                c.translate(y.tx0, y.top - top0);
+                c.clipRect(-4f, top0, t.getWidth() + 8f, t.getLineBottom(e - 1));
+                t.draw(c);
+                c.restore();
+            }
+            if (j == 0) {
+                float base = y.top + t.getLineBaseline(0) - t.getLineTop(0), cy = base - WHY_PX * 0.36f;
+                solid(c, rrect(path, y.tx0, cy - 10f, y.tx0 + y.chipW, cy + 10f, s.stripShape == PILL ? 10f : 4f), CYAN);
+                say(c, y.tx0 + y.chipW / 2f, cy, "WHY", 800, 12.5f, OBS, 1, 0.12f, 0f);
+            }
+            f.pages[at + j] = b;
+            f.turns[at + j] = EXPAND_MS;
+            long hold = j == y.steps - 1 ? avail - used : Math.max(1_000L, Math.round((double) avail * ws / all));
+            f.holds[at + j] = hold;
+            used += hold;
+        }
     }
 
     /** Where its words go for page i (design pixels), as drawn: for the tests. */
@@ -1365,7 +1559,42 @@ public final class LowerThird {
             cv.drawBitmap(f.base, 0, 0, p);
             cv.restore();
         }
-        if (words > 0f && bar > 0f) {
+        // a VAR decision's explanation: its strip opening down into the panel (EXPAND_MS), then held open until it goes
+        boolean ex = f.explainAt > 0 && page >= f.explainAt && f.panel != null && !f.panel.isRecycled() && page < f.pages.length;
+        float open = !ex ? 0f : page == f.explainAt && turn < 1f ? smooth(turn) : 1f;
+        if (ex && bar > 0f) {
+            cv.save();
+            cv.clipRect(cx - half * bar, f.foot, cx + half * bar, f.height);
+            cv.translate(0, -(1f - open) * f.grow);
+            p.setAlpha(Math.round(255 * Math.min(1f, open * 2f)));
+            cv.drawBitmap(f.panel, 0, 0, p);
+            cv.restore();
+            p.setAlpha(255);
+        }
+        if (words > 0f && bar > 0f && ex) {
+            // the bar's words stay as they are; under it the strip's words cross over to the explanation, inside the panel
+            cv.save();
+            cv.translate(0, st[S_RISE] * f.k);
+            Bitmap head = f.pages[f.explainAt - 1], now0 = f.pages[page], was = turn < 1f ? f.pages[page - 1] : null;
+            if (head != null && !head.isRecycled()) {
+                cv.save();
+                cv.clipRect(0, 0, f.width, f.foot);
+                p.setAlpha(Math.round(255 * words));
+                cv.drawBitmap(head, 0, 0, p);
+                cv.restore();
+            }
+            cv.clipRect(0, f.foot, f.width, f.panelFoot - (1f - open) * f.grow);
+            if (was != null && !was.isRecycled()) {
+                p.setAlpha(Math.round(255 * words * (1f - turn)));
+                cv.drawBitmap(was, 0, 0, p);
+            }
+            if (now0 != null && !now0.isRecycled()) {
+                p.setAlpha(Math.round(255 * words * (was != null ? turn : 1f)));
+                cv.drawBitmap(now0, 0, 0, p);
+            }
+            cv.restore();
+            p.setAlpha(255);
+        } else if (words > 0f && bar > 0f) {
             cv.save();
             cv.translate(0, st[S_RISE] * f.k);
             Bitmap now0 = f.pages.length == 0 ? null : f.pages[Math.max(0, Math.min(f.pages.length - 1, page))];
@@ -1640,14 +1869,17 @@ public final class LowerThird {
         // -- the tab or the header: the competition's icon, the label, (the header) the minute and the score
         String lab = n.label;
         float chipF = 15.5f, chipW = width(lab, 800, chipF, 0.1f) + 22f;
+        // its chip in the kind's colour; a substitution's in the board's own (the board has no green of its own)
+        int[] sl = SUB.equals(n.kind) ? subLook(s, n) : null;
+        int chipC = sl != null ? sl[SL_CHIP] : n.colour, chipInk = sl != null ? sl[SL_CHIP_INK] : inkOn(n.colour);
         if (s.card) {
             float ty = (g.hy0 + g.hy1) / 2f, ix = g.p1 + 26f;
             l.tab.set(g.x0, g.hy0, g.x1, g.hy1);
             if (cv != null) compIcon(cv, n, ix, ty, 11f, WHITE);
             float cx = ix + 22f;
             if (cv != null) {
-                solid(cv, rrect(path, cx, ty - 11.5f, cx + chipW, ty + 11.5f, 5f), n.colour);
-                say(cv, cx + 11f, ty, lab, 800, chipF, inkOn(n.colour), 0, 0.1f, 0f);
+                solid(cv, rrect(path, cx, ty - 11.5f, cx + chipW, ty + 11.5f, 5f), chipC);
+                say(cv, cx + 11f, ty, lab, 800, chipF, chipInk, 0, 0.1f, 0f);
             }
             float mw = say(cv, g.x1 - 22f, ty, n.minute, 800, 19f, WHITE, 2, 0f, 0f);
             float end = g.x1 - 22f - mw - (mw > 0 ? 16f : 0f);
@@ -1707,8 +1939,8 @@ public final class LowerThird {
                 } else {
                     chip = rrect(new Path(), cx, ty - 11, cx + chipW, ty + 11, s.shape == ROUND ? 11f : 4f);
                 }
-                solid(cv, chip, n.colour);
-                say(cv, cx + 11f + (g.s != 0f ? 4f : 0f), ty, lab, 800, chipF, inkOn(n.colour), 0, 0.1f, 0f);
+                solid(cv, chip, chipC);
+                say(cv, cx + 11f + (g.s != 0f ? 4f : 0f), ty, lab, 800, chipF, chipInk, 0, 0.1f, 0f);
                 say(cv, cx + chipW + 10f + (g.s != 0f ? 4f : 0f), ty, cw, 700, 14f, BoardColours.withAlpha(tabInk, 225), 0, 0.04f, 0f);
             }
         }
@@ -2054,20 +2286,23 @@ public final class LowerThird {
         Person on = p.who, off = p.second;
         float y1 = g.y0 + 34f, y2 = g.y0 + 70f;
         TilesBoard.Kit kit = n.match.kit(n.side == 0 ? 1 : n.side);
+        // the one coming on in his kit (as the board wears it), the one going off a ring in the board's own muted ink
+        int[] sl = subLook(s, n);
         if (cv != null) {
             fill.setShader(null);
-            fill.setColor(GREEN);
+            fill.setColor(sl[SL_ON]);
             cv.drawCircle(x + 11f, y1, 11f, fill);
-            arrow(cv, x + 11f, y1, 13f, WHITE, true);
+            arrow(cv, x + 11f, y1, 13f, sl[SL_ON_INK], true);
         }
         float chip = on.number.isEmpty() ? 0f : numberChip(null, s, 0f, 0f, on.number, kit, 22f) + 10f;
         nameLine(cv, s, x + 30f, y1, on, 34f, s.ink, room - chip, l, 16f);
         if (chip > 0f) numberChip(cv, s, l.name.right + 10f, y1, on.number, kit, 22f);
         if (off != null) {
             if (cv != null) {
-                fill.setColor(RED_C);
-                cv.drawCircle(x + 11f, y2, 11f, fill);
-                arrow(cv, x + 11f, y2, 13f, WHITE, false);
+                line.setColor(sl[SL_OFF]);
+                line.setStrokeWidth(2f);
+                cv.drawCircle(x + 11f, y2, 10f, line);
+                arrow(cv, x + 11f, y2, 13f, sl[SL_OFF], false);
             }
             Lay l2 = new Lay();
             float chip2 = off.number.isEmpty() ? 0f : numberChip(null, s, 0f, 0f, off.number, kit, 19f) + 10f;
