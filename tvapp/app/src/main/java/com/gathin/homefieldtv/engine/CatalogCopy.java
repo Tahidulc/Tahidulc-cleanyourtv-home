@@ -11,7 +11,7 @@ import java.util.Map;
  * binary form beside it (".bin"): each title with what its name says already worked out (its name without the
  * providers' tags, its year, its picture, HDR and sound) and its name as search finds it, so a start reads the titles
  * back without going through their names again. Kept only for the very text file it was made from (its size and time
- * in its head) by this very build (BuildStamp): a refresh that writes a new text file makes the next start make a new copy.
+ * in its head) under the same data rules (BuildStamp.DATA): a refresh that writes a new text file makes the next start make a new copy.
  */
 final class CatalogCopy {
     private CatalogCopy() {}

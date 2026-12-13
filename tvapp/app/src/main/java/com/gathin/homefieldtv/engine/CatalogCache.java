@@ -17,7 +17,7 @@ import java.util.Map;
  * newest first, the names as search reads them), kept whole in Packed's binary form (catalog/merged.bin) so the next
  * start reads it straight back: no playlist's copy opened, nothing merged, sorted or matched again.
  *
- * <p>Kept for what it was made from: this very build (BuildStamp: an update makes it again) and each playlist's
+ * <p>Kept for what it was made from: the same data rules (BuildStamp.DATA: a change to them makes it again) and each playlist's
  * catalogue file, its size and time (Catalog.filesOf: a refresh that writes a playlist's file anew makes it stale). A
  * stale one of the same playlists may still be shown while the catalogue is built again behind it (stale()). Written to a
  * part file and put in place whole (Packed.Out), its end marked, so a file cut short or broken is never used: it is

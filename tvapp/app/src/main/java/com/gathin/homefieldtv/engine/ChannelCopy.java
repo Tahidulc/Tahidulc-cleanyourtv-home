@@ -17,7 +17,7 @@ import java.util.TreeSet;
  * lists as they were made: a channel of the lists (with its name for search and its guide category: Lists.Index), a
  * backup of one (Library.merged), or left out (its playlist hidden). Read back with the same playlists hidden, the lists
  * are made again without matching every name or reading every name's words; with others hidden, from the channels as
- * before (and after an update: what was worked out is this build's to work out again, BuildStamp). Only for these very
+ * before (and after BuildStamp.DATA changed: what was worked out is worked out again). Only for these very
  * playlists (their fingerprint); channels.tsv,
  * the text copy before it, is still read once when it is all there is.
  */
@@ -128,8 +128,8 @@ final class ChannelCopy {
             int magic = in.i();
             if (magic == MAGIC_V2) in.legacy();
             else if (magic != MAGIC) return null;
-            // Made by another build (an update): the channels as they were all the same, the lists made again from them
-            // (what this build works out from the names may differ). Never a start with no channels after an update.
+            // Made under other data rules (BuildStamp.DATA): the channels as they were all the same, the lists made again
+            // from them (what is worked out from the names may differ). Never a start with no channels after an update.
             boolean sameBuild = in.l() == stamp;
             if (!in.s().equals(fingerprint)) return null;
             boolean same = in.s().equals(hidden) && sameBuild;

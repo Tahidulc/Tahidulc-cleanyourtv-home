@@ -277,10 +277,18 @@ public final class Guide {
             int y = Integer.parseInt(t.substring(0, 4)), mo = Integer.parseInt(t.substring(4, 6)), d = Integer.parseInt(t.substring(6, 8));
             int h = Integer.parseInt(t.substring(8, 10)), mi = Integer.parseInt(t.substring(10, 12));
             int sec = t.length() >= 14 && Character.isDigit(t.charAt(12)) ? Integer.parseInt(t.substring(12, 14)) : 0;
-            Calendar c = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
-            c.clear();
-            c.set(y, mo - 1, d, h, mi, sec);
-            long ms = c.getTimeInMillis();
+            long ms;
+            if (y >= 1600 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && h <= 23 && mi <= 59 && sec <= 59) {
+                // Worked out (no Calendar made for each of a big guide's hundreds of thousands of times).
+                ms = ((utcDays(y, mo, d) * 24 + h) * 60 + mi) * 60_000L + sec * 1000L;
+            } else {
+                // Out of range, or before the Gregorian calendar: as the Calendar reads it (a 31st of a short month rolls
+                // on the same either way).
+                Calendar c = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
+                c.clear();
+                c.set(y, mo - 1, d, h, mi, sec);
+                ms = c.getTimeInMillis();
+            }
             int sp = t.indexOf(' ');
             if (sp > 0 && sp + 5 <= t.length()) {
                 String off = t.substring(sp + 1).trim();
@@ -294,6 +302,16 @@ public final class Guide {
         } catch (NumberFormatException | StringIndexOutOfBoundsException e) {
             return 0;
         }
+    }
+
+    /** Pure: days from 1970-01-01 to this proleptic Gregorian date (month 1-12; a day past the month's end rolls on). */
+    static long utcDays(int y, int m, int d) {
+        long yy = m <= 2 ? y - 1 : y;
+        long era = Math.floorDiv(yy, 400);
+        long yoe = yy - era * 400;
+        long doy = (153L * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+        long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+        return era * 146097 + doe - 719468;
     }
 
     /**
@@ -343,8 +361,13 @@ public final class Guide {
                     String ch = p.getAttributeValue(null, "channel");
                     String lch = ch == null ? null : ch.toLowerCase(Locale.ROOT);
                     List<String> keys = lch == null ? null : idKeys.get(lch);
+                    if (keys == null) {
+                        // Not one of the playlist's channels (most of a big guide): its times never read.
+                        skip(p);
+                        continue;
+                    }
                     long a = time(p.getAttributeValue(null, "start")), b = time(p.getAttributeValue(null, "stop"));
-                    if (keys == null || a == 0 || b <= a || b < earliest(keys, from, since) || a > to) {
+                    if (a == 0 || b <= a || b < earliest(keys, from, since) || a > to) {
                         skip(p);
                         continue;
                     }

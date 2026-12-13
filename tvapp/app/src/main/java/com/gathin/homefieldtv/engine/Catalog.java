@@ -653,12 +653,17 @@ public final class Catalog {
         TitleStore s = TitleStore.open(app, from, stamp);
         boolean made = false;
         if (s == null || !RowIndex.read(app, from)) {
+            // Minutes for a big playlist on a weak box, the catalogues gone through with it (each): at background
+            // priority, so the main thread and the collector keep their time; the shared thread put back after.
+            int was = Exec.lower();
             try {
                 s = TitleStore.make(app, in, this::each, from, stamp);
                 made = true;
             } catch (IOException | RuntimeException e) {
                 TitleStore.forget(app);
                 s = null;
+            } finally {
+                Exec.restore(was);
             }
         }
         if (s == null) return false;

@@ -105,6 +105,35 @@ public final class Exec {
         }
     }
 
+    /** lower()'s answer when the thread's priority couldn't be read (restore() then leaves it be). */
+    public static final int UNKNOWN_PRIORITY = Integer.MIN_VALUE;
+
+    /**
+     * Long work nobody is waiting on (a guide parsed and stored, the lean film store made) on a shared thread (Exec.IO):
+     * the calling thread at Android's background priority until restore(the answer), so it never takes a core or the
+     * collector's time from the main thread. Returns the priority it had (UNKNOWN_PRIORITY when it couldn't be read).
+     */
+    public static int lower() {
+        int was;
+        try {
+            was = android.os.Process.getThreadPriority(android.os.Process.myTid());
+        } catch (RuntimeException e) {
+            return UNKNOWN_PRIORITY;
+        }
+        background();
+        return was;
+    }
+
+    /** The calling thread back at the priority lower() returned (the pool's next job runs as it would have). */
+    public static void restore(int was) {
+        if (was == UNKNOWN_PRIORITY) return;
+        try {
+            android.os.Process.setThreadPriority(was);
+        } catch (RuntimeException ignored) {
+            // not allowed here: nothing more to do
+        }
+    }
+
     /** On the main thread, next. */
     public static void main(Runnable r) {
         main.post(guardMain ? onMain(r) : r);

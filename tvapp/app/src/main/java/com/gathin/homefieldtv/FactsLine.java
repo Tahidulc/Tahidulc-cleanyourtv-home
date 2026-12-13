@@ -34,7 +34,7 @@ final class FactsLine {
         if (t == null) return;
         String rating = d != null && !d.rating.isEmpty() ? d.rating : t.rating;
         if (!rating.isEmpty()) add("★ " + rating, BOLD);
-        String years = x != null && !x.years.isEmpty() ? x.years : t.year;
+        String years = com.gathin.homefieldtv.engine.Years.of(t, d, x == null ? "" : x.years);
         if (!years.isEmpty()) add(years, PLAIN);
         String age = x != null && !x.age.isEmpty() ? x.age : d == null ? "" : d.age;
         if (!age.isEmpty()) add(age, CHIP);

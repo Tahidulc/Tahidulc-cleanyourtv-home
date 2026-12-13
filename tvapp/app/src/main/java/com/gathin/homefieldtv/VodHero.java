@@ -61,7 +61,8 @@ final class VodHero extends View {
     /** Pure: the facts after the rating: the year, the running time (or the seasons), the genres. */
     static String meta(Catalog.Title t, Catalog.Details d) {
         List<String> parts = new ArrayList<>();
-        if (!t.year.isEmpty()) parts.add(t.year);
+        String year = com.gathin.homefieldtv.engine.Years.of(t, d);
+        if (!year.isEmpty()) parts.add(year);
         if (!t.series && d != null && d.minutes > 0) parts.add(Ui.duration(d.minutes));
         if (t.series && d != null && !d.seasons.isEmpty()) parts.add(d.seasons.size() == 1 ? "1 season" : d.seasons.size() + " seasons");
         String g = d == null ? "" : genres(d.genre, 2);

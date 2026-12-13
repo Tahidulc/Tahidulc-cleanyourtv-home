@@ -257,7 +257,7 @@ final class VodTabs {
         if (d != null && !d.age.isEmpty()) f.add(d.age);
         String rating = d != null && !d.rating.isEmpty() ? d.rating : t.rating;
         if (rating != null && !rating.isEmpty()) f.add("★ " + rating);
-        String year = d != null && d.released.length() >= 4 ? d.released.substring(0, 4) : t.year;
+        String year = com.gathin.homefieldtv.engine.Years.of(t, d);
         if (year != null && !year.isEmpty()) f.add(year);
         return String.join("  ·  ", f);
     }

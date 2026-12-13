@@ -612,7 +612,22 @@ final class TitleStore implements Closeable {
             spanTo.add(to);
         }
 
+        /** The last category asked for (titles come category by category: no key string made for each of them). */
+        private String lastSource, lastName;
+        private boolean lastSeries;
+        private int lastCat = -1;
+
         private int catOf(String source, boolean isSeries, String n) {
+            if (lastCat >= 0 && isSeries == lastSeries && n.equals(lastName) && source.equals(lastSource)) return lastCat;
+            int k = catKey(source, isSeries, n);
+            lastSource = source;
+            lastName = n;
+            lastSeries = isSeries;
+            lastCat = k;
+            return k;
+        }
+
+        private int catKey(String source, boolean isSeries, String n) {
             String key = (isSeries ? "s\u0001" : "m\u0001") + source + "\u0001" + n;
             Integer k = catIds.get(key);
             if (k != null) return k;
@@ -701,7 +716,7 @@ final class TitleStore implements Closeable {
         }
     }
 
-    /** The store on disk read back when it is for these playlists (from) and this build (stamp); else null. */
+    /** The store on disk read back when it is for these playlists (from) and these data rules (stamp: BuildStamp.DATA); else null. */
     static TitleStore open(Context c, String from, long stamp) {
         File dir = dir(c), f = new File(dir, "store.idx");
         if (!f.exists()) return null;

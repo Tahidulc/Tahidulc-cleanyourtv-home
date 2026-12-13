@@ -296,7 +296,7 @@ final class VodPanels implements PickerCard.Host {
     /** Pure: a title's facts in a line: "2024  ·  2h 5m  ·  ★ 7.8  ·  15  ·  Drama, Thriller". */
     static String facts(Catalog.Title t, Catalog.Details d) {
         List<String> f = new ArrayList<>();
-        String year = d != null && d.released.length() >= 4 ? d.released.substring(0, 4) : t.year;
+        String year = com.gathin.homefieldtv.engine.Years.of(t, d);
         if (year != null && !year.isEmpty()) f.add(year);
         if (d != null && d.minutes > 0 && !t.series) f.add(Ui.duration(d.minutes));
         String rating = d != null && !d.rating.isEmpty() ? d.rating : t.rating;

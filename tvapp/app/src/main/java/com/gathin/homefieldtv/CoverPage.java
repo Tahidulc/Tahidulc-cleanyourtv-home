@@ -315,8 +315,8 @@ final class CoverPage extends View {
      */
     static String facts(Catalog.Title t, Catalog.Episode e, Catalog.Details d) {
         List<String> f = new ArrayList<>();
-        String year = e != null && e.aired.length() >= 4 ? e.aired.substring(0, 4)
-                : d != null && d.released.length() >= 4 ? d.released.substring(0, 4) : t.year;
+        String aired = e == null ? "" : com.gathin.homefieldtv.engine.Years.ofDate(e.aired);
+        String year = !aired.isEmpty() ? aired : com.gathin.homefieldtv.engine.Years.of(t, d);
         if (year != null && !year.isEmpty()) f.add(year);
         int minutes = e != null ? e.minutes : d != null && !t.series ? d.minutes : 0;
         if (minutes > 0) f.add(Ui.duration(minutes));

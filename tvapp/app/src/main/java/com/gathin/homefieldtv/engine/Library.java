@@ -2158,28 +2158,36 @@ public final class Library {
                 if (same) {
                     if (log != null) log.unchanged(GUIDE);
                 } else {
-                    // Nothing on screen yet: the channels watched first parsed alone and shown, then the whole guide.
-                    if (firstCount > 0 && firstCount < kept) {
-                        long t = StreamGate.now();
-                        Map<String, Guide.Schedule> early = parseGuide(spools, firstIds, firstNames, now, shift, since);
-                        if (!early.isEmpty() && guide.isEmpty()) {
-                            guideWhole(early);
-                            changed();
-                            Perf.ms("guide.first", StreamGate.now() - t, "net channels=" + early.size());
+                    // Parsed and stored at background priority (nobody waits on it; Exec.IO is shared, so put back after).
+                    int was = Exec.lower();
+                    try {
+                        // Nothing on screen yet: the channels watched first parsed alone and shown, then the whole guide.
+                        // Only while there is still nothing (the disk copy may have come in during the download): a pass
+                        // whose answer isn't used is a whole guide parsed for nothing.
+                        if (firstCount > 0 && firstCount < kept && guide.isEmpty()) {
+                            long t = StreamGate.now();
+                            Map<String, Guide.Schedule> early = parseGuide(spools, firstIds, firstNames, now, shift, since);
+                            if (!early.isEmpty() && guide.isEmpty()) {
+                                guideWhole(early);
+                                changed();
+                                Perf.ms("guide.first", StreamGate.now() - t, "net channels=" + early.size());
+                            }
                         }
+                        long tp = StreamGate.now();
+                        Map<String, Guide.Schedule> g = parseGuide(spools, ids, names, now, shift, since);
+                        if (g.isEmpty() && last != null) throw last;
+                        Perf.ms("guide.full", StreamGate.now() - tp, "net channels=" + g.size() + " leftOut=" + leftOut.size());
+                        long t = StreamGate.now();
+                        guideWhole(g);
+                        guideLeftOut = leftOut;
+                        trimmed = false;
+                        guideAt = System.currentTimeMillis();
+                        writeGuide();
+                        if (log != null) log.step(GUIDE, "store", StreamGate.now() - t, null);
+                        changed();
+                    } finally {
+                        Exec.restore(was);
                     }
-                    long tp = StreamGate.now();
-                    Map<String, Guide.Schedule> g = parseGuide(spools, ids, names, now, shift, since);
-                    if (g.isEmpty() && last != null) throw last;
-                    Perf.ms("guide.full", StreamGate.now() - tp, "net channels=" + g.size() + " leftOut=" + leftOut.size());
-                    long t = StreamGate.now();
-                    guideWhole(g);
-                    guideLeftOut = leftOut;
-                    trimmed = false;
-                    guideAt = System.currentTimeMillis();
-                    writeGuide();
-                    if (log != null) log.step(GUIDE, "store", StreamGate.now() - t, null);
-                    changed();
                 }
                 for (Fetch.Spool sp : spools) Fetch.keep(app, sp.answer);
                 prefs().edit().putString(GUIDE_URLS, sig).putString(GUIDE_LEFT_OUT, leftOutKey(leftOut)).apply();

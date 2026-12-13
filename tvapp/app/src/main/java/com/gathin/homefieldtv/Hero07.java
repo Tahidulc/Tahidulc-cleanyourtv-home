@@ -194,7 +194,7 @@ final class Hero07 {
             List<String> w = new ArrayList<>();
             float r = Billboard.rating(d != null && !d.rating.isEmpty() ? d.rating : t.rating);
             if (r > 0f) w.add(String.format(Locale.UK, "★ %.1f", r));
-            String years = x != null && !x.years.isEmpty() ? x.years : t.year;
+            String years = com.gathin.homefieldtv.engine.Years.of(t, d, x == null ? "" : x.years);
             if (!years.isEmpty()) w.add(years);
             if (t.series && d != null && !d.seasons.isEmpty()) w.add(d.seasons.size() == 1 ? "1 season" : d.seasons.size() + " seasons");
             else if (!t.series && d != null && d.minutes > 0) w.add(Ui.duration(d.minutes));
