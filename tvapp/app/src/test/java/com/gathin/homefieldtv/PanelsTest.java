@@ -83,7 +83,7 @@ public class PanelsTest {
 
     @Test public void settingsHasTheOtherAppsSectionsInItsOrder() {
         assertEquals(Arrays.asList("General", "Playlists", "EPG", "Appearance", "Channels & categories", "Playback", "Remote control",
-                "Parental controls", "Other", "About"), Arrays.asList(SettingsScreen.SECTION_NAMES));
+                "Parental controls", "Profiles", "Other", "About"), Arrays.asList(SettingsScreen.SECTION_NAMES));
         assertEquals(SettingsScreen.SECTIONS.length, SettingsScreen.SECTION_NAMES.length);
     }
 

@@ -57,6 +57,11 @@ public final class Resume {
         return c.getApplicationContext().getSharedPreferences("resume", Context.MODE_PRIVATE);
     }
 
+    /** The key the profile in use keeps its points under (Profiles' seam: "points" for the TV's own, as before). */
+    private static String own(Context c) {
+        return com.gathin.homefieldtv.prefs.Profiles.key(c, "points");
+    }
+
     /**
      * The points as last read, and each title's and each episode's (the first, newest, for each): read again only when
      * the kept line itself changes, so a screen of thousands of posters asks them at no cost.
@@ -67,7 +72,7 @@ public final class Resume {
 
     /** Every point, newest first (read-only). */
     public static synchronized List<Point> all(Context c) {
-        String raw = prefs(c).getString("points", "[]");
+        String raw = prefs(c).getString(own(c), "[]");
         //noinspection StringEquality: the very line read last time, or a new one
         if (raw != readFrom) {
             List<Point> list = parse(raw);
@@ -116,7 +121,7 @@ public final class Resume {
             if (o.title.equals(p.title) && (p.episode.isEmpty() || !o.episode.isEmpty())) continue;
             if (out.size() < MAX) out.add(o);
         }
-        prefs(c).edit().putString("points", json(out)).apply();
+        prefs(c).edit().putString(own(c), json(out)).apply();
         com.gathin.homefieldtv.sync.TvSync.changed();
     }
 
@@ -137,13 +142,13 @@ public final class Resume {
         }
         if (!placed) out.add(p);
         while (out.size() > MAX) out.remove(out.size() - 1);
-        prefs(c).edit().putString("points", json(out)).apply();
+        prefs(c).edit().putString(own(c), json(out)).apply();
     }
 
     public static synchronized void remove(Context c, String title) {
         List<Point> out = new ArrayList<>();
         for (Point o : all(c)) if (!o.title.equals(title)) out.add(o);
-        prefs(c).edit().putString("points", json(out)).apply();
+        prefs(c).edit().putString(own(c), json(out)).apply();
         com.gathin.homefieldtv.sync.TvSync.changed();
     }
 

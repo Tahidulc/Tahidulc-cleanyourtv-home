@@ -55,6 +55,9 @@ public final class SyncSettings {
         box.addView(kind(c, "Continue watching", "Where each film and episode is up to", LiveSync.WATCHING));
         box.addView(kind(c, "Settings", "Posters, subtitles, the scoreboard and sports alerts (TorBox's key stays on each device)",
                 LiveSync.SETTINGS));
+        // The TVs' profiles: whose favourites, recents and Continue watching this phone shares (TvProfile).
+        View profile = profile(c);
+        if (profile != null) box.addView(profile);
         LinearLayout buttons = Ui.row(c);
         buttons.addView(Ui.pill(c, "Find TVs", true, v -> findTvs(host, found, paint[0])), Ui.margins(Ui.wrap(), c, 0, 8, 8, 0));
         buttons.addView(Ui.pill(c, "Sync now", false, v -> {
@@ -96,6 +99,40 @@ public final class SyncSettings {
             sub.setText(said(c, kind, what));
         });
         b.setContentDescription(name + " sync");
+        row.addView(b);
+        return row;
+    }
+
+    /**
+     * TV profile: whose favourites, recent channels and Continue watching this phone shares, when a TV has several
+     * profiles (the names come with the sync). Null while there is only the TV's own.
+     */
+    private static View profile(Context c) {
+        java.util.List<TvProfile.Choice> all = TvProfile.choices(c);
+        if (all.size() <= 1 && TvProfile.tag(c).isEmpty()) return null;
+        LinearLayout row = Ui.row(c);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 8));
+        LinearLayout words = Ui.column(c);
+        words.addView(Ui.text(c, "TV profile", 16, 0xFFFFFFFF, true));
+        words.addView(Ui.text(c, "Whose favourites, recents and Continue watching this phone shares", 13, Ui.DIM, false));
+        row.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        com.google.android.material.button.MaterialButton b = Ui.pill(c, TvProfile.name(c), false, null);
+        b.setOnClickListener(v -> {
+            String[] names = new String[all.size()];
+            int at = 0;
+            for (int i = 0; i < all.size(); i++) {
+                names[i] = all.get(i).name;
+                if (all.get(i).tag.equals(TvProfile.tag(c))) at = i;
+            }
+            new MaterialAlertDialogBuilder(c).setTitle("TV profile").setSingleChoiceItems(names, at, (d, w) -> {
+                TvProfile.set(c, all.get(w).tag);
+                b.setText(TvProfile.name(c));
+                d.dismiss();
+                Tvs.syncNow(c, null);
+            }).setNegativeButton("Cancel", null).show();
+        });
+        b.setContentDescription("TV profile");
         row.addView(b);
         return row;
     }

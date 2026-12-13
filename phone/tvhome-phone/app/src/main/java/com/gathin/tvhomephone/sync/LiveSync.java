@@ -125,6 +125,38 @@ public final class LiveSync {
         }
     }
 
+    // ---- the TV profile this phone follows (TvProfile) --------------------------------------------------------------
+
+    /** Pure: the one list item's key of a kind for a TV profile's tag ("list", "list@sam"), as Homefield TV keys it. */
+    static String listKey(String tag) {
+        return "list" + tag;
+    }
+
+    /** Pure: a resume item's key for a TV profile's tag ("mv:dune", "@sam/mv:dune"). */
+    static String resumeKey(String tag, String key) {
+        return tag.isEmpty() ? key : tag + "/" + key;
+    }
+
+    /** Pure: whether an item is the TV profile with this tag's (every item of a kind not kept per profile is). */
+    static boolean inSpace(String type, String key, String tag) {
+        switch (type) {
+            case LIVEFAV:
+            case LIVERECENT: return listKey(tag).equals(key);
+            case RESUME: return tag.isEmpty() ? !key.startsWith("@") : key.startsWith(tag + "/");
+            default: return true;
+        }
+    }
+
+    /**
+     * Another TV profile followed: its favourites, recents and Continue watching are taken in at the next sync before
+     * anything of this phone's goes out (as for a kind switched on again), so the profile's own are never overwritten.
+     */
+    static synchronized void profileChanged(Context c) {
+        SharedPreferences.Editor b = base(c).edit();
+        for (String type : new String[]{LIVEFAV, LIVERECENT, RESUME}) b.remove(type);
+        b.apply();
+    }
+
     // ---- this device's things as items ---------------------------------------------------------------------------------
 
     /** The fingerprints of what was last put in (or written back), by "type|key": what changed since is put in again. */
@@ -250,11 +282,12 @@ public final class LiveSync {
     /** The one "list" item of a kind: this device's channels put into the family's list as SyncStore has it. */
     private static Map<String, JSONObject> listItem(Context c, String type, List<String> keys, int max) {
         Map<String, JSONObject> out = new LinkedHashMap<>();
-        JSONObject kept = SyncStore.get(c, type, "list");
+        String key = listKey(TvProfile.tag(c));
+        JSONObject kept = SyncStore.get(c, type, key);
         JSONArray merged = mergeList(kept == null ? null : kept.optJSONArray("channels"), channels(c, keys),
                 new LinkedHashSet<>(playlistKeys(c).values()), max);
         try {
-            out.put("list", new JSONObject().put("channels", merged));
+            out.put(key, new JSONObject().put("channels", merged));
         } catch (JSONException ignored) {
             // left out
         }
@@ -316,10 +349,13 @@ public final class LiveSync {
 
     private static Map<String, JSONObject> resume(Context c) {
         Map<String, JSONObject> out = new LinkedHashMap<>();
+        String tag = TvProfile.tag(c);
         for (VodHistory.Entry e : LiveSyncHooks.resume(c)) {
             if (e.name == null || e.name.isEmpty()) continue;
-            String k = SyncKeys.resume(e.tv, e.name);
-            if (k.length() <= 3 || out.containsKey(k)) continue;
+            String own = SyncKeys.resume(e.tv, e.name);
+            if (own.length() <= 3) continue;
+            String k = resumeKey(tag, own);
+            if (out.containsKey(k)) continue;
             out.put(k, resumeData(e));
         }
         return out;
@@ -352,6 +388,7 @@ public final class LiveSync {
         SharedPreferences sent = sent(c);
         SharedPreferences.Editor ed = sent.edit();
         Map<String, ?> before = sent.getAll();
+        String tag = TvProfile.tag(c);
         for (String type : TYPES) {
             if (!on(c, kindOf(type)) || !base(c).getBoolean(type, false)) continue;
             Map<String, JSONObject> mine;
@@ -370,7 +407,8 @@ public final class LiveSync {
             for (String id : before.keySet()) {
                 if (!id.startsWith(type + "|")) continue;
                 String key = id.substring(type.length() + 1);
-                if (mine.containsKey(key)) continue;
+                // Another profile's items are left as they are: only the one this phone follows goes out.
+                if (mine.containsKey(key) || !inSpace(type, key, tag)) continue;
                 if (SyncStore.get(c, type, key) != null) SyncStore.delete(c, type, key);
                 ed.remove(id);
             }
@@ -453,8 +491,9 @@ public final class LiveSync {
     /** The family's list as this device's channel keys (the channels of playlists not on this device left out); null for none. */
     private static List<String> mine(Context c, List<JSONObject> items) {
         Map<String, String> ids = localIds(c);
+        String key = listKey(TvProfile.tag(c));
         for (JSONObject it : items) {
-            if (it.optBoolean("deleted") || !"list".equals(it.optString("key"))) continue;
+            if (it.optBoolean("deleted") || !key.equals(it.optString("key"))) continue;
             JSONObject d = it.optJSONObject("data");
             JSONArray a = d == null ? null : d.optJSONArray("channels");
             List<String> out = new ArrayList<>();
@@ -528,12 +567,17 @@ public final class LiveSync {
 
     private static void applyResume(Context c, List<JSONObject> items) {
         Map<String, VodHistory.Entry> here = new HashMap<>();
-        for (VodHistory.Entry e : LiveSyncHooks.resume(c)) if (e.name != null && !e.name.isEmpty()) here.put(SyncKeys.resume(e.tv, e.name), e);
+        String tag = TvProfile.tag(c);
+        for (VodHistory.Entry e : LiveSyncHooks.resume(c)) {
+            if (e.name != null && !e.name.isEmpty()) here.put(resumeKey(tag, SyncKeys.resume(e.tv, e.name)), e);
+        }
         int adopted = 0;
         // With no playlist here there is nothing to look in (not noted as tried: the playlists may come back).
         boolean any = !Sources.list(c).isEmpty();
         for (JSONObject it : items) {
             String key = it.optString("key");
+            // Only the points of the TV profile this phone follows.
+            if (!inSpace(RESUME, key, tag)) continue;
             VodHistory.Entry e = here.get(key);
             if (it.optBoolean("deleted")) {
                 // Gone elsewhere: gone here too, unless watched here since.

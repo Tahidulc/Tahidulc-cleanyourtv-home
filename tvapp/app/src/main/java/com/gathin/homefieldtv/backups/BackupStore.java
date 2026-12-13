@@ -157,6 +157,8 @@ public final class BackupStore {
         Reminders.forget();
         Categories.forget();
         Parental.forget();
+        com.gathin.homefieldtv.prefs.Profiles.forget();
+        com.gathin.homefieldtv.prefs.Kids.forget();
         com.gathin.homefieldtv.prefs.ChannelEdits.forget();
         com.gathin.homefieldtv.prefs.QualityPicks.forget();
         // A file chosen is used once.

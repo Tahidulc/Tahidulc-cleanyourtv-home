@@ -9,6 +9,7 @@ import android.view.KeyEvent;
 import android.view.View;
 
 import com.gathin.homefieldtv.engine.Exec;
+import com.gathin.homefieldtv.prefs.Profiles;
 
 /**
  * 07's shell, the app's main way around (in place of the rail): Homefield's amber mark and name at the top left, the
@@ -23,7 +24,8 @@ import com.gathin.homefieldtv.engine.Exec;
  * under the bar once the remote rests on a tab (a page drawn in the shell: one still in its own look waits for OK and
  * takes the remote); Down or OK goes into that page (its fromTabs()); OK on the search glass
  * or the cog opens Search or Settings; Back goes to Home's tab, and from Home leaves the app; MENU goes into the page
- * with it. The app starts with the remote on the bar's Home tab.
+ * with it. The app starts with the remote on the bar's Home tab. With several profiles (prefs.Profiles) the one in use
+ * shows as its avatar just right of the bar: Right from the cog goes to it, OK there opens Who's watching? (ProfileFlow).
  *
  * <pre>
  *   tv.tabs().enter()            a page sends the remote up to the bar (its own tab lit)
@@ -34,6 +36,10 @@ import com.gathin.homefieldtv.engine.Exec;
 final class TabBar extends View {
     static final int NONE = -1, SEARCH = 0, HOME = 1, GUIDE = 2, MOVIES = 3, SHOWS = 4, SPORTS = 5, MY_LIST = 6, SETTINGS = 7;
     static final int COUNT = 8;
+    /** The profile's avatar right of the bar (not a tab: shown only with several profiles). */
+    static final int AVATAR = COUNT;
+    /** The avatar's size and its gap from the bar's glass (design px). */
+    static final float AVATAR_R = 26f, AVATAR_GAP = 18f;
     static final String[] NAMES = {"Search", "Home", "Guide", "Movies", "TV Shows", "Sports", "My List", "Settings"};
     /** How long the remote rests on a tab before its page comes up under the bar. */
     static final long REST_MS = 380;
@@ -193,7 +199,12 @@ final class TabBar extends View {
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT: {
                 int n = focus + (code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
-                if (n >= 0 && n < COUNT) {
+                if (n == AVATAR && avatar()) {
+                    focus = AVATAR;
+                    inkTurns();
+                    removeCallbacks(rest);
+                    invalidate();
+                } else if (n >= 0 && n < COUNT) {
                     focus = n;
                     slideTo(n, true);
                     inkTurns();
@@ -222,6 +233,14 @@ final class TabBar extends View {
     void ok() {
         removeCallbacks(rest);
         int f = focus;
+        if (f == AVATAR) {
+            setActive(false);
+            focus = page;
+            slideTo(focus, false);
+            ProfileFlow.choose(tv);
+            follow(tv.top());
+            return;
+        }
         if (f == SEARCH || f == SETTINGS) {
             setActive(false);
             go(f, null);
@@ -401,7 +420,7 @@ final class TabBar extends View {
         float right = Ui.f(1920f - Look07.CLOCK_RIGHT), gap = Ui.f(DATE_GAP), cw = clock.isEmpty() ? 0f : clockP.measureText(clock);
         String d = "";
         if (dated) {
-            float room = right - cw - (clock.isEmpty() ? 0f : gap) - (barX + barW + Ui.f(DATE_ROOM));
+            float room = right - cw - (clock.isEmpty() ? 0f : gap) - (barX + barW + Ui.f(DATE_ROOM)) - (avatar() ? Ui.f(AVATAR_GAP + AVATAR_R * 2f) : 0f);
             d = Ui.shortDate(now, true);
             if (clockP.measureText(d) > room) d = Ui.shortDate(now, false);
             if (clockP.measureText(d) > room) d = "";
@@ -429,10 +448,13 @@ final class TabBar extends View {
         float th = Ui.f(Look07.TAB_H), cy = top + h / 2f;
         float grow = 1f + (Look07.PILL_GROW - 1f) * up, pw = pillW.value() * grow, ph = th * grow;
         r.set(pillX.value() - pw / 2f, cy - ph / 2f, pillX.value() + pw / 2f, cy + ph / 2f);
-        if (up > 0.01f) Shadows.draw(c, r, ph / 2f, Look07.SH_PILL, Math.min(1f, up) * shown);
-        pill.setColor(Theme.mix(Look07.FOCUS_FILL, Look07.PILL_FILL, Math.min(1f, up)));
-        pill.setAlpha(Math.round(((Look07.FOCUS_FILL >>> 24) + ((Look07.PILL_FILL >>> 24) - (Look07.FOCUS_FILL >>> 24)) * Math.min(1f, up)) * shown));
-        c.drawRoundRect(r, ph / 2f, ph / 2f, pill);
+        if (focus != AVATAR) {
+            if (up > 0.01f) Shadows.draw(c, r, ph / 2f, Look07.SH_PILL, Math.min(1f, up) * shown);
+            pill.setColor(Theme.mix(Look07.FOCUS_FILL, Look07.PILL_FILL, Math.min(1f, up)));
+            pill.setAlpha(Math.round(((Look07.FOCUS_FILL >>> 24) + ((Look07.PILL_FILL >>> 24) - (Look07.FOCUS_FILL >>> 24)) * Math.min(1f, up)) * shown));
+            c.drawRoundRect(r, ph / 2f, ph / 2f, pill);
+        }
+        if (avatar()) drawAvatar(c, a, cy);
         // The tabs' words and icons: dark on the pill, light on the glass, turning as the pill comes and goes.
         boolean moving = false;
         float k = Exec.inline ? 1f : Math.min(1f, (t - inkAt) / (float) INK_MS), e = Fade.ease(k);
@@ -458,6 +480,32 @@ final class TabBar extends View {
             }
         }
         return moving;
+    }
+
+    /** Whether the profile in use shows right of the bar: there are several. */
+    private boolean avatar() {
+        return Profiles.several(getContext());
+    }
+
+    /** The profile in use's avatar right of the bar's glass, ringed in white while the remote is on it. */
+    private void drawAvatar(Canvas c, int a, float cy) {
+        float rad = Ui.f(AVATAR_R), cx = barX + barW + Ui.f(AVATAR_GAP) + rad;
+        boolean here = focus == AVATAR && active;
+        Avatars.draw(c, Profiles.active(getContext()), cx, cy, here ? rad * 1.08f : rad, a);
+        if (here) {
+            ring.setAlpha(a);
+            ring.setStrokeWidth(Ui.f(3f));
+            c.drawCircle(cx, cy, rad * 1.08f + Ui.f(4f), ring);
+        }
+    }
+
+    private final Paint ring = ringPaint();
+
+    private static Paint ringPaint() {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE);
+        p.setColor(0xFFFFFFFF);
+        return p;
     }
 
     // ---- what the tests and previews look at --------------------------------------------------------------------------------

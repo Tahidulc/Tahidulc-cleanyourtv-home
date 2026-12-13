@@ -70,6 +70,19 @@ final class PinScreen extends Screen {
         else go.run();
     }
 
+    /**
+     * A Kids profile's gate (leaving it, or Settings from it): the PIN asked every time, even when it was entered since
+     * Homefield TV was last left, then go. Without a PIN there is nothing to ask (a Kids profile needs one: Settings asks
+     * for it first, and Parental controls can't be switched off while one is kept).
+     */
+    static void parent(TvActivity tv, String about, Runnable go) {
+        if (!Parental.hasPin(tv)) {
+            go.run();
+            return;
+        }
+        tv.push(new PinScreen(tv, "Enter the parents' PIN", about, go, null));
+    }
+
     /** A new PIN typed twice, then handed to done. */
     static void choose(TvActivity tv, String title, Chosen done) {
         tv.push(new PinScreen(tv, title, "Four numbers you'll remember", null, done));
