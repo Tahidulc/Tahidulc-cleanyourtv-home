@@ -28,8 +28,8 @@ import java.util.regex.Pattern;
  * above the bar at its left; the card styles have it as the card's header row), the main bar (the kit panel with the
  * player's head and shoulders rising out of its top edge, the name block, the event's pictogram, the end segment with the
  * club's crest; a slim accent line in the club's main kit colour along its top), and the strip under it (the minute, the
- * score after the event, the assist, the reason, the stats at half time, the scorers at full time). About NW (900) design
- * pixels wide at 1080 lines, scaled with the picture. A player with no photo has his club's crest in its place.
+ * score after the event, the assist, the reason, the stats at half time, the scorers at full time). About NW (600) design
+ * pixels wide at 1080 lines (31 % of a 1920 picture), scaled with the picture. A player with no photo has his club's crest in its place.
  *
  * <p>Drawn once as it is asked for (render: a base bitmap of the shapes, one of each page's words and photos), so while it
  * moves only clips, alphas and translations are drawn (draw): the tab wipes in from its left, the bar opens from its
@@ -60,9 +60,9 @@ public final class LowerThird {
 
     // ---- design pixels at 1080 lines ------------------------------------------------------------------------------------
 
-    public static final float NW = 900f, BAR_H = 96f, RIBBON_H = 84f, STRIP_H = 44f, FT_STRIP = 6f, TAB_H = 32f, HEAD_H = 34f,
-            PW = 172f, PW_SUB = 240f, PW_RIBBON = 150f, EW = 150f, EW_RIBBON = 136f, RISE = 48f, PAD_X = 16f, PAD_B = 12f,
-            NAME_PX = 40f, NAME_MIN = 18f, NOTE_ROOM = 260f;
+    public static final float NW = 600f, BAR_H = 96f, RIBBON_H = 84f, STRIP_H = 44f, FT_STRIP = 6f, TAB_H = 32f, HEAD_H = 34f,
+            PW = 172f, PW_SUB = 200f, PW_RIBBON = 150f, EW = 150f, EW_RIBBON = 136f, RISE = 48f, PAD_X = 16f, PAD_B = 12f,
+            NAME_PX = 40f, NAME_MIN = 18f, NOTE_ROOM = 100f;
 
     // ---- what it says ---------------------------------------------------------------------------------------------------
 
@@ -140,6 +140,11 @@ public final class LowerThird {
         public boolean own = true;
         /** Another game's crests (null: none). */
         public Bitmap crestA, crestB;
+        /** Another game's, its clubs, score, kits and crests known (match is that game, not the board's). */
+        public boolean other;
+        /** The game's competition (its look's kind: null for one with none, or not known) and its name. */
+        public CompBug.Kind comp;
+        public String compSlug = "", compName = "";
         public final List<Page> pages = new ArrayList<>();
         public Match match = new Match();
 
@@ -171,6 +176,11 @@ public final class LowerThird {
         public Bitmap[] photos;
         /** Both sides' line-up rows (ESPN's, LineupsBar.P_*), for a player's number and position; null for none. */
         public List<String[]> homeRows, awayRows;
+        /** Another game's: its clubs, score, kits and crests (otherGame); null for none known. */
+        public Match other;
+        /** The game's competition (its feed slug, its name) and its logo, where the app knows them; "" and null for none. */
+        public String compSlug = "", compName = "";
+        public Bitmap compIcon;
     }
 
     // ---- reading an alert --------------------------------------------------------------------------------------------------
@@ -372,8 +382,27 @@ public final class LowerThird {
         n.label = labelOf(n.kind, a.chip);
         n.colour = colourOf(n.kind, a.colour);
         n.side = a.side == 1 || a.side == 2 ? a.side : 0;
-        n.crestA = a.homeCrest;
-        n.crestB = a.awayCrest;
+        n.compSlug = nz(a.compSlug);
+        n.compName = nz(a.compName);
+        n.comp = CompBug.forGame(n.compSlug, n.compName);
+        if (!n.own && a.other != null) {
+            // another game known: its clubs, crests and score (as its alert says it, else as the scores last had it)
+            n.other = true;
+            n.match = a.other;
+            if (a.compIcon != null) n.match.compIcon = a.compIcon;
+            int[] sc = scoreOf(nz(a.title));
+            n.scoreHome = sc[0] >= 0 ? sc[0] : a.other.home;
+            n.scoreAway = sc[0] >= 0 ? sc[1] : a.other.away;
+            if (GOAL.equals(n.kind)) n.changed = n.side;
+        } else if (!n.own) {
+            n.match.compIcon = a.compIcon;
+        }
+        n.crestA = a.homeCrest != null ? a.homeCrest : n.other ? n.match.homeCrest : null;
+        n.crestB = a.awayCrest != null ? a.awayCrest : n.other ? n.match.awayCrest : null;
+        if (n.other) {
+            n.match.homeCrest = n.crestA;
+            n.match.awayCrest = n.crestB;
+        }
         if (n.own) {
             n.scoreHome = n.match.home;
             n.scoreAway = n.match.away;
@@ -383,7 +412,7 @@ public final class LowerThird {
         String player = nz(a.player).isEmpty() ? said[0] : a.player;
         n.minute = minute(a.minute);
         boolean aboutPlayer = !n.team() && !ADDED.equals(n.kind) && !OTHER.equals(n.kind) && n.own;
-        if (n.minute.isEmpty() && aboutPlayer) n.minute = said[1];
+        if (n.minute.isEmpty() && (aboutPlayer || n.other && !n.team())) n.minute = said[1];
         Page p = new Page();
         switch (n.kind) {
             case GOAL: case OWN_GOAL: {
@@ -522,6 +551,13 @@ public final class LowerThird {
         q.note = title.isEmpty() ? nz(a.line2) : line;
         if (!nz(a.tag).isEmpty()) q.note = q.note.isEmpty() ? a.tag : q.note + "  ·  " + a.tag;
         q.small = n.own ? n.match.name(n.side) : "";
+        if (n.other) {
+            // another game known: its clubs over what happened, the score in the strip with both crests
+            q.small = n.match.name(1) + " v " + n.match.name(2);
+            String[] who = splitMinute(line);
+            q.big = line.isEmpty() || title.isEmpty() ? q.big : who[0].isEmpty() ? line : who[0];
+            q.note = nz(a.tag);
+        }
         if (a.photo != null) {
             q.who = new Person();
             q.who.last = q.big;
@@ -530,6 +566,42 @@ public final class LowerThird {
         }
         n.pages.add(q);
         return n;
+    }
+
+    /** An app's pictures by their addresses: the one in memory (null while it is not, its loading started). */
+    public interface Pictures {
+        Bitmap get(String url);
+    }
+
+    /**
+     * Another game as its notification shows it: its clubs (names, codes), the score the scores last had, their colours as
+     * plain kits, and both crests asked for at once (pics: in memory now, or loading for the next time it is asked).
+     */
+    public static Match otherGame(String homeName, String awayName, String homeCode, String awayCode, int home, int away,
+                                  String homeLogo, String awayLogo, int homeColour, int awayColour, Pictures pics) {
+        Match m = new Match();
+        m.homeName = nz(homeName);
+        m.awayName = nz(awayName);
+        m.homeCode = nz(homeCode);
+        m.awayCode = nz(awayCode);
+        m.home = home;
+        m.away = away;
+        if (homeColour != 0) m.homeKit = new TilesBoard.Kit("home", 0xFF000000 | homeColour, 0xFFFFFFFF, TilesBoard.Pattern.PLAIN, 0, false);
+        if (awayColour != 0) m.awayKit = new TilesBoard.Kit("away", 0xFF000000 | awayColour, 0xFFFFFFFF, TilesBoard.Pattern.PLAIN, 0, false);
+        if (pics != null) {
+            if (homeLogo != null && !homeLogo.isEmpty()) m.homeCrest = pics.get(homeLogo);
+            if (awayLogo != null && !awayLogo.isEmpty()) m.awayCrest = pics.get(awayLogo);
+        }
+        return m;
+    }
+
+    /** Pure: a competition's name as the tab says it, short ("UEFA Champions League" Champions League). */
+    public static String compWords(String name) {
+        String t = nz(name);
+        for (String pre : new String[]{"UEFA ", "FIFA ", "English ", "Spanish ", "Italian ", "German ", "French ", "Scottish "}) {
+            if (t.regionMatches(true, 0, pre, 0, pre.length()) && t.length() > pre.length() + 3) return t.substring(pre.length()).trim();
+        }
+        return t;
     }
 
     // ---- the board's data, read the same way by both apps ------------------------------------------------------------
@@ -647,6 +719,9 @@ public final class LowerThird {
         public boolean upper, chevrons, seam, cells;
         public float italic, gloss = 0.1f, kitbar;
         public int shadow = 120;
+        /** What it was made for: the board's style, its competition's look (kind), slug and name. */
+        public String style = "", slug = "", compName = "";
+        public CompBug.Kind watched;
 
         public int groundMid() {
             return BoardColours.mix(groundTop, groundFoot, 0.5f);
@@ -672,6 +747,54 @@ public final class LowerThird {
      * own looks and the Lab's a dark bar in the competition's colour).
      */
     public static Skin skin(String style, CompBug.Kind watched, String slug, String name) {
+        Skin s = look(style, watched, slug, name);
+        s.style = style == null ? "" : style;
+        s.watched = watched;
+        s.slug = slug == null ? "" : slug;
+        s.compName = name == null ? "" : name;
+        return s;
+    }
+
+    /**
+     * Pure: the look a note is drawn in: the board's own, but another game's in another competition in that competition's
+     * colours, in the board style's shapes: the style's own colours for it where the style has them (the kit boards,
+     * the competitions' own), else its ground, tab, strip and end in the competition's colour, the words by the contrast rule.
+     * A competition with no colours of its own (or not known), or the board's own competition: the board's colours.
+     */
+    public static Skin skinFor(Skin s, Note n) {
+        if (s == null || n == null || n.own || n.comp == null) return s;
+        CompBug.Kind k = TilesBoard.compOf(n.comp, n.compName), board = TilesBoard.compOf(s.watched, s.compName);
+        if (k == null || k == board) return s;
+        Skin base = skin(s.style, s.watched, s.slug, s.compName), alt = skin(s.style, k, n.compSlug, n.compName);
+        int c = KitBoards.compColour(k, n.compName);
+        boolean follows = alt.groundTop != base.groundTop || alt.tabTop != base.tabTop || alt.stripTop != base.stripTop || alt.endTop != base.endTop;
+        if (follows && (near(alt.groundMid(), c) || near(BoardColours.mix(alt.tabTop, alt.tabFoot, 0.5f), c) || near(alt.stripMid(), c))) return alt;
+        int[] f = new int[2];
+        fall(f, c, 0.05f, 0.08f);
+        alt.groundTop = f[0];
+        alt.groundFoot = f[1];
+        alt.tabTop = CompBug.lighter(c, 0.12f);
+        alt.tabFoot = c;
+        alt.stripTop = alt.stripFoot = BoardColours.mix(c, 0xFF000000, 0.3f);
+        alt.endTop = BoardColours.mix(c, 0xFF000000, 0.25f);
+        alt.endFoot = BoardColours.mix(c, 0xFF000000, 0.45f);
+        alt.well = BoardColours.mix(c, 0xFF000000, 0.5f);
+        alt.light = false;
+        alt.chevrons = false;
+        alt.ink = inkOn(alt.groundMid());
+        alt.muted = BoardColours.legible(BoardColours.mix(alt.ink, alt.groundMid(), 0.3f), alt.groundMid(), 3.0);
+        alt.stripInk = inkOn(alt.stripMid());
+        alt.stripMuted = BoardColours.legible(BoardColours.mix(alt.stripInk, alt.stripMid(), 0.3f), alt.stripMid(), 3.0);
+        return alt;
+    }
+
+    /** Pure: whether two colours are near enough to be one (a look's own shade of a competition's colour). */
+    static boolean near(int a, int b) {
+        int dr = ((a >> 16) & 0xFF) - ((b >> 16) & 0xFF), dg = ((a >> 8) & 0xFF) - ((b >> 8) & 0xFF), db = (a & 0xFF) - (b & 0xFF);
+        return dr * dr + dg * dg + db * db <= 70 * 70;
+    }
+
+    private static Skin look(String style, CompBug.Kind watched, String slug, String name) {
         Skin s = new Skin();
         String st = style == null ? "" : style.toUpperCase(Locale.ROOT);
         int comp = KitBoards.compColour(watched, name);
@@ -1002,7 +1125,7 @@ public final class LowerThird {
     /** Pure: its size {w, h} in pixels on a picture frameW by frameH, for a note in a look. */
     public static int[] size(Skin s, Note n, int frameW, int frameH) {
         float k = scale(frameW, frameH);
-        Geo g = geo(s, n);
+        Geo g = geo(skinFor(s, n), n);
         return new int[]{Math.round(g.w * k), Math.round(g.height * k)};
     }
 
@@ -1086,7 +1209,7 @@ public final class LowerThird {
         public final List<RectF> scorers = new ArrayList<>();
         public boolean noteShown;
         public float nameSize;
-        public String nameSaid = "", noteSaid = "";
+        public String nameSaid = "", noteSaid = "", compSaid = "";
     }
 
     private final Typeface w900, w800, w700, w600, w500;
@@ -1169,7 +1292,8 @@ public final class LowerThird {
     // ---- render -----------------------------------------------------------------------------------------------------------------
 
     /** The notification drawn for a picture frameW by frameH, in this look: its base and each page, ready to move. */
-    public Frames render(Note n, Skin s, int frameW, int frameH) {
+    public Frames render(Note n, Skin board, int frameW, int frameH) {
+        Skin s = skinFor(board, n);
         Frames f = new Frames();
         f.note = n;
         float k = scale(frameW, frameH);
@@ -1203,13 +1327,15 @@ public final class LowerThird {
     }
 
     /** Where its words go for page i (design pixels), as drawn: for the tests. */
-    public Lay lay(Note n, Skin s, int i) {
+    public Lay lay(Note n, Skin board, int i) {
+        Skin s = skinFor(board, n);
         Geo g = geo(s, n);
         Lay l = new Lay();
         base(null, n, s, g, l);
         Lay c = new Lay();
         content(null, n, s, g, i, c);
         c.tab.set(l.tab);
+        c.compSaid = l.compSaid;
         c.room.set(g.x0, s.card ? g.hy0 : g.y0, g.x1, g.sy1);
         return c;
     }
@@ -1517,21 +1643,36 @@ public final class LowerThird {
         if (s.card) {
             float ty = (g.hy0 + g.hy1) / 2f, ix = g.p1 + 26f;
             l.tab.set(g.x0, g.hy0, g.x1, g.hy1);
-            if (cv != null) icon(cv, m.compIcon, ix, ty, 11f);
+            if (cv != null) compIcon(cv, n, ix, ty, 11f, WHITE);
             float cx = ix + 22f;
             if (cv != null) {
                 solid(cv, rrect(path, cx, ty - 11.5f, cx + chipW, ty + 11.5f, 5f), n.colour);
                 say(cv, cx + 11f, ty, lab, 800, chipF, inkOn(n.colour), 0, 0.1f, 0f);
             }
             float mw = say(cv, g.x1 - 22f, ty, n.minute, 800, 19f, WHITE, 2, 0f, 0f);
-            if (!n.team() && n.own && n.scoreHome >= 0 && n.scoreAway >= 0) {
+            float end = g.x1 - 22f - mw - (mw > 0 ? 16f : 0f);
+            if (!n.team() && n.scoreHome >= 0 && n.scoreAway >= 0) {
                 String sc = up(m.code(1)) + "  " + n.scoreHome + " – " + n.scoreAway + "  " + up(m.code(2));
                 float room = g.x1 - 22f - mw - 16f - (cx + chipW + 16f);
-                if (width(sc, 700, 15f, 0.04f) <= room) say(cv, g.x1 - 22f - mw - (mw > 0 ? 16f : 0f), ty, sc, 700, 15f, 0xC8FFFFFF, 2, 0.04f, 0f);
+                float sw = width(sc, 700, 15f, 0.04f);
+                if (sw <= room) {
+                    say(cv, end, ty, sc, 700, 15f, 0xC8FFFFFF, 2, 0.04f, 0f);
+                    end -= sw + 16f;
+                }
             }
+            // another game's competition, by name, after the label
+            String cw = n.own ? "" : fit(compWords(n.compName), 700, 14f, 0.04f, end - (cx + chipW + 12f));
+            say(cv, cx + chipW + 12f, ty, cw, 700, 14f, 0xDCFFFFFF, 0, 0.04f, 0f);
+            l.compSaid = cw;
         } else {
             float tx0 = s.shape == ROUND ? g.p1 + 4f : g.p1 + (g.s != 0f ? g.s * (TAB_H + 4f) / g.h : 0f) + 6f;
-            float twid = 26f + 24f + chipW + 18f, ty0 = g.y0 - TAB_H, ty1 = g.y0 + 6f;
+            // another game's competition, by name, after the label: the tab no further than the end segment
+            String cw = n.own ? "" : compWords(n.compName);
+            float most = g.e0 - 8f - (tx0 + 26f + 24f + chipW + 18f + 10f);
+            cw = fit(cw, 700, 14f, 0.04f, Math.max(0f, most));
+            float cwW = width(cw, 700, 14f, 0.04f);
+            l.compSaid = cw;
+            float twid = 26f + 24f + chipW + 18f + (cwW > 0f ? cwW + 10f : 0f), ty0 = g.y0 - TAB_H, ty1 = g.y0 + 6f;
             Path tab;
             if (g.s != 0f) {
                 float k = g.s / g.h;
@@ -1552,7 +1693,8 @@ public final class LowerThird {
                 vgrad(cv, tab, ty0, ty1, s.tabTop, s.tabFoot);
                 if (s.chevrons) chevrons(cv, tab, tx0, ty0, tx0 + twid + 20, ty1);
                 gloss(cv, tab, ty0, ty1, 0.1f);
-                icon(cv, m.compIcon, ix, ty, 10.5f);
+                int tabInk = inkOn(BoardColours.mix(s.tabTop, s.tabFoot, 0.5f));
+                compIcon(cv, n, ix, ty, 10.5f, tabInk);
                 Path chip;
                 if (g.s != 0f) {
                     float k = g.s / g.h;
@@ -1567,6 +1709,7 @@ public final class LowerThird {
                 }
                 solid(cv, chip, n.colour);
                 say(cv, cx + 11f + (g.s != 0f ? 4f : 0f), ty, lab, 800, chipF, inkOn(n.colour), 0, 0.1f, 0f);
+                say(cv, cx + chipW + 10f + (g.s != 0f ? 4f : 0f), ty, cw, 700, 14f, BoardColours.withAlpha(tabInk, 225), 0, 0.04f, 0f);
             }
         }
     }
@@ -1633,7 +1776,8 @@ public final class LowerThird {
     private void content(Canvas cv, Note n, Skin s, Geo g, int i, Lay l) {
         Match m = n.match;
         Page p = n.page(i);
-        int es = endSide(n);
+        // another game's: the side it is about (else the away side) at the end, the other side's crest in the panel
+        int es = n.other ? (n.side != 0 ? n.side : 2) : endSide(n);
         // -- the photo panel: the player (both for a substitution), his crest with no photo; the home crest for a team's
         float pyb = g.y1;
         Path clip = new Path();
@@ -1656,7 +1800,7 @@ public final class LowerThird {
         float photoTop = 4f, foot = pyb;
         if (cv != null) {
             if (n.team()) {
-                crest(cv, m.homeCrest, m.kit(1), g.pcx, (g.top + pyb) / 2f, Math.min(74f, (pyb - g.top) * 0.72f));
+                club(cv, n, m.homeCrest, 1, g.pcx, (g.top + pyb) / 2f, Math.min(74f, (pyb - g.top) * 0.72f));
             } else if (p.who != null && SUB.equals(n.kind) && p.second != null) {
                 cv.save();
                 cv.clipPath(clip);
@@ -1671,20 +1815,20 @@ public final class LowerThird {
             } else if (!n.own && n.crestA != null && n.side == 0) {
                 crest(cv, n.crestA, m.kit(1), g.pcx, (g.top + pyb) / 2f + 2, Math.min(76f, (pyb - g.top) * 0.72f));
             } else {
-                int side = p.who != null ? (p.who.side == 0 ? panelSide(n) : p.who.side) : panelSide(n);
+                int side = p.who != null ? (p.who.side == 0 ? panelSide(n) : p.who.side) : n.other ? 3 - es : panelSide(n);
                 Bitmap c = n.own ? m.crest(side) : side == 2 ? n.crestB : n.crestA;
-                crest(cv, c, m.kit(side), g.pcx, (g.top + pyb) / 2f + 2, Math.min(76f, (pyb - g.top) * 0.72f));
+                club(cv, n, c, side, g.pcx, (g.top + pyb) / 2f + 2, Math.min(76f, (pyb - g.top) * 0.72f));
             }
         }
         // -- the end segment: the club's crest (the away crest for a team notification), its name under it
         float ecx = (g.e0 + g.x1 - g.s) / 2f + g.s / 2f + (s.shape == ROUND ? -8f : 0f) + (s.radius > 20f ? -4f : 0f);
         l.end.set(g.e0, g.y0, g.x1, g.y1);
-        Bitmap endCrest = n.own ? m.crest(es) : n.side == 1 ? n.crestA : n.crestB != null ? n.crestB : n.crestA;
-        if (cv != null) crest(cv, endCrest, m.kit(es), ecx, g.mid - (n.team() ? 0f : 9f), n.team() ? 56f : 48f);
+        Bitmap endCrest = n.own || n.other ? m.crest(es) : n.side == 1 ? n.crestA : n.crestB != null ? n.crestB : n.crestA;
+        if (cv != null) club(cv, n, endCrest, es, ecx, g.mid - (n.team() ? 0f : 9f), n.team() ? 56f : 48f);
         if (!n.team()) {
             boolean darkEnd = s.endKit || !s.light || s.chevrons || s.endTop == 0xFF283BC4;
             int eink = darkEnd ? 0xDCFFFFFF : BoardColours.withAlpha(s.ink, 220);
-            String club = n.own ? m.name(es) : "";
+            String club = n.own || n.other ? m.name(es) : "";
             say(cv, ecx, g.y1 - 15f, fit(up(club), 700, 13f, 0.1f, g.x1 - g.e0 - 14f), 700, 13f, eink, 1, 0.1f, 0f);
         }
         // -- the words
@@ -1714,6 +1858,39 @@ public final class LowerThird {
         image.setAlpha(255);
         cv.drawBitmap(b, null, r, image);
         image.setColorFilter(null);
+    }
+
+    /**
+     * A side's crest in a note at cx, cy, size high: another game's with no crest (not in yet, or none) a roundel in its
+     * colour with its code; the board's own a stand-in shield (crest).
+     */
+    private void club(Canvas cv, Note n, Bitmap b, int side, float cx, float cy, float size) {
+        TilesBoard.Kit kit = n.match.kit(side);
+        String code = n.other ? n.match.code(side) : "";
+        if (b != null || code.isEmpty()) {
+            crest(cv, b, kit, cx, cy, size);
+            return;
+        }
+        int body = 0xFF000000 | kit.body;
+        float rad = size * 0.46f;
+        fill.setShader(null);
+        fill.setColor(body);
+        cv.drawCircle(cx, cy, rad, fill);
+        line.setColor(0x66FFFFFF);
+        line.setStrokeWidth(Math.max(1f, size * 0.04f));
+        cv.drawCircle(cx, cy, rad, line);
+        String letters = code.length() > 3 ? code.substring(0, 3) : code;
+        say(cv, cx, cy, up(letters), 800, rad * (letters.length() <= 2 ? 0.9f : 0.66f), inkOn(body), 1, 0f, 0f);
+    }
+
+    /** The competition's icon in the tab: its logo, or with none another game's competition's letters in a ring. */
+    private void compIcon(Canvas cv, Note n, float cx, float cy, float size, int ink) {
+        Bitmap b = n.match.compIcon;
+        if (b != null || n.own || n.compName.isEmpty() && n.compSlug.isEmpty()) {
+            icon(cv, b, cx, cy, size);
+            return;
+        }
+        CompIcons.drawMonogram(cv, CompIcons.monogram(n.compSlug, n.compName), cx, cy, size * 2f, ink, 1f, 0);
     }
 
     /** A crest (a stand-in shield in the kit's colours where there is none) centred at cx, cy, size high. */
@@ -1826,66 +2003,66 @@ public final class LowerThird {
         return w1 + w2;
     }
 
-    /** The number chip, the position and the club, small capitals, cut to end at right. */
+    /** The number chip and the position, small capitals, cut to end at right (the club is the end segment's). */
     private void infoLine(Canvas cv, Note n, Skin s, float x, float y, Person p, float right, Lay l) {
         float w = 0f;
         TilesBoard.Kit kit = n.match.kit(p.side == 0 ? panelSide(n) : p.side);
         if (!p.number.isEmpty()) w = numberChip(cv, s, x, y, p.number, kit, 22f) + 10f;
-        String club = n.own ? n.match.name(p.side == 0 ? panelSide(n) : p.side) : "";
-        String words = up(p.position) + (p.position.isEmpty() || club.isEmpty() ? "" : "  ·  ") + up(club);
-        words = fit(words, 700, 15f, 0.09f, Math.max(0f, right - x - w));
+        String words = fit(up(p.position), 700, 15f, 0.09f, Math.max(0f, right - x - w));
         float tw = say(cv, x + w, y, words, 700, 15f, s.muted, 0, 0.09f, s.italic);
         l.info.set(x, y - 11f, x + w + tw, y + 11f);
     }
 
-    private void playerWords(Canvas cv, Note n, Page p, Skin s, Geo g, Lay l) {
-        float right = g.c1 - 70f;
-        String kind = n.kind;
-        boolean var = VAR_CHECK.equals(kind) || VAR_DECISION.equals(kind);
-        if (p.scan) right = g.c1 - 250f;
-        // the VAR decision's badge: its own place before the pictogram, the name and the info stopping short of it
-        if (!p.decision.isEmpty()) {
-            float bz = shrink(p.decision, 900, 22f, 14f, 0.06f, (g.c1 - 76f) - (g.c0 + 160f) - 30f);
-            String d = fit(p.decision, 900, bz, 0.06f, (g.c1 - 76f) - (g.c0 + 160f) - 30f);
-            float dw = width(d, 900, bz, 0.06f) + 30f;
-            l.badge.set(g.c1 - 76f - dw, g.mid - 20f, g.c1 - 76f, g.mid + 20f);
-            if (cv != null) {
-                solid(cv, rrect(path, l.badge.left, l.badge.top, l.badge.right, l.badge.bottom, s.shape == ROUND ? 20f : 6f), CYAN);
-                say(cv, l.badge.left + 15f, g.mid, d, 900, bz, OBS, 0, 0.06f, s.italic);
-            }
-            right = l.badge.left - 16f;
-        }
-        infoLine(cv, n, s, g.c0, g.y0 + 30f, p.who, right, l);
-        nameLine(cv, s, g.c0, g.y0 + 66f, p.who, NAME_PX, s.ink, right - g.c0, l, NAME_MIN);
-        if (p.scan) {
-            float x0 = g.c1 - 230f, x1 = g.c1 - 70f;
-            say(cv, x0, g.y0 + 32f, "CHECKING", 800, 14f, BoardColours.legible(CYAN, s.groundMid(), 3.0), 0, 0.14f, s.italic);
-            l.detail.set(x0, g.y0 + 56f, x1, g.y0 + 64f);
-            if (cv != null) solid(cv, rrect(path, x0, g.y0 + 56f, x1, g.y0 + 64f, 4f), s.light ? 0x1E0A1432 : 0x22FFFFFF);
-        }
-        String icon = var ? VAR_CHECK : kind;
-        l.pictogram.set(g.c1 - 26f - 28f, g.mid - 28f, g.c1 - 26f + 28f, g.mid + 28f);
-        if (cv != null) pictogram(cv, icon, g.c1 - 26f, g.mid, 46f, s);
+    /** The VAR check's row: "CHECKING" and its scan's track after it, to right. */
+    private void checking(Canvas cv, Skin s, float x, float y, float right, Lay l) {
+        float cw = say(cv, x, y, "CHECKING", 800, 13f, BoardColours.legible(CYAN, s.groundMid(), 3.0), 0, 0.12f, s.italic);
+        l.info.set(x, y - 10f, x + cw, y + 10f);
+        float x0 = x + cw + 12f, x1 = Math.max(x0 + 24f, right);
+        l.detail.set(x0, y - 4f, x1, y + 4f);
+        if (cv != null) solid(cv, rrect(path, x0, y - 4f, x1, y + 4f, 4f), s.light ? 0x1E0A1432 : 0x22FFFFFF);
     }
 
+    private void playerWords(Canvas cv, Note n, Page p, Skin s, Geo g, Lay l) {
+        float right = g.c1 - 70f, top = g.y0 + 30f, infoRight = right;
+        boolean badge = !p.decision.isEmpty();
+        // the VAR decision's badge: the info row's right end, in the pictogram's place, the name the whole row under it
+        if (badge) {
+            float most = g.c1 - g.c0 - 94f;
+            float bz = shrink(p.decision, 900, 16f, 12f, 0.06f, most);
+            String d = fit(p.decision, 900, bz, 0.06f, most);
+            float dw = width(d, 900, bz, 0.06f) + 24f;
+            l.badge.set(g.c1 - dw, top - 13f, g.c1, top + 13f);
+            if (cv != null) {
+                solid(cv, rrect(path, l.badge.left, l.badge.top, l.badge.right, l.badge.bottom, s.shape == ROUND ? 13f : 5f), CYAN);
+                say(cv, l.badge.left + 12f, top, d, 900, bz, OBS, 0, 0.06f, s.italic);
+            }
+            infoRight = l.badge.left - 10f;
+            right = g.c1;
+        }
+        if (p.scan) checking(cv, s, g.c0, top, right, l);
+        else infoLine(cv, n, s, g.c0, top, p.who, infoRight, l);
+        nameLine(cv, s, g.c0, g.y0 + 66f, p.who, NAME_PX, s.ink, right - g.c0, l, NAME_MIN);
+        if (badge) return;
+        boolean var = VAR_CHECK.equals(n.kind) || VAR_DECISION.equals(n.kind);
+        l.pictogram.set(g.c1 - 26f - 28f, g.mid - 28f, g.c1 - 26f + 28f, g.mid + 28f);
+        if (cv != null) pictogram(cv, var ? VAR_CHECK : n.kind, g.c1 - 26f, g.mid, 46f, s);
+    }
+
+    /** A substitution: the one coming on over the one going off, each by his arrow, his number after his name. */
     private void subWords(Canvas cv, Note n, Page p, Skin s, Geo g, Lay l) {
-        float x = g.c0, nameMax = g.c1 - 330f - x - 30f;
+        float x = g.c0, room = g.c1 - g.c0 - 30f;
         Person on = p.who, off = p.second;
         float y1 = g.y0 + 34f, y2 = g.y0 + 70f;
+        TilesBoard.Kit kit = n.match.kit(n.side == 0 ? 1 : n.side);
         if (cv != null) {
             fill.setShader(null);
             fill.setColor(GREEN);
             cv.drawCircle(x + 11f, y1, 11f, fill);
             arrow(cv, x + 11f, y1, 13f, WHITE, true);
         }
-        nameLine(cv, s, x + 30f, y1, on, 34f, s.ink, nameMax, l, 16f);
-        TilesBoard.Kit kit = n.match.kit(n.side == 0 ? 1 : n.side);
-        float nx = g.c1 - 250f;
-        if (!on.number.isEmpty()) {
-            float w = numberChip(cv, s, nx, y1, on.number, kit, 22f);
-            say(cv, nx + w + 8f, y1, abbreviation(on.position), 700, 15f, s.muted, 0, 0.09f, 0f);
-        }
-        say(cv, g.c1 - 175f, y1, "ON", 900, 15f, GREEN, 0, 0.14f, 0f);
+        float chip = on.number.isEmpty() ? 0f : numberChip(null, s, 0f, 0f, on.number, kit, 22f) + 10f;
+        nameLine(cv, s, x + 30f, y1, on, 34f, s.ink, room - chip, l, 16f);
+        if (chip > 0f) numberChip(cv, s, l.name.right + 10f, y1, on.number, kit, 22f);
         if (off != null) {
             if (cv != null) {
                 fill.setColor(RED_C);
@@ -1893,16 +2070,11 @@ public final class LowerThird {
                 arrow(cv, x + 11f, y2, 13f, WHITE, false);
             }
             Lay l2 = new Lay();
-            nameLine(cv, s, x + 30f, y2, off, 24f, BoardColours.withAlpha(s.ink, 200), nameMax, l2, 14f);
+            float chip2 = off.number.isEmpty() ? 0f : numberChip(null, s, 0f, 0f, off.number, kit, 19f) + 10f;
+            nameLine(cv, s, x + 30f, y2, off, 24f, BoardColours.withAlpha(s.ink, 200), room - chip2, l2, 14f);
             l.second.set(l2.name);
-            if (!off.number.isEmpty()) {
-                float w = numberChip(cv, s, nx, y2, off.number, kit, 19f);
-                say(cv, nx + w + 8f, y2, abbreviation(off.position), 700, 15f, s.muted, 0, 0.09f, 0f);
-            }
-            say(cv, g.c1 - 175f, y2, "OFF", 900, 15f, s.light ? RED_C : MISS, 0, 0.14f, 0f);
+            if (chip2 > 0f) numberChip(cv, s, l2.name.right + 10f, y2, off.number, kit, 19f);
         }
-        l.pictogram.set(g.c1 - 34f - 28f, g.mid - 28f, g.c1 - 34f + 28f, g.mid + 28f);
-        if (cv != null) pictogram(cv, SUB, g.c1 - 34f, g.mid, 46f, s);
     }
 
     /** "Centre-back" as "CB": a position's short form for the substitution's rows. */
@@ -1932,10 +2104,15 @@ public final class LowerThird {
     private void bigWords(Canvas cv, Note n, Page p, Skin s, Geo g, Lay l) {
         boolean icon = hasPictogram(n.kind);
         float right = icon ? g.c1 - 70f : g.c1;
-        if (p.scan) right = g.c1 - 250f;
-        String small = fit(up(p.small), 700, 15f, 0.09f, right - g.c0);
-        float sw = say(cv, g.c0, g.y0 + 30f, small, 700, 15f, s.muted, 0, 0.09f, s.italic);
-        l.info.set(g.c0, g.y0 + 19f, g.c0 + sw, g.y0 + 41f);
+        if (p.scan) {
+            checking(cv, s, g.c0, g.y0 + 30f, right, l);
+        } else {
+            String small = up(p.small);
+            if (n.other && width(small, 700, 15f, 0.09f) > right - g.c0) small = up(n.match.code(1) + " v " + n.match.code(2));
+            small = fit(small, 700, 15f, 0.09f, right - g.c0);
+            float sw = say(cv, g.c0, g.y0 + 30f, small, 700, 15f, s.muted, 0, 0.09f, s.italic);
+            l.info.set(g.c0, g.y0 + 19f, g.c0 + sw, g.y0 + 41f);
+        }
         String big = T(s, p.big);
         float z = shrink(big, 800, NAME_PX, 20f, 0f, right - g.c0);
         big = fit(big, 800, z, 0f, right - g.c0);
@@ -1943,12 +2120,6 @@ public final class LowerThird {
         l.nameSize = z;
         l.nameSaid = big;
         l.name.set(g.c0, g.y0 + 66f - z / 2f, g.c0 + bw, g.y0 + 66f + z / 2f);
-        if (p.scan) {
-            float x0 = g.c1 - 230f, x1 = g.c1 - 70f;
-            say(cv, x0, g.y0 + 32f, "CHECKING", 800, 14f, BoardColours.legible(CYAN, s.groundMid(), 3.0), 0, 0.14f, s.italic);
-            l.detail.set(x0, g.y0 + 56f, x1, g.y0 + 64f);
-            if (cv != null) solid(cv, rrect(path, x0, g.y0 + 56f, x1, g.y0 + 64f, 4f), s.light ? 0x1E0A1432 : 0x22FFFFFF);
-        }
         if (icon) {
             l.pictogram.set(g.c1 - 26f - 28f, g.mid - 28f, g.c1 - 26f + 28f, g.mid + 28f);
             if (cv != null) pictogram(cv, VAR_DECISION.equals(n.kind) ? VAR_CHECK : n.kind, g.c1 - 26f, g.mid, 46f, s);
@@ -1965,7 +2136,7 @@ public final class LowerThird {
     /** Kick-off, half and full time: both clubs about the score in its well, its state under it. */
     private void teamWords(Canvas cv, Note n, Skin s, Geo g, Lay l) {
         Match m = n.match;
-        float cx = g.w / 2f, bw = 150f, bh = 62f, bx0 = cx - bw / 2f, bx1 = cx + bw / 2f;
+        float cx = g.w / 2f, bw = 120f, bh = 62f, bx0 = cx - bw / 2f, bx1 = cx + bw / 2f;
         if (cv != null) {
             Path well = rrect(new Path(), bx0, g.mid - bh / 2f, bx1, g.mid + bh / 2f, s.shape == ROUND ? bh / 2f : 10f);
             solid(cv, well, s.well);
@@ -1987,17 +2158,19 @@ public final class LowerThird {
         say(cv, cx + 30f, g.mid, String.valueOf(away), 900, 46f, s.ink, 1, 0f, 0f);
         l.score.set(bx0, g.mid - bh / 2f, bx1, g.mid + bh / 2f);
         String lab = KICK_OFF.equals(n.kind) || SECOND_HALF.equals(n.kind) ? "LIVE" : HALF_TIME.equals(n.kind) ? "HT" : "FT";
-        float maxw = bx0 - 34f - g.c0;
+        // each club either side of the well: its name where that reads, its code where it does not
         for (int side = 1; side <= 2; side++) {
+            float x = side == 1 ? bx0 - 12f : bx1 + 12f, maxw = side == 1 ? x - (g.c0 - 14f) : g.c1 + 10f - x;
             String nm = T(s, m.name(side));
-            float z = shrink(nm, 900, 36f, 14f, 0f, maxw);
+            if (nm.isEmpty() || width(nm, 900, 22f, 0f) > maxw) nm = up(m.code(side));
+            float z = shrink(nm, 900, 30f, 14f, 0f, maxw);
             nm = fit(nm, 900, z, 0f, maxw);
-            float x = side == 1 ? bx0 - 34f : bx1 + 34f;
             int anchor = side == 1 ? 2 : 0;
-            float w = say(cv, x, g.mid - 10f, nm, 900, z, s.ink, anchor, 0f, s.italic);
-            say(cv, x, g.mid + 24f, side == 1 ? "HOME" : "AWAY", 700, 14f, s.muted, anchor, 0.14f, 0f);
+            float w = say(cv, x, g.mid - 9f, nm, 900, z, s.ink, anchor, 0f, s.italic);
+            String where = fit(side == 1 ? "HOME" : "AWAY", 700, 12f, 0.14f, maxw);
+            say(cv, x, g.mid + 20f, where, 700, 12f, s.muted, anchor, 0.14f, 0f);
             RectF rr = side == 1 ? l.name : l.second;
-            rr.set(side == 1 ? x - w : x, g.mid - 10f - z / 2f, side == 1 ? x : x + w, g.mid - 10f + z / 2f);
+            rr.set(side == 1 ? x - w : x, g.mid - 9f - z / 2f, side == 1 ? x : x + w, g.mid - 9f + z / 2f);
         }
         float lw = width(lab, 800, 13f, 0.12f) + 18f;
         if (cv != null) {
@@ -2012,13 +2185,12 @@ public final class LowerThird {
         float y = (g.sy0 + g.sy1) / 2f + (s.card ? 0f : (s.stripShape == HANG || s.stripShape == TAB ? 3f : 0f));
         if (s.stripShape == PILL) y = g.sy0 + (g.sy1 - g.sy0) / 2f + 4f;
         int ink = s.stripInk, muted = s.stripMuted;
-        float x = g.sx0 + (s.stripShape == PILL ? 34f : 22f) + g.s * 0.2f, xr = g.sx1 - (s.stripShape == PILL ? 34f : 22f);
+        float x = g.sx0 + (s.stripShape == PILL ? 20f : 22f) + g.s * 0.2f, xr = g.sx1 - (s.stripShape == PILL ? 20f : 22f);
         if (s.card) {
             x = g.x0 + 26f;
             xr = g.x1 - 26f;
         }
         l.strip.set(x, g.sy0, xr, g.sy1);
-        Match m = n.match;
         if (FULL_TIME.equals(n.kind)) {
             scorers(cv, n, s, g, x, xr, y, l);
             return;
@@ -2032,52 +2204,41 @@ public final class LowerThird {
                 solid(cv, rrect(path, x, y - 13f, x + mw, y + 13f, s.stripShape == PILL ? 13f : 6f), chip);
                 say(cv, x + mw / 2f, y, n.minute, 800, 17f, light ? WHITE : OBS, 1, 0f, 0f);
             }
-            x += mw + 18f;
+            x += mw + (s.stripShape == PILL ? 12f : 18f);
         }
-        // the score after it, its changed figure in the kind's colour
-        if (!s.card && !n.team() && n.own && n.scoreHome >= 0 && n.scoreAway >= 0) {
-            float sx = x;
-            if (cv != null) crest(cv, m.homeCrest, m.kit(1), x + 9f, y, 20f);
-            float w = say(cv, x + 24f, y, up(m.code(1)), 800, 16f, ink, 0, 0.04f, s.italic);
-            float xx = x + 24f + w + 10f;
-            int[] sc = {n.scoreHome, n.scoreAway};
-            for (int i = 0; i < 2; i++) {
-                int col = n.changed == i + 1 && n.colour != PEN_C && n.colour != WHITE ? n.colour : ink;
-                xx += say(cv, xx, y, String.valueOf(sc[i]), 900, 19f, BoardColours.legible(col, s.stripMid(), 3.0), 0, 0f, s.italic);
-                if (i == 0) xx += say(cv, xx + 5f, y, "–", 700, 16f, muted, 0, 0f, 0f) + 10f;
-            }
-            w = say(cv, xx + 10f, y, up(m.code(2)), 800, 16f, ink, 0, 0.04f, s.italic);
-            if (cv != null) crest(cv, m.awayCrest, m.kit(2), xx + 10f + w + 15f, y, 20f);
-            x = xx + 10f + w + 36f;
-            l.score.set(sx, y - 12f, x - 10f, y + 12f);
-            if (cv != null) {
-                fill.setShader(null);
-                fill.setColor(BoardColours.withAlpha(muted, 130));
-                cv.drawRect(x, y - 11f, x + 1f, y + 11f, fill);
-            }
-            x += 18f;
+        // the score after it, its changed figure in the kind's colour (the crests left out where they would not fit)
+        float sep = -1f;
+        if (!s.card && !n.team() && n.scoreHome >= 0 && n.scoreAway >= 0) {
+            // both crests where they fit, closer together where they only fit so, else the codes alone
+            int how = scoreLine(null, n, s, x, y, 0) <= xr ? 0 : scoreLine(null, n, s, x, y, 1) <= xr ? 1 : 2;
+            float end = scoreLine(cv, n, s, x, y, how);
+            l.score.set(x, y - 12f, end, y + 12f);
+            sep = end + 10f;
+            x = end + 28f;
         }
-        // the second player: the assist, the keeper, the taker
+        // the second player (the assist, the keeper, the taker), only where he fits whole
         if (p.second != null && !SUB.equals(n.kind) && !p.secondWord.isEmpty()) {
-            float dx = x;
-            float w = say(cv, x, y, up(p.secondWord), 800, 13f, muted, 0, 0.14f, 0f);
-            roundel(cv, p.second, n, x + w + 26f, y, 15f);
-            float xx = x + w + 48f;
+            String word = up(p.secondWord);
             String nm = T(s, (p.second.first.isEmpty() ? "" : p.second.first.charAt(0) + ". ") + p.second.last);
-            nm = fit(nm, 800, 17f, 0f, Math.max(40f, xr - xx));
-            xx += say(cv, xx, y, nm, 800, 17f, ink, 0, 0f, s.italic) + 8f;
-            String np = (p.second.number + (p.second.number.isEmpty() || p.second.position.isEmpty() ? "" : " · ") + abbreviation(p.second.position)).trim();
-            if (!np.isEmpty() && xx + width(np, 600, 14f, 0.06f) < xr) xx += say(cv, xx, y, np, 600, 14f, muted, 0, 0.06f, 0f) + 18f;
-            else xx += 10f;
-            l.detail.set(dx, y - 15f, xx - 9f, y + 15f);
-            if (cv != null) {
-                fill.setColor(BoardColours.withAlpha(muted, 130));
-                cv.drawRect(xx - 9f, y - 11f, xx - 8f, y + 11f, fill);
+            float ww = width(word, 800, 13f, 0.14f), nw = width(nm, 800, 17f, 0f);
+            if (x + ww + 48f + nw <= xr) {
+                rule(cv, sep, y, muted);
+                float dx = x;
+                say(cv, x, y, word, 800, 13f, muted, 0, 0.14f, 0f);
+                roundel(cv, p.second, n, x + ww + 26f, y, 15f);
+                float xx = x + ww + 48f;
+                xx += say(cv, xx, y, nm, 800, 17f, ink, 0, 0f, s.italic) + 8f;
+                String np = (p.second.number + (p.second.number.isEmpty() || p.second.position.isEmpty() ? "" : " · ") + abbreviation(p.second.position)).trim();
+                if (!np.isEmpty() && xx + width(np, 600, 14f, 0.06f) <= xr) xx += say(cv, xx, y, np, 600, 14f, muted, 0, 0.06f, 0f) + 18f;
+                else xx += 10f;
+                l.detail.set(dx, y - 15f, Math.min(xr, xx - 9f), y + 15f);
+                sep = xx - 9f;
+                x = xx + 8f;
             }
-            x = xx + 8f;
         }
         String note = p.note == null ? "" : p.note.trim();
         if (!note.isEmpty() && xr - x > NOTE_ROOM) {
+            rule(cv, sep, y, muted);
             float z = shrink(note, 600, 16.5f, 13f, 0f, xr - x);
             String said = fit(note, 600, z, 0f, xr - x);
             float w = say(cv, x, y, said, 600, z, p.second != null && !SUB.equals(n.kind) ? muted : ink, 0, 0f, s.italic);
@@ -2087,7 +2248,38 @@ public final class LowerThird {
         }
     }
 
-    /** Full time's scorers: the home side's from the left, the away side's from the right, each with a small photo. */
+    /** The strip's thin rule at x before what follows (none: x below 0). */
+    private void rule(Canvas cv, float x, float y, int muted) {
+        if (cv == null || x < 0f) return;
+        fill.setShader(null);
+        fill.setColor(BoardColours.withAlpha(muted, 130));
+        cv.drawRect(x, y - 11f, x + 1f, y + 11f, fill);
+    }
+
+    /**
+     * The score in the strip from x: the codes about the figures, each club's crest outside them (how: 0 as designed, 1
+     * closer together, 2 the codes alone); where it ends.
+     */
+    private float scoreLine(Canvas cv, Note n, Skin s, float x, float y, int how) {
+        Match m = n.match;
+        int ink = s.stripInk, muted = s.stripMuted;
+        boolean crests = how < 2, tight = how == 1;
+        float cz = tight ? 18f : 20f, cw = crests ? cz + (tight ? 3f : 4f) : 0f, gap = tight ? 5f : 10f, cs = tight ? 15f : 16f;
+        if (cv != null && crests) club(cv, n, m.homeCrest, 1, x + cz / 2f - 1f, y, cz);
+        float w = say(cv, x + cw, y, up(m.code(1)), 800, cs, ink, 0, 0.04f, s.italic);
+        float xx = x + cw + w + gap;
+        int[] sc = {n.scoreHome, n.scoreAway};
+        for (int i = 0; i < 2; i++) {
+            int col = n.changed == i + 1 && n.colour != PEN_C && n.colour != WHITE ? n.colour : ink;
+            xx += say(cv, xx, y, String.valueOf(sc[i]), 900, 19f, BoardColours.legible(col, s.stripMid(), 3.0), 0, 0f, s.italic);
+            if (i == 0) xx += say(cv, xx + (tight ? 4f : 5f), y, "–", 700, 16f, muted, 0, 0f, 0f) + (tight ? 8f : 10f);
+        }
+        w = say(cv, xx + gap, y, up(m.code(2)), 800, cs, ink, 0, 0.04f, s.italic);
+        if (cv != null && crests) club(cv, n, m.awayCrest, 2, xx + gap + w + cw - cz / 2f - 1f + 2f, y, cz);
+        return xx + gap + w + (crests ? cw + 2f : 0f);
+    }
+
+    /** Full time's scorers in turn, each with a small photo in his club's kit, as many as fit and "+2" for the rest. */
     private void scorers(Canvas cv, Note n, Skin s, Geo g, float x, float xr, float y, Lay l) {
         int ink = s.stripInk, muted = s.stripMuted;
         List<Scorer> all = n.match.scorers;
@@ -2096,51 +2288,41 @@ public final class LowerThird {
             say(cv, x, y, T(s, none), 700, 15f, muted, 0, 0.1f, 0f);
             return;
         }
-        float gw = say(cv, x, y, "GOALS", 800, 13f, muted, 0, 0.14f, 0f);
-        float cx = g.w / 2f, hx = x + gw + 18f, ax = xr;
-        int leftOut = 0, rightOut = 0;
-        for (Scorer sc : all) {
-            if (sc.side == 2) continue;
-            String nm = T(s, names(sc.name)[1]);
-            float need = 38f + width(nm, 800, 17f, 0f) + 7f + width(sc.minute, 600, 16f, 0f) + 26f;
-            if (hx + need > cx - 12f) {
-                leftOut++;
-                continue;
+        int count = all.size();
+        float hx = x, gw = width("GOALS", 800, 13f, 0.14f);
+        // the label where it leaves room for the first scorer
+        if (x + gw + 18f + scorerW(s, all.get(0)) + (count > 1 ? more(count - 1) : 0f) <= xr) {
+            say(cv, x, y, "GOALS", 800, 13f, muted, 0, 0.14f, 0f);
+            hx = x + gw + 18f;
+        }
+        for (int i = 0; i < count; i++) {
+            Scorer sc = all.get(i);
+            int left = count - i - 1;
+            float need = scorerW(s, sc);
+            if (hx + need + (left > 0 ? more(left) : 0f) > xr) {
+                say(cv, hx, y, "+" + (count - i), 700, 15f, muted, 0, 0f, 0f);
+                break;
             }
             Person ps = new Person();
-            ps.side = 1;
+            ps.side = sc.side == 2 ? 2 : 1;
             ps.photo = sc.photo;
             roundel(cv, ps, n, hx + 15f, y, 15f);
-            float w = say(cv, hx + 38f, y, nm, 800, 17f, ink, 0, 0f, s.italic);
-            float w2 = say(cv, hx + 38f + w + 7f, y, sc.minute, 600, 16f, muted, 0, 0f, s.italic);
-            l.scorers.add(new RectF(hx, y - 15f, hx + 38f + w + 7f + w2, y + 15f));
-            hx += 38f + w + 7f + w2 + 26f;
-        }
-        if (leftOut > 0) say(cv, hx, y, "+" + leftOut, 700, 15f, muted, 0, 0f, 0f);
-        for (Scorer sc : all) {
-            if (sc.side != 2) continue;
             String nm = T(s, names(sc.name)[1]);
-            float w2 = width(sc.minute, 600, 16f, 0f), w = width(nm, 800, 17f, 0f);
-            float need = w2 + 7f + w + 30f + 15f + 30f;
-            if (ax - need < cx + 12f) {
-                rightOut++;
-                continue;
-            }
-            say(cv, ax, y, sc.minute, 600, 16f, muted, 2, 0f, s.italic);
-            say(cv, ax - w2 - 7f, y, nm, 800, 17f, ink, 2, 0f, s.italic);
-            Person ps = new Person();
-            ps.side = 2;
-            ps.photo = sc.photo;
-            roundel(cv, ps, n, ax - w2 - 7f - w - 30f, y, 15f);
-            l.scorers.add(new RectF(ax - w2 - 7f - w - 45f, y - 15f, ax, y + 15f));
-            ax -= w2 + w + 60f;
+            float w = say(cv, hx + 38f, y, nm, 800, 17f, ink, 0, 0f, s.italic);
+            say(cv, hx + 38f + w + 7f, y, sc.minute, 600, 16f, muted, 0, 0f, s.italic);
+            l.scorers.add(new RectF(hx, y - 15f, hx + need, y + 15f));
+            hx += need + 22f;
         }
-        if (rightOut > 0) say(cv, ax, y, "+" + rightOut, 700, 15f, muted, 2, 0f, 0f);
-        if (cv != null) {
-            fill.setShader(null);
-            fill.setColor(BoardColours.withAlpha(muted, 120));
-            cv.drawRect(cx - 0.5f, y - 13f, cx + 0.5f, y + 13f, fill);
-        }
+    }
+
+    /** A scorer's width in the strip: his photo, his last name, his minute. */
+    private float scorerW(Skin s, Scorer sc) {
+        return 38f + width(T(s, names(sc.name)[1]), 800, 17f, 0f) + 7f + width(sc.minute, 600, 16f, 0f);
+    }
+
+    /** The room "+n" takes after a scorer. */
+    private float more(int n) {
+        return 22f + width("+" + n, 700, 15f, 0f);
     }
 
     // ---- pictograms ------------------------------------------------------------------------------------------------------

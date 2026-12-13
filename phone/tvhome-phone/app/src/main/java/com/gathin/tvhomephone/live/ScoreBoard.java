@@ -542,6 +542,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         int goalN;
         /** The scorer's (or the player's) photo, head and shoulders; both clubs' crests; each may be null. */
         Bitmap photo, homeCrest, awayCrest;
+        /** Another game's competition's logo (null: not in, or the board's own game). */
+        Bitmap compLogo;
         Events.Alert alert;
         /** A substitution (or several at once): its OFF page, then its ON page, each player with picture and name. */
         SubsPage.Subs subs;
@@ -861,6 +863,18 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         }
         a.homeRows = home;
         a.awayRows = away;
+        // another game's: its clubs, score, colours, crests and competition (the crests and logo as enrich got them)
+        Game og = !d.own && d.alert != null ? d.alert.game : null;
+        if (og != null) {
+            a.other = com.gathin.broadcast.LowerThird.otherGame(og.homeName != null && !og.homeName.isEmpty() ? og.homeName : og.home,
+                    og.awayName != null && !og.awayName.isEmpty() ? og.awayName : og.away, og.home, og.away, og.homeScore, og.awayScore,
+                    null, null, d.homeColour & 0xFFFFFF, d.awayColour & 0xFFFFFF, null);
+            a.other.homeCrest = d.homeCrest;
+            a.other.awayCrest = d.awayCrest;
+            a.compSlug = og.slug == null ? "" : og.slug;
+            a.compName = og.leagueName != null && !og.leagueName.isEmpty() ? og.leagueName : og.league == null ? "" : og.league;
+            a.compIcon = d.compLogo;
+        }
         return a;
     }
 
@@ -3139,7 +3153,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      * looked up beside them, then it slides out; after PHOTO_WAIT_MS it goes without what hasn't come.
      */
     private void enrich(Drop d, Game g, String who, String club) {
-        boolean crests = !d.own && g != null && (d.homeCrest == null || d.awayCrest == null);
+        boolean crests = !d.own && g != null && (d.homeCrest == null || d.awayCrest == null || d.compLogo == null);
         if (who == null && !crests && d.milestone == null) {
             drop(d);
             return;
@@ -3180,7 +3194,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         }
         int px = Math.round(28 * c.getResources().getDisplayMetrics().density * 2);
         App.io.execute(() -> {
-            Bitmap photo = null, home = null, away = null, made = null;
+            Bitmap photo = null, home = null, away = null, made = null, comp = null;
             try {
                 if (!d.assist.isEmpty()) made = PlayerPhotos.get(c, d.assist, club, null);
                 // his id's picture first (FotMob's), then the name lookup (TheSportsDB's), then none (his initials)
@@ -3189,11 +3203,13 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 if (crests) {
                     home = LiveGames.picture(c, LiveGames.homeCrest(g), px);
                     away = LiveGames.picture(c, LiveGames.awayCrest(g), px);
+                    // and its competition's logo, for the pop-up's tab
+                    comp = LiveGames.picture(c, com.gathin.tvhomephone.sports.Competitions.logo(g), px);
                 }
             } catch (RuntimeException ignored) {
                 // without them
             }
-            Bitmap p = photo, hc = home, ac = away, mp = made;
+            Bitmap p = photo, hc = home, ac = away, mp = made, cl = comp;
             App.main.post(() -> {
                 if (done[0]) {
                     // out already without it: it swaps in as it comes
@@ -3207,6 +3223,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 if (mp != null) d.assistPhoto = mp;
                 if (hc != null) d.homeCrest = hc;
                 if (ac != null) d.awayCrest = ac;
+                if (cl != null) d.compLogo = cl;
                 one.run();
             });
         });

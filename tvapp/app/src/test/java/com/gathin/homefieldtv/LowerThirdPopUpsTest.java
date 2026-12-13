@@ -41,7 +41,7 @@ import java.util.List;
 
 /**
  * Homefield TV's notifications popping up on screen as the broadcast lower third (LowerThird): every kind the board says,
- * in every look, drawn whole for the screen before it comes, about 900 px wide at 1080p where the family put it, never
+ * in every look, drawn whole for the screen before it comes, about 600 px wide at 1080p where the family put it, never
  * over the board; the line-ups keeping their own bar; out of the board as before unless Pop up on screen is set; one at a
  * time, the rest waiting their turn; the board up all the while and after. Made-up clubs (Whitebrook v Riverside).
  */

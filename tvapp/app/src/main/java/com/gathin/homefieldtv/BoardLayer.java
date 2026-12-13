@@ -603,6 +603,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             try {
                 List<Game> all = SportsData.football(5 * 60_000L);
                 handGames = pickable(all);
+                todayGames = all;
                 if (byHand && BoardPrefs.NO_GAME.equals(handGame)) g = null;
                 else if (byHand && !handGame.isEmpty()) {
                     // A game chosen (Choose a game: GamePickerScreen) stays on every channel until it has been over a
@@ -629,6 +630,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** Today's games the by-hand line steps through (read off the main thread, with the match finding): those not over. */
     private volatile List<Game> handGames = new ArrayList<>();
+    /** Today's football as last read, over or not: another game's notification finds its clubs and competition here. */
+    private volatile List<Game> todayGames = new ArrayList<>();
 
     /** Pure: the games by hand can choose among: not over, live first. */
     static List<Game> pickable(List<Game> all) {
@@ -2463,6 +2466,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         Game g = game;
         d.own = a.own || g != null && g.id != null && g.id.equals(a.gameId);
         d.checked = true;
+        // another game's: its crests and its competition's logo asked for now, in memory by the time it pops up
+        if (!d.own) elsewhere(null, d.gameId);
         drop(d);
     }
 
@@ -2668,13 +2673,37 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     /** What an alert says as the lower third reads it, about the board's game as the board has it. */
     private final BoardDrop.Notes notes = new BoardDrop.Notes() {
         @Override public com.gathin.broadcast.LowerThird.Note note(BoardDrop.Drop d) {
-            return com.gathin.broadcast.LowerThird.note(alertOf(d, espnHome, espnAway), lowerThirdMatch());
+            com.gathin.broadcast.LowerThird.Alert a = alertOf(d, espnHome, espnAway);
+            if (!d.own) elsewhere(a, d.gameId);
+            return com.gathin.broadcast.LowerThird.note(a, lowerThirdMatch());
         }
 
         @Override public com.gathin.broadcast.LowerThird.Skin skin() {
             return bug.lowerThirdSkin();
         }
     };
+
+    /**
+     * Another game's notification (gameId's, from today's football): its clubs, colours and competition into a (null: only
+     * its crests and competition's logo asked for, so they are in memory when it pops up). Never waits for a picture: one
+     * not in yet is a roundel with the club's code, or the competition's letters.
+     */
+    private void elsewhere(com.gathin.broadcast.LowerThird.Alert a, String gameId) {
+        Game g = gameId == null ? null : byId(todayGames, gameId);
+        if (g == null) return;
+        int px = Math.max(48, Ui.px(96)), lp = Math.max(96, Ui.px(TryBoardsScreen.LOGO_PX));
+        if (a == null) {
+            Pics.prefetch(g.homeLogo, px, px, Pics.FIT);
+            Pics.prefetch(g.awayLogo, px, px, Pics.FIT);
+            Pics.prefetch(g.leagueLogo, lp, lp, Pics.FIT);
+            return;
+        }
+        a.other = com.gathin.broadcast.LowerThird.otherGame(full(g.homeName, g.home), full(g.awayName, g.away), nz(g.home), nz(g.away),
+                g.homeScore, g.awayScore, g.homeLogo, g.awayLogo, hex(g.homeColor), hex(g.awayColor), url -> Pics.get(url, px, px, Pics.FIT, null));
+        a.compSlug = nz(g.slug);
+        a.compName = boardComp(g);
+        a.compIcon = Pics.get(g.leagueLogo, lp, lp, Pics.FIT, null);
+    }
 
     /** Pure: an alert as the lower third reads it, with the line-ups (ESPN's rows) for its players' numbers and places. */
     static com.gathin.broadcast.LowerThird.Alert alertOf(BoardDrop.Drop d, List<String[]> home, List<String[]> away) {
@@ -3748,43 +3777,58 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     // ---- the card: lining the board up with the channel, and short notes -----------------------------------------------
 
     /**
-     * Top right, as the launcher's InStepCard: at a kick-off by the scores, "Set the scoreboard's clock with your
-     * channel's · Press OK as the game kicks off on your screen"; OK sets it and says so for a few seconds; Back, or four
-     * minutes with no OK, takes it away with nothing changed. Also a short note (what OK did, how to move the board).
+     * Top right, a small two-line card of dark glass (no live blur: a translucent fill, a thin white rim, a soft shadow): at
+     * a kick-off by the scores, "Sync the clock · Press OK at kick-off" (or at the second half), a green clock at its left;
+     * OK sets it and says so for a few seconds; Back, or four minutes with no OK, takes it away with nothing changed. Also a
+     * short note (what OK did, how to move the board) in the same card, its words fitted, a little wider where they need it.
+     * Its words are fitted as they are set, so a frame only draws.
      */
     private final class Card extends View {
+        /** Design pixels at 1080 lines: its size, the widest a note makes it, its corners, its place from the top right. */
+        private static final float W = 340f, H = 84f, MOST = 420f, RAD = 20f, EDGE = 60f;
         boolean asking;
-        private String title = "", line = "";
-        private final Paint ground = Dark.fill(0xF20B1033), dot = Dark.fill(0xFF3DDC84);
-        private final TextPaint titleP = Dark.text(30, 700, 0xFFFFFFFF), lineP = Dark.text(23, 500, 0xD0FFFFFF);
-        private final RectF r = new RectF();
+        private String title = "", line = "", after = "";
+        private boolean key;
+        private final Paint glass = Dark.fill(0xCC0E1222), rim = Dark.line(0x3DFFFFFF, 2f), shade = Dark.fill(0),
+                clock = Dark.line(0xFF3DDC84, 2.6f), pill = Dark.fill(0xFFFFFFFF);
+        private final TextPaint titleP = Dark.text(23, 700, 0xFFFFFFFF), lineP = Dark.text(18, 500, 0xB3FFFFFF),
+                keyP = Dark.text(11, 800, 0xFF0E1222);
+        private final RectF r = new RectF(), k = new RectF();
         private final Runnable gone = this::away;
+        private float w = Ui.f(W);
 
         Card(Context c) {
             super(c);
             setVisibility(GONE);
+            keyP.setTextAlign(Paint.Align.CENTER);
         }
 
         void ask(boolean second) {
             asking = true;
-            Game g = game;
-            title = "Set the scoreboard's clock with your channel's";
-            line = "Press OK as the " + (second ? "second half starts" : "game kicks off") + " on your screen"
-                    + (g == null ? "" : " · " + full(g.homeName, g.home) + " v " + full(g.awayName, g.away));
-            setVisibility(VISIBLE);
-            invalidate();
+            set("Sync the clock", "Press ", second ? " at the second half" : " at kick-off", true);
             h.removeCallbacks(gone);
             h.postDelayed(gone, CARD_WAIT_MS);
         }
 
         void note(String t, String l) {
             asking = false;
-            title = t;
-            line = l;
-            setVisibility(VISIBLE);
-            invalidate();
+            set(t, l, "", false);
             h.removeCallbacks(gone);
             if (moving == 0) h.postDelayed(gone, CARD_DONE_MS);
+        }
+
+        /** Its words, fitted once: the card as wide as they need, W to MOST. */
+        private void set(String t, String l, String a, boolean withKey) {
+            key = withKey;
+            float pad = Ui.f(68 + 22), keyW = withKey ? Ui.f(36) : 0f;
+            float need = Math.max(titleP.measureText(t), lineP.measureText(l) + keyW + lineP.measureText(a)) + pad;
+            w = Math.max(Ui.f(W), Math.min(Ui.f(MOST), need));
+            float room = w - pad;
+            title = TextFit.fit(t, titleP, room);
+            line = withKey ? l : TextFit.fit(l, lineP, room);
+            after = withKey ? TextFit.fit(a, lineP, Math.max(0f, room - lineP.measureText(l) - keyW)) : "";
+            setVisibility(VISIBLE);
+            invalidate();
         }
 
         void away() {
@@ -3794,16 +3838,34 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
 
         @Override protected void onDraw(Canvas c) {
-            float w = Math.max(titleP.measureText(title), lineP.measureText(line)) + Ui.f(110);
-            w = Math.min(w, Ui.f(1100));
-            float right = getWidth() - Ui.f(60), top = Ui.f(60);
-            r.set(right - w, top, right, top + Ui.f(118));
-            c.drawRoundRect(r, Ui.f(22), Ui.f(22), ground);
-            dot.setColor(asking ? 0xFF3DDC84 : Dark.ACCENT);
-            c.drawCircle(r.left + Ui.f(40), r.top + Ui.f(44), Ui.f(10), dot);
-            float tx = r.left + Ui.f(70), room = w - Ui.f(100);
-            c.drawText(TextFit.fit(title, titleP, room), tx, r.top + Ui.f(54), titleP);
-            c.drawText(TextFit.fit(line, lineP, room), tx, r.top + Ui.f(92), lineP);
+            float right = getWidth() - Ui.f(EDGE), top = Ui.f(EDGE), rad = Ui.f(RAD);
+            r.set(right - w, top, right, top + Ui.f(H));
+            // the soft shadow: a few faint layers under it, lower and wider each time
+            for (int i = 3; i >= 1; i--) {
+                shade.setColor((14 * (4 - i)) << 24);
+                float d = Ui.f(3f * i);
+                c.drawRoundRect(r.left - d, r.top + d, r.right + d, r.bottom + d * 2f, rad + d, rad + d, shade);
+            }
+            c.drawRoundRect(r, rad, rad, glass);
+            float in = rim.getStrokeWidth() / 2f;
+            c.drawRoundRect(r.left + in, r.top + in, r.right - in, r.bottom - in, rad, rad, rim);
+            // the clock: a ring and its two hands
+            float cx = r.left + Ui.f(38), cy = r.centerY(), cr = Ui.f(14);
+            clock.setColor(asking ? 0xFF3DDC84 : Dark.ACCENT);
+            c.drawCircle(cx, cy, cr, clock);
+            c.drawLine(cx, cy, cx, cy - cr * 0.6f, clock);
+            c.drawLine(cx, cy, cx + cr * 0.45f, cy, clock);
+            float tx = r.left + Ui.f(68);
+            c.drawText(title, tx, r.top + Ui.f(34), titleP);
+            float base = r.top + Ui.f(62);
+            c.drawText(line, tx, base, lineP);
+            if (!key) return;
+            // the remote's OK: a small white pill, "OK" dark in it
+            float kx = tx + lineP.measureText(line), kh = Ui.f(22), kc = base - Ui.f(6);
+            k.set(kx, kc - kh / 2f, kx + kh * 1.5f, kc + kh / 2f);
+            c.drawRoundRect(k, kh / 2f, kh / 2f, pill);
+            c.drawText("OK", k.centerX(), kc + keyP.getTextSize() * 0.36f, keyP);
+            c.drawText(after, k.right + Ui.f(3), base, lineP);
         }
     }
 
