@@ -20,8 +20,9 @@ import android.os.Process;
  * Homefield TV alone (its package, signed with this app's key) with the family's Ask AI key as the phone's "Send key to
  * the TVs" left it here (AiKey's private preferences), so Homefield TV can take it when it has none of its own; the key is
  * never logged. call("alert_switches") answers the same apps with the family's Notifications switches for a game's
- * football alerts (BoardAlert.KINDS), so Homefield TV's scoreboard holds back what the launcher's would. Nothing else is
- * served.
+ * football alerts (BoardAlert.KINDS), so Homefield TV's scoreboard holds back what the launcher's would. call("board_claim")
+ * takes Homefield TV's claim on the match alerts while its scoreboard is on (AlertRoute, HomefieldBoard.claim), from
+ * Homefield TV alone. Nothing else is served.
  */
 public final class SyncTokenProvider extends ContentProvider {
     static final String AUTHORITY = "com.gathin.tvhome.sync";
@@ -34,10 +35,18 @@ public final class SyncTokenProvider extends ContentProvider {
 
     @Override public Bundle call(String method, String arg, Bundle extras) {
         if (!"token".equals(method) && !"tmdb".equals(method) && !"aikey".equals(method)
-                && !com.gathin.broadcast.BoardAlert.ALERT_SWITCHES.equals(method) && !LOGO_EXTRAS.equals(method)) return null;
+                && !com.gathin.broadcast.BoardAlert.ALERT_SWITCHES.equals(method) && !LOGO_EXTRAS.equals(method)
+                && !com.gathin.broadcast.AlertRoute.BOARD_CLAIM.equals(method)) return null;
         Context c = getContext();
         int uid = Binder.getCallingUid();
         if (c == null || !sameSigner(c.getPackageManager(), uid)) throw new SecurityException("not one of the family's own apps");
+        if (com.gathin.broadcast.AlertRoute.BOARD_CLAIM.equals(method)) {
+            // Homefield TV's scoreboard claiming the match alerts for a few seconds, or letting them go (AlertRoute).
+            if (!isHomefieldTv(c.getPackageManager().getPackagesForUid(uid))) throw new SecurityException("the claim is Homefield TV's alone");
+            HomefieldBoard.claim(extras == null ? 0L : extras.getLong(com.gathin.broadcast.AlertRoute.CLAIM_MS, 0L),
+                    extras == null ? null : extras.getString(com.gathin.broadcast.AlertRoute.CLAIM_GAME));
+            return new Bundle();
+        }
         if (com.gathin.broadcast.BoardAlert.ALERT_SWITCHES.equals(method)) return switches(c, extras);
         if (LOGO_EXTRAS.equals(method)) return logoExtras(c);
         Bundle b = new Bundle();

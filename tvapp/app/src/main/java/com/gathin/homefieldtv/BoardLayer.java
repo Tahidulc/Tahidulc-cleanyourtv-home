@@ -544,6 +544,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (really) playedKey = key;
         // A stall or a dropped stream tried again on the same channel keeps the board, with what it last knew (BoardKeep).
         boolean playing = c != null && BoardKeep.playing(tv.live.state(), key, playedKey);
+        playingNow = playing;
         // The hub holds a game back to the channel watched now (or just before it was opened).
         if (really) InStep.watching(c.key, now);
         if (c != null && !finding && now >= nextFind) find(c, now);
@@ -2409,7 +2410,16 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             shownAt = now;
         }
         BoardInbox.following(following(started && BoardPrefs.on(c), g == null ? null : g.id, shownGame, shownAt, now));
+        // Every match alert claimed from the launcher while the board is on over a channel playing, a game on it or not
+        // (AlertRoute): they come out of the board (or pop up on the screen) and the launcher shows none of its own.
+        boolean on = BoardPrefs.on(c) && BoardPrefs.dropsOn(c);
+        boolean claims = com.gathin.broadcast.AlertRoute.claims(started, playingNow, !covered, on);
+        BoardInbox.claim(c, this, claims, g == null ? null : g.id, claims ? "" : !started ? "the live screen went"
+                : !playingNow ? "the channel isn't playing" : covered ? "something is over the picture" : "the scoreboard or its alerts are switched off");
     }
+
+    /** The channel playing, as last read (each second). */
+    private boolean playingNow;
 
     /** Whether the board takes the launcher's alerts now (the tests). */
     boolean takesAlerts() {
@@ -2584,8 +2594,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         dropping = true;
         BoardDrop.Drop first = drops.peekFirst();
         boolean var = first != null && first.varCheck;
-        // The board away (a pop-up, half time resting), or a goal's pop-up still to come: the alert waits for it.
-        if (!up || bug.closing() || popup != null && !popup.isOver() || goalOn() || pageBack != null || !var && restartWaiting()) {
+        // No board to come out of and none coming (no game on the channel, half time resting): the alert pops up on the
+        // screen instead (claimed from the launcher, it shows here or nowhere).
+        boolean boardless = !up && !covered && !(game != null && wantBase) && BoardPrefs.on(getContext());
+        // The board away a moment (its own pop-up), or a goal's pop-up still to come: the alert waits for it.
+        if (covered || !up && !boardless || bug.closing() || popup != null && !popup.isOver() || goalOn() || pageBack != null || !var && restartWaiting()) {
             h.postDelayed(nextDropRun, 1_500L);
             return;
         }
@@ -2607,7 +2620,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         int dh = dropHeight(bh);
         // Notifications up on the screen (PopUps): a card of its own in the board's look, where the family put it for a
         // board where this one is; else out of the board as always. Chosen as each comes, never while one is out.
-        boolean pop = out == null ? popsOnScreen() : drop.detached();
+        boolean pop = out == null ? popsOnScreen() || boardless : drop.detached();
         if (pop) {
             popUp(d, dh, many ? Math.max(shortRoom(bh, popRoom()), Math.min(popRoom(), bh * 16)) : shortRoom(bh, popRoom()));
         } else {

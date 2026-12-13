@@ -288,7 +288,11 @@ final class MoreAlerts {
                 f.awayColour = g.awayColor;
                 f.onHome = () -> ScoreCard.show(s, d);
                 AlertLog.note(s, "card queued: half time " + AlertLog.game(g) + " " + d.score + (st.wholeGame ? " (read after the break: possession is the game's so far)" : ""));
-                MAIN.post(() -> LineupCard.showHalfTime(s, f));
+                MAIN.post(() -> {
+                    // Homefield TV's scoreboard claiming the alerts (or up in front): half time out of it, no card here.
+                    if (NotifyPrefs.allowed(s, d, NotifyPrefs.homeNow()) && HomefieldBoard.take(s, d)) return;
+                    LineupCard.showHalfTime(s, f);
+                });
             } catch (RuntimeException e) {
                 AlertLog.note(s, "card failed to build: half time " + AlertLog.game(g) + ": " + e);
             }
