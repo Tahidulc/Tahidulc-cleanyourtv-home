@@ -102,6 +102,8 @@ public class PlayerActivity extends AppCompatActivity {
     private final Handler h = new Handler(Looper.getMainLooper());
     /** The newer parts: the rewind's bar, the alert waiting, a goal elsewhere, the touch lock, on a TV (PlayerExtras). */
     private PlayerExtras extras;
+    /** The family's logo cover over the channel's own logo, where it was lined up (PlayerCover). */
+    private com.gathin.broadcast.BadgeCoverView cover;
     /** The match centre's button on the top bar, while the channel shows a game. */
     private ImageButton matchButton;
     private Library lib;
@@ -285,6 +287,7 @@ public class PlayerActivity extends AppCompatActivity {
                 // The match centre first, then the touch lock holds, then out.
                 // Moving the scoreboard first (Back keeps where it was put), then the match centre, then the touch
                 // lock holds, then out. The scoreboard's or the logo's menu before all of them.
+                if (cover != null && cover.back()) return;
                 if (extras.closeMenu()) return;
                 if (extras.endAdjust()) return;
                 // A card picked on the ad-break screen: let go first.
@@ -371,6 +374,7 @@ public class PlayerActivity extends AppCompatActivity {
         if (pipSupported()) setPictureInPictureParams(pipParams());
         h.postDelayed(tick, TICK_MS);
         extras.start();
+        cover.start();
         replayFrom(getIntent());
         // Opened as the app was left from the Live TV guide: straight into the small window.
         if (pipNow) {
@@ -412,6 +416,7 @@ public class PlayerActivity extends AppCompatActivity {
         captions.pause();
         h.removeCallbacks(tick);
         if (!isInPictureInPictureMode()) extras.stop();
+        if (!isInPictureInPictureMode()) cover.stop();
         // Still playing in the small window.
         if (isInPictureInPictureMode()) return;
         // Back to the guide it came from: the stream plays on there. Otherwise (home, the screen off) it stops.
@@ -635,6 +640,7 @@ public class PlayerActivity extends AppCompatActivity {
         if (pb.paused()) pb.resume();
         aspect = Aspect.get(store, ch.key, landscape);
         video.apply(aspect);
+        if (cover != null) cover.refresh();
         if (swiped) {
             // A swipe: its channel card says what's on; the panel, when up, follows the change; the tile goes.
             if (panelShown()) showPanel();
@@ -1690,6 +1696,19 @@ public class PlayerActivity extends AppCompatActivity {
             if (sheet != null) sheet.dismiss();
         });
         extras.options(box);
+        // The logo cover: lined up over the channel's logo (drag, pinch, Done), or off again for this channel.
+        action(c, box, R.drawable.live_ic_edit, R.string.logo_cover, () -> {
+            if (sheet != null) sheet.dismiss();
+            hideOverlay();
+            cover.align();
+        });
+        if (PlayerCover.has(c, cur)) {
+            action(c, box, R.drawable.live_ic_hide, R.string.logo_cover_remove, () -> {
+                if (sheet != null) sheet.dismiss();
+                cover.remove();
+                Toast.makeText(c, R.string.logo_cover_removed, Toast.LENGTH_SHORT).show();
+            });
+        }
         action(c, box, R.drawable.live_ic_replay, R.string.live_restart, () -> {
             if (sheet != null) sheet.dismiss();
             restart();
@@ -2073,6 +2092,9 @@ public class PlayerActivity extends AppCompatActivity {
         captionView = new com.gathin.tvhomephone.captions.CaptionView(this);
         captionView.setPadding(0, 0, 0, Ui.dp(this, 30));
         root.addView(captionView, new FrameLayout.LayoutParams(-1, -1));
+        // The logo cover: over the picture and its gestures (it takes a touch only while being lined up).
+        cover = PlayerCover.view(this, () -> cur, pb, video);
+        root.addView(cover, new FrameLayout.LayoutParams(-1, -1));
 
         ring = new LoadingRing(this);
         root.addView(ring, LoadingRing.over());
