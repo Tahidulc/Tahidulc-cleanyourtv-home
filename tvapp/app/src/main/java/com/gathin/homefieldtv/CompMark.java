@@ -20,8 +20,8 @@ final class CompMark {
 
     private static final RectF R = new RectF();
     private static final Paint IMAGE = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
-    private static int tintFor;
-    private static PorterDuffColorFilter tint;
+    /** One tint per ink, made once: rows in different inks drawn in turn make nothing each frame. */
+    private static final android.util.SparseArray<PorterDuffColorFilter> TINTS = new android.util.SparseArray<>();
 
     /**
      * The mark of logo (slug, name: the competition) in a size-square slot, its left at x and its middle at cy, white icons
@@ -36,9 +36,11 @@ final class CompMark {
         float bw = b.getWidth() * s, bh = b.getHeight() * s;
         R.set(x + (size - bw) / 2f, cy - bh / 2f, x + (size + bw) / 2f, cy + bh / 2f);
         if (ic.white) {
-            if (tint == null || tintFor != ink) {
-                tintFor = ink;
-                tint = new PorterDuffColorFilter(ink | 0xFF000000, PorterDuff.Mode.SRC_IN);
+            int key = ink | 0xFF000000;
+            PorterDuffColorFilter tint = TINTS.get(key);
+            if (tint == null) {
+                if (TINTS.size() >= 16) TINTS.clear();
+                TINTS.put(key, tint = new PorterDuffColorFilter(key, PorterDuff.Mode.SRC_IN));
             }
             IMAGE.setColorFilter(tint);
         } else {

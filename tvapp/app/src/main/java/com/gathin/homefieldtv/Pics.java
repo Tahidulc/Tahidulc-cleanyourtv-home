@@ -483,15 +483,35 @@ final class Pics {
     }
 
     private static Job take(ArrayDeque<Job> q, Key k) {
-        for (Iterator<Job> it = q.iterator(); it.hasNext(); ) {
-            Job j = it.next();
-            if (j.key.equals(k)) {
-                it.remove();
-                return j;
-            }
-        }
-        return null;
+        // No iterator (asked for again each frame while it waits: nothing made per frame). Under waiting's lock.
+        FINDER.key = k;
+        FINDER.found = null;
+        q.removeFirstOccurrence(FINDER);
+        Job j = FINDER.found;
+        FINDER.key = null;
+        FINDER.found = null;
+        return j;
     }
+
+    /** Matches the Job with its key (ArrayDeque.removeFirstOccurrence asks it), keeping the one it matched. */
+    private static final class Finder {
+        Key key;
+        Job found;
+
+        @Override public boolean equals(Object o) {
+            if (o instanceof Job && key != null && ((Job) o).key.equals(key)) {
+                found = (Job) o;
+                return true;
+            }
+            return false;
+        }
+
+        @Override public int hashCode() {
+            return key == null ? 0 : key.hashCode();
+        }
+    }
+
+    private static final Finder FINDER = new Finder();
 
     /** Already loaded at that size (no load started). */
     static Bitmap cached(String url, int w, int h, int mode) {
