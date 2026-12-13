@@ -11,6 +11,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.TextPaint;
 import android.view.KeyEvent;
 import android.view.View;
@@ -25,9 +26,11 @@ import com.gathin.homefieldtv.sports.Espn;
 import com.gathin.homefieldtv.sports.F1;
 import com.gathin.homefieldtv.sports.Game;
 import com.gathin.homefieldtv.sports.InStep;
+import com.gathin.homefieldtv.sports.KitInk;
 import com.gathin.homefieldtv.sports.Matching;
 import com.gathin.homefieldtv.sports.SportsData;
 import com.gathin.homefieldtv.sports.Squad;
+import com.gathin.homefieldtv.sports.TodayFeed;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -132,6 +135,9 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         if (hub != null) hub.invalidate();
     }
 
+    /** For previews and tests: a competition's logo by its slug, drawn ones (no league's logo is kept in the app). */
+    final Map<String, Bitmap> previewCompLogos = new HashMap<>();
+
     /** For previews: a driver's pictures from these addresses (drawn ones) instead of formula1.com's: {him, his car}. */
     final Map<F1.Standing, String[]> previewPictures = new HashMap<>();
 
@@ -162,7 +168,13 @@ final class SportsScreen extends Screen implements DialogCard.Host {
     @Override void shown() {
         tv.live.stop();
         tv.live.place(null);
+        showing = true;
         if (!Exec.inline) {
+            openedAt = System.nanoTime();
+            firstTimed = false;
+            // What was shown last, at once (in order for now); then read again (TodayFeed).
+            List<SportsData.Item> kept = TodayFeed.last();
+            if (today.isEmpty() && !kept.isEmpty()) apply(kept, "memory", false);
             load();
             if (section == TABLES) askTable();
             if (section == FORMULA) askF1();
@@ -172,7 +184,9 @@ final class SportsScreen extends Screen implements DialogCard.Host {
     }
 
     @Override void hidden() {
+        showing = false;
         h.removeCallbacks(refresh);
+        h.removeCallbacks(applyLater);
         h.removeCallbacks(askChannels);
         h.removeCallbacks(rested);
     }
@@ -209,24 +223,66 @@ final class SportsScreen extends Screen implements DialogCard.Host {
 
     // ---- reading ----------------------------------------------------------------------------------------------------
 
+    /**
+     * Today's games read again (TodayFeed): on the page's own threads at the ordinary priority, never behind the start's
+     * quiet work or a guide's download; what was kept shown first, each competition put in as it lands.
+     */
     private void load() {
         h.removeCallbacks(refresh);
-        Exec.io(() -> {
-            List<SportsData.Item> got = SportsData.load(20_000L);
-            Exec.main(() -> {
-                String was = focus < items.size() ? items.get(focus).key : "";
-                today = new ArrayList<>(got);
-                items = listFor(section);
-                loading = false;
-                focus = 0;
-                for (int i = 0; i < items.size(); i++) if (items.get(i).key.equals(was)) focus = i;
-                if (zone == SIDES && !football(chosen())) zone = LIST;
-                hub.laidOut();
-                askChannelsSoon();
-                restSoon();
-                h.postDelayed(refresh, REFRESH_MS);
-            });
-        });
+        TodayFeed.open(tv.getCacheDir(), TodayFeed.FRESH_MS, (got, source, done) -> Exec.main(() -> took(got, source, done)));
+    }
+
+    /** The page's latest games from TodayFeed (main thread): put in at most every APPLY_MS; the next read after the last. */
+    private void took(List<SportsData.Item> got, String source, boolean done) {
+        pendingGot = got;
+        pendingSource = source;
+        pendingDone |= done;
+        long since = SystemClock.uptimeMillis() - appliedAt;
+        h.removeCallbacks(applyLater);
+        if (done || since >= APPLY_MS) applyLater.run();
+        else h.postDelayed(applyLater, APPLY_MS - since);
+    }
+
+    private List<SportsData.Item> pendingGot;
+    private String pendingSource = "";
+    private boolean pendingDone, showing, firstTimed;
+    private long appliedAt, openedAt;
+    /** The page's list is put in at most this often while the competitions land. */
+    private static final long APPLY_MS = 250L;
+
+    private final Runnable applyLater = () -> {
+        List<SportsData.Item> got = pendingGot;
+        if (got == null) return;
+        boolean done = pendingDone;
+        pendingGot = null;
+        pendingDone = false;
+        apply(got, pendingSource, done);
+    };
+
+    /** Today's games put on the page (main thread), the remote kept on the game it was on. */
+    private void apply(List<SportsData.Item> got, String source, boolean done) {
+        appliedAt = SystemClock.uptimeMillis();
+        if (!got.isEmpty() || done) {
+            String was = focus < items.size() ? items.get(focus).key : "";
+            today = new ArrayList<>(got);
+            items = listFor(section);
+            loading = false;
+            focus = 0;
+            for (int i = 0; i < items.size(); i++) if (items.get(i).key.equals(was)) focus = i;
+            if (zone == SIDES && !football(chosen())) zone = LIST;
+            if (hub != null) hub.laidOut();
+            askChannelsSoon();
+            restSoon();
+            if (!firstTimed && openedAt != 0) {
+                firstTimed = true;
+                com.gathin.homefieldtv.engine.Perf.ms("sports.open→firstGames", (System.nanoTime() - openedAt) / 1_000_000L,
+                        source + " " + got.size() + " games");
+            }
+        }
+        if (done && showing) {
+            h.removeCallbacks(refresh);
+            h.postDelayed(refresh, REFRESH_MS);
+        }
     }
 
     private void askChannelsSoon() {
@@ -705,6 +761,9 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         String home = "", away = "", kickOff = "", clock = "", homeGoals = "", awayGoals = "";
         boolean scored, live, over, coloured;
         int homeC, awayC;
+        /** The figures' ink on each side's box (KitInk) and whether it wants a halo, worked out with the look. */
+        int homeInk, awayInk;
+        boolean homeHalo, awayHalo;
         final Paint wash = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
     }
 
@@ -724,7 +783,11 @@ final class SportsScreen extends Screen implements DialogCard.Host {
     private final class Hub extends View {
         /** Today's list and the big card beside it (the mock-ups' .sh-list, .sh-big). */
         private static final float LIST_X = 90f, LIST_W = 960f, LIST_TOP = 248f, ROW = 76f, ROW_GAP = 8f, HEAD = 35.4f, HEAD_GAP = 8f;
+        /** A row's competition: its mark (the two lines of its small capitals high), the gap, its words' room. */
+        private static final float CMP_MARK = 24f, CMP_GAP = 7f, CMP_TEXT_W = 72f;
         private static final float CARD_X = 1090f, CARD_W = 740f, CARD_TOP = 248f, CARD_H = 690f, CARD_TOP_H = 360f;
+        /** The game card's competition mark (its words' height and a little). */
+        private static final float BIG_MARK = 24f;
         private final Ground ground = new Ground(this);
         private final ClubLook.Pills pills = new ClubLook.Pills(SECTIONS, 48f, 19f, 20f, 0.06f);
         private final Frost big = new Frost(Look07.MAT_DARK);
@@ -886,7 +949,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         private RowLook look(SportsData.Item it) {
             RowLook l = new RowLook();
             l.cmp = tag(it.comp);
-            for (int i = 0; i < l.cmp.length; i++) l.cmp[i] = Ui.fit(l.cmp[i], cmpP, x(100f));
+            for (int i = 0; i < l.cmp.length; i++) l.cmp[i] = Ui.fit(l.cmp[i], cmpP, x(CMP_TEXT_W));
             l.home = Ui.fit(it.home, sideP, x(260f));
             l.away = Ui.fit(it.away, sideP, x(260f));
             l.live = it.live;
@@ -909,11 +972,85 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             l.coloured = hc != 0 && ac != 0;
             l.homeC = hc != 0 ? hc : 0x33FFFFFF;
             l.awayC = ac != 0 ? ac : 0x33FFFFFF;
+            // A side with no colour has a see-through box on the dark row: its ground is the row's.
+            int hg = (l.homeC >>> 24) == 0xFF ? l.homeC : 0xFF202228, ag = (l.awayC >>> 24) == 0xFF ? l.awayC : 0xFF202228;
+            l.homeInk = KitInk.on(hg);
+            l.awayInk = KitInk.on(ag);
+            l.homeHalo = KitInk.halo(l.homeInk, hg);
+            l.awayHalo = KitInk.halo(l.awayInk, ag);
             if (l.coloured) {
                 l.wash.setShader(new LinearGradient(0, 0, x(LIST_W), 0, new int[]{hc, hc & 0x00FFFFFF, ac & 0x00FFFFFF, ac},
                         new float[]{0.08f, 0.42f, 0.58f, 0.92f}, Shader.TileMode.CLAMP));
             }
             return l;
+        }
+
+        /** A game's competition mark (CompMark), size design px square, its left at left and its middle at cy. */
+        private void compMark(Canvas c, SportsData.Item it, float left, float cy, float size, int ink, int alpha) {
+            String slug = it.game != null && it.game.slug != null && !it.game.slug.isEmpty() ? it.game.slug : it.kind;
+            compMark(c, slug, it.comp, it.compLogo, left, cy, size, ink, alpha);
+        }
+
+        private void compMark(Canvas c, String slug, String name, String logo, float left, float cy, float size, int ink, int alpha) {
+            Bitmap b = previewCompLogos.get(slug);
+            if (b == null && !Exec.inline) {
+                String url = logo != null && !logo.isEmpty() ? logo : compUrls.get(slug);
+                if (url == null) {
+                    url = CompMark.url(null, slug);
+                    compUrls.put(slug, url);
+                }
+                if (!url.isEmpty()) b = pic(url, size);
+            }
+            CompMark.draw(c, b, slug, name, left, cy, x(size), ink, alpha);
+        }
+
+        /** Each competition's logo address by its slug, worked out once. */
+        private final Map<String, String> compUrls = new HashMap<>();
+
+        /** The game card's words' inks on its top: each side's name on its colour, the score and clock across both. */
+        private void inks(int hc, int ac) {
+            boolean light = Motion.light();
+            // Worked out again only when the colours, the look or the words change (never each frame).
+            if (hc == inksH && ac == inksA && light == inksLight && bigComp == inksComp) return;
+            inksH = hc;
+            inksA = ac;
+            inksLight = light;
+            inksComp = bigComp;
+            // The shade falling down the top (none in Light): what each line of words is really on.
+            int hName = light ? hc : KitInk.shaded(hc, shadeAt(226f)), aName = light ? ac : KitInk.shaded(ac, shadeAt(226f));
+            int hComp = light ? hc : KitInk.shaded(hc, shadeAt(40f)), aComp = light ? ac : KitInk.shaded(ac, shadeAt(40f));
+            int hMid = light ? hc : KitInk.shaded(hc, shadeAt(197f)), aMid = light ? ac : KitInk.shaded(ac, shadeAt(197f));
+            // A long name runs on past the slant onto the away side's colour: an ink both can read then.
+            boolean crosses = x(28f + BIG_MARK + 10f) + compBigP.measureText(bigComp) > x(CARD_W * 0.5f);
+            if (crosses) ink(compBigP, KitInk.onBoth(hComp, aComp), hComp, aComp);
+            else ink(compBigP, KitInk.on(hComp), hComp);
+            homeNameInk = KitInk.on(hName);
+            awayNameInk = KitInk.on(aName);
+            homeNameHalo = KitInk.halo(homeNameInk, hName);
+            awayNameHalo = KitInk.halo(awayNameInk, aName);
+            int mid = KitInk.onBoth(hMid, aMid);
+            scoreBigP.setColor(mid);
+            // The score's own soft shadow, the other colour's when it is dark on light.
+            scoreBigP.setShadowLayer(Ui.f(20f), 0, Ui.f(6f), mid == KitInk.DARK ? 0x66FFFFFF : 0x73000000);
+            ink(clockBigP, mid, hMid, aMid);
+        }
+
+        private int homeNameInk = 0xFFFFFFFF, awayNameInk = 0xFFFFFFFF, inksH, inksA;
+        private boolean inksLight;
+        private String inksComp;
+        private boolean homeNameHalo, awayNameHalo;
+
+        /** p in ink, with a soft halo of the other colour when ink is under READABLE on a ground. */
+        private void ink(TextPaint p, int ink, int... grounds) {
+            p.setColor(ink);
+            if (KitInk.halo(ink, grounds)) p.setShadowLayer(x(3f), 0, 0, KitInk.haloOf(ink));
+            else p.clearShadowLayer();
+        }
+
+        /** The card top's shade at design y (its gradient: 10 % black at the top to 45 % at its foot). */
+        private float shadeAt(float y) {
+            float t = Math.max(0f, Math.min(1f, y / CARD_TOP_H));
+            return (0x1A + (0x73 - 0x1A) * t) / 255f;
         }
 
         private Bitmap pic(String url, float size) {
@@ -1072,11 +1209,14 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             // The competition in small capitals.
             cmpP.setColor(Theme.mix(Look07.L2 | 0xFF000000, 0xFF000000, k));
             cmpP.setAlpha(Math.round(0xBD + (0x99 - 0xBD) * k));
+            // Its mark first (the gap kept when it has none), its words beside it.
+            compMark(c, it, x(16f), cy, CMP_MARK, Theme.mix(0xFFFFFFFF, 0xFF000000, k), cmpP.getAlpha());
+            float cmpX = x(16f + CMP_MARK + CMP_GAP);
             if (l.cmp.length == 1) {
-                c.drawText(l.cmp[0], x(18f), Type.centred(cmpP, cy), cmpP);
+                c.drawText(l.cmp[0], cmpX, Type.centred(cmpP, cy), cmpP);
             } else {
-                c.drawText(l.cmp[0], x(18f), Type.centred(cmpP, cy - x(7.8f)), cmpP);
-                c.drawText(l.cmp[1], x(18f), Type.centred(cmpP, cy + x(7.8f)), cmpP);
+                c.drawText(l.cmp[0], cmpX, Type.centred(cmpP, cy - x(7.8f)), cmpP);
+                c.drawText(l.cmp[1], cmpX, Type.centred(cmpP, cy + x(7.8f)), cmpP);
             }
             // The sides with their crests.
             image(c, it.homeLogo, x(137f), cy, 34f, 255);
@@ -1087,8 +1227,8 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             // The score in the sides' colours, or the kick-off.
             if (l.scored) {
                 float bx = x(453f);
-                bx = goalBox(c, bx, cy, l.homeGoals, l.homeC) + x(4f);
-                goalBox(c, bx, cy, l.awayGoals, l.awayC);
+                bx = goalBox(c, bx, cy, l.homeGoals, l.homeC, l.homeInk, l.homeHalo) + x(4f);
+                goalBox(c, bx, cy, l.awayGoals, l.awayC, l.awayInk, l.awayHalo);
             } else {
                 float kw = Math.max(x(88f), koP.measureText(l.kickOff) + x(24f));
                 r.set(x(497f) - kw / 2f, cy - x(23f), x(497f) + kw / 2f, cy + x(23f));
@@ -1110,7 +1250,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         }
 
         /** A side's goals in a box of its colour (Barlow Condensed, dark figures on a light colour); its right edge. */
-        private float goalBox(Canvas c, float left, float cy, String goals, int colour) {
+        private float goalBox(Canvas c, float left, float cy, String goals, int colour, int ink, boolean halo) {
             float bw = Math.max(x(42f), goalsP.measureText(goals) + x(16f));
             r.set(left, cy - x(23f), left + bw, cy + x(23f));
             fill.setColor(colour);
@@ -1120,8 +1260,11 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             line.setColor(0x38FFFFFF);
             c.drawRoundRect(r, x(11f), x(11f), line);
             line.setStyle(Paint.Style.FILL);
-            goalsP.setColor(ClubLook.luminance(colour) > 0.45 && (colour >>> 24) == 0xFF ? 0xFF111111 : 0xFFFFFFFF);
+            // Dark figures on a light kit (white, yellow, light grey), white on a dark one; a halo when neither reads well.
+            goalsP.setColor(ink);
+            if (halo) goalsP.setShadowLayer(x(2.5f), 0, 0, KitInk.haloOf(ink));
             c.drawText(goals, r.centerX() - goalsP.measureText(goals) / 2f, Cine.mid(goalsP, cy), goalsP);
+            if (halo) goalsP.clearShadowLayer();
             return r.right;
         }
 
@@ -1135,7 +1278,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             bigReds = reds;
             RowLook l = looks.get(it);
             if (l == null) l = look(it);
-            bigComp = Ui.fit(it.comp.toUpperCase(Locale.UK), compBigP, x(CARD_W - 200f));
+            bigComp = Ui.fit(it.comp.toUpperCase(Locale.UK), compBigP, x(CARD_W - 200f - BIG_MARK - 10f));
             bigHome = Ui.fit(it.home, teamBigP, x(190f));
             bigAway = Ui.fit(it.away, teamBigP, x(190f));
             bigScore = l.scored ? l.homeGoals + "–" + l.awayGoals : l.kickOff;
@@ -1204,8 +1347,11 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 c.drawPath(topShape, stripes);
                 c.drawPath(topShape, shade);
             }
-            // The competition and LIVE.
-            c.drawText(bigComp, x(28f), Type.centred(compBigP, x(40f)), compBigP);
+            // The words on the two sides' colours in an ink each can read (KitInk), the shade under them counted.
+            inks(hc, ac);
+            // The competition (its mark, then its name: on the home side's colour) and LIVE.
+            compMark(c, it, x(28f), x(40f), BIG_MARK, compBigP.getColor(), 255);
+            c.drawText(bigComp, x(28f + BIG_MARK + 10f), Type.centred(compBigP, x(40f)), compBigP);
             if (it.live) Pills.live(c, x(CARD_W - 28f) - liveW, x(40f));
             // The two sides: crests and names; the one the remote is on ringed (Right from the list).
             for (int s = 0; s < 2; s++) {
@@ -1221,6 +1367,13 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 }
                 image(c, s == 0 ? it.homeLogo : it.awayLogo, cx, x(152f), 100f, 255);
                 String nm = s == 0 ? bigHome : bigAway;
+                // Each name in its own side's ink (KitInk): dark on a white or yellow kit, white on navy or red.
+                teamBigP.setColor(s == 0 ? homeNameInk : awayNameInk);
+                if (s == 0 ? homeNameHalo : awayNameHalo) {
+                    teamBigP.setShadowLayer(x(3f), 0, 0, KitInk.haloOf(s == 0 ? homeNameInk : awayNameInk));
+                } else {
+                    teamBigP.clearShadowLayer();
+                }
                 c.drawText(nm, cx - teamBigP.measureText(nm) / 2f, Type.centred(teamBigP, x(226f)), teamBigP);
             }
             // The score huge, the clock under it (a red card when one has been shown).
@@ -1368,7 +1521,9 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 boolean sel = i == league;
                 leagueP.setTypeface(Type.face(sel ? Type.SEMIBOLD : Type.MEDIUM));
                 leagueP.setColor(k > 0.5f ? Look07.INK : sel ? Look07.L1 : Look07.L2);
-                c.drawText(Espn.TABLES[i][1], x(LEAGUE_X + 32f), Type.centred(leagueP, r.centerY()), leagueP);
+                compMark(c, Espn.TABLES[i][0], Espn.TABLES[i][1], "", x(LEAGUE_X + 30f), r.centerY(), 24f,
+                        k > 0.5f ? Look07.INK : 0xFFFFFFFF, k > 0.5f || sel ? 255 : 0xC0);
+                c.drawText(Espn.TABLES[i][1], x(LEAGUE_X + 30f + 24f + 10f), Type.centred(leagueP, r.centerY()), leagueP);
             }
             // The table on glass: its head, then a row a club, kept in sight round the remote.
             int n = t == null ? 0 : t.size();

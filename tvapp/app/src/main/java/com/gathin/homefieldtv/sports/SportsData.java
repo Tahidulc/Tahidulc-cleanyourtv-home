@@ -71,16 +71,23 @@ public final class SportsData {
         return out;
     }
 
+    /** ESPN's day for its scoreboards (dates=) runs from about this hour GMT to the same hour the next day. */
+    static final int ESPN_DAY_FROM_GMT = 6;
+
     /**
      * Pure: the days whose games can be on now: the TV's own day, and the day in GMT when that is another (a TV set to a
-     * time zone far from Britain's, where an evening's games in Europe fall on its tomorrow or its yesterday).
+     * time zone far from Britain's, where an evening's games in Europe fall on its tomorrow or its yesterday); and before
+     * ESPN_DAY_FROM_GMT in the morning GMT, the day before too, as ESPN's day has a game still on after midnight on it.
      */
     static List<LocalDate> days(long now, ZoneId zone) {
         List<LocalDate> out = new ArrayList<>();
         java.time.Instant at = java.time.Instant.ofEpochMilli(now);
-        LocalDate own = at.atZone(zone).toLocalDate(), gmt = at.atZone(java.time.ZoneOffset.UTC).toLocalDate();
+        java.time.ZonedDateTime utc = at.atZone(java.time.ZoneOffset.UTC);
+        LocalDate own = at.atZone(zone).toLocalDate(), gmt = utc.toLocalDate();
         out.add(own);
         if (!gmt.equals(own)) out.add(gmt);
+        LocalDate espn = gmt.minusDays(1);
+        if (utc.getHour() < ESPN_DAY_FROM_GMT && !out.contains(espn)) out.add(espn);
         return out;
     }
 
@@ -109,25 +116,42 @@ public final class SportsData {
         line(FOOTBALL + ":" + g.id).add(at, g, g.homeScore + "-" + g.awayScore + "|" + g.state + "|" + g.goals.size() + "|" + g.reds.size());
     }
 
-    /** Everything for the hub now, in order (see order()). Off the main thread. */
+    /** Everything for the hub now, in order (see order()), one feed after another. Off the main thread (TodayFeed reads them side by side). */
     public static List<Item> load(long freshMs) {
         List<Item> out = new ArrayList<>();
         for (Game g : football(freshMs)) out.add(item(g));
+        for (String feed : MORE) out.addAll(more(feed));
+        return order(out, System.currentTimeMillis());
+    }
+
+    /** The hub's other sports, a feed each: the NFL, the NBA, the two tennis tours, UFC's card. */
+    static final String[] MORE = {"nfl", "nba", "atp", "wta", "ufc"};
+
+    /** One of the other sports' feeds (MORE) as the hub's items; empty when it does not answer. Off the main thread. */
+    static List<Item> more(String feed) {
+        List<Item> out = new ArrayList<>();
         try {
-            for (MoreSports.Match m : MoreSports.nfl()) out.add(item(NFL, "NFL", m));
-            for (MoreSports.Match m : MoreSports.nba()) out.add(item(NBA, "NBA", m));
+            switch (feed) {
+                case "nfl":
+                    for (MoreSports.Match m : MoreSports.nfl()) out.add(item(NFL, "NFL", m));
+                    break;
+                case "nba":
+                    for (MoreSports.Match m : MoreSports.nba()) out.add(item(NBA, "NBA", m));
+                    break;
+                case "atp":
+                case "wta":
+                    for (SportBoard b : MoreSports.tennis(feed)) out.add(item(TENNIS, feed.toUpperCase(Locale.UK), b));
+                    break;
+                case "ufc":
+                    for (SportBoard b : MoreSports.ufc()) out.add(item(FIGHT, b.event.isEmpty() ? "UFC" : b.event, b));
+                    break;
+                default:
+                    break;
+            }
         } catch (RuntimeException ignored) {
             // the other sports when they answer
         }
-        try {
-            for (String tour : new String[]{"atp", "wta"}) {
-                for (SportBoard b : MoreSports.tennis(tour)) out.add(item(TENNIS, tour.toUpperCase(Locale.UK), b));
-            }
-            for (SportBoard b : MoreSports.ufc()) out.add(item(FIGHT, b.event.isEmpty() ? "UFC" : b.event, b));
-        } catch (RuntimeException ignored) {
-            // the same
-        }
-        return order(out, System.currentTimeMillis());
+        return out;
     }
 
     /** A football game as the hub lists it (a kick-off reminder's game page opens on it too). */

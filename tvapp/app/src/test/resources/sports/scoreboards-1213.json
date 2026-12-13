@@ -1,0 +1,1123 @@
+{
+"eng.1": {
+"events": [
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "LDDDD",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C00",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9000",
+"id": "9000",
+"shortDisplayName": "Club 9000"
+}
+},
+{
+"form": "LLDWW",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C01",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9001",
+"id": "9001",
+"shortDisplayName": "Club 9001"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 9:00 AM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T14:00Z",
+"id": "778746"
+},
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "DDDLW",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C02",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9002",
+"id": "9002",
+"shortDisplayName": "Club 9002"
+}
+},
+{
+"form": "DLDLW",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C03",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9003",
+"id": "9003",
+"shortDisplayName": "Club 9003"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 9:00 AM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T14:00Z",
+"id": "778745"
+},
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "LWLLD",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C04",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9004",
+"id": "9004",
+"shortDisplayName": "Club 9004"
+}
+},
+{
+"form": "DDWLW",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C05",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9005",
+"id": "9005",
+"shortDisplayName": "Club 9005"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 9:00 AM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T14:00Z",
+"id": "778741"
+},
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "LWLWL",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C06",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9006",
+"id": "9006",
+"shortDisplayName": "Club 9006"
+}
+},
+{
+"form": "DDWDL",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C07",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9007",
+"id": "9007",
+"shortDisplayName": "Club 9007"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 11:30 AM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T16:30Z",
+"id": "779208"
+},
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "DDLLW",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C08",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9008",
+"id": "9008",
+"shortDisplayName": "Club 9008"
+}
+},
+{
+"form": "DWLLD",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C09",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9009",
+"id": "9009",
+"shortDisplayName": "Club 9009"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 2:00 PM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T19:00Z",
+"id": "779207"
+}
+],
+"leagues": [
+{
+"slug": "eng.1"
+}
+]
+},
+"eng.2": {
+"events": [
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "WLDLL",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C10",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9010",
+"id": "9010",
+"shortDisplayName": "Club 9010"
+}
+},
+{
+"form": "DDDDW",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C11",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9011",
+"id": "9011",
+"shortDisplayName": "Club 9011"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 9:00 AM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T14:00Z",
+"id": "780096"
+}
+],
+"leagues": [
+{
+"slug": "eng.2"
+}
+]
+},
+"esp.1": {
+"events": [
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "DLLWW",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C12",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9012",
+"id": "9012",
+"shortDisplayName": "Club 9012"
+}
+},
+{
+"form": "WWDWW",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C13",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9013",
+"id": "9013",
+"shortDisplayName": "Club 9013"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 8:00 AM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T13:00Z",
+"id": "782776"
+},
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "WWLLD",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C14",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9014",
+"id": "9014",
+"shortDisplayName": "Club 9014"
+}
+},
+{
+"form": "WDWWL",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C15",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9015",
+"id": "9015",
+"shortDisplayName": "Club 9015"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 10:15 AM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T15:15Z",
+"id": "782774"
+},
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "WLLLL",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C16",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9016",
+"id": "9016",
+"shortDisplayName": "Club 9016"
+}
+},
+{
+"form": "WLLDL",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C17",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9017",
+"id": "9017",
+"shortDisplayName": "Club 9017"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 12:30 PM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T17:30Z",
+"id": "782768"
+},
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "WDWLW",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C18",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9018",
+"id": "9018",
+"shortDisplayName": "Club 9018"
+}
+},
+{
+"form": "DWDWD",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C19",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9019",
+"id": "9019",
+"shortDisplayName": "Club 9019"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 3:00 PM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T20:00Z",
+"id": "782769"
+}
+],
+"leagues": [
+{
+"slug": "esp.1"
+}
+]
+},
+"fra.1": {
+"events": [
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "WLDWL",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C34",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9034",
+"id": "9034",
+"shortDisplayName": "Club 9034"
+}
+},
+{
+"form": "WDLWL",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C35",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9035",
+"id": "9035",
+"shortDisplayName": "Club 9035"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 9:00 AM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T14:00Z",
+"id": "776372"
+},
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "WWLLD",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C36",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9036",
+"id": "9036",
+"shortDisplayName": "Club 9036"
+}
+},
+{
+"form": "DWWWD",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C37",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9037",
+"id": "9037",
+"shortDisplayName": "Club 9037"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 11:15 AM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T16:15Z",
+"id": "776369"
+},
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "DWLDW",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C38",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9038",
+"id": "9038",
+"shortDisplayName": "Club 9038"
+}
+},
+{
+"form": "DWWWL",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C39",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9039",
+"id": "9039",
+"shortDisplayName": "Club 9039"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 2:45 PM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T19:45Z",
+"id": "776368"
+}
+],
+"leagues": [
+{
+"slug": "fra.1"
+}
+]
+},
+"ger.1": {
+"events": [
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "WWLLL",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C28",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9028",
+"id": "9028",
+"shortDisplayName": "Club 9028"
+}
+},
+{
+"form": "WDWDW",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C29",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9029",
+"id": "9029",
+"shortDisplayName": "Club 9029"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 9:30 AM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T14:30Z",
+"id": "784706"
+},
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "WDLWL",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C30",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9030",
+"id": "9030",
+"shortDisplayName": "Club 9030"
+}
+},
+{
+"form": "LWWDL",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C31",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9031",
+"id": "9031",
+"shortDisplayName": "Club 9031"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 11:30 AM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T16:30Z",
+"id": "784707"
+},
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "LDWLW",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C32",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9032",
+"id": "9032",
+"shortDisplayName": "Club 9032"
+}
+},
+{
+"form": "WWLWW",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C33",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9033",
+"id": "9033",
+"shortDisplayName": "Club 9033"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 1:30 PM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T18:30Z",
+"id": "784702"
+}
+],
+"leagues": [
+{
+"slug": "ger.1"
+}
+]
+},
+"ita.1": {
+"events": [
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "DWWDW",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C20",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9020",
+"id": "9020",
+"shortDisplayName": "Club 9020"
+}
+},
+{
+"form": "DLWDW",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C21",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9021",
+"id": "9021",
+"shortDisplayName": "Club 9021"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 6:30 AM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T11:30Z",
+"id": "775007"
+},
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "LDWWW",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C22",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9022",
+"id": "9022",
+"shortDisplayName": "Club 9022"
+}
+},
+{
+"form": "DLLDL",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C23",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9023",
+"id": "9023",
+"shortDisplayName": "Club 9023"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 9:00 AM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T14:00Z",
+"id": "774766"
+},
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "LLLLW",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C24",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9024",
+"id": "9024",
+"shortDisplayName": "Club 9024"
+}
+},
+{
+"form": "WLLDW",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C25",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9025",
+"id": "9025",
+"shortDisplayName": "Club 9025"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 12:00 PM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T17:00Z",
+"id": "774761"
+},
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "WLDDW",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C26",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9026",
+"id": "9026",
+"shortDisplayName": "Club 9026"
+}
+},
+{
+"form": "WWWWW",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C27",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9027",
+"id": "9027",
+"shortDisplayName": "Club 9027"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 2:45 PM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T19:45Z",
+"id": "775028"
+}
+],
+"leagues": [
+{
+"slug": "ita.1"
+}
+]
+},
+"sco.1": {
+"events": [
+{
+"competitions": [
+{
+"competitors": [
+{
+"form": "WWWWL",
+"homeAway": "home",
+"score": "0",
+"team": {
+"abbreviation": "C40",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9040",
+"id": "9040",
+"shortDisplayName": "Club 9040"
+}
+},
+{
+"form": "LDWLD",
+"homeAway": "away",
+"score": "0",
+"team": {
+"abbreviation": "C41",
+"alternateColor": "",
+"color": "",
+"displayName": "Club 9041",
+"id": "9041",
+"shortDisplayName": "Club 9041"
+}
+}
+],
+"status": {
+"clock": 0.0,
+"displayClock": "0'",
+"period": 0,
+"type": {
+"completed": false,
+"description": "Scheduled",
+"detail": "Sun, December 13th at 10:00 AM EST",
+"id": "1",
+"name": "STATUS_SCHEDULED",
+"shortDetail": "Scheduled",
+"state": "pre"
+}
+}
+}
+],
+"date": "2026-12-13T15:00Z",
+"id": "778311"
+}
+],
+"leagues": [
+{
+"slug": "sco.1"
+}
+]
+},
+"uefa.champions": {
+"events": [],
+"leagues": [
+{
+"slug": "uefa.champions"
+}
+]
+}
+}

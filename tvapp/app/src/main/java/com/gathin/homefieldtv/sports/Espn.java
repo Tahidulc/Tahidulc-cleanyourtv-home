@@ -52,12 +52,35 @@ public final class Espn {
     static final int CACHE_MOST = 200;
     private static long cacheChars;
 
+    /** How ESPN is read (Net.get; the tests put their own answers here). */
+    interface Getter {
+        String get(String url) throws Exception;
+    }
+
+    static volatile Getter getter = Net::get;
+
     private static String cached(String url, long freshMs) throws Exception {
         synchronized (CACHE) {
             Object[] had = CACHE.get(url);
             if (had != null && System.currentTimeMillis() - (Long) had[0] < freshMs) return (String) had[1];
         }
-        String body = Net.get(url);
+        String body = getter.get(url);
+        keep(url, body, System.currentTimeMillis());
+        return body;
+    }
+
+    /** An answer kept, {when (Long), body (String)}, however old; null when none is. Does not count as a use. */
+    static Object[] kept(String url) {
+        synchronized (CACHE) {
+            for (Map.Entry<String, Object[]> e : CACHE.entrySet()) if (e.getKey().equals(url)) return e.getValue().clone();
+        }
+        return null;
+    }
+
+    /** Read from ESPN now (no cache looked at) and kept; throws when it does not answer. */
+    static String fetch(String url) throws Exception {
+        String body = getter.get(url);
+        if (body == null) throw new java.io.IOException("no answer");
         keep(url, body, System.currentTimeMillis());
         return body;
     }
@@ -74,6 +97,14 @@ public final class Espn {
                 cacheChars -= ((String) it.next()[1]).length();
                 it.remove();
             }
+        }
+    }
+
+    /** Tests: no answer kept. */
+    static void forget() {
+        synchronized (CACHE) {
+            CACHE.clear();
+            cacheChars = 0;
         }
     }
 
@@ -96,10 +127,23 @@ public final class Espn {
 
     /** One competition's games on one day (in the phone's own time zone); empty when ESPN does not answer. */
     public static List<Game> scoreboard(String slug, LocalDate day, long freshMs) {
+        try {
+            return board(slug, new JSONObject(cached(scoreboardUrl(slug, day), freshMs)), ZoneId.systemDefault());
+        } catch (Exception ignored) {
+            // nothing from ESPN this time
+            return new ArrayList<>();
+        }
+    }
+
+    /** ESPN's scoreboard of a competition for one of its days (ESPN's day: about 06:00 to 06:00 GMT). */
+    static String scoreboardUrl(String slug, LocalDate day) {
+        return SITE + slug + "/scoreboard?dates=" + day.format(DateTimeFormatter.BASIC_ISO_DATE);
+    }
+
+    /** A competition's scoreboard as its games (a game ESPN gives in a shape not read is left out). Pure but for logos learnt. */
+    static List<Game> board(String slug, JSONObject root, ZoneId zone) {
         List<Game> out = new ArrayList<>();
         try {
-            String url = SITE + slug + "/scoreboard?dates=" + day.format(DateTimeFormatter.BASIC_ISO_DATE);
-            JSONObject root = new JSONObject(cached(url, freshMs));
             String logo = null, leagueName = name(slug);
             JSONArray leagues = root.optJSONArray("leagues");
             if (leagues != null && leagues.length() > 0) {
@@ -108,9 +152,14 @@ public final class Espn {
             }
             if (logo == null) logo = Competitions.logo(slug);
             JSONArray events = root.optJSONArray("events");
-            ZoneId zone = ZoneId.systemDefault();
             for (int i = 0; events != null && i < events.length(); i++) {
-                Game g = parse(events.getJSONObject(i), zone);
+                Game g;
+                try {
+                    g = parse(events.getJSONObject(i), zone);
+                } catch (Exception odd) {
+                    // one game in a shape not read: the rest of the competition's still listed
+                    continue;
+                }
                 if (g == null) continue;
                 g.slug = slug;
                 g.league = tag(slug);
