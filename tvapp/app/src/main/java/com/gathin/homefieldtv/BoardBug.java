@@ -441,6 +441,52 @@ final class BoardBug extends View {
         }
     }
 
+    /** The clubs' full names and the short ones the scores give ("" when not known): the boards with room spell them out. */
+    private String homeFull = "", homeShort = "", awayFull = "", awayShort = "";
+
+    /**
+     * The clubs' full names ("Manchester United") and short ones ("Man Utd"), from the game: where a board has more room
+     * for a club's name than its code needs, the longest that fits is shown (TeamNames). Its width stays as it was.
+     */
+    void clubNames(String homeFull, String homeShort, String awayFull, String awayShort) {
+        String hf = homeFull == null ? "" : homeFull, hs = homeShort == null ? "" : homeShort;
+        String af = awayFull == null ? "" : awayFull, as = awayShort == null ? "" : awayShort;
+        if (hf.equals(this.homeFull) && hs.equals(this.homeShort) && af.equals(this.awayFull) && as.equals(this.awayShort)) return;
+        this.homeFull = hf;
+        this.homeShort = hs;
+        this.awayFull = af;
+        this.awayShort = as;
+        invalidate();
+    }
+
+    /**
+     * The clubs' names on its own looks with a name's room (Classic's row, Stacked): the longest form that fits at the look's
+     * own size, chosen again only when the look, its size, its width or the names change (TeamNames).
+     */
+    private final com.gathin.broadcast.TeamNames.Fit ownNames = new com.gathin.broadcast.TeamNames.Fit();
+    private float nameSize;
+    private final com.gathin.broadcast.TeamNames.Measure nameW = s -> measure(s, nameSize);
+
+    /**
+     * The names to draw for its own look's clubs, set size high in room (rows: a row a club); the codes when the look is
+     * squeezed (k under 1: its words already smaller than their own size).
+     */
+    private void ownNames(float size, float room, boolean rows, float k) {
+        nameSize = size;
+        ownNames.choose(style, size, k < 0.999f ? 0f : room, k < 0.999f ? 0f : room, rows, homeFull, homeName, homeShort,
+                look.home, awayFull, awayName, awayShort, look.away, nameW);
+    }
+
+    /** The names its own look drew last ({home, away}): the codes, or full or short names where they fit (tests). */
+    String[] ownNamesDrawn() {
+        return new String[]{ownNames.home, ownNames.away};
+    }
+
+    /** The names the competitions' kit board drew last ({home, away}) (tests). */
+    String[] kitNamesDrawn() {
+        return comp().namesDrawn();
+    }
+
     /** The competition's logo in its own colours, for the looks that set it on white. */
     void competitionLight(Bitmap b) {
         compLight = b;
@@ -480,6 +526,10 @@ final class BoardBug extends View {
         d.away = look.away;
         d.homeName = homeName;
         d.awayName = awayName;
+        d.homeFull = homeFull;
+        d.awayFull = awayFull;
+        d.homeShort = homeShort;
+        d.awayShort = awayShort;
         d.score = score();
         d.clock = look.clock;
         d.comp = compName;
@@ -1807,6 +1857,8 @@ final class BoardBug extends View {
         }
         float crest = withCrests ? crestW : 0;
         float teamsL = cx;
+        // the clubs' full names where the row has the room for them, else their short names, else their codes
+        ownNames(h * 0.46f, codeW - h * 0.5f, false, k);
         cx = side(cv, cx, y, h, strip, crest, codeW, k, true);
         scoreBlock(cv, cx, y, score, h);
         scoreWords(cv, score(), scoreWas, cx + score / 2, y, h, h * 0.56f * k * scoreZoom, p.scoreInk);
@@ -1856,7 +1908,7 @@ final class BoardBug extends View {
             fill.setAlpha(255);
         }
         Bitmap crest = home ? homeCrest : awayCrest;
-        String code = home ? look.home : look.away;
+        String code = home ? ownNames.home : ownNames.away;
         int ink = litInk(colour, lit);
         if (p.clubFill) {
             // The whole side in its kit (Tiles' colours and pattern), its letters in the kit's ink, on the soft shade a
@@ -2143,6 +2195,7 @@ final class BoardBug extends View {
         if (!withCrests) need -= 2 * crestW;
         float k = need > w + 1.5f ? w / need : 1f;
         float extra = Math.max(0, w - need * k);
+        ownNames(h * 0.46f, codeW * k + extra / 2 - h * 0.5f, false, k);
         float cx = side(cv, 0, 0, h, strip * k, withCrests ? crestW : 0, codeW * k + extra / 2, k, true);
         scoreBlock(cv, cx, 0, score * k, h);
         scoreWords(cv, score(), scoreWas, cx + score * k / 2, 0, h, h * 0.56f * k * scoreZoom, p.scoreInk);
@@ -2250,6 +2303,7 @@ final class BoardBug extends View {
         float codeW = code(Math.round(r));
         float need = strip + crest + codeW + goalsW, k = need > w + 1.5f ? w / need : 1f;
         String[] g = goals();
+        ownNames(r * 0.5f, w - strip - crest - goalsW - r * 0.44f, true, k);
         stackedRow(cv, 0, 0, w, r, strip * k, crest * k, goalsW * k, true, g[0], k);
         stackedRow(cv, 0, r, w, r, strip * k, crest * k, goalsW * k, false, g[1], k);
         // each club's row its own part, its letters at the left
@@ -2291,6 +2345,8 @@ final class BoardBug extends View {
         }
         float rw = strip + crest + codeW + goalsW;
         String[] g = goals();
+        // each row's name: its full name where the rows have the room, else its short name, else its code
+        ownNames(r * 0.5f, codeW - r * 0.44f, true, k);
         stackedRow(cv, cx, 0, rw, r, strip, crest, goalsW, true, g[0], k);
         stackedRow(cv, cx, r, rw, h - r, strip, crest, goalsW, false, g[1], k);
         part(1, cx, 0, cx + rw, r, false);
@@ -2316,7 +2372,7 @@ final class BoardBug extends View {
         kitBlock(cv, kit, x, y, x + strip, y + r);
         Bitmap crest = home ? homeCrest : awayCrest;
         if (crestW > 0 && crest != null) drawImage(cv, crest, x + strip + crestW * 0.12f, y + (r - crestW * 0.76f) / 2, crestW * 0.76f);
-        wordsFrom(cv, home ? look.home : look.away, x + strip + crestW + r * 0.22f, y, r, r * 0.5f * k, litInk(colour, scored));
+        wordsFrom(cv, home ? ownNames.home : ownNames.away, x + strip + crestW + r * 0.22f, y, r, r * 0.5f * k, litInk(colour, scored));
         float gx = x + w - goalsW;
         fill.setColor(p.score0 != 0 ? p.score0 : p.ground);
         cv.drawRect(gx, y, x + w, y + r, fill);

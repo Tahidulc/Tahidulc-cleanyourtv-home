@@ -92,6 +92,11 @@ public final class CompBug {
         public String home = "", away = "", score = "", clock = "", comp = "";
         /** The clubs' names (the retro boards name them: "MAN UTD", "NEWCASTLE"); empty: their codes. */
         public String homeName = "", awayName = "";
+        /**
+         * The clubs' full names ("Manchester United") and the short ones the scores give ("Man Utd"), "" when not known: the
+         * boards with room for more than a code spell out the longest that fits (TeamNames).
+         */
+        public String homeFull = "", awayFull = "", homeShort = "", awayShort = "";
         /** Each club's colour (ARGB; their own, as on a dark ground). */
         public int homeColour = 0xFFFFFFFF, awayColour = 0xFFFFFFFF;
         public Bitmap homeCrest, awayCrest;
@@ -300,6 +305,14 @@ public final class CompBug {
     private KitBoards kitBoards() {
         if (kitBoards == null) kitBoards = new KitBoards(this);
         return kitBoards;
+    }
+
+    /**
+     * The clubs' names the kit board drawn last showed ({home, away}): their codes, or their full or short names where the
+     * board had the room (TeamNames). For tests and previews.
+     */
+    public String[] namesDrawn() {
+        return kitBoards().namesShown();
     }
 
     /** Outfit, as the boards' words are set in. */
@@ -726,6 +739,11 @@ public final class CompBug {
         if (k == Kind.TILES) {
             // stretched or narrowed (the menu's width): the panel takes it, the tiles stay square at their own size
             s[2] = Math.max(u * 1.2f, s[2] + (w - sum));
+            kx = 1f;
+        } else if (KitBoards.named(k) && w > sum) {
+            // stretched (the menu's width): the clubs' names take the room (their full names where it is enough), the rest
+            // as it is at its own width
+            KitBoards.widen(k, s, w - sum);
             kx = 1f;
         }
         float[] x = new float[s.length + 1];
