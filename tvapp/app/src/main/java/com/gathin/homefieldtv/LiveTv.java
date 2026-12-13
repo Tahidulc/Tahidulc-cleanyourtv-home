@@ -663,6 +663,8 @@ final class LiveTv {
         PlayerPrefs.useDelay(app, c.key);
         retries = 0;
         versions(c);
+        // Kept for the next start (QuickStart): it plays this at once, before the channels are read.
+        QuickStart.remember(app, c, stream());
         hlsRefused = false;
         asHls = Streams.looksHls(stream().url);
         videoW = videoH = rawW = rawH = 0;
@@ -689,6 +691,40 @@ final class LiveTv {
         // SurfaceView kept (no new surface).
         ensure();
         prepare();
+    }
+
+    /**
+     * The quick start's channel (QuickStart: played from what was kept, before the channels were read) given its place
+     * in the channels now they are in: row is the library's copy of it. The same stream (it, or one of its versions):
+     * nothing starts again, the channel playing is now the library's with its versions. Another stream (the playlist
+     * changed it): that one, the last picture held meanwhile as a change of quality is. False when it had to start again.
+     */
+    boolean adopt(Channel row) {
+        if (row == null || cur == null || arc != null || !cur.key.equals(row.key)) return false;
+        Channel playing = stream();
+        List<Channel> vs = Library.get(app).versions(row);
+        Channel match = null;
+        for (Channel v : vs) {
+            if (QuickStart.sameStream(v, playing)) {
+                match = v;
+                break;
+            }
+        }
+        if (match == null && QuickStart.sameStream(row, playing)) match = row;
+        if (counting != null && counting.key.equals(row.key)) counting = row;
+        if (match == null) {
+            // Changed in the playlist: its versions chosen again and the one that starts opened (repick).
+            cur = row;
+            repick();
+            QuickStart.remember(app, row, stream());
+            return false;
+        }
+        // Any look-up of versions still on its way for the copy that was kept is let go.
+        ++ladderAsked;
+        cur = row;
+        ladder = vs.size() > 1 ? Ladder.picked(vs, match) : Ladder.single(row);
+        tell();
+        return true;
     }
 
     /** The picture's view (its SurfaceView on the TV): the frosted menus' copy of the picture is taken from it. */

@@ -334,6 +334,7 @@ public final class Guide {
         PicLinks.Builder links = new PicLinks.Builder();
         int[] budget = {DESC_BUDGET}, pastBudget = {PAST_BUDGET};
         int held = 0;
+        Pace.Chew chew = new Pace.Chew();
         try {
             XmlPullParser p = android.util.Xml.newPullParser();
             p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false);
@@ -342,6 +343,8 @@ public final class Guide {
             for (int ev = p.getEventType(); ev != XmlPullParser.END_DOCUMENT; ev = p.next()) {
                 if (ev != XmlPullParser.START_TAG) continue;
                 String tag = p.getName();
+                // Its pace held (Pace.Chew): never so fast the collector stops the main thread.
+                if (p.getDepth() == 2) chew.step();
                 if ("channel".equals(tag)) {
                     String id = p.getAttributeValue(null, "id");
                     if (id == null) continue;

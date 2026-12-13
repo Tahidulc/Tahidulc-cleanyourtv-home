@@ -899,6 +899,7 @@ public final class Catalog {
             }
             changed();
             StartClock.mark("films");
+            Perf.ms("catalog.open", StreamGate.now() - t0, (quiet ? "quiet" : "asked") + (woke ? " woke" : ""));
             // Shown from a copy made from older files: built again behind it and put in its place.
             if (staleFrom != null) rebuildStale(staleFrom);
             // What reads from the network (TorBox, a provider) waits for the first screen to be drawn.
@@ -1043,7 +1044,7 @@ public final class Catalog {
 
     /** As refresh(), every Xtream account's read again however new (Settings' Refresh now). */
     public void refresh(boolean force) {
-        refresh(force, null);
+        refresh(force, null, true);
     }
 
     /**
@@ -1053,6 +1054,15 @@ public final class Catalog {
      * shows them). The screens are told only of a change.
      */
     void refresh(boolean force, UpdateLog log) {
+        refresh(force, log, true);
+    }
+
+    /**
+     * As above; byHand: the family asked for it (Update all playlists, Settings' Refresh now). An automatic one (with the
+     * playlists' refresh on open) never reads the titles into memory when nothing has since the app started: the files
+     * are written, and read when a screen shows them.
+     */
+    void refresh(boolean force, UpdateLog log, boolean byHand) {
         if (!busy.compareAndSet(false, true)) {
             if (log != null) log.end(Library.FILMS);
             return;
@@ -1083,9 +1093,13 @@ public final class Catalog {
                 }
                 if (log != null && asked > 0) log.step(Library.FILMS, "get", StreamGate.now() - t0, UpdateLog.size(bytes[0]));
                 String from = filesOf(Sources.visible(app));
-                if (asleep) {
-                    // Let go while live TV plays: read back from the new files when a screen shows them.
-                    if (log != null) log.count(Library.FILMS, "asleep");
+                if (asleep || !byHand && !read && !reading.get()) {
+                    // Let go while live TV plays, or never read since the app started (it opened on a channel, and no
+                    // screen has shown them): read from the new files when a screen shows them (ensure), not now. On
+                    // the Streamer this was the start's other big job: 597,000 titles gone through beside the guide's
+                    // parse while a channel played, for nobody.
+                    if (log != null) log.count(Library.FILMS, asleep ? "asleep" : "unread");
+                    Perf.ms("catalog.refresh", StreamGate.now() - t0, (asleep ? "asleep" : "unread") + " build put off");
                 } else if (!read || !from.equals(builtFrom)) {
                     long t = StreamGate.now();
                     List<Sources.Entry> shown = Sources.visible(app);

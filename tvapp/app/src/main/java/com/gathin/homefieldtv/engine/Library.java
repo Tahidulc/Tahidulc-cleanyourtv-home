@@ -262,7 +262,7 @@ public final class Library {
 
     /** Settings → EPG → Update EPG: the guide read again now (the channels as they are). */
     public void updateGuide() {
-        refreshGuide();
+        refreshGuide(null, GUIDE_MANUAL);
         changed();
     }
 
@@ -1045,6 +1045,11 @@ public final class Library {
 
     private static final String LAST_AT = "last_at";
 
+    /** The key of the channel tuned to last (this profile's), without the channels being read: null for none. */
+    public String lastKey() {
+        return prefs().getString(own("last"), null);
+    }
+
     public Channel lastChannel() {
         Channel c = byKey(prefs().getString(own("last"), null));
         if (c != null) return c;
@@ -1121,13 +1126,18 @@ public final class Library {
             else StartClock.whenPainted(refreshAfterPaint);
             return;
         }
+        long asked = StreamGate.now();
         Exec.io(() -> {
             boolean channels = false;
+            // The start's own line: how long the read waited for a thread, then how long it took (HFPerf).
+            long t = StreamGate.now();
             synchronized (this) {
                 if (!read) {
-                    long t = StreamGate.now();
+                    long locked = StreamGate.now();
                     channels = readCache();
                     StartClock.note("cache.live", StreamGate.now() - t);
+                    Perf.ms("start.channels", StreamGate.now() - locked, "waited=" + (t - asked) + "ms lock=" + (locked - t) + "ms "
+                            + (channels ? "n=" + current.index.channels.size() : "none"));
                     read = true;
                 }
             }
@@ -1214,9 +1224,10 @@ public final class Library {
         }
         refreshWaitingSince = 0;
         StartClock.mark("refresh");
+        Perf.ms("refresh.why", 0, lists ? "lists " + (changed ? "changed" : start ? "open" : "age") : "guide age");
         autoRefreshes.incrementAndGet();
-        if (lists) load(null, null, null, null, start);
-        else refreshGuide();
+        if (lists) load(null, null, null, null, start, false);
+        else refreshGuide(null, GUIDE_AGE);
     }
 
     /** The channels of the playlists in use read again from their providers now (then the guides). */
@@ -1225,7 +1236,7 @@ public final class Library {
             if (cb != null) Exec.main(() -> cb.done(0, "No playlist yet"));
             return;
         }
-        load(null, null, null, cb, false);
+        load(null, null, null, cb, false, true);
     }
 
     /**
@@ -1233,11 +1244,16 @@ public final class Library {
      * use read again with it.
      */
     public void test(String id, String name, Source s, Callback cb) {
-        load(id == null ? "" : id, name, s, cb, false);
+        load(id == null ? "" : id, name, s, cb, false, true);
     }
 
-    /** force: the films and series read again with the channels however new they are (asked for, or on each open). */
-    private void load(String trialId, String trialName, Source trial, Callback cb, boolean force) {
+    /**
+     * force: the films and series read again with the channels however new they are (asked for, or on each open).
+     * manual: asked for by the family (Update all playlists, a playlist added or tried): the guide is read again with
+     * the channels; else (the automatic refresh, each open included) only when it is due by its own age or the
+     * playlists' guides changed (refreshGuide's reason).
+     */
+    private void load(String trialId, String trialName, Source trial, Callback cb, boolean force, boolean manual) {
         if (!busy.compareAndSet(false, true)) {
             if (cb != null) Exec.main(() -> cb.done(0, "Already loading, a moment"));
             return;
@@ -1337,9 +1353,9 @@ public final class Library {
             if (err == null) {
                 log.expect(GUIDE);
                 log.expect(FILMS);
-                refreshGuide(log);
+                refreshGuide(log, manual ? GUIDE_MANUAL : GUIDE_WITH_LISTS);
                 // The playlists' films and series read again with them (when due).
-                Catalog.get(app).refresh(force, log);
+                Catalog.get(app).refresh(force, log, manual);
             }
             log.end(LIVE);
         });
@@ -1614,7 +1630,9 @@ public final class Library {
         Loaded l;
         m3uParses.incrementAndGet();
         try (Catalog.M3uSink vod = Catalog.m3uSink(app, id); Reader r = new InputStreamReader(body, StandardCharsets.UTF_8)) {
+            long t = StreamGate.now();
             M3u.Result res = M3u.parse(r, vod);
+            Perf.ms("playlist.parse", StreamGate.now() - t, "m3u channels=" + res.channels.size());
             // Read from the network: its end read too (its digest whole). From a spool: read whole already.
             if (body == a.body) Fetch.finish(a);
             boolean same = ask && Fetch.same(app, a) && Catalog.file(app, id).exists();
@@ -2037,6 +2055,20 @@ public final class Library {
     }
 
     /** Tests: no hold on the refresh left by an earlier test (holdRefresh), nothing waiting for a player to stop. */
+    /** Tests: as a start whose channels are still being read (none in place, a read under way: nothing else starts one). */
+    static void loadingForTests(Library l) {
+        synchronized (l) {
+            l.current = Lists.EMPTY;
+            l.read = true;
+        }
+        l.busy.set(true);
+    }
+
+    /** Tests: that read over (the channels then put in place by the test, as useForPreview does). */
+    static void loadedForTests(Library l) {
+        l.busy.set(false);
+    }
+
     static void unholdForTests(Library l) {
         l.quietUntil = 0;
         l.refreshWaitingSince = 0;
@@ -2072,9 +2104,38 @@ public final class Library {
         changed();
     }
 
-    /** The guide read again (in the background, after the channels): only the playlist's channels, a 13 hour window. */
+    /**
+     * The guide read again for channels shown again (a hidden category shown: guideShown, leftOutKept): in the
+     * background, after the channels; only the playlist's channels, a 13 hour window.
+     */
     void refreshGuide() {
-        refreshGuide(null);
+        refreshGuide(null, GUIDE_SHOWN);
+    }
+
+    /**
+     * Why a guide read was asked for (the HFPerf line guide.why / guide.skip says which): the family asked (Update EPG,
+     * Update all playlists, a playlist added); due by its own age (Settings › EPG: every few hours); with the playlists'
+     * automatic refresh (each open, when they are set to be read on open); a category shown again.
+     */
+    static final int GUIDE_MANUAL = 0, GUIDE_AGE = 1, GUIDE_WITH_LISTS = 2, GUIDE_SHOWN = 3;
+    private static final String[] GUIDE_REASONS = {"manual", "age", "lists", "shown"};
+    /** When the guide's servers were last asked and answered (changed or not): its age counts from then. */
+    private static final String GUIDE_CHECKED_AT = "guideCheckedAt";
+    /** What the guide was last read from (its addresses, the time shift, the playlists): changed, it is read again. */
+    private static final String GUIDE_SOURCE = "guideSource";
+
+    /**
+     * Pure: why the guide is read from its servers now (a GUIDE_REASONS word), or null when it is not: the family asked,
+     * or channels shown again: always; with nothing on the TV: "first"; read from other addresses or playlists than last
+     * time: "changed"; else only once due by its age (hours: Settings › EPG, 0 never): "age". A guide read on one open is
+     * never read again on the next a few minutes later (the device's 97 s parse on every open).
+     */
+    static String guideWhy(int reason, boolean haveGuide, boolean sameSource, long ageMs, int hours) {
+        if (reason == GUIDE_MANUAL || reason == GUIDE_SHOWN) return GUIDE_REASONS[reason];
+        if (!haveGuide) return "first";
+        if (!sameSource) return "changed";
+        if (hours > 0 && ageMs > hours * 3600_000L) return "age";
+        return null;
     }
 
     /**
@@ -2084,8 +2145,8 @@ public final class Library {
     static final long GUIDE_FRESH_MS = 3 * 3600_000L;
     private static final String GUIDE_URLS = "guideUrls";
 
-    /** As above, timed for an update's log line (null: on its own). */
-    private void refreshGuide(UpdateLog log) {
+    /** As above, timed for an update's log line (null: on its own), for a reason (GUIDE_MANUAL ...). */
+    private void refreshGuide(UpdateLog log, int reason) {
         // The playlists' own guides, then Settings → Guide's (each read in the guide's own time when it is shifted).
         String urls = GuidePrefs.guides(app, guideUrl);
         long shift = GuidePrefs.shiftMs(app);
@@ -2119,6 +2180,21 @@ public final class Library {
                 long now = System.currentTimeMillis();
                 Map<String, Long> since = GuideShift.since(since(channels, now), shift);
                 String sig = Fetch.key(urls + "|" + shift + "|" + fingerprint + "|" + leftOutKey(leftOut));
+                // Read again only for a reason (guideWhy): never on an open soon after the last read, which the copy on
+                // the TV (GuideCopy, a few seconds) covers.
+                String source = Fetch.key(urls + "|" + shift + "|" + fingerprint);
+                long checked = Math.max(guideAt, prefs().getLong(GUIDE_CHECKED_AT, 0L));
+                long age = checked <= 0 ? Long.MAX_VALUE : Math.max(0L, now - checked);
+                // (Nothing kept yet, from a build before this was: as the guide on the TV's.)
+                String keptSource = prefs().getString(GUIDE_SOURCE, "");
+                String why = guideWhy(reason, !guide.isEmpty(), keptSource.isEmpty() || source.equals(keptSource), age,
+                        GuidePrefs.guideHours(app));
+                String ageWords = "age=" + (age == Long.MAX_VALUE ? "none" : (age / 60_000L) + "min");
+                if (why == null) {
+                    Perf.ms("guide.skip", StreamGate.now() - t0, "fresh " + ageWords + " asked=" + GUIDE_REASONS[reason]);
+                    return;
+                }
+                Perf.ms("guide.why", StreamGate.now() - t0, why + " " + ageWords);
                 // The servers asked with what they said last time while the guide on the TV is theirs and still new enough.
                 boolean ask = !guide.isEmpty() && !trimmed && now - guideAt < GUIDE_FRESH_MS && guideKept()
                         && sig.equals(prefs().getString(GUIDE_URLS, ""));
@@ -2190,7 +2266,10 @@ public final class Library {
                     }
                 }
                 for (Fetch.Spool sp : spools) Fetch.keep(app, sp.answer);
-                prefs().edit().putString(GUIDE_URLS, sig).putString(GUIDE_LEFT_OUT, leftOutKey(leftOut)).apply();
+                SharedPreferences.Editor done = prefs().edit().putString(GUIDE_URLS, sig).putString(GUIDE_LEFT_OUT, leftOutKey(leftOut));
+                // Asked and answered (changed or the same): its age counts from now, and from these addresses.
+                if (last == null) done.putLong(GUIDE_CHECKED_AT, System.currentTimeMillis()).putString(GUIDE_SOURCE, source);
+                done.apply();
                 if (log != null) {
                     long[] n = guideSize();
                     log.count(GUIDE, "n=" + n[0] + "/" + n[1]);
@@ -2557,23 +2636,37 @@ public final class Library {
         if (Sources.inUse(app).isEmpty()) return false;
         String fp = Sources.fingerprint(app);
         // A text copy there is newer than any binary one (writing the binary takes the text away).
+        long t0 = StreamGate.now();
         ChannelCopy.Got got = file("channels.tsv").exists() ? null
                 : ChannelCopy.read(file(CHANNEL_COPY), BuildStamp.of(app), fp, ChannelCopy.hiddenKey(hiddenOff()));
+        long readMs = StreamGate.now() - t0;
         if (got != null) {
             // Read again since with nothing new (the copy not written again): when that was.
             long at = Math.max(got.at, prefs().getLong(LOADED_AT, 0));
+            long t1 = StreamGate.now();
+            String how;
             // Made with these playlists hidden: the lists as they were; else made again from the channels. A copy whose
             // channels aren't in their providers' order (kept by an older build) is made again in it, and kept so.
             if (providerOrder(got.raw) != got.raw) {
                 apply(got.raw, fp, got.guideUrl, at);
                 writeCache();
+                how = "reordered";
             } else if (got.mains != null) {
                 apply(got.raw, new Lists.Index(Collections.unmodifiableList(got.mains), got.lower, got.genre), fp, got.guideUrl, at);
+                how = "kept";
             } else {
+                // Made by a build with other rules (BuildStamp: the install time, before DATA) or with other playlists
+                // hidden: the lists made again from the channels (every name matched: seconds on the Streamer, and most of
+                // the start's garbage) and the copy written again, so the next start reads them as they are. Before
+                // this the copy was never written again here, and every start made them again (Streamer: 13 s).
                 apply(got.raw, fp, got.guideUrl, at);
+                writeCache();
+                how = "remade";
             }
+            Perf.ms("channels.copy", readMs, how + " lists=" + (StreamGate.now() - t1) + "ms n=" + got.raw.size());
             return true;
         }
+        Perf.ms("channels.copy", readMs, "none");
         if (!readCacheText(fp)) return false;
         // Read from the text copy once (or one made by another build): kept in the binary form from now on.
         writeCache();

@@ -286,6 +286,64 @@ public class StartupCacheTest {
         assertEquals(1, askedFor("get_vod_streams"));
     }
 
+    @Test public void aChannelCopyFromAnotherBuildIsMadeAgainOnceAndKept() throws Exception {
+        Library lib = Library.get(app);
+        File f = Library.fileOf(lib, Library.CHANNEL_COPY);
+        String fp = Sources.fingerprint(app), hid = ChannelCopy.hiddenKey(Sources.hidden(app));
+        ChannelCopy.Got g = ChannelCopy.read(f, BuildStamp.of(app), fp, hid);
+        assertNotNull(g);
+        assertNotNull(g.mains);
+        // As a build that stamped its install time left it (the Streamer's first open after the update, and every one after).
+        ChannelCopy.write(f, 1_765_000_000_000L, fp, hid, g.at, g.guideUrl, g.raw, new Lists.Index(g.mains, g.lower, g.genre));
+        assertNull(ChannelCopy.read(f, BuildStamp.of(app), fp, hid).mains);
+        reopen();
+        lib.ensure();
+        waitIdle();
+        assertEquals(30, lib.count());
+        // Made again from the channels once, and written so: the next start reads the lists as they are.
+        ChannelCopy.Got again = ChannelCopy.read(f, BuildStamp.of(app), fp, hid);
+        assertNotNull("written again in this build's form", again.mains);
+        assertEquals(30, again.mains.size());
+        assertEquals("nothing asked of the provider: " + asked, 0, http.requests.get());
+    }
+
+    @Test public void aGuideReadOnOneOpenIsNotReadAgainOnTheNext() throws Exception {
+        // Every time the app opens: the playlists read again at the start (as the Streamer's are set).
+        GuidePrefs.setListsHours(app, GuidePrefs.ON_OPEN);
+        Library lib = Library.get(app);
+        reopen();
+        StartClock.begin();
+        lib.ensure();
+        waitIdle();
+        StartClock.mark("paint");
+        waitIdle();
+        assertEquals("the playlists read on open " + asked, 1, askedFor("get_live_streams"));
+        int guides = 0;
+        for (String a : asked) if (a.contains("xmltv.php")) guides++;
+        assertEquals("the guide read minutes ago is not read again with them " + asked, 0, guides);
+        assertNotNull("the guide from the copy on the TV", lib.schedule("x:100"));
+        // Update EPG (asked for): read now, however new.
+        asked.clear();
+        lib.updateGuide();
+        waitIdle();
+        for (String a : asked) if (a.contains("xmltv.php")) guides++;
+        assertEquals("Update EPG reads it " + asked, 1, guides);
+        // Pure: why a guide is read, or not.
+        assertEquals("manual", Library.guideWhy(Library.GUIDE_MANUAL, true, true, 0, 6));
+        assertEquals("shown", Library.guideWhy(Library.GUIDE_SHOWN, true, true, 0, 6));
+        assertEquals("first", Library.guideWhy(Library.GUIDE_WITH_LISTS, false, true, 0, 6));
+        assertEquals("changed", Library.guideWhy(Library.GUIDE_WITH_LISTS, true, false, 0, 6));
+        assertNull("5 minutes old", Library.guideWhy(Library.GUIDE_WITH_LISTS, true, true, 5 * 60_000L, 6));
+        assertNull(Library.guideWhy(Library.GUIDE_AGE, true, true, 5 * 3600_000L, 6));
+        assertEquals("age", Library.guideWhy(Library.GUIDE_AGE, true, true, 7 * 3600_000L, 6));
+        assertNull("never by itself", Library.guideWhy(Library.GUIDE_AGE, true, true, 70 * 3600_000L, 0));
+        // A long parse's pause: as long as it worked, within its bounds; longer while the start settles.
+        assertEquals(Pace.CHEW_MIN_MS, Pace.chewMs(1, false));
+        assertEquals(80L, Pace.chewMs(80, false));
+        assertEquals(Pace.CHEW_MOST_MS, Pace.chewMs(5_000, false));
+        assertEquals(Pace.CHEW_START_MS, Pace.chewMs(1, true));
+    }
+
     @Test public void theBinaryCopiesGiveBackWhatWasWritten() throws Exception {
         File dir = app.getCacheDir();
         // The channels, a backup under its main channel, with what the lists work out from them.

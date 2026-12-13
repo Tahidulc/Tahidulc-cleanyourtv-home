@@ -1,6 +1,7 @@
 package com.gathin.homefieldtv;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -19,6 +20,27 @@ import org.robolectric.annotation.Config;
 public class PicSizeTest {
     private static final String POSTER = "https://image.tmdb.org/t/p/w342/abc.jpg";
     private static final String BACKDROP = "https://image.tmdb.org/t/p/w1280/def.jpg";
+
+    @Test public void aPosterBehindAWideHeroIsReadOnlyWhereItShows() {
+        // The Streamer's start: a 2000 x 3000 poster for a 1740 x 580 hero, decoded whole (890 ms). Only 2000 x 667 shows.
+        int[] r = PicSize.cropRegion(2000, 3000, 1740, 580);
+        assertEquals(0, r[0]);
+        assertEquals(2000, r[2]);
+        assertEquals(667, r[3] - r[1], 1);
+        // Its upper part, as CROP draws a tall picture in a wide place: a quarter of what is cut is above it.
+        assertEquals((3000 - 667) / 4, r[1], 1);
+        assertTrue("4.5 times fewer pixels", (r[2] - r[0]) * (r[3] - r[1]) * 4 < 2000 * 3000);
+        // Sampled to the place from the part read: never fewer pixels than the place.
+        assertEquals(1, PicSize.sample(r[2] - r[0], r[3] - r[1], 1740, 580, false));
+        assertEquals(2, PicSize.sample(r[2] - r[0], r[3] - r[1], 870, 290, false));
+        // A wide picture across: its middle.
+        int[] w = PicSize.cropRegion(3840, 1080, 400, 600);
+        assertEquals((3840 - 720) / 2, w[0], 1);
+        assertEquals(1080, w[3] - w[1]);
+        // Most of it shows: read whole as before.
+        assertNull(PicSize.cropRegion(1920, 1080, 1740, 1000));
+        assertNull(PicSize.cropRegion(0, 1080, 1740, 1000));
+    }
 
     @Test public void tmdbAtTheWidthDrawnNeverWiderThanAsked() {
         // A poster card 180 px across: w185, not w342.

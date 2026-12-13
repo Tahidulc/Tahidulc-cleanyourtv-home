@@ -787,6 +787,26 @@ final class Pics {
         return new int[]{w, h};
     }
 
+    /**
+     * The part region of a picture decoded alone (BitmapRegionDecoder), sampled for a place w x h; null when it can't be
+     * (a format it doesn't read): then the whole picture is, as before.
+     */
+    private static Bitmap regionOf(Source in, int[] region, int w, int h, BitmapFactory.Options d) {
+        int rw = region[2] - region[0], rh = region[3] - region[1];
+        d.inSampleSize = PicSize.sample(rw, rh, w, h, false);
+        try (InputStream s = in.open()) {
+            @SuppressWarnings("deprecation") android.graphics.BitmapRegionDecoder r = android.graphics.BitmapRegionDecoder.newInstance(s, false);
+            if (r == null) return null;
+            try {
+                return r.decodeRegion(new android.graphics.Rect(region[0], region[1], region[2], region[3]), d);
+            } finally {
+                r.recycle();
+            }
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
     /** Where the smaller copy of an address for a place w x h is kept (by its steps, PicSize.REDUCED_STEPS); null: none. */
     private static File reducedFile(String url, int w, int h) {
         if (disk == null || url == null || url.startsWith("file:")) return null;
@@ -908,9 +928,15 @@ final class Pics {
         BitmapFactory.Options d = new BitmapFactory.Options();
         d.inSampleSize = copying ? Math.min(sample, copySample) : sample;
         d.inPreferredConfig = fit ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
-        Bitmap src;
-        try (InputStream s = in.open()) {
-            src = BitmapFactory.decodeStream(s, null, d);
+        Bitmap src = null;
+        // Filled (a poster behind a wide hero): only the part the place shows is decoded (PicSize.cropRegion), sampled
+        // to the place; the rest of the picture is never read into memory. Not a face's crop, nor one kept as a copy.
+        int[] region = fit || copying || mode == FACE ? null : PicSize.cropRegion(o.outWidth, o.outHeight, w, h);
+        if (region != null) src = regionOf(in, region, w, h, d);
+        if (src == null) {
+            try (InputStream s = in.open()) {
+                src = BitmapFactory.decodeStream(s, null, d);
+            }
         }
         if (src == null) return null;
         if (copying) keepCopy(src, copyTo);

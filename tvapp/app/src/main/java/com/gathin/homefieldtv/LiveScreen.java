@@ -222,6 +222,11 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         });
     }
 
+    /** The quick start's channel now the channels are in (TvActivity.quickChecked): its library copy, if still to be played. */
+    void adopted(Channel c) {
+        if (c != null && start != null && start.key.equals(c.key)) start = c;
+    }
+
     /** A channel from a list over this screen (History): played when this screen is next shown, its card up. */
     void tuneFromList(Channel c) {
         if (c == null) return;

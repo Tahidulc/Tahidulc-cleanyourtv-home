@@ -101,10 +101,17 @@ public final class TvActivity extends Activity {
         // films' catalogue and the update check once the channel is on (afterChannel), What's new and a problem's note
         // at the next ordinary start, the playlists' refresh once the picture has started (Library.holdRefresh).
         channelFirst = reopenSettings < 0 && PlayChannel.asks(getIntent());
+        // What's new read now (it comes up over Home): a start that shows it opens as before, not on a channel.
+        String[] news = channelFirst ? null : Updates.whatsNew(this);
+        // Start on: Last channel, its picture first (QuickStart): the stream kept as it was last tuned to plays at once,
+        // before the channels, the guide, the catalogue or Home are read or made; checked once the channels are in.
+        Channel quick = channelFirst || Guard.underTest() && !QuickStart.inTests ? null
+                : QuickStart.atStart(this, getIntent(), fresh, news != null && reopenSettings < 0);
+        boolean lean = channelFirst || quick != null;
         // The live picture first (StartQuiet): what can wait (the films' catalogue, the refreshes, the update look, the
         // launcher's cards) is held until the channel the app opens on has played a few seconds, then done quietly.
         if (!Guard.underTest()) {
-            com.gathin.homefieldtv.engine.StartQuiet.begin(channelFirst
+            com.gathin.homefieldtv.engine.StartQuiet.begin(lean
                     || fresh && com.gathin.homefieldtv.prefs.General.start(this) == com.gathin.homefieldtv.prefs.General.START_LIVE);
         }
         // The theme's colours before any screen is made, its dark ground behind them all.
@@ -137,23 +144,39 @@ public final class TvActivity extends Activity {
         FrameStats.start(this);
         live = new LiveTv(this, video);
         live.addListener(awake);
+        // The quick start: the player made and told to play now, before anything is read (the screen for it below).
+        if (quick != null) {
+            live.play(quick);
+            quickPerf();
+        }
         ambient = new Ambient(this, root);
         Library lib = Library.get(this);
-        if (channelFirst) lib.holdRefresh(PlayChannel.QUIET_MS);
+        if (lean) lib.holdRefresh(PlayChannel.QUIET_MS);
         lib.addListener(channels);
         lib.ensure();
         Catalog cat = Catalog.get(this);
         cat.addListener(catalog);
         // Home's rows from the light row index at once (not "none" while the catalogue is read).
-        if (!channelFirst) cat.indexNow();
-        if (!channelFirst) catalogueAtStart();
+        if (!lean) cat.indexNow();
+        if (!lean) catalogueAtStart();
         // The shell first, so every page is put under it (push raises it); the app starts with the remote on its Home.
         tabs = new TabBar(this);
         screens.addView(tabs, full());
-        // A channel from the launcher: Home in its place under it, made only when it is first needed (or afterChannel).
-        if (channelFirst) homeUnbuilt(new HomeScreen(this));
+        // A channel from the launcher, or the quick start's: Home in its place under it, made only when it is first needed
+        // (or afterChannel).
+        if (lean) homeUnbuilt(new HomeScreen(this));
         else push(new HomeScreen(this));
         tabs.enter();
+        if (quick != null) {
+            // Its full screen (its card up as on any start), and the check once the channels are in (quickChecked).
+            checkLater = false;
+            quickPlayed = quick;
+            lib.addListener(quickCheck);
+            fromHome(new LiveScreen(this, quick));
+            // Home made out of sight, the update look and the rest, once the picture has settled (never over its start).
+            com.gathin.homefieldtv.engine.StartQuiet.after(() -> Exec.main(afterChannel));
+            if (lib.ready()) quickCheck.run();
+        }
         // A Kids profile in use: Kids Home over Home, and nothing it doesn't allow (ProfileFlow).
         ProfileFlow.kidsAtStart(this);
         // Homefield TV's own updates: the folder made (for one to be put in), a quiet look, What's new once after one.
@@ -173,7 +196,6 @@ public final class TvActivity extends Activity {
                     }
                 });
             });
-            String[] news = Updates.whatsNew(this);
             if (news != null && reopenSettings < 0) push(new WhatsNewScreen(this, news[0], news[1]));
         }
         // Started again for a new theme: back on Settings where it was chosen, its panel there at once.
@@ -201,9 +223,58 @@ public final class TvActivity extends Activity {
         // (Not in the JVM tests, which drive the screens from Home themselves; StartUp is tested on its own.)
         // Several profiles: Who's watching? first, on a fresh start that asked for nothing of its own (StartUp's screen
         // opens once one is chosen).
-        boolean whosWatching = StartUp.atStart(fresh, asked || reminderKey != null || reminderGame != null, top() instanceof HomeScreen)
+        boolean whosWatching = quick == null && StartUp.atStart(fresh, asked || reminderKey != null || reminderGame != null, top() instanceof HomeScreen)
                 && ProfileFlow.askAtStart(this);
-        if (!whosWatching && StartUp.atStart(fresh, asked || reminderKey != null || reminderGame != null, top() instanceof HomeScreen) && !Guard.underTest()) StartUp.open(this);
+        if (quick == null && !whosWatching && StartUp.atStart(fresh, asked || reminderKey != null || reminderGame != null, top() instanceof HomeScreen) && !Guard.underTest()) StartUp.open(this);
+    }
+
+    // ---- the quick start: the last channel's picture before the channels are read (QuickStart) ------------------------
+
+    /** The channel the quick start played from what was kept, until the channels are in and it is checked (null: none). */
+    private Channel quickPlayed;
+    private final Runnable quickCheck = this::quickChecked;
+
+    /** The HFPerf line: from the process's start to the player told to play, before any channel was read. */
+    private static void quickPerf() {
+        long process = -1;
+        try {
+            process = android.os.SystemClock.uptimeMillis() - android.os.Process.getStartUptimeMillis();
+        } catch (RuntimeException ignored) {
+            // not known here
+        }
+        com.gathin.homefieldtv.engine.Perf.ms("start.play", process, "quick (before the channels are read)");
+    }
+
+    /**
+     * The channels are in: the quick start's channel checked against them, quietly. Still the same channel and stream:
+     * the library's copy of it takes its place, nothing starts again; its stream changed: the new one; gone from the
+     * playlists, hidden or locked since: the channel Start on would have played, else Home. Nothing when the family has
+     * moved on meanwhile (another channel, the archive, a film).
+     */
+    private void quickChecked() {
+        Channel q = quickPlayed;
+        Library lib = Library.get(this);
+        if (q == null || !lib.ready()) return;
+        quickPlayed = null;
+        lib.removeListener(quickCheck);
+        if (isFinishing() || isDestroyed() || live.channel() != q) return;
+        Channel want = channelToPlay();
+        if (want != null && want.key.equals(q.key)) {
+            // Its screen not shown yet (the channels read before onResume): it shows the library's copy.
+            Screen t = top();
+            if (t instanceof LiveScreen) ((LiveScreen) t).adopted(want);
+            boolean same = live.adopt(want);
+            com.gathin.homefieldtv.engine.Perf.ms("start.quick.checked", 0, same ? "same" : "stream changed");
+            return;
+        }
+        com.gathin.homefieldtv.engine.Perf.ms("start.quick.checked", 0, want == null ? "gone: home" : "gone: another");
+        if (want == null) {
+            stopPlayback();
+            return;
+        }
+        Screen t = top();
+        if (t instanceof LiveScreen) ((LiveScreen) t).switchTo(want);
+        else live.play(want);
     }
 
     /** The first frame of the screens drawn (or PAINT_WAIT_MS passed): StartClock told; its line written later. */

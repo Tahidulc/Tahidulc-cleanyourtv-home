@@ -52,6 +52,44 @@ final class Pace {
         }
     }
 
+    /**
+     * A long parse's breath (a guide's XMLTV: a million programmes, 90 s on the Streamer): every EVERY items it pauses as
+     * long as it worked since the last pause (CHEW_MIN_MS to CHEW_MOST_MS), so it runs at about half a core and makes its
+     * garbage at about half the rate. At full speed, beside a player starting, the collector could not keep up: the main
+     * thread waited on a blocking GC (stalls of 1-3 s, 187 frames skipped). Background priority alone doesn't help, as
+     * the collector stops every thread. While the start's picture is still coming and settling (StartQuiet) each pause is
+     * at least CHEW_START_MS. Taking longer is fine: nobody waits on it. None in previews and tests (Exec.inline).
+     */
+    static final class Chew {
+        static final int EVERY = 2000;
+        private int n;
+        private long since = StreamGate.now();
+        /** How long it paused in all (ms): the parse's HFPerf line. */
+        long paused;
+
+        /** One more item gone through. */
+        void step() {
+            if (++n % EVERY != 0 || Exec.inline) return;
+            long now = StreamGate.now();
+            long wait = chewMs(now - since, StartQuiet.holding());
+            try {
+                Thread.sleep(wait);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            paused += wait;
+            since = StreamGate.now();
+        }
+    }
+
+    static final long CHEW_MIN_MS = 20L, CHEW_MOST_MS = 200L, CHEW_START_MS = 100L;
+
+    /** Pure: the pause after workedMs of parsing: as long again, CHEW_MIN_MS to CHEW_MOST_MS; at least CHEW_START_MS while the start's picture settles. */
+    static long chewMs(long workedMs, boolean starting) {
+        long p = Math.max(CHEW_MIN_MS, Math.min(CHEW_MOST_MS, workedMs));
+        return starting ? Math.max(p, CHEW_START_MS) : p;
+    }
+
     private long rate = -1, since, bytes;
 
     /** n more bytes read: a pause when they came faster than the rate now (counted from when that rate began). */

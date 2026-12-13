@@ -137,6 +137,29 @@ final class PicSize {
         return sample;
     }
 
+    /**
+     * Pure: the part of a srcW x srcH picture a place w x h shows when it is filled (CROP's rule in Pics: scaled to cover,
+     * the middle kept across, a picture much taller than the place keeps its upper part: a quarter of what is cut above),
+     * as {left, top, right, bottom} in the picture's pixels; null when that is most of it (then it is read whole). A
+     * 2000 x 3000 poster behind a 1740 x 580 hero shows 2000 x 667 of itself: read alone, 4.5 times fewer pixels decoded
+     * (the Streamer's 890 ms as the app started) at the same sharpness.
+     */
+    static int[] cropRegion(int srcW, int srcH, int w, int h) {
+        if (srcW <= 0 || srcH <= 0 || w <= 0 || h <= 0) return null;
+        float sc = Math.max(w / (float) srcW, h / (float) srcH);
+        float rw = Math.min(srcW, w / sc), rh = Math.min(srcH, h / sc);
+        if (rw * rh > srcW * (float) srcH * CROP_WHOLE_SHARE) return null;
+        float left = (srcW - rw) / 2f;
+        // As drawn: dy = (h - srcH*sc)/4 for a picture over 1.4 times the place's height, else halved: in the picture's pixels.
+        float top = srcH * sc > h * 1.4f ? (srcH - rh) / 4f : (srcH - rh) / 2f;
+        int l = Math.max(0, Math.round(left)), t = Math.max(0, Math.round(top));
+        int r = Math.min(srcW, l + Math.max(1, Math.round(rw))), b = Math.min(srcH, t + Math.max(1, Math.round(rh)));
+        return new int[]{l, t, r, b};
+    }
+
+    /** A crop showing more than this share of a picture's pixels: read whole (cropRegion). */
+    static final float CROP_WHOLE_SHARE = 0.6f;
+
     /** Pure: the size a picture is read at with sample (BitmapFactory rounds down, at least 1). */
     static int[] sampled(int srcW, int srcH, int sample) {
         int s = Math.max(1, sample);
