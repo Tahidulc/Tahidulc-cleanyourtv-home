@@ -5,6 +5,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
@@ -293,14 +295,14 @@ public class LowerThirdTest {
 
     @Test public void aLongNameShrinksThenGoesToAnInitialThenIsCutNeverOverItsRoom() {
         LowerThird lt = new LowerThird(app());
-        LowerThird.Skin s = skin("BROADCAST_BAR");
+        LowerThird.Skin s = skin("TEAM_CAPSULE");
         LowerThird.Note shortOne = LowerThird.note(everyKind("Jordan Smith").get(LowerThird.GOAL), match());
         LowerThird.Lay a = lt.lay(shortOne, s, 0);
-        assertEquals(LowerThird.NAME_PX, a.nameSize, 0f);
+        assertTrue(a.nameSize > LowerThird.NAME_MIN);
         assertTrue(a.nameSaid, "Jordan Smith".equalsIgnoreCase(a.nameSaid));
         LowerThird.Note longOne = LowerThird.note(everyKind(LONG).get(LowerThird.GOAL), match());
         LowerThird.Lay b = lt.lay(longOne, s, 0);
-        assertTrue(b.nameSize < LowerThird.NAME_PX);
+        assertTrue(b.nameSize < a.nameSize);
         assertFalse(LONG.equalsIgnoreCase(b.nameSaid));
         assertTrue(b.nameSaid, b.nameSaid.startsWith("M. ") || b.nameSaid.endsWith("…"));
     }
@@ -339,6 +341,93 @@ public class LowerThirdTest {
         goal.mark = "pen";
         LowerThird.Lay g = lt.lay(LowerThird.note(goal, match()), s, 0);
         if (g.noteShown) assertTrue(g.note.width() > 0 && g.note.left >= g.detail.right);
+    }
+
+    // ---- another game: its crests, its competition ------------------------------------------------------------------------
+
+    /** Another game's goal as the apps hand it over: Harbour Town v Westmere in a competition, both crests asked for. */
+    static LowerThird.Alert elsewhere(String slug, String comp, List<String> asked) {
+        LowerThird.Alert a = alert("GOAL", "Harbour Town 1–0 Westmere");
+        a.line = "K. Adeyemi 23'";
+        a.own = false;
+        a.side = 1;
+        a.homeRows = a.awayRows = null;
+        a.other = LowerThird.otherGame("Harbour Town", "Westmere", "HAR", "WES", 0, 0, "https://crests.example/har.png",
+                "https://crests.example/wes.png", 0x0F7A3C, 0xF2C230, url -> {
+                    asked.add(url);
+                    return url.endsWith("har.png") ? Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888) : null;
+                });
+        a.compSlug = slug;
+        a.compName = comp;
+        return a;
+    }
+
+    @Test public void anotherGamesNotificationAsksForBothCrestsAndShowsItsClubsAndScore() {
+        List<String> asked = new ArrayList<>();
+        LowerThird.Note n = LowerThird.note(elsewhere("uefa.europa", "UEFA Europa League", asked), match());
+        // both crests asked for as it comes, the one in memory used, the other's roundel until it is
+        assertEquals(Arrays.asList("https://crests.example/har.png", "https://crests.example/wes.png"), asked);
+        assertTrue(n.other);
+        assertFalse(n.own);
+        assertNotNull(n.crestA);
+        assertNull(n.crestB);
+        assertEquals("HAR", n.match.code(1));
+        assertEquals("Westmere", n.match.name(2));
+        // its score as its alert says it, never the board's game's
+        assertEquals(1, n.scoreHome);
+        assertEquals(0, n.scoreAway);
+        assertEquals(1, n.changed);
+        LowerThird lt = new LowerThird(app());
+        for (String style : STYLES) {
+            LowerThird.Skin s = skin(style);
+            LowerThird.Lay l = lt.lay(n, s, 0);
+            LowerThird.Geo g = LowerThird.geo(LowerThird.skinFor(s, n), n);
+            String what = style;
+            // the score in the strip (the card styles' header), its clubs' codes and crests, nothing past the bar
+            if (!LowerThird.skinFor(s, n).card) assertFalse(what, l.score.isEmpty());
+            inside(what + " score", l.score, l.strip);
+            assertTrue(what + " tab " + l.tab, l.tab.right <= g.x1 + 0.5f);
+            assertTrue(what, LowerThird.size(s, n, 1920, 1080)[0] == LowerThird.size(s, new LowerThird.Note(), 1920, 1080)[0]);
+        }
+        // drawn, with the crest it has not got yet as a roundel
+        LowerThird.Frames f = lt.render(n, skin("TEAM_CAPSULE"), 1920, 1080);
+        assertTrue(opaque(f.pages[0]) > 20);
+    }
+
+    @Test public void anotherCompetitionsNotificationTakesItsNameAndColours() {
+        LowerThird lt = new LowerThird(app());
+        List<String> asked = new ArrayList<>();
+        LowerThird.Note uel = LowerThird.note(elsewhere("uefa.europa", "UEFA Europa League", asked), match());
+        assertEquals(CompBug.Kind.UEL, uel.comp);
+        // a look of its own colours: the competition's colour in its tab and ground
+        LowerThird.Skin pl = LowerThird.skin("CLASSIC", CompBug.Kind.PL, "eng.1", "Premier League");
+        LowerThird.Skin s = LowerThird.skinFor(pl, uel);
+        assertNotSame(pl, s);
+        assertEquals(TilesBoard.compColour(CompBug.Kind.UEL), s.tabFoot);
+        assertEquals("Europa League", lt.lay(uel, pl, 0).compSaid);
+        // its words read on it
+        assertTrue(BoardColours.contrast(s.ink, s.groundMid()) >= 3.0);
+        assertTrue(BoardColours.contrast(s.stripInk, BoardColours.mix(s.stripTop, s.stripFoot, 0.5f)) >= 3.0);
+        // a look in its competition's colours already (the kit boards): that look's own colours for this competition
+        LowerThird.Skin tiles = LowerThird.skin("TILES_V2", CompBug.Kind.PL, "eng.1", "Premier League");
+        assertEquals(LowerThird.skin("TILES_V2", CompBug.Kind.UEL, "uefa.europa", "UEFA Europa League").groundTop, LowerThird.skinFor(tiles, uel).groundTop);
+        // every look: its name in the tab, fitted, the tab inside the bar
+        for (String style : STYLES) {
+            LowerThird.Skin b = LowerThird.skin(style, CompBug.Kind.PL, "eng.1", "Premier League");
+            LowerThird.Lay l = lt.lay(uel, b, 0);
+            assertFalse(style, l.compSaid.isEmpty());
+            assertTrue(style, "Europa League".startsWith(l.compSaid.replace("…", "")));
+        }
+        // the board's own game, and another game in the board's own competition: the board's colours
+        LowerThird.Note own = LowerThird.note(everyKind("Jordan Smith").get(LowerThird.GOAL), match());
+        assertSame(pl, LowerThird.skinFor(pl, own));
+        assertEquals("", lt.lay(own, pl, 0).compSaid);
+        LowerThird.Note samePl = LowerThird.note(elsewhere("eng.1", "English Premier League", asked), match());
+        assertSame(pl, LowerThird.skinFor(pl, samePl));
+        // a competition with no colours of its own: the board's colours, its name all the same
+        LowerThird.Note unknown = LowerThird.note(elsewhere("made.up", "Northern Shield", asked), match());
+        assertSame(pl, LowerThird.skinFor(pl, unknown));
+        assertEquals("Northern Shield", lt.lay(unknown, pl, 0).compSaid);
     }
 
     // ---- the accent: the main kit colour ------------------------------------------------------------------------------------

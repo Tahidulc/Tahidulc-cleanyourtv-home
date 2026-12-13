@@ -603,6 +603,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             try {
                 List<Game> all = SportsData.football(5 * 60_000L);
                 handGames = pickable(all);
+                todayGames = all;
                 if (byHand && BoardPrefs.NO_GAME.equals(handGame)) g = null;
                 else if (byHand && !handGame.isEmpty()) {
                     // A game chosen (Choose a game: GamePickerScreen) stays on every channel until it has been over a
@@ -629,6 +630,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** Today's games the by-hand line steps through (read off the main thread, with the match finding): those not over. */
     private volatile List<Game> handGames = new ArrayList<>();
+    /** Today's football as last read, over or not: another game's notification finds its clubs and competition here. */
+    private volatile List<Game> todayGames = new ArrayList<>();
 
     /** Pure: the games by hand can choose among: not over, live first. */
     static List<Game> pickable(List<Game> all) {
@@ -2463,6 +2466,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         Game g = game;
         d.own = a.own || g != null && g.id != null && g.id.equals(a.gameId);
         d.checked = true;
+        // another game's: its crests and its competition's logo asked for now, in memory by the time it pops up
+        if (!d.own) elsewhere(null, d.gameId);
         drop(d);
     }
 
@@ -2668,13 +2673,37 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     /** What an alert says as the lower third reads it, about the board's game as the board has it. */
     private final BoardDrop.Notes notes = new BoardDrop.Notes() {
         @Override public com.gathin.broadcast.LowerThird.Note note(BoardDrop.Drop d) {
-            return com.gathin.broadcast.LowerThird.note(alertOf(d, espnHome, espnAway), lowerThirdMatch());
+            com.gathin.broadcast.LowerThird.Alert a = alertOf(d, espnHome, espnAway);
+            if (!d.own) elsewhere(a, d.gameId);
+            return com.gathin.broadcast.LowerThird.note(a, lowerThirdMatch());
         }
 
         @Override public com.gathin.broadcast.LowerThird.Skin skin() {
             return bug.lowerThirdSkin();
         }
     };
+
+    /**
+     * Another game's notification (gameId's, from today's football): its clubs, colours and competition into a (null: only
+     * its crests and competition's logo asked for, so they are in memory when it pops up). Never waits for a picture: one
+     * not in yet is a roundel with the club's code, or the competition's letters.
+     */
+    private void elsewhere(com.gathin.broadcast.LowerThird.Alert a, String gameId) {
+        Game g = gameId == null ? null : byId(todayGames, gameId);
+        if (g == null) return;
+        int px = Math.max(48, Ui.px(96)), lp = Math.max(96, Ui.px(TryBoardsScreen.LOGO_PX));
+        if (a == null) {
+            Pics.prefetch(g.homeLogo, px, px, Pics.FIT);
+            Pics.prefetch(g.awayLogo, px, px, Pics.FIT);
+            Pics.prefetch(g.leagueLogo, lp, lp, Pics.FIT);
+            return;
+        }
+        a.other = com.gathin.broadcast.LowerThird.otherGame(full(g.homeName, g.home), full(g.awayName, g.away), nz(g.home), nz(g.away),
+                g.homeScore, g.awayScore, g.homeLogo, g.awayLogo, hex(g.homeColor), hex(g.awayColor), url -> Pics.get(url, px, px, Pics.FIT, null));
+        a.compSlug = nz(g.slug);
+        a.compName = boardComp(g);
+        a.compIcon = Pics.get(g.leagueLogo, lp, lp, Pics.FIT, null);
+    }
 
     /** Pure: an alert as the lower third reads it, with the line-ups (ESPN's rows) for its players' numbers and places. */
     static com.gathin.broadcast.LowerThird.Alert alertOf(BoardDrop.Drop d, List<String[]> home, List<String[]> away) {
