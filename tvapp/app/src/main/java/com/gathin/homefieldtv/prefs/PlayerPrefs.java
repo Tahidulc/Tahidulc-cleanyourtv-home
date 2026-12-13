@@ -272,16 +272,45 @@ public final class PlayerPrefs {
 
     // ---- sound ----------------------------------------------------------------------------------------------------
 
-    /** Dolby Digital, Dolby Digital Plus and DTS sent as they are to an amplifier or soundbar that can play them. */
-    public static boolean passthrough(Context c) {
-        return prefs(c).getBoolean("passthrough", true);
+    /**
+     * Surround sound passthrough (SoundPath.AUTO, OFF or ON): Dolby and DTS sent as they are only to a sound system that
+     * plays them (Auto), never, or wherever the way out takes them. Auto until chosen; the old Audio passthrough switch
+     * turned off reads as Off.
+     */
+    public static int surround(Context c) {
+        android.content.SharedPreferences p = prefs(c);
+        if (p.contains("surround")) return clampSurround(p.getInt("surround", com.gathin.sound.SoundPath.AUTO));
+        return surroundFrom(p.contains("passthrough") ? p.getBoolean("passthrough", true) : null);
     }
 
-    public static void setPassthrough(Context c, boolean on) {
-        prefs(c).edit().putBoolean("passthrough", on).apply();
+    /** Pure: the setting from the old switch (null: never touched). */
+    static int surroundFrom(Boolean oldPassthrough) {
+        return oldPassthrough != null && !oldPassthrough ? com.gathin.sound.SoundPath.OFF : com.gathin.sound.SoundPath.AUTO;
     }
 
-    /** Surround sound mixed down to two speakers (then decoded here, never passed through). */
+    private static int clampSurround(int v) {
+        return v < com.gathin.sound.SoundPath.AUTO || v > com.gathin.sound.SoundPath.ON ? com.gathin.sound.SoundPath.AUTO : v;
+    }
+
+    public static void setSurround(Context c, int mode) {
+        prefs(c).edit().putInt("surround", clampSurround(mode)).apply();
+    }
+
+    /** Clear dialogue: the centre channel (the commentary) lifted when surround is mixed to two speakers. On until chosen. */
+    public static boolean clearDialogue(Context c) {
+        return prefs(c).getBoolean("clear_dialogue", true);
+    }
+
+    public static void setClearDialogue(Context c, boolean on) {
+        prefs(c).edit().putBoolean("clear_dialogue", on).apply();
+    }
+
+    /** The sound's settings handed to SoundPath (before a player is made, and when one changes). */
+    public static void applySound(Context c) {
+        com.gathin.sound.SoundPath.configure(surround(c), clearDialogue(c), downmix(c));
+    }
+
+    /** Surround sound mixed down to two even for a sound system (then decoded here, never passed through). */
     public static boolean downmix(Context c) {
         return prefs(c).getBoolean("downmix", false);
     }

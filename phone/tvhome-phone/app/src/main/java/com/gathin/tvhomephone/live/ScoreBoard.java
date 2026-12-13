@@ -3378,7 +3378,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         return d;
     }
 
-    /** The bar's pictures the board has not got: the crests, the competition's logo, each starter's headshot (8 s at most). Off the main thread. */
+    /**
+     * The bar's pictures the board has not got: the crests and the competition's logo. Off the main thread. The players'
+     * photos are never waited for: showLineupsPop shows the bar at once and they swap in as they come (LineupPhotos).
+     */
     static void barPictures(Context c, Game g, com.gathin.broadcast.LineupsBar.Data d, int px) {
         try {
             if (d.home.crest == null) d.home.crest = LiveGames.picture(c, LiveGames.homeCrest(g), px);
@@ -3387,7 +3390,6 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         } catch (RuntimeException ignored) {
             // without them
         }
-        com.gathin.broadcast.LineupsBar.photos(c, d, 8_000L);
     }
 
     /** The line-ups' bar on screen now, or null. */
@@ -3431,6 +3433,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         if (changed != null) changed.run();
         stats.fold(null);
         bar.show(d, t, com.gathin.tvhomephone.glass.Motion.reduced(c), () -> popGone(bar, false, true));
+        com.gathin.broadcast.LineupsBar.photos(c, d, bar::photoIn);
         // its own timeline ends it once drawn; this, whatever it has drawn
         h.postDelayed(() -> popGone(bar, false, true), shows);
     }

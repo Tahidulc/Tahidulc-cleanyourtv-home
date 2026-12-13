@@ -292,13 +292,12 @@ public final class VodPlayerActivity extends AppCompatActivity {
         }, glass);
         setContentView(root);
 
-        DefaultRenderersFactory renderers = new DefaultRenderersFactory(this)
-                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-                .setEnableDecoderFallback(true);
+        DefaultRenderersFactory renderers = SurroundSound.renderers(this);
         // One stream at a time: Live TV's (in its small window, or about to be let go) stops for the film.
         Playback.get(this).stop();
         // A film's buffer (Playback.filmLoad: 2.5 s to start, up to a minute ahead), the Wi-Fi held while it plays.
-        player = new ExoPlayer.Builder(this, renderers).setLoadControl(Playback.filmLoad()).build();
+        player = new ExoPlayer.Builder(this, renderers).setLoadControl(Playback.filmLoad())
+                .setTrackSelector(new com.gathin.sound.CommentarySelector(this)).build();
         lock = new PlayLock(this, "film");
         player.addListener(lock.follow(player));
         player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)

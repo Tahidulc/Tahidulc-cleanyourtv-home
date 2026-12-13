@@ -470,6 +470,29 @@ public final class LiveTvSettings {
         col.addView(toggle(c, c.getString(R.string.logo_covers_setting), com.gathin.broadcast.CoverSpots.on(c),
                 on -> com.gathin.broadcast.CoverSpots.setOn(c, on)));
         if (NightSound.available()) col.addView(toggle(c, c.getString(R.string.live3_night), NightSound.on(c), on -> NightSound.set(c, on)));
+        // Surround sound: passed through only to a sound system by default; decoded and mixed to two here otherwise, the
+        // commentary's centre channel in both speakers (Clear dialogue lifts it).
+        col.addView(label(c, c.getString(R.string.live3_surround)));
+        LinearLayout sRow = new LinearLayout(c);
+        List<TextView> ss = new java.util.ArrayList<>();
+        int surround = SurroundSound.mode(c);
+        int[] names = {R.string.live3_surround_auto, R.string.live3_off, R.string.live3_on};
+        for (int m = 0; m < names.length; m++) {
+            int mode = m;
+            TextView t = pill(c, c.getString(names[m]), m == surround);
+            t.setOnClickListener(v -> {
+                SurroundSound.setMode(c, mode);
+                for (TextView x : ss) restyle(c, x, x == v);
+            });
+            ss.add(t);
+            sRow.addView(t, chipParams(c));
+        }
+        col.addView(sRow);
+        TextView sNote = Ui.text(c, c.getString(R.string.live3_surround_note), 13, Ui.DIM, false);
+        sNote.setPadding(0, Ui.dp(c, 6), 0, 0);
+        col.addView(sNote);
+        col.addView(toggle(c, c.getString(R.string.live3_clear_dialogue), SurroundSound.clearDialogue(c),
+                on -> SurroundSound.setClearDialogue(c, on)));
         // Automatic subtitles: made on the phone from what is said on the channel, as it plays.
         col.addView(toggle(c, c.getString(R.string.captions_setting), LiveCaptions.on(c), on -> LiveCaptions.setOn(c, on)));
         TextView capLine = Ui.text(c, c.getString(R.string.captions_setting_line), 13, Ui.DIM, false);

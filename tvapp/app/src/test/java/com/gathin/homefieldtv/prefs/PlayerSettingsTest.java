@@ -123,6 +123,16 @@ public class PlayerSettingsTest {
         assertTrue(PlayerSetup.toStereo(2).isIdentity());
     }
 
+    @Test public void surroundPassthroughFromTheOldSwitch() {
+        // Never touched, or left on: Auto (only to a sound system). Turned off: Off.
+        assertEquals(com.gathin.sound.SoundPath.AUTO, PlayerPrefs.surroundFrom(null));
+        assertEquals(com.gathin.sound.SoundPath.AUTO, PlayerPrefs.surroundFrom(true));
+        assertEquals(com.gathin.sound.SoundPath.OFF, PlayerPrefs.surroundFrom(false));
+        // Clear dialogue lifts the centre in the TV's own mix too.
+        float[] clear = com.gathin.sound.SoundPath.toStereo(6, com.gathin.sound.SoundPath.centreGain(true));
+        assertTrue(clear[2 * 2] > PlayerSetup.toStereo(6).getMixingCoefficient(2, 0));
+    }
+
     @Test public void soundAndStreamWords() {
         assertEquals("In step", PlayerPrefs.delayWords(0));
         assertEquals("Sound 150 ms later", PlayerPrefs.delayWords(150));

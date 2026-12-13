@@ -1088,19 +1088,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
      */
     void prefetchFaces(String gameId, List<String[]> home, List<String[]> away, String homeClub, String awayClub) {
         if (gameId == null || noNetwork() || !prefetched.add(gameId)) return;
-        android.content.Context c = getContext().getApplicationContext();
-        List<String[]> all = new ArrayList<>();
-        for (String[] p : home) all.add(new String[]{p[Espn.P_NAME], p[Espn.P_ID], homeClub});
-        for (String[] p : away) all.add(new String[]{p[Espn.P_NAME], p[Espn.P_ID], awayClub});
-        Exec.io(() -> {
-            for (String[] p : all) {
-                try {
-                    faceSource.get(c, p[0], p[2], p[1]);
-                } catch (RuntimeException ignored) {
-                    // the next one
-                }
-            }
-        });
+        // Every player of both line-ups (starters and subs), several at a time at background priority (LineupPhotos), kept
+        // on disk and decoded small, so the line-ups' bar has them when it comes up.
+        com.gathin.broadcast.LineupsBar.Data d = OtherLineups.everyone(homeClub, home, awayClub, away);
+        com.gathin.broadcast.LineupPhotos.fill(getContext(), d, lineupSource(), Exec.inline ? Runnable::run : null, null);
     }
 
     /** A goal beside the board with its scorer's photo (by his name), waiting for it a little when it is due. */
@@ -1997,31 +1988,34 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /**
      * Notifications up on the screen: the line-ups as one lower-third bar in the board's look (LineupsBar) from ESPN's
-     * elevens, the players' headshots fetched first (a few seconds at most), where the family put the pop-ups; false (the
-     * classic line-ups instead) without both elevens, or with the board off.
+     * elevens, where the family put the pop-ups, straight away: the photos fetched since the line-ups came (LineupPhotos)
+     * on it, the crest where one has not come, swapped in as it does; false (the classic line-ups instead) without both
+     * elevens, or with the board off.
      */
     private boolean lineupsBar(Game g, String key, boolean asked, long now) {
         if (!popsOnScreen() || !BoardPrefs.on(getContext()) || starters(espnHome) < 11 || starters(espnAway) < 11) return false;
-        com.gathin.broadcast.LineupsBar.Data d = new com.gathin.broadcast.LineupsBar.Data();
-        d.home = com.gathin.broadcast.LineupsBar.team(full(g.homeName, g.home), homeShape, espnHome, bug.lineupsKit(true), bug.lineupsPicture(true));
-        d.away = com.gathin.broadcast.LineupsBar.team(full(g.awayName, g.away), awayShape, espnAway, bug.lineupsKit(false), bug.lineupsPicture(false));
-        d.kickoff = g.kickoff > 0 ? hhmm(g.kickoff) : "";
-        d.compIcon = bug.lineupsPicture(null);
-        lineupsMaking = true;
-        lineupsMakingAt = SystemClock.uptimeMillis();
         lineupsTried = now;
-        Context c = getContext();
-        Exec.io(() -> {
-            com.gathin.broadcast.LineupsBar.photos(c, d, 8_000L);
-            Exec.main(() -> {
-                lineupsMaking = false;
-                if (!started || game == null || !game.id.equals(g.id) || !asked && shown.contains(key)) return;
-                if (popup != null || lineupsBar != null || drop.isOut() && !drop.showingLineups()) return;
-                shown.add(key);
-                showBar(d);
-            });
-        });
+        if (!asked && shown.contains(key)) return true;
+        if (popup != null || lineupsBar != null || drop.isOut() && !drop.showingLineups()) return true;
+        com.gathin.broadcast.LineupsBar.Data d = OtherLineups.data(full(g.homeName, g.home), homeShape, espnHome, bug.lineupsKit(true),
+                bug.lineupsPicture(true), full(g.awayName, g.away), awayShape, espnAway, bug.lineupsKit(false), bug.lineupsPicture(false),
+                g.kickoff > 0 ? hhmm(g.kickoff) : "", bug.lineupsPicture(null));
+        shown.add(key);
+        showBar(d);
         return true;
+    }
+
+    /** The line-ups' players' photos: those kept now, the rest as they come, the bar redrawn for each (never waited for). */
+    private void barPhotos(com.gathin.broadcast.LineupsBar.Data d, com.gathin.broadcast.LineupsBar bar) {
+        if (noNetwork()) return;
+        com.gathin.broadcast.LineupPhotos.fill(getContext(), d, lineupSource(), Exec.inline ? Runnable::run : null, bar::photoIn);
+    }
+
+    /** Where the line-ups' photos come from: the network's whole order, or a test's faceSource. */
+    private static com.gathin.broadcast.LineupPhotos.Source lineupSource() {
+        FaceSource f = faceSource;
+        if (f == NETWORK) return com.gathin.broadcast.LineupPhotos.NETWORK;
+        return (c, name, shortName, club, espnId, px) -> f.get(c, name, club, espnId);
     }
 
     /**
@@ -2048,6 +2042,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         lineupsBar = bar;
         drop.fold(null);
         bar.show(d, t, Motion.light(), () -> barGone(bar));
+        barPhotos(d, bar);
         // its own timeline ends it once drawn; this, whatever it has drawn
         h.postDelayed(() -> barGone(bar), shows);
     }
@@ -2468,7 +2463,45 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         d.checked = true;
         // another game's: its crests and its competition's logo asked for now, in memory by the time it pops up
         if (!d.own) elsewhere(null, d.gameId);
+        if (d.lineups && !d.own && popsOnScreen()) {
+            otherLineups(d);
+            return;
+        }
         drop(d);
+    }
+
+    /**
+     * Another game's line-ups (the launcher's) in the same bar as this game's (OtherLineups, showBar): the same design,
+     * size, photos and behaviour, its elevens read from ESPN off the main thread. Beside the board as before when ESPN has
+     * not both elevens, or the bar can't come up now.
+     */
+    private void otherLineups(BoardDrop.Drop d) {
+        if (!BoardPrefs.on(getContext())) return;
+        if (noNetwork() || d.gameId == null) {
+            drop(d);
+            return;
+        }
+        String slug = OtherLineups.slugFor(handGames, d.gameId), id = d.gameId, title = d.title;
+        int hc = d.homeColour, ac = d.awayColour;
+        android.graphics.Bitmap hCrest = d.homeCrest, aCrest = d.awayCrest;
+        Exec.io(() -> {
+            com.gathin.broadcast.LineupsBar.Data got = null;
+            try {
+                got = OtherLineups.forGame(slug, id, title, hc, ac, hCrest, aCrest);
+            } catch (RuntimeException | OutOfMemoryError ignored) {
+                // beside the board then
+            }
+            com.gathin.broadcast.LineupsBar.Data data = got;
+            Exec.main(() -> {
+                if (!started) return;
+                if (data == null || popup != null || lineupsBar != null || !popsOnScreen() || !BoardPrefs.on(getContext())) {
+                    drop(d);
+                    return;
+                }
+                if (!shown.add(id + "|lineups")) return;
+                showBar(data);
+            });
+        });
     }
 
     // ---- what slides out beside it ---------------------------------------------------------------------------------------

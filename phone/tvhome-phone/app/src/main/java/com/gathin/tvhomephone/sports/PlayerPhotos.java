@@ -35,6 +35,9 @@ public final class PlayerPhotos {
         if (name == null || name.isEmpty()) return null;
         SharedPreferences kept = c.getApplicationContext().getSharedPreferences("player_photos", Context.MODE_PRIVATE);
         String url = kept.getString(name, null);
+        // A miss is kept six hours ("-" and when), not for ever: the photo may be there by the next game.
+        if (url != null && (url.isEmpty() || url.startsWith("-") && missOver(url, System.currentTimeMillis()))) url = null;
+        if (url != null && url.startsWith("-")) url = "";
         if (url == null) {
             url = lookUp(name, club);
             if (url == null) return null;   // the lookup failed: another time
@@ -42,9 +45,19 @@ public final class PlayerPhotos {
                 String espn = "https://a.espncdn.com/i/headshots/soccer/players/full/" + espnId + ".png";
                 if (picture(c, espn) != null) url = espn;
             }
-            kept.edit().putString(name, url).apply();
+            kept.edit().putString(name, url.isEmpty() ? "-" + System.currentTimeMillis() : url).apply();
         }
         return url.isEmpty() ? null : picture(c, url);
+    }
+
+    /** Pure: a kept miss ("-" and when it was) is over after six hours. */
+    static boolean missOver(String kept, long now) {
+        if (kept == null || !kept.startsWith("-")) return false;
+        try {
+            return now - Long.parseLong(kept.substring(1)) > 6L * 3_600_000L;
+        } catch (NumberFormatException e) {
+            return true;
+        }
     }
 
     /** The best cut-out's address ("" for none), null when TheSportsDB could not be asked. */
@@ -85,6 +98,7 @@ public final class PlayerPhotos {
                 HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
                 h.setConnectTimeout(8000);
                 h.setReadTimeout(10000);
+                h.setRequestProperty("User-Agent", "Mozilla/5.0");
                 if (h.getResponseCode() != 200) return null;
                 File tmp = new File(dir, f.getName() + ".part");
                 try (InputStream in = h.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {

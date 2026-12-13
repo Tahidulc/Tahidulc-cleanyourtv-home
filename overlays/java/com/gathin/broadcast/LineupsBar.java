@@ -26,8 +26,9 @@ import java.util.Map;
  * A tab above it at the left: the competition's icon, "LINE-UPS · Kick-off 20:00". The team block at the bar's left end in
  * the side's kit (TilesBoard's: its body, its pattern faint): the crest, the name, "4-3-3 · STARTING XI". Then the page's
  * players, each a round photo (his club's crest without one) with his shirt number on a tab, his surname (a gold C for the
- * captain) and his position on a chip with his line's dot. At the right end the page's line and its dots; along the foot a
- * line in the kit's colour filling as the page runs.
+ * captain) and his position on a chip with his line's dot. At the right end the page's line and its dots. No loading or
+ * time bar: it shows at once, each photo that has not come yet the crest, swapped for the photo as it arrives
+ * (LineupPhotos), the one design for the game being watched and for any other game's line-ups.
  *
  * Five pages of PAGE_MS: the home keeper and defence, the home midfield and attack, the same away, then both clubs' subs
  * (names and numbers only). A page comes in behind a slanted wipe in the kit's colour over the players only (TURN_MS); the
@@ -44,7 +45,8 @@ public final class LineupsBar extends View {
     static final int GOLD = 0xFFF2C230, OBSIDIAN = 0xFF12141B;
 
     public static final class Player {
-        public String number = "", name = "", pos = "", espnId = "";
+        /** name: as the bar shows it (his short name); fullName: as the feed gives it, for the photo's look-up; club: his side's. */
+        public String number = "", name = "", pos = "", espnId = "", fullName = "", club = "";
         public int line = MID;
         public boolean captain;
         public Bitmap photo;
@@ -378,6 +380,8 @@ public final class LineupsBar extends View {
             }
             t.lines.add(line);
         }
+        for (List<Player> line : t.lines) for (Player pl : line) pl.club = t.name;
+        for (Player pl : t.subs) pl.club = t.name;
         return t;
     }
 
@@ -386,6 +390,7 @@ public final class LineupsBar extends View {
         pl.number = at(p, P_NUMBER);
         String full = at(p, P_NAME).trim(), last = at(p, P_SHORT).trim();
         pl.name = last.isEmpty() ? full : last;
+        pl.fullName = full;
         pl.pos = label(position);
         pl.line = lineOf(position);
         pl.espnId = at(p, P_ID);
@@ -429,7 +434,7 @@ public final class LineupsBar extends View {
     }
 
     /** Pure: the pages as words, for tests: "Northfield: 1 2 5 6 3 | KEEPER · DEFENCE" ..., the subs' "SUBS". */
-    static List<String> describe(Data d) {
+    public static List<String> describe(Data d) {
         List<String> out = new ArrayList<>();
         for (Page p : pages(d)) {
             if (p.team == null) {
@@ -463,38 +468,19 @@ public final class LineupsBar extends View {
         return b.toString();
     }
 
-    /** The players' pictures by their ids (ESPN's headshots, PlayerFaces: kept a week), a few at a time, ms at most. Off the main thread. */
-    public static void photos(Context c, Data d, long ms) {
-        List<java.util.concurrent.Callable<Void>> jobs = new ArrayList<>();
-        for (Team t : new Team[]{d.home, d.away}) {
-            if (t == null) continue;
-            for (List<Player> line : t.lines) {
-                for (Player p : line) {
-                    if (p.espnId == null || p.espnId.isEmpty()) continue;
-                    jobs.add(() -> {
-                        p.photo = headshot(c, p.espnId);
-                        return null;
-                    });
-                }
-            }
-        }
-        if (jobs.isEmpty()) return;
-        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(4);
-        try {
-            pool.invokeAll(jobs, ms, java.util.concurrent.TimeUnit.MILLISECONDS);
-        } catch (InterruptedException ignored) {
-            // with what has come
-        } finally {
-            pool.shutdownNow();
-        }
+    /**
+     * The players' photos for these line-ups (LineupPhotos: by id and by name, a few at a time at background priority,
+     * kept), never waited for: each is put on its player as it comes and onPhoto run on the main thread (the bar redrawn).
+     */
+    public static void photos(Context c, Data d, Runnable onPhoto) {
+        LineupPhotos.fill(c, d, LineupPhotos.NETWORK, null, onPhoto);
     }
 
-    /** A player's headshot from his feed by his id (ESPN's, a generic user agent, kept); null for none (the crest then). */
+    /** A player's headshot by his id (his feed's, else found by name once known; a generic user agent, kept); null for none (the crest then). */
     public static Bitmap headshot(Context c, String espnId) {
-        String want = PlayerFaces.espnUrl(espnId);
-        if (want == null) return null;
+        if (PlayerFaces.espnUrl(espnId) == null) return null;
         String url = PlayerFaces.resolve(PlayerFaces.NET, PlayerFaces.store(c), System.currentTimeMillis(), null, null, espnId, null);
-        return want.equals(url) ? PlayerFaces.picture(c, url) : null;
+        return url.isEmpty() ? null : PlayerFaces.picture(c, url, LineupPhotos.PX);
     }
 
     // ---- the view ------------------------------------------------------------------------------------------------------------
@@ -612,6 +598,22 @@ public final class LineupsBar extends View {
         if (d != null) d.run();
     }
 
+    /** Pure: from t (still on a page), how long until the bar moves again: its next page's change, or its build-out. */
+    static long nextMove(long t, int n) {
+        long at = IN_MS + PAGE_MS;
+        for (int i = 1; i < n; i++) {
+            if (t < at) return at - t;
+            at += TURN_MS + PAGE_MS;
+        }
+        long out = showFor(n) - OUT_MS;
+        return Math.max(0L, out - t);
+    }
+
+    /** A player's photo has come (LineupPhotos): drawn now. Main thread. */
+    public void photoIn() {
+        if (data != null) invalidate();
+    }
+
     /** The page it is on at t (and how far through its change in, or 1), -1 before the first / after the last. */
     private int pageAt(long t, float[] turn) {
         long at = t - IN_MS;
@@ -669,9 +671,10 @@ public final class LineupsBar extends View {
         float ran = turn[1];
         frame(cv, t, outT, i, turn[0], ran);
         if (frozen < 0) {
-            boolean moving = t < IN_MS || turn[0] < 1f || outT >= 0;
+            boolean moving = t < IN_MS || turn[0] < 1f || outT >= 0 || closing;
+            // Still between its moves: drawn again only at the next one (a photo arriving redraws it at once: photoIn).
             if (moving) postInvalidateOnAnimation();
-            else postInvalidateDelayed(66);
+            else postInvalidateDelayed(Math.max(16L, nextMove(t, pages.size())));
         }
     }
 
@@ -1114,13 +1117,6 @@ public final class LineupsBar extends View {
                 cv.drawRect(sx - 4 * k, y0 + 18 * k, sx - 3 * k, y1 - 18 * k, fill);
             }
         }
-        // the line along the foot, filling as the page runs
-        int ac = theme.light ? 0xFF000000 | kit.body : accentOf(kit);
-        float lh = 3 * k, l = px0 - 4 * k;
-        fill.setColor((ac & 0x00FFFFFF) | 0x32000000);
-        cv.drawRect(l, y1 - lh, px1, y1, fill);
-        fill.setColor(ac);
-        cv.drawRect(l, y1 - lh, l + (px1 - l) * Math.max(0f, Math.min(1f, ran)), y1, fill);
     }
 
     private void player(Canvas cv, Team t, TilesBoard.Kit kit, Player p, float sx, float w, float mid, boolean big) {

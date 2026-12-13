@@ -23,8 +23,9 @@ import java.util.Locale;
 /**
  * A player's real photo for the board's alerts (a card, a substitution, a goal), found in this order: the feed's own headshot by
  * the player's id (ESPN's, FotMob's), and, with no id or when that answers 404, a lookup by name and club (TheSportsDB's
- * player search); only then none (the board shows his initials). Each player is looked up once and the answer kept for days
- * (a miss for a day), off the main thread. The lookups are pure but for the network, which is handed in (Http), so they can be
+ * player search, by his full name and then by the short name the scores give him, accents and all or without); only then
+ * none (the board shows his initials). Each player is looked up once and the answer kept for days (a miss for six hours,
+ * and only once his name was searched too), off the main thread. The lookups are pure but for the network, which is handed in (Http), so they can be
  * tried without one.
  */
 public final class PlayerFaces {
@@ -47,7 +48,7 @@ public final class PlayerFaces {
     }
 
     /** A found photo is kept this long, a miss this long. */
-    public static final long KEEP_MS = 7L * 24 * 3_600_000L, MISS_MS = 24L * 3_600_000L;
+    public static final long KEEP_MS = 7L * 24 * 3_600_000L, MISS_MS = 6L * 3_600_000L;
 
     // ---- the addresses --------------------------------------------------------------------------------------------------------
 
@@ -137,6 +138,27 @@ public final class PlayerFaces {
      * Off the main thread.
      */
     public static String resolve(Http http, Store store, long now, String name, String club, String espnId, String fotmobId) {
+        return resolve(http, store, now, name, null, club, espnId, fotmobId);
+    }
+
+    /**
+     * Pure: the other names to search a player by after his full name: the short name the scores give him ("Vini Jr."),
+     * then the full name without its accents, each only where it differs from those before.
+     */
+    static List<String> otherNames(String name, String shortName) {
+        List<String> out = new ArrayList<>(2);
+        String full = name == null ? "" : name.trim();
+        String alt = shortName == null ? "" : shortName.trim();
+        // a surname alone finds every player of that name: searched only with his club to pick by
+        if (!alt.isEmpty() && !alt.equalsIgnoreCase(full) && alt.contains(" ")) out.add(alt);
+        String bare = Normalizer.normalize(full, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        if (!bare.isEmpty() && !bare.equals(full) && !out.contains(bare)) out.add(bare);
+        return out;
+    }
+
+    /** As resolve, searching by shortName (and the name without accents) too when his full name finds nobody. */
+    public static String resolve(Http http, Store store, long now, String name, String shortName, String club, String espnId,
+                                 String fotmobId) {
         String key = !isEmpty(espnId) ? "e" + espnId.trim() : !isEmpty(fotmobId) ? "f" + fotmobId.trim() : "n" + plain(name) + "|" + plain(club);
         String kept = store == null ? null : store.get(key);
         if (kept != null) {
@@ -163,16 +185,25 @@ public final class PlayerFaces {
                 failed = true;
             }
         }
-        if (found.isEmpty() && !isEmpty(name) && now >= coolUntil) {
-            try {
-                found = pick(http.get(searchUrl(name)), name, club);
-            } catch (IOException e) {
-                failed = true;
-                if (String.valueOf(e.getMessage()).contains("429")) coolUntil = now + 10 * 60_000L;
+        boolean searched = false;
+        if (found.isEmpty() && !isEmpty(name)) {
+            List<String> names = new ArrayList<>();
+            names.add(name.trim());
+            names.addAll(otherNames(name, shortName));
+            for (String n : names) {
+                if (!found.isEmpty() || now < coolUntil) break;
+                try {
+                    found = pick(http.get(searchUrl(n)), name, club);
+                    searched = true;
+                } catch (IOException e) {
+                    failed = true;
+                    if (String.valueOf(e.getMessage()).contains("429")) coolUntil = now + 10 * 60_000L;
+                }
             }
         }
-        // a failed ask (no network) is not kept: it is asked again another time
-        if (store != null && (!found.isEmpty() || !failed)) store.put(key, found + "|" + now);
+        // A failed ask (no network) is not kept: it is asked again another time. Nor is a miss by id alone (no name to search
+        // him by): a later ask with his name goes on to the search.
+        if (store != null && (!found.isEmpty() || !failed && searched)) store.put(key, found + "|" + now);
         return found;
     }
 
@@ -185,6 +216,7 @@ public final class PlayerFaces {
     /** The network as the board has it: a generic user agent, short timeouts. */
     public static final Http NET = new Http() {
         @Override public String get(String url) throws IOException {
+            if (url.contains("thesportsdb.com")) searchGate();
             HttpURLConnection h = open(url);
             if (h.getResponseCode() != 200) {
                 throw new IOException("HTTP " + h.getResponseCode());
@@ -214,6 +246,27 @@ public final class PlayerFaces {
         }
     };
 
+    /** The name search's next free moment: its free tier answers about thirty a minute, so the searches are spaced. */
+    private static long nextSearch;
+    static final long SEARCH_GAP_MS = 2_100L;
+
+    /** Waits (on a photo thread, never the main one) for the name search's next free moment. */
+    private static void searchGate() {
+        long wait;
+        synchronized (PlayerFaces.class) {
+            long now = android.os.SystemClock.uptimeMillis();
+            long at = Math.max(now, nextSearch);
+            nextSearch = at + SEARCH_GAP_MS;
+            wait = at - now;
+        }
+        if (wait <= 0) return;
+        try {
+            Thread.sleep(wait);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     /** The kept answers in the app's preferences. */
     public static Store store(Context c) {
         SharedPreferences p = c.getApplicationContext().getSharedPreferences("player_faces", Context.MODE_PRIVATE);
@@ -230,6 +283,19 @@ public final class PlayerFaces {
 
     /** A photo from its address, kept in the app's cache (so the second ask is the file); null when it does not come. Off the main thread. */
     public static Bitmap picture(Context c, String url) {
+        return picture(c, url, 0);
+    }
+
+    /** Pure: the power of two a picture w by h is decoded down by so it is still px across or more (1: as it is). */
+    static int sampleFor(int w, int h, int px) {
+        int s = 1;
+        if (px <= 0 || w <= 0 || h <= 0) return s;
+        while (Math.min(w, h) / (s * 2) >= px) s *= 2;
+        return s;
+    }
+
+    /** As picture, decoded down to about px across (0: as it is): the line-ups' small round photos. Off the main thread. */
+    public static Bitmap picture(Context c, String url, int px) {
         if (url == null || url.isEmpty()) return null;
         File dir = new File(c.getCacheDir(), "player_faces");
         File f = new File(dir, Integer.toHexString(url.hashCode()) + ".img");
@@ -249,8 +315,14 @@ public final class PlayerFaces {
                 }
                 if (!tmp.renameTo(f)) return null;
             }
-            return BitmapFactory.decodeFile(f.getPath());
-        } catch (IOException | RuntimeException e) {
+            if (px <= 0) return BitmapFactory.decodeFile(f.getPath());
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(f.getPath(), o);
+            BitmapFactory.Options d = new BitmapFactory.Options();
+            d.inSampleSize = sampleFor(o.outWidth, o.outHeight, px);
+            return BitmapFactory.decodeFile(f.getPath(), d);
+        } catch (IOException | RuntimeException | OutOfMemoryError e) {
             return null;
         }
     }
@@ -259,5 +331,11 @@ public final class PlayerFaces {
     public static Bitmap photo(Context c, String name, String club, String espnId, String fotmobId) {
         String url = resolve(NET, store(c), System.currentTimeMillis(), name, club, espnId, fotmobId);
         return url.isEmpty() ? null : picture(c, url);
+    }
+
+    /** As photo, searching by his short name too, decoded down to about px across. Off the main thread. */
+    public static Bitmap photo(Context c, String name, String shortName, String club, String espnId, String fotmobId, int px) {
+        String url = resolve(NET, store(c), System.currentTimeMillis(), name, shortName, club, espnId, fotmobId);
+        return url.isEmpty() ? null : picture(c, url, px);
     }
 }

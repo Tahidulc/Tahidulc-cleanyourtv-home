@@ -228,8 +228,12 @@ final class FormatWatch implements Player.Listener, AnalyticsListener {
     @SuppressWarnings("deprecation")
     private void readTv() {
         if (tvGiven) return;
-        tv.passthrough = PlayerPrefs.passthrough(app);
-        tv.downmix = PlayerPrefs.downmix(app);
+        // As SoundSink will do it on the way out the sound takes now: passed through only where allowed, mixed to two for
+        // the TV's own speakers, headphones and Bluetooth.
+        int out = com.gathin.sound.SoundRoute.now(app);
+        tv.passthrough = com.gathin.sound.SoundPath.passthroughAllowed(PlayerPrefs.downmix(app)
+                ? com.gathin.sound.SoundPath.OFF : PlayerPrefs.surround(app), out);
+        tv.downmix = com.gathin.sound.SoundPath.mixToTwo(out, PlayerPrefs.downmix(app));
         try {
             DisplayManager dm = (DisplayManager) app.getSystemService(Context.DISPLAY_SERVICE);
             Display d = dm == null ? null : dm.getDisplay(Display.DEFAULT_DISPLAY);
