@@ -25,7 +25,7 @@ import java.util.Locale;
  * with its shape under it, the line the page shows), and beside it the players a page at a time on a pale streaked
  * ground, head and shoulders, each with his number above and first name and surname below: the keeper and the
  * defence, then the midfield and the attack; then both elevens on one pitch in their shapes, numbers on their kits'
- * colours. Each page comes in behind a slanted navy wipe, a line along the foot filling as it runs. Drawn, not built of
+ * colours. Each page comes in behind a slanted navy wipe; no loading or time bar along its foot. Drawn, not built of
  * views, so it is light over the playing picture.
  */
 public final class BoardLineups extends View {
@@ -461,13 +461,6 @@ public final class BoardLineups extends View {
         } else {
             stage(cv, p, band, w, h);
         }
-        // The line along the foot, filling as the page runs.
-        fill.setShader(null);
-        fill.setColor(p.team == null ? 0x66FFFFFF : 0x33151A63);
-        float lh = Math.max(2f, h * 0.018f);
-        cv.drawRect(band, h - lh, w, h, fill);
-        fill.setColor(p.team == null ? 0xFFFFFFFF : NAVY);
-        cv.drawRect(band, h - lh, band + (w - band) * ran, h, fill);
         cv.restore();
         band(cv, p, band, h);
         cv.restore();
