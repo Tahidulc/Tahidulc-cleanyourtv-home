@@ -99,6 +99,8 @@ final class BoardMenu extends View {
         /** Event's extras on: Up next, prayer time, clock and weather, the picture and sound marks. */
         boolean next = true, prayer = true, clock = true, marks = true;
         String timing = "", usual = "", popups = "", sound = "";
+        /** What the board shows before kick-off (PreKick: the countdown and facts, the countdown, the kick-off's time). */
+        String preKick = com.gathin.broadcast.PreKick.FACTS;
         /**
          * Notifications out of the board or up on the screen (PopUps.modeWords), and where a pop-up goes for the board where
          * it is now (at the top or the bottom: each its own choice).
@@ -130,11 +132,11 @@ final class BoardMenu extends View {
             M_BOARD = 10, M_LOGO = 11, M_LOGO_LOOK = 12, M_LOGO_HERE = 13, M_LOGO_STYLE = 14, M_LOGO_WHAT = 15,
             M_LOGO_CHANNEL = 16, M_LOGO_TAG = 17, M_LOGO_GROUND = 18, M_LOGO_COMP = 19, M_LOGO_LIVE = 20, M_LOGO_NEXT = 21,
             M_LOGO_PRAYER = 22, M_LOGO_CLOCK = 23, M_LOGO_MARKS = 24, M_LOOK = 25,
-            M_LINEUPS = 26, M_MINE = 27, M_NEW = 28, M_TIMING = 29, M_USUAL = 30, M_NOW = 31, M_ASK = 32, M_ALERTS = 33,
-            M_NOTIFY = 34, M_NOTIFY_AT = 35, M_NOTIFY_SIZE = 36, M_VAR = 37,
-            M_POPUPS = 38, M_GOAL = 39, M_SOUND = 40, M_SWISH = 41, M_FULLTIME = 42, M_STATS = 43, M_STAT_PICK = 44,
-            M_RESET = 45, M_TRY = 46, M_MATCH = 47;
-    static final int LINES = 48;
+            M_LINEUPS = 26, M_PREKICK = 27, M_MINE = 28, M_NEW = 29, M_TIMING = 30, M_USUAL = 31, M_NOW = 32, M_ASK = 33, M_ALERTS = 34,
+            M_NOTIFY = 35, M_NOTIFY_AT = 36, M_NOTIFY_SIZE = 37, M_VAR = 38,
+            M_POPUPS = 39, M_GOAL = 40, M_SOUND = 41, M_SWISH = 42, M_FULLTIME = 43, M_STATS = 44, M_STAT_PICK = 45,
+            M_RESET = 46, M_TRY = 47, M_MATCH = 48;
+    static final int LINES = 49;
 
     /** Whether a line sizes or places the scoreboard or the logo (the board or cover on the screen shows it live as it steps). */
     static boolean sizeLine(int line) {
@@ -195,6 +197,7 @@ final class BoardMenu extends View {
                 "Picture and sound marks on the logo (Event):  ‹  " + onOff(m.marks) + "  ›",
                 "Scoreboard look:  ‹  " + m.look + "  ›",
                 "Line-ups on screen:  ‹  " + onOff(m.lineups) + "  ›  ·  OK: show them now",
+                "Before kick-off:  ‹  " + com.gathin.broadcast.PreKick.words(m.preKick) + "  ›  ·  the countdown, and facts under the board",
                 "My scoreboards:  ‹  " + (m.mine.isEmpty() ? "None (the look above)" : m.mine) + "  ›  ·  OK: the editor, Generate, Ask AI",
                 "New scoreboard  ·  OK: a new one in the editor",
                 "Timing on this channel:  ‹  " + m.timing + "  ›  ·  Left sooner, Right later",

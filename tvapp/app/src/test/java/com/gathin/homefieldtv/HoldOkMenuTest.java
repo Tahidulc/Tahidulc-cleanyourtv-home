@@ -222,6 +222,7 @@ public class HoldOkMenuTest {
                 "Picture and sound marks on the logo (Event):  ‹  On  ›",
                 "Scoreboard look:  ‹  By competition  ›",
                 "Line-ups on screen:  ‹  On  ›  ·  OK: show them now",
+                "Before kick-off:  ‹  Countdown + facts  ›  ·  the countdown, and facts under the board",
                 "My scoreboards:  ‹  Floodlit  ›  ·  OK: the editor, Generate, Ask AI",
                 "New scoreboard  ·  OK: a new one in the editor",
                 "Timing on this channel:  ‹  15 s behind  ›  ·  Left sooner, Right later",

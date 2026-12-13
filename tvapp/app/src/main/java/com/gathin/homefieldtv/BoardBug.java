@@ -52,6 +52,13 @@ final class BoardBug extends View {
         boolean live;
         /** In its half's added time (BoardLayer knows the half): every look's clock goes red and stays red, its minutes added beside it. */
         boolean stoppage;
+        /**
+         * Before kick-off (PreKick, BoardPreKick): the clock the countdown, KICK-OFF or SOON; the words beside Homefield's
+         * mark, which the kit boards draw in their own places ("" the mark alone); when KICK-OFF's pulse began (0 none).
+         */
+        boolean preOn;
+        String pre = "";
+        long preFrom;
 
         @Override public boolean equals(Object o) {
             if (!(o instanceof Look)) return false;
@@ -59,7 +66,8 @@ final class BoardBug extends View {
             return live == l.live && home.equals(l.home) && away.equals(l.away) && score.equals(l.score) && clock.equals(l.clock)
                     && added.equals(l.added) && tag.equals(l.tag) && homeColour == l.homeColour && awayColour == l.awayColour
                     && homeOwn == l.homeOwn && awayOwn == l.awayOwn && stoppage == l.stoppage
-                    && homeBody == l.homeBody && homeAlt == l.homeAlt && awayBody == l.awayBody && awayAlt == l.awayAlt;
+                    && homeBody == l.homeBody && homeAlt == l.homeAlt && awayBody == l.awayBody && awayAlt == l.awayAlt
+                    && preOn == l.preOn && pre.equals(l.pre) && preFrom == l.preFrom;
         }
 
         @Override public int hashCode() {
@@ -541,6 +549,9 @@ final class BoardBug extends View {
         d.logo = comp;
         d.logoLight = compLight;
         d.stoppage = pulses(look);
+        d.preOn = look.preOn;
+        d.pre = look.pre;
+        d.prePulse = look.preFrom > 0 ? com.gathin.broadcast.PreKick.pulse(System.currentTimeMillis() - look.preFrom) : 1f;
         d.glow = flash;
         d.glowSide = flashSide;
         float[] mv = moveNow();
@@ -1320,6 +1331,23 @@ final class BoardBug extends View {
     }
 
     /** Its strips' look, made again only when its own look changes. */
+    /**
+     * The strip of facts under the board before kick-off in its look (PreStrip.Look.of): the board's pop-outs' colours,
+     * Team Capsule its clock pill's.
+     */
+    com.gathin.broadcast.PreStrip.Look preStripLook() {
+        StripLook s = stripLook();
+        CompBug.Kind k = kind();
+        int pill = k == CompBug.Kind.TEAM_CAPSULE
+                ? com.gathin.broadcast.KitBoards.pillColour(com.gathin.broadcast.KitBoards.capColour(gameKind, compSlug, compName)) : 0;
+        return com.gathin.broadcast.PreStrip.Look.of(k, s.ground, s.ink, s.dim, pill);
+    }
+
+    /** Whether the board draws the words beside Homefield's mark itself before kick-off (the kit boards). */
+    boolean drawsPre() {
+        return com.gathin.broadcast.KitBoards.is(kind());
+    }
+
     StripLook stripLook() {
         CompBug.Kind k = kind();
         boolean kitted = k != null && k.kitted();
@@ -1571,7 +1599,11 @@ final class BoardBug extends View {
         int bw = cw - tab;
         CompBug.Kind ck = kind();
         if (bw > 0 && ch > 0) {
-            if (ck != null) comp().draw(cv, ck, compData(), bw, ch);
+            if (ck != null) {
+                comp().draw(cv, ck, compData(), bw, ch);
+                // KICK-OFF pulsing in a kit board's clock: drawn again for it, about 15 times a second, while it pulses
+                if (look.preFrom > 0 && com.gathin.broadcast.KitBoards.is(ck) && animFrozen < 0) postInvalidateDelayed(66);
+            }
             else if (style == Style.MINIMAL) minimal(cv, bw, ch);
             else if (style == Style.CRESTS || style == Style.FROSTED) {
                 if (bw / (float) ch >= 3.2f) crestsRow(cv, bw, ch);

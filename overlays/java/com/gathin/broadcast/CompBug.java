@@ -137,6 +137,14 @@ public final class CompBug {
         public String added = "";
         /** How far the added-time tab is out from under Tiles' panel (0 tucked away, 1 out). */
         public float addedSlide = 1f;
+        /**
+         * Before kick-off (PreKick): the board dressed for it (the clock the countdown, "KICK-OFF" or "SOON"), the small
+         * words beside Homefield's mark ("KICK-OFF IN", "KICK-OFF"; "" the mark alone) and how bright the clock is as
+         * KICK-OFF pulses (1 steady). The kit boards draw them in their own places; the rest draw the clock as ever.
+         */
+        public boolean preOn;
+        public String pre = "";
+        public float prePulse = 1f;
     }
 
     /** How a goal's new score comes in (Data.move). */
@@ -555,6 +563,7 @@ public final class CompBug {
 
     /** The clock's width is kept as the longest it shows (so the board does not jump as it ticks). */
     static String clockSample(Data d) {
+        if (d.preOn) return PreKick.KICK;
         return d.clock == null || d.clock.length() <= 5 ? "88:88" : d.clock;
     }
 
@@ -1489,6 +1498,7 @@ public final class CompBug {
     static String splitClock(Data d, boolean sample) {
         String c = d.clock == null ? "" : d.clock;
         if (c.isEmpty() && scores(d.score) == null && d.score != null) c = d.score;
+        if (sample && d.preOn) return PreKick.KICK;
         return sample && c.length() <= 5 ? "88:88" : c;
     }
 
