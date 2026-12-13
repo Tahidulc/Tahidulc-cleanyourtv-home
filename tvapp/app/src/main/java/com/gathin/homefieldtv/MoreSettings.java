@@ -155,6 +155,8 @@ final class MoreSettings implements SettingsScreen.Pages {
                 out.add(pick("infostay", "Information panel stays for",
                         PlayerPrefs.INFO_NAMES[PlayerPrefs.indexOf(PlayerPrefs.INFO_SECONDS, PlayerPrefs.infoSeconds(tv))]));
                 out.add(pick("tiles", "Live TV's channel tiles", Look.TILES_NAMES[Look.logos ? 1 : 0]));
+                out.add(tog("logocovers", "Logo covers", "Homefield's badge over a channel's logo, where you lined one up "
+                        + "(the player's Channel options)", com.gathin.broadcast.CoverSpots.on(tv)));
                 break;
             case "theme": return ThemeSettings.rows();
             case "playback": playback(out); break;
@@ -445,6 +447,7 @@ final class MoreSettings implements SettingsScreen.Pages {
     private void flip(String key) {
         switch (key) {
             case "boot": General.setOnBoot(tv, !General.onBoot(tv)); break;
+            case "logocovers": com.gathin.broadcast.CoverSpots.setOn(tv, !com.gathin.broadcast.CoverSpots.on(tv)); break;
             case "numbers": Look.setNumbers(tv, !Look.numbers); break;
             case "progress": Look.setProgress(tv, !Look.progress); break;
             case "passthrough": PlayerPrefs.setPassthrough(tv, !PlayerPrefs.passthrough(tv)); break;

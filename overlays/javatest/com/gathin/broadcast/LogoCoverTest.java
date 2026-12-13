@@ -1,0 +1,458 @@
+package com.gathin.broadcast;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.RectF;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+
+/**
+ * The logo cover (CoverSpot, CoverWords, CoverSpots, HomefieldBadge, BadgeCoverView), shared by Homefield TV and the
+ * phone: its place as shares of the video frame mapped through where the frame really is (Fit's bars, Zoom's crop,
+ * stretched), its words from a made-up playlist's names, kept per channel and shared by the channel's versions, lined
+ * up and put back, and drawn with nothing made per frame. Made-up channels only.
+ */
+@RunWith(RobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = 34)
+public class LogoCoverTest {
+    private static final float E = 0.01f;
+
+    private static Context app() {
+        return RuntimeEnvironment.getApplication();
+    }
+
+    @Before public void clear() {
+        app().getSharedPreferences(CoverSpots.PREFS, Context.MODE_PRIVATE).edit().clear().commit();
+    }
+
+    // ---- the place, mapped through the picture's rectangle ----------------------------------------------------------
+
+    @Test public void theStartIsTheTopRightOfAWholeScreenPicture() {
+        RectF r = new RectF();
+        CoverSpot.START.place(0, 0, 1920, 1080, r);
+        assertEquals(1649.3f, r.left, 0.5f);
+        assertEquals(56.2f, r.top, 0.5f);
+        assertEquals(217f, r.width(), 0.5f);
+        assertEquals(101.5f, r.height(), 0.5f);
+    }
+
+    @Test public void fitWithBarsKeepsItOnTheLogo() {
+        // A 16:9 picture fitted on a 4:3 screen (1440 x 1080): bars above and below, the picture 1440 x 810 from y 135.
+        RectF r = new RectF();
+        CoverSpot s = new CoverSpot(0.8f, 0.1f, 0.1f, 0.1f);
+        s.place(0, 135, 1440, 810, r);
+        assertEquals(1152f, r.left, E);
+        assertEquals(135f + 81f, r.top, E);
+        assertEquals(144f, r.width(), E);
+        assertEquals(81f, r.height(), E);
+        // A 4:3 channel fitted on a 16:9 screen: bars at the sides, the picture 1440 x 1080 from x 240.
+        s.place(240, 0, 1440, 1080, r);
+        assertEquals(240f + 1152f, r.left, E);
+        assertEquals(108f, r.top, E);
+    }
+
+    @Test public void zoomCropsTheFrameButTheCoverFollowsIt() {
+        // A 16:9 picture zoomed to fill a 2.17:1 phone (2576 x 1186): 2576 x 1449, its top 131.5 px off the screen.
+        RectF r = new RectF();
+        CoverSpot s = new CoverSpot(0.859f, 0.1335f, 0.113f, 0.0773f);
+        float h = 2576f / (16f / 9f);
+        s.place(0, (1186f - h) / 2f, 2576, h, r);
+        assertEquals(2212.8f, r.left, 1f);
+        assertEquals(62f, r.top, 1f);
+        assertEquals(112f, r.height(), 1f);
+        // The same channel on a 16:9 TV, whole: the same part of the picture.
+        s.place(0, 0, 1920, 1080, r);
+        assertEquals(0.1335f * 1080f, r.top, E);
+    }
+
+    @Test public void stretchedTheBoxStretchesWithThePicture() {
+        RectF r = new RectF();
+        CoverSpot.START.place(0, 0, 2400, 1080, r);
+        assertEquals(0.113f * 2400f, r.width(), E);
+        assertEquals(0.094f * 1080f, r.height(), E);
+    }
+
+    @Test public void itStaysInsideTheFrameAndWithinItsSizes() {
+        CoverSpot s = CoverSpot.START.moved(0.5f, -0.5f);
+        assertEquals(1f - s.width, s.left, 1e-6f);
+        assertEquals(0f, s.top, 1e-6f);
+        CoverSpot big = CoverSpot.START.sized(100f, 100f);
+        assertEquals(CoverSpot.MAX, big.width, 1e-6f);
+        CoverSpot small = CoverSpot.START.sized(0.001f, 0.001f);
+        assertEquals(CoverSpot.MIN, small.height, 1e-6f);
+        // Sized about its middle.
+        CoverSpot wider = new CoverSpot(0.4f, 0.4f, 0.1f, 0.1f).sized(1.2f, 1f);
+        assertEquals(0.45f, wider.left + wider.width / 2f, 1e-5f);
+        assertEquals(0.12f, wider.width, 1e-5f);
+    }
+
+    @Test public void itIsKeptAsTextAndReadBack() {
+        CoverSpot s = new CoverSpot(0.81234f, 0.04321f, 0.1f, 0.09f);
+        assertEquals(s.text(), CoverSpot.of(s.text()).text());
+        assertNull(CoverSpot.of("rubbish"));
+        assertNull(CoverSpot.of("1,2,3"));
+        assertNull(CoverSpot.of("NaN,0,0.1,0.1"));
+        assertNull(CoverSpot.of(null));
+    }
+
+    // ---- the words, from the playlist's names -----------------------------------------------------------------------
+
+    @Test public void theQualityTagComesFromTheName() {
+        assertEquals("UHD", CoverWords.quality("UK: Harbour Arena Prime UHD"));
+        assertEquals("UHD", CoverWords.quality("Harbour Arena Prime 4K"));
+        assertEquals("UHD", CoverWords.quality("Harbour Arena ᵁᴴᴰ"));
+        assertEquals("FHD", CoverWords.quality("|EN| Riverside One FHD"));
+        assertEquals("FHD", CoverWords.quality("Riverside One 1080p"));
+        assertEquals("HD", CoverWords.quality("Kestrel News HD"));
+        assertEquals("", CoverWords.quality("Kestrel News"));
+        assertEquals("", CoverWords.quality("Hdrama"));
+        assertEquals("", CoverWords.quality(null));
+    }
+
+    @Test public void theSecondLineIsTheNameWithoutItsTags() {
+        assertEquals("harbour arena prime", CoverWords.line("UK: Harbour Arena Prime UHD"));
+        assertEquals("riverside one", CoverWords.line("|EN| Riverside One FHD (Backup)"));
+        assertEquals("riverside one", CoverWords.line("[UK] Riverside One HD 50fps"));
+        assertEquals("kestrel news", CoverWords.line("UK | Kestrel News HEVC"));
+        assertEquals("harbour arena", CoverWords.line("Harbour Arena ᵁᴴᴰ"));
+        assertEquals("harbour arena +1", CoverWords.line("Harbour Arena +1 HD"));
+        // Nothing left: no line.
+        assertEquals("", CoverWords.line("UK: 4K"));
+        assertEquals("", CoverWords.line("UHD"));
+        assertEquals("", CoverWords.line(null));
+    }
+
+    @Test public void theBadgeTakesItsWordsFromTheVersionPlaying() {
+        HomefieldBadge b = new HomefieldBadge(null, null, null);
+        b.words("UK: Harbour Arena Prime UHD");
+        assertEquals("UHD", b.tag());
+        assertEquals("harbour arena prime", b.second());
+        b.words("Kestrel News");
+        assertEquals("", b.tag());
+        assertEquals("kestrel news", b.second());
+    }
+
+    // ---- kept per channel, shared by its versions -------------------------------------------------------------------
+
+    @Test public void aChannelsVersionsShareOneCover() {
+        String uhd = CoverSpots.id("UK: Harbour Arena Prime UHD", "k1");
+        assertEquals(uhd, CoverSpots.id("Harbour Arena Prime HD", "k2"));
+        assertEquals(uhd, CoverSpots.id("HARBOUR ARENA PRIME FHD (Backup)", "k3"));
+        assertEquals(uhd, CoverSpots.id("|UK| Harbour Arena Prime ᵁᴴᴰ", "k4"));
+        assertNotEquals(uhd, CoverSpots.id("Harbour Arena Football HD", "k5"));
+        // A name that says nothing: its own key.
+        assertEquals("key:k6", CoverSpots.id("", "k6"));
+    }
+
+    @Test public void savedAndRemovedPerChannel() {
+        Context c = app();
+        String a = CoverSpots.id("UK: Harbour Arena Prime UHD", "k1"), b = CoverSpots.id("Kestrel News", "k2");
+        assertNull(CoverSpots.get(c, a));
+        CoverSpot s = new CoverSpot(0.8f, 0.05f, 0.12f, 0.1f);
+        CoverSpots.put(c, a, s);
+        assertEquals(s.text(), CoverSpots.get(c, CoverSpots.id("Harbour Arena Prime HD", "other")).text());
+        assertNull(CoverSpots.get(c, b));
+        CoverSpots.remove(c, CoverSpots.id("Harbour Arena Prime FHD", "x"));
+        assertNull(CoverSpots.get(c, a));
+    }
+
+    @Test public void theSwitchIsOnAsItComes() {
+        assertTrue(CoverSpots.on(app()));
+        CoverSpots.setOn(app(), false);
+        assertFalse(CoverSpots.on(app()));
+    }
+
+    // ---- the picture's colours --------------------------------------------------------------------------------------
+
+    @Test public void eachColumnBlendsFromAboveTheBoxToBelowIt() {
+        // A copy 16 x 24 of the frame from y 0.0 to 0.3: red above 0.1, blue below 0.2, grey (the logo) between.
+        int bw = 16, bh = 24;
+        int[] px = new int[bw * bh];
+        for (int y = 0; y < bh; y++) {
+            float f = 0.3f * (y + 0.5f) / bh;
+            int c = f < 0.1f ? 0xFFC81E1E : f > 0.2f ? 0xFF1E3CC8 : 0xFF808080;
+            for (int x = 0; x < bw; x++) px[y * bw + x] = x < bw / 2 ? c : (c & 0xFF00FF00) | 0x00800000;
+        }
+        int[] out = new int[HomefieldBadge.COLS * 2];
+        assertTrue(BadgeCoverView.strips(px, bw, bh, 0.8f, 0f, 1f, 0.3f, 0.8f, 1f, 0.02f, 0.08f, 0.22f, 0.28f, out));
+        assertEquals(0xFFC81E1E, out[0]);
+        assertEquals(0xFF1E3CC8, out[HomefieldBadge.COLS]);
+        // The right half's columns are the right half's colours.
+        assertEquals(0x80, (out[HomefieldBadge.COLS - 1] >> 16) & 0xFF);
+        // A strip off the copy takes its nearest row.
+        assertTrue(BadgeCoverView.strips(px, bw, bh, 0.8f, 0f, 1f, 0.3f, 0.8f, 1f, -0.2f, -0.1f, 0.22f, 0.28f, out));
+        assertEquals(0xFFC81E1E, out[0]);
+    }
+
+    @Test public void colourChangesSmallerThanASeeingStepAreLeftAlone() {
+        int[] a = new int[HomefieldBadge.COLS * 2], b = new int[HomefieldBadge.COLS * 2];
+        java.util.Arrays.fill(a, 0xFF405060);
+        java.util.Arrays.fill(b, 0xFF425262);
+        assertTrue(BadgeCoverView.close(a, b));
+        b[3] = 0xFF607080;
+        assertFalse(BadgeCoverView.close(a, b));
+        assertEquals(0xFF808080, HomefieldBadge.mix(0xFF000000, 0xFFFFFFFF, 0.5f));
+    }
+
+    // ---- drawn ------------------------------------------------------------------------------------------------------
+
+    @Test public void theBadgeDrawsInThePicturesColoursWithItsMarkAtTheLeft() {
+        Bitmap bmp = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        c.drawColor(0xFF306030);
+        HomefieldBadge b = new HomefieldBadge(null, null, null);
+        b.words("Harbour Arena Prime UHD");
+        int[] cols = new int[HomefieldBadge.COLS * 2];
+        java.util.Arrays.fill(cols, 0, HomefieldBadge.COLS, 0xFFA05050);
+        java.util.Arrays.fill(cols, HomefieldBadge.COLS, cols.length, 0xFFA05050);
+        b.patch(cols);
+        RectF box = new RectF(50, 40, 342, 152);
+        b.draw(c, box, 1f);
+        // The patch just inside the box's bottom left corner: the picture's colour, nearly solid.
+        int p = bmp.getPixel(60, 146);
+        assertEquals(0xA0, (p >> 16) & 0xFF, 12);
+        assertEquals(0x50, (p >> 8) & 0xFF, 12);
+        // The mark's amber at its top left part (inside the rounded square, outside the house).
+        float s = (HomefieldBadge.ROW_B - HomefieldBadge.ROW_T) * box.height();
+        int m = bmp.getPixel(Math.round(box.left + HomefieldBadge.IN_L * box.width() + s * 0.5f),
+                Math.round(box.top + HomefieldBadge.ROW_T * box.height() + s * 0.1f));
+        assertEquals(0xFF, (m >> 16) & 0xFF, 20);
+        assertEquals(0xB5, (m >> 8) & 0xFF, 25);
+        // Outside the patch and its soft edge the picture is untouched.
+        assertEquals(0xFF306030, bmp.getPixel(5, 5));
+    }
+
+    @Test public void drawingMakesNothingPerFrame() {
+        Bitmap bmp = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        HomefieldBadge b = new HomefieldBadge(null, null, null);
+        b.words("UK: Harbour Arena Prime UHD");
+        int[] from = new int[HomefieldBadge.COLS * 2], to = new int[HomefieldBadge.COLS * 2];
+        java.util.Arrays.fill(from, 0xFF203040);
+        java.util.Arrays.fill(to, 0xFF804020);
+        RectF box = new RectF();
+        CoverSpot.START.place(0, 0, 1920, 1080, box);
+        // Warmed up (the sizes worked out once for the box, the faces' caches filled).
+        for (int i = 0; i < 300; i++) {
+            b.patch(from, to, (i % 20) / 20f);
+            b.draw(c, box, 1f);
+        }
+        long before = allocated();
+        for (int i = 0; i < 200; i++) {
+            b.patch(from, to, (i % 25) / 25f);
+            b.draw(c, box, 1f);
+        }
+        long per = (allocated() - before) / 200;
+        assertTrue("bytes made per frame: " + per, per < 64);
+    }
+
+    // ---- the view: lined up, kept, put back -------------------------------------------------------------------------
+
+    /** A made-up player: a picture view where the whole frame is, and a channel playing. */
+    static final class FakeHost implements BadgeCoverView.Host {
+        final View picture;
+        String name = "UK: Harbour Arena Prime UHD", key = "k1";
+        boolean shows = true;
+
+        FakeHost(View picture) {
+            this.picture = picture;
+        }
+
+        @Override public View picture() { return picture; }
+
+        @Override public int[] videoPixels() { return new int[]{1920, 1080}; }
+
+        @Override public boolean shows() { return shows; }
+
+        @Override public String channelName() { return name; }
+
+        @Override public String channelKey() { return key; }
+
+        @Override public boolean light() { return false; }
+    }
+
+    private static BadgeCoverView laidOut(FakeHost[] hostOut) {
+        // In a window, as in the apps (a view in none makes its position's working out anew each time).
+        android.app.Activity c = org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup().get();
+        FrameLayout root = new FrameLayout(c);
+        c.setContentView(root);
+        View picture = new View(c);
+        root.addView(picture, new FrameLayout.LayoutParams(1920, 1080));
+        FakeHost host = new FakeHost(picture);
+        hostOut[0] = host;
+        BadgeCoverView v = new BadgeCoverView(c, host, null, null, null);
+        root.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, 1920, 1080);
+        return v;
+    }
+
+    private static KeyEvent key(int code, int repeat) {
+        return new KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, repeat);
+    }
+
+    @Test public void linedUpWithTheRemoteAndKeptForTheChannel() {
+        FakeHost[] h = new FakeHost[1];
+        BadgeCoverView v = laidOut(h);
+        v.start();
+        v.refresh();
+        assertFalse("no cover until one is lined up", v.showing());
+        v.align();
+        assertTrue(v.aligning());
+        assertTrue(v.showing());
+        assertEquals(CoverSpot.START, v.spot());
+        v.key(KeyEvent.KEYCODE_DPAD_LEFT, key(KeyEvent.KEYCODE_DPAD_LEFT, 0));
+        assertEquals(CoverSpot.START.left - BadgeCoverView.STEP, v.spot().left, 1e-5f);
+        // Held: faster.
+        float was = v.spot().left;
+        v.key(KeyEvent.KEYCODE_DPAD_LEFT, key(KeyEvent.KEYCODE_DPAD_LEFT, 9));
+        assertTrue(was - v.spot().left > 3 * BadgeCoverView.STEP);
+        // OK: sizing; Right wider, Channel up larger.
+        v.ok();
+        assertEquals(BadgeCoverView.SIZE, v.mode());
+        float w = v.spot().width;
+        v.key(KeyEvent.KEYCODE_DPAD_RIGHT, key(KeyEvent.KEYCODE_DPAD_RIGHT, 0));
+        assertTrue(v.spot().width > w);
+        float hh = v.spot().height;
+        v.key(KeyEvent.KEYCODE_CHANNEL_UP, key(KeyEvent.KEYCODE_CHANNEL_UP, 0));
+        assertTrue(v.spot().height > hh);
+        // The volume stays the TV's.
+        assertFalse(v.key(KeyEvent.KEYCODE_VOLUME_UP, key(KeyEvent.KEYCODE_VOLUME_UP, 0)));
+        CoverSpot lined = v.spot();
+        v.ok();
+        assertFalse(v.aligning());
+        assertEquals(lined.text(), CoverSpots.get(app(), v.id()).text());
+        assertTrue(v.showing());
+
+        // Its HD version plays: the same cover.
+        h[0].name = "Harbour Arena Prime HD";
+        h[0].key = "k2";
+        v.refresh();
+        assertEquals(lined.text(), v.spot().text());
+
+        // Hidden while the picture is covered, back after.
+        h[0].shows = false;
+        v.refresh();
+        assertFalse(v.showing());
+        h[0].shows = true;
+        v.refresh();
+        assertTrue(v.showing());
+
+        // Settings' switch off: none shows.
+        CoverSpots.setOn(app(), false);
+        v.refresh();
+        assertFalse(v.showing());
+        CoverSpots.setOn(app(), true);
+
+        // Remove logo cover: off for every version.
+        v.remove();
+        assertNull(v.spot());
+        assertFalse(v.showing());
+        assertNull(CoverSpots.get(app(), CoverSpots.id("UK: Harbour Arena Prime UHD", "k1")));
+        v.stop();
+    }
+
+    @Test public void backPutsItBackAsItWas() {
+        FakeHost[] h = new FakeHost[1];
+        BadgeCoverView v = laidOut(h);
+        v.start();
+        // Just turned on, Back: none again.
+        v.align();
+        v.key(KeyEvent.KEYCODE_DPAD_DOWN, key(KeyEvent.KEYCODE_DPAD_DOWN, 0));
+        assertTrue(v.back());
+        assertFalse(v.aligning());
+        assertNull(v.spot());
+        assertNull(CoverSpots.get(app(), v.id()));
+        // One kept, moved, Back: where it was kept.
+        v.align();
+        v.done();
+        CoverSpot kept = v.spot();
+        v.align();
+        v.key(KeyEvent.KEYCODE_DPAD_UP, key(KeyEvent.KEYCODE_DPAD_UP, 0));
+        assertNotEquals(kept, v.spot());
+        v.key(KeyEvent.KEYCODE_BACK, key(KeyEvent.KEYCODE_BACK, 0));
+        assertEquals(kept, v.spot());
+        assertEquals(kept.text(), CoverSpots.get(app(), v.id()).text());
+        // Another channel while lining up: let go.
+        v.align();
+        h[0].name = "Kestrel News";
+        h[0].key = "k9";
+        v.refresh();
+        assertFalse(v.aligning());
+        assertNull(v.spot());
+        v.stop();
+    }
+
+    @Test public void theViewDrawsWithNothingMadePerFrame() {
+        FakeHost[] h = new FakeHost[1];
+        BadgeCoverView v = laidOut(h);
+        v.start();
+        v.align();
+        v.done();
+        int[] cols = new int[HomefieldBadge.COLS * 2];
+        java.util.Arrays.fill(cols, 0xFF5A3030);
+        v.colours(cols);
+        assertNotNull(v.spot());
+        Bitmap bmp = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        // Its frames while the colours fade (the clock held): the patch's colours set in place, nothing made but what
+        // the test's own clock and frame requests make (Robolectric's; none on a device).
+        for (int i = 0; i < 300; i++) v.onDraw(c);
+        long before = allocated();
+        for (int i = 0; i < 200; i++) v.onDraw(c);
+        long per = (allocated() - before) / 200;
+        assertTrue("bytes made per fading frame: " + per, per < 160);
+        // The fade over: a frame as it stays, drawn again (a move of the picture, the board coming and going).
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(BadgeCoverView.FADE_MS + 100));
+        v.draw(c);
+        before = allocated();
+        for (int i = 0; i < 200; i++) v.onDraw(c);
+        per = (allocated() - before) / 200;
+        assertTrue("bytes made per frame: " + per, per < 16);
+        // It drew where the channel's logo is: the patch's colour inside the box's lower left.
+        RectF box = new RectF();
+        v.spot().place(0, 0, 1920, 1080, box);
+        int p = bmp.getPixel(Math.round(box.left + 4), Math.round(box.bottom - 4));
+        assertEquals(0x5A, (p >> 16) & 0xFF, 14);
+        v.stop();
+    }
+
+    /** The JVM's count of the bytes this thread has made (com.sun.management.ThreadMXBean, through a kept handle). */
+    private static java.lang.invoke.MethodHandle allocatedBytes;
+
+    static long allocated() {
+        try {
+            if (allocatedBytes == null) {
+                Class<?> mf = Class.forName("java.lang.management.ManagementFactory");
+                Object bean = mf.getMethod("getThreadMXBean").invoke(null);
+                Class<?> api = Class.forName("com.sun.management.ThreadMXBean");
+                allocatedBytes = java.lang.invoke.MethodHandles.publicLookup()
+                        .findVirtual(api, "getThreadAllocatedBytes", java.lang.invoke.MethodType.methodType(long.class, long.class))
+                        .bindTo(bean);
+            }
+            return (long) allocatedBytes.invokeExact(Thread.currentThread().getId());
+        } catch (Throwable e) {
+            throw new AssertionError(e);
+        }
+    }
+}

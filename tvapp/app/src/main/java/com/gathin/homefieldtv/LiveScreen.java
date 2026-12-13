@@ -95,6 +95,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     private BrowseRows rows;
     /** The scoreboard over a match (BoardLayer): it takes the remote first while its menu or its card is up. */
     private BoardLayer board;
+    /** The family's logo cover over the channel's own logo, where they lined it up (CoverHere). */
+    private com.gathin.broadcast.BadgeCoverView cover;
     /**
      * What really plays, at the top right for a few seconds as a channel starts (FormatTag), only on the plain full-screen
      * picture (the board's rule, BoardGate and InChannel); not when the info card is up with the same chips. tagFor: the
@@ -273,6 +275,9 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         dialog = new DialogCard(tv);
         dialog.setHost(this);
         root.addView(board, new FrameLayout.LayoutParams(-1, -1));
+        // Just over the board (which stays the first view): the channel's own cover, lined up, over the board's.
+        cover = CoverHere.view(tv, this, () -> mode == BROWSE);
+        root.addView(cover, new FrameLayout.LayoutParams(-1, -1));
         tag = new FormatTag(tv);
         root.addView(tag, FormatTag.params());
         root.addView(browse, new FrameLayout.LayoutParams(-1, -1));
@@ -315,6 +320,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         if (fresh) switched(before != null && now != null && !before.key.equals(now.key));
         else setMode(NONE);
         board.start();
+        cover.start();
         // A while into watching: what the screens under it hold that playback doesn't need is let go (Guard.watching).
         Guard.watching(true);
     }
@@ -323,6 +329,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         Guard.watching(false);
         bar.close();
         board.stop();
+        cover.stop();
         tag.hide(false);
         if (tv.live.subs.asker == asker) tv.live.subs.asker = null;
         tv.live.removeListener(this);
@@ -355,6 +362,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     @Override public void liveChanged() {
         panels.invalidate();
         formatTag();
+        cover.refresh();
     }
 
     /**
@@ -418,6 +426,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         int was = mode;
         mode = m;
         h.removeCallbacks(hide);
+        if (cover != null) cover.refresh();
         if (m == BANNER) {
             // Up from the foot as it comes (or back up while it was dropping); already up, it stays.
             if (was != BANNER) pop.jump(0f);
@@ -677,6 +686,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     // ---- the remote ---------------------------------------------------------------------------------------------
 
     @Override boolean holds(int code) {
+        if (cover.aligning()) return false;
         if (mode != NONE && mode != BANNER || dialog.showing() || board.takesKeys() || !digits.isEmpty()) return false;
         switch (code) {
             // Up and Down change channel as they go down (the family: "almost instant"), so they aren't held keys: their
@@ -707,6 +717,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     }
 
     @Override boolean key(int code, KeyEvent e) {
+        // The logo cover being lined up has the remote (CoverHere).
+        if (cover.aligning()) return cover.key(code, e);
         if (dialog.showing()) return dialog.key(code);
         if (mode == BAR) {
             if (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_SETTINGS) {
@@ -799,6 +811,10 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     }
 
     @Override void ok() {
+        if (cover.aligning()) {
+            cover.ok();
+            return;
+        }
         if (dialog.showing()) {
             dialog.ok();
             return;
@@ -846,6 +862,10 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     }
 
     @Override void okLong() {
+        if (cover.aligning()) {
+            cover.done();
+            return;
+        }
         if (dialog.showing() || mode == BAR || mode == LIST) return;
         // The scoreboard's menu, the editor or a move has the remote: held, OK does nothing more.
         if (board.takesKeys()) return;
@@ -918,6 +938,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     }
 
     @Override boolean back() {
+        if (cover.back()) return true;
         if (dialog.showing()) {
             dialog.hide(this::covered);
             return true;
@@ -992,6 +1013,15 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
                     break;
                 case PlayerBar.START_OVER:
                     startOver(tv.live.channel());
+                    break;
+                case PlayerBar.COVER:
+                    // Logo cover: on for this channel and lined up over the plain picture.
+                    setMode(NONE);
+                    cover.align();
+                    break;
+                case PlayerBar.UNCOVER:
+                    cover.remove();
+                    android.widget.Toast.makeText(tv, "Logo cover removed", android.widget.Toast.LENGTH_SHORT).show();
                     break;
                 default:
                     break;
