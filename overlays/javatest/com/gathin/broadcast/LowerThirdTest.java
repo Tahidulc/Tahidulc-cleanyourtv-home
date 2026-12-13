@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The broadcast lower third the scoreboard's notifications pop up as on screen (LowerThird): about 900 px wide at 1080p
+ * The broadcast lower third the scoreboard's notifications pop up as on screen (LowerThird): about 600 px wide at 1080p
  * and scaled with the screen, its label tab, bar and info strip; every kind of event read from the alerts as the apps
  * build them; every scoreboard look its own version; the accent line in the side's main kit colour, its trim only where
  * that clashes with the bar; long names fitting their room, nothing over anything else (the VAR decision's badge never
@@ -262,7 +262,7 @@ public class LowerThirdTest {
                 for (String kind : LowerThird.KINDS) {
                     LowerThird.Note n = LowerThird.note(all.get(kind), match());
                     LowerThird.Geo g = LowerThird.geo(s, n);
-                    // about 900 px wide at 1080p, its bar its whole width
+                    // about 600 px wide at 1080p, its bar its whole width
                     assertEquals(LowerThird.NW, g.x1 - g.x0, 0f);
                     for (int i = 0; i < n.pages.size(); i++) {
                         String what = style + " " + kind + " page " + i + " " + name.length();
@@ -274,6 +274,7 @@ public class LowerThirdTest {
                         inside(what + " strip note", l.note, l.strip);
                         inside(what + " strip detail", l.detail, room);
                         inside(what + " the minute", l.minute, l.strip);
+                        inside(what + " the score", l.score, n.team() ? room : l.strip);
                         for (RectF r : l.scorers) inside(what + " a scorer", r, l.strip);
                         // the words stop short of the kind's pictogram, the badge and the score
                         apart(what + " name/pictogram", l.name, l.pictogram);
@@ -317,7 +318,7 @@ public class LowerThirdTest {
                     LowerThird.Lay l = lt.lay(n, skin(style), 0);
                     String what = style + " " + dec + " " + name;
                     assertFalse(what, l.badge.isEmpty());
-                    assertTrue(what + " name " + l.name + " badge " + l.badge, l.name.right <= l.badge.left - 8f);
+                    apart(what + " name/badge", l.name, l.badge);
                     assertTrue(what + " info " + l.info + " badge " + l.badge, l.info.right <= l.badge.left - 8f);
                     apart(what, l.badge, l.pictogram);
                 }
@@ -412,9 +413,9 @@ public class LowerThirdTest {
                 assertEquals(what, kind.equals(LowerThird.VAR_CHECK), f.scanning);
             }
         }
-        // about 900 px of bar at 1080p; two thirds of that at 720p; never wider than the safe area on a narrow picture
-        assertEquals(932, LowerThird.size(skin("CLASSIC"), new LowerThird.Note(), 1920, 1080)[0]);
-        assertEquals(621, LowerThird.size(skin("CLASSIC"), new LowerThird.Note(), 1280, 720)[0]);
+        // about 600 px of bar at 1080p (31 % of the width); two thirds of that at 720p; never wider than the safe area on a narrow picture
+        assertEquals(632, LowerThird.size(skin("CLASSIC"), new LowerThird.Note(), 1920, 1080)[0]);
+        assertEquals(421, LowerThird.size(skin("CLASSIC"), new LowerThird.Note(), 1280, 720)[0]);
         assertTrue(LowerThird.size(skin("CLASSIC"), new LowerThird.Note(), 800, 1080)[0] <= 800 * 0.9f + 1);
     }
 
