@@ -118,6 +118,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private final Handler h = new Handler(Looper.getMainLooper());
     final BoardBug bug;
     final BoardDrop drop;
+    /** The stats beside the board a few times a game (BoardStats), and when they come out (BoardStatsRun). */
+    final BoardStatsRun statsRun;
     private final LogoCover logo;
     private final Card card;
     /** The scoreboard and logo menu (OK held in plain playback). */
@@ -268,6 +270,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         drop = new BoardDrop(tv);
         drop.notes = notes;
         addView(drop, new LayoutParams(1, 1));
+        statsRun = new BoardStatsRun(tv, statsHost);
+        addView(statsRun.view, new LayoutParams(1, 1));
         bug = new BoardBug(tv);
         bug.setVisibility(INVISIBLE);
         addView(bug, new LayoutParams(1, 1));
@@ -717,6 +721,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         h.removeCallbacks(hideDropRun);
         dropping = false;
         drop.gone();
+        statsRun.gone();
+        lastSummary = null;
     }
 
     private static String full(String a, String b) {
@@ -854,6 +860,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         Game g0 = game;
         addedReads.add(new com.gathin.broadcast.AsSeen.Stamp(seen, phaseOf(g0), periodOf(g0), -1, -1, -1), announced.clone());
         lastEvents = new ArrayList<>(s.events);
+        lastSummary = s;
         if (!s.stats.isEmpty()) lastStats = new ArrayList<>(s.stats);
         if (!s.homeLineup.isEmpty()) espnHome = new ArrayList<>(s.homeLineup);
         if (!s.awayLineup.isEmpty()) espnAway = new ArrayList<>(s.awayLineup);
@@ -1340,7 +1347,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             ftSince = -1;
         }
         int phase = BoardClock.phase(r, g.kickoff, now, htSince < 0 ? -1 : now - htSince, ftSince < 0 ? -1 : now - ftSince,
-                dropping || drop.isOut());
+                dropping || drop.isOut() || statsRun.view.isOut());
         if (phase == BoardClock.AWAY && r != null && r.state == Game.POST) {
             // Its day done: the board lets the game go (another may come on the channel).
             wantBase = false;
@@ -1434,6 +1441,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         // The kits' sway (Full) only while something is happening on the board.
         bug.lively(popupOn || drop.isOut() || dropping);
+        statsTick(now);
         extrasTick(now);
         guard(now);
     }
@@ -1637,6 +1645,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         String[] goal = nthGoal(game == null ? null : game.goals, side, score);
         String scorer = Moments.scorer(goal), minute = goal == null || goal.length < 3 ? "" : BroadcastData.minute(goal[2]);
+        statsGoal(goal, side, now);
         if (BoardPrefs.popupOn(c) && game != null) {
             // what its pop-up shows: the side, the scorer (his photo fetched now, kept for when it comes), the sound ready
             GoalInfo gi = new GoalInfo();
@@ -2556,6 +2565,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             h.postDelayed(nextDropRun, wait);
             return;
         }
+        // The stats out beside the board give way to an alert: back in first, then it comes.
+        if (statsRun.view.isOut()) {
+            statsRun.view.fold(this::nextDrop);
+            return;
+        }
         BoardDrop.Drop d = drops.pollFirst();
         if (d == null) {
             dropping = false;
@@ -2796,6 +2810,149 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     /** What slides out w wide, as high as the board and beside it, its near end tucked under it. */
+    // ---- the stats beside the board (BoardStatsRun) -----------------------------------------------------------------
+
+    /** The game's summary as last read (for the stats beside the board). */
+    private Espn.Summary lastSummary;
+    /** The stats group the menu's "Stats to show" is on (SideStats.GROUPS). */
+    private int statPick;
+
+    /** What the stats beside the board ask of it. */
+    private final BoardStatsRun.Host statsHost = new BoardStatsRun.Host() {
+        @Override
+        public Game game() {
+            return game;
+        }
+
+        @Override
+        public boolean boardUp() {
+            return up && boardThere() && BoardPrefs.on(getContext()) && !bug.closing();
+        }
+
+        @Override
+        public boolean sideBusy() {
+            return dropping || drop.isOut() || !drops.isEmpty() || lineupsBar != null;
+        }
+
+        @Override
+        public boolean pageUp() {
+            return BoardLayer.this.pageUp(SystemClock.uptimeMillis()) || restartWaiting();
+        }
+
+        @Override
+        public com.gathin.broadcast.AsSeen.Picture picture() {
+            return picture;
+        }
+
+        @Override
+        public int minute() {
+            com.gathin.broadcast.AsSeen.Picture p = picture;
+            return p == null || p.secs < 0 ? -1 : p.secs / 60;
+        }
+
+        @Override
+        public Espn.Summary summary() {
+            return lastSummary;
+        }
+
+        @Override
+        public void out(List<String[]> pick) {
+            statsOut(pick);
+        }
+
+        @Override
+        public void face(String name, String club, java.util.function.Consumer<android.graphics.Bitmap> then) {
+            if (name == null || name.isEmpty() || noNetwork()) return;
+            android.content.Context c = getContext().getApplicationContext();
+            Exec.io(() -> {
+                android.graphics.Bitmap b = null;
+                try {
+                    b = faceSource.get(c, name, club, null);
+                } catch (RuntimeException ignored) {
+                    // his initials then
+                }
+                android.graphics.Bitmap got = b;
+                if (got != null) Exec.main(() -> then.accept(got));
+            });
+        }
+    };
+
+    /** Each second: the stats beside the board, when their time comes. */
+    private void statsTick(long now) {
+        try {
+            statsRun.tick(now);
+        } catch (RuntimeException e) {
+            // never the board's own second: the stats wait for the next one
+            statsRun.view.gone();
+        }
+    }
+
+    /** A goal on the board: the stats out go back in, the goal's own page later (the scorer's season). */
+    private void statsGoal(String[] goal, int side, long now) {
+        statsRun.goal(game, goal == null ? null : Moments.scorer(goal), side == 1, now);
+    }
+
+    /** These stats out beside the board, sized for them, in the board's colours. */
+    private void statsOut(List<String[]> pick) {
+        Game g = game;
+        if (g == null || pick == null || pick.isEmpty()) return;
+        statsRun.view.colours(kit(g.homeColor, 0xFFC8102E), kit(g.awayColor, 0xFF1B3F8F));
+        placeStats(pick);
+        statsRun.view.show(pick);
+        guard(SystemClock.uptimeMillis());
+    }
+
+    /**
+     * The stats beside the board as its own pop-outs sit (tucked under its near end, on the side with room), or under it
+     * (over it when it is at the foot of the screen), on its left edge, when there is no room beside for them.
+     */
+    private void placeStats(List<String[]> list) {
+        BoardStats v = statsRun.view;
+        if (list == null || list.isEmpty() || getWidth() <= 0 || bug.getLayoutParams() == null) return;
+        LayoutParams b = (LayoutParams) bug.getLayoutParams();
+        v.place(bug.stripLook(), boardH * TEXT, tuck, sideLeft);
+        int need = v.widthFor(list, b.height, Integer.MAX_VALUE / 4);
+        if (need <= sideMax || bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES) {
+            v.detach(false, false, false);
+            int w = Math.min(need, sideMax);
+            if (bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES) {
+                com.gathin.broadcast.TilesBoard.Join j = com.gathin.broadcast.TilesBoard.join((b.height - 2 * edge) / com.gathin.broadcast.TilesBoard.TALL);
+                int inset = Math.round(j.tileInset);
+                int at = sideLeft ? b.leftMargin + edge + inset : b.leftMargin + b.width - edge - inset;
+                size(v, w, Math.round(j.height), sideLeft ? at + tuck - w : at - tuck, b.topMargin + edge + Math.round(j.top));
+                return;
+            }
+            size(v, w, b.height, sideLeft ? b.leftMargin + tuck - sideGap - w : b.leftMargin + b.width - tuck + sideGap, b.topMargin);
+            return;
+        }
+        int sw = getWidth(), sh = getHeight(), margin = Math.round(sw * 0.02f), gap = Math.max(2, Math.round(boardH * 0.15f));
+        boolean top = boardAtTop();
+        v.place(bug.stripLook(), boardH * TEXT, 0, false);
+        v.detach(true, !top, Motion.light());
+        int w = Math.min(need, sw - 2 * margin), x = Math.max(margin, Math.min(sw - margin - w, boardRect.left));
+        int y = top ? boardRect.bottom + gap : boardRect.top - gap - b.height;
+        size(v, w, b.height, x, Math.max(0, Math.min(sh - b.height, y)));
+    }
+
+    /** Previews and tests: these stats out beside the board now, the index'th part way in (howFar 0..1 to the next). */
+    void previewStats(List<String[]> list, int index, float howFar) {
+        Game g = game;
+        if (g != null) statsRun.view.colours(kit(g.homeColor, 0xFFC8102E), kit(g.awayColor, 0xFF1B3F8F));
+        placeStats(list);
+        statsRun.view.showNow(list, index, howFar);
+        measure(MeasureSpec.makeMeasureSpec(getWidth(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(getHeight(), MeasureSpec.EXACTLY));
+        layout(getLeft(), getTop(), getRight(), getBottom());
+    }
+
+    /** Where the stats out now are on the screen (tests): empty when none are out. */
+    Rect statsAt() {
+        Rect r = new Rect();
+        if (!statsRun.view.isOut()) return r;
+        LayoutParams l = (LayoutParams) statsRun.view.getLayoutParams();
+        r.set(l.leftMargin, l.topMargin, l.leftMargin + l.width, l.topMargin + l.height);
+        return r;
+    }
+
     private void beside(int w) {
         LayoutParams b = (LayoutParams) bug.getLayoutParams();
         if (bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES) {
@@ -2984,6 +3141,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         up = false;
         bug.setVisibility(INVISIBLE);
         drop.gone();
+        statsRun.gone();
         logoUp(false);
         if (popup != null) {
             BroadcastView v = popup;
@@ -3005,6 +3163,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         drop.setTranslationX(d[0]);
         drop.setTranslationY(d[1]);
+        statsRun.view.setTranslationX(d[0]);
+        statsRun.view.setTranslationY(d[1]);
         logo.setTranslationX(d[0]);
         logo.setTranslationY(d[1]);
         boolean dim = moving == 0 && !menu.open && !editor.open && BoardClock.dimmed(now - lastChange);
@@ -3066,6 +3226,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         } else if (drop.isOut()) {
             beside(drop.getLayoutParams().width);
         }
+        if (statsRun.view.isOut()) placeStats(statsRun.view.showing());
     }
 
     private static void size(View v, int w, int hh, int left, int top) {
@@ -3945,6 +4106,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.goalLook = com.gathin.broadcast.GoalLooks.name(BoardPrefs.goalLook(c));
             m.swish = BoardPrefs.swishOn(c);
             m.fullTime = BoardPrefs.fullTimeOn(c);
+            m.stats = BoardPrefs.statsOn(c);
+            String[] group = com.gathin.broadcast.SideStats.GROUPS[Math.floorMod(statPick, com.gathin.broadcast.SideStats.GROUPS.length)];
+            m.statName = group[1];
+            m.statOn = BoardPrefs.statOn(c, group[0]);
             m.every = resetEvery;
             m.live = game != null && logo.live;
             m.channel = ch == null ? "" : ChannelEdits.name(ch);
@@ -4004,6 +4169,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 case BoardMenu.M_HAND: stepHand(step); break;
                 case BoardMenu.M_LINEUPS: BoardPrefs.setLineupsOn(c, !BoardPrefs.lineupsOn(c)); break;
                 case BoardMenu.M_FULLTIME: BoardPrefs.setFullTimeOn(c, !BoardPrefs.fullTimeOn(c)); break;
+                case BoardMenu.M_STATS:
+                    BoardPrefs.setStatsOn(c, !BoardPrefs.statsOn(c));
+                    if (!BoardPrefs.statsOn(c)) statsRun.gone();
+                    break;
+                case BoardMenu.M_STAT_PICK: statPick += step; return;
                 case BoardMenu.M_MINE: stepMine(step); break;
                 case BoardMenu.M_TIMING: timing(step); break;
                 case BoardMenu.M_USUAL: InStep.setUsual(c, BoardMenu.nextUsual(InStep.usual(c), step)); break;
@@ -4072,6 +4242,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     || line == BoardMenu.M_LINEUPS)) {
                 menu.close();
                 card.note("No match on this channel now", "The match on this channel, when there is one");
+                return true;
+            }
+            if (line == BoardMenu.M_STAT_PICK) {
+                String key = com.gathin.broadcast.SideStats.GROUPS[Math.floorMod(statPick, com.gathin.broadcast.SideStats.GROUPS.length)][0];
+                BoardPrefs.setStatOn(c, key, !BoardPrefs.statOn(c, key));
+                menu.refresh();
                 return true;
             }
             switch (line) {

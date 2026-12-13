@@ -185,6 +185,8 @@ final class BoardMenus {
         m.toggle(p, "Minutes added stay out", "Until the half is over", ScoreBoard.addedStays(c), on -> ScoreBoard.setAddedStays(c, on));
         m.toggle(p, "Sponsor strap under alerts", "Stride, the family's own made-up sponsor", ScoreBoard.sponsored(c), on -> ScoreBoard.setSponsored(c, on));
         m.toggle(p, "FotMob stats and pictures", "Expected goals, big chances, ratings", ScoreBoard.fotmobOn(c), on -> ScoreBoard.setFotmobOn(c, on));
+        m.toggle(p, c.getString(R.string.lab_stats_side), c.getString(R.string.lab_stats_side_line), ScoreBoard.statsSideOn(c),
+                on -> ScoreBoard.setStatsSideOn(c, on));
         LinearLayout stats = m.more(p, c.getString(R.string.lab_stats_title), "Each stat the board slides out beside it");
         for (int i = 0; i < BoardLab.KEYS.length; i++) {
             String k = BoardLab.KEYS[i];

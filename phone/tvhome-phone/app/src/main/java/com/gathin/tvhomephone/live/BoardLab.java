@@ -21,14 +21,16 @@ final class BoardLab {
 
     /** Each of the Lab's stats the settings can switch off, by its key (as the TV's): on unless switched off. */
     static final String[] KEYS = {"xg", "xgot", "chances", "touches", "momentum", "ratings", "basics", "form", "winchance", "streaks",
-            "h2h", "drought", "comeback", "early", "referee", "table", "shots", "weather"};
+            "h2h", "drought", "comeback", "early", "referee", "table", "shots", "weather", "xgstory", "spells", "since", "keeper", "duels",
+            "scorer", "shotmap"};
 
     /** Each key's name in the settings, in the same order. */
     static final int[] NAMES = {R.string.lab_stat_xg, R.string.lab_stat_xgot, R.string.lab_stat_chances, R.string.lab_stat_touches,
             R.string.lab_stat_momentum, R.string.lab_stat_ratings, R.string.lab_stat_basics, R.string.lab_stat_form,
             R.string.lab_stat_winchance, R.string.lab_stat_streaks, R.string.lab_stat_h2h, R.string.lab_stat_drought, R.string.lab_stat_comeback,
             R.string.lab_stat_early, R.string.lab_stat_referee, R.string.lab_stat_table, R.string.lab_stat_shots,
-            R.string.lab_stat_weather};
+            R.string.lab_stat_weather, R.string.lab_stat_xgstory, R.string.lab_stat_spells, R.string.lab_stat_since,
+            R.string.lab_stat_keeper, R.string.lab_stat_duels, R.string.lab_stat_scorer, R.string.lab_stat_shotmap};
 
     /** Pure: the switch a stat's name comes under ("Possession": basics); "" for one no switch covers (always shown). */
     static String statKey(String name) {
@@ -53,7 +55,8 @@ final class BoardLab {
             case "big save": case "great finish": return "shots";
             default: break;
         }
-        return n.startsWith("streak") ? "streaks" : "";
+        // the rest as the TV's (SideStats' groups): the xG story, spells, since the goal, the keepers, duels, the map, runs
+        return com.gathin.broadcast.SideStats.groupOf(name);
     }
 
     /**
@@ -134,6 +137,43 @@ final class BoardLab {
         String[] sh = com.gathin.broadcast.MatchStats.streak(m.homeForm, homeCode), sa = com.gathin.broadcast.MatchStats.streak(m.awayForm, awayCode);
         if (sh != null) out.put("Streak home", sh);
         if (sa != null) out.put("Streak away", sa);
+        return out;
+    }
+
+    /**
+     * The stats added with Homefield TV's (SideStats), from FotMob's read as it stands, only those it really has: the
+     * passes, duels, tackles, headers and saves it counts (where the summary has none of them), who has been on top and
+     * the longest spell on top from its momentum, the shots each since the last goal, the xG story (FotMob's goals
+     * against its expected goals), the top rated (the player of the match at full time) with his picture, and the shot
+     * map once a half. Before kick-off none of them. Nothing is worked out that FotMob does not give.
+     */
+    static Map<String, String[]> more(FotMob.Match m, Map<String, String[]> have, String homeCode, String awayCode, String home,
+            String away, boolean pre, boolean over, boolean halftime) {
+        Map<String, String[]> out = new HashMap<>();
+        if (m == null || pre) return out;
+        for (Map.Entry<String, String[]> e : com.gathin.broadcast.SideStats.fromFotMob(m.stats).entrySet()) {
+            if (have == null || !have.containsKey(e.getKey())) out.put(e.getKey(), e.getValue());
+        }
+        int now = m.momentum.isEmpty() ? -1 : m.momentum.get(m.momentum.size() - 1)[0];
+        String[] top = com.gathin.broadcast.SideStats.whoIsOnTop(m.momentum, now, home, away);
+        if (top != null) out.put("Who's on top", top);
+        String[] spell = com.gathin.broadcast.SideStats.longestSpell(m.momentum, now);
+        if (spell != null) out.put("Longest spell on top", spell);
+        int[] goals = com.gathin.broadcast.AsSeen.goals(m.shotsRaw, m.homeTeamId);
+        int upTo = com.gathin.broadcast.AsSeen.latest(m.shotsRaw, m.events);
+        int minute = Math.max(now, upTo < 0 ? -1 : (upTo - com.gathin.broadcast.AsSeen.at(com.gathin.broadcast.AsSeen.periodOf(upTo), 0)) / 60);
+        String[] since = com.gathin.broadcast.SideStats.sinceGoal(m.shotsRaw, m.homeTeamId, minute);
+        if (since != null) out.put("Since the goal", since);
+        String[] xg = m.stats.get("expected_goals");
+        if (xg != null && goals[0] >= 0) {
+            String[] story = com.gathin.broadcast.SideStats.xgStory(com.gathin.broadcast.SideStats.number(xg[0]),
+                    com.gathin.broadcast.SideStats.number(xg[1]), goals[0], goals[1], home, away);
+            if (story != null) out.put("xG story", story);
+        }
+        String[] best = com.gathin.broadcast.SideStats.topRated(over ? "Player of the match" : "Top rated", m.homeTop, m.awayTop);
+        if (best != null) out.put(over ? "Player of the match" : "Top rated", best);
+        String[] map = com.gathin.broadcast.SideStats.shotMap(m.shots, halftime, homeCode, awayCode);
+        if (map != null) out.put("Shot map", map);
         return out;
     }
 }

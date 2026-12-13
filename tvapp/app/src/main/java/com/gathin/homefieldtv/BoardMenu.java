@@ -76,6 +76,9 @@ final class BoardMenu extends View {
     /** What the menu's lines say: each switch and choice as it stands. */
     static final class MenuState {
         boolean boardShown = true, logoOn = true, lineups = true, ask = true, alerts = true, var = true, swish = true, fullTime = true;
+        /** The stats beside the board (BoardStats); the group "Stats to show" is on (SideStats.GROUPS) and whether it is on. */
+        boolean stats = true, statOn = true;
+        String statName = com.gathin.broadcast.SideStats.GROUPS[0][1];
         /** Back to the standard places on every channel (else this channel's); the match on the channel live now. */
         boolean every, live;
         /** The board's and the cover's size, as a share of the standard ones. */
@@ -127,9 +130,9 @@ final class BoardMenu extends View {
             M_LOGO_PRAYER = 22, M_LOGO_CLOCK = 23, M_LOGO_MARKS = 24, M_LOOK = 25,
             M_LINEUPS = 26, M_MINE = 27, M_NEW = 28, M_TIMING = 29, M_USUAL = 30, M_NOW = 31, M_ASK = 32, M_ALERTS = 33,
             M_NOTIFY = 34, M_NOTIFY_AT = 35, M_VAR = 36,
-            M_POPUPS = 37, M_GOAL = 38, M_SOUND = 39, M_SWISH = 40, M_FULLTIME = 41, M_RESET = 42, M_TRY = 43,
-            M_MATCH = 44;
-    static final int LINES = 45;
+            M_POPUPS = 37, M_GOAL = 38, M_SOUND = 39, M_SWISH = 40, M_FULLTIME = 41, M_STATS = 42, M_STAT_PICK = 43,
+            M_RESET = 44, M_TRY = 45, M_MATCH = 46;
+    static final int LINES = 47;
 
     /** Whether a line sizes or places the scoreboard or the logo (the board or cover on the screen shows it live as it steps). */
     static boolean sizeLine(int line) {
@@ -206,6 +209,8 @@ final class BoardMenu extends View {
                 "Goal sound:  ‹  " + m.sound + "  ›  ·  it plays as it is chosen",
                 "Swishes:  ‹  " + onOff(m.swish) + "  ›",
                 "Full-time table and stats:  ‹  " + onOff(m.fullTime) + "  ›",
+                "Stats beside the scoreboard:  ‹  " + onOff(m.stats) + "  ›  ·  a few times a game, in step with your picture",
+                "Stats to show:  ‹  " + m.statName + ": " + onOff(m.statOn) + "  ›  ·  Left and Right choose, OK turns it on or off",
                 "Back to the standard places:  ‹  " + (m.every ? "Every channel" : "This channel") + "  ›  ·  OK: put them back",
                 TRY_LINE,
                 MATCH_LINE};
