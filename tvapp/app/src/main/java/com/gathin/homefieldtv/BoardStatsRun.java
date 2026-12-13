@@ -25,6 +25,9 @@ import java.util.Set;
  * minutes after its own moment (the scorer's season, the table as it stands); never while anything else is out beside
  * the board or over the picture (an alert, the goal's pop-up, a lower third, the strap, the line-ups), never just after a
  * goal or while the scores are ahead of the picture: it waits its turn behind them. Each group under its own switch.
+ * After a card's or a substitution's pop-up for the board's game, a quick line of its own (the side's bookings and fouls,
+ * its subs used: SideStats.afterCard, afterSubs) once it has gone, at most one every two minutes ("After cards and subs").
+ * With Notifications popping up on screen they all come out where the pop-ups do (BoardLayer.popStats).
  */
 final class BoardStatsRun {
     /** What it asks of the board (BoardLayer). */
@@ -66,6 +69,10 @@ final class BoardStatsRun {
     private final ArrayDeque<Object[]> goals = new ArrayDeque<>();
     private long goalShownAt = -1, nextRead;
     private boolean reading;
+    /** The quick line waiting after a card's or a substitution's pop-up: {game, red card, card (else subs), side, nth, since}. */
+    private Object[] quick;
+    /** When the last quick line came out (-1: none yet). */
+    private long quickAt = -1;
     /** Checks only: how many reads were asked for; false: none asked (the tests' own reads, readNow, alone). */
     int readsAsked;
     boolean readsOn = true;
@@ -101,6 +108,7 @@ final class BoardStatsRun {
             goals.clear();
             goalShownAt = -1;
             nextRead = 0;
+            quick = null;
         }
         boolean on = on(), up = host.boardUp();
         if (readsOn && on && up && wanted(g, now) && !reading && now >= nextRead) read(g, now);
@@ -110,6 +118,8 @@ final class BoardStatsRun {
             return;
         }
         Map<String, String[]> by = reads.pick(p);
+        // The quick line after a card or a substitution, its fouls as the picture has them.
+        if (quick != null && quickNow(g, by, now)) return;
         // A goal's page once its time has come (its scorer's season looked up meanwhile).
         Object[] q = goals.peekFirst();
         if (q != null && now >= (Long) q[1]) {
@@ -130,6 +140,45 @@ final class BoardStatsRun {
             if (shown.size() > 80) shown.clear();
             shown.add(g.id + "|" + slot);
         }
+    }
+
+    /**
+     * A card's or a substitution's pop-up for the board's game just went (main thread): its quick line comes next, in the
+     * pop-ups' place, once nothing else is out or due (at most one each SideStats.QUICK_EVERY_MS, under its own switch).
+     */
+    void after(BoardDrop.Drop d, long now) {
+        Game g = host.game();
+        if (d == null || !d.own || g == null || g.id == null || !g.id.equals(d.gameId) || d.side < 1 || d.side > 2) return;
+        boolean red = "RED CARD".equals(d.chip), card = red || "YELLOW CARD".equals(d.chip);
+        if (!card && !"SUBSTITUTION".equals(d.chip)) return;
+        if (!on() || !BoardPrefs.afterOn(c) || !SideStats.quickDue(now, quickAt)) return;
+        quick = new Object[]{g.id, red, card, d.side, d.nth, now};
+    }
+
+    /** The quick line out now if it says anything (true: out); let go when it is not, or has waited too long. */
+    private boolean quickNow(Game g, Map<String, String[]> by, long now) {
+        Object[] q = quick;
+        quick = null;
+        if (!g.id.equals(q[0]) || now - (Long) q[5] > SideStats.QUICK_WAIT_MS || !SideStats.quickDue(now, quickAt)) return false;
+        String[] line = quickLine(g, (Boolean) q[1], (Boolean) q[2], (Integer) q[3], (Integer) q[4], by);
+        if (line == null) return false;
+        List<String[]> one = new ArrayList<>();
+        one.add(line);
+        if (!show(one)) return false;
+        quickAt = now;
+        quicksShown++;
+        return true;
+    }
+
+    /** Checks only: how many quick lines came out. */
+    int quicksShown;
+
+    /** Pure: the quick line after a side's card (its place among them, its side's fouls as read) or substitution; null: none. */
+    static String[] quickLine(Game g, boolean red, boolean card, int side, int nth, Map<String, String[]> by) {
+        if (g == null) return null;
+        String team = side == 2 ? word(g.awayName, g.away) : word(g.homeName, g.home);
+        if (card) return SideStats.afterCard(team, red, nth, SideStats.fouls(by, side));
+        return SideStats.afterSubs(team, nth, g.period > 2);
     }
 
     /** These out now, each under its own switch (false: none left). */

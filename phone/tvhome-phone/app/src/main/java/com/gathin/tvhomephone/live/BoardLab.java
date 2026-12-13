@@ -22,7 +22,7 @@ final class BoardLab {
     /** Each of the Lab's stats the settings can switch off, by its key (as the TV's): on unless switched off. */
     static final String[] KEYS = {"xg", "xgot", "chances", "touches", "momentum", "ratings", "basics", "form", "winchance", "streaks",
             "h2h", "drought", "comeback", "early", "referee", "table", "shots", "weather", "xgstory", "spells", "since", "keeper", "duels",
-            "scorer", "shotmap"};
+            "scorer", "shotmap", com.gathin.broadcast.SideStats.AFTER};
 
     /** Each key's name in the settings, in the same order. */
     static final int[] NAMES = {R.string.lab_stat_xg, R.string.lab_stat_xgot, R.string.lab_stat_chances, R.string.lab_stat_touches,
@@ -30,7 +30,8 @@ final class BoardLab {
             R.string.lab_stat_winchance, R.string.lab_stat_streaks, R.string.lab_stat_h2h, R.string.lab_stat_drought, R.string.lab_stat_comeback,
             R.string.lab_stat_early, R.string.lab_stat_referee, R.string.lab_stat_table, R.string.lab_stat_shots,
             R.string.lab_stat_weather, R.string.lab_stat_xgstory, R.string.lab_stat_spells, R.string.lab_stat_since,
-            R.string.lab_stat_keeper, R.string.lab_stat_duels, R.string.lab_stat_scorer, R.string.lab_stat_shotmap};
+            R.string.lab_stat_keeper, R.string.lab_stat_duels, R.string.lab_stat_scorer, R.string.lab_stat_shotmap,
+            R.string.lab_stat_after};
 
     /** Pure: the switch a stat's name comes under ("Possession": basics); "" for one no switch covers (always shown). */
     static String statKey(String name) {

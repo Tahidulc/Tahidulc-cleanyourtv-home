@@ -11,6 +11,7 @@
     <string name="lab_stat_duels">Duels, tackles and headers won</string>
     <string name="lab_stat_scorer">A scorer\'s goals and assists this season</string>
     <string name="lab_stat_shotmap">Shot map, once a half</string>
+    <string name="lab_stat_after">After cards and subs: a quick line of the side\'s bookings and fouls, or subs used</string>
     <string name="lab_stats_line">Each stat the board slides out beside it, and the Scoreboard Lab\'s moments: on unless switched off. Nothing paid, no prices.</string>
     <string name="lab_stat_xg">Expected goals</string>
     <string name="lab_stat_xgot">xG on target</string>

@@ -85,7 +85,7 @@ public class LabWiringTest {
 
     @Test
     public void eachStatHasItsSwitchAndItsName() {
-        assertEquals(25, BoardLab.KEYS.length);
+        assertEquals(26, BoardLab.KEYS.length);
         assertEquals(BoardLab.KEYS.length, BoardLab.NAMES.length);
         assertEquals(BoardLab.KEYS.length, new HashSet<>(Arrays.asList(BoardLab.KEYS)).size());
         // what the board's stats are called, to the switch each comes under

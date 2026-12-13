@@ -410,10 +410,11 @@ abstract class BoardSide extends View {
     @Override protected void onDraw(Canvas cv) {
         int full = getWidth(), h = getHeight() - head - strap - panel;
         if (full <= 0 || h <= 0 || out <= 0f) return;
-        // Its ground as wide as what it shows now, its near end where it always is (on the right when out to the left).
+        // Its ground as wide as what it shows now, its near end where it always is (on the right when out to the left; a
+        // pop-up's at the edge it unfolds from).
         int w = Math.max(1, Math.min(full, Math.round(groundWidth(full, h))));
         int outer = cv.save();
-        if (leftOf && w < full) cv.translate(full - w, 0);
+        if ((detached ? fromRight : leftOf) && w < full) cv.translate(full - w, 0);
         // A pop-up fading stands whole where it is (its alpha the view's); else it unfolds from its edge as the strip comes
         // out of the board, far end first.
         float seen = detached && plainFade ? w : w * BoardBug.ease(out), tx = (detached ? fromRight : leftOf) ? w - seen : seen - w;

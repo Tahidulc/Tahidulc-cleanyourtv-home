@@ -53,6 +53,11 @@ final class BoardDrop extends BoardSide {
         Bitmap[] photos;
         /** A substitution (or several at once): its OFF page, then its ON page, each player with picture and name. */
         SubsPage.Subs subs;
+        /**
+         * A card's place among its side's cards of its colour, or a substitution's count of its side's changes, as the
+         * summary had them up to it (the quick line after it, SideStats.afterCard and afterSubs); 0: not known.
+         */
+        int nth;
         /** The minutes added (an ADDED TIME alert): a big +N counting up to them as it comes out, MINUTES ADDED by it. */
         int addedMins;
         /**

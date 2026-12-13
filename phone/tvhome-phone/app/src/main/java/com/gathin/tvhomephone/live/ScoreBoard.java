@@ -493,6 +493,11 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     private int frameX, frameY, frameW, frameH, boardX, boardY;
     /** The game's stats beside it, a few times a game. */
     final BoardStats stats;
+    /**
+     * The same stats as a pop-up on screen, where the notifications go (PopUps), when they are set to pop up on screen:
+     * in the player's layout beside pop (the host adds it just over the board's view). Not added: beside the board always.
+     */
+    final BoardStats statsPop;
     /** The line-ups, as the TV's card, beside it. */
     final BoardLineups lineups;
     /** Under it: a penalty shootout's kicks while one is on. */
@@ -565,6 +570,11 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         Events.Alert alert;
         /** A substitution (or several at once): its OFF page, then its ON page, each player with picture and name. */
         SubsPage.Subs subs;
+        /**
+         * A card's place among its side's cards of its colour, or a substitution's count of its side's changes, as the
+         * data had them up to it (the quick line after it, SideStats.afterCard and afterSubs); 0: not known.
+         */
+        int nth;
         /** The minutes added (an ADDED TIME alert): a big +N counting up to them as it comes out, MINUTES ADDED by it. */
         int addedMins;
         /** A milestone's tag at the end of its words ("3rd of the season", "One more and he's banned"), its kind (BoardDrop.TAG_*). */
@@ -647,6 +657,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             hideDrop();
             if (now != null && now.alert != null) src.alertTapped(now.alert);
         });
+        statsPop = new BoardStats(ctx);
+        statsPop.setLayoutParams(new FrameLayout.LayoutParams(Math.round(260 * d), Math.round(30 * d), android.view.Gravity.TOP | android.view.Gravity.START));
         cur = strip;
         // VAR explained's WHY, folding down under a decision beside the board.
         why = new VarWhy(ctx);
@@ -808,6 +820,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         if (cur == pop && pop.isOut()) {
             FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) pop.getLayoutParams();
             onScreen(l.width, l.height, pop.head);
+        }
+        if (statsPop.isOut()) {
+            FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) statsPop.getLayoutParams();
+            statsOnScreen(l.width, l.height);
         }
     }
 
@@ -1080,6 +1096,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         pop.gone();
         dropping = false;
         stats.gone();
+        statsPop.gone();
         lineupsGone();
         under.gone();
         yellowsWaiting.clear();
@@ -1100,7 +1117,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             strip.gone();
             pop.gone();
             dropping = false;
-            stats.fold(null);
+            foldStats(null);
             lineupsGone();
             under.gone();
             PhoneKits.stop(src.kitRoot());   // a goal's shirt would cover the small picture
@@ -1174,7 +1191,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
 
     /** Something out of the board now (an alert, the stats, the line-ups, VAR's why, what is under it): the logo's extras wait. */
     boolean outNow() {
-        return cur.isOut() || stats.isOut() || lineups.getVisibility() == View.VISIBLE || under.getVisibility() == View.VISIBLE
+        return cur.isOut() || statsUp() || lineups.getVisibility() == View.VISIBLE || under.getVisibility() == View.VISIBLE
                 || why.getVisibility() == View.VISIBLE;
     }
 
@@ -1410,7 +1427,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                         htAt = now;
                         if (changed != null) changed.run();
                     }
-                    if (htGone(now - htAt, dropping || lineupsUp() || stats.isOut() || mapView != null)) {
+                    if (htGone(now - htAt, dropping || lineupsUp() || statsUp() || mapView != null)) {
                         l = null;
                         away = "half time (back for the second half)";
                     }
@@ -1449,7 +1466,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             under.away();
             hideMap();
             if (bug.getVisibility() == View.VISIBLE && !bug.closing()) {
-                stats.fold(null);
+                foldStats(null);
                 if (cur.isOut()) cur.fold(null);
                 lineupsGone();
                 bug.close(() -> bug.setVisibility(View.GONE));
@@ -1472,6 +1489,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         }
         swishBack = false;
         stats.colours(l.homeColour, l.awayColour);
+        statsPop.colours(l.homeColour, l.awayColour);
         mapHome = l.homeColour;
         mapAway = l.awayColour;
         if (mode == FOOTBALL_MODE && shown != null) {
@@ -1497,7 +1515,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      */
     private void maybeShotMap(Game g) {
         if (small || preview || hidden || !shotMap(c) || g == null || g.id == null || !g.id.equals(shotsFor) || shots.isEmpty()) return;
-        if (dropping || mapView != null || lineupsUp() || stats.isOut() || bug.closing() || !boardUp()) return;
+        if (dropping || mapView != null || lineupsUp() || statsUp() || bug.closing() || !boardUp()) return;
         String half = g.state == Game.POST ? "ft" : g.halftime ? "ht" : null;
         if (half == null || holdBreak) return;
         boolean statsDone = statsShown.contains(lastId + "|" + half) || statsPick(half).isEmpty();
@@ -1882,7 +1900,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      */
     private void maybeStats(Game g, long now) {
         if (!statsSideOn(c)) return;
-        if (small || preview || hidden || dropping || lineupsUp() || stats.isOut() || bug.closing() || !boardUp()) return;
+        if (small || preview || hidden || dropping || lineupsUp() || statsUp() || bug.closing() || !boardUp()) return;
         if (!lastId.equals(statsFor) || now - goalShownAt < 90_000L || statsNow().isEmpty()) return;
         boolean pre = g.state == Game.PRE;
         if (!pre && screen.ahead(now)) return;
@@ -2119,8 +2137,14 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             bug.weather(sky);
         }
         // The stats wait: something out beside the board, a goal just in, the scores ahead of the picture.
-        if (!statsSideOn(c) || dropping || lineupsUp() || stats.isOut() || bug.closing()) return;
+        if (!statsSideOn(c) || dropping || lineupsUp() || statsUp() || bug.closing()) return;
         if (now - goalShownAt < 90_000L || screen.ahead(now)) return;
+        // The quick line after a card or a substitution, its fouls as the picture has them.
+        if (quick != null) {
+            Object[] q = quick;
+            quick = null;
+            if (quickOut(g, q, now)) return;
+        }
         String hc = code(g.home, g.homeName), ac = code(g.away, g.awayName);
         // The momentum wave once a half: FotMob's momentum as it stood at the moment on the picture, its minutes up to the
         // one before the board's (a minute's pressure before a goal is no hint of it).
@@ -2180,16 +2204,81 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         return pick;
     }
 
-    /** These stats out beside the board now, in its look. */
+    // ---- a quick line after a card or a substitution (SideStats.afterCard, afterSubs), as the TV's ----------------------
+
+    /** The quick line waiting after a card's or a substitution's pop-up: {game, red card, card (else subs), side, nth, since}. */
+    private Object[] quick;
+    /** When the last quick line came out (-1: none yet); how many have (tests). */
+    private long quickAt = -1;
+    int quicksShown;
+
+    /**
+     * A card's or a substitution's pop-out for the board's game just went: its quick line comes next, where the stats come
+     * out, once nothing else is out (at most one each SideStats.QUICK_EVERY_MS, under "After cards and subs").
+     */
+    void after(Drop d, long now) {
+        if (d == null || !d.own || mode != FOOTBALL_MODE || lastId.isEmpty() || d.side < 1 || d.side > 2) return;
+        boolean red = "RED CARD".equals(d.chip), card = red || "YELLOW CARD".equals(d.chip);
+        if (!card && !"SUBSTITUTION".equals(d.chip)) return;
+        if (!statsSideOn(c) || !statOn(c, com.gathin.broadcast.SideStats.AFTER) || !com.gathin.broadcast.SideStats.quickDue(now, quickAt)) return;
+        quick = new Object[]{lastId, red, card, d.side, d.nth, now};
+    }
+
+    /** The quick line out now if it says anything (true: out); let go when it does not, or has waited too long. */
+    private boolean quickOut(Game g, Object[] q, long now) {
+        if (g == null || !q[0].equals(g.id) || now - (Long) q[5] > com.gathin.broadcast.SideStats.QUICK_WAIT_MS
+                || !com.gathin.broadcast.SideStats.quickDue(now, quickAt)) return false;
+        String[] line = quickLine(g, (Boolean) q[1], (Boolean) q[2], (Integer) q[3], (Integer) q[4], statsNow());
+        if (line == null) return false;
+        showStats(java.util.Collections.singletonList(line));
+        quickAt = now;
+        quicksShown++;
+        return true;
+    }
+
+    /** Pure: the quick line after a side's card (its place among them, its side's fouls as read) or substitution; null: none. */
+    static String[] quickLine(Game g, boolean red, boolean card, int side, int nth, Map<String, String[]> by) {
+        if (g == null) return null;
+        String team = side == 2 ? (g.awayName != null && !g.awayName.isEmpty() ? g.awayName : g.away)
+                : (g.homeName != null && !g.homeName.isEmpty() ? g.homeName : g.home);
+        if (card) return com.gathin.broadcast.SideStats.afterCard(team, red, nth, com.gathin.broadcast.SideStats.fouls(by, side));
+        return com.gathin.broadcast.SideStats.afterSubs(team, nth, g.period > 2);
+    }
+
+    /** The stats out now, beside the board or popped up on screen. */
+    boolean statsUp() {
+        return stats.isOut() || statsPop.isOut();
+    }
+
+    /** The stats out now back in (beside the board or popped up on screen); then() once they are away (at once when none are). */
+    private void foldStats(Runnable then) {
+        BoardStats out = statsPop.isOut() ? statsPop : stats;
+        if (out == statsPop && stats.isOut()) stats.fold(null);
+        out.fold(then);
+    }
+
+    /** Whether the stats pop up on screen now, where the notifications do: chosen so, and the host has a place for them. */
+    boolean statsOnScreen() {
+        return popsOnScreen() && statsPop.getParent() != null;
+    }
+
+    /** These stats out beside the board now, in its look (or, with the notifications on screen, where they pop up). */
     private void showStats(List<String[]> pick) {
         if (changed != null) changed.run();
-        stats.place(bug.stripLook(), unit() * TEXT, nearTuck(), sideLeft, 0);
-        stats.alone(false);
-        beside(stats, stats.widthFor(pick, boardH(), shortRoom(boardH(), sideMax)), false);
-        stats.show(pick);
+        BoardStats v = stats;
+        if (statsOnScreen()) {
+            v = statsPop;
+            popStats(pick);
+        } else {
+            stats.place(bug.stripLook(), unit() * TEXT, nearTuck(), sideLeft, 0);
+            stats.alone(false);
+            beside(stats, stats.widthFor(pick, boardH(), shortRoom(boardH(), sideMax)), false);
+        }
+        v.show(pick);
+        BoardStats shown = v;
         // a player's picture (FotMob's), off the main thread, drawn as it comes (his initials until then)
         for (String[] s : pick) {
-            if (!"player".equals(com.gathin.broadcast.SideStats.kind(s)) || s.length < 6 || stats.hasPhoto(s[5]) || !fotmobOn(c)) continue;
+            if (!"player".equals(com.gathin.broadcast.SideStats.kind(s)) || s.length < 6 || shown.hasPhoto(s[5]) || !fotmobOn(c)) continue;
             String name = s[5];
             App.io.execute(() -> {
                 Bitmap b = null;
@@ -2199,9 +2288,53 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                     // his initials then
                 }
                 Bitmap got = b;
-                if (got != null) App.main.post(() -> stats.photo(name, got));
+                if (got != null) App.main.post(() -> shown.photo(name, got));
             });
         }
+    }
+
+    /**
+     * The stats as a pop-up on screen, where the family put the notifications for a board where this one is (PopUps.at):
+     * at the board's strip height, each page hugging its stat as beside the board, inside the safe area, clear of it.
+     */
+    private void popStats(List<String[]> pick) {
+        int hh = popHeight(), room = Math.max(1, Math.round(frameW * (1f - 2 * com.gathin.broadcast.PopUps.SAFE)));
+        statsPop.place(bug.stripLook(), unit() * TEXT, 0, false, 0);
+        statsPop.detach(true, !boardAtTop(), com.gathin.tvhomephone.glass.Motion.reduced(c));
+        statsOnScreen(Math.min(room, statsPop.widthFor(pick, hh, room)), hh);
+    }
+
+    /** The stats' pop-up, w x hh, where the family put the notifications for the board where it is: clear of it. */
+    private void statsOnScreen(int w, int hh) {
+        if (frameW <= 0 || frameH <= 0) return;
+        boolean top = boardAtTop();
+        String place = notifyPlace(c, top);
+        int[] at = com.gathin.broadcast.PopUps.at(place, frameW, frameH, boardX - frameX, boardY - frameY, boardW(), boardH(), w, hh);
+        statsPop.detach(true, com.gathin.broadcast.PopUps.slidesUp(at[1], hh, frameH), com.gathin.tvhomephone.glass.Motion.reduced(c));
+        statsPop.unfoldFrom(com.gathin.broadcast.PopUps.unfoldsFromRight(place, top, at[0], w, frameW));
+        FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) statsPop.getLayoutParams();
+        int left = frameX + at[0], topPx = frameY + at[1];
+        if (l.width == w && l.height == hh && l.leftMargin == left && l.topMargin == topPx) return;
+        l.width = w;
+        l.height = hh;
+        l.leftMargin = left;
+        l.topMargin = topPx;
+        statsPop.setLayoutParams(l);
+    }
+
+    /** Previews and tests: these stats out now, where they come out (beside the board, or popped up with the notifications). */
+    void previewStats(List<String[]> pick) {
+        if (pick != null && !pick.isEmpty()) showStats(pick);
+    }
+
+    /** Where the stats out now are in the player's layout (tests): the pop-up's, else beside the board in view; empty when none are. */
+    android.graphics.Rect statsAt() {
+        android.graphics.Rect r = new android.graphics.Rect();
+        BoardStats v = statsPop.isOut() ? statsPop : stats.isOut() ? stats : null;
+        if (v == null) return r;
+        FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) v.getLayoutParams();
+        r.set(l.leftMargin, l.topMargin, l.leftMargin + l.width, l.topMargin + l.height);
+        return r;
     }
 
     /** The game's summary read again now and then (off the main thread): its stats and facts, the added time put up. */
@@ -2559,9 +2692,12 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     private void yellowsRead(Game g, Espn.Summary s) {
         if (g.id == null) return;
         boolean own = g.id.equals(lastId) && mode == FOOTBALL_MODE, first = yellowGames.add(g.id);
-        for (String[] e : s.events) {
+        for (int i = 0; i < s.events.size(); i++) {
+            String[] e = s.events.get(i);
             if (e.length < 5 || !"yellow card".equalsIgnoreCase(e[1])) continue;
             if (!yellowsSeen.add(e[4]) || first) continue;
+            // its place among its side's yellows so far (the quick line after it)
+            int nth = com.gathin.broadcast.SideStats.countUpTo(s.events, i, 3, e[3], 1, "yellow card");
             if (yellowsSeen.size() > 400) yellowsSeen.clear();
             if (!own || small || !milestonesOn(c) || !shows(c, FOOTBALL) || !Milestones.counts(g.slug)) continue;
             String aid = athlete(g, e[2], e[3]);
@@ -2581,6 +2717,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 App.main.post(() -> {
                     if (!running || !id.equals(lastId)) return;
                     Drop d = yellowDrop(g, e, kind);
+                    d.nth = nth;
                     d.homeCrest = bug.homeCrest;
                     d.awayCrest = bug.awayCrest;
                     yellowsWaiting.addLast(new Object[]{minute, d, id});
@@ -2648,8 +2785,12 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         }
         boolean first = subsGames.add(g.id);
         List<String[]> fresh = new java.util.ArrayList<>();
-        for (String[] e : m.events) {
+        // each substitution's count of its side's changes up to it (the quick line after it)
+        java.util.Map<String[], Integer> used = new java.util.IdentityHashMap<>();
+        for (int i = 0; i < m.events.size(); i++) {
+            String[] e = m.events.get(i);
             if (!"Substitution".equals(e[0])) continue;
+            if (e.length > 2) used.put(e, com.gathin.broadcast.SideStats.countUpTo(m.events, i, 2, e[2], 0, "substitution"));
             // known by its two players, never the minute (the data can put it right a minute later)
             if (!subsSeen.add(com.gathin.broadcast.SubsTiming.key(g.id, e)) || first) continue;
             if (subsSeen.size() > 400) subsSeen.clear();
@@ -2657,13 +2798,18 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             fresh.add(e);
         }
         // A club's changes in the same minute together: a double, triple or more on one OFF page and one ON page.
-        for (List<String[]> group : SubsPage.group(fresh)) subsOut(g, group);
+        for (List<String[]> group : SubsPage.group(fresh)) {
+            int n = 0;
+            for (String[] e : group) n = Math.max(n, used.containsKey(e) ? used.get(e) : 0);
+            subsOut(g, group, n);
+        }
     }
 
     /** One club's substitution(s) out beside the board, once every player's picture has been looked for (off the main thread). */
-    private void subsOut(Game g, List<String[]> group) {
+    private void subsOut(Game g, List<String[]> group, int used) {
         Drop d = subDrop(g, group);
         d.own = true;
+        d.nth = used;
         d.homeCrest = bug.homeCrest;
         d.awayCrest = bug.awayCrest;
         String club = "1".equals(group.get(0)[2]) ? g.homeName : g.awayName;
@@ -3181,6 +3327,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             }
             // The board's own game: its scorer and minute (the board says the clubs and the score).
             if (d.own && who != null) d.line = who[1] + " " + who[2] + kindWords(who[4]);
+            // a red card's place among its side's (the quick line after it)
+            if (d.own && "red".equals(a.kind)) d.nth = nthRed(g.reds, a.key);
             // who made it (the summary's), for the lower third on screen
             if (d.own && who != null && "goal".equals(a.kind) && !"og".equals(who[4]) && g.id.equals(ltFor)) {
                 String[] made = com.gathin.broadcast.LowerThird.assistOf(ltEvents, who[1]);
@@ -3210,6 +3358,16 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         if (a == null || a.game == null || a.key == null) return null;
         for (String[] x : "red".equals(a.kind) ? a.game.reds : a.game.goals) if (a.key.equals(x[0])) return x;
         return null;
+    }
+
+    /** Pure: a red card's place among its side's red cards so far ({key, player, minute, side, kind} each), by its key; 0: not there. */
+    static int nthRed(List<String[]> reds, String key) {
+        if (reds == null || key == null) return 0;
+        for (int i = 0; i < reds.size(); i++) {
+            String[] r = reds.get(i);
+            if (r != null && r.length > 3 && key.equals(r[0])) return com.gathin.broadcast.SideStats.countUpTo(reds, i, 3, r[3], 0, "");
+        }
+        return 0;
     }
 
     /** Pure: a goal's kind as words after its minute (" (pen)", " (og)"). */
@@ -3506,7 +3664,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         parent.addView(bar, lp);
         lineupsPop = bar;
         if (changed != null) changed.run();
-        stats.fold(null);
+        foldStats(null);
         bar.show(d, t, com.gathin.tvhomephone.glass.Motion.reduced(c), () -> popGone(bar, false, true));
         com.gathin.broadcast.LineupsBar.photos(c, d, bar::photoIn);
         // its own timeline ends it once drawn; this, whatever it has drawn
@@ -3577,7 +3735,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         l.height = ch;
         lineups.setLayoutParams(l);
         if (changed != null) changed.run();
-        stats.fold(null);
+        foldStats(null);
         lineups.show(data, () -> {
             dropping = false;
             h.post(nextDrop);
@@ -3820,8 +3978,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             return;
         }
         // The stats back in beside the board first, the alert coming out in their place.
-        if (stats.isOut()) {
-            stats.fold(() -> h.post(nextDrop));
+        if (statsUp()) {
+            foldStats(() -> h.post(nextDrop));
             return;
         }
         // A goal on the board: the alert once its band has gone, as broadcasters caption a goal after showing it.
@@ -3964,6 +4122,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             return;
         }
         Drop out = cur.drop();
+        // A card or a substitution of the board's game: a quick line of its stats once it has gone.
+        after(out, System.currentTimeMillis());
         // A check gone without its decision: the scan along the board stops with it.
         if (out != null && out.varCheck) bug.varCheck(0L);
         // The WHY folds back up under the decision first, then the decision goes in.
@@ -4192,7 +4352,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     /** Whether a test keeps the board up with its made-up game: a while, and until what it put out is back in. */
     private boolean testing(long now) {
         if (testGame == null || testUntil == 0) return false;
-        if (now < testUntil || dropping || stats.isOut() || lineupsUp() || bug.bandLeft(now) > 0) return true;
+        if (now < testUntil || dropping || statsUp() || lineupsUp() || bug.bandLeft(now) > 0) return true;
         testUntil = 0;
         return false;
     }
@@ -4255,9 +4415,9 @@ public final class ScoreBoard implements LiveAlerts.Listener {
 
     /** Tests: the game's stats out beside the board, one after another. False while something else is out. */
     boolean testStats() {
-        if (dropping || stats.isOut() || lineupsUp()) return false;
+        if (dropping || statsUp() || lineupsUp()) return false;
         return test(() -> {
-            if (dropping || stats.isOut() || lineupsUp()) return;
+            if (dropping || statsUp() || lineupsUp()) return;
             showStats(testStats(mode == FOOTBALL_MODE && lastId.equals(statsFor) ? statsNow() : new HashMap<>()));
         });
     }
