@@ -374,6 +374,24 @@ final class BoardPrefs {
     // ---- the launcher's other switches for the board ----------------------------------------------------------------
 
     /** The alerts sliding out beside the board (goals, cards, subs, VAR, added time, half and full time): on unless off. */
+    /** The stats beside the scoreboard (BoardStats) a few times a game: on unless switched off. */
+    static boolean statsOn(Context c) {
+        return prefs(c).getBoolean("stats_side", true);
+    }
+
+    static void setStatsOn(Context c, boolean on) {
+        prefs(c).edit().putBoolean("stats_side", on).apply();
+    }
+
+    /** One group of the stats (SideStats.GROUPS, by its key) shown: on unless switched off ("": no switch, always). */
+    static boolean statOn(Context c, String key) {
+        return key == null || key.isEmpty() || prefs(c).getBoolean("stat_" + key, true);
+    }
+
+    static void setStatOn(Context c, String key, boolean on) {
+        prefs(c).edit().putBoolean("stat_" + key, on).apply();
+    }
+
     static boolean dropsOn(Context c) {
         return prefs(c).getBoolean("drops", true);
     }

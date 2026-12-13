@@ -85,7 +85,7 @@ public class LabWiringTest {
 
     @Test
     public void eachStatHasItsSwitchAndItsName() {
-        assertEquals(18, BoardLab.KEYS.length);
+        assertEquals(25, BoardLab.KEYS.length);
         assertEquals(BoardLab.KEYS.length, BoardLab.NAMES.length);
         assertEquals(BoardLab.KEYS.length, new HashSet<>(Arrays.asList(BoardLab.KEYS)).size());
         // what the board's stats are called, to the switch each comes under
@@ -94,7 +94,10 @@ public class LabWiringTest {
                 {"Shots", "basics"}, {"On target", "basics"}, {"Corners", "basics"}, {"Pass accuracy", "basics"}, {"Fouls", "basics"},
                 {"Distance run", "basics"}, {"Form", "form"}, {"Streak", "streaks"}, {"Head to head", "h2h"}, {"Goal drought", "drought"},
                 {"Comeback", "comeback"}, {"Early goal", "early"}, {"Referee", "referee"}, {"League table", "table"},
-                {"As it stands", "table"}, {"Big save", "shots"}, {"Great finish", "shots"}, {"Win chance", "winchance"}};
+                {"As it stands", "table"}, {"Big save", "shots"}, {"Great finish", "shots"}, {"Win chance", "winchance"},
+                // and those added with Homefield TV's (SideStats)
+                {"Who's on top", "momentum"}, {"xG story", "xgstory"}, {"Longest spell on top", "spells"}, {"Shots since 52'", "since"},
+                {"Saves", "keeper"}, {"Duels won", "duels"}, {"Tackles won", "duels"}, {"This season", "scorer"}, {"Shot map", "shotmap"}};
         Set<String> keys = new HashSet<>(Arrays.asList(BoardLab.KEYS));
         for (String[] b : by) {
             assertEquals(b[0], b[1], BoardLab.statKey(b[0]));

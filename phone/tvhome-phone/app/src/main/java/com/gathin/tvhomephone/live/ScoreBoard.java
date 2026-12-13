@@ -438,6 +438,15 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         return key == null || key.isEmpty() || prefs(c).getBoolean("stat_" + key, true);
     }
 
+    /** The stats beside the scoreboard at all (a few times a game, each group under its own switch): on unless switched off. */
+    static boolean statsSideOn(Context c) {
+        return prefs(c).getBoolean("stats_side", true);
+    }
+
+    static void setStatsSideOn(Context c, boolean on) {
+        prefs(c).edit().putBoolean("stats_side", on).apply();
+    }
+
     static void setStatOn(Context c, String key, boolean on) { prefs(c).edit().putBoolean("stat_" + key, on).apply(); }
 
     /** Pure: the switch group an alert's kind is under. */
@@ -1806,23 +1815,24 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 most = 5;
                 break;
             case "h1":
-                want = new String[]{"Possession", "Expected goals", "Shots", "On target", "Momentum", "Corners"};
+                want = new String[]{"Possession", "Expected goals", "Shots", "On target", "Momentum", "Corners", "Who's on top",
+                        "Big chances", "Touches in box"};
                 most = 4;
                 break;
             case "ht":
                 want = new String[]{"Possession", "Expected goals", "Shots", "Big chances", "On target", "Top rated", "Corners",
-                        "Pass accuracy", "Fouls"};
-                most = 5;
+                        "Pass accuracy", "Fouls", "Who's on top", "Shot map", "xG story", "Saves", "Duels won"};
+                most = 6;
                 break;
             case "h2":
                 want = new String[]{"Expected goals", "Momentum", "Possession", "Touches in box", "Player of the match", "Corners",
-                        "On target", "Shots"};
+                        "On target", "Shots", "Who's on top", "Since the goal", "Top rated"};
                 most = 4;
                 break;
             case "ft":
-                want = new String[]{"Expected goals", "Possession", "Shots", "Big chances", "Player of the match", "Distance run",
-                        "Insight", "Pass accuracy", "On target"};
-                most = 5;
+                want = new String[]{"Expected goals", "Possession", "Shots", "Big chances", "Player of the match", "xG story",
+                        "Distance run", "Longest spell on top", "Shot map", "Saves", "Insight", "Pass accuracy", "On target"};
+                most = 6;
                 break;
             default:
                 return new ArrayList<>();
@@ -1842,6 +1852,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      * moment on the picture (statsNow): no total moves, no name comes, before the goal or chance behind it is seen.
      */
     private void maybeStats(Game g, long now) {
+        if (!statsSideOn(c)) return;
         if (small || preview || hidden || dropping || lineupsUp() || stats.isOut() || bug.closing() || !boardUp()) return;
         if (!lastId.equals(statsFor) || now - goalShownAt < 90_000L || statsNow().isEmpty()) return;
         boolean pre = g.state == Game.PRE;
@@ -2079,7 +2090,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             bug.weather(sky);
         }
         // The stats wait: something out beside the board, a goal just in, the scores ahead of the picture.
-        if (dropping || lineupsUp() || stats.isOut() || bug.closing()) return;
+        if (!statsSideOn(c) || dropping || lineupsUp() || stats.isOut() || bug.closing()) return;
         if (now - goalShownAt < 90_000L || screen.ahead(now)) return;
         String hc = code(g.home, g.homeName), ac = code(g.away, g.awayName);
         // The momentum wave once a half: FotMob's momentum as it stood at the moment on the picture, its minutes up to the
@@ -2147,6 +2158,21 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         stats.alone(false);
         beside(stats, stats.widthFor(pick, boardH(), shortRoom(boardH(), sideMax)), false);
         stats.show(pick);
+        // a player's picture (FotMob's), off the main thread, drawn as it comes (his initials until then)
+        for (String[] s : pick) {
+            if (!"player".equals(com.gathin.broadcast.SideStats.kind(s)) || s.length < 6 || stats.hasPhoto(s[5]) || !fotmobOn(c)) continue;
+            String name = s[5];
+            App.io.execute(() -> {
+                Bitmap b = null;
+                try {
+                    b = fotmobPhoto(c, FotMob.playerId(name));
+                } catch (RuntimeException ignored) {
+                    // his initials then
+                }
+                Bitmap got = b;
+                if (got != null) App.main.post(() -> stats.photo(name, got));
+            });
+        }
     }
 
     /** The game's summary read again now and then (off the main thread): its stats and facts, the added time put up. */
@@ -2191,6 +2217,11 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 if (fm != null) {
                     by.putAll(FotMob.statsOf(fm, homeCode, awayCode));
                     by.putAll(BoardLab.before(fm, homeCode, awayCode));
+                    // and the rest FotMob has, as Homefield TV's: who's on top, spells, since the goal, the xG story, the map
+                    by.putAll(BoardLab.more(fm, by, homeCode, awayCode, homeName == null || homeName.isEmpty() ? homeCode : homeName,
+                            awayName == null || awayName.isEmpty() ? awayCode : awayName, state == Game.PRE, last, g.halftime));
+                    // who's on top says what the momentum's own line did, and more
+                    if (by.containsKey("Who's on top")) by.remove("Momentum");
                 }
             }
             FotMob.Match read = fm;
@@ -2746,6 +2777,12 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             }
             String ph = passes(s.homeNumbers), pa = passes(s.awayNumbers);
             if (!ph.isEmpty() && !pa.isEmpty()) by.put("Pass accuracy", new String[]{"Pass accuracy", ph, pa});
+            // the keepers' saves (and the share of the shots on target they kept out), as the summary counts them
+            String hs = s.homeNumbers.get("saves"), as = s.awayNumbers.get("saves");
+            String[] on = by.get("On target");
+            String[] sv = hs == null || as == null ? null
+                    : com.gathin.broadcast.SideStats.saves(new String[]{hs, as}, on == null ? null : new String[]{on[1], on[2]});
+            if (sv != null) by.put("Saves", sv);
             String[] star = star(s, homeCode, awayCode);
             if (star != null) by.put(star[0], star);
         }

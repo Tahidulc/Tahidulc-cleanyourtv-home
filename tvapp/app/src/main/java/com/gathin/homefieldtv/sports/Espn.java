@@ -334,6 +334,8 @@ public final class Espn {
         public final List<String[]> varLines = new ArrayList<>();
         /** The commentary's lines about penalties, and its latest line, {text, minute, sequence}, oldest first (Penalty). */
         public final List<String[]> penaltyLines = new ArrayList<>();
+        /** Each side's chance of winning and the draw's as ESPN's prices before kick-off put them, {home %, draw %, away %}; null without. */
+        public int[] win;
     }
 
     /** Indexes into Summary.plays, and the kinds of play. */
@@ -469,6 +471,8 @@ public final class Espn {
             varLines(root.optJSONArray("commentary"), s.varLines);
             penaltyLines(root.optJSONArray("commentary"), s.penaltyLines);
             shootout(root.optJSONArray("shootout"), homeId, s);
+            s.win = com.gathin.broadcast.SideStats.winChance(root.optJSONArray("odds"));
+            if (s.win == null) s.win = com.gathin.broadcast.SideStats.winChance(root.optJSONArray("pickcenter"));
             JSONObject box = root.optJSONObject("boxscore");
             JSONArray bt = box == null ? null : box.optJSONArray("teams");
             if (bt != null && bt.length() == 2) {
