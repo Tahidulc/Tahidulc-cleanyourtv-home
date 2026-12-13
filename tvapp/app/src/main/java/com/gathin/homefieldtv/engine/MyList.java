@@ -22,13 +22,18 @@ public final class MyList {
         return c.getApplicationContext().getSharedPreferences("my_list", Context.MODE_PRIVATE);
     }
 
+    /** The key the profile in use keeps its list under (Profiles' seam: "keys" for the TV's own, as before). */
+    private static String own(Context c) {
+        return com.gathin.homefieldtv.prefs.Profiles.key(c, "keys");
+    }
+
     /** The keys as last read (and as a set), read again only when the kept line itself changes. */
     private static String readFrom;
     private static List<String> read = Collections.emptyList();
     private static Set<String> readSet = Collections.emptySet();
 
     private static List<String> kept(Context c) {
-        String raw = prefs(c).getString("keys", "");
+        String raw = prefs(c).getString(own(c), "");
         //noinspection StringEquality: the very line read last time, or a new one
         if (raw != readFrom) {
             read = Collections.unmodifiableList(parse(raw));
@@ -56,7 +61,7 @@ public final class MyList {
         List<String> all = keys(c);
         boolean on = !all.remove(key);
         if (on) all.add(0, key);
-        prefs(c).edit().putString("keys", join(all)).apply();
+        prefs(c).edit().putString(own(c), join(all)).apply();
         return on;
     }
 

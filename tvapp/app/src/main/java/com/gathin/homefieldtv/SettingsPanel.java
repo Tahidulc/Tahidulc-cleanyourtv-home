@@ -43,7 +43,7 @@ final class SettingsPanel extends FrameLayout implements RowList.Host {
     static final long OPEN_MS = 130, CLOSE_MS = 100, PAGE_MS = 140, BACK_MS = 135;
     /** Each section's icon, in SettingsScreen.SECTIONS' order. */
     private static final int[] ICONS = {Icons07.COG, Icons07.LIST, Icons07.GRID, Icons07.STAR, Icons07.TV, Icons07.PLAY, Icons07.OK,
-            Icons07.LOCK, Icons07.MENU, Icons07.HOME};
+            Icons07.LOCK, Icons07.EYE, Icons07.MENU, Icons07.HOME};
 
     interface Host {
         void chosen(SettingsPanel panel, RowList.Row row);

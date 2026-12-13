@@ -134,6 +134,18 @@ flow straight back; its confirmation says so, and Settings, Sync says it was swi
 on again, the family's playlists are taken in as on a new device (the first-sync rule above), with their favourites. The
 other kinds stay on and start afresh the same way. Removing one playlist on purpose still goes everywhere.
 
+**Profiles.** Homefield TV keeps favourites, recent channels and Continue watching per profile (Settings, Profiles).
+The TV's first profile, which holds what it kept before there were profiles, uses the items above as they are (`list`,
+`mv:dune`). Another profile's carry its tag, `@` and its name in lower-case letters and digits: `livefav` and
+`liverecent` key `list@sam`, `resume` keys `@sam/mv:dune`. A device sends, takes in and removes only the items of the
+profile it is on and leaves the others' alone, so one person's favourites never overwrite another's, and a profile of
+the same name on two TVs shares them. Homefield TV names its profiles for the phones in the setting `profiles.tv`
+(`"s"`, a line each: the tag, a tab, the name; the first profile's tag is empty). The phone and the tablet follow the
+TV's first profile as they come; Settings, Sync, TV profile (shown once a TV has several) picks another, and keeps the
+phone's own favourites, recents and Continue watching per profile too (`live_picks`: `fav@sam`, `fav_order@sam`,
+`recent@sam`; `vod_history`: `list@sam`). After a change the phone takes that profile's in at its next sync before it
+sends anything (the first-sync rule above). A Kids profile's allowed channels and categories stay on its TV.
+
 **Switches.** Settings, Sync on the phone and the tablet, and Settings, Sync on Homefield TV: Playlists, Favourites &
 recents (with the categories on the phones), Continue watching and Settings, all on to begin with. A kind switched off
 is neither sent nor taken in on that device. Homefield TV's Sync line also says when it last synced (or why it

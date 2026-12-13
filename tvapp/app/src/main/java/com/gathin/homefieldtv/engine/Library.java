@@ -918,9 +918,17 @@ public final class Library {
         return app.getSharedPreferences("live_tv", Context.MODE_PRIVATE);
     }
 
+    /**
+     * The key one of the profile's own things is kept under (the favourites, the recent channels, the last channel and
+     * the one before): Profiles' seam, the very key as before for the TV's own profile.
+     */
+    private String own(String key) {
+        return com.gathin.homefieldtv.prefs.Profiles.key(app, key);
+    }
+
     /** The favourites as kept, read again only when the kept line itself has changed (here, by a sync or a backup). */
     private Picks picks() {
-        String raw = prefs().getString("favourites", "[]");
+        String raw = prefs().getString(own("favourites"), "[]");
         Picks p = favs;
         //noinspection StringEquality: the very line read last time, or a new one
         if (raw != p.raw) {
@@ -938,7 +946,7 @@ public final class Library {
 
     /** The recent channels as kept, read again only when the kept line has changed. */
     private Picks recentPicks() {
-        String raw = prefs().getString("recent", "");
+        String raw = prefs().getString(own("recent"), "");
         Picks p = recents;
         //noinspection StringEquality: the very line read last time, or a new one
         if (raw != p.raw) recents = p = new Picks(raw, RecentChannels.parse(raw));
@@ -995,7 +1003,7 @@ public final class Library {
             Versions v = Versions.of(c);
             if (v != null) for (Channel o : v.all) f.remove(o.key);
         }
-        prefs().edit().putString("favourites", new JSONArray(f).toString()).apply();
+        prefs().edit().putString(own("favourites"), new JSONArray(f).toString()).apply();
         changed();
         com.gathin.homefieldtv.sync.TvSync.changed();
         return now;
@@ -1015,7 +1023,7 @@ public final class Library {
             if (v != null) for (Channel o : v.all) if (had.contains(o.key)) f.add(o.key);
         }
         f.addAll(favourites());
-        prefs().edit().putString("favourites", new JSONArray(f).toString()).apply();
+        prefs().edit().putString(own("favourites"), new JSONArray(f).toString()).apply();
         changed();
         com.gathin.homefieldtv.sync.TvSync.changed();
     }
@@ -1023,8 +1031,8 @@ public final class Library {
     /** Favourites and recent channels as the family's other devices have them (sync.TvLiveSync); null leaves either be. */
     public void setPicks(List<String> favourites, List<String> recent) {
         SharedPreferences.Editor e = prefs().edit();
-        if (favourites != null) e.putString("favourites", new JSONArray(favourites).toString());
-        if (recent != null) e.putString("recent", RecentChannels.join(recent));
+        if (favourites != null) e.putString(own("favourites"), new JSONArray(favourites).toString());
+        if (recent != null) e.putString(own("recent"), RecentChannels.join(recent));
         e.apply();
         changed();
     }
@@ -1032,13 +1040,13 @@ public final class Library {
     /** The channel last watched on this TV, or the first one when none has been. */
     /** When a channel was last watched (watched(): played a while; 0: not known, before this was kept). */
     public long lastChannelAt() {
-        return prefs().getLong(LAST_AT, 0L);
+        return prefs().getLong(own(LAST_AT), 0L);
     }
 
     private static final String LAST_AT = "last_at";
 
     public Channel lastChannel() {
-        Channel c = byKey(prefs().getString("last", null));
+        Channel c = byKey(prefs().getString(own("last"), null));
         if (c != null) return c;
         List<Channel> ch = current.index.channels;
         return ch.isEmpty() ? null : ch.get(0);
@@ -1051,7 +1059,7 @@ public final class Library {
     public void watched(Channel c) {
         if (c == null) return;
         List<String> recent = RecentChannels.add(recentPicks().keys, c.key);
-        prefs().edit().putString("last", c.key).putLong(LAST_AT, System.currentTimeMillis()).putString("recent", RecentChannels.join(recent)).apply();
+        prefs().edit().putString(own("last"), c.key).putLong(own(LAST_AT), System.currentTimeMillis()).putString(own("recent"), RecentChannels.join(recent)).apply();
         com.gathin.homefieldtv.sync.TvSync.changed();
     }
 
@@ -1061,9 +1069,9 @@ public final class Library {
      */
     public void tuned(Channel c) {
         if (c == null) return;
-        String was = prefs().getString("last", null);
-        SharedPreferences.Editor e = prefs().edit().putString("last", c.key);
-        if (was != null && !was.equals(c.key)) e.putString("before", was);
+        String was = prefs().getString(own("last"), null);
+        SharedPreferences.Editor e = prefs().edit().putString(own("last"), c.key);
+        if (was != null && !was.equals(c.key)) e.putString(own("before"), was);
         e.apply();
     }
 
@@ -1072,7 +1080,7 @@ public final class Library {
      * else the newest of the recent channels; null when there is none.
      */
     public Channel before(Channel playing) {
-        Channel now = row(playing), b = byKey(prefs().getString("before", null));
+        Channel now = row(playing), b = byKey(prefs().getString(own("before"), null));
         Lists l = lists();
         if (b != null && l.filter != null && l.filter.kept(b) && (now == null || !now.key.equals(b.key))) return b;
         List<Channel> r = recent(playing);
@@ -2305,9 +2313,9 @@ public final class Library {
         try {
             for (String k : picks().keys) firstRow(out, k);
             for (String k : recentPicks().keys) firstRow(out, k);
-            String lastKey = prefs().getString("last", null);
+            String lastKey = prefs().getString(own("last"), null);
             firstRow(out, lastKey);
-            firstRow(out, prefs().getString("before", null));
+            firstRow(out, prefs().getString(own("before"), null));
             List<Channel> all = lists().all;
             for (int i = 0; i < Math.min(FIRST_ROWS, all.size()); i++) out.add(all.get(i).key);
             Channel last = lastKey == null ? null : byKey(lastKey);

@@ -359,6 +359,11 @@ final class ExtraSettings implements SettingsScreen.Pages {
                     });
                     return;
                 }
+                // A Kids profile's door is this PIN: it stays while one is there.
+                if (com.gathin.homefieldtv.prefs.Profiles.hasKids(tv)) {
+                    s.toast("A Kids profile needs the PIN: make it an ordinary profile first");
+                    return;
+                }
                 Parental.clearPin(tv);
                 s.toast("Parental controls are off");
                 break;

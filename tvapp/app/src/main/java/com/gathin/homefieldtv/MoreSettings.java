@@ -138,6 +138,7 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "x.sorting": return "appearance.groups";
             default:
                 if (key.startsWith("gsort:")) return "group:" + key.substring(6);
+                if (key.startsWith("pr.")) return ProfileSettings.pageOfKey(key);
                 return key.startsWith("colour.") ? "remote.player" : "playback";
         }
     }

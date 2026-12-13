@@ -154,6 +154,8 @@ public final class TvActivity extends Activity {
         if (channelFirst) homeUnbuilt(new HomeScreen(this));
         else push(new HomeScreen(this));
         tabs.enter();
+        // A Kids profile in use: Kids Home over Home, and nothing it doesn't allow (ProfileFlow).
+        ProfileFlow.kidsAtStart(this);
         // Homefield TV's own updates: the folder made (for one to be put in), a quiet look, What's new once after one.
         Updates.folder(this);
         Updates.addListener(updates);
@@ -197,7 +199,11 @@ public final class TvActivity extends Activity {
         // Settings → General → Start on: Live TV, the guide, films or TV shows over Home (not over What's new, a cast or
         // the channel a reminder's card or the launcher's card was for, still waiting for the channels to be read).
         // (Not in the JVM tests, which drive the screens from Home themselves; StartUp is tested on its own.)
-        if (StartUp.atStart(fresh, asked || reminderKey != null || reminderGame != null, top() instanceof HomeScreen) && !Guard.underTest()) StartUp.open(this);
+        // Several profiles: Who's watching? first, on a fresh start that asked for nothing of its own (StartUp's screen
+        // opens once one is chosen).
+        boolean whosWatching = StartUp.atStart(fresh, asked || reminderKey != null || reminderGame != null, top() instanceof HomeScreen)
+                && ProfileFlow.askAtStart(this);
+        if (!whosWatching && StartUp.atStart(fresh, asked || reminderKey != null || reminderGame != null, top() instanceof HomeScreen) && !Guard.underTest()) StartUp.open(this);
     }
 
     /** The first frame of the screens drawn (or PAINT_WAIT_MS passed): StartClock told; its line written later. */
@@ -652,6 +658,11 @@ public final class TvActivity extends Activity {
      * panel) is put over it instead, the one under staying on screen, and takes itself in.
      */
     void push(Screen s) {
+        // A Kids profile in use: only what it allows (ProfileFlow).
+        if (!ProfileFlow.allows(this, s)) {
+            ProfileFlow.refused(this, s);
+            return;
+        }
         Screen was = top();
         if (was != null && resumed) was.hidden();
         stack.add(s);
@@ -681,7 +692,7 @@ public final class TvActivity extends Activity {
      * overlay) takes itself out.
      */
     void pop() {
-        if (stack.size() <= 1) {
+        if (stack.size() <= 1 || kidsHome != null && top() == kidsHome) {
             moveTaskToBack(true);
             return;
         }
@@ -749,6 +760,16 @@ public final class TvActivity extends Activity {
 
     /** Back to Home, then s over it, fading in over the screen that was on top. */
     void fromHome(Screen s) {
+        if (!ProfileFlow.allows(this, s)) {
+            ProfileFlow.refused(this, s);
+            return;
+        }
+        // A Kids profile: back to Kids Home (Home is never shown), then s over it.
+        if (kidsHome != null && stack.contains(kidsHome)) {
+            home();
+            push(s);
+            return;
+        }
         Screen was = top();
         if (was != null && resumed) was.hidden();
         // (Home not made yet, for the launcher's channel: nothing of it to fade or hide.)
@@ -873,9 +894,27 @@ public final class TvActivity extends Activity {
         return (HomeScreen) stack.get(0);
     }
 
-    /** Back to Home, every screen over it closed. */
+    /** Back to Home, every screen over it closed (a Kids profile: back to Kids Home). */
     void home() {
-        while (stack.size() > 1) pop();
+        int floor = kidsHome != null && stack.contains(kidsHome) ? stack.indexOf(kidsHome) + 1 : 1;
+        while (stack.size() > floor) pop();
+    }
+
+    /** Kids Home while a Kids profile is in use (over Home, which is then never shown), else null. */
+    private Screen kidsHome;
+
+    /** A Kids profile put in use: every screen closed, Kids Home over Home. */
+    void enterKids() {
+        kidsHome = null;
+        home();
+        KidsHomeScreen k = new KidsHomeScreen(this);
+        kidsHome = k;
+        push(k);
+    }
+
+    /** Out of a Kids profile: Kids Home goes with the next home(). */
+    void leaveKids() {
+        kidsHome = null;
     }
 
     /** The channel for the mini TV: the one playing while it is still in the playlists, else the last one watched. */
@@ -934,6 +973,8 @@ public final class TvActivity extends Activity {
     }
 
     void openSettings() {
+        // From a Kids profile: after the parents' PIN, every time.
+        if (ProfileFlow.settings(this)) return;
         // Settings → Parental control → Lock Settings: after the PIN.
         PinScreen.forSettings(this, () -> push(new SettingsScreen(this)));
     }

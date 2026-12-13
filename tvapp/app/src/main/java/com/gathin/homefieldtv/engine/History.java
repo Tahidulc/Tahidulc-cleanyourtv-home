@@ -50,16 +50,21 @@ public final class History {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
+    /** The key the profile in use keeps its History under (Profiles' seam: "list" for the TV's own, as before). */
+    private static String own(Context c) {
+        return com.gathin.homefieldtv.prefs.Profiles.key(c, "list");
+    }
+
     /** The entries kept, oldest first, without those older than DAYS days. */
     public static List<Entry> list(Context c, long now) {
-        return prune(parse(prefs(c).getString("list", "")), now);
+        return prune(parse(prefs(c).getString(own(c), "")), now);
     }
 
     /** A programme watched (after ADD_MS on screen): kept, or moved to the end with its new time. */
     public static void add(Context c, Entry e) {
         if (e == null || e.key.isEmpty()) return;
         List<Entry> l = with(list(c, e.at), e);
-        prefs(c).edit().putString("list", join(l)).apply();
+        prefs(c).edit().putString(own(c), join(l)).apply();
     }
 
     /** One entry taken out (its delete button). */
@@ -67,12 +72,12 @@ public final class History {
         if (e == null) return;
         List<Entry> l = new ArrayList<>(list(c, System.currentTimeMillis()));
         for (int i = l.size() - 1; i >= 0; i--) if (l.get(i).same(e)) l.remove(i);
-        prefs(c).edit().putString("list", join(l)).apply();
+        prefs(c).edit().putString(own(c), join(l)).apply();
     }
 
     /** Every entry taken out (the bin at the top). */
     public static void clear(Context c) {
-        prefs(c).edit().remove("list").apply();
+        prefs(c).edit().remove(own(c)).apply();
     }
 
     // ---- pure ---------------------------------------------------------------------------------------------------

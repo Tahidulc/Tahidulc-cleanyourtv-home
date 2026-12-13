@@ -102,7 +102,7 @@ public final class VodHistory {
     public static synchronized List<Entry> list(Context c) {
         List<Entry> out = new ArrayList<>();
         try {
-            JSONArray a = new JSONArray(prefs(c).getString("list", "[]"));
+            JSONArray a = new JSONArray(prefs(c).getString(com.gathin.tvhomephone.sync.TvProfile.key(c, "list"), "[]"));
             for (int i = 0; i < a.length(); i++) {
                 JSONObject o = a.optJSONObject(i);
                 if (o == null) continue;
@@ -134,7 +134,7 @@ public final class VodHistory {
                 // that one left out
             }
         }
-        prefs(c).edit().putString("list", a.toString()).apply();
+        prefs(c).edit().putString(com.gathin.tvhomephone.sync.TvProfile.key(c, "list"), a.toString()).apply();
     }
 
     /** The list with e first, in place of any entry for the same film or series, at most max long. Pure. */

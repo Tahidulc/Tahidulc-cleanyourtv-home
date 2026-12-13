@@ -9,6 +9,7 @@ import com.gathin.homefieldtv.engine.RecentChannels;
 import com.gathin.homefieldtv.engine.Resume;
 import com.gathin.homefieldtv.engine.Source;
 import com.gathin.homefieldtv.engine.Sources;
+import com.gathin.homefieldtv.prefs.Profiles;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -31,6 +32,13 @@ import java.util.regex.Pattern;
  * shares with the phones, put into SyncItems before each sync (export) and written back after it (apply). A type goes
  * out only once the family's has been taken in, so this TV never overwrites the others with what it had before; a
  * removal is a tombstone; each kind has its own switch (Settings, Sync).
+ *
+ * <p>Profiles (prefs.Profiles): the favourites, recent channels and Continue watching are the profile in use's. The TV's
+ * own profile keeps the family's items as before ("list", "mv:dune"); another profile's carry its tag ("list@sam",
+ * "@sam/mv:dune"), so a profile of the same name on another TV, or a phone that picks it (Settings, Sync, TV profile),
+ * shares them and the family's own lists are never overwritten by a profile's. Only the profile in use's items are
+ * looked at, sent or taken in; the others wait in the store until it is in use again. The profiles' names go to the
+ * phones as the setting PROFILES_SETTING ("tag\tname" a line).
  */
 public final class TvLiveSync {
     private TvLiveSync() {}
@@ -45,6 +53,9 @@ public final class TvLiveSync {
     /** At most this many points from elsewhere looked for in this TV's films and series in one go. */
     private static final int ADOPT_MAX = 4;
     private static final Pattern SE = Pattern.compile("S(\\d{1,3})\\s*E(\\d{1,4})");
+
+    /** The setting that names this TV's profiles for the phones' TV profile picker: a line each, "tag\tname". */
+    public static final String PROFILES_SETTING = "profiles.tv";
 
     /** After playlists came or went: the channels and the films read again (tests put in their own). */
     static Runnable refresh;
@@ -143,7 +154,11 @@ public final class TvLiveSync {
             case LIVEFAV: return listItem(c, LIVEFAV, Library.get(c).favourites(), FAVS_MAX);
             case LIVERECENT: return listItem(c, LIVERECENT, recent(c), RECENT_MAX);
             case RESUME: return resume(c);
-            case SETTING: return TvSettingsList.read(c);
+            case SETTING: {
+                Map<String, JSONObject> out = TvSettingsList.read(c);
+                out.put(PROFILES_SETTING, TvSettingsList.data(profileLines(c), "s"));
+                return out;
+            }
             default: return new LinkedHashMap<>();
         }
     }
@@ -182,7 +197,45 @@ public final class TvLiveSync {
     }
 
     private static List<String> recent(Context c) {
-        return RecentChannels.parse(c.getApplicationContext().getSharedPreferences("live_tv", Context.MODE_PRIVATE).getString("recent", ""));
+        return RecentChannels.parse(c.getApplicationContext().getSharedPreferences("live_tv", Context.MODE_PRIVATE)
+                .getString(Profiles.key(c, "recent"), ""));
+    }
+
+    // ---- profiles ----------------------------------------------------------------------------------------------------
+
+    /** The profile in use's tag ("" for the TV's own: the family's items as before). */
+    static String tag(Context c) {
+        return Profiles.syncTag(Profiles.active(c));
+    }
+
+    /** Pure: the one list item's key of a kind for a profile's tag ("list", "list@sam"). */
+    static String listKey(String tag) {
+        return "list" + tag;
+    }
+
+    /** Pure: a resume item's key for a profile's tag ("mv:dune", "@sam/mv:dune"). */
+    static String resumeKey(String tag, String key) {
+        return tag.isEmpty() ? key : tag + "/" + key;
+    }
+
+    /** Pure: whether an item of a type is the profile with this tag's (every item of a kind not kept per profile is). */
+    static boolean inSpace(String type, String key, String tag) {
+        switch (type) {
+            case LIVEFAV:
+            case LIVERECENT: return listKey(tag).equals(key);
+            case RESUME: return tag.isEmpty() ? !key.startsWith("@") : key.startsWith(tag + "/");
+            default: return true;
+        }
+    }
+
+    /** This TV's profiles for the phones: "tag\tname" a line, the TV's own first (its tag ""). */
+    static String profileLines(Context c) {
+        StringBuilder b = new StringBuilder();
+        for (Profiles.Profile p : Profiles.all(c)) {
+            if (b.length() > 0) b.append('\n');
+            b.append(Profiles.syncTag(p)).append('\t').append(p.name.replace('\n', ' ').replace('\t', ' '));
+        }
+        return b.toString();
     }
 
     /** Pure: a channel key as Live TV keeps it, split into its playlist's local id and its own key ("p1:x:5" → p1, x:5). */
@@ -243,11 +296,12 @@ public final class TvLiveSync {
                 // left out
             }
         }
-        JSONObject kept = SyncItems.get(c, type, "list");
+        String key = listKey(tag(c));
+        JSONObject kept = SyncItems.get(c, type, key);
         JSONArray merged = mergeList(kept == null ? null : kept.optJSONArray("channels"), mine, new LinkedHashSet<>(pl.values()), max);
         Map<String, JSONObject> out = new LinkedHashMap<>();
         try {
-            out.put("list", new JSONObject().put("channels", merged));
+            out.put(key, new JSONObject().put("channels", merged));
         } catch (JSONException ignored) {
             // left out
         }
@@ -281,10 +335,11 @@ public final class TvLiveSync {
 
     private static Map<String, JSONObject> resume(Context c) {
         Map<String, JSONObject> out = new LinkedHashMap<>();
+        String tag = tag(c);
         for (Resume.Point p : Resume.all(c)) {
             if (p.name.isEmpty()) continue;
-            String k = SyncKeys.resume(isSeries(p.title), p.name);
-            if (k.length() <= 3 || out.containsKey(k)) continue;
+            String k = resumeKey(tag, SyncKeys.resume(isSeries(p.title), p.name));
+            if (k.length() <= 3 + (tag.isEmpty() ? 0 : tag.length() + 1) || out.containsKey(k)) continue;
             out.put(k, resumeData(p));
         }
         return out;
@@ -310,6 +365,7 @@ public final class TvLiveSync {
         SharedPreferences sent = sent(c);
         SharedPreferences.Editor ed = sent.edit();
         Map<String, ?> before = sent.getAll();
+        String tag = tag(c);
         for (String type : TYPES) {
             if (!on(c, kindOf(type)) || !base(c).getBoolean(type, false)) continue;
             Map<String, JSONObject> mine;
@@ -328,7 +384,8 @@ public final class TvLiveSync {
             for (String id : before.keySet()) {
                 if (!id.startsWith(type + "|")) continue;
                 String key = id.substring(type.length() + 1);
-                if (mine.containsKey(key)) continue;
+                // Another profile's items are left as they are: only the profile in use's go out.
+                if (mine.containsKey(key) || !inSpace(type, key, tag)) continue;
                 if (SyncItems.get(c, type, key) != null) SyncItems.delete(c, type, key);
                 ed.remove(id);
             }
@@ -423,8 +480,9 @@ public final class TvLiveSync {
     private static List<String> mine(Context c, List<JSONObject> items) {
         Map<String, String> ids = new HashMap<>();
         for (Map.Entry<String, String> e : playlistKeys(c).entrySet()) ids.put(e.getValue(), e.getKey());
+        String key = listKey(tag(c));
         for (JSONObject it : items) {
-            if (it.optBoolean("deleted") || !"list".equals(it.optString("key"))) continue;
+            if (it.optBoolean("deleted") || !key.equals(it.optString("key"))) continue;
             JSONObject d = it.optJSONObject("data");
             JSONArray a = d == null ? null : d.optJSONArray("channels");
             List<String> out = new ArrayList<>();
@@ -459,13 +517,16 @@ public final class TvLiveSync {
      */
     private static void applyResume(Context c, List<JSONObject> items) {
         Map<String, Resume.Point> here = new HashMap<>();
-        for (Resume.Point p : Resume.all(c)) if (!p.name.isEmpty()) here.put(SyncKeys.resume(isSeries(p.title), p.name), p);
+        String tag = tag(c);
+        for (Resume.Point p : Resume.all(c)) if (!p.name.isEmpty()) here.put(resumeKey(tag, SyncKeys.resume(isSeries(p.title), p.name)), p);
         Catalog cat = Catalog.get(c);
         Map<String, Catalog.Title> index = null;
         SharedPreferences tried = tried(c);
         int adopted = 0;
         for (JSONObject it : items) {
             String key = it.optString("key");
+            // Only the profile in use's points.
+            if (!inSpace(RESUME, key, tag)) continue;
             Resume.Point e = here.get(key);
             if (it.optBoolean("deleted")) {
                 if (e != null && it.optLong("updated") > e.at) Resume.remove(c, e.title);

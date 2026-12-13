@@ -53,9 +53,9 @@ import java.util.List;
 final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboard.Host, DialogCard.Host {
     /** The sections, in the other app's order, by page and by name. */
     static final String[] SECTIONS = {"general", "playlists", "epg", "appearance", "channels", "playback", "remote", "parental",
-            "other", "about"};
+            "profiles", "other", "about"};
     static final String[] SECTION_NAMES = {"General", "Playlists", "EPG", "Appearance", "Channels & categories", "Playback",
-            "Remote control", "Parental controls", "Other", "About"};
+            "Remote control", "Parental controls", "Profiles", "Other", "About"};
     static final String ROOT = "";
     /** A page of a setting's choices: "pick:" and the setting. */
     static final String PICK = "pick:";
@@ -113,6 +113,8 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
     private EditSettings edits;
     /** 3.4's pages: If something goes wrong, Automatic updates, Merged channels, Ask AI. */
     private AddedSettings added;
+    /** Profiles: who's watching, each one's page, and what a Kids profile can watch. */
+    private ProfileSettings profiles;
     /** The pages open, the sections first. */
     private final List<String> pages = new ArrayList<>();
     private boolean editing;
@@ -157,6 +159,7 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
         extra = new ExtraSettings(tv, this);
         edits = new EditSettings(tv, this);
         added = new AddedSettings(tv, this);
+        profiles = new ProfileSettings(tv, this);
         return f;
     }
 
@@ -249,6 +252,13 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
             out.add("channels");
             out.add("channels.rename");
             out.add(base);
+        } else if (base.startsWith(ProfileSettings.CHANNELS)) {
+            // A category's channels for a Kids profile (its name may hold dots).
+            int id = ProfileSettings.idOf(base);
+            out.add("profiles");
+            out.add(ProfileSettings.profilePage(id));
+            out.add(ProfileSettings.profilePage(id) + ".allowed");
+            out.add(base);
         } else if (base.equals("theme")) {
             out.add("appearance");
             out.add(base);
@@ -281,8 +291,10 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
     private Pages owner(String page) {
         String p = page.startsWith(PICK) ? page.substring(PICK.length()) : page;
         if (page.startsWith(PICK)) {
+            if (profiles.picker(p) != null) return profiles;
             return added.picker(p) != null ? added : extra.picker(p) != null ? extra : edits.picker(p) != null ? edits : more;
         }
+        if (ProfileSettings.ownsPage(p)) return profiles;
         if (SubtitleSettings.ownsPage(p)) return SubtitleSettings.of(this, tv);
         if (PictureSettings.ownsPage(p)) return PictureSettings.of(this, tv);
         if (AmbientSettings.ownsPage(p)) return AmbientSettings.of(this, tv);
@@ -293,6 +305,7 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
     private Pages fieldOwner(String field) {
         if (SubtitleSettings.ownsField(field)) return SubtitleSettings.of(this, tv);
         if (AmbientSettings.ownsField(field)) return AmbientSettings.of(this, tv);
+        if (ProfileSettings.ownsField(field)) return profiles;
         return added.ownsField(field) ? added : edits.ownsField(field) ? edits : extra.ownsField(field) ? extra : more;
     }
 
@@ -516,6 +529,7 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
             case "remote": return "What the remote's keys do";
             case "remote.player": return "The keys while a channel plays full screen";
             case "parental": return "A PIN for what the family chooses";
+            case "profiles": return "Who's watching, and a Kids profile";
             case "other": return "Search, reminders, recording and the scoreboard";
             case "about": return "This Homefield TV and its updates";
             default: return "";

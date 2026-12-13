@@ -22,6 +22,9 @@ import java.util.function.Predicate;
  *
  * <p>One row per channel (ChannelEdits.merging): a channel in several qualities is locked when any of its versions is,
  * and hidden by the family only once every version is.
+ *
+ * <p>A Kids profile in use (Profiles, Kids) keeps every list to what it allows: a channel it doesn't is neither listed
+ * nor kept, and channel up and down pass it.
  */
 public final class Shown {
     private Shown() {}
@@ -61,6 +64,8 @@ public final class Shown {
         private final boolean hides, pin;
         /** The family's edits to their channels (hidden, named, placed) and the lists' sorting (ChannelEdits). */
         public final ChannelEdits.Snapshot edits;
+        /** What the Kids profile in use allows; null when the profile in use isn't one (nothing held back). */
+        public final Kids.Rules kids;
 
         Filter(int version, Set<String> hidden, Set<String> lockedGroups, Set<String> lockedChannels, boolean hides, boolean pin,
                boolean open) {
@@ -69,6 +74,12 @@ public final class Shown {
 
         Filter(int version, Set<String> hidden, Set<String> lockedGroups, Set<String> lockedChannels, boolean hides, boolean pin,
                boolean open, ChannelEdits.Snapshot edits) {
+            this(version, hidden, lockedGroups, lockedChannels, hides, pin, open, edits, null);
+        }
+
+        Filter(int version, Set<String> hidden, Set<String> lockedGroups, Set<String> lockedChannels, boolean hides, boolean pin,
+               boolean open, ChannelEdits.Snapshot edits, Kids.Rules kids) {
+            this.kids = kids;
             this.version = version;
             this.hidden = hidden;
             this.lockedGroups = lockedGroups;
@@ -86,7 +97,7 @@ public final class Shown {
 
         /** Whether a channel stays in Favourites and Recent (Shown.kept): not hidden by the family, nor locked away. */
         public boolean kept(Channel ch) {
-            return ch != null && !(hides && blocks(ch)) && !edits.hiddenOf(ch) && !Merges.away(ch);
+            return ch != null && !(hides && blocks(ch)) && !edits.hiddenOf(ch) && !Merges.away(ch) && (kids == null || kids.channel(ch));
         }
 
         /** Whether a channel needs the PIN before it plays (Parental.blocks): it, its category, or one of its versions locked. */
@@ -100,7 +111,7 @@ public final class Shown {
 
         /** Whether nothing is hidden or locked away from the lists. */
         boolean everything() {
-            return hidden.isEmpty() && !(hides && pin && !open) && !edits.anyHidden() && !Merges.any();
+            return hidden.isEmpty() && !(hides && pin && !open) && !edits.anyHidden() && !Merges.any() && kids == null;
         }
 
         /** Whether it still says what is hidden and locked now. */
@@ -115,7 +126,7 @@ public final class Shown {
         int v = version.get();
         boolean open = Parental.open();
         return new Filter(v, Categories.hidden(c), Parental.lockedGroups(c), Parental.lockedChannels(c), Parental.hides(c),
-                Parental.hasPin(c), open, ChannelEdits.snapshot(c));
+                Parental.hasPin(c), open, ChannelEdits.snapshot(c), Kids.rules(c));
     }
 
     /** Whether a channel is in the lists: not in a hidden category, not hidden itself, and not locked away. */
@@ -128,7 +139,7 @@ public final class Shown {
         if (ch == null) return false;
         ChannelEdits.load(c);
         Merges.load(c);
-        return !(Parental.hides(c) && Parental.blocks(c, ch)) && !ChannelEdits.hidden(ch) && !Merges.away(ch);
+        return !(Parental.hides(c) && Parental.blocks(c, ch)) && !ChannelEdits.hidden(ch) && !Merges.away(ch) && Kids.allows(c, ch);
     }
 
     /**
@@ -160,7 +171,9 @@ public final class Shown {
      * from a list); from itself when there is no other. Library.step does the same for its own lists at once.
      */
     public static Channel step(Context c, List<Channel> list, Channel from, int dir) {
-        return step(list, from, dir, ch -> Parental.blocks(c, ch));
+        // The Kids profile's rules read once for the whole step (each category's answer is kept in them).
+        Kids.Rules k = Kids.rules(c);
+        return step(list, from, dir, ch -> Parental.blocks(c, ch) || k != null && !k.channel(ch));
     }
 
     /**
@@ -195,7 +208,8 @@ public final class Shown {
      */
     public static Channel playable(Context c, Channel want, List<Channel> list) {
         if (want != null && listed(c, want) && !Parental.blocks(c, want)) return want;
-        for (Channel ch : list) if (!Parental.blocks(c, ch)) return ch;
+        Kids.Rules k = Kids.rules(c);
+        for (Channel ch : list) if (!Parental.blocks(c, ch) && (k == null || k.channel(ch))) return ch;
         return null;
     }
 }

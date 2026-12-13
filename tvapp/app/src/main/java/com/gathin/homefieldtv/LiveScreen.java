@@ -189,6 +189,11 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         this.catchupEnd = end;
     }
 
+    /** The channel this screen was opened for (null: the one playing); a Kids profile opens only an allowed one. */
+    Channel asked() {
+        return start;
+    }
+
     /** The channel before (-1) or after (1) the one playing, played live when this screen is next shown. */
     void next(int dir) {
         start = step(tv.live.channel(), dir);
