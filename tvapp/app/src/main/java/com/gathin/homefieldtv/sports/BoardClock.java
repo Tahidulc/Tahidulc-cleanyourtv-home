@@ -155,22 +155,37 @@ public final class BoardClock {
         int end = period == 1 ? 45 : period == 2 ? 90 : period == 3 ? 105 : 120;
         if (m < end - 1 || period > announced.length) return "";
         int n = announced[period - 1];
-        return n > 0 ? "+" + n : "";
+        // Only while that half's added time can still be running: never a half's +N well past it (the 56th minute).
+        if (n <= 0 || m > end + n + LATE) return "";
+        return "+" + n;
     }
+
+    /** Minutes past a half's announced added time still taken as that half's (a referee playing on). */
+    static final int LATE = 5;
 
     /** Pure: whether a clock is in its half's added time: its minute at or past the half's end (the half by ESPN's minute). */
     public static boolean inAddedTime(String clock, String detail) {
         int m = minuteOfClock(clock);
         if (m < 0) return false;
         int period = periodOf(clock, detail);
-        return m >= (period == 1 ? 45 : period == 2 ? 90 : period == 3 ? 105 : 120);
+        int end = period == 1 ? 45 : period == 2 ? 90 : period == 3 ? 105 : 120;
+        return m >= end && m <= end + MOST_ADDED;
     }
 
-    /** Pure: the half a clock is in (1, 2, extra time's 3 and 4), by ESPN's first minute when it gives one. */
+    /** The most a half's added time is taken to run on: past it, the clock is in the next half whatever a read says. */
+    static final int MOST_ADDED = 10;
+
+    /**
+     * Pure: the half a clock is in (1, 2, extra time's 3 and 4), by ESPN's first minute when it gives one; by the clock
+     * itself when that minute is a stale read of a half the clock is well past (ESPN still on "45'+2'" at the 56th).
+     */
     public static int periodOf(String clock, String detail) {
         int m = minuteOfClock(clock), first = firstMinute(detail);
-        if (first > 0) return first <= 45 ? 1 : first <= 90 ? 2 : first <= 105 ? 3 : 4;
-        return m < 0 || m < 45 ? 1 : m < 90 ? 2 : m < 105 ? 3 : 4;
+        int byClock = m < 0 || m < 45 ? 1 : m < 90 ? 2 : m < 105 ? 3 : 4;
+        if (first <= 0) return byClock;
+        int byDetail = first <= 45 ? 1 : first <= 90 ? 2 : first <= 105 ? 3 : 4;
+        int end = byDetail == 1 ? 45 : byDetail == 2 ? 90 : byDetail == 3 ? 105 : 120;
+        return m >= 0 && byClock > byDetail && m > end + MOST_ADDED ? byClock : byDetail;
     }
 
     /** Pure: the half ESPN's minute is in (1, 2, then extra time's 3 and 4); 0 when it gives none. */

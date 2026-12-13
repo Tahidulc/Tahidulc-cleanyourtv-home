@@ -2729,6 +2729,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     private static boolean pictured(BoardDrop.Drop d) {
         if (d.photo != null) return true;
+        // A substitution's players stand above its strip too, as tall as a scorer (their faces, or their initials' disc).
+        if (d.subs != null) return true;
         if (d.photos != null) for (Bitmap b : d.photos) if (b != null) return true;
         return false;
     }

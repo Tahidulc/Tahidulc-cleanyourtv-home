@@ -79,6 +79,13 @@ public class BoardClockTest {
         assertTrue(BoardClock.inAddedTime("90:30", "90'+1'"));
         assertEquals(1, BoardClock.periodOf("46:30", "45'+1'"));
         assertEquals(2, BoardClock.periodOf("46:30", "46'"));
+        // A stale read still on the first half's added time at the 56th minute: no first-half +N, no red clock.
+        assertEquals("", BoardClock.addedWords("56:10", "45'+2'", first));
+        assertFalse(BoardClock.inAddedTime("56:10", "45'+2'"));
+        assertEquals(2, BoardClock.periodOf("56:10", "45'+2'"));
+        assertEquals("", BoardClock.addedWords("54:30", "45'+2'", first));
+        // A long first half's added time still has its +N while it can be running.
+        assertEquals("+3", BoardClock.addedWords("49:30", "45'+4'", first));
         assertEquals(47, BoardClock.minuteOf("45'+2'"));
         assertEquals(45, BoardClock.firstMinute("45'+2'"));
         assertEquals(67, BoardClock.minuteOfClock("67:23"));
