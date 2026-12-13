@@ -111,6 +111,8 @@ import java.util.Locale;
 @OptIn(markerClass = UnstableApi.class)
 public final class VodActivity extends Activity implements VodSubs.Listener, GlassMarks.Picture {
     static final String TITLE = "title", EPISODE = "episode", START = "start", CHOOSE = "choose";
+    /** A clip to play that is no title (Home's goals and highlights): its https address, its name and its line. */
+    static final String CLIP = "clip", CLIP_NAME = "clip_name", CLIP_LINE = "clip_line";
     /** What TvActivity is asked to open (View Details): a title's key. */
     static final String DETAILS = "vod.details";
     static final long OVERLAY_MS = 4000, NOTE_MS = 4500, COUNTDOWN_MS = 10_000, ROW_GLIDE_MS = 320;
@@ -312,7 +314,28 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Gla
         resumeAt = startAt;
         choose = getIntent().getBooleanExtra(CHOOSE, false);
         resume = !choose;
-        open(getIntent().getStringExtra(TITLE), getIntent().getStringExtra(EPISODE));
+        String clip = getIntent().getStringExtra(CLIP);
+        if (clip != null && clip.startsWith("https://")) clip(clip, getIntent().getStringExtra(CLIP_NAME), getIntent().getStringExtra(CLIP_LINE));
+        else open(getIntent().getStringExtra(TITLE), getIntent().getStringExtra(EPISODE));
+    }
+
+    /**
+     * A clip (Home's goals and highlights) played as it is: no title, so nothing of it is kept (Resume, its copies, its
+     * skips), its name and line in the overlay. Its address is never shown or logged.
+     */
+    private void clip(String url, String name, String line) {
+        title = null;
+        episode = null;
+        head = name == null ? "" : name;
+        sub = line == null ? "" : line;
+        headFor = subFor = -1f;
+        resume = false;
+        resumeAt = startAt = 0;
+        plays.clear();
+        plays.add(Catalog.previewPlay(url, ""));
+        at = 0;
+        error = "";
+        prepare(true);
     }
 
     private String versionName() {

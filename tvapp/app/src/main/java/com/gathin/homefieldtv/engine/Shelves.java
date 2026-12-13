@@ -580,7 +580,8 @@ public final class Shelves {
         Catalog cat = Catalog.get(c);
         List<Pick> out = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        for (Resume.Point p : Resume.all(c)) {
+        // The last watched first, any finished (synced in from another device) left out (Continuing).
+        for (Resume.Point p : Continuing.order(Resume.all(c), Resume.MAX)) {
             Catalog.Title t = cat.title(p.title);
             if (t == null || !fits(t, kind) || !seen.add(t.key)) continue;
             out.add(new Pick(t, null, p));

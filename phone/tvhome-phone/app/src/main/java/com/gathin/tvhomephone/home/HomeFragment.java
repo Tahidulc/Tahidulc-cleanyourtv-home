@@ -238,7 +238,8 @@ public class HomeFragment extends Fragment implements HomeScreen.Host {
     private void resume() {
         if (screen == null || !isAdded()) return;
         Context app = requireContext().getApplicationContext();
-        List<Resume.Card> cards = Resume.pick(Watched.list(app), Lists.resume(app), 12);
+        List<Resume.Card> cards = Resume.pick(Watched.list(app), Lists.resume(app), synced, 12);
+        readSynced(app);
         Set<String> keys = new HashSet<>();
         for (Resume.Card k : cards) keys.add(k.key());
         ARTS.keySet().retainAll(keys);
@@ -258,6 +259,34 @@ public class HomeFragment extends Fragment implements HomeScreen.Host {
                 });
             });
         }
+    }
+
+    /**
+     * The sync's resume items by key (who left each point last: Continue watching's "From TV"), as last read; read again
+     * off the main thread each time the row is made, the row made again once when what they say changed.
+     */
+    private static volatile Map<String, org.json.JSONObject> synced = new HashMap<>();
+    private static volatile String syncedSeen = "";
+    private boolean readingSynced;
+
+    private void readSynced(Context app) {
+        if (readingSynced) return;
+        readingSynced = true;
+        App.io.execute(() -> {
+            Map<String, org.json.JSONObject> got = new HashMap<>();
+            StringBuilder seen = new StringBuilder();
+            for (org.json.JSONObject it : com.gathin.tvhomephone.SyncStore.items(app, "resume")) {
+                got.put(it.optString("key"), it);
+                seen.append(it.optString("key")).append(it.optString("from")).append(it.optLong("updated")).append(';');
+            }
+            App.main.post(() -> {
+                readingSynced = false;
+                boolean changed = !seen.toString().equals(syncedSeen);
+                synced = got;
+                syncedSeen = seen.toString();
+                if (changed && isAdded() && screen != null) resume();
+            });
+        });
     }
 
     /** Favourites: My list, read off the main thread (what it was last time shows until then). */

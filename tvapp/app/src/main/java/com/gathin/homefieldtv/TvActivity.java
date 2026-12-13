@@ -943,6 +943,17 @@ public final class TvActivity extends Activity {
         startActivity(i);
     }
 
+    /**
+     * A clip that is no title of the playlists (Home's goals and highlights: ESPN's own mp4), full screen in the films'
+     * player, its name and line in its overlay; never kept for Continue watching. Only an https address is played.
+     */
+    void playClip(String url, String name, String line) {
+        if (url == null || !url.startsWith("https://")) return;
+        live.stop();
+        startActivity(new Intent(this, VodActivity.class).putExtra(VodActivity.CLIP, url)
+                .putExtra(VodActivity.CLIP_NAME, name == null ? "" : name).putExtra(VodActivity.CLIP_LINE, line == null ? "" : line));
+    }
+
     /** The whole screen, for the live picture. */
     Rect fullScreen() {
         return new Rect(0, 0, getWindow().getDecorView().getWidth() > 0 ? getWindow().getDecorView().getWidth()

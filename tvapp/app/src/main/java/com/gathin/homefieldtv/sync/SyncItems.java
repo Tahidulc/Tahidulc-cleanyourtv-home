@@ -24,9 +24,12 @@ public final class SyncItems {
 
     private static final String PREFS = "sync_store";
     static final long TOMBSTONE_MS = 60L * 24 * 3600_000L;
-    /** The kinds Homefield TV uses; the launcher's others (My list, ratings and the rest) are not kept here. */
+    /**
+     * The kinds Homefield TV uses; the launcher's others (My list, ratings and the rest) are not kept here. The starred
+     * clubs ("clubs") are only read (Home's goals and highlights put their games first), never changed here.
+     */
     static final java.util.Set<String> KEPT = new java.util.HashSet<>(java.util.Arrays.asList("playlist", "livefav", "liverecent",
-            "resume", "setting", com.gathin.broadcast.MyBoards.TYPE));
+            "resume", "setting", com.gathin.broadcast.MyBoards.TYPE, "clubs"));
 
     private static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
