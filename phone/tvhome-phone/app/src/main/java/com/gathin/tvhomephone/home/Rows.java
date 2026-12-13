@@ -294,9 +294,11 @@ final class Rows {
             boolean onTv = k.tvTitle != null;
             String left = !k.line.isEmpty() ? k.line : onTv ? "On your TV" : "";
             h.card.set(k.title, image, a == null ? null : a.logo, Math.max(0f, k.progress), left);
-            h.chip.setVisibility(onTv && !k.line.isEmpty() ? View.VISIBLE : View.GONE);
+            boolean from = !k.origin.isEmpty();
+            h.chip.setText(from ? k.origin.toUpperCase(java.util.Locale.ROOT) : "ON TV");
+            h.chip.setVisibility(from || onTv && !k.line.isEmpty() ? View.VISIBLE : View.GONE);
             h.card.setContentDescription("Resume " + k.title + (left.isEmpty() ? "" : ", " + left)
-                    + (onTv && !k.line.isEmpty() ? ", on your TV" : ""));
+                    + (from ? ", started on your TV" : onTv && !k.line.isEmpty() ? ", on your TV" : ""));
             h.card.setOnClickListener(v -> tap.on(k));
             h.card.setOnLongClickListener(hold == null || k.entry == null ? null : v -> {
                 hold.on(k);

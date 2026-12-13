@@ -107,6 +107,19 @@ final class Editorial extends View {
         Tmdb.Extras extras;
         /** Home's Live now: the channel this card watches (null: a title's card). */
         com.gathin.homefieldtv.engine.Channel channel;
+        /**
+         * Home's own rows' marks over its picture: a chip at its top left (badge: "NEW", "FT"; badgePlay with the play
+         * sign before it) or the channel's logo there (cornerLogo), a chip at its top right (corner: "From phone", or
+         * LIVE in red: cornerLive), its length at its foot right (time: "9:12"); a game's crests either side of its score
+         * at its foot left (scoreLine, in place of its mark). All "" as it comes: a title's card has none.
+         */
+        String badge = "", corner = "", cornerLogo = "", time = "", scoreLine = "", homeCrest = "", awayCrest = "";
+        boolean badgePlay, cornerLive;
+        /** The carousel's button ("" for View Details) and its icon (-1: none). */
+        String button = "";
+        int buttonIcon = -1;
+        /** What OK plays (a highlight's clip: sports.Highlights.Clip), null for none. */
+        Object clip;
 
         Card(Shelves.Pick pick, String poster, String wide) {
             this.pick = pick;
@@ -126,6 +139,8 @@ final class Editorial extends View {
         final int total;
         boolean more;
         int focus;
+        /** Quieter words after its title ("8 games", "Synced with your phone"), "" for none. */
+        String note = "";
         final Glide x = new Glide(Look07.SCROLL_MS);
         /** Made from this shelf (the page keeps a row while its shelf is the same). */
         Object from;
@@ -193,7 +208,8 @@ final class Editorial extends View {
     private Object wordsKey;
     private String note = "", noteWhy = "";
 
-    private final TextPaint headP, quietHead, lineP, scoreP, storyP, heroStoryP, kickP, nameP, chipP, noteP, whyP;
+    private final TextPaint headP, quietHead, lineP, scoreP, storyP, heroStoryP, kickP, nameP, chipP, noteP, whyP, noteRowP, scoreBigP;
+    private final Paint markP = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG),
             shade = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG), foot = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG),
             cardFoot = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG), thumbP = new Paint(Paint.ANTI_ALIAS_FLAG),
@@ -227,6 +243,9 @@ final class Editorial extends View {
         chipP = Type.paint(17f, Type.BOLD, Look07.L1);
         noteP = Type.paint(Type.H2, Type.BOLD, Look07.L1);
         whyP = Type.paint(Type.SUB, Type.MEDIUM, Look07.L2);
+        noteRowP = Type.paint(24f, Type.MEDIUM, Look07.L3);
+        scoreBigP = Type.paint(44f, Type.BOLD, Look07.L1);
+        scoreBigP.setShadowLayer(Ui.f(10f), 0, Ui.f(2f), 0x99000000);
         edge.setStyle(Paint.Style.STROKE);
         frame.setColor(Look07.CARD_FRAME);
         chipFill.setColor(0xB3000000);
@@ -930,11 +949,13 @@ final class Editorial extends View {
             float tx = Ui.f(64f), rise = Ui.f(14f) * (1f - a / 255f);
             // From the foot up: View Details, the story, the facts, the mark, what it is.
             float by = h - Ui.f(70f) + rise;
-            float bw = Hero07.buttonWidth("View Details", "", -1);
+            String bt = card.button.isEmpty() ? "View Details" : card.button;
+            int bi = card.button.isEmpty() ? -1 : card.buttonIcon;
+            float bw = Hero07.buttonWidth(bt, "", bi);
             float g = 1f + 0.05f * Math.max(0f, Math.min(1.1f, up));
             c.save();
             c.scale(g, g, tx + bw / 2f, by);
-            Hero07.button(c, tx, by, "View Details", "", -1, true, a);
+            Hero07.button(c, tx, by, bt, "", bi, true, a);
             c.restore();
             float lh = Ui.f(24f * 1.42f), ty = by - Ui.f(35f) - Ui.f(30f);
             if (heroStory != null) {
@@ -1106,7 +1127,12 @@ final class Editorial extends View {
         float left = Ui.f(LEFT);
         TextPaint tp = here ? headP : quietHead;
         tp.setAlpha(((here ? Look07.L1 : Look07.L3) >>> 24) * fade / 255);
-        c.drawText(rw.title, left, Hero07.baseline(top, Hero07.normal(Ui.f(30f)), Ui.f(30f)), tp);
+        float base = Hero07.baseline(top, Hero07.normal(Ui.f(30f)), Ui.f(30f));
+        c.drawText(rw.title, left, base, tp);
+        if (!rw.note.isEmpty()) {
+            noteRowP.setAlpha((Look07.L3 >>> 24) * fade / 255);
+            c.drawText(rw.note, left + tp.measureText(rw.title) + Ui.f(18f), base, noteRowP);
+        }
         int a = pics * fade / 255;
         float yy = top + Ui.f(HEAD), hh = Ui.f(CARD_H), screenW = getWidth(), gap = Ui.f(GAP), stepP = Ui.f(POSTER_W + GAP);
         // From the row's slide, each card's place: the cards before the one in focus are posters (but one shrinking).
@@ -1230,7 +1256,82 @@ final class Editorial extends View {
             p.setAlpha(255);
         }
         cardWords(c, card, w, h, g > 0.5f ? Math.round(a * Math.min(1f, (g - 0.5f) * 2f)) : 0, a, !footed, up);
+        marks(c, card, w, h, a);
         c.restore();
+    }
+
+    /**
+     * Home's own rows' marks over a card (card px, at its top left), on the poster and the wide card alike: its badge or
+     * its channel's logo at the top left, its corner chip at the top right, its length at the foot right.
+     */
+    private void marks(Canvas c, Card card, float w, float h, int a) {
+        if (a <= 2) return;
+        float in = Ui.f(14f), ch = Ui.f(34f);
+        if (!card.cornerLogo.isEmpty()) {
+            // The channel's logo on a dark tile, whole (Pics.FIT), at the size it is drawn.
+            float tw = Ui.f(104f), th = Ui.f(58f);
+            r.set(in, in, in + tw, in + th);
+            chipFill.setAlpha(0xCC * a / 255);
+            c.drawRoundRect(r, Ui.f(12f), Ui.f(12f), chipFill);
+            Bitmap logo = Pics.get(card.cornerLogo, Math.round(tw - Ui.f(20f)), Math.round(th - Ui.f(14f)), Pics.FIT, redraw);
+            if (logo != null) {
+                float s = Math.min((tw - Ui.f(20f)) / logo.getWidth(), (th - Ui.f(14f)) / logo.getHeight());
+                float lw = logo.getWidth() * s, lh = logo.getHeight() * s;
+                r.set(in + (tw - lw) / 2f, in + (th - lh) / 2f, in + (tw + lw) / 2f, in + (th + lh) / 2f);
+                markP.setAlpha(a);
+                c.drawBitmap(logo, null, r, markP);
+            }
+        } else if (!card.badge.isEmpty()) {
+            tag(c, in, in, ch, card.badge, card.badgePlay, false, false, a);
+        }
+        if (!card.corner.isEmpty()) tag(c, w - in, in, ch, card.corner, false, card.cornerLive, true, a);
+        if (!card.time.isEmpty()) {
+            float bottom = h - Ui.f(card.progress >= 0f ? 30f : 16f);
+            tag(c, w - in, bottom - ch, ch, card.time, false, false, true, a);
+        }
+    }
+
+    /** A chip from x (its right edge when right) at top, ch tall: dark (or LIVE's red with its dot), a play sign first. */
+    private void tag(Canvas c, float x, float top, float ch, String words, boolean play, boolean live, boolean right, int a) {
+        float pad = Ui.f(12f), sign = play || live ? Ui.f(18f) : 0f;
+        float cw = pad * 2 + sign + chipP.measureText(words);
+        float left = right ? x - cw : x;
+        r.set(left, top, left + cw, top + ch);
+        int fillColour = live ? Look07.RED : 0xB3000000;
+        chipFill.setColor(fillColour);
+        chipFill.setAlpha((fillColour >>> 24) * a / 255);
+        c.drawRoundRect(r, Ui.f(8f), Ui.f(8f), chipFill);
+        chipFill.setColor(0xB3000000);
+        float cy = r.centerY(), tx = left + pad;
+        if (live) {
+            markP.setColor(Look07.L1);
+            markP.setAlpha(a);
+            c.drawCircle(tx + Ui.f(5f), cy, Ui.f(5f), markP);
+        } else if (play) {
+            Icons07.draw(c, Icons07.PLAY, tx + Ui.f(6f), cy, Ui.f(14f), Palette.alpha(Look07.L1, a));
+        }
+        chipP.setAlpha(a);
+        c.drawText(words, tx + sign, Type.centred(chipP, cy), chipP);
+    }
+
+    /** A game's crests either side of its score at the wide card's foot left (in place of its mark). */
+    private void crests(Canvas c, Card card, float h, int a) {
+        float d = Ui.f(64f), x = Ui.f(26f), cy = h - Ui.f(card.progress >= 0f ? 40f : 28f) - d / 2f;
+        x = crest(c, card.homeCrest, x, cy, d, a);
+        scoreBigP.setAlpha(a);
+        c.drawText(card.scoreLine, x, Type.centred(scoreBigP, cy), scoreBigP);
+        x += scoreBigP.measureText(card.scoreLine) + Ui.f(14f);
+        crest(c, card.awayCrest, x, cy, d, a);
+    }
+
+    private float crest(Canvas c, String url, float x, float cy, float d, int a) {
+        Bitmap b = url.isEmpty() ? null : Pics.get(url, Math.round(d), Math.round(d), Pics.FIT, redraw);
+        if (b == null) return x + (url.isEmpty() ? 0f : d + Ui.f(14f));
+        float s = Math.min(d / b.getWidth(), d / b.getHeight()), bw = b.getWidth() * s, bh = b.getHeight() * s;
+        r.set(x + (d - bw) / 2f, cy - bh / 2f, x + (d + bw) / 2f, cy + bh / 2f);
+        markP.setAlpha(a);
+        c.drawBitmap(b, null, r, markP);
+        return x + d + Ui.f(14f);
     }
 
     /**
@@ -1249,9 +1350,13 @@ final class Editorial extends View {
                 c.drawRoundRect(0, 0, 1f, 1f, rad / w, rad / h, cardFoot);
                 c.restore();
             }
-            Hero07.Mark m = markOf(card);
-            float mh = m.height(redraw);
-            m.draw(c, Ui.f(26f), h - Ui.f(card.progress >= 0f ? 40f : 28f) - mh, ga, redraw);
+            if (!card.scoreLine.isEmpty()) {
+                crests(c, card, h, ga);
+            } else {
+                Hero07.Mark m = markOf(card);
+                float mh = m.height(redraw);
+                m.draw(c, Ui.f(26f), h - Ui.f(card.progress >= 0f ? 40f : 28f) - mh, ga, redraw);
+            }
             if (!card.episode.isEmpty()) chip(c, w, h, card.episode, ga);
         }
         if (card.progress >= 0f && a > 0) {

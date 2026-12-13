@@ -12,6 +12,7 @@ import com.gathin.homefieldtv.engine.DayRows;
 import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Library;
 import com.gathin.homefieldtv.engine.MyList;
+import com.gathin.homefieldtv.engine.Perf;
 import com.gathin.homefieldtv.engine.PlaylistRows;
 import com.gathin.homefieldtv.engine.RowClock;
 import com.gathin.homefieldtv.engine.Resume;
@@ -20,6 +21,9 @@ import com.gathin.homefieldtv.engine.Sources;
 import com.gathin.homefieldtv.engine.Tmdb;
 import com.gathin.homefieldtv.engine.TmdbLists;
 import com.gathin.homefieldtv.engine.Videos;
+import com.gathin.homefieldtv.engine.StartQuiet;
+import com.gathin.homefieldtv.sports.Highlights;
+import com.gathin.homefieldtv.sync.Origins;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -61,7 +65,7 @@ import java.util.Set;
  * ends) holds it PAUSE_MS; and on a title the remote rests on its trailer plays behind its words after 3 s, as on a
  * poster, holding it while it plays and moving on AFTER_MS once it is over.
  */
-final class EditorialPage implements Editorial.Host, Trailer.Host {
+final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Host {
     /** The category rows made at once, in the frame the page opens in (the rest as the remote goes down). */
     static final int SYNC = 3;
     /** The TMDB rows asked for as the page opens, and how far past the remote's row they are asked for. */
@@ -79,6 +83,8 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
     private final Map<String, Editorial.Row> made = new HashMap<>();
     private final Set<String> asked = new HashSet<>(), paging = new HashSet<>();
     private List<Editorial.Card> heroCards = new ArrayList<>();
+    /** The carousel as shown: Home's full-time card (HighlightsRow.banner) before heroCards when there is one. */
+    private List<Editorial.Card> heroShown = new ArrayList<>();
     private Shelves.Shelf heroFrom;
     /**
      * Raised when the catalogue changes: an answer for an older one is let go, and work for it that has not started yet is
@@ -149,6 +155,10 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
         f.addView(over, new FrameLayout.LayoutParams(-1, -1));
         trailer = new Trailer(tv, f, this);
         trailer.under(over);
+        // Continue Watching's card held: Remove from row (and My List), over the page.
+        dialog = new DialogCard(tv);
+        dialog.setHost(this);
+        f.addView(dialog, new FrameLayout.LayoutParams(-1, -1));
         view.firstPicture = clock::poster;
         fill();
         // A page that never draws a poster (none has one, nothing to show) still says how long its rows took.
@@ -230,6 +240,7 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
         }
         make(new ArrayList<>(), local);
         if (heroEntry != null && Shelves.stale(shelves.get(heroEntry.id)) && asked.remove(heroEntry.id)) request(heroEntry);
+        askHighlights();
         publish();
         autoIn(AUTO_MS);
     }
@@ -240,6 +251,9 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
      */
     void tick() {
         if (view == null || !mayShow()) return;
+        // Home's own rows: the highlights read again now and then, What's on now as its bars move and programmes end.
+        askHighlights();
+        if (CategorySet.HOME.equals(page) && !LiveNowRow.fresh(liveRow, System.currentTimeMillis())) buildLive();
         Editorial.Row on = view.current();
         long now = DayRows.now();
         // The carousel's titles too, with the rows (the remote kept on its title).
@@ -358,6 +372,7 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
         make(make, local);
         if (heroEntry != null) request(heroEntry);
         ahead(-1);
+        askHighlights();
         publish();
     }
 
@@ -449,6 +464,7 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
             return;
         }
         publishing = true;
+        publishes++;
         try {
             do {
                 again = false;
@@ -472,39 +488,145 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
             rows.add(r);
         }
         if (CategorySet.HOME.equals(page)) {
-            // Home's Live now among the films and series, after the first row (Continue Watching).
-            if (!LiveNowRow.fresh(liveRow, System.currentTimeMillis())) liveRow = LiveNowRow.make(tv, liveKnown);
+            // Home's What's on now among the films and series, after the first row (Continue Watching): made off the main
+            // thread (the one made before shown meanwhile), at once in a preview.
+            if (!LiveNowRow.fresh(liveRow, System.currentTimeMillis())) buildLive();
             if (liveRow != null) rows.add(Math.min(1, rows.size()), liveRow);
+            // Today's goals and highlights before it, once games are over (none: no row).
+            if (highlightRow != null) rows.add(Math.min(1, rows.size()), highlightRow);
         }
         Shelves.Shelf hs = heroEntry == null ? null : shelves.get(heroEntry.id);
         if (hs != heroFrom) {
             heroFrom = hs;
             heroCards = heroCards(hs);
         }
-        view.set(heroCards, rows);
+        List<Editorial.Card> carousel = heroCards;
+        if (banner != null) {
+            carousel = new ArrayList<>(heroCards.size() + 1);
+            carousel.add(banner);
+            carousel.addAll(heroCards);
+        }
+        heroShown = carousel;
+        view.set(heroShown, rows);
         int cats = 0, all = 0;
         for (Editorial.Row r : rows) if (r.id.startsWith("cat.")) cats++;
         for (CategorySet.Entry e : entries) if (e.category()) all++;
         clock.rows(cats, all);
-        if (rows.isEmpty() && heroCards.isEmpty()) view.note(emptyHead(), emptyWhy());
+        if (rows.isEmpty() && heroShown.isEmpty()) view.note(emptyHead(), emptyWhy());
         else view.note("", "");
     }
 
-    /** Home's Live now row (LiveNowRow), made again as a programme's picture comes. */
+    /** Home's What's on now row (LiveNowRow), its cards made again as a programme's picture comes. */
     private Editorial.Row liveRow;
+    /** Its channels as last picked (off the main thread), and whether a pick is under way. */
+    private List<LiveNowRow.On> livePicks;
+    private boolean liveBuilding;
+    private long liveAskedAt;
+    private int liveAskedIn = -1, publishes;
+    static final long LIVE_AGAIN_MS = 5_000L;
     /** Its programmes' pictures come in a burst: the page made again once for them, after what came in this pass. */
-    private final Runnable liveAgain = () -> {
-        liveRow = null;
+    private final Runnable liveAgain = this::liveAgain;
+    private final Runnable liveKnown = this::liveKnown;
+
+    private void liveAgain() {
+        if (livePicks != null) liveRow = LiveNowRow.row(tv, livePicks, System.currentTimeMillis(), liveKnown);
         publish();
-    };
-    private final Runnable liveKnown = () -> {
+    }
+
+    private void liveKnown() {
         if (Exec.inline) {
-            liveAgain.run();
+            liveAgain();
             return;
         }
         h.removeCallbacks(liveAgain);
         h.post(liveAgain);
-    };
+    }
+
+    /**
+     * What's on now's channels picked off the main thread (History read, the guide looked through: LiveNowRow.pick), its
+     * cards made on it and the page published with them; the row made before stays meanwhile.
+     */
+    private void buildLive() {
+        if (liveBuilding || view == null) return;
+        // Once a publish in a preview (made at once: never round again within it); else at most every LIVE_AGAIN_MS
+        // while nothing is on (no guide yet).
+        long now = System.currentTimeMillis();
+        if (Exec.inline ? liveAskedIn == publishes : now - liveAskedAt < LIVE_AGAIN_MS) return;
+        liveAskedIn = publishes;
+        liveAskedAt = now;
+        liveBuilding = true;
+        // Not before the start's picture settles (StartQuiet), then on the quiet thread (background priority).
+        StartQuiet.after(() -> {
+            long t0 = System.nanoTime();
+            List<LiveNowRow.On> picks;
+            try {
+                picks = LiveNowRow.pick(tv, System.currentTimeMillis());
+            } catch (RuntimeException e) {
+                picks = new ArrayList<>();
+            }
+            Perf.ms("home.onNow.pick", (System.nanoTime() - t0) / 1_000_000L, picks.size() + " channels");
+            List<LiveNowRow.On> got = picks;
+            Runnable done = () -> {
+                liveBuilding = false;
+                livePicks = got;
+                liveRow = LiveNowRow.row(tv, got, System.currentTimeMillis(), liveKnown);
+                if (view != null) publish();
+            };
+            if (Exec.inline) done.run();
+            else Exec.main(done);
+        });
+    }
+
+    // ---- today's goals and highlights (Home) --------------------------------------------------------------------------
+
+    /** The games over today with clips (HighlightsRow), when last read, and whether a read is under way. */
+    private List<Highlights.Match> highlights;
+    private long highlightsAt;
+    private boolean highlightsAsking;
+    private Editorial.Row highlightRow;
+    private Editorial.Card banner;
+
+    /**
+     * Home's goals and highlights read (again, AGAIN_MS after the last): once the start's stream has settled
+     * (StartQuiet), on the quiet thread; the row and the carousel's full-time card made from them on the main thread.
+     */
+    private void askHighlights() {
+        if (!CategorySet.HOME.equals(page) || highlightsAsking || view == null) return;
+        if (highlights != null && System.currentTimeMillis() - highlightsAt < HighlightsRow.AGAIN_MS) return;
+        highlightsAsking = true;
+        android.content.Context app = tv.getApplicationContext();
+        StartQuiet.after(() -> {
+            long t0 = System.nanoTime();
+            List<Highlights.Match> read;
+            try {
+                read = HighlightsRow.read(app);
+            } catch (RuntimeException e) {
+                read = new ArrayList<>();
+            }
+            Perf.ms("home.highlights.read", (System.nanoTime() - t0) / 1_000_000L, read.size() + " games");
+            List<Highlights.Match> got = read;
+            Runnable done = () -> {
+                highlightsAsking = false;
+                highlights = got;
+                highlightsAt = System.currentTimeMillis();
+                Editorial.Row was = highlightRow;
+                highlightRow = HighlightsRow.row(got, highlightsAt);
+                banner = HighlightsRow.banner(got, highlightsAt);
+                if (view != null && (was != null || highlightRow != null)) publish();
+            };
+            if (Exec.inline) done.run();
+            else Exec.main(done);
+        });
+    }
+
+    /** Previews and tests: the highlights as if read now. */
+    void previewHighlights(List<Highlights.Match> got) {
+        highlights = got;
+        highlightsAt = System.currentTimeMillis();
+        highlightRow = HighlightsRow.row(got, highlightsAt);
+        banner = HighlightsRow.banner(got, highlightsAt);
+        publish();
+    }
 
     private Editorial.Row row(CategorySet.Entry e, Shelves.Shelf s) {
         List<Editorial.Card> cards = new ArrayList<>(s.picks.size());
@@ -516,7 +638,67 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
         Editorial.Row r = new Editorial.Row(e.id, s.title, cards, s.total());
         r.more = s.more();
         r.from = s;
+        if (PlaylistRows.CONTINUE.equals(e.id)) synced(r);
         return r;
+    }
+
+    /**
+     * Continue Watching's cards last watched on another of the family's devices marked "From phone" or "From TV"
+     * (sync.Origins), and the row's note saying it is synced when any is.
+     */
+    private void synced(Editorial.Row r) {
+        boolean phone = false, other = false;
+        List<Resume.Point> unknown = new ArrayList<>();
+        for (Editorial.Card c : r.cards) {
+            if (c.pick.point == null) continue;
+            String o = origins.get(originKey(c.pick.point));
+            if (o == null) {
+                unknown.add(c.pick.point);
+                continue;
+            }
+            c.corner = o;
+            phone |= Origins.PHONE.equals(o);
+            other |= !o.isEmpty();
+        }
+        r.note = phone ? "Synced with your phone" : other ? "Synced with your TVs" : "";
+        if (!unknown.isEmpty()) askOrigins(unknown);
+    }
+
+    /** The marks found so far (title and when watched → "From phone", "From TV" or ""), and whether a look is under way. */
+    private final Map<String, String> origins = new HashMap<>();
+    private boolean originsAsking;
+
+    private static String originKey(Resume.Point p) {
+        return p.title + "@" + p.at;
+    }
+
+    /**
+     * The sync store looked in for points not yet marked: after the start settles (StartQuiet), on the quiet thread (it
+     * may read the store from the disk); the page made again once if any is marked. At once in a preview.
+     */
+    private void askOrigins(List<Resume.Point> points) {
+        if (originsAsking) return;
+        android.content.Context app = tv.getApplicationContext();
+        if (Exec.inline) {
+            for (Resume.Point p : points) origins.put(originKey(p), Origins.of(app, p));
+            return;
+        }
+        originsAsking = true;
+        StartQuiet.after(() -> {
+            long t0 = System.nanoTime();
+            Map<String, String> got = new HashMap<>();
+            for (Resume.Point p : points) got.put(originKey(p), Origins.of(app, p));
+            Perf.ms("home.continue.origins", (System.nanoTime() - t0) / 1_000_000L, got.size() + " points");
+            Exec.main(() -> {
+                originsAsking = false;
+                // Bounded: the row's own points and those since, cleared now and then.
+                if (origins.size() > 200) origins.clear();
+                origins.putAll(got);
+                boolean any = false;
+                for (String o : got.values()) any |= !o.isEmpty();
+                if (any && view != null) publish();
+            });
+        });
     }
 
     /** A row's card: its poster and backdrop, and its words under the row. */
@@ -720,9 +902,9 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
     }
 
     private void hero(java.util.Set<Catalog.Title> out) {
-        int n = heroCards.size(), at = Math.max(0, Math.min(view.heroAt(), n - 1));
+        int n = heroShown.size(), at = Math.max(0, Math.min(view.heroAt(), n - 1));
         for (int d = 0; d < n; d++) {
-            Catalog.Title t = heroCards.get((at + d) % n).title();
+            Catalog.Title t = heroShown.get((at + d) % n).title();
             if (t != null) out.add(t);
         }
     }
@@ -968,6 +1150,13 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
     // ---- OK -----------------------------------------------------------------------------------------------------------
 
     @Override public void chosen(Editorial.Row row, Editorial.Card card) {
+        if (card.clip instanceof Highlights.Clip) {
+            // A highlight: its clip in the app's own player.
+            trailer.moved();
+            Highlights.Clip clip = (Highlights.Clip) card.clip;
+            tv.playClip(clip.url, card.name, clip.headline);
+            return;
+        }
         if (card.channel != null) {
             // Live now: the channel full screen.
             tv.watch(card.channel);
@@ -1011,6 +1200,10 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
         }
         Catalog.Title t = card.pick.title;
         if (t == null) return;
+        if (row != null && PlaylistRows.CONTINUE.equals(row.id) && card.pick.point != null) {
+            askRemove(card);
+            return;
+        }
         boolean on = MyList.toggle(tv, t.key);
         Toast.makeText(tv, on ? t.name + " added to My List" : t.name + " taken off My List", Toast.LENGTH_SHORT).show();
         for (Editorial.Card c : heroCards) {
@@ -1045,26 +1238,84 @@ final class EditorialPage implements Editorial.Host, Trailer.Host {
     }
 
     boolean key(int code) {
+        if (dialog != null && dialog.showing()) return dialog.key(code);
         return view.key(code);
     }
 
     /** A key with its repeat count (held: its repeats), as the remote sends it. */
     boolean key(int code, android.view.KeyEvent e) {
+        if (dialog != null && dialog.showing()) return dialog.key(code);
         return view.key(code, e == null ? 0 : e.getRepeatCount());
     }
 
     void ok() {
+        if (dialog != null && dialog.showing()) {
+            dialog.ok();
+            return;
+        }
         view.ok();
     }
 
     void okLong() {
+        if (dialog != null && dialog.showing()) return;
         view.okLong();
     }
 
-    /** Back: up to the tab bar, the page where it was (as the other app has it). */
+    /** Back: the question put away, else up to the tab bar, the page where it was (as the other app has it). */
     boolean back() {
+        if (dialog != null && dialog.showing()) {
+            asking = null;
+            dialog.hide(null);
+            return true;
+        }
         toBar();
         return true;
+    }
+
+    // ---- Continue Watching's card held ----------------------------------------------------------------------------
+
+    private DialogCard dialog;
+    /** The card the question is about (null: none open). */
+    private Editorial.Card asking;
+
+    /** OK held on a Continue Watching card: Remove from row, My List, Cancel. */
+    private void askRemove(Editorial.Card card) {
+        if (dialog == null) return;
+        trailer.moved();
+        asking = card;
+        Catalog.Title t = card.pick.title;
+        boolean on = MyList.has(tv, t.key);
+        List<RowList.Row> answers = new ArrayList<>();
+        answers.add(RowList.Row.item("remove", "Remove from row", ""));
+        answers.add(RowList.Row.item("list", on ? "Take off My List" : "Add to My List", ""));
+        answers.add(RowList.Row.item("cancel", "Cancel", ""));
+        String code = HomeScreen.episodeCode(card.pick.point.subtitle);
+        dialog.show(t.name, code.isEmpty() ? "Continue watching" : "Continue watching · " + code, answers, 0);
+    }
+
+    @Override public void answered(DialogCard d, RowList.Row answer) {
+        Editorial.Card card = asking;
+        asking = null;
+        dialog.hide(null);
+        if (card == null || card.pick.title == null) return;
+        Catalog.Title t = card.pick.title;
+        if ("remove".equals(answer.tag)) {
+            // Every episode's place for a series; the family's other devices told at the next sync.
+            Resume.remove(tv, t.key);
+            Toast.makeText(tv, t.name + " taken off Continue watching", Toast.LENGTH_SHORT).show();
+            List<CategorySet.Entry> local = new ArrayList<>();
+            for (CategorySet.Entry e : entries) if (!e.lazy()) local.add(e);
+            make(new ArrayList<>(), local);
+            publish();
+        } else if ("list".equals(answer.tag)) {
+            boolean on = MyList.toggle(tv, t.key);
+            Toast.makeText(tv, on ? t.name + " added to My List" : t.name + " taken off My List", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Tests: whether Continue Watching's question is open. */
+    boolean previewAsking() {
+        return dialog != null && dialog.showing();
     }
 
     // ---- nothing to show ----------------------------------------------------------------------------------------------

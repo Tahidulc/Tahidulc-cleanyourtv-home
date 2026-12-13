@@ -97,4 +97,27 @@ public class ResumeTest {
         assertNull(out.get(1).entry);
         assertEquals(1, Resume.pick(Collections.singletonList(e), Arrays.asList(same, other), 1).size());
     }
+
+    @Test public void watchedPast95PercentLetGo() {
+        assertFalse(Resume.keep(vod("Nearly done", false, 9, 96 * 60_000L, 100 * 60_000L, 10, false)));
+        assertTrue(Resume.keep(vod("Most of it", false, 9, 90 * 60_000L, 100 * 60_000L, 10, false)));
+    }
+
+    private static org.json.JSONObject item(String from, long at) throws Exception {
+        return new org.json.JSONObject().put("key", "mv:film").put("from", from).put("deleted", false)
+                .put("data", new org.json.JSONObject().put("name", "Film").put("at", at));
+    }
+
+    @Test public void pointLeftOnTheTvMarkedFromTv() throws Exception {
+        Watched.Entry e = vod("Film", false, 11, 30 * 60_000L, 100 * 60_000L, 700, false);
+        java.util.Map<String, org.json.JSONObject> synced = new java.util.HashMap<>();
+        synced.put(com.gathin.tvhomephone.sync.SyncKeys.resume(false, "Film"), item("Homefield TV (Lounge)", 700));
+        List<Resume.Card> out = Resume.pick(Collections.singletonList(e), new ArrayList<>(), synced, 10);
+        assertEquals(Resume.FROM_TV, out.get(0).origin);
+        // Watched here since (a later "at"), or last written by a phone: no mark.
+        assertEquals("", Resume.origin(item("Homefield TV (Lounge)", 500), 700));
+        assertEquals("", Resume.origin(item("Pixel 9", 700), 700));
+        assertEquals("", Resume.origin(null, 700));
+        assertEquals("", Resume.pick(Collections.singletonList(e), new ArrayList<>(), 10).get(0).origin);
+    }
 }
