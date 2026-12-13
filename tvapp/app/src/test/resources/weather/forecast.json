@@ -1,0 +1,10 @@
+{"latitude":51.5,"longitude":-1.25,"generationtime_ms":0.2,"utc_offset_seconds":0,"timezone":"Europe/London",
+ "timezone_abbreviation":"GMT","elevation":60.0,
+ "current_units":{"time":"iso8601","interval":"seconds","temperature_2m":"°C","weather_code":"wmo code"},
+ "current":{"time":"2026-12-12T20:30","interval":900,"temperature_2m":9.2,"weather_code":61},
+ "hourly_units":{"time":"iso8601","precipitation":"mm","weather_code":"wmo code"},
+ "hourly":{"time":["2026-12-12T19:00","2026-12-12T20:00","2026-12-12T21:00","2026-12-12T22:00","2026-12-12T23:00","2026-12-13T00:00"],
+           "precipitation":[0.6,0.4,0.3,0.1,0.0,0.0],
+           "weather_code":[61,61,61,51,3,3]},
+ "daily_units":{"time":"iso8601","temperature_2m_max":"°C","temperature_2m_min":"°C"},
+ "daily":{"time":["2026-12-12","2026-12-13"],"temperature_2m_max":[10.6,8.1],"temperature_2m_min":[5.8,3.2]}}

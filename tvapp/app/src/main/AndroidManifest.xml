@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- The Wi-Fi kept at full speed while a channel or a film plays (PlayLock): a Wi-Fi lock needs it. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Voice search (VoiceScreen): the remote's microphone heard by the TV's own speech recogniser. Asked for at the first
+         voice search, its reason given first; refused, Android's voice input screen is used instead. Nothing is kept. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Settings, Updates: a newer Homefield TV put on this TV handed to Android's installer (it asks first). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Reminders: a card a minute before a programme, over other apps when Android allows it (asked for once), else a

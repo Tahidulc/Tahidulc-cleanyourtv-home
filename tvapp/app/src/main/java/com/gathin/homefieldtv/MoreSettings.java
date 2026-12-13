@@ -224,6 +224,8 @@ final class MoreSettings implements SettingsScreen.Pages {
         out.add(pick("posters", "Posters", POSTER_NAMES[PosterArt.landscape ? 1 : 0]));
         out.add(pick("times", "Programme times", Look.TIMES_NAMES[Look.times24 ? 0 : 1]));
         out.add(pick("motion", "Performance", motionWords()));
+        // Ambient mode: the clock, the weather and drawn landscapes after the remote rests (AmbientSettings' page).
+        out.add(AmbientSettings.row(tv));
     }
 
     /** Performance's value: the choice, and for Automatic the tier it chose ("Automatic (Light)", "Automatic (Lite)"). */
