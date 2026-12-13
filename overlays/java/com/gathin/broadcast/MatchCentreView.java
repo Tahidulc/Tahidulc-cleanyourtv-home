@@ -32,7 +32,10 @@ import java.util.Map;
  * (around both clubs, the score as the picture has it counted in) and Other scores. Everything it is given is what the
  * picture has reached (PictureSync): it draws, it decides nothing about time.
  *
- * <p>Its shapes: TV_FULL, over the whole picture as the TV's overlay (the overview's four cards as in the family's
+ * <p>Its shapes: TV_PIP, the TV's own (the default): the live picture squeezed back into a window top left
+ * (MatchWindow, the app moves the picture), the tab's panel beside it, the header, the tabs and a second panel under it,
+ * in frosted silver glass over a blurred still of the match (GlassBackdrop, behind this view); TV_FULL, over the whole
+ * picture as the TV's see-through overlay (the overview's four cards as in the family's
  * mock-up, translucent so the match shows through); TV_COMPACT, a column down the right of the picture; PHONE, a column
  * filling its place (under the picture upright, beside it on its side). The TV's remote: Left and Right the tabs, Up and
  * Down scroll (Up at the top goes to the sync line, where Left and Right nudge the delay), OK the smaller or larger shape;
@@ -47,7 +50,7 @@ import java.util.Map;
  */
 public final class MatchCentreView extends View {
     /** Its shapes. */
-    public static final int TV_FULL = 0, TV_COMPACT = 1, PHONE = 2;
+    public static final int TV_FULL = 0, TV_COMPACT = 1, PHONE = 2, TV_PIP = 3;
     /** The tabs, as each shape lists them. */
     public static final String OVERVIEW = "Overview", TIMELINE = "Timeline", STATS = "Stats", LINEUPS = "Line-ups",
             TABLE = "Table", OTHERS = "Other scores";
@@ -170,13 +173,13 @@ public final class MatchCentreView extends View {
         invalidate();
     }
 
-    /** Its shape (TV_FULL, TV_COMPACT, PHONE); canHide: the phone's hide button (on its side). */
+    /** Its shape (TV_PIP, TV_FULL, TV_COMPACT, PHONE); canHide: the phone's hide button (on its side). */
     public void shape(int s, boolean canHide) {
         int was = shape;
         shape = s;
         this.canHide = canHide;
         String now = tabs[Math.min(tab, tabs.length - 1)];
-        tabs = s == TV_FULL ? TV_TABS : COLUMN_TABS;
+        tabs = s == TV_FULL || s == TV_PIP ? TV_TABS : COLUMN_TABS;
         tab = 0;
         // the tab chosen is kept across the shapes; until one is chosen, each shape opens on its first
         if (tabChosen) for (int i = 0; i < tabs.length; i++) if (tabs[i].equals(now)) tab = i;
@@ -398,12 +401,22 @@ public final class MatchCentreView extends View {
         }
     }
 
-    /** OK: the TV's other shape (the full overlay or the column down the right). */
+    /** OK: the TV's next shape (the picture in its window, the see-through overlay, the column down the right). */
     public boolean ok() {
         if (shape == PHONE) return false;
-        shape(shape == TV_FULL ? TV_COMPACT : TV_FULL, false);
+        shape(nextShape(shape), false);
         if (listener != null) listener.shapeChanged(shape);
         return true;
+    }
+
+    /** Pure: OK's next shape on the TV: the window, then the see-through overlay, then the column, then the window again. */
+    static int nextShape(int s) {
+        return s == TV_PIP ? TV_FULL : s == TV_FULL ? TV_COMPACT : TV_PIP;
+    }
+
+    /** Whether it is drawn as frosted glass over a backdrop (the TV's window shape, the phone upright). */
+    public boolean glassy() {
+        return shape == TV_PIP || shape == PHONE && !canHide;
     }
 
     /** Where the remote is: 0 the tabs, 1 the sync line. */
@@ -530,6 +543,10 @@ public final class MatchCentreView extends View {
             float s = h / 1080f;
             u = s * 1.6f;
             drawTvFull(c, w, h, s);
+        } else if (shape == TV_PIP) {
+            float s = h / 1080f;
+            u = s * 1.6f;
+            drawTvPip(c, w, h, s);
         } else if (shape == TV_COMPACT) {
             float s = h / 1080f;
             u = s * 1.5f;
@@ -542,6 +559,11 @@ public final class MatchCentreView extends View {
             column(c, r.left + 22 * s, r.top + 18 * s, r.right - 22 * s, r.bottom - 14 * s, true);
         } else {
             u = density;
+            if (!canHide) {
+                // upright under the picture: glass over the backdrop behind this view (GlassBackdrop)
+                phoneUnder(c, 16 * u, 10 * u, w - 16 * u, h);
+                return;
+            }
             // the night, a little lighter at the top as the launcher's page is
             if (ground == null || groundFor != h) {
                 ground = new LinearGradient(0, 0, 0, h, NIGHT_MID, NIGHT, Shader.TileMode.CLAMP);
@@ -581,6 +603,22 @@ public final class MatchCentreView extends View {
 
     /** The stage behind the score: the clubs' colours either side, the night between (the launcher's match of the day). */
     private void stagePanel(Canvas c, float l, float t, float rt, float b, float rad, float rim) {
+        if (glassy()) {
+            // the glass, the clubs' colours a little through it
+            frost(c, l, t, rt, b, rad, rim);
+            if (stage != null) {
+                r.set(l, t, rt, b);
+                matrix.setScale(Math.max(1, rt - l), 1);
+                matrix.postTranslate(l, 0);
+                stage.setLocalMatrix(matrix);
+                fill.setShader(stage);
+                fill.setAlpha(120);
+                c.drawRoundRect(r, rad, rad, fill);
+                fill.setShader(null);
+                fill.setAlpha(255);
+            }
+            return;
+        }
         r.set(l, t, rt, b);
         if (stage != null) {
             matrix.setScale(Math.max(1, rt - l), 1);
@@ -665,8 +703,206 @@ public final class MatchCentreView extends View {
         content(c, t, cx + 40 * s, cx + cw - 40 * s, contentRect);
     }
 
+    // ---- the frosted silver glass (the TV's window shape, the phone upright) ---------------------------------------------
+
+    /** Under the white (text stays readable on a bright still), the white, the shadow's two steps; the window's silver rim. */
+    static final int FROST_UNDER = 0x47000000, FROST_WHITE = 0x2BFFFFFF, SHADOW_NEAR = 0x1F000000, SHADOW_FAR = 0x14000000,
+            WINDOW_RIM = 0xE6DDE3EC, WINDOW_EDGE = 0x8CFFFFFF;
+    /** The sheen across it (top left to bottom right) and the rim's light (bright at the top and left, faint at the foot). */
+    private final LinearGradient sheen = new LinearGradient(0, 0, 1, 1, new int[]{0x33FFFFFF, 0x08FFFFFF, 0x00FFFFFF, 0x12FFFFFF},
+            new float[]{0f, 0.4f, 0.7f, 1f}, Shader.TileMode.CLAMP),
+            edge = new LinearGradient(0, 0, 1, 1, new int[]{0xE6FFFFFF, 0x47FFFFFF, 0x1AFFFFFF}, new float[]{0f, 0.3f, 1f},
+                    Shader.TileMode.CLAMP);
+
+    /**
+     * A frosted silver glass panel over the backdrop: a soft shadow, a little dark then white over what is behind it, a
+     * sheen across it, and the liquid rim (a bright top and left edge, a fainter foot). Nothing made here.
+     */
+    private void frost(Canvas c, float l, float t, float rt, float b, float rad, float rim) {
+        float sh = Math.max(2f, rad / 5f);
+        r.set(l, t + sh, rt, b + sh);
+        fill.setColor(SHADOW_FAR);
+        c.drawRoundRect(r, rad, rad, fill);
+        r.set(l, t + sh / 2, rt, b + sh / 2);
+        fill.setColor(SHADOW_NEAR);
+        c.drawRoundRect(r, rad, rad, fill);
+        r.set(l, t, rt, b);
+        fill.setColor(FROST_UNDER);
+        c.drawRoundRect(r, rad, rad, fill);
+        fill.setColor(FROST_WHITE);
+        c.drawRoundRect(r, rad, rad, fill);
+        matrix.setScale(Math.max(1, rt - l), Math.max(1, b - t));
+        matrix.postTranslate(l, t);
+        sheen.setLocalMatrix(matrix);
+        fill.setShader(sheen);
+        c.drawRoundRect(r, rad, rad, fill);
+        fill.setShader(null);
+        edge.setLocalMatrix(matrix);
+        line.setShader(edge);
+        line.setStrokeWidth(rim);
+        r.inset(rim / 2, rim / 2);
+        c.drawRoundRect(r, rad, rad, line);
+        line.setShader(null);
+    }
+
+    // ---- the TV's window: the picture squeezed back, the match centre round it ---------------------------------------------
+
+    private int[] pipWin = new int[4];
+    private int pipFor = -1;
+    private String pipTab;
+    private String[] pipPanels = MatchWindow.panels(OVERVIEW);
+
+    /** A part's title over its panel. */
+    static String title(String part) {
+        switch (part) {
+            case STATS: return "MATCH STATS";
+            case LINEUPS: return "LINE-UPS";
+            case TABLE: return "TABLE";
+            case OTHERS: return "OTHER SCORES";
+            default: return "TIMELINE";
+        }
+    }
+
+    /**
+     * The picture in its window top left (the app's own, under this view: only its rim is drawn here), the tab's panel
+     * beside it, the score's header, the tabs and a second panel under it. The backdrop behind is GlassBackdrop's.
+     */
+    private void drawTvPip(Canvas c, int w, int h, float s) {
+        int key = w * 65536 + h;
+        if (pipFor != key) {
+            pipFor = key;
+            pipWin = MatchWindow.window(w, h);
+        }
+        if (!tabs[tab].equals(pipTab)) {
+            pipTab = tabs[tab];
+            pipPanels = MatchWindow.panels(pipTab);
+        }
+        float m = MatchWindow.margin(h), gap = 30 * s, wl = pipWin[0], wt = pipWin[1], wr = pipWin[2], wb = pipWin[3];
+        float rad = MatchWindow.RADIUS * h, rim = Math.max(2f, MatchWindow.RIM * h);
+        // the window's cool silver rim, a thin bright edge inside it
+        r.set(wl - rim / 2, wt - rim / 2, wr + rim / 2, wb + rim / 2);
+        line.setColor(WINDOW_RIM);
+        line.setStrokeWidth(rim);
+        c.drawRoundRect(r, rad + rim / 2, rad + rim / 2, line);
+        r.set(wl + 0.5f, wt + 0.5f, wr - 0.5f, wb - 0.5f);
+        line.setColor(WINDOW_EDGE);
+        line.setStrokeWidth(1f);
+        c.drawRoundRect(r, rad, rad, line);
+        float px0 = wr + gap, px1 = w - m, prad = 24 * s;
+        // under the picture: the header, the tabs and the way back
+        float hs = s * 0.74f, hy = wb + gap;
+        headerRect.set(wl, hy, wr, hy + 140 * hs);
+        tvHeader(c, wl, hy, wr, hs);
+        float ty = hy + 140 * hs + 24 * s, th = 58 * s;
+        tabsRow(c, wl, ty, th, s * 1.4f, true);
+        float tabsEnd = lastTabRight();
+        text.setTypeface(w500);
+        text.setTextSize(20 * s);
+        text.setColor(0xB3FFFFFF);
+        String hint = "OK: see-through  ·  Back: full screen";
+        if (tabsEnd + 24 * s + text.measureText(hint) <= wr) {
+            text.setTextAlign(Paint.Align.RIGHT);
+            c.drawText(hint, wr, ty + th / 2 + 7 * s, text);
+            text.setTextAlign(Paint.Align.LEFT);
+        }
+        // beside the picture: the tab's own panel, scrolled with Up and Down
+        card(c, px0, wt, px1, wb, prad);
+        float iy = label(c, title(pipPanels[0]), px0 + 30 * s, wt + 26 * s, 19 * s) + 4 * s;
+        contentRect.set(px0, iy, px1, wb - 14 * s);
+        content(c, pipPanels[0], px0 + 30 * s, px1 - 30 * s, contentRect);
+        // under it: the second panel, as much as fits
+        float ly = hy, lb = h - m;
+        card(c, px0, ly, px1, lb, prad);
+        float liy = label(c, title(pipPanels[1]), px0 + 28 * s, ly + 20 * s, 17 * s) + 2 * s;
+        float was = u;
+        u = 1.2f * s;
+        c.save();
+        c.clipRect(px0, liy - 4 * s, px1, lb - 8 * s);
+        if (OTHERS.equals(pipPanels[1])) othersList(c, px0 + 22 * s, liy, px1 - 22 * s, lb - 10 * s);
+        else timeline(c, px0 + 22 * s, liy, px1 - 22 * s);
+        c.restore();
+        u = was;
+    }
+
+    private float lastTabRight() {
+        return tabRects.isEmpty() ? 0 : tabRects.get(tabRects.size() - 1).right;
+    }
+
+    // ---- the phone upright: the picture above, the header and the tabs right under it, the tab's panel below -------------
+
+    private void phoneUnder(Canvas c, float x0, float y0, float x1, float y1) {
+        float k = u, y = phoneHeader(c, x0, y0, x1, k);
+        y = tabsRow(c, x0, y + 10 * k, 40 * k, k, false) + 12 * k;
+        String t = tabs[tab];
+        // the panel runs on under the foot (no corners there), scrolled by a drag
+        frost(c, x0, y, x1, y1 + 30 * k, 20 * k, Math.max(1, k));
+        float iy = label(c, title(t), x0 + 20 * k, y + 18 * k, 13 * k) + 2 * k;
+        contentRect.set(x0, iy, x1, y1);
+        content(c, t, x0 + 20 * k, x1 - 20 * k, contentRect);
+    }
+
+    /**
+     * The phone's header on its glass: each crest at its edge, the names toward the score between; under them the clock's
+     * chip on the left and the sync line with its nudges on the right (made smaller where the phone is narrow). Its bottom.
+     */
+    private float phoneHeader(Canvas c, float x0, float y, float x1, float k) {
+        float hh = 92 * k;
+        headerRect.set(x0, y, x1, y + hh);
+        stagePanel(c, x0, y, x1, y + hh, 18 * k, Math.max(1, k));
+        float mid = (x0 + x1) / 2f, cy = y + 30 * k, crest = 32 * k;
+        if (sum == null) {
+            text.setTypeface(w700);
+            text.setTextSize(16 * k);
+            text.setColor(0xFFFFFFFF);
+            c.drawText("Reading the match…", x0 + 16 * k, cy + 6 * k, text);
+        } else {
+            text.setTypeface(w800);
+            text.setTextSize(30 * k);
+            text.setColor(0xFFFFFFFF);
+            String sc = scoreWords();
+            float sw = text.measureText(sc);
+            text.setTextAlign(Paint.Align.CENTER);
+            c.drawText(sc, mid, cy + 11 * k, text);
+            crest(c, homeCrest, sum.home, x0 + 14 * k + crest / 2, cy, crest);
+            crest(c, awayCrest, sum.away, x1 - 14 * k - crest / 2, cy, crest);
+            text.setTypeface(w700);
+            text.setTextSize(15 * k);
+            float room = mid - sw / 2 - 10 * k - (x0 + 22 * k + crest);
+            text.setTextAlign(Paint.Align.RIGHT);
+            c.drawText(fit(sum.home.shortName, room), mid - sw / 2 - 10 * k, cy + 5.5f * k, text);
+            text.setTextAlign(Paint.Align.LEFT);
+            c.drawText(fit(sum.away.shortName, room), mid + sw / 2 + 10 * k, cy + 5.5f * k, text);
+        }
+        // the chips' unit: as large as the row lets them be
+        float ck = 0.82f * k, need = (sum == null ? 0 : clockWidth(1f) + 10) + syncWidth(1f);
+        float avail = x1 - x0 - 24 * k;
+        if (need * ck > avail) ck = avail / need;
+        float ry = y + hh - 34 * k;
+        if (sum != null) clockChip(c, x0 + 12 * k, ry, ck);
+        syncChip(c, x1 - 12 * k, ry, ck, true);
+        return y + hh;
+    }
+
+    /** The clock's chip across at unit k (its words measured as clockChip draws them). */
+    private float clockWidth(float k) {
+        text.setTypeface(w800);
+        text.setTextSize(15 * k);
+        return text.measureText(chipWidthProbe()) + 20 * k + (shown.phase == PictureSync.PLAY ? 14 * k : 0);
+    }
+
+    /** The sync line across with its two nudges at unit k (as syncChip draws it). */
+    private float syncWidth(float k) {
+        text.setTypeface(w600);
+        text.setTextSize(12.5f * k);
+        return 14 * k + text.measureText(PictureSync.words(shown.delayMs, shown.exact)) + 12 * k + (44 * k + 6 * k) * 2;
+    }
+
     /** One of the overlay's panels: the night under the launcher's glass (the picture still shows through). */
     private void card(Canvas c, float l, float t, float rt, float b, float rad) {
+        if (glassy()) {
+            frost(c, l, t, rt, b, rad, Math.max(1, rad / 24f));
+            return;
+        }
         r.set(l, t, rt, b);
         fill.setColor(0x8C11154A);
         c.drawRoundRect(r, rad, rad, fill);
@@ -1041,9 +1277,10 @@ public final class MatchCentreView extends View {
             total += ws[i];
         }
         total += inset;
-        float avail = shape == TV_FULL ? total : (contentWidth(x));
-        float extra = shape == TV_FULL ? 0 : Math.max(0, (avail - total) / tabs.length);
-        if (shape != TV_FULL && avail < total) {
+        boolean natural = shape == TV_FULL || shape == TV_PIP;
+        float avail = natural ? total : (contentWidth(x));
+        float extra = natural ? 0 : Math.max(0, (avail - total) / tabs.length);
+        if (!natural && avail < total) {
             // narrow: smaller words, so every tab is seen
             float sc = avail / total;
             text.setTextSize(text.getTextSize() * sc);
@@ -1121,11 +1358,12 @@ public final class MatchCentreView extends View {
         contentH = end - area.top + 18 * u;
         if (contentH > viewportH && sc < most) {
             // more below: a soft fade at the foot
-            if (fade == null || fadeFor != area.bottom || fadeShape != shape) {
+            int fadeKey = glassy() ? shape + 10 : shape;
+            if (fade == null || fadeFor != area.bottom || fadeShape != fadeKey) {
                 fade = new LinearGradient(0, area.bottom - 28 * u, 0, area.bottom, 0x0011154A,
-                        shape == PHONE ? NIGHT : 0xB311154A, Shader.TileMode.CLAMP);
+                        glassy() ? 0x99101318 : shape == PHONE ? NIGHT : 0xB311154A, Shader.TileMode.CLAMP);
                 fadeFor = area.bottom;
-                fadeShape = shape;
+                fadeShape = fadeKey;
             }
             fill.setShader(fade);
             c.drawRect(area.left, area.bottom - 28 * u, area.right, area.bottom, fill);

@@ -3173,8 +3173,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     // ---- the match centre --------------------------------------------------------------------------------------------------
 
-    /** Where its shape (the full overlay or the column down the right) is kept on this TV. */
-    static final String CENTRE_PREFS = "match_centre", CENTRE_SHAPE = "shape";
+    /**
+     * Where its shape (the picture squeezed back into its window, the see-through overlay or the column down the right)
+     * is kept on this TV; a new key, so the window is every TV's first shape.
+     */
+    static final String CENTRE_PREFS = "match_centre", CENTRE_SHAPE = "layout";
 
     /** Whether the match centre is up over the picture. */
     boolean centreOpen() {
@@ -3202,22 +3205,168 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             centre = new com.gathin.broadcast.MatchCentre(getContext(), centreHost);
             // the launcher's Match Centre in its own lettering: Inter for the words (Outfit stays on the score and the cards)
             centre.view.fonts(Type.face(400), Type.face(600));
+            centreBack = new com.gathin.broadcast.GlassBackdrop(getContext());
+            centreBack.source((into, done) -> com.gathin.broadcast.GlassBackdrop.grab(tv.live.picture(), into, h, done));
+            centreBack.setVisibility(GONE);
         }
         View v = centre.view;
-        if (v.getParent() == null) addView(v, indexOfChild(card), new LayoutParams(-1, -1));
+        if (v.getParent() == null) {
+            addView(centreBack, indexOfChild(card), new LayoutParams(-1, -1));
+            addView(v, indexOfChild(card), new LayoutParams(-1, -1));
+        }
         v.setVisibility(VISIBLE);
-        int shape = getContext().getSharedPreferences(CENTRE_PREFS, Context.MODE_PRIVATE)
-                .getInt(CENTRE_SHAPE, com.gathin.broadcast.MatchCentreView.TV_FULL);
-        centre.view.shape(shape == com.gathin.broadcast.MatchCentreView.TV_COMPACT ? shape : com.gathin.broadcast.MatchCentreView.TV_FULL, false);
+        centre.view.shape(centreShape(getContext().getSharedPreferences(CENTRE_PREFS, Context.MODE_PRIVATE)
+                .getInt(CENTRE_SHAPE, com.gathin.broadcast.MatchCentreView.TV_PIP)), false);
         centre.open(g.slug, g.id);
+        boolean pip = centre.view.shape() == com.gathin.broadcast.MatchCentreView.TV_PIP;
+        if (!pip) v.setAlpha(1f);
+        squeeze(pip);
         return true;
     }
 
-    /** The match centre away (its reads stop); the picture as it was. */
+    /** Pure: a kept shape as the TV has it (the window when it is none of the TV's). */
+    static int centreShape(int kept) {
+        return kept == com.gathin.broadcast.MatchCentreView.TV_FULL || kept == com.gathin.broadcast.MatchCentreView.TV_COMPACT
+                ? kept : com.gathin.broadcast.MatchCentreView.TV_PIP;
+    }
+
+    /** The match centre away at once (its reads stop); the picture whole again. */
     void closeCentre() {
+        closeCentre(false);
+    }
+
+    /**
+     * The match centre away (its reads stop at once); glide: the picture grows back from its window to the whole screen
+     * (MatchWindow.MS) and the match centre fades with it, else both at once.
+     */
+    void closeCentre(boolean glide) {
         if (centre == null || !centre.isOpen()) return;
         centre.close();
-        centre.view.setVisibility(GONE);
+        if (glide && squeezeAt > 0f) {
+            squeezeTo(0f);
+        } else {
+            endSqueeze();
+            squeezeSet(0f);
+            centre.view.setVisibility(GONE);
+            centreBack.setVisibility(GONE);
+            centreBack.stop();
+        }
+    }
+
+    // ---- the squeeze-back: the live picture into its window beside the match centre ------------------------------------
+
+    /** The backdrop behind the match centre's glass (a blurred still of the match), round the picture's window. */
+    private com.gathin.broadcast.GlassBackdrop centreBack;
+    /** How far the picture is into its window (0 the whole screen, 1 the window), its glide, and the squeeze as drawn. */
+    private float squeezeAt;
+    private android.animation.ValueAnimator squeezeGlide;
+    private final float[] squeezeNow = new float[3], squeezeRect = new float[4];
+
+    /** In: the picture into its window (gliding there), the backdrop and the glass up; out: the picture whole. */
+    private void squeeze(boolean in) {
+        if (in) {
+            int w = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
+            int hh = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
+            centreBack.window(com.gathin.broadcast.MatchWindow.window(w, hh), com.gathin.broadcast.MatchWindow.RADIUS * hh);
+            centreBack.setVisibility(VISIBLE);
+            centreBack.start();
+            squeezeTo(1f);
+        } else {
+            centreBack.stop();
+            centreBack.setVisibility(GONE);
+            if (squeezeAt > 0f) squeezeTo(0f);
+        }
+    }
+
+    /** The picture glides to f (MatchWindow.MS for the whole way); the glass drawn once, into a layer, and faded. */
+    private void squeezeTo(float f) {
+        endSqueeze();
+        float from = squeezeAt;
+        if (from == f) {
+            squeezeSet(f);
+            squeezeDone(f);
+            return;
+        }
+        squeezeSet(from);
+        // Drawn once into a layer each, faded with the glide: the glass is not drawn again on each frame.
+        centre.view.setLayerType(LAYER_TYPE_HARDWARE, null);
+        centreBack.setLayerType(LAYER_TYPE_HARDWARE, null);
+        android.animation.ValueAnimator a = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        a.setDuration(Math.max(1L, Math.round(com.gathin.broadcast.MatchWindow.MS * Math.abs(f - from))));
+        a.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        // the eased fraction (never the boxed animated value: nothing made on a frame)
+        a.addUpdateListener(an -> squeezeSet(from + (f - from) * an.getAnimatedFraction()));
+        a.addListener(new android.animation.AnimatorListenerAdapter() {
+            private boolean cancelled;
+
+            @Override public void onAnimationCancel(android.animation.Animator an) {
+                cancelled = true;
+            }
+
+            @Override public void onAnimationEnd(android.animation.Animator an) {
+                if (squeezeGlide == an) squeezeGlide = null;
+                if (!cancelled) squeezeDone(f);
+            }
+        });
+        squeezeGlide = a;
+        a.start();
+    }
+
+    private void endSqueeze() {
+        android.animation.ValueAnimator a = squeezeGlide;
+        squeezeGlide = null;
+        if (a != null) a.cancel();
+        if (centre != null) centre.view.setLayerType(LAYER_TYPE_NONE, null);
+        if (centreBack != null) centreBack.setLayerType(LAYER_TYPE_NONE, null);
+    }
+
+    /** At the glide's end: the layers let go; back whole, the match centre and its backdrop away. */
+    private void squeezeDone(float f) {
+        centre.view.setLayerType(LAYER_TYPE_NONE, null);
+        centreBack.setLayerType(LAYER_TYPE_NONE, null);
+        if (f <= 0f && !centre.isOpen()) {
+            centre.view.setVisibility(GONE);
+            centreBack.setVisibility(GONE);
+            centreBack.stop();
+        }
+    }
+
+    /** The picture (the live layer) and what the board draws over it at f, the glass faded with it. Nothing made. */
+    private void squeezeSet(float f) {
+        squeezeAt = f;
+        int w = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
+        int hh = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
+        com.gathin.broadcast.MatchWindow.at(w, hh, f, squeezeNow);
+        com.gathin.broadcast.MatchWindow.rect(w, hh, f, squeezeRect);
+        tv.live.squeeze(squeezeNow[0], squeezeNow[1], squeezeNow[2]);
+        if (centre != null && centre.view.getVisibility() == VISIBLE) {
+            boolean glass = centre.view.shape() == com.gathin.broadcast.MatchCentreView.TV_PIP;
+            centre.view.setAlpha(glass ? Math.min(1f, f) : 1f);
+            centreBack.setAlpha(Math.min(1f, f));
+        }
+        invalidate();
+    }
+
+    /** How far the picture is into its window (the tests). */
+    float squeezeAt() {
+        return squeezeAt;
+    }
+
+    /** What the board draws over the picture (not the match centre, its card, menu or editor). */
+    private boolean onPicture(View v) {
+        return v != card && v != menu && v != editor && (centre == null || v != centre.view && v != centreBack);
+    }
+
+    /** Squeezed: what the board draws over the picture is drawn into the picture's window with it, at its scale. */
+    @Override protected boolean drawChild(Canvas c, View child, long drawingTime) {
+        float sc = squeezeNow[0];
+        if (squeezeAt <= 0f || sc >= 0.9999f || !onPicture(child)) return super.drawChild(c, child, drawingTime);
+        int n = c.save();
+        c.clipRect(squeezeRect[0], squeezeRect[1], squeezeRect[2], squeezeRect[3]);
+        c.scale(sc, sc, squeezeNow[1], squeezeNow[2]);
+        boolean more = super.drawChild(c, child, drawingTime);
+        c.restoreToCount(n);
+        return more;
     }
 
     /**
@@ -3257,6 +3406,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
         @Override public void shapeChanged(int shape) {
             getContext().getSharedPreferences(CENTRE_PREFS, Context.MODE_PRIVATE).edit().putInt(CENTRE_SHAPE, shape).apply();
+            // the window's shape: the picture into it; the others over the whole picture
+            squeeze(shape == com.gathin.broadcast.MatchCentreView.TV_PIP);
         }
     };
 
@@ -3338,7 +3489,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (menu.open) return menu.key(code);
         // The match centre: the remote's while it is up; the info (TV data) key opens and closes it.
         if (code == KeyEvent.KEYCODE_TV_DATA_SERVICE) {
-            if (centreOpen()) closeCentre();
+            if (centreOpen()) closeCentre(true);
             else openCentre();
             return true;
         }
@@ -3360,7 +3511,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return true;
         }
         if (centreOpen()) {
-            closeCentre();
+            closeCentre(true);
             return true;
         }
         if (card.getVisibility() == VISIBLE) {
