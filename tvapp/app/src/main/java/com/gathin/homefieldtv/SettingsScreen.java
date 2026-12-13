@@ -27,7 +27,7 @@ import java.util.List;
  *                      and programme times
  *   Channels &amp; categories   One row per channel (merge qualities), Hidden channels ›, Manage categories ›, Rename
  *                      channels ›, Channels sorting (the same pages as Appearance › TV guide's)
- *   Playback           Buffer size, Decoder, Auto frame rate (AFR), Audio passthrough, Tunneled playback, then Homefield's
+ *   Playback           Buffer size, Decoder, Auto frame rate (AFR), Surround sound passthrough, Tunneled playback, then Homefield's
  *                      picture, sound, subtitles and stream settings under their section names
  *   Remote control     Player › (the keys while watching full screen)
  *   Parental controls  the switch, Change PIN, how locked channels show, Require PIN for: Settings, what is locked

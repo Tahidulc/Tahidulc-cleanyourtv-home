@@ -374,20 +374,11 @@ final class Playback {
         // The phone's own decoders first; FFmpeg for the sound they can't play (AC-3, E-AC-3, MP2, DTS), which UK
         // channels often carry: without it those channels played with no sound at all.
         // The sound passes the automatic subtitles' listener on its way (untouched; heard only while they are on).
-        DefaultRenderersFactory renderers = new DefaultRenderersFactory(app) {
-            @Override protected androidx.media3.exoplayer.audio.AudioSink buildAudioSink(@NonNull Context c, boolean floatOut,
-                                                                                         boolean trackParams) {
-                return new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(c)
-                        .setEnableFloatOutput(floatOut)
-                        .setEnableAudioTrackPlaybackParams(trackParams)
-                        .setAudioProcessors(new androidx.media3.common.audio.AudioProcessor[]{TAP})
-                        .build();
-            }
-        }
-                .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-                .setEnableDecoderFallback(true);
+        // Surround sound decoded and mixed to two on the phone's own speaker (SurroundSound, SoundSink).
+        DefaultRenderersFactory renderers = SurroundSound.renderers(app, TAP);
         // A channel starts as soon as a second is in (two and a half after a stall), not the usual two and a half (five).
-        player = new ExoPlayer.Builder(app, renderers).setLoadControl(liveLoad()).build();
+        player = new ExoPlayer.Builder(app, renderers).setLoadControl(liveLoad())
+                .setTrackSelector(new com.gathin.sound.CommentarySelector(app)).build();
         if (lock == null) lock = new PlayLock(app, "live");
         player.setAudioAttributes(new AudioAttributes.Builder().setUsage(C.USAGE_MEDIA)
                 .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true);

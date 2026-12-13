@@ -21,6 +21,10 @@
     <string name="live3_rewind_none">Nothing kept yet to go back to</string>
     <string name="live3_back_to_live">Back to live</string>
     <string name="live3_night">Night sound</string>
+    <string name="live3_surround">Surround sound passthrough</string>
+    <string name="live3_surround_auto">Auto (only to a sound system)</string>
+    <string name="live3_surround_note">Auto sends Dolby and DTS as they are only to a soundbar or receiver that plays them. On the phone\'s speaker, headphones and Bluetooth the sound is decoded here and mixed to two, so the commentary is always heard.</string>
+    <string name="live3_clear_dialogue">Clear dialogue</string>
     <string name="live3_night_none">Night sound needs Android 9 or later</string>
     <string name="live3_lock">Touch lock</string>
     <string name="live3_lock_hint">Hold the lock to unlock</string>

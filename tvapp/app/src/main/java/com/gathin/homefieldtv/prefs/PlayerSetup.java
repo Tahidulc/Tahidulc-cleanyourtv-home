@@ -6,15 +6,12 @@ import androidx.annotation.NonNull;
 import androidx.annotation.OptIn;
 import androidx.media3.common.C;
 import androidx.media3.common.audio.AudioProcessor;
-import androidx.media3.common.audio.ChannelMixingAudioProcessor;
 import androidx.media3.common.audio.ChannelMixingMatrix;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
-import androidx.media3.exoplayer.audio.AudioCapabilities;
 import androidx.media3.exoplayer.audio.AudioSink;
-import androidx.media3.exoplayer.audio.DefaultAudioSink;
 import androidx.media3.exoplayer.audio.ForwardingAudioSink;
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
@@ -23,12 +20,16 @@ import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import androidx.media3.exoplayer.upstream.DefaultAllocator;
 
+import com.gathin.sound.CommentarySelector;
+import com.gathin.sound.SoundPath;
+import com.gathin.sound.SoundSink;
+
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * The player as Settings say to make it: its buffer (live TV's or films'), its decoders, its sound (passed through or
- * decoded, mixed down to two speakers, delayed or brought forward against the picture), the sound's languages and
+ * decoded, mixed down to two speakers (SoundPath), delayed or brought forward against the picture), the sound's languages and
  * tunnelled playback. The live TV and the film player both start theirs here.
  *
  * Other parts of the app that need to hear the sound (the automatic subtitles) hand their AudioProcessor to builder()
@@ -48,7 +49,7 @@ public final class PlayerSetup {
         // A stream with several pictures adapts to the connection: down as soon as it slows (even with up to 30 s kept),
         // up only once 15 s are kept, so the picture doesn't hop about.
         AdaptiveTrackSelection.Factory adaptive = new AdaptiveTrackSelection.Factory(15_000, 30_000, 25_000, 0.7f);
-        DefaultTrackSelector selector = new DefaultTrackSelector(app, adaptive);
+        DefaultTrackSelector selector = new CommentarySelector(app, adaptive);
         List<String> langs = PlayerPrefs.languages(app);
         DefaultTrackSelector.Parameters.Builder p = selector.buildUponParameters()
                 .setTunnelingEnabled(PlayerPrefs.tunnelled(app))
@@ -149,21 +150,19 @@ public final class PlayerSetup {
         return a == null ? 0 : a.getTotalBytesAllocated();
     }
 
-    /** The decoders and the sound's way out as Settings chose. */
+    /**
+     * The decoders and the sound's way out as Settings chose. The sound goes through SoundSink: Dolby and DTS passed
+     * through only as Surround sound passthrough allows (Auto: only to a sound system, never to the TV's own speakers,
+     * whose decoder can lose the commentary in the centre channel), else decoded here and, for speakers, headphones and
+     * Bluetooth (or Two speakers on), mixed to two with the centre in both (StereoMix, Clear dialogue).
+     */
     public static DefaultRenderersFactory renderers(Context c, AudioProcessor... extra) {
         Context app = c.getApplicationContext();
         int decoder = PlayerPrefs.decoder(app);
-        boolean downmix = PlayerPrefs.downmix(app);
-        boolean passthrough = PlayerPrefs.passthrough(app) && !downmix;
+        PlayerPrefs.applySound(app);
         DefaultRenderersFactory f = new DefaultRenderersFactory(app) {
             @Override protected AudioSink buildAudioSink(@NonNull Context ctx, boolean floatOut, boolean playbackParams) {
-                List<AudioProcessor> processors = new ArrayList<>();
-                if (downmix) processors.add(downmixer());
-                if (extra != null) for (AudioProcessor p : extra) if (p != null) processors.add(p);
-                DefaultAudioSink.Builder b = passthrough ? new DefaultAudioSink.Builder(ctx) : pcmOnly();
-                b.setEnableFloatOutput(floatOut).setEnableAudioTrackPlaybackParams(playbackParams);
-                if (!processors.isEmpty()) b.setAudioProcessors(processors.toArray(new AudioProcessor[0]));
-                return new DelaySink(b.build());
+                return new DelaySink(SoundSink.build(ctx, floatOut, playbackParams, extra));
             }
         };
         // The app's FFmpeg for sound the TV can't decode (AC-3, E-AC-3, MP2 on UK channels); first when Software.
@@ -172,12 +171,6 @@ public final class PlayerSetup {
         f.setEnableDecoderFallback(decoder != PlayerPrefs.DECODER_HARDWARE);
         if (decoder != PlayerPrefs.DECODER_AUTO) f.setMediaCodecSelector(codecs(decoder == PlayerPrefs.DECODER_SOFTWARE));
         return f;
-    }
-
-    /** A sink that knows no encoded sound: everything decoded here, nothing passed through. */
-    @SuppressWarnings("deprecation")
-    private static DefaultAudioSink.Builder pcmOnly() {
-        return new DefaultAudioSink.Builder().setAudioCapabilities(AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES);
     }
 
     /** The TV's decoders: its hardware ones only (all, when it has none for a kind), or the software ones first. */
@@ -197,73 +190,9 @@ public final class PlayerSetup {
 
     // ---- two speakers ---------------------------------------------------------------------------------------------
 
-    private static final float HALF = 0.7071f;
-
-    /** Surround mixed to two speakers, from mono up to 7.1, as Android orders the channels. */
-    static ChannelMixingAudioProcessor downmixer() {
-        ChannelMixingAudioProcessor p = new ChannelMixingAudioProcessor();
-        for (int n = 1; n <= 8; n++) p.putChannelMixingMatrix(toStereo(n));
-        return p;
-    }
-
-    /**
-     * Pure: n channels to two, each speaker's sum kept at most 1 (no clipping). Android's order: front left, front
-     * right, centre, low frequency (left out), then back left and right (5.1), back centre (6.1) or side left and right
-     * (7.1); quad is front and back pairs; three is left, right and centre.
-     */
+    /** Pure: n channels to two as SoundPath mixes them (Clear dialogue off), as Media3's matrix. */
     static ChannelMixingMatrix toStereo(int n) {
-        float[][] m = new float[n][2];
-        switch (n) {
-            case 1:
-                m[0] = new float[]{1f, 1f};
-                break;
-            case 2:
-                m[0] = new float[]{1f, 0f};
-                m[1] = new float[]{0f, 1f};
-                break;
-            case 3:
-                m[0] = new float[]{1f, 0f};
-                m[1] = new float[]{0f, 1f};
-                m[2] = new float[]{HALF, HALF};
-                break;
-            case 4:
-                m[0] = new float[]{1f, 0f};
-                m[1] = new float[]{0f, 1f};
-                m[2] = new float[]{HALF, 0f};
-                m[3] = new float[]{0f, HALF};
-                break;
-            case 5:
-                m[0] = new float[]{1f, 0f};
-                m[1] = new float[]{0f, 1f};
-                m[2] = new float[]{HALF, HALF};
-                m[3] = new float[]{HALF, 0f};
-                m[4] = new float[]{0f, HALF};
-                break;
-            default:
-                m[0] = new float[]{1f, 0f};
-                m[1] = new float[]{0f, 1f};
-                m[2] = new float[]{HALF, HALF};
-                m[3] = new float[]{0f, 0f};
-                if (n >= 6) {
-                    m[4] = new float[]{HALF, 0f};
-                    m[5] = new float[]{0f, HALF};
-                }
-                if (n == 7) m[6] = new float[]{0.5f, 0.5f};
-                if (n == 8) {
-                    m[6] = new float[]{HALF, 0f};
-                    m[7] = new float[]{0f, HALF};
-                }
-                for (int i = 8; i < n; i++) m[i] = new float[]{0f, 0f};
-        }
-        // Each speaker's sum at most 1.
-        for (int out = 0; out < 2; out++) {
-            float sum = 0f;
-            for (int in = 0; in < n; in++) sum += m[in][out];
-            if (sum > 1f) for (int in = 0; in < n; in++) m[in][out] /= sum;
-        }
-        float[] flat = new float[n * 2];
-        for (int in = 0; in < n; in++) for (int out = 0; out < 2; out++) flat[in * 2 + out] = m[in][out];
-        return new ChannelMixingMatrix(n, 2, flat);
+        return new ChannelMixingMatrix(n, 2, SoundPath.toStereo(n, 1f));
     }
 
     // ---- the sound's delay ----------------------------------------------------------------------------------------

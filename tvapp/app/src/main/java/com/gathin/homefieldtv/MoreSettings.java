@@ -31,7 +31,7 @@ import java.util.Locale;
  *                        · Performance (Automatic, Full or Light: Motion)
  *                        (TV guide, Groups and Logos are EditSettings' pages)
  *   appearance.player    Live TV: Clock · Information panel stays for · Live TV's channel tiles
- *   playback             Buffer size · Decoder · Auto frame rate (AFR) · Audio passthrough · Tunneled playback; Picture;
+ *   playback             Buffer size · Decoder · Auto frame rate (AFR) · Surround sound passthrough · Tunneled playback; Picture;
  *                        Sound (Sound languages ›); Movies and episodes (Skip intros, Skip recaps automatically);
  *                        Subtitles ›; Stream problems
  *   remote.player        OK · Long OK · Up / Down · Channel up and down · Number keys wait · The channel before; Color keys
@@ -243,8 +243,8 @@ final class MoreSettings implements SettingsScreen.Pages {
         out.add(pick("buffer.vod", "Buffer size for movies and episodes", PlayerPrefs.BUFFER_NAMES[PlayerPrefs.buffer(tv, false)]));
         out.add(pick("decoder", "Decoder", PlayerPrefs.DECODER_NAMES[PlayerPrefs.decoder(tv)]));
         out.add(pick("afr", "Auto frame rate (AFR)", ON_OFF[PlayerPrefs.matchFrameRate(tv) ? 1 : 0]));
-        out.add(tog("passthrough", "Audio passthrough", "Dolby Digital, Dolby Digital Plus and DTS to your amplifier or soundbar",
-                PlayerPrefs.passthrough(tv)));
+        out.add(pick("surround", "Surround sound passthrough",
+                com.gathin.sound.SoundPath.MODE_NAMES[PlayerPrefs.surround(tv)] + (PlayerPrefs.surround(tv) == 0 ? " (only to a sound system)" : "")));
         out.add(tog("tunnel", "Tunneled playback", "Smoother on some TVs; the sound's delay can't be moved then", PlayerPrefs.tunnelled(tv)));
         out.add(RowList.Row.header("Picture"));
         int q = PlayerPrefs.indexOf(PlayerPrefs.QUALITY_CHOICES, PlayerPrefs.quality(tv));
@@ -257,6 +257,8 @@ final class MoreSettings implements SettingsScreen.Pages {
         out.add(pick("enhance", Enhance.TITLE, Enhance.value(PlayerPrefs.enhance(tv), enhanceWhy())));
         out.add(RowList.Row.note(Enhance.ABOUT + " " + NOT_LIVE));
         out.add(RowList.Row.header("Sound"));
+        out.add(tog("cleardialogue", "Clear dialogue", "The commentary brought forward when surround sound is mixed to two speakers",
+                PlayerPrefs.clearDialogue(tv)));
         out.add(tog("downmix", "Two speakers (stereo)", "Surround sound mixed down to two, decoded on this TV", PlayerPrefs.downmix(tv)));
         out.add(page("playback.languages", "Sound languages", languageNames()));
         out.add(pick("delay", "Sound delay", PlayerPrefs.delayWords(PlayerPrefs.delayMs(tv))));
@@ -450,9 +452,15 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "logocovers": com.gathin.broadcast.CoverSpots.setOn(tv, !com.gathin.broadcast.CoverSpots.on(tv)); break;
             case "numbers": Look.setNumbers(tv, !Look.numbers); break;
             case "progress": Look.setProgress(tv, !Look.progress); break;
-            case "passthrough": PlayerPrefs.setPassthrough(tv, !PlayerPrefs.passthrough(tv)); break;
+            case "cleardialogue":
+                PlayerPrefs.setClearDialogue(tv, !PlayerPrefs.clearDialogue(tv));
+                PlayerPrefs.applySound(tv);
+                break;
             case "tunnel": PlayerPrefs.setTunnelled(tv, !PlayerPrefs.tunnelled(tv)); break;
-            case "downmix": PlayerPrefs.setDownmix(tv, !PlayerPrefs.downmix(tv)); break;
+            case "downmix":
+                PlayerPrefs.setDownmix(tv, !PlayerPrefs.downmix(tv));
+                PlayerPrefs.applySound(tv);
+                break;
             case "hls": PlayerPrefs.setHlsFirst(tv, !PlayerPrefs.hlsFirst(tv)); break;
             case "zapahead": PlayerPrefs.setZapAhead(tv, !PlayerPrefs.zapAhead(tv)); break;
             case "history": OtherPrefs.setShowHistory(tv, !OtherPrefs.showHistory(tv)); break;
@@ -555,6 +563,8 @@ final class MoreSettings implements SettingsScreen.Pages {
                 n[0] = "";
                 return new SettingsScreen.Picker("Buffer size for movies and episodes", n, PlayerPrefs.buffer(tv, false), PlayerPrefs.BUFFER_HINT);
             }
+            case "surround": return new SettingsScreen.Picker("Surround sound passthrough", com.gathin.sound.SoundPath.MODE_NAMES,
+                    PlayerPrefs.surround(tv), com.gathin.sound.SoundPath.MODE_ABOUT[PlayerPrefs.surround(tv)]);
             case "decoder": return new SettingsScreen.Picker("Decoder", PlayerPrefs.DECODER_NAMES, PlayerPrefs.decoder(tv),
                     PlayerPrefs.DECODER_ABOUT[PlayerPrefs.decoder(tv)]);
             case "afr": return new SettingsScreen.Picker("Auto frame rate (AFR)", ON_OFF, PlayerPrefs.matchFrameRate(tv) ? 1 : 0,
@@ -657,6 +667,10 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "buffer.live": PlayerPrefs.setBuffer(tv, true, i); break;
             case "buffer.vod": PlayerPrefs.setBuffer(tv, false, i); break;
             case "decoder": PlayerPrefs.setDecoder(tv, i); break;
+            case "surround":
+                PlayerPrefs.setSurround(tv, i);
+                PlayerPrefs.applySound(tv);
+                break;
             case "afr": PlayerPrefs.setMatchFrameRate(tv, i == 1); break;
             case "quality": PlayerPrefs.setQuality(tv, PlayerPrefs.QUALITY_CHOICES[i]); break;
             case "qlabels": Look.setQualityNames(tv, i == 1); break;
