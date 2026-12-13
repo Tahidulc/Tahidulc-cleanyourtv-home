@@ -1114,6 +1114,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // Every player of both line-ups (starters and subs), several at a time at background priority (LineupPhotos), kept
         // on disk and decoded small, so the line-ups' bar has them when it comes up.
         com.gathin.broadcast.LineupsBar.Data d = OtherLineups.everyone(homeClub, home, awayClub, away);
+        Game g = game;
+        if (g != null && gameId.equals(g.id)) d.fotmob = OtherLineups.fotmob(g.id, g.homeName, g.awayName, g.kickoff);
         com.gathin.broadcast.LineupPhotos.fill(getContext(), d, lineupSource(), Exec.inline ? Runnable::run : null, null);
     }
 
@@ -2046,6 +2048,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         com.gathin.broadcast.LineupsBar.Data d = OtherLineups.data(full(g.homeName, g.home), homeShape, espnHome, bug.lineupsKit(true),
                 bug.lineupsPicture(true), full(g.awayName, g.away), awayShape, espnAway, bug.lineupsKit(false), bug.lineupsPicture(false),
                 g.kickoff > 0 ? hhmm(g.kickoff) : "", bug.lineupsPicture(null));
+        d.fotmob = OtherLineups.fotmob(g.id, g.homeName, g.awayName, g.kickoff);
         shown.add(key);
         showBar(d);
         return true;
@@ -2065,19 +2068,20 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     /**
-     * The line-ups' bar on the screen, inside its safe area where the family put the pop-ups for a board where this one is
-     * (PopUps.at), up for all its pages (LineupsBar.showFor: longer than a pop-up's PopUps.hold), building in and out by
-     * itself (fading only with lighter motion). Tests call it with line-ups made already.
+     * The line-ups on the screen, inside its safe area clear of the board, toward where the family put the pop-ups
+     * (LineupsBar.at), in another game's own competition's colours for its line-ups, up for all its pages
+     * (LineupsBar.showFor: longer than a pop-up's PopUps.hold), building in and out by itself
+     * (fading only with lighter motion). Tests call it with line-ups made already.
      */
     void showBar(com.gathin.broadcast.LineupsBar.Data d) {
         int sw = getWidth(), sh = getHeight();
         long shows = com.gathin.broadcast.LineupsBar.showFor(d);
         if (sw <= 0 || sh <= 0 || shows <= 0) return;
         barAway(false);
-        com.gathin.broadcast.LineupsBar.Theme t = bug.lineupsTheme();
+        com.gathin.broadcast.LineupsBar.Theme t = d.compSlug.isEmpty() ? bug.lineupsTheme() : bug.lineupsTheme(d.compSlug);
         int[] size = com.gathin.broadcast.LineupsBar.size(sw, sh, t);
         boolean top = boardAtTop();
-        int[] at = com.gathin.broadcast.PopUps.at(BoardPrefs.notifyPlace(getContext(), top), sw, sh, boardRect.left, boardRect.top,
+        int[] at = com.gathin.broadcast.LineupsBar.at(BoardPrefs.notifyPlace(getContext(), top), sw, sh, boardRect.left, boardRect.top,
                 boardRect.width(), boardRect.height(), size[0], size[1]);
         com.gathin.broadcast.LineupsBar bar = new com.gathin.broadcast.LineupsBar(getContext());
         LayoutParams lp = new LayoutParams(size[0], size[1]);

@@ -251,13 +251,13 @@ public class ScreenPopUpsTest {
                 assertSame(what, root, up.getParent());
                 root.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
                 root.layout(0, 0, W, H);
-                // in the board's look, its size; inside the picture's safe area, where the family put the pop-ups (PopUps.at)
+                // in the board's look, its size; inside the picture, clear of the board, toward where the family put the pop-ups (LineupsBar.at)
                 int[] size = com.gathin.broadcast.LineupsBar.size(W, H, b.bug.lineupsTheme());
                 Rect r = new Rect(up.getLeft(), up.getTop(), up.getRight(), up.getBottom());
                 assertEquals(what, size[0], r.width());
                 assertEquals(what, size[1], r.height());
                 assertTrue(what + " " + r, r.left >= 0 && r.right <= W && r.top >= 0 && r.bottom <= H);
-                int[] at = PopUps.at(place, W, H, BOARD_X, boardTop, b.bug.getWidth(), b.bug.getHeight(), r.width(), r.height());
+                int[] at = com.gathin.broadcast.LineupsBar.at(place, W, H, BOARD_X, boardTop, b.bug.getWidth(), b.bug.getHeight(), r.width(), r.height());
                 assertEquals(what, at[0], r.left);
                 assertEquals(what, at[1], r.top);
                 // up for every page (longer than a pop-up's six seconds), then gone
