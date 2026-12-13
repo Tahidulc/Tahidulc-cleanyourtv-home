@@ -40,10 +40,11 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Homefield TV's notifications popping up on screen as the broadcast lower third (LowerThird): every kind the board says,
- * in every look, drawn whole for the screen before it comes, about 600 px wide at 1080p where the family put it, never
- * over the board; the line-ups keeping their own bar; out of the board as before unless Pop up on screen is set; one at a
- * time, the rest waiting their turn; the board up all the while and after. Made-up clubs (Whitebrook v Riverside).
+ * Homefield TV's notifications popping up on screen: no longer the broadcast lower third (LowerThird, kept for what else
+ * uses it) but the board's own pop-out strip standing apart (PopOutAnywhereTest has the rest): every kind the board says,
+ * in every look, where the family put it, never over the board; the line-ups keeping their own bar; out of the board as
+ * before unless Pop up on screen is set; one at a time, the rest waiting their turn; the board up all the while and
+ * after. What the lower third reads from an alert is still as it was. Made-up clubs (Whitebrook v Riverside).
  */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -159,28 +160,23 @@ public class LowerThirdPopUpsTest {
         return n;
     }
 
-    @Test public void everyKindInEveryLookPopsUpAsTheLowerThirdWhereTheFamilyPutIt() {
+    @Test public void everyKindInEveryLookPopsUpAsTheBoardsStripWhereTheFamilyPutIt() {
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
         for (BoardBug.Style st : BoardBug.Style.values()) {
             BoardLayer l = layer(st, true);
-            LowerThird.Skin skin = l.bug.lowerThirdSkin();
-            assertNotNull(st.name(), skin);
             for (BoardDrop.Drop d : kinds(l)) {
                 String what = st + " " + d.chip;
                 out(l, d);
-                LowerThird.Frames f = l.drop.lowerThirdNow();
-                assertNotNull(what, f);
+                assertNull(what + ": not the lower third", l.drop.lowerThirdNow());
+                assertTrue(what, l.drop.detached());
                 assertSame(what, d, l.drop.showing());
-                // about 900 px of bar at 1080p, its frames drawn for this screen before it came, its view their size
+                assertSame(what, l.bug.stripLook(), l.drop.look);
                 Rect pop = l.popAt(), board = l.boardBox();
-                assertEquals(what, f.width, pop.width());
-                assertEquals(what, f.height, pop.height());
-                assertEquals(what, Math.round((LowerThird.NW + 2 * LowerThird.PAD_X) * LowerThird.scale(SW, SH)), pop.width());
                 assertFalse(what, Rect.intersects(pop, board));
                 // the lower-third centre: centred, in the bottom third, inside the safe area
                 assertTrue(what + " " + pop, Math.abs(pop.centerX() - SW / 2) <= 1 && pop.top > SH * 2 / 3);
                 assertTrue(what + " " + pop, pop.bottom <= SH - Math.round(SH * PopUps.SAFE));
-                assertTrue(what + ": drawn", opaque(draw(l.drop)) > 400);
+                assertTrue(what + ": drawn", opaque(draw(l.drop)) > 100);
             }
         }
     }
@@ -197,7 +193,8 @@ public class LowerThirdPopUpsTest {
         assertNull("the line-ups: their own smaller bar", l.drop.lowerThirdNow());
         assertFalse(BoardDrop.lowerThird(lineups()));
         out(l, l.goalDrop(1, "J. Smith", "23'"));
-        assertNotNull(l.drop.lowerThirdNow());
+        assertTrue(l.drop.detached());
+        assertNull("the board's own strip, not the lower third", l.drop.lowerThirdNow());
     }
 
     @Test public void theBoardsGoalReadsAsTheLowerThirdHasIt() {
@@ -240,7 +237,8 @@ public class LowerThirdPopUpsTest {
             l.drop(d);
         }
         assertSame(a, l.drop.showing());
-        assertNotNull(l.drop.lowerThirdNow());
+        assertTrue(l.drop.detached());
+        assertNull(l.drop.lowerThirdNow());
         assertEquals(2, l.queued().size());
         // one page: in, about six seconds, then out; the board up beside it all the while
         long held = l.drop.showFor(PopUps.IN_MS + PopUps.HOLD_MS);
@@ -253,9 +251,9 @@ public class LowerThirdPopUpsTest {
         idle(PopUps.OUT_MS + 600);
         // the two substitutions: a page each, held for both
         assertSame(b, l.drop.showing());
-        assertEquals(2, l.drop.lowerThirdNow().pageCount());
+        assertEquals(2, BoardDrop.pageCount(b));
         long both = l.drop.showFor(PopUps.IN_MS + PopUps.HOLD_MS);
-        assertEquals(LowerThird.showFor(2) - LowerThird.OUT_MS, both);
+        assertTrue(both >= PopUps.IN_MS + PopUps.HOLD_MS);
         idle(both + PopUps.OUT_MS + 600);
         assertSame(c, l.drop.showing());
         assertTrue(l.queued().isEmpty());

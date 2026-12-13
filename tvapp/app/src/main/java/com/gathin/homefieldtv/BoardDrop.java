@@ -75,6 +75,11 @@ final class BoardDrop extends BoardSide {
          */
         String playerId = "", mark = "", assist = "";
         Bitmap assistPhoto;
+        /**
+         * The board's own goal or full time standing on its own (a pop-up on screen, no board beside it to say the clubs
+         * and the score): the score it says between both crests, as another game's does (null: as it is).
+         */
+        String alone;
     }
 
     /** A tag's marks: a star (a goal's milestone), a little yellow card (a ban near). */
@@ -181,18 +186,135 @@ final class BoardDrop extends BoardSide {
         Drop was = drop;
         drop = d;
         float most = 0;
-        for (int p = 0; p < pageCount(d); p++) {
+        for (int p = 0; p < pages(d); p++) {
             most = Math.max(most, d.subs != null ? subsLay(null, p, 0, h, 0, 255, false) : lay(null, part(p), 0, h, 0, 255, 1e6f, 0)[0]);
         }
         drop = was;
         givenH = h;
         nameCap = 0f;
-        // (a pop-up on screen keeps a place of its own for the competition's icon at its far end too)
-        float natural = most + ends(look, unit, h, tuck, true), res = look.flush || detached ? markWidth(h) + unit * 0.3f : 0f;
+        // (on screen too, the same strip as out of the board: a place for the logo only where the look has one)
+        float natural = most + ends(look, unit, h, tuck, true), res = look.flush ? markWidth(h) + unit * 0.3f : 0f;
         // the logo only where it has a place of its own beside the words: never over them
         markOn = res > unit * 0.3f && natural + res <= room;
         givenW = Math.round(Math.min(room, natural + (markOn ? res : 0f)));
+        // VAR's explanation growing under it: room enough across for its words in a few lines
+        if (explains(d)) givenW = Math.max(givenW, Math.min(room, Math.round(unit * WHY_UNITS)));
         return givenW;
+    }
+
+    // ---- VAR's explanation under a pop-up on screen ------------------------------------------------------------------
+
+    /** The explanation's panel is at least this many board heights across. */
+    static final float WHY_UNITS = 13f;
+    /** The decision on its own first for this long once it is in, then its explanation grows down under it over GROW_MS. */
+    static final long STEP_MS = 2_000L, GROW_MS = 380L;
+    /** The explanation's words laid out once for the panel (null: none). */
+    private android.text.StaticLayout whyLines;
+    private Drop whyFor;
+    private final android.text.TextPaint whyText = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private ValueAnimator growing;
+    private final Runnable growRun = this::growDown;
+
+    /** Pure: the words that explain a VAR decision (its WHY, or its page after the decision; null: none). */
+    static String whyOf(Drop d) {
+        if (d == null || d.varCheck) return null;
+        if (d.why != null && d.why.text != null && !d.why.text.isEmpty()) return d.why.text;
+        if ("VAR".equals(d.chip) && d.pages != null && d.pages.length > 1 && d.pages[1].length > 1 && "Why".equals(d.pages[1][0])
+                && d.pages[1][1] != null && !d.pages[1][1].isEmpty()) return d.pages[1][1];
+        return null;
+    }
+
+    /** Whether d's explanation grows under it here (a pop-up on screen) rather than turning up as its next page. */
+    boolean explains(Drop d) {
+        return detached && whyOf(d) != null;
+    }
+
+    /** Whether d's explanation is laid out ready under it (explain()). */
+    private boolean explained(Drop d) {
+        return whyLines != null && whyFor == d && explains(d);
+    }
+
+    /** The pages d turns through here: a decision explained under it has one. */
+    private int pages(Drop d) {
+        return explains(d) ? 1 : pageCount(d);
+    }
+
+    /**
+     * The panel for d's explanation under its strip, w wide, laid out once now (after widthFor): its height, px, kept as
+     * the room under the strip (0: none, d not explained here).
+     */
+    int explain(Drop d, int w) {
+        String why = explains(d) ? whyOf(d) : null;
+        whyFor = d;
+        if (why == null || w <= 0) {
+            whyLines = null;
+            panel(0);
+            return 0;
+        }
+        float pad = unit * 0.3f;
+        whyText.setTypeface(plain.getTypeface());
+        whyText.setTextSize(unit * 0.36f);
+        int textW = Math.max(1, Math.round(w - 2 * pad - (look.apart ? givenH * 0.3f : 0f)));
+        whyLines = android.text.StaticLayout.Builder.obtain(why, 0, why.length(), whyText, textW)
+                .setAlignment(android.text.Layout.Alignment.ALIGN_NORMAL).setLineSpacing(0f, 1.12f).setIncludePad(false).build();
+        int px = Math.round(pad * 0.7f + unit * 0.42f + unit * 0.1f + whyLines.getHeight() + pad * (look.apart ? 1.6f : 1f));
+        panel(px);
+        return px;
+    }
+
+    /** The explanation's words as laid out (tests): null when none is. */
+    android.text.StaticLayout whyLines() {
+        return whyLines;
+    }
+
+    /** The explanation growing down under the decision, with the swish as a page turns. */
+    private void growDown() {
+        if (!isOut() || !explained(drop) || panel <= 0) return;
+        if (growing != null) growing.cancel();
+        swish();
+        ValueAnimator va = ValueAnimator.ofFloat(grow, 1f);
+        va.setDuration(GROW_MS);
+        va.addUpdateListener(a -> {
+            grow = (float) a.getAnimatedValue();
+            invalidate();
+        });
+        growing = va;
+        va.start();
+    }
+
+    /** Previews and tests: the explanation grown this far (0 to 1) at once. */
+    void growNow(float g) {
+        removeCallbacks(growRun);
+        if (growing != null) growing.cancel();
+        grow = Math.max(0f, Math.min(1f, g));
+        invalidate();
+    }
+
+    /** How far the explanation has grown (tests). */
+    float grown() {
+        return grow;
+    }
+
+    @Override protected void under(Canvas cv, int w, int h, float below) {
+        if (whyLines == null) return;
+        float pad = unit * 0.3f, x = start, y = h + pad * 0.7f;
+        int a = 255;
+        // a hairline between the decision and why, in its quieter ink
+        fill.setColor(look.dim);
+        fill.setAlpha(Math.round(((look.dim >>> 24) / 255f) * 70));
+        cv.drawRect(x, h, w - pad, h + Math.max(1f, unit * 0.03f), fill);
+        fill.setAlpha(255);
+        chipText.setTextSize(unit * 0.3f);
+        chipText.setColor(look.light ? VarExplained.CYAN_ON_LIGHT : VarExplained.CYAN);
+        chipText.setAlpha(a);
+        chipText.setTextAlign(Paint.Align.LEFT);
+        Paint.FontMetrics fm = chipText.getFontMetrics();
+        cv.drawText("WHY", x, y + unit * 0.21f - (fm.ascent + fm.descent) / 2f, chipText);
+        whyText.setColor(look.ink);
+        cv.save();
+        cv.translate(x, y + unit * 0.42f + unit * 0.1f);
+        whyLines.draw(cv);
+        cv.restore();
     }
 
     /**
@@ -226,6 +348,8 @@ final class BoardDrop extends BoardSide {
         turning = va;
         va.start();
         postDelayed(startRun, TURN_MS + RUN_WAIT_MS);
+        grow = 0f;
+        if (explained(d)) postDelayed(growRun, TURN_MS + STEP_MS);
     }
 
     /** The alert out now (null when none is). */
@@ -246,9 +370,12 @@ final class BoardDrop extends BoardSide {
         turn = 1f;
         run = 0f;
         pageAt = shownAt + SLIDE_MS;
+        grow = 0f;
         slideOut();
         postDelayed(startRun, SLIDE_MS + RUN_WAIT_MS);
-        if (lt == null && pageCount(d) > 1) postDelayed(nextPage, SLIDE_MS + pageFor(0));
+        if (lt == null && pages(d) > 1) postDelayed(nextPage, SLIDE_MS + pageFor(0));
+        // VAR's decision on its own first, then its explanation growing down under it
+        if (explained(d)) postDelayed(growRun, SLIDE_MS + STEP_MS);
         // The red card's swing and VAR's check each with their own quiet sound as they come out.
         removeCallbacks(cardSound);
         removeCallbacks(varSound);
@@ -286,7 +413,11 @@ final class BoardDrop extends BoardSide {
     long showFor(long least) {
         if (drop == null) return least;
         if (lt != null) return Math.max(least, LowerThird.showFor(lt.pageCount()) - LowerThird.OUT_MS);
-        int n = pageCount(drop);
+        // VAR's decision explained under it: the decision, then its explanation for as long as its words take to read
+        if (explained(drop)) {
+            return Math.max(least, SLIDE_MS + STEP_MS + GROW_MS + com.gathin.broadcast.PopUps.reading(whyOf(drop)));
+        }
+        int n = pages(drop);
         if (n == 1) return Math.max(least, SLIDE_MS + RUN_WAIT_MS + runTime(0) + RUN_END_MS);
         long all = SLIDE_MS;
         for (int p = 0; p < n; p++) all += pageFor(p) + (p > 0 ? TURN_MS : 0);
@@ -300,7 +431,7 @@ final class BoardDrop extends BoardSide {
         removeCallbacks(ltNext);
         drop = d;
         chipColour = d.colour == PLAIN ? look.block : d.colour;
-        page = Math.max(0, Math.min((lt != null ? lt.pageCount() : pageCount(d)) - 1, pg));
+        page = Math.max(0, Math.min((lt != null ? lt.pageCount() : pages(d)) - 1, pg));
         turn = 1f;
         run = along;
         pageAt = 0;
@@ -312,6 +443,7 @@ final class BoardDrop extends BoardSide {
         removeCallbacks(ltNext);
         removeCallbacks(nextPage);
         removeCallbacks(startRun);
+        removeCallbacks(growRun);
         if (turning != null) turning.cancel();
         if (running != null) running.cancel();
         turn = 1f;
@@ -361,7 +493,7 @@ final class BoardDrop extends BoardSide {
     }
 
     private void nextPage() {
-        if (!isOut() || drop == null || page >= pageCount(drop) - 1) return;
+        if (!isOut() || drop == null || page >= pages(drop) - 1) return;
         if (running != null) running.cancel();
         page++;
         swish();
@@ -379,7 +511,7 @@ final class BoardDrop extends BoardSide {
         turning = va;
         va.start();
         postDelayed(startRun, TURN_MS + RUN_WAIT_MS);
-        if (page < pageCount(drop) - 1) postDelayed(nextPage, TURN_MS + pageFor(page));
+        if (page < pages(drop) - 1) postDelayed(nextPage, TURN_MS + pageFor(page));
     }
 
     // ---- the broadcast lower third (Pop up on screen) -----------------------------------------------------------------
@@ -520,6 +652,12 @@ final class BoardDrop extends BoardSide {
             o.head = colon > 0 ? s.substring(0, colon) : "";
             o.headColour = legible(club == 0 ? look.ink : club, look.light);
             o.line = colon > 0 ? s.substring(colon + 2) : s;
+        } else if (d.own && detached && d.alone != null) {
+            // On its own away from the board: both crests round the score, as another game's, and who and when.
+            o.crestA = d.homeCrest;
+            o.head = d.alone;
+            o.crestB = d.awayCrest;
+            o.line = d.line;
         } else if (d.own) {
             o.crestA = d.side == 1 ? d.homeCrest : d.side == 2 ? d.awayCrest : null;
             if (d.line.isEmpty()) {
@@ -998,7 +1136,7 @@ final class BoardDrop extends BoardSide {
 
     @Override protected float markRoom(float h) {
         float mw = markWidth(h);
-        return markOn && mw > 0f && (look.flush || detached) ? mw + unit * 0.3f : 0f;
+        return markOn && mw > 0f && look.flush ? mw + unit * 0.3f : 0f;
     }
 
     /** Pure: the line's text size and text for the room it has (Tiles): the size cut up to 15 %, then the words ellipsised. */

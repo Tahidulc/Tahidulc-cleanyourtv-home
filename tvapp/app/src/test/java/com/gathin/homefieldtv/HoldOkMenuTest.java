@@ -231,6 +231,7 @@ public class HoldOkMenuTest {
                 "Alerts beside the board:  ‹  On  ›",
                 "Notifications:  ‹  Pop out of the board  ›  ·  every kind, in the board's look",
                 "Pop-ups, board at the top:  ‹  Lower-third centre  ›  ·  only with Pop up on screen: choosing one turns it on",
+                "Pop-up size:  ‹  1.5×  ›  ·  only with Pop up on screen",
                 "VAR explained:  ‹  Off  ›",
                 "Kick-off and goal pop-ups:  ‹  In my scoreboard's look  ›",
                 "Goal animation:  ‹  As today  ›",
@@ -593,6 +594,9 @@ public class HoldOkMenuTest {
         downTo(a, b, BoardMenu.M_ALERTS);
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertFalse(BoardPrefs.dropsOn(app));
+        downTo(a, b, BoardMenu.M_NOTIFY_SIZE);
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals(com.gathin.broadcast.PopUps.SIZE_TWICE, BoardPrefs.notifySize(app));
         downTo(a, b, BoardMenu.M_VAR);
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertFalse(BoardPrefs.varExplainedOn(app));

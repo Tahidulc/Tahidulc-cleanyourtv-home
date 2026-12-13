@@ -423,6 +423,15 @@ final class BoardPrefs {
         prefs(c).edit().putString(key, com.gathin.broadcast.PopUps.place(place, boardTop)).apply();
     }
 
+    /** How big a pop-up on screen is against the board's own strip (PopUps.SIZES; 1.5x unless chosen), synced as board.notify.size. */
+    static String notifySize(Context c) {
+        return com.gathin.broadcast.PopUps.size(prefs(c).getString(com.gathin.broadcast.PopUps.KEY_SIZE, null));
+    }
+
+    static void setNotifySize(Context c, String size) {
+        prefs(c).edit().putString(com.gathin.broadcast.PopUps.KEY_SIZE, com.gathin.broadcast.PopUps.size(size)).apply();
+    }
+
     /** VAR explained: a check out of the board as it starts, then the decision and its why. On unless off. */
     static boolean varExplainedOn(Context c) {
         return prefs(c).getBoolean("var", true);

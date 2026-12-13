@@ -161,6 +161,11 @@ final class BoardMenus {
                         ScoreBoard.setNotifyMode(c, com.gathin.broadcast.PopUps.SCREEN);
                     });
         }
+        // how big they are against the board's own strip (the board's size, 1.5x, 2x)
+        String[] sizes = com.gathin.broadcast.PopUps.SIZES, sizeWords = new String[sizes.length];
+        for (int i = 0; i < sizes.length; i++) sizeWords[i] = com.gathin.broadcast.PopUps.sizeWords(sizes[i]);
+        m.choice(p, "Pop-up size", "Only with Pop up on screen: against the board's own", sizes, sizeWords, ScoreBoard.notifySize(c),
+                v -> ScoreBoard.setNotifySize(c, v));
         // the strap, the classic, the fifteen pop-up looks (PopLooks, the same on Homefield TV) and off
         String[] popStyles = com.gathin.broadcast.PopLooks.styles(), popWords = new String[popStyles.length];
         for (int i = 0; i < popStyles.length; i++) popWords[i] = popupWords(c, popStyles[i]);

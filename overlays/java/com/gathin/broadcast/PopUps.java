@@ -3,9 +3,11 @@ package com.gathin.broadcast;
 /**
  * Where the scoreboard's notifications show, as Homefield TV and the phone both have it (each in its board settings, the
  * same three settings synced between them): popping out of the board as they always have (the default, OUT), or popping
- * up on the screen (SCREEN) as a card of their own, drawn by the same alert code in the board's look (its colours, fonts,
- * crests, competition icon and corners), standing apart from the board. Every kind of notification goes the same way:
- * goals, cards, substitutions, kick-off, half and full time, the minutes added, VAR and the rest. No big centre pop-up.
+ * up on the screen (SCREEN) as the board's own pop-out strip, exactly what slides out of the board in its look, detached
+ * and standing apart from it: round at both ends, half as big again unless the family chose the board's size or twice
+ * (SIZES), a goal and full time saying both crests round the score as another game's do. Every kind of notification goes
+ * the same way: goals, cards, substitutions, kick-off, half and full time, the minutes added, VAR and the rest (the
+ * line-ups keep their own bar). No big centre pop-up.
  *
  * <p>Where a pop-up goes follows the board's place on its own: with the board in the top half, the lower-third centre
  * unless the family chose under the board (a gap between) or the corner opposite; with it in the bottom half, above the
@@ -13,9 +15,11 @@ package com.gathin.broadcast;
  * apart, one for a board at the top and one for a board at the bottom. Wherever it goes it stays in the 5 % safe area and
  * clear of the board.
  *
- * <p>It comes and goes flat (no glow, no blur): sliding IN_MS in (up from below where it ends in the lower half, down in
- * the upper half) as it fades in, held HOLD_MS, fading out OUT_MS where it is. One at a time, the next waiting its turn
- * (the hosts' queues). On the lighter tiers a plain fade, nothing moving.
+ * <p>It comes and goes flat (no glow, no blur): unfolding from its own edge over UNFOLD_MS as the board's pop-outs slide
+ * out from under it (far end first), from the screen's edge a corner stands against, else from its left (crest) end
+ * (unfoldsFromRight), with the board's swish; held HOLD_MS; folding back to that edge with the swish again. One at a time,
+ * the next waiting its turn (the hosts' queues). On the lighter tiers a plain fade, nothing moving: in over IN_MS, out over
+ * OUT_MS.
  *
  * <p>Pure: no Android here, so both apps and their tests share it.
  */
@@ -37,6 +41,15 @@ public final class PopUps {
     public static final String SYNC_MODE = "board.notify", SYNC_TOP = "board.notify.top", SYNC_BOTTOM = "board.notify.bottom";
     /** The keys both apps keep them under, in their scoreboard's preferences. */
     public static final String KEY_MODE = "notify", KEY_TOP = "notify_top", KEY_BOTTOM = "notify_bottom";
+    /** How big a pop-up on screen is against the board's own strip (SIZES), synced as board.notify.size. */
+    public static final String SYNC_SIZE = "board.notify.size", KEY_SIZE = "notify_size";
+    /** The sizes: the board's own strip's, half as big again (the default), twice. */
+    public static final String SIZE_BOARD = "1", SIZE_HALF = "1.5", SIZE_TWICE = "2";
+    public static final String[] SIZES = {SIZE_BOARD, SIZE_HALF, SIZE_TWICE};
+    /** Unfolding from its edge, and folding back, in ms: as the board's pop-outs slide out from under it. */
+    public static final long UNFOLD_MS = 420L;
+    /** VAR's explanation under its strip: on screen a second for every four of its words longer, 3 to 10 s more. */
+    public static final long READ_MIN_MS = 3_000L, READ_MAX_MS = 10_000L, READ_PER_WORD_MS = 250L;
 
     /** In, held, out, in ms. */
     public static final long IN_MS = 300L, HOLD_MS = 6_000L, OUT_MS = 250L;
@@ -82,6 +95,72 @@ public final class PopUps {
     /** Pure: the setting in words. */
     public static String modeWords(String mode) {
         return SCREEN.equals(mode) ? "Pop up on screen" : "Pop out of the board";
+    }
+
+    /** Pure: the size as kept (anything else, or nothing: half as big again). */
+    public static String size(String kept) {
+        for (String z : SIZES) if (z.equals(kept)) return z;
+        return SIZE_HALF;
+    }
+
+    /** Pure: how many times the board's own strip a pop-up on screen is drawn, for a size as kept. */
+    public static float scale(String kept) {
+        switch (size(kept)) {
+            case SIZE_BOARD: return 1f;
+            case SIZE_TWICE: return 2f;
+            default: return 1.5f;
+        }
+    }
+
+    /** Pure: a size in words. */
+    public static String sizeWords(String kept) {
+        switch (size(kept)) {
+            case SIZE_BOARD: return "Board size";
+            case SIZE_TWICE: return "2\u00d7";
+            default: return "1.5\u00d7";
+        }
+    }
+
+    /**
+     * Pure: whether a pop-up pw wide at x, at its place (as kept, for a board at the top or the bottom), unfolds from its
+     * right edge (else its left): a corner from the screen's edge it stands against, the lower-third centre and the banner
+     * from their left (crest) end, under, above and the opposite corner from the side of the screen they are on.
+     */
+    public static boolean unfoldsFromRight(String kept, boolean boardTop, int x, int pw, int sw) {
+        switch (place(kept, boardTop)) {
+            case LOWER_THIRD:
+            case BANNER:
+            case BOTTOM_LEFT:
+            case TOP_LEFT:
+                return false;
+            case BOTTOM_RIGHT:
+            case TOP_RIGHT:
+                return true;
+            default:
+                return x + pw / 2f > sw / 2f;
+        }
+    }
+
+    /** The level of a pop-up's own sounds under the programme (its commentary): about -12 dB, as Homefield TV's pop-ups. */
+    public static final float LEVEL = 0.25f;
+
+    /** Pure: the gain that plays a pop-up's swish at LEVEL with every board sound scaled by level (Sfx.level). */
+    public static float gain(float level) {
+        return level <= 0f ? 0f : Math.min(1f, LEVEL / level);
+    }
+
+    /** Pure: how much longer an explanation of these words stays on screen: a second for every four, 3 to 10 s. */
+    public static long reading(String words) {
+        int n = 0;
+        boolean in = false;
+        if (words != null) {
+            for (int i = 0; i < words.length(); i++) {
+                boolean w = !Character.isWhitespace(words.charAt(i));
+                if (w && !in) n++;
+                in = w;
+            }
+        }
+        return Math.max(READ_MIN_MS, Math.min(READ_MAX_MS, n * READ_PER_WORD_MS));
     }
 
     /** Pure: a place in words. */
