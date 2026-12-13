@@ -10,7 +10,8 @@ import android.graphics.RectF;
  * The stats beside the scoreboard's two drawn parts the TV's and the phone's BoardStats share (SideStats' "player" and
  * "map"): a player's picture in a round frame in his side's colour (his initials on it when there is none), and a small
  * pitch with every shot on it (the home side shooting right, a dot each, bigger the better the chance, solid on target,
- * a ring off it, gold for a goal). Every paint and path made once: nothing is made while drawing.
+ * a ring off it, gold for a goal). Every paint and path made once: nothing is made while drawing. And each page's own
+ * size: its box hugging what it shows (at least LEAST board heights, at most MOST_SHARE of the screen, a long line in two).
  */
 public final class StatArt {
     /** A goal's gold, as the shot map's. */
@@ -78,6 +79,49 @@ public final class StatArt {
         int sp = n.lastIndexOf(' ');
         return sp < 0 ? n.substring(0, 1).toUpperCase(java.util.Locale.UK)
                 : (n.substring(0, 1) + n.substring(sp + 1, sp + 2)).toUpperCase(java.util.Locale.UK);
+    }
+
+    // ---- each page's own size (the boards' BoardStats) ------------------------------------------------------------------
+
+    /** A page's box at least this many board heights wide (a short stat is never a sliver), and at most this share of the screen. */
+    public static final float LEAST = 3.6f, MOST_SHARE = 0.4f;
+
+    /**
+     * Pure: the widest a page's box may be, room the room beside the board, screen the screen's width, unit the board's
+     * height: MOST_SHARE of the screen (six board heights at the least, for a small screen), never more than room.
+     */
+    public static float most(float room, float screen, float unit) {
+        return Math.max(1f, Math.min(room, Math.max(screen * MOST_SHARE, unit * 6f)));
+    }
+
+    /** Pure: a page's words' room: what it needs (need), at least least, at most room. */
+    public static float hug(float need, float least, float room) {
+        return Math.max(1f, Math.min(room, Math.max(need, least)));
+    }
+
+    /** Pure: the size between two pages' at t (0 the last, 1 this one), eased as the board's pages turn. */
+    public static float between(float last, float now, float t) {
+        float k = Math.max(0f, Math.min(1f, t));
+        k = 1f - (1f - k) * (1f - k) * (1f - k);
+        return last + (now - last) * k;
+    }
+
+    /**
+     * Where to break words in two lines so the longer of them is the shortest it can be (p at the size they are drawn): the
+     * space's index; -1 with no space. Measured at layout, never while drawing.
+     */
+    public static int wrapAt(Paint p, String s) {
+        if (s == null) return -1;
+        int best = -1;
+        float bestW = Float.MAX_VALUE;
+        for (int i = s.indexOf(' '); i > 0; i = s.indexOf(' ', i + 1)) {
+            float w = Math.max(p.measureText(s, 0, i), p.measureText(s, i + 1, s.length()));
+            if (w < bestW) {
+                bestW = w;
+                best = i;
+            }
+        }
+        return best;
     }
 
     /** The pitch's width over its height (105 by 68, as FotMob's). */

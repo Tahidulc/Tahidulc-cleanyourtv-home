@@ -122,6 +122,10 @@ public class BoardStatsBesideTest {
             StringBuilder worst = new StringBuilder();
             for (int i = 0; i < list.size(); i++) {
                 v.showNow(list, i, 1f);
+                // out now: laid out at its size (gone, it had none)
+                root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+                root.layout(0, 0, w, h);
+                assertEquals(w, v.getWidth());
                 for (int k = 0; k < 3; k++) v.draw(cv);
                 int layouts = v.layouts, n = 30;
                 long a0 = FrameMeter.allocated();
@@ -133,6 +137,89 @@ public class BoardStatsBesideTest {
             }
             b.recycle();
             assertTrue("pages that made too much a draw: " + worst, worst.length() == 0);
+        }
+    }
+
+    /** A stats view placed beside a board of this style, unit px high, w wide, h high. */
+    private BoardStats placed(BoardBug.Style style, float unit, int w, int h, List<String[]> list, int index) {
+        BoardBug bug = new BoardBug(app);
+        bug.style(style);
+        BoardStats v = new BoardStats(app);
+        v.place(bug.stripLook(), unit, 8, false);
+        FrameLayout root = new FrameLayout(app);
+        root.addView(v, new FrameLayout.LayoutParams(w, h));
+        // out first (it is gone, with no size, until it is)
+        v.showNow(list, index, 1f);
+        root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        root.layout(0, 0, w, h);
+        return v;
+    }
+
+    @Test public void eachPageHugsItsOwnStatAShortOneNarrowerThanALongOne() {
+        for (BoardBug.Style style : new BoardBug.Style[]{BoardBug.Style.SKY_STACK, BoardBug.Style.TEAM_CAPSULE, BoardBug.Style.BROADCAST_BAR}) {
+            for (int h : new int[]{52, 96}) {
+                float unit = 52 * 0.86f;
+                List<String[]> list = Arrays.asList(
+                        new String[]{"Possession", "61%", "39%", "bar"},
+                        new String[]{"Top rated", "Bennett", "8.3", "player", "1", "Ayo Bennett"},
+                        new String[]{"League table", "3rd · 41 pts", "11th · 30 pts", "text"});
+                BoardStats v = placed(style, unit, 760, h, list, 0);
+                int w = v.widthFor(list, h, 760);
+                float[] each = v.pageWidths();
+                String where = style + " h " + h;
+                assertEquals(where, 3, each.length);
+                // the widest page is the view's width; the short ones are narrower than it, each at least LEAST board heights
+                assertTrue(where + ": possession " + each[0] + " table " + each[2], each[0] < each[2]);
+                assertTrue(where + ": top rated " + each[1] + " table " + each[2], each[1] < each[2]);
+                assertTrue(where + ": the view " + w + " as wide as its widest page " + each[2], Math.abs(w - each[2]) <= 1f);
+                for (float e : each) assertTrue(where + ": at least LEAST " + e, e >= com.gathin.broadcast.StatArt.LEAST * unit - 0.5f);
+                // the ground drawn as wide as the page out now, never the view's whole width for a short one
+                Bitmap b = Bitmap.createBitmap(760, h, Bitmap.Config.ARGB_8888);
+                v.draw(new Canvas(b));
+                int right = 0;
+                for (int x = 759; x >= 0 && right == 0; x--) if ((b.getPixel(x, h / 2) >>> 24) > 0) right = x + 1;
+                assertTrue(where + ": possession's ground ends at " + right + ", its box " + each[0], Math.abs(right - each[0]) <= 2);
+                b.recycle();
+            }
+        }
+    }
+
+    @Test public void aTinyStatKeepsTheLeastWidthAndALongLineGoesInTwoWithinTheMost() {
+        for (int h : new int[]{52, 96}) {
+            float unit = 52 * 0.86f;
+            String longLine = "Harbourside's xG 2.8 · 0 goals from 31 shots and 9 big chances — wasteful in front of goal";
+            List<String[]> list = Arrays.asList(
+                    new String[]{"VAR", "Goal", "", "one"},
+                    new String[]{"xG story", longLine, "", "one"},
+                    new String[]{"Who's on top", BoardStatsBesideTest.everyKind().get(5)[1], longLine, "wave"});
+            BoardStats v = placed(BoardBug.Style.SKY_STACK, unit, 1900, h, list, 0);
+            float most = com.gathin.broadcast.StatArt.most(1900, app.getResources().getDisplayMetrics().widthPixels, unit);
+            int w = v.widthFor(list, h, 1900);
+            assertTrue("h " + h + ": never wider than the most " + w + " > " + most, w <= most + 0.5f);
+            BoardStats sized = placed(BoardBug.Style.SKY_STACK, unit, w, h, list, 0);
+            float[] each = sized.pageWidths();
+            assertEquals("h " + h + ": the least", com.gathin.broadcast.StatArt.LEAST * unit, each[0], 1f);
+            for (int i = 1; i < 3; i++) {
+                BoardStats.Parts p = sized.parts(list.get(i), h, w - sized.around(h), false);
+                assertTrue("h " + h + " " + list.get(i)[0] + ": in two lines", p.lines != null && p.lines.length == 2);
+                assertEquals("h " + h + " " + list.get(i)[0] + ": all of its words", longLine, p.lines[0] + " " + p.lines[1]);
+                assertEquals("h " + h + " " + list.get(i)[0] + ": drawn at its size", 1f, p.k, 0f);
+                for (float[] bx : p.boxes) assertTrue(list.get(i)[0] + ": in the strip", bx[1] >= -0.5f && bx[3] <= h + 0.5f && bx[2] <= p.inner + 0.5f);
+            }
+        }
+        // a line in two never over the name, nor its lines over each other
+        float unit = 44f;
+        for (boolean two : new boolean[]{false, true}) {
+            float h = two ? unit * 2f : unit * 1.1f;
+            BoardStats.Parts p = BoardStats.layout("one", unit * 2, unit * 5, 0, 0, 0, unit, h, 0f, unit * 8, two,
+                    new String[]{"one line", "and another"}, false);
+            assertEquals(3, p.boxes.size());
+            for (int i = 0; i < 3; i++) {
+                for (int j = i + 1; j < 3; j++) {
+                    float[] a = p.boxes.get(i), b = p.boxes.get(j);
+                    assertFalse("two " + two + ": " + i + " over " + j, a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]);
+                }
+            }
         }
     }
 
