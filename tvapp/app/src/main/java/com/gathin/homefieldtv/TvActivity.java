@@ -32,6 +32,8 @@ public final class TvActivity extends Activity {
     /** 07's shell: Homefield's mark, the tab bar or a screen's back line, the clock (over the pages, under overlays). */
     private TabBar tabs;
     private final List<Screen> stack = new ArrayList<>();
+    /** Ambient mode: the clock, the weather and drawn landscapes after the remote rests (Settings › Appearance). */
+    private Ambient ambient;
     private final Handler h = new Handler(Looper.getMainLooper());
     private boolean resumed, okDown, okLong;
 
@@ -135,6 +137,7 @@ public final class TvActivity extends Activity {
         FrameStats.start(this);
         live = new LiveTv(this, video);
         live.addListener(awake);
+        ambient = new Ambient(this, root);
         Library lib = Library.get(this);
         if (channelFirst) lib.holdRefresh(PlayChannel.QUIET_MS);
         lib.addListener(channels);
@@ -553,6 +556,7 @@ public final class TvActivity extends Activity {
         reopened = false;
         leftForOwn = false;
         stoppedAt = 0;
+        ambient.resumed();
         if (back && StartUp.cameBack(this)) return;
         Screen t = top();
         if (t != null) t.shown();
@@ -574,6 +578,7 @@ public final class TvActivity extends Activity {
         ReminderCard.front = null;
         Cast.release();
         h.removeCallbacks(minute);
+        ambient.paused();
         Screen t = top();
         if (t != null) t.hidden();
         // The stream let go whenever the app isn't on screen: the provider allows one at a time.
@@ -592,11 +597,19 @@ public final class TvActivity extends Activity {
         super.onActivityResult(request, result, data);
         // Search's microphone: Android's voice input answered.
         if (SearchScreen.heard(this, request, result, data)) return;
+        if (VoiceScreen.heard(this, request, result, data)) return;
         String said = com.gathin.homefieldtv.backups.BackupStore.picked(this, request, result, data);
         if (said != null) ExtraSettings.picked(this, said);
     }
 
+    /** Voice search's microphone allowed or not. */
+    @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(request, permissions, results);
+        VoiceScreen.permission(this, request, results);
+    }
+
     @Override protected void onDestroy() {
+        ambient.release();
         h.removeCallbacks(afterChannel);
         h.removeCallbacks(catalogueSleep);
         h.removeCallbacks(catalogueWake);
@@ -905,6 +918,16 @@ public final class TvActivity extends Activity {
         push(new SearchScreen(this));
     }
 
+    /** Voice search over the screen on top (the remote's microphone or search key, Search's microphone). */
+    void openVoice() {
+        if (!(top() instanceof VoiceScreen)) push(new VoiceScreen(this));
+    }
+
+    /** Ambient mode (Settings tells it of a new choice). */
+    Ambient ambient() {
+        return ambient;
+    }
+
     /** Search from the TV guide on one playlist (its id; null: every playlist's channels). */
     void openSearch(String playlist) {
         push(new SearchScreen(this, playlist));
@@ -1034,6 +1057,11 @@ public final class TvActivity extends Activity {
                 || code >= KeyEvent.KEYCODE_0 && code <= KeyEvent.KEYCODE_9;
     }
 
+    /** The remote's search and microphone keys. */
+    private static boolean voiceKey(int code) {
+        return code == KeyEvent.KEYCODE_SEARCH || code == KeyEvent.KEYCODE_VOICE_ASSIST;
+    }
+
     private static boolean isOk(int code) {
         return code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER
                 || code == KeyEvent.KEYCODE_BUTTON_A;
@@ -1043,6 +1071,8 @@ public final class TvActivity extends Activity {
         Screen s = top();
         int code = e.getKeyCode();
         if (s == null) return super.dispatchKeyEvent(e);
+        // The ambient screen up: any key takes it away and does nothing else; otherwise its wait starts again.
+        if (ambient != null && ambient.key(e)) return true;
         // A key that may change channel: the change's clock starts as it goes down (ZapClock, debug only).
         if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0 && zapKey(code)) {
             if (com.gathin.homefieldtv.engine.ZapClock.on) com.gathin.homefieldtv.engine.ZapClock.key();
@@ -1110,18 +1140,19 @@ public final class TvActivity extends Activity {
         }
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             // On 07's tab bar the guide and search keys are the shortcuts below (the page under it hasn't the remote).
-            boolean onBar = tabs.active() && (code == KeyEvent.KEYCODE_GUIDE || code == KeyEvent.KEYCODE_SEARCH);
+            boolean onBar = tabs.active() && (code == KeyEvent.KEYCODE_GUIDE || voiceKey(code));
             if (!onBar && s.key(code, e)) return true;
             // The remote's own shortcuts, from any screen.
             if (code == KeyEvent.KEYCODE_GUIDE) {
                 if (!(s instanceof GuideScreen)) fromHome(new GuideScreen(this, null));
                 return true;
             }
-            if (code == KeyEvent.KEYCODE_SEARCH) {
-                if (!(s instanceof SearchScreen)) openSearch();
+            // The remote's microphone or search key: voice search over the screen (VoiceScreen).
+            if (voiceKey(code)) {
+                if (e.getRepeatCount() == 0) openVoice();
                 return true;
             }
-        } else if (e.getAction() == KeyEvent.ACTION_UP && (code == KeyEvent.KEYCODE_GUIDE || code == KeyEvent.KEYCODE_SEARCH)) {
+        } else if (e.getAction() == KeyEvent.ACTION_UP && (code == KeyEvent.KEYCODE_GUIDE || voiceKey(code))) {
             return true;
         }
         return super.dispatchKeyEvent(e);

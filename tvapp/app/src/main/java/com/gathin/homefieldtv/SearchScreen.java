@@ -1,6 +1,5 @@
 package com.gathin.homefieldtv;
 
-import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -17,7 +16,6 @@ import android.text.TextPaint;
 import android.view.KeyEvent;
 import android.view.View;
 import android.widget.FrameLayout;
-import android.widget.Toast;
 
 import com.gathin.homefieldtv.engine.Catalog;
 import com.gathin.homefieldtv.engine.Channel;
@@ -456,18 +454,6 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
 
     // ---- voice ----------------------------------------------------------------------------------------------------
 
-    /** The microphone: Android's own voice input, its words typed into the field when it answers. */
-    private void listen() {
-        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_PROMPT, "Search");
-        try {
-            tv.startActivityForResult(i, VOICE);
-        } catch (ActivityNotFoundException | SecurityException e) {
-            Toast.makeText(tv, "This TV has no voice input for apps: type with the keyboard", Toast.LENGTH_LONG).show();
-        }
-    }
-
     /** Android's voice input answered (TvActivity): its words searched for. True when the answer was voice's. */
     static boolean heard(TvActivity tv, int request, int result, Intent data) {
         if (request != VOICE) return false;
@@ -614,7 +600,8 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
                 page.invalidate();
                 break;
             case MIC:
-                listen();
+                // Voice search's own screen (VoiceScreen: the waveform, the words as they come, three columns).
+                tv.openVoice();
                 break;
             case FIELD:
                 to(KEYS);

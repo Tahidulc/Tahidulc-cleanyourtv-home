@@ -1,0 +1,5 @@
+{"results":[
+ {"id":1,"name":"Millbrook","latitude":50.91,"longitude":-1.43,"elevation":20.0,"country_code":"GB","timezone":"Europe/London","country":"United Kingdom","admin1":"England"},
+ {"id":2,"name":"Millbrook","latitude":41.78,"longitude":-73.69,"country":"United States","admin1":"New York"},
+ {"id":3,"name":"Nowhere without a place"}
+],"generationtime_ms":0.5}
