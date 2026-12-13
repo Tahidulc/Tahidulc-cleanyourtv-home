@@ -3686,10 +3686,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     }
 
     /**
-     * The line-ups popped up on the screen: the broadcast line-up panel in the board's look (LineupsBar), inside the
-     * picture's safe area clear of the board, toward where the family put the pop-ups (LineupsBar.at), its pages each
-     * side's eleven then the benches, up for all of them (LineupsBar.showFor: longer than a pop-up's PopUps.hold), building in and out by itself
-     * (fading only with lighter motion).
+     * The line-ups popped up on the screen: one lower-third bar in the board's look (LineupsBar), inside the picture's
+     * safe area clear of the board, toward where the family put the pop-ups (LineupsBar.at), its pages each side's lines
+     * then its bench, up for all of them (LineupsBar.showFor: longer than a pop-up's PopUps.hold), building in and out by
+     * itself (fading only with lighter motion).
      */
     private void showLineupsPop(com.gathin.broadcast.LineupsBar.Data d) {
         ViewGroup parent = pop.getParent() instanceof ViewGroup ? (ViewGroup) pop.getParent() : null;

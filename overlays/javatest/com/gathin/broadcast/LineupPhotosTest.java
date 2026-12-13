@@ -265,7 +265,7 @@ public class LineupPhotosTest {
         AtomicInteger redrawn = new AtomicInteger();
         LineupPhotos.Source slow = (c, name, shortName, club, id, px) -> LineupsBarTest.solid(0xFFFF0000);
         assertEquals(0, LineupPhotos.fill(RuntimeEnvironment.getApplication(), d, slow, later::add, redrawn::incrementAndGet));
-        long mid1 = LineupsBar.IN_MS + LineupsBar.PAGE_MS;
+        long mid1 = LineupsBar.IN_MS + LineupsBar.PAGE_MS / 2;
         RectF keeper = LineupsBarTest.tiles(d, 0).get(0);
         int[] shirt = LineupsBarTest.shirtSpot(keeper), photo = LineupsBarTest.photoSpot(keeper);
         // straight away, a silhouette in the kit where the photo hasn't come

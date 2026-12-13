@@ -532,6 +532,9 @@ public class ScreenPopUpsTest {
                     assertFalse(what + " over the board " + r + " " + board, Rect.intersects(r, board));
                     int mx = Math.round(SW * PopUps.SAFE), my = Math.round(SH * PopUps.SAFE);
                     assertTrue(what + " " + r, r.left >= mx && r.right <= SW - mx && r.top >= my && r.bottom <= SH - my);
+                    // a bar along the screen, not a panel over it: low, most of the width; at the foot under a board at the top
+                    assertTrue(what + " " + r, r.height() < SH / 4 && r.width() > SW / 2);
+                    if (top && PopUps.LOWER_THIRD.equals(place)) assertTrue(what + " " + r, r.top > SH / 2);
                     long shows = com.gathin.broadcast.LineupsBar.showFor(d);
                     assertTrue(what, shows > PopUps.HOLD_MS);
                     idle(shows - 1_000);
