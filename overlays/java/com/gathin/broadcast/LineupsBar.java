@@ -2,11 +2,12 @@ package com.gathin.broadcast;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
@@ -15,38 +16,44 @@ import android.view.View;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 /**
- * The pre-match line-ups over the picture, for a scoreboard whose Notifications pop up on the screen (the TV's BoardLayer,
- * the phone's ScoreBoard), as a classic sports broadcast's line-up graphic: one wide panel in the board's own colours
- * (Theme.of the board's look), the same design for the game being watched and for any other game's line-ups.
+ * The pre-match line-ups as one lower-third bar over the picture, for a scoreboard whose Notifications pop up on the screen
+ * (the TV's BoardLayer, the phone's ScoreBoard), themed by the board's own look (Theme.of the board's style), the one design
+ * for the game being watched and for any other game's line-ups (in that game's competition's colours).
  *
- * A side's page: a header in the side's kit with its crest, its name in capitals and its formation, the "LINE-UPS" tab at
- * its right in the board's colour (the competition's icon, the kick-off, the pages' dots); under it the eleven as the
- * formation's rows on a faint pitch (the attack at the top, the keeper at the foot), each player a card: his photo's head
- * and shoulders on a soft tile in his kit's colours, his shirt number in a bold box, a gold C for the captain, his surname
- * in capitals on a bar under it; and the side's bench along the foot in a slim strip, each with a small photo. A player
- * whose photo has not come (or who has none) is a clean silhouette in the kit with his number on its chest, never the
- * crest; a photo arriving later (LineupPhotos) is drawn at once. The last page is both benches, side by side.
+ * A tab above it at the left: the competition's icon, "LINE-UPS · Kick-off 20:00". The team block at the bar's left end in
+ * the side's kit (TilesBoard's: its body, its pattern faint): the crest, the name, "4-3-3 · STARTING XI", and under them the
+ * page's line (GOALKEEPER · DEFENCE, MIDFIELD, ATTACK, BENCH) with the side's pages' dots. Then the page's players, four or
+ * five across, as a broadcast's line-up: each his photo's head and shoulders on a soft tile in his kit, standing on the
+ * bar's foot and rising a little over its top, and beside it his shirt number in a bold box (a gold C for the captain), his
+ * surname in capitals and his position under it. A player whose photo has not come (or who has none) is a clean silhouette
+ * in the kit with his number on its chest, never the crest; a photo arriving later (LineupPhotos) is drawn at once. No
+ * loading or time bar.
  *
- * Three pages: the home side, the away side, the benches. A side's page is up as long as its two pages were before (its
- * keeper and defence, then its midfield and attack: 2 PAGE_MS and a TURN_MS), the benches PAGE_MS, so the whole is up as
- * long as before. The next page slides in from the right as the one before slides out (TURN_MS); the panel opens from its
- * middle in IN_MS and closes in OUT_MS; with lighter motion everything only fades. Every page is laid out once before it
- * is drawn (prepare), so a frame only draws: no measuring, no new objects. No loading or time bar.
+ * Each side's pages: its eleven by line, five at most to a page (the keeper with the defence when they fit), PAGE_MS each;
+ * then its bench, six at most to a page in cards a little smaller, BENCH_MS each; the home side, then the away side. The
+ * next page's players slide in from the right as the ones before slide out to the left (TURN_MS), the team block's words
+ * cross-fading; the bar builds in in IN_MS and out in OUT_MS; with lighter motion everything only fades. Every page is laid
+ * out once before it is drawn (prepare), so a frame only draws: no measuring, no new objects. Drawn, not built of views.
  */
 public final class LineupsBar extends View {
     /** Where ESPN's line-up rows keep each field (the apps' Espn.P_*: the same in both, checked by their tests). */
     public static final int P_NUMBER = 0, P_NAME = 1, P_POSITION = 2, P_STARTER = 3, P_PLACE = 4, P_SHORT = 5, P_ID = 11;
     /** Where FotMob's line-up rows (the apps' FotMob.lineupRows) keep each field: the side ("1" home), shirt, name, id, captain ("1"). */
     public static final int FM_HOME = 0, FM_NUMBER = 1, FM_NAME = 2, FM_ID = 3, FM_CAPTAIN = 4;
-    /** A page's time (a side's page is up for two of them and a change), a page change, the build in and out. */
-    public static final long PAGE_MS = 5_000L, TURN_MS = 380L, IN_MS = 380L, OUT_MS = 250L;
-    /** The lines a player plays in. */
+    /** A page of starters' time, a page of the bench's, a page change, the build in and out. */
+    public static final long PAGE_MS = 4_000L, BENCH_MS = 3_500L, TURN_MS = 380L, IN_MS = 380L, OUT_MS = 250L;
+    /** The most players on a page of starters, and on a page of the bench (its cards a little smaller). */
+    public static final int PER_PAGE = 5, BENCH_PER_PAGE = 6;
+    /** The lines a player plays in (his position's dot, the page's line). */
     public static final int GK = 0, DEF = 1, MID = 2, ATT = 3;
+    static final String[] LINE_WORDS = {"GOALKEEPER", "DEFENCE", "MIDFIELD", "ATTACK"};
+    static final int[] LINE_COLOURS = {0xFFF2C230, 0xFF4D8DFF, 0xFF19C96A, 0xFFFF5468};
     static final int GOLD = 0xFFF2C230, OBSIDIAN = 0xFF12141B;
 
     public static final class Player {
@@ -85,12 +92,14 @@ public final class LineupsBar extends View {
         volatile boolean fotmobAsked;
     }
 
-    /** A page: a side's eleven with its bench, or both benches (team null). */
+    /** A page: some of a side's players (a line or two of its eleven, or some of its bench), its line's words, its place among the side's pages. */
     static final class Page {
         Team team;
         final List<Player> players = new ArrayList<>();
         String label = "";
         long ms = PAGE_MS;
+        boolean bench;
+        int of, count;
     }
 
     // ---- the look ----------------------------------------------------------------------------------------------------------
@@ -429,36 +438,102 @@ public final class LineupsBar extends View {
         return sum == outfield ? out : null;
     }
 
-    /** Pure: the pages: each side's eleven (up as long as its two pages were), then both benches (when there are any). */
+    /**
+     * Pure: the pages, side by side (the home side, then the away side): its eleven by line, the rows of a line together,
+     * PER_PAGE at most to a page (a line too long for one split evenly), neighbours that fit on one page put together (the
+     * keeper with a back four); then its bench, BENCH_PER_PAGE at most to a page (split evenly).
+     */
     static List<Page> pages(Data d) {
         List<Page> out = new ArrayList<>();
         if (d == null) return out;
         for (Team t : new Team[]{d.home, d.away}) {
             if (t == null || t.lines.isEmpty()) continue;
-            Page p = new Page();
-            p.team = t;
-            p.label = "STARTING XI";
-            for (List<Player> line : t.lines) p.players.addAll(line);
-            p.ms = 2 * PAGE_MS + TURN_MS;
-            out.add(p);
-        }
-        boolean subs = d.home != null && !d.home.subs.isEmpty() || d.away != null && !d.away.subs.isEmpty();
-        if (subs) {
-            Page p = new Page();
-            p.label = "SUBSTITUTES";
-            out.add(p);
+            List<List<Player>> groups = new ArrayList<>();
+            List<Integer> kinds = new ArrayList<>();
+            for (List<Player> row : t.lines) {
+                if (row.isEmpty()) continue;
+                int kind = kindOf(row);
+                if (!kinds.isEmpty() && kinds.get(kinds.size() - 1) == kind) groups.get(groups.size() - 1).addAll(row);
+                else {
+                    groups.add(new ArrayList<>(row));
+                    kinds.add(kind);
+                }
+            }
+            List<List<Player>> chunks = new ArrayList<>();
+            List<Integer> masks = new ArrayList<>();
+            for (int g = 0; g < groups.size(); g++) {
+                for (List<Player> c : even(groups.get(g), PER_PAGE)) {
+                    chunks.add(c);
+                    masks.add(1 << kinds.get(g));
+                }
+            }
+            for (int i = 0; i + 1 < chunks.size(); ) {
+                if (chunks.get(i).size() + chunks.get(i + 1).size() <= PER_PAGE) {
+                    chunks.get(i).addAll(chunks.remove(i + 1));
+                    masks.set(i, masks.get(i) | masks.remove(i + 1));
+                } else {
+                    i++;
+                }
+            }
+            List<Page> side = new ArrayList<>();
+            for (int i = 0; i < chunks.size(); i++) {
+                Page p = new Page();
+                p.team = t;
+                p.players.addAll(chunks.get(i));
+                StringBuilder b = new StringBuilder();
+                for (int l = GK; l <= ATT; l++) {
+                    if ((masks.get(i) & (1 << l)) == 0) continue;
+                    if (b.length() > 0) b.append(" · ");
+                    b.append(LINE_WORDS[l]);
+                }
+                p.label = b.toString();
+                side.add(p);
+            }
+            for (List<Player> c : even(t.subs, BENCH_PER_PAGE)) {
+                Page p = new Page();
+                p.team = t;
+                p.players.addAll(c);
+                p.label = "BENCH";
+                p.ms = BENCH_MS;
+                p.bench = true;
+                side.add(p);
+            }
+            for (int i = 0; i < side.size(); i++) {
+                side.get(i).of = i;
+                side.get(i).count = side.size();
+            }
+            out.addAll(side);
         }
         return out;
     }
 
-    /** Pure: the pages as words, for tests: "Northfield: 1 2 5 6 3 7 4 8 10 9 11 | STARTING XI" ..., the benches' "SUBS". */
+    /** Pure: the line a row of the eleven plays in: as most of it plays (the first of those as many). */
+    static int kindOf(List<Player> row) {
+        int[] n = new int[4];
+        for (Player p : row) n[Math.max(GK, Math.min(ATT, p.line))]++;
+        int best = Math.max(GK, Math.min(ATT, row.get(0).line));
+        for (int l = GK; l <= ATT; l++) if (n[l] > n[best]) best = l;
+        return best;
+    }
+
+    /** Pure: players in pages of most at most, as even as they go (9 by 6: 5 and 4). */
+    static List<List<Player>> even(List<Player> all, int most) {
+        List<List<Player>> out = new ArrayList<>();
+        int n = all == null ? 0 : all.size();
+        if (n == 0) return out;
+        int pages = (n + most - 1) / most, base = n / pages, extra = n % pages, at = 0;
+        for (int i = 0; i < pages; i++) {
+            int m = base + (i < extra ? 1 : 0);
+            out.add(new ArrayList<>(all.subList(at, at + m)));
+            at += m;
+        }
+        return out;
+    }
+
+    /** Pure: the pages as words, for tests: "Northfield: 1 2 5 6 3 | GOALKEEPER · DEFENCE" ..., "Northfield: 12 13 | BENCH". */
     public static List<String> describe(Data d) {
         List<String> out = new ArrayList<>();
         for (Page p : pages(d)) {
-            if (p.team == null) {
-                out.add("SUBS");
-                continue;
-            }
             StringBuilder b = new StringBuilder(p.team.name).append(":");
             for (Player pl : p.players) b.append(' ').append(pl.number);
             out.add(b.append(" | ").append(p.label).toString());
@@ -590,33 +665,31 @@ public final class LineupsBar extends View {
     // ---- the size and the place (pure) -------------------------------------------------------------------------------------
 
     /**
-     * Design pixels (at 1080 lines): the panel; the room round it (its shadow); its header and the kit's stripe under it;
-     * the margins; the bench strip; the biggest tile, a name bar and how far it hangs under its tile; the tab; the gap
-     * between rows; the most room a player takes across a row.
+     * Design pixels (at 1080 lines): the bar's width, the room round it (its shadow), the tab over it and its width, the
+     * accent line, the bar's height, how far a photo rises over its top, the team block, the end, a card's most room across,
+     * a bench card's size against a starter's, a tile's width against its height.
      */
-    static final float PW = 1560f, PH = 780f, PAD = 14f, HEAD = 66f, STRIPE = 5f, SIDE = 18f, GAP = 8f, BENCH = 56f,
-            TILE_MAX = 124f, NAME_H = 26f, NAME_DROP = 12f, TAB_W = 430f, ROW_GAP = 4f, SPREAD = 290f, LABEL_W = 112f;
-    /** The photo before this design: a round 60 across at 1080 lines (the tiles are to be about twice it). */
-    static final float BEFORE = 60f;
-    /** The panel opening from its middle (the rest of IN_MS: its contents rising into place). */
-    static final long OPEN_MS = 220L;
+    static final float BW = 1600f, PAD = 14f, TAB = 32f, TAB_W = 384f, ACCENT = 6f, H = 150f, RISE = 10f, TB = 316f, END = 16f,
+            CARD = 262f, BENCH_SCALE = 0.84f, TILE_ASPECT = 0.70f;
+    /** The bar before this design: 92 high, each photo a round 60 across (the bar is to be about 1.6 times it, the photos about twice). */
+    static final float BEFORE_H = 92f, BEFORE = 60f;
 
-    /** Pure: the scale of the design (1 at 1080 lines) on a picture frameW by frameH: inside its safe area both ways. */
-    static float scale(int frameW, int frameH) {
-        float k = frameH / 1080f;
-        float wide = frameW * (1f - 2 * PopUps.SAFE) / (PW + 2 * PAD), tall = frameH * (1f - 2 * PopUps.SAFE) / (PH + 2 * PAD);
-        return Math.max(0.05f, Math.min(k, Math.min(wide, tall)));
-    }
-
-    /** Its size {w, h} on a picture frameW by frameH (the same for every look): 1588 by 808 at 1080 lines, inside the safe area. */
+    /** Its size {w, h} on a picture frameW by frameH (the same for every look): 1628 by 202 at 1080 lines, inside the safe area. */
     public static int[] size(int frameW, int frameH, Theme t) {
-        float k = scale(frameW, frameH);
-        return new int[]{Math.round((PW + 2 * PAD) * k), Math.round((PH + 2 * PAD) * k)};
+        float k = frameH / 1080f;
+        float bw = Math.max(1f, Math.min(BW * k, frameW * (1f - 2 * PopUps.SAFE) - 2 * PAD * k));
+        return new int[]{Math.round(bw + 2 * PAD * k), Math.round((TAB + ACCENT + H + PAD) * k)};
     }
 
-    /** Pure: the design's scale in a view w by h (as size made it). */
-    static float kOf(int w, int h) {
-        return Math.max(0.01f, Math.min(w / (PW + 2 * PAD), h / (PH + 2 * PAD)));
+    /** Pure: the design's scale in a view h high (as size made it). */
+    static float kOf(int h) {
+        return Math.max(0.01f, h / (TAB + ACCENT + H + PAD));
+    }
+
+    /** Pure: the bar itself {l, t, r, b} in a view w by h (the tab, the rising photos and the shadow round it). */
+    static RectF barOf(int w, int h) {
+        float k = kOf(h);
+        return new RectF(PAD * k, (TAB + ACCENT) * k, w - PAD * k, (TAB + ACCENT + H) * k);
     }
 
     /**
@@ -658,153 +731,40 @@ public final class LineupsBar extends View {
         return new int[]{x, y};
     }
 
-    /** Pure: the panel {l, t, r, b} in a view of scale k. */
-    static RectF panel(float k) {
-        return new RectF(PAD * k, PAD * k, (PAD + PW) * k, (PAD + PH) * k);
-    }
-
-    /** Pure: the pitch under a side's header, in a view of scale k. */
-    static RectF pitch(float k) {
-        return new RectF((PAD + SIDE) * k, (PAD + HEAD + STRIPE + GAP) * k, (PAD + PW - SIDE) * k, (PAD + PH - BENCH - 2 * GAP) * k);
-    }
-
-    /** Pure: a side's bench strip along the panel's foot, in a view of scale k. */
-    static RectF strip(float k) {
-        return new RectF((PAD + SIDE) * k, (PAD + PH - GAP - BENCH) * k, (PAD + PW - SIDE) * k, (PAD + PH - GAP) * k);
-    }
-
-    /**
-     * Pure: each starter's tile on his side's page, {l, t, r, b} in a view of scale k, as t.lines run (the keeper first):
-     * the formation's rows up the pitch (the keeper at the foot, the attack at the top), each row's players across it
-     * (right to left as the side plays: its right back on the right as it attacks up the screen), each tile as big as its
-     * row lets it be, TILE_MAX at most.
-     */
-    public static List<RectF> eleven(Team t, float k) {
-        List<RectF> out = new ArrayList<>();
-        int n = t == null ? 0 : t.lines.size();
-        if (n == 0) return out;
-        RectF p = pitch(k);
-        float rowH = p.height() / n;
-        float cardH = Math.min(rowH - ROW_GAP * k, (TILE_MAX + NAME_DROP) * k);
-        float th = cardH - NAME_DROP * k, tw = th * LineupPhotos.ASPECT;
-        for (int r = 0; r < n; r++) {
-            List<Player> line = t.lines.get(r);
-            int band = n - 1 - r;
-            float top = p.top + band * rowH + (rowH - cardH) / 2f;
-            int m = line.size();
-            float s = spread(p.width(), m, k);
-            for (int j = 0; j < m; j++) {
-                float cx = p.centerX() + ((m - 1 - j) - (m - 1) / 2f) * s;
-                out.add(new RectF(cx - tw / 2f, top, cx + tw / 2f, top + th));
-            }
-        }
-        return out;
-    }
-
-    /** Pure: the room each of m players has across a row width wide. */
-    static float spread(float width, int m, float k) {
-        return Math.min(width / Math.max(1, m), SPREAD * k);
-    }
-
-    /** Pure: a side's subs' small tiles in its bench strip, in a view of scale k: after the strip's label, evenly across. */
-    static List<RectF> bench(Team t, float k) {
-        List<RectF> out = new ArrayList<>();
-        int n = t == null ? 0 : t.subs.size();
-        if (n == 0) return out;
-        RectF s = strip(k);
-        float x0 = s.left + LABEL_W * k, w = Math.min(210 * k, (s.right - 10 * k - x0) / n);
-        float th = s.height() - 12 * k, tw = th * LineupPhotos.ASPECT;
-        for (int i = 0; i < n; i++) out.add(new RectF(x0 + i * w, s.top + 6 * k, x0 + i * w + tw, s.top + 6 * k + th));
-        return out;
-    }
-
-    /** Pure: the room each sub has in a strip, in a view of scale k. */
-    static float benchItem(Team t, float k) {
-        int n = t == null ? 0 : t.subs.size();
-        RectF s = strip(k);
-        float x0 = s.left + LABEL_W * k;
-        return n == 0 ? 0f : Math.min(210 * k, (s.right - 10 * k - x0) / n);
-    }
-
-    /** Pure: the benches' page's two columns (home, away), in a view of scale k. */
-    static RectF[] columns(float k) {
-        float l = (PAD + SIDE) * k, r = (PAD + PW - SIDE) * k, t = (PAD + HEAD + STRIPE + GAP) * k, b = (PAD + PH - GAP) * k;
-        float half = (r - l - 24 * k) / 2f;
-        return new RectF[]{new RectF(l, t, l + half, b), new RectF(r - half, t, r, b)};
-    }
-
-    /** The benches' column's header's height. */
-    static final float COLUMN_HEAD = 48f;
-
-    /** Pure: how many tiles across a bench of n has on the benches' page. */
-    static int across(int n) {
-        return n <= 8 ? 4 : n <= 10 ? 5 : 6;
-    }
-
-    /** Pure: a side's subs' tiles on the benches' page (column 0 home, 1 away), in a view of scale k. */
-    static List<RectF> benchTiles(Team t, int column, float k) {
-        List<RectF> out = new ArrayList<>();
-        int n = t == null ? 0 : t.subs.size();
-        if (n == 0) return out;
-        RectF c = columns(k)[column];
-        int cols = across(n), rows = (n + cols - 1) / cols;
-        float gt = c.top + (COLUMN_HEAD + 10) * k, cw = c.width() / cols, ch = (c.bottom - 6 * k - gt) / rows;
-        float cardH = Math.min(ch - 10 * k, (TILE_MAX + NAME_DROP) * k * 0.92f);
-        float th = cardH - NAME_DROP * k, tw = th * LineupPhotos.ASPECT;
-        if (tw > cw - 26 * k) {
-            tw = cw - 26 * k;
-            th = tw / LineupPhotos.ASPECT;
-            cardH = th + NAME_DROP * k;
-        }
-        // the rows close together (a name's bar and a gap apart), the block of them in the middle of the column
-        float pitch = Math.min(ch, cardH + 46 * k), block = gt + ((c.bottom - 6 * k - gt) - pitch * rows) / 2f;
-        for (int i = 0; i < n; i++) {
-            int row = i / cols, col = i % cols;
-            int inRow = Math.min(cols, n - row * cols);
-            // a short last row centred under the others
-            float cx = c.left + (col + 0.5f + (cols - inRow) / 2f) * cw, top = block + row * pitch + (pitch - cardH) / 2f;
-            out.add(new RectF(cx - tw / 2f, top, cx + tw / 2f, top + th));
-        }
-        return out;
-    }
-
     // ---- the view ------------------------------------------------------------------------------------------------------------
 
-    /** One card as drawn, worked out once for the view's size (prepare): nothing is measured or made in a frame. */
+    /** One player's card as drawn, worked out once for the view's size (prepare): nothing is measured or made in a frame. */
     static final class Card {
         Player p;
-        TilesBoard.Kit kit;
-        boolean mini;
-        final RectF tile = new RectF(), bar = new RectF(), num = new RectF();
-        final Path shirt = new Path(), collar = new Path();
+        boolean bench, sep;
+        final RectF tile = new RectF(), num = new RectF(), cap = new RectF(), nameBox = new RectF();
+        final Path tilePath = new Path(), shirt = new Path(), collar = new Path();
         LinearGradient shade;
-        int body, head, edge, shirtInk, barColour, barInk, underline, numInk, numEdge;
-        float radius, headX, headY, headR, chestY, chestSize, nameSize, nameX, nameY, numSize, capR, capX, capY;
-        String name = "", number = "";
+        /** The photo's paint, made when its photo comes (never in a frame after). */
+        Bitmap shaderOf;
+        final Paint photo = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        final Matrix fit = new Matrix();
+        int body, head, edge, shirtInk, numInk, numEdge, dot;
+        float headX, headY, headR, chestY, chestSize, textX, nameY, nameSize, numSize, posY, posSize, sepX, scale;
+        String name = "", number = "", pos = "";
     }
 
-    /** A side's column on the benches' page. */
-    static final class Column {
+    /** A page's team block: its side's ground (shared by the side's pages) and its words. */
+    static final class Block {
         Team team;
-        final RectF box = new RectF();
-        String name = "";
-        float nameSize, crestX, crestY, crestS, nameX;
-        int stripe;
+        LinearGradient shade;
+        float[][] pieces;
+        int pieceColour, ink, soft, edge;
+        String name = "", form = "", label = "";
+        float nameSize, formSize, labelSize, crestX, crestY, crestS, textX, nameY, formY, lineY, lineX0, lineX1, labelX, labelY, dotsX;
+        int dot, dots;
     }
 
-    /** One page as drawn, worked out once for the view's size. */
+    /** One page as drawn. */
     static final class Laid {
         Page page;
-        Team team;
+        Block block;
         final List<Card> cards = new ArrayList<>();
-        LinearGradient headShade;
-        int stripe, titleInk;
-        String title = "", form = "", formLabel = "";
-        float titleSize, titleX, crestX, crestS, formSize, formLabelSize, formLabelX;
-        final RectF formBox = new RectF();
-        String stripLabel = "BENCH";
-        float stripLabelSize;
-        final List<Column> columns = new ArrayList<>();
     }
 
     private Data data;
@@ -825,21 +785,18 @@ public final class LineupsBar extends View {
             image = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint.FontMetrics fm = new Paint.FontMetrics();
     private final RectF r = new RectF();
-    private final Rect src = new Rect();
-    /** The frame's parts made once for the view's size: the panel, its ground, the pitch, the tab and its words. */
-    private final Path outer = new Path(), tabPath = new Path(), pitchLines = new Path();
-    private LinearGradient groundShade, pitchShade, tabShade;
-    private final RectF pitchBox = new RectF(), stripBox = new RectF(), panelBox = new RectF();
-    private float tabX, iconX, iconY, iconR, wordsX, lineupsSize, koSize, dotsX, dotsY, dotGap;
+    /** The bar's parts made once for the view's size: its shape, its ground, the block's and the end's bands, the tab. */
+    private final Path outer = new Path(), tabPath = new Path(), blockPath = new Path(), endPath = new Path(), edgePath = new Path(),
+            accentPath = new Path();
+    private LinearGradient groundShade, tabShade, endShade;
+    private float x0, x1, y0, y1, tb1, e0, px0, px1, lean, tabIconX, tabY, tabIconR, tabWordsX, tabKoX, tabSize;
     private String koWords = "";
-    private int pitchLine, pitchStripe, stripGround, columnGround;
-    private final Typeface w900, w700, heavy, bold;
+    private final Typeface heavy, bold;
     private static Typeface condensed8, condensed7;
 
     public LineupsBar(Context c) {
         super(c);
-        w900 = Outfit.at(c, 900);
-        w700 = Outfit.at(c, 700);
+        Typeface w900 = Outfit.at(c, 900), w700 = Outfit.at(c, 700);
         synchronized (LineupsBar.class) {
             if (condensed8 == null) condensed8 = font(c, "broadcast/fonts/BarlowCondensed-800.ttf", w900);
             if (condensed7 == null) condensed7 = font(c, "broadcast/fonts/BarlowCondensed-700.ttf", w700);
@@ -1000,315 +957,540 @@ public final class LineupsBar extends View {
         }
     }
 
-    /** All of it at t: opening (or closing, outT >= 0), on page i, turn through its change in. */
+    /** The whole bar at t: built in (or out, outT >= 0), on page i, turn through its change in. */
     private void frame(Canvas cv, long t, long outT, int i, float turn) {
-        float cx = panelBox.centerX(), half = panelBox.width() / 2f + PAD * k;
+        float cx = (x0 + x1) / 2f, half = (x1 - x0) / 2f + 40 * k;
         if (lite) {
             float a = outT >= 0 ? 1f - span(outT, 0, OUT_MS) : span(t, 0, IN_MS);
             int saved = cv.saveLayerAlpha(0, 0, getWidth(), getHeight(), Math.round(255 * a));
-            panelAt(cv, i, turn, 0f);
+            bar(cv, i, turn, 1f, 1f);
             cv.restoreToCount(saved);
             return;
         }
-        float open, rise;
+        float ap, pp, tp, pl, dy;
         if (outT >= 0) {
-            open = 1f - easeIn(span(outT, 0, OUT_MS));
-            rise = 0f;
+            tp = 1f - easeIn(span(outT, 0, 90));
+            pp = 1f - easeIn(span(outT, 50, 200));
+            ap = 1f - easeIn(span(outT, 130, 250));
+            pl = tp;
+            dy = 10 * k * (1f - pp);
         } else {
-            open = easeOut(span(t, 0, OPEN_MS));
-            rise = (1f - easeOut(span(t, 60, IN_MS))) * 22f * k;
+            ap = easeOut(span(t, 0, 110));
+            pp = easeOut(span(t, 60, 240));
+            tp = easeOut(span(t, 150, 300));
+            pl = easeOut(span(t, 200, IN_MS));
+            dy = 16 * k * (1f - pp);
         }
-        if (open <= 0f) return;
         int saved = cv.save();
-        cv.clipRect(cx - half * open, 0, cx + half * open, getHeight());
-        panelAt(cv, i, turn, rise);
+        cv.translate(0, dy);
+        // the accent line first, then the bar opening from the centre behind it
+        if (ap > 0f && !theme.light) {
+            cv.save();
+            cv.clipRect(cx - half * ap, 0, cx + half * ap, getHeight());
+            fill.setShader(null);
+            fill.setColor(accentOf(kitOf(laid.get(Math.min(i, laid.size() - 1)).block.team)));
+            cv.drawPath(accentPath, fill);
+            cv.restore();
+        }
+        if (pp > 0f) {
+            cv.save();
+            cv.clipRect(cx - half * pp, 0, cx + half * pp, getHeight());
+            bar(cv, i, turn, tp, pl);
+            cv.restore();
+        }
         cv.restoreToCount(saved);
     }
 
-    /** The panel: its shadow and ground, page i's contents (the one before sliding out), the tab over them. */
-    private void panelAt(Canvas cv, int i, float turn, float rise) {
+    /** The bar: its tab, its ground, the team block (the one before cross-fading out), its end, the players of page i. */
+    private void bar(Canvas cv, int i, float turn, float words, float players) {
+        Laid now = laid.get(Math.min(i, laid.size() - 1)), before = i > 0 && turn < 1f ? laid.get(i - 1) : null;
+        tab(cv, words);
+        // a soft shadow under it, its ground
         fill.setShader(null);
-        fill.setColor(theme.light ? 0x3308102A : 0x66000000);
+        fill.setColor(theme.light ? 0x3308102A : 0x59000000);
         cv.save();
-        cv.translate(0, 6 * k);
+        cv.translate(0, 5 * k);
         cv.drawPath(outer, fill);
         cv.restore();
         fill.setColor(0xFF000000);
         fill.setShader(groundShade);
         cv.drawPath(outer, fill);
         fill.setShader(null);
-        int saved = cv.save();
+        cv.save();
         cv.clipPath(outer);
-        Laid now = laid.get(Math.min(i, laid.size() - 1)), before = i > 0 && turn < 1f ? laid.get(i - 1) : null;
-        if (rise != 0f) cv.translate(0, rise);
-        if (before == null) {
-            page(cv, now);
-        } else if (lite) {
-            int a = cv.saveLayerAlpha(panelBox, Math.round(255 * (1f - turn)));
-            page(cv, before);
+        boolean otherSide = before != null && before.block.team != now.block.team;
+        if (otherSide) {
+            ground(cv, before.block);
+            int a = cv.saveLayerAlpha(x0 - 40 * k, y0, tb1 + 6 * k + lean, y1, Math.round(255 * turn));
+            ground(cv, now.block);
             cv.restoreToCount(a);
-            int b = cv.saveLayerAlpha(panelBox, Math.round(255 * turn));
-            page(cv, now);
-            cv.restoreToCount(b);
         } else {
-            // the page before slides out to the left as this one slides in from the right
-            float e = easeInOut(turn), w = panelBox.width();
-            cv.save();
-            cv.translate(-e * w, 0);
-            page(cv, before);
-            cv.restore();
-            cv.save();
-            cv.translate((1f - e) * w, 0);
-            page(cv, now);
-            cv.restore();
+            ground(cv, now.block);
         }
-        if (rise != 0f) cv.translate(0, -rise);
-        tab(cv, turn < 0.5f && before != null ? i - 1 : i);
-        cv.restoreToCount(saved);
+        fill.setColor(0xFF000000);
+        fill.setShader(endShade);
+        cv.drawPath(endPath, fill);
+        fill.setShader(null);
+        cv.restore();
         if (theme.light) {
             line.setStrokeWidth(Math.max(1f, k));
             line.setColor(0xC8FFFFFF);
             cv.drawPath(outer, line);
         }
+        // the team block's words: the page before's fading out, then this one's fading in (only the page's line and dots
+        // when the side stays the same)
+        int wa = Math.round(255 * words);
+        if (wa > 0) {
+            int s = wa < 255 ? cv.saveLayerAlpha(x0, 0, tb1 + lean, y1, wa) : -1;
+            if (before == null) {
+                blockWords(cv, now.block, true, true);
+            } else {
+                boolean whole = before.block.team != now.block.team;
+                if (!whole) blockWords(cv, now.block, true, false);
+                float out = Math.max(0f, 1f - 2f * turn), in = Math.max(0f, 2f * turn - 1f);
+                if (out > 0f) {
+                    int a = cv.saveLayerAlpha(x0, 0, tb1 + lean, y1, Math.round(255 * out));
+                    blockWords(cv, before.block, whole, true);
+                    cv.restoreToCount(a);
+                }
+                if (in > 0f) {
+                    int b = cv.saveLayerAlpha(x0, 0, tb1 + lean, y1, Math.round(255 * in));
+                    blockWords(cv, now.block, whole, true);
+                    cv.restoreToCount(b);
+                }
+            }
+            if (s >= 0) cv.restoreToCount(s);
+        }
+        if (players <= 0f) return;
+        // the players' window (the photos rising over the bar's top), revealed from the block outward as it builds in
+        int saved = cv.save();
+        float reveal = tb1 + (x1 - tb1) * players;
+        cv.clipRect(tb1 + 4 * k, 0, Math.min(reveal, e0), y1);
+        int la = players < 1f ? cv.saveLayerAlpha(tb1, 0, x1, y1, Math.round(255 * Math.min(1f, players * 1.6f))) : -1;
+        if (before == null) {
+            cards(cv, now);
+        } else if (lite) {
+            int s1 = cv.saveLayerAlpha(tb1, 0, x1, y1, Math.round(255 * (1f - turn)));
+            cards(cv, before);
+            cv.restoreToCount(s1);
+            int s2 = cv.saveLayerAlpha(tb1, 0, x1, y1, Math.round(255 * turn));
+            cards(cv, now);
+            cv.restoreToCount(s2);
+        } else {
+            // the page before slides out to the left as this one slides in from the right
+            float e = easeInOut(turn), w = px1 - px0 + 24 * k;
+            cv.save();
+            cv.translate(-e * w, 0);
+            cards(cv, before);
+            cv.restore();
+            cv.save();
+            cv.translate((1f - e) * w, 0);
+            cards(cv, now);
+            cv.restore();
+        }
+        if (la >= 0) cv.restoreToCount(la);
+        cv.restoreToCount(saved);
+    }
+
+    /** A team block's ground: the side's kit (its body, top lighter, foot darker), its pattern faint over it, its edge. */
+    private void ground(Canvas cv, Block b) {
+        fill.setColor(0xFF000000);
+        fill.setShader(b.shade);
+        cv.drawPath(blockPath, fill);
+        fill.setShader(null);
+        if (b.pieces != null && b.pieces.length > 0) {
+            cv.save();
+            cv.clipPath(blockPath);
+            fill.setColor(b.pieceColour);
+            for (float[] q : b.pieces) {
+                // a piece is four corners: drawn as two triangles' worth of path, without a new path per frame
+                accentScratch.rewind();
+                accentScratch.moveTo(q[0], q[1]);
+                accentScratch.lineTo(q[2], q[3]);
+                accentScratch.lineTo(q[4], q[5]);
+                accentScratch.lineTo(q[6], q[7]);
+                accentScratch.close();
+                cv.drawPath(accentScratch, fill);
+            }
+            cv.restore();
+        }
+        fill.setColor(b.edge);
+        cv.drawPath(edgePath, fill);
+    }
+
+    private final Path accentScratch = new Path();
+
+    /** The tab over the bar's left end: the competition's icon, LINE-UPS, the kick-off. */
+    private void tab(Canvas cv, float words) {
+        fill.setColor(0xFF000000);
+        fill.setShader(tabShade);
+        cv.drawPath(tabPath, fill);
+        fill.setShader(null);
+        int a = Math.round(255 * words);
+        if (a <= 0) return;
+        int ink = TextInk.pick(theme.tab).ink;
+        int sv = a < 255 ? cv.saveLayerAlpha(x0, 0, x0 + TAB_W * k + lean + TAB * k, y0, a) : -1;
+        if (data.compIcon != null && !data.compIcon.isRecycled()) {
+            fit(cv, data.compIcon, tabIconX - tabIconR, tabY - tabIconR, tabIconR * 2);
+        } else {
+            line.setStrokeWidth(Math.max(1f, 1.6f * k));
+            line.setColor(ink);
+            cv.drawCircle(tabIconX, tabY, tabIconR * 0.9f, line);
+            fill.setColor(ink);
+            cv.drawCircle(tabIconX, tabY, tabIconR * 0.35f, fill);
+        }
+        words(cv, "LINE-UPS", tabWordsX, tabY, tabSize, heavy, ink, 0.12f, Paint.Align.LEFT);
+        if (!koWords.isEmpty()) words(cv, koWords, tabKoX, tabY, tabSize, bold, (ink & 0x00FFFFFF) | 0xDC000000, 0.04f, Paint.Align.LEFT);
+        if (sv >= 0) cv.restoreToCount(sv);
+    }
+
+    /** A team block's words: the crest, the name, the formation, the page's line and the side's pages' dots. */
+    private void blockWords(Canvas cv, Block b, boolean side, boolean page) {
+        if (side) {
+            crest(cv, b.team, b.crestX, b.crestY, b.crestS);
+            words(cv, b.name, b.textX, b.nameY, b.nameSize, heavy, b.ink, 0.01f, Paint.Align.LEFT);
+            words(cv, b.form, b.textX + k, b.formY, b.formSize, bold, b.soft, 0.06f, Paint.Align.LEFT);
+            fill.setColor((b.ink & 0x00FFFFFF) | 0x40000000);
+            cv.drawRect(b.lineX0, b.lineY, b.lineX1, b.lineY + Math.max(1f, 1.5f * k), fill);
+        }
+        if (!page) return;
+        words(cv, b.label, b.labelX, b.labelY, b.labelSize, heavy, b.ink, 0.14f, Paint.Align.LEFT);
+        float gap = 12 * k;
+        for (int j = 0; j < b.dots; j++) {
+            fill.setColor(j == b.dot ? b.ink : (b.ink & 0x00FFFFFF) | 0x64000000);
+            cv.drawCircle(b.dotsX + j * gap, b.labelY, (j == b.dot ? 3.8f : 2.8f) * k, fill);
+        }
+    }
+
+    /** A page's players. */
+    private void cards(Canvas cv, Laid L) {
+        for (int j = 0; j < L.cards.size(); j++) card(cv, L.cards.get(j));
+    }
+
+    /** A player's card: his tile (his photo, else his silhouette), his number's box, the captain's mark, his name, his position. */
+    private void card(Canvas cv, Card c) {
+        if (c.sep) {
+            fill.setColor(theme.light ? 0x1E0A1432 : 0x1EFFFFFF);
+            cv.drawRect(c.sepX, y0 + 20 * k, c.sepX + Math.max(1f, k), y1 - 20 * k, fill);
+        }
+        fill.setColor(0xFF000000);
+        fill.setShader(c.shade);
+        cv.drawPath(c.tilePath, fill);
+        fill.setShader(null);
+        Bitmap b = c.p.photo;
+        boolean photo = usable(b);
+        if (photo) {
+            if (c.shaderOf != b) shade(c, b);
+            cv.drawPath(c.tilePath, c.photo);
+        } else {
+            fill.setColor(c.head);
+            cv.drawCircle(c.headX, c.headY, c.headR, fill);
+            fill.setColor(c.body);
+            cv.drawPath(c.shirt, fill);
+            line.setStrokeWidth(Math.max(1f, c.tile.height() * 0.022f));
+            line.setColor(c.edge);
+            cv.drawPath(c.collar, line);
+            if (!c.number.isEmpty()) words(cv, c.number, c.tile.centerX(), c.chestY, c.chestSize, heavy, c.shirtInk, 0f, Paint.Align.CENTER);
+        }
+        // the number's bold box
+        if (!c.number.isEmpty()) {
+            float rr = 4 * k * c.scale;
+            fill.setColor(c.body);
+            cv.drawRoundRect(c.num, rr, rr, fill);
+            line.setStrokeWidth(Math.max(1f, 1.5f * k));
+            line.setColor(c.numEdge);
+            cv.drawRoundRect(c.num, rr, rr, line);
+            words(cv, c.number, c.num.centerX(), c.num.centerY(), c.numSize, heavy, c.numInk, 0f, Paint.Align.CENTER);
+        }
+        if (c.p.captain) {
+            float rr = 4 * k * c.scale;
+            fill.setColor(GOLD);
+            cv.drawRoundRect(c.cap, rr, rr, fill);
+            words(cv, "C", c.cap.centerX(), c.cap.centerY(), c.cap.height() * 0.78f, heavy, OBSIDIAN, 0f, Paint.Align.CENTER);
+        }
+        words(cv, c.name, c.textX, c.nameY, c.nameSize, heavy, theme.ink, 0.01f, Paint.Align.LEFT);
+        if (!c.pos.isEmpty()) {
+            fill.setColor(c.dot);
+            cv.drawCircle(c.textX + 4 * k * c.scale, c.posY, 3 * k * c.scale, fill);
+            words(cv, c.pos, c.textX + 12 * k * c.scale, c.posY, c.posSize, bold, theme.light ? 0xFF3A4256 : theme.muted, 0.1f, Paint.Align.LEFT);
+        }
+    }
+
+    /** The photo's paint for a card: the picture over its tile, as high as it (its middle; cut from its top when it is narrower). */
+    private void shade(Card c, Bitmap b) {
+        c.shaderOf = b;
+        BitmapShader s = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        float bw = b.getWidth(), bh = b.getHeight(), tw = c.tile.width(), th = c.tile.height();
+        c.fit.reset();
+        if (bw / bh >= tw / th) {
+            float sc = th / bh;
+            c.fit.setScale(sc, sc);
+            c.fit.postTranslate(c.tile.centerX() - bw * sc / 2f, c.tile.top);
+        } else {
+            float sc = tw / bw;
+            c.fit.setScale(sc, sc);
+            c.fit.postTranslate(c.tile.left, c.tile.top);
+        }
+        s.setLocalMatrix(c.fit);
+        c.photo.setShader(s);
+    }
+
+    private static boolean usable(Bitmap b) {
+        return b != null && !b.isRecycled() && b.getWidth() > 0 && b.getHeight() > 0;
     }
 
     // ---- laid out once -------------------------------------------------------------------------------------------------------
 
-    /** Every page and the frame's parts worked out for the view's size (once; again only if its size changes). */
+    /** Every page and the bar's parts worked out for the view's size (once; again only if its size changes). */
     private void prepare() {
         int w = getWidth(), h = getHeight();
         if (laidW == w && laidH == h && laid.size() == pages.size()) return;
         laidW = w;
         laidH = h;
-        k = kOf(w, h);
-        panelBox.set(panel(k));
+        k = kOf(h);
+        RectF bar = barOf(w, h);
+        x0 = bar.left;
+        x1 = bar.right;
+        y0 = bar.top;
+        y1 = bar.bottom;
+        lean = theme.shape == Theme.SLANT ? Math.min(theme.slant, 22f) * k : 0f;
+        tb1 = x0 + TB * k;
+        e0 = x1 - END * k;
+        px0 = tb1 + 16 * k + lean * 0.6f;
+        px1 = e0 - 8 * k;
         outerShape();
-        groundShade = new LinearGradient(0, panelBox.top, 0, panelBox.bottom, theme.groundTop, theme.groundFoot, Shader.TileMode.CLAMP);
-        pitchBox.set(pitch(k));
-        stripBox.set(strip(k));
-        int pitchTop = theme.light ? BoardColours.mix(theme.groundTop, 0xFF2C8A52, 0.10f) : BoardColours.mix(theme.groundTop, 0xFF14603A, 0.42f);
-        int pitchFoot = theme.light ? BoardColours.mix(theme.groundFoot, 0xFF2C8A52, 0.18f) : BoardColours.mix(theme.groundFoot, 0xFF0B3A23, 0.6f);
-        pitchShade = new LinearGradient(0, pitchBox.top, 0, pitchBox.bottom, pitchTop, pitchFoot, Shader.TileMode.CLAMP);
-        pitchLine = theme.light ? 0x330B1640 : 0x38FFFFFF;
-        pitchStripe = theme.light ? 0x0A0B1640 : 0x0EFFFFFF;
-        stripGround = theme.light ? 0x140B1640 : 0x40000000;
-        columnGround = theme.light ? 0x100B1640 : 0x30000000;
-        lines();
+        groundShade = new LinearGradient(0, y0, 0, y1, theme.groundTop, theme.groundFoot, Shader.TileMode.CLAMP);
+        band(blockPath, x0 - 40 * k, tb1, y0, y1);
+        band(edgePath, tb1, tb1 + 4 * k, y0, y1);
+        band(endPath, e0, x1 + H * k, y0, y1);
+        endShade = new LinearGradient(0, y0, 0, y1, CompBug.lighter(theme.end, 0.06f), CompBug.darker(theme.end, 0.12f), Shader.TileMode.CLAMP);
+        accentShape();
         tabShape();
         laid.clear();
-        for (Page p : pages) laid.add(lay(p));
+        Map<Team, Block> sides = new IdentityHashMap<>();
+        for (Page p : pages) laid.add(lay(p, sides));
+    }
+
+    /** A band across the bar from a to b, slanted as the bar is. */
+    private void band(Path p, float a, float b, float top, float bottom) {
+        p.reset();
+        p.moveTo(a + lean, top);
+        p.lineTo(b + lean, top);
+        p.lineTo(b, bottom);
+        p.lineTo(a, bottom);
+        p.close();
     }
 
     private void outerShape() {
         outer.reset();
-        RectF b = panelBox;
-        if (theme.shape == Theme.SLANT) {
-            float s = Math.min(theme.slant, 22f) * k;
-            outer.moveTo(b.left + s, b.top);
-            outer.lineTo(b.right, b.top);
-            outer.lineTo(b.right - s, b.bottom);
-            outer.lineTo(b.left, b.bottom);
-            outer.close();
-        } else {
-            float rr = (theme.shape == Theme.ROUND ? 26f : Math.max(4f, theme.radius)) * k;
-            outer.addRoundRect(b, rr, rr, Path.Direction.CW);
+        switch (theme.shape) {
+            case Theme.SLANT:
+                outer.moveTo(x0 + lean, y0);
+                outer.lineTo(x1, y0);
+                outer.lineTo(x1 - lean, y1);
+                outer.lineTo(x0, y1);
+                outer.close();
+                break;
+            case Theme.ROUND: {
+                float rr = 28 * k;
+                r.set(x0, y0, x1, y1);
+                outer.addRoundRect(r, rr, rr, Path.Direction.CW);
+                break;
+            }
+            default: {
+                float rr = Math.max(2f, Math.min(theme.radius, 14f)) * k;
+                r.set(x0, y0, x1, y1);
+                outer.addRoundRect(r, rr, rr, Path.Direction.CW);
+            }
         }
     }
 
-    /** The pitch's markings, faint: its edge, the halfway line's centre circle at its top, the box, the six-yard box, the arc. */
-    private void lines() {
-        RectF p = pitchBox;
-        float w = p.width(), h = p.height(), cx = p.centerX();
-        pitchLines.reset();
-        r.set(p);
-        pitchLines.addRoundRect(r, 8 * k, 8 * k, Path.Direction.CW);
-        r.set(cx - 0.135f * w, p.top - 0.174f * h, cx + 0.135f * w, p.top + 0.174f * h);
-        pitchLines.addArc(r, 0, 180);
-        pitchLines.addCircle(cx, p.top, 3 * k, Path.Direction.CW);
-        float boxW = 0.59f * w, boxH = 0.31f * h, sixW = 0.27f * w, sixH = 0.105f * h;
-        pitchLines.addRect(cx - boxW / 2f, p.bottom - boxH, cx + boxW / 2f, p.bottom, Path.Direction.CW);
-        pitchLines.addRect(cx - sixW / 2f, p.bottom - sixH, cx + sixW / 2f, p.bottom, Path.Direction.CW);
-        float spot = p.bottom - 0.21f * h;
-        r.set(cx - 0.135f * w, spot - 0.174f * h, cx + 0.135f * w, spot + 0.174f * h);
-        pitchLines.addArc(r, -145, 110);
+    /** The accent line in the kit's colour along the top of the players' part of the bar. */
+    private void accentShape() {
+        float a = tb1 + 10 * k, b = e0 - 10 * k;
+        accentPath.reset();
+        if (lean == 0) {
+            r.set(a, y0 - 4 * k, b, y0);
+            accentPath.addRoundRect(r, 2 * k, 2 * k, Path.Direction.CW);
+        } else {
+            float hh = y1 - y0, d = 5 * k * lean / hh;
+            accentPath.moveTo(a + lean + d, y0 - 5 * k);
+            accentPath.lineTo(b + lean + d, y0 - 5 * k);
+            accentPath.lineTo(b + lean, y0);
+            accentPath.lineTo(a + lean, y0);
+            accentPath.close();
+        }
     }
 
-    /** The tab at the header's right: the board's colour, its slanted edge; the competition's icon, LINE-UPS, the kick-off, the dots. */
+    /** The tab over the bar's left end, in the board's colour: its shape and where its words go. */
     private void tabShape() {
-        float top = panelBox.top, bottom = top + HEAD * k, right = panelBox.right, s = 22 * k;
-        tabX = right - TAB_W * k;
+        float th = TAB * k, hh = y1 - y0;
+        float tx0 = x0 + (theme.shape == Theme.ROUND ? 22 * k : 0f), tw = TAB_W * k;
         tabPath.reset();
-        tabPath.moveTo(tabX + s, top);
-        tabPath.lineTo(right + 4 * k, top);
-        tabPath.lineTo(right + 4 * k, bottom);
-        tabPath.lineTo(tabX, bottom);
-        tabPath.close();
-        tabShade = new LinearGradient(0, top, 0, bottom, CompBug.lighter(theme.tab, 0.08f), CompBug.darker(theme.tab, 0.18f), Shader.TileMode.CLAMP);
-        float mid = (top + bottom) / 2f;
-        iconR = 18 * k;
-        iconX = tabX + s + 22 * k + iconR;
-        iconY = mid;
-        wordsX = iconX + iconR + 14 * k;
-        lineupsSize = 30 * k;
-        koSize = 17 * k;
-        koWords = data.kickoff == null || data.kickoff.isEmpty() ? "" : "KICK-OFF " + data.kickoff;
-        dotGap = 15 * k;
-        dotsX = right - 24 * k - (pages.size() - 1) * dotGap;
-        dotsY = mid;
+        if (lean != 0) {
+            float o = th * lean / hh;
+            tabPath.moveTo(tx0 + lean + o, y0 - th);
+            tabPath.lineTo(tx0 + tw + lean + o, y0 - th);
+            tabPath.lineTo(tx0 + tw + lean, y0 + 2 * k);
+            tabPath.lineTo(tx0 + lean, y0 + 2 * k);
+            tabPath.close();
+        } else {
+            float rr = 8 * k;
+            float[] radii = {rr, rr, rr, rr, 0f, 0f, 0f, 0f};
+            r.set(tx0, y0 - th, tx0 + tw, y0 + rr);
+            tabPath.addRoundRect(r, radii, Path.Direction.CW);
+        }
+        tabShade = new LinearGradient(0, y0 - th, 0, y0, CompBug.lighter(theme.tab, 0.06f), CompBug.darker(theme.tab, 0.15f), Shader.TileMode.CLAMP);
+        tabY = y0 - th / 2f + k;
+        tabIconR = 10 * k;
+        tabIconX = tx0 + (lean != 0 ? lean + th * lean / hh * 0.5f : 0f) + 22 * k;
+        tabSize = 17 * k;
+        tabWordsX = tabIconX + 18 * k;
+        tabKoX = tabWordsX + tw("LINE-UPS", tabSize, heavy, 0.12f) + 10 * k;
+        koWords = data.kickoff == null || data.kickoff.isEmpty() ? "" : "·  Kick-off " + data.kickoff;
     }
 
-    /** One page laid out: its header, its cards (the eleven and its bench, or both benches), its words' sizes. */
-    private Laid lay(Page p) {
+    /** One page laid out: its team block and its cards, four or five across (the bench's six, a little smaller). */
+    private Laid lay(Page p, Map<Team, Block> sides) {
         Laid L = new Laid();
         L.page = p;
-        L.team = p.team;
-        float top = panelBox.top, bottom = top + HEAD * k, mid = (top + bottom) / 2f;
-        float room = tabX - 16 * k;
-        if (p.team != null) {
-            Team t = p.team;
-            TilesBoard.Kit kit = kitOf(t);
-            int body = 0xFF000000 | kit.body;
-            L.headShade = new LinearGradient(0, top, 0, bottom, CompBug.lighter(body, 0.12f), CompBug.darker(body, 0.3f), Shader.TileMode.CLAMP);
-            L.stripe = accentOf(kit);
-            L.titleInk = TextInk.worst(0xFFFFFFFF, CompBug.lighter(body, 0.12f), CompBug.darker(body, 0.3f)) >= 3.0 ? 0xFFFFFFFF : TilesBoard.codeInk(kit).ink;
-            L.crestS = 50 * k;
-            L.crestX = panelBox.left + (theme.shape == Theme.SLANT ? Math.min(theme.slant, 22f) * k * 0.5f : 0f) + 22 * k + L.crestS / 2f;
-            L.titleX = L.crestX + L.crestS / 2f + 16 * k;
-            L.title = t.name.toUpperCase(Locale.ROOT);
-            L.form = t.formation;
-            L.formLabel = "STARTING XI";
-            L.formSize = 24 * k;
-            L.formLabelSize = 18 * k;
-            float formW = L.form.isEmpty() ? 0f : tw(L.form, L.formSize, heavy, 0.02f) + 22 * k;
-            float labelW = tw(L.formLabel, L.formLabelSize, bold, 0.12f);
-            float titleRoom = room - L.titleX - (formW > 0 ? formW + 16 * k : 0f) - labelW - 16 * k;
-            L.titleSize = fitSize(L.title, titleRoom, 40 * k, heavy, 0.01f);
-            float tx = L.titleX + tw(L.title, L.titleSize, heavy, 0.01f) + 16 * k;
-            if (formW > 0) {
-                L.formBox.set(tx, mid - 16 * k, tx + formW, mid + 16 * k);
-                tx += formW + 12 * k;
-            }
-            L.formLabelX = tx;
-            List<RectF> tiles = eleven(t, k);
-            int j = 0;
-            for (List<Player> line : t.lines) {
-                for (Player pl : line) {
-                    RectF tile = tiles.get(j++);
-                    L.cards.add(card(pl, kit, tile, spread(pitchBox.width(), line.size(), k) - 12 * k, false));
-                }
-            }
-            List<RectF> mini = bench(t, k);
-            float item = benchItem(t, k);
-            for (int i = 0; i < t.subs.size(); i++) L.cards.add(miniCard(t.subs.get(i), kit, mini.get(i), item));
-            L.stripLabelSize = 20 * k;
-        } else {
-            int tab = theme.tab;
-            L.headShade = new LinearGradient(0, top, 0, bottom, CompBug.darker(tab, 0.18f), CompBug.darker(tab, 0.42f), Shader.TileMode.CLAMP);
-            L.stripe = CompBug.lighter(tab, 0.3f);
-            L.titleInk = TextInk.pick(CompBug.darker(tab, 0.18f), CompBug.darker(tab, 0.42f)).ink;
-            L.crestS = 44 * k;
-            L.crestX = panelBox.left + 22 * k + L.crestS / 2f;
-            L.titleX = L.crestX + L.crestS * 1.3f + 18 * k;
-            L.title = "SUBSTITUTES";
-            L.titleSize = fitSize(L.title, room - L.titleX, 40 * k, heavy, 0.04f);
-            RectF[] cols = columns(k);
-            Team[] ts = {data.home, data.away};
-            for (int c = 0; c < 2; c++) {
-                Team t = ts[c];
-                if (t == null || t.subs.isEmpty()) continue;
-                TilesBoard.Kit kit = kitOf(t);
-                Column col = new Column();
-                col.team = t;
-                col.box.set(cols[c]);
-                col.crestS = 34 * k;
-                col.crestX = col.box.left + 16 * k + col.crestS / 2f;
-                col.crestY = col.box.top + COLUMN_HEAD * k / 2f;
-                col.nameX = col.crestX + col.crestS / 2f + 12 * k;
-                col.name = t.name.toUpperCase(Locale.ROOT);
-                col.nameSize = fitSize(col.name, col.box.right - 16 * k - col.nameX, 28 * k, heavy, 0.02f);
-                col.stripe = accentOf(kit);
-                L.columns.add(col);
-                List<RectF> tiles = benchTiles(t, c, k);
-                float cw = col.box.width() / across(t.subs.size());
-                for (int i = 0; i < t.subs.size(); i++) L.cards.add(card(t.subs.get(i), kit, tiles.get(i), cw - 10 * k, false));
-            }
-        }
+        L.block = block(p, sides);
+        TilesBoard.Kit kit = kitOf(p.team);
+        int n = p.players.size();
+        float sc = p.bench ? BENCH_SCALE : 1f;
+        // a bench card's tile and words smaller, its room across the same: more of them fit, their names whole
+        float cw = Math.min((px1 - px0) / Math.max(1, n), CARD * k);
+        for (int j = 0; j < n; j++) L.cards.add(card(p.players.get(j), kit, px0 + j * cw, cw, sc, p.bench, j > 0));
         return L;
     }
 
-    /** A card: its tile's shade in the kit, its silhouette, its number's box, its captain's mark, its name's bar (most room wide). */
-    private Card card(Player p, TilesBoard.Kit kit, RectF tile, float most, boolean mini) {
+    /** A page's team block: the side's ground (made once for the side), its words for this page. */
+    private Block block(Page p, Map<Team, Block> sides) {
+        Team t = p.team;
+        Block side = sides.get(t);
+        Block b = new Block();
+        b.team = t;
+        TilesBoard.Kit kit = kitOf(t);
+        int body = 0xFF000000 | kit.body;
+        if (side != null) {
+            b.shade = side.shade;
+            b.pieces = side.pieces;
+            b.pieceColour = side.pieceColour;
+            b.edge = side.edge;
+            b.ink = side.ink;
+            b.soft = side.soft;
+            b.name = side.name;
+            b.nameSize = side.nameSize;
+            b.form = side.form;
+            b.formSize = side.formSize;
+        } else {
+            b.shade = new LinearGradient(0, y0, 0, y1, CompBug.lighter(body, 0.12f), CompBug.darker(body, 0.35f), Shader.TileMode.CLAMP);
+            b.pieces = TilesBoard.pieces(kit, x0, y0, tb1, y1);
+            b.pieceColour = BoardColours.mix(0xFF000000 | kit.second, body, 0.62f);
+            b.edge = theme.light ? body : accentOf(kit);
+            b.ink = TextInk.worst(0xFFFFFFFF, CompBug.lighter(body, 0.12f), CompBug.darker(body, 0.35f)) >= 3.0 ? 0xFFFFFFFF : TilesBoard.codeInk(kit).ink;
+            b.soft = (b.ink & 0x00FFFFFF) | 0xD2000000;
+        }
+        float mid = (y0 + y1) / 2f, cxb = x0 + lean / 2f + (theme.shape == Theme.ROUND ? 10 * k : 0f);
+        b.crestS = 62 * k;
+        b.crestX = cxb + 20 * k + b.crestS / 2f;
+        b.crestY = mid - 24 * k;
+        b.textX = b.crestX + b.crestS / 2f + 14 * k;
+        float room = tb1 - 14 * k - b.textX;
+        if (side == null) {
+            b.name = t.name.toUpperCase(Locale.ROOT);
+            b.nameSize = fitSize(b.name, room, 30 * k, heavy, 0.01f);
+            b.name = ellipsize(b.name, room, b.nameSize, heavy, 0.01f);
+            b.form = t.formation.isEmpty() ? "STARTING XI" : t.formation + "  ·  STARTING XI";
+            b.formSize = fitSize(b.form, room, 17 * k, bold, 0.06f);
+            sides.put(t, b);
+        }
+        b.nameY = mid - 38 * k;
+        b.formY = mid - 10 * k;
+        b.lineX0 = cxb + 20 * k;
+        b.lineX1 = tb1 - 16 * k;
+        b.lineY = mid + 18 * k;
+        b.dots = p.count;
+        b.dot = p.of;
+        b.labelX = b.lineX0;
+        b.labelY = mid + 44 * k;
+        b.dotsX = b.lineX1 - (b.dots - 1) * 12 * k;
+        float labelRoom = b.dotsX - 16 * k - b.labelX;
+        b.label = p.label;
+        b.labelSize = fitSize(b.label, labelRoom, 17 * k, heavy, 0.14f);
+        b.label = ellipsize(b.label, labelRoom, b.labelSize, heavy, 0.14f);
+        return b;
+    }
+
+    /** A player's card at left, cw across, scaled sc (a bench card's smaller): his tile, his silhouette, his words' places. */
+    private Card card(Player p, TilesBoard.Kit kit, float left, float cw, float sc, boolean bench, boolean sep) {
         Card c = new Card();
         c.p = p;
-        c.kit = kit;
-        c.mini = mini;
-        c.tile.set(tile);
+        c.bench = bench;
+        c.sep = sep;
+        c.sepX = left - 2 * k;
+        c.scale = sc;
         c.number = p.number == null ? "" : p.number.trim();
-        float th = tile.height(), tw = tile.width();
-        c.radius = Math.max(3f, th * 0.06f);
+        // the tile: standing on the bar's foot, rising a little over its top (a bench card's no higher than the bar)
+        float th = (H + RISE) * k * sc, tw = th * TILE_ASPECT;
+        if (tw > cw * 0.5f) {
+            tw = cw * 0.5f;
+            th = tw / TILE_ASPECT;
+        }
+        float l = left + 6 * k;
+        c.tile.set(l, y1 - th, l + tw, y1);
+        float rr = Math.max(3f, 8 * k * sc);
+        c.tilePath.reset();
+        c.tilePath.addRoundRect(c.tile, new float[]{rr, rr, rr, rr, 0f, 0f, 0f, 0f}, Path.Direction.CW);
         c.body = 0xFF000000 | kit.body;
         boolean lightKit = BoardColours.luminance(c.body) > 0.45;
-        int top = lightKit ? BoardColours.mix(c.body, 0xFF2A3452, 0.62f) : BoardColours.mix(c.body, 0xFFFFFFFF, 0.8f);
-        int foot = lightKit ? BoardColours.mix(c.body, 0xFF0E1322, 0.84f) : BoardColours.mix(c.body, 0xFFFFFFFF, 0.42f);
-        c.shade = new LinearGradient(0, tile.top, 0, tile.bottom, top, foot, Shader.TileMode.CLAMP);
+        int top = lightKit ? BoardColours.mix(c.body, 0xFF2A3452, 0.62f) : BoardColours.mix(c.body, 0xFFFFFFFF, 0.72f);
+        int foot = lightKit ? BoardColours.mix(c.body, 0xFF0E1322, 0.84f) : BoardColours.mix(c.body, 0xFFFFFFFF, 0.34f);
+        c.shade = new LinearGradient(0, c.tile.top, 0, c.tile.bottom, top, foot, Shader.TileMode.CLAMP);
         c.head = lightKit ? BoardColours.mix(top, 0xFFFFFFFF, 0.38f) : BoardColours.mix(c.body, 0xFF0B1020, 0.5f);
         int second = 0xFF000000 | kit.second;
         c.edge = Worn.distance(c.body, second) >= Worn.CLASH ? second : lightKit ? 0x66000000 : 0x8CFFFFFF;
         c.shirtInk = TextInk.pick(c.body).ink;
-        // the silhouette: a head, and shoulders in the kit with a collar in its second colour
-        float l = tile.left, t = tile.top, rr = tile.right, b = tile.bottom, cx = tile.centerX();
+        // the silhouette: a head, and shoulders in the kit with a collar in its second colour, the number on its chest
+        float t = c.tile.top, b = c.tile.bottom, cx = c.tile.centerX(), tl = c.tile.left, tr = c.tile.right;
         c.headX = cx;
-        // all of it clear of the name's bar over the tile's foot, the number on its chest too
         c.headY = t + th * 0.31f;
         c.headR = th * 0.16f;
         c.shirt.reset();
-        c.shirt.moveTo(l + tw * 0.05f, b);
-        c.shirt.lineTo(l + tw * 0.05f, t + th * 0.78f);
-        c.shirt.cubicTo(l + tw * 0.05f, t + th * 0.64f, l + tw * 0.17f, t + th * 0.56f, l + tw * 0.36f, t + th * 0.55f);
-        c.shirt.lineTo(rr - tw * 0.36f, t + th * 0.55f);
-        c.shirt.cubicTo(rr - tw * 0.17f, t + th * 0.56f, rr - tw * 0.05f, t + th * 0.64f, rr - tw * 0.05f, t + th * 0.78f);
-        c.shirt.lineTo(rr - tw * 0.05f, b);
+        c.shirt.moveTo(tl + tw * 0.05f, b);
+        c.shirt.lineTo(tl + tw * 0.05f, t + th * 0.78f);
+        c.shirt.cubicTo(tl + tw * 0.05f, t + th * 0.64f, tl + tw * 0.17f, t + th * 0.56f, tl + tw * 0.36f, t + th * 0.55f);
+        c.shirt.lineTo(tr - tw * 0.36f, t + th * 0.55f);
+        c.shirt.cubicTo(tr - tw * 0.17f, t + th * 0.56f, tr - tw * 0.05f, t + th * 0.64f, tr - tw * 0.05f, t + th * 0.78f);
+        c.shirt.lineTo(tr - tw * 0.05f, b);
         c.shirt.close();
         c.collar.reset();
         c.collar.moveTo(cx - tw * 0.12f, t + th * 0.55f);
         c.collar.lineTo(cx, t + th * 0.64f);
         c.collar.lineTo(cx + tw * 0.12f, t + th * 0.55f);
-        c.chestY = t + th * 0.755f;
-        c.chestSize = th * 0.19f;
-        // the number's box, overhanging the tile's left edge, and the captain's mark at its top right
-        float nb = Math.max(22 * k, th * 0.27f);
-        c.num.set(l - nb * 0.28f, t + 5 * k, l - nb * 0.28f + nb, t + 5 * k + nb);
-        c.numSize = nb * 0.78f;
+        c.chestY = t + th * 0.79f;
+        c.chestSize = th * 0.2f;
+        // beside it: the number's box (and the captain's mark), the surname in capitals, the position under it
+        float mid = (y0 + y1) / 2f, s = k * sc;
+        c.textX = c.tile.right + 12 * s;
+        float room = left + cw - 8 * k - c.textX;
+        c.numSize = 25 * s;
+        float nb = 36 * s, nw = Math.max(nb, tw(c.number, c.numSize, heavy, 0f) + 14 * s);
+        c.num.set(c.textX, mid - 50 * s, c.textX + nw, mid - 50 * s + nb);
+        c.cap.set(c.num.right + 7 * s, c.num.top + 5 * s, c.num.right + 7 * s + 26 * s, c.num.bottom - 5 * s);
         c.numInk = TextInk.pick(c.body).ink;
         c.numEdge = lightKit ? 0x8C0B1020 : 0xE6FFFFFF;
-        c.capR = nb * 0.38f;
-        c.capX = rr - c.capR * 0.3f;
-        c.capY = t + c.capR + 4 * k;
-        // his surname in capitals on a bar under the tile, overlapping its foot
         c.name = (p.name == null ? "" : surname(p.name)).toUpperCase(Locale.ROOT);
-        float nh = NAME_H * k * Math.max(0.82f, Math.min(1f, th / (TILE_MAX * k)));
-        c.nameSize = nh * 0.8f;
-        float want = tw(c.name, c.nameSize, heavy, 0.02f) + 18 * k;
-        float bw = Math.max(tw + 20 * k, Math.min(want, Math.max(tw + 20 * k, most)));
-        c.bar.set(cx - bw / 2f, b + NAME_DROP * k - nh, cx + bw / 2f, b + NAME_DROP * k);
-        c.nameSize = fitSize(c.name, bw - 14 * k, c.nameSize, heavy, 0.02f);
-        c.nameX = cx;
-        c.nameY = c.bar.centerY() - k;
-        c.barColour = theme.light ? theme.tab : 0xFFF4F6FA;
-        c.barInk = theme.light ? TextInk.pick(theme.tab).ink : OBSIDIAN;
-        c.underline = Worn.distance(c.body, c.barColour) >= Worn.CLASH ? c.body : CompBug.darker(c.body, 0.4f);
-        return c;
-    }
-
-    /** A sub's small card in his side's bench strip: a small tile, his number and his surname beside it in the room it has. */
-    private Card miniCard(Player p, TilesBoard.Kit kit, RectF tile, float item) {
-        Card c = card(p, kit, tile, 0f, true);
-        float x = tile.right + 9 * k, room = item - tile.width() - 18 * k;
-        c.nameX = x;
-        c.numSize = 16 * k;
-        c.nameSize = fitSize(c.name, room, 20 * k, heavy, 0.02f);
-        c.num.set(x, tile.top, x, tile.centerY());
-        c.nameY = tile.centerY() + 10 * k;
+        float most = 30 * s;
+        c.nameSize = fitSize(c.name, room, most, heavy, 0.01f, 0.74f);
+        c.name = ellipsize(c.name, room, c.nameSize, heavy, 0.01f);
+        c.nameY = mid + 9 * s;
+        float nwid = tw(c.name, c.nameSize, heavy, 0.01f);
+        c.nameBox.set(c.textX, c.nameY - c.nameSize * 0.36f, c.textX + nwid, c.nameY + c.nameSize * 0.36f);
+        c.pos = p.pos == null ? "" : p.pos.toUpperCase(Locale.ROOT);
+        c.posSize = 16 * s;
+        c.posY = mid + 40 * s;
+        c.dot = LINE_COLOURS[Math.max(0, Math.min(3, p.line))];
         return c;
     }
 
@@ -1322,172 +1504,9 @@ public final class LineupsBar extends View {
 
     // ---- drawn -------------------------------------------------------------------------------------------------------------
 
-    /** A page's contents: its header, its pitch and eleven and bench strip, or both benches. */
-    private void page(Canvas cv, Laid L) {
-        float top = panelBox.top, bottom = top + HEAD * k;
-        fill.setColor(0xFF000000);
-        fill.setShader(L.headShade);
-        cv.drawRect(panelBox.left - PAD * k, top, panelBox.right + PAD * k, bottom, fill);
-        fill.setShader(null);
-        fill.setColor(L.stripe);
-        cv.drawRect(panelBox.left - PAD * k, bottom, panelBox.right + PAD * k, bottom + STRIPE * k, fill);
-        float mid = (top + bottom) / 2f;
-        if (L.team != null) {
-            crest(cv, L.team, L.crestX, mid, L.crestS);
-            words(cv, L.title, L.titleX, mid + k, L.titleSize, heavy, L.titleInk, 0.01f, Paint.Align.LEFT);
-            if (!L.form.isEmpty()) {
-                line.setStrokeWidth(Math.max(1f, 1.6f * k));
-                line.setColor((L.titleInk & 0x00FFFFFF) | 0x99000000);
-                cv.drawRoundRect(L.formBox, 6 * k, 6 * k, line);
-                words(cv, L.form, L.formBox.centerX(), mid + k, L.formSize, heavy, L.titleInk, 0.02f, Paint.Align.CENTER);
-            }
-            words(cv, L.formLabel, L.formLabelX, mid + k, L.formLabelSize, bold, (L.titleInk & 0x00FFFFFF) | 0xC8000000, 0.12f, Paint.Align.LEFT);
-            pitch(cv);
-            // the bench strip
-            fill.setColor(stripGround);
-            cv.drawRoundRect(stripBox, 10 * k, 10 * k, fill);
-            if (!L.team.subs.isEmpty()) {
-                words(cv, L.stripLabel, stripBox.left + 18 * k, stripBox.centerY(), L.stripLabelSize, heavy, theme.muted, 0.14f, Paint.Align.LEFT);
-            }
-            for (Card c : L.cards) {
-                if (c.mini) mini(cv, c);
-                else card(cv, c);
-            }
-            return;
-        }
-        crest(cv, data.home, L.crestX, mid, L.crestS);
-        crest(cv, data.away, L.crestX + L.crestS * 0.85f, mid, L.crestS);
-        words(cv, L.title, L.titleX, mid + k, L.titleSize, heavy, L.titleInk, 0.04f, Paint.Align.LEFT);
-        for (Column col : L.columns) {
-            fill.setColor(columnGround);
-            cv.drawRoundRect(col.box, 12 * k, 12 * k, fill);
-            crest(cv, col.team, col.crestX, col.crestY, col.crestS);
-            words(cv, col.name, col.nameX, col.crestY + k, col.nameSize, heavy, theme.ink, 0.02f, Paint.Align.LEFT);
-            fill.setColor(col.stripe);
-            cv.drawRect(col.box.left + 16 * k, col.box.top + COLUMN_HEAD * k, col.box.right - 16 * k, col.box.top + (COLUMN_HEAD + 3) * k, fill);
-        }
-        for (Card c : L.cards) card(cv, c);
-    }
-
-    /** The faint pitch under the eleven. */
-    private void pitch(Canvas cv) {
-        fill.setColor(0xFF000000);
-        fill.setShader(pitchShade);
-        cv.drawRoundRect(pitchBox, 8 * k, 8 * k, fill);
-        fill.setShader(null);
-        fill.setColor(pitchStripe);
-        int bands = 8;
-        float bh = pitchBox.height() / bands;
-        for (int i = 1; i < bands; i += 2) cv.drawRect(pitchBox.left, pitchBox.top + i * bh, pitchBox.right, pitchBox.top + (i + 1) * bh, fill);
-        line.setStrokeWidth(Math.max(1f, 2f * k));
-        line.setColor(pitchLine);
-        cv.drawPath(pitchLines, line);
-    }
-
-    /** A player's card: his tile (his photo, else his silhouette), his number's box, the captain's mark, his name's bar. */
-    private void card(Canvas cv, Card c) {
-        tile(cv, c, true);
-        boolean photo = usable(c.p.photo);
-        // the name's bar under it, the kit's line along its foot
-        fill.setColor(c.barColour);
-        cv.drawRoundRect(c.bar, 4 * k, 4 * k, fill);
-        fill.setColor(c.underline);
-        cv.drawRect(c.bar.left + 3 * k, c.bar.bottom - 3 * k, c.bar.right - 3 * k, c.bar.bottom, fill);
-        words(cv, c.name, c.nameX, c.nameY, c.nameSize, heavy, c.barInk, 0.02f, Paint.Align.CENTER);
-        // the number's bold box (a silhouette has it on its chest)
-        if (photo && !c.number.isEmpty()) {
-            fill.setColor(c.body);
-            cv.drawRoundRect(c.num, 4 * k, 4 * k, fill);
-            line.setStrokeWidth(Math.max(1f, 1.5f * k));
-            line.setColor(c.numEdge);
-            cv.drawRoundRect(c.num, 4 * k, 4 * k, line);
-            words(cv, c.number, c.num.centerX(), c.num.centerY() + k, c.numSize, heavy, c.numInk, 0f, Paint.Align.CENTER);
-        }
-        if (c.p.captain) {
-            fill.setColor(GOLD);
-            cv.drawCircle(c.capX, c.capY, c.capR, fill);
-            line.setStrokeWidth(Math.max(1f, 1.5f * k));
-            line.setColor(0xE6FFFFFF);
-            cv.drawCircle(c.capX, c.capY, c.capR, line);
-            words(cv, "C", c.capX, c.capY + 0.5f * k, c.capR * 1.3f, heavy, OBSIDIAN, 0f, Paint.Align.CENTER);
-        }
-    }
-
-    /** A sub's small card in the strip: the small tile, his number over his surname beside it. */
-    private void mini(Canvas cv, Card c) {
-        tile(cv, c, false);
-        words(cv, c.number, c.nameX, c.tile.top + c.tile.height() * 0.28f, c.numSize, heavy, theme.muted, 0.02f, Paint.Align.LEFT);
-        words(cv, c.name, c.nameX, c.nameY, c.nameSize, heavy, theme.ink, 0.02f, Paint.Align.LEFT);
-        if (c.p.captain) {
-            fill.setColor(GOLD);
-            cv.drawCircle(c.tile.right - 2 * k, c.tile.top + 6 * k, 6 * k, fill);
-        }
-    }
-
-    /** A tile: its soft shade in the kit, his photo's head and shoulders on it, else his silhouette in the kit. */
-    private void tile(Canvas cv, Card c, boolean chest) {
-        fill.setColor(0xFF000000);
-        fill.setShader(c.shade);
-        cv.drawRoundRect(c.tile, c.radius, c.radius, fill);
-        fill.setShader(null);
-        Bitmap b = c.p.photo;
-        if (usable(b)) {
-            // cut to the tile's shape already (LineupPhotos.tile); any other picture cut to it here, from its top
-            int bw = b.getWidth(), bh = b.getHeight();
-            float want = c.tile.width() / c.tile.height();
-            if (Math.abs(bw / (float) bh - want) < 0.02f) {
-                src.set(0, 0, bw, bh);
-            } else if (bw / (float) bh > want) {
-                int w = Math.round(bh * want);
-                src.set((bw - w) / 2, 0, (bw - w) / 2 + w, bh);
-            } else {
-                src.set(0, 0, bw, Math.round(bw / want));
-            }
-            cv.drawBitmap(b, src, c.tile, image);
-            return;
-        }
-        fill.setColor(c.head);
-        cv.drawCircle(c.headX, c.headY, c.headR, fill);
-        fill.setColor(c.body);
-        cv.drawPath(c.shirt, fill);
-        line.setStrokeWidth(Math.max(1f, c.tile.height() * 0.025f));
-        line.setColor(c.edge);
-        cv.drawPath(c.collar, line);
-        if (chest && !c.number.isEmpty()) words(cv, c.number, c.tile.centerX(), c.chestY, c.chestSize, heavy, c.shirtInk, 0f, Paint.Align.CENTER);
-    }
-
-    private static boolean usable(Bitmap b) {
-        return b != null && !b.isRecycled() && b.getWidth() > 0 && b.getHeight() > 0;
-    }
-
-    /** The tab at the header's right (the same on every page): the competition's icon, LINE-UPS, the kick-off, the pages' dots. */
-    private void tab(Canvas cv, int on) {
-        fill.setColor(0xFF000000);
-        fill.setShader(tabShade);
-        cv.drawPath(tabPath, fill);
-        fill.setShader(null);
-        int ink = TextInk.pick(theme.tab).ink;
-        if (data.compIcon != null && !data.compIcon.isRecycled()) {
-            fit(cv, data.compIcon, iconX - iconR, iconY - iconR, iconR * 2);
-        } else {
-            line.setStrokeWidth(Math.max(1f, 2f * k));
-            line.setColor(ink);
-            cv.drawCircle(iconX, iconY, iconR * 0.85f, line);
-            fill.setColor(ink);
-            cv.drawCircle(iconX, iconY, iconR * 0.32f, fill);
-        }
-        boolean ko = !koWords.isEmpty();
-        words(cv, "LINE-UPS", wordsX, ko ? iconY - 8 * k : iconY + k, lineupsSize, heavy, ink, 0.06f, Paint.Align.LEFT);
-        if (ko) words(cv, koWords, wordsX, iconY + 17 * k, koSize, bold, (ink & 0x00FFFFFF) | 0xCC000000, 0.1f, Paint.Align.LEFT);
-        for (int j = 0; j < pages.size(); j++) {
-            fill.setColor(j == on ? ink : (ink & 0x00FFFFFF) | 0x59000000);
-            cv.drawCircle(dotsX + j * dotGap, dotsY, (j == on ? 4.2f : 3.2f) * k, fill);
-        }
-    }
-
     private TilesBoard.Kit kitOf(Team t) {
         if (t != null && t.kit != null) return t.kit;
-        return TilesBoard.orPlain(null, 0, t == null || t == data.home);
+        return TilesBoard.orPlain(null, 0, t == null || data == null || t == data.home);
     }
 
     /** The kit's accent: its second colour where it shows on its body, else its body lighter. */
@@ -1508,7 +1527,18 @@ public final class LineupsBar extends View {
         line.setStrokeWidth(Math.max(1f, 1.5f * k));
         line.setColor(0xCCFFFFFF);
         cv.drawCircle(cx, cy, size * 0.45f, line);
-        words(cv, initialsOf(t.name), cx, cy, size * 0.32f, w900, TilesBoard.codeInk(kit).ink, 0f, Paint.Align.CENTER);
+        words(cv, initialsKept(t), cx, cy, size * 0.32f, heavy, TilesBoard.codeInk(kit).ink, 0f, Paint.Align.CENTER);
+    }
+
+    private final Map<Team, String> initials = new IdentityHashMap<>();
+
+    private String initialsKept(Team t) {
+        String s = initials.get(t);
+        if (s == null) {
+            s = initialsOf(t.name);
+            initials.put(t, s);
+        }
+        return s;
     }
 
     /** Pure: a club's initials ("Arsenal" "ARS"). */
@@ -1535,8 +1565,22 @@ public final class LineupsBar extends View {
     }
 
     private float fitSize(String s, float room, float most, Typeface tf, float spacing) {
+        return fitSize(s, room, most, tf, spacing, 0.55f);
+    }
+
+    /** The size s fits room at: most, else smaller, least times most at the smallest (ellipsize what is still too long). */
+    private float fitSize(String s, float room, float most, Typeface tf, float spacing, float least) {
         float w = tw(s, most, tf, spacing);
-        return w <= room || w <= 0 ? most : Math.max(most * 0.55f, most * room / w);
+        // a little under the room: a font's widths do not grow quite in step with its size
+        return w <= room || w <= 0 ? most : Math.max(most * least, most * room / w * 0.97f);
+    }
+
+    /** s cut with an ellipsis to fit room at size (only a very long name: most fit by fitSize). */
+    private String ellipsize(String s, float room, float size, Typeface tf, float spacing) {
+        if (s == null || s.isEmpty() || tw(s, size, tf, spacing) <= room) return s == null ? "" : s;
+        String cut = s;
+        while (cut.length() > 1 && tw(cut + "…", size, tf, spacing) > room) cut = cut.substring(0, cut.length() - 1).trim();
+        return cut + "…";
     }
 
     /** Words about their middle cy, from x (or about it, or to it). */
@@ -1555,7 +1599,7 @@ public final class LineupsBar extends View {
 
     // ---- tests and previews --------------------------------------------------------------------------------------------------
 
-    /** The cards of page i as laid out for its size now (tests): their tiles, in the page's order (the eleven, then the bench). */
+    /** The tiles of page i's cards as laid out for its size now (tests), in the page's order. */
     public List<RectF> tilesOf(int i) {
         prepare();
         List<RectF> out = new ArrayList<>();
@@ -1564,12 +1608,36 @@ public final class LineupsBar extends View {
         return out;
     }
 
-    /** The name bars of page i as laid out (tests). */
-    List<RectF> barsOf(int i) {
+    /** Where page i's names are drawn (tests). */
+    List<RectF> namesOf(int i) {
         prepare();
         List<RectF> out = new ArrayList<>();
         if (i < 0 || i >= laid.size()) return out;
-        for (Card c : laid.get(i).cards) if (!c.mini) out.add(new RectF(c.bar));
+        for (Card c : laid.get(i).cards) out.add(new RectF(c.nameBox));
         return out;
+    }
+
+    /** Page i's names as drawn, and their sizes (tests). */
+    List<String> shownNames(int i) {
+        prepare();
+        List<String> out = new ArrayList<>();
+        if (i < 0 || i >= laid.size()) return out;
+        for (Card c : laid.get(i).cards) out.add(c.name);
+        return out;
+    }
+
+    float[] nameSizes(int i) {
+        prepare();
+        if (i < 0 || i >= laid.size()) return new float[0];
+        List<Card> cs = laid.get(i).cards;
+        float[] out = new float[cs.size()];
+        for (int j = 0; j < out.length; j++) out[j] = cs.get(j).nameSize;
+        return out;
+    }
+
+    /** The players' window {l, r} and the bar's scale (tests). */
+    float[] window() {
+        prepare();
+        return new float[]{px0, px1, k};
     }
 }

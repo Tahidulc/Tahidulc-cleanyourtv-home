@@ -30,8 +30,8 @@ import java.util.List;
 
 /**
  * Another game's line-ups in the same bar as the game being watched (OtherLineups): made the same way, so the same
- * pages, size, photo places and timing; only the teams differ (a silhouette in each one's own kit where a photo has not
- * come). Made-up clubs and players.
+ * pages (each side's lines, then its bench), size, photo places and timing; only the teams differ (a silhouette in each
+ * one's own kit where a photo has not come). Made-up clubs and players.
  */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -103,7 +103,9 @@ public class OtherLineupsTest {
         assertEquals(wa.getWidth(), wb.getWidth());
         assertEquals(wa.getHeight(), wb.getHeight());
         // each player's card in the same place, page by page
-        for (int page = 0; page < 3; page++) assertEquals(bar(a, mid).tilesOf(page), bar(b, mid).tilesOf(page));
+        int pages = LineupsBar.describe(a).size();
+        assertEquals(8, pages);
+        for (int page = 0; page < pages; page++) assertEquals(bar(a, mid).tilesOf(page), bar(b, mid).tilesOf(page));
         // no photos yet: a silhouette in each club's own kit where the keeper's photo goes, never its crest
         RectF keeper = bar(a, mid).tilesOf(0).get(0);
         int sx = Math.round(keeper.left + keeper.width() * 0.22f), sy = Math.round(keeper.top + keeper.height() * 0.8f);

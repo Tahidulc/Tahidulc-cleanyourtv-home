@@ -50,10 +50,10 @@ public final class LineupPhotos {
 
     /** The tiles' shape, width to height: a head and shoulders. */
     public static final float ASPECT = 0.86f;
-    /** A tile as kept: 128 pixels high (the line-ups' biggest tile is 124 at 1080 lines), 110 across. */
-    public static final int TILE_H = 128, TILE_W = Math.round(TILE_H * ASPECT);
-    /** The pictures are decoded no smaller than this before they are cut to a tile. */
-    public static final int PX = TILE_H;
+    /** A tile as kept: 160 pixels high (the line-ups' bar's photos are 160 high at 1080 lines), 138 across. */
+    public static final int TILE_H = 160, TILE_W = Math.round(TILE_H * ASPECT);
+    /** A headshot on its own (LineupsBar.headshot: the scorers' and substitutions' pop-ups) is decoded no smaller than this; a line-up photo no smaller than its tile. */
+    public static final int PX = 128;
     /** A tile on the disk is good for a week, as the address it was found at (PlayerFaces.KEEP_MS). */
     static final long DISK_MS = PlayerFaces.KEEP_MS;
     /** The most tiles kept on the disk (about 30 KB each); the oldest go first. */
@@ -207,7 +207,7 @@ public final class LineupPhotos {
                 got = readTile(f, System.currentTimeMillis());
                 if (got == null) {
                     // his fields read now, not when he was asked for: FotMob's id may have come meanwhile
-                    Bitmap raw = source.photo(app, p, PX);
+                    Bitmap raw = source.photo(app, p, TILE_H);
                     if (raw != null) {
                         got = tile(raw, TILE_H);
                         writeTile(f, got);
