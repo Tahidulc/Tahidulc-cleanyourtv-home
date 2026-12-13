@@ -3052,7 +3052,7 @@ public class GoalWatchService extends Service {
                 // Homefield TV in front (where the line-up card never shows): both elevens out of its own scoreboard when
                 // it is up, as they come out of the launcher's over TiviMate.
                 main.post(() -> {
-                    boolean homefield = HomefieldBoard.front.test(this) && HomefieldBoard.takeLineups(this, g, sides,
+                    boolean homefield = HomefieldBoard.takeLineups(this, g, sides,
                             card.home == null ? null : ScoreCard.onNavy(card.home.crest), card.away == null ? null : ScoreCard.onNavy(card.away.crest));
                     if (!homefield) LineupCard.show(this, card);
                 });

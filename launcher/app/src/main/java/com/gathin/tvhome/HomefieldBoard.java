@@ -5,6 +5,8 @@ import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
 
+import com.gathin.broadcast.AlertRoute;
+
 /**
  * The football alerts while Homefield TV is in front: offered to its own scoreboard first, to slide out of it as they
  * slide out of the launcher's board over TiviMate (BoardCover.take), as the family asked: "the other games goals
@@ -17,6 +19,11 @@ import android.os.Bundle;
  * over it as it shows over TiviMate's guide. Its own game's goals and cards Homefield TV's board says itself: the launcher's
  * are taken and let go there (BoardAlert.decide). Main thread; asks only while Homefield TV is in front, so its process is
  * never started for it.
+ *
+ * <p>Homefield TV claims the alerts while its board is on over a channel playing (AlertRoute: a lease it renews every
+ * few seconds through SyncTokenProvider, call BOARD_CLAIM): while the lease runs every football alert is handed to it, a
+ * game on its channel or not, without asking which app is in front, and the launcher shows none of its own once it is
+ * taken. Let go, or run out (Homefield TV closed or crashed, the board switched off), the launcher's own show again.
  */
 final class HomefieldBoard {
     private HomefieldBoard() { }
@@ -29,6 +36,50 @@ final class HomefieldBoard {
     static volatile Asker asker = HomefieldBoard::ask;
     /** Whether Homefield TV is in front now (a fake in the tests). */
     static volatile java.util.function.Predicate<Context> front = HomefieldBoard::inFront;
+
+    /** When Homefield TV's claim on the alerts runs out (on clock; 0: none). */
+    private static volatile long claimUntil;
+    /** The clock the claim runs on (a fake in the tests). */
+    static volatile java.util.function.LongSupplier clock = android.os.SystemClock::elapsedRealtime;
+
+    /** Homefield TV's claim, as it sent it (Binder's thread): runs ms from now (0 lets it go), its board's game (null: none). */
+    static void claim(long ms, String game) {
+        long now = clock.getAsLong();
+        boolean was = AlertRoute.held(claimUntil, now);
+        claimUntil = AlertRoute.until(now, ms);
+        boolean is = AlertRoute.held(claimUntil, now);
+        if (was != is) log(is ? "Homefield TV's scoreboard claimed the match alerts" + (game == null ? " (no game on its channel)" : " (game " + game + ")")
+                : "Homefield TV let the match alerts go: the launcher's notifications are back");
+    }
+
+    /** Whether Homefield TV's board claims the alerts now (its lease running; run out by itself when it stops renewing). */
+    static boolean claimed() {
+        return AlertRoute.held(claimUntil, clock.getAsLong());
+    }
+
+    /** Forgotten (the tests). */
+    static void resetClaim() {
+        claimUntil = 0;
+    }
+
+    /** Pure: whether an alert is offered to Homefield TV: its board's claim running, else it in front (an older Homefield TV). */
+    static boolean offers(boolean claimed, boolean inFront) {
+        return claimed || inFront;
+    }
+
+    /** Pure: whether the launcher shows the alert itself: not offered, or offered and not taken (no answer: Homefield TV gone). */
+    static boolean launcherShows(boolean offered, boolean taken) {
+        return !offered || !taken;
+    }
+
+    /** The routing decision, once per alert, to logcat (TvhRoute); never fails an alert (the JVM tests have no log). */
+    private static void log(String line) {
+        try {
+            android.util.Log.i(AlertRoute.LAUNCHER_TAG, line);
+        } catch (RuntimeException ignored) {
+            // no log here
+        }
+    }
 
     private static Bundle ask(Context c, Bundle alert) {
         try {
@@ -78,9 +129,18 @@ final class HomefieldBoard {
         return a;
     }
 
-    /** Offers d to Homefield TV's board when it is in front; true when taken (no card from the launcher then). Main thread. */
+    /**
+     * Offers d to Homefield TV's board while it claims the alerts or is in front; true when taken (no card from the
+     * launcher then). Main thread.
+     */
     static boolean take(Context c, BoardDrop.Drop d, String kind) {
-        if (d == null || c == null || !front.test(c)) return false;
+        if (d == null || c == null) return false;
+        // Claimed by Homefield TV's board (its lease running): handed over whichever app the launcher sees in front.
+        boolean claim = claimed();
+        if (!offers(claim, !claim && front.test(c))) {
+            log("the launcher shows " + kind + " for game " + d.gameId + " (no claim from Homefield TV's scoreboard, and it isn't in front)");
+            return false;
+        }
         Bundle answer;
         try {
             answer = asker.offer(c, of(d, kind).toBundle());
@@ -91,8 +151,13 @@ final class HomefieldBoard {
         String why = answer == null ? "no answer" : answer.getString(com.gathin.broadcast.BoardAlert.WHY, "");
         AlertLog.note(c, (took ? "alert to Homefield TV's scoreboard: " : "Homefield TV's scoreboard didn't take it (" + why + "): ")
                 + d.what);
-        return took;
+        // The decision on this alert, once: which app shows it, and why.
+        boolean ours = launcherShows(true, took);
+        log((ours ? "the launcher shows " : "Homefield TV shows ") + kind + " for game " + d.gameId
+                + " (" + (claim ? "its scoreboard's claim" : "Homefield TV in front") + "; " + why + ")");
+        return !ours;
     }
+
 
     /** A game's card (ScoreCard) while Homefield TV is in front: offered to its board; true when taken. */
     static boolean take(Context c, ScoreCard.Data d) {
