@@ -360,9 +360,26 @@ abstract class BoardSide extends View {
     protected void over(Canvas cv, int w, int h) {
     }
 
+    /**
+     * How wide its ground is drawn in a view full px wide, strip h high (the stats: each page's own width, eased between
+     * pages); the ground keeps its near end where it is (under the board) and the rest of the view stays clear. Default: all.
+     */
+    protected float groundWidth(int full, int h) {
+        return full;
+    }
+
+    /** The room between its ends and its words at strip height h (ends() keeps the same). */
+    protected float pad(float h) {
+        return look.apart ? h * 0.42f : unit * 0.3f;
+    }
+
     @Override protected void onDraw(Canvas cv) {
-        int w = getWidth(), h = getHeight() - head - strap;
-        if (w <= 0 || h <= 0 || out <= 0f) return;
+        int full = getWidth(), h = getHeight() - head - strap;
+        if (full <= 0 || h <= 0 || out <= 0f) return;
+        // Its ground as wide as what it shows now, its near end where it always is (on the right when out to the left).
+        int w = Math.max(1, Math.min(full, Math.round(groundWidth(full, h))));
+        int outer = cv.save();
+        if (leftOf && w < full) cv.translate(full - w, 0);
         // A pop-up stands whole where it is (its alpha and slide the view's own).
         float seen = detached ? w : w * ease(out);
         cv.save();
@@ -415,7 +432,7 @@ abstract class BoardSide extends View {
                 cv.drawRect(x, h / 2f, x + sw, h, ground);
             }
         }
-        float pad = look.apart ? h * 0.42f : unit * 0.3f;
+        float pad = pad(h);
         start = leftOf ? sw + pad + markRes : tuck + pad;
         end = leftOf ? w - tuck - pad : w - sw - pad - markRes;
         content(cv, w, h);
@@ -431,5 +448,6 @@ abstract class BoardSide extends View {
             com.gathin.broadcast.Stride.draw(cv, leftOf ? 0 : tuck, 0, w - tuck, strap - g, look.ground, !leftOf, sweep);
             cv.restore();
         }
+        cv.restoreToCount(outer);
     }
 }

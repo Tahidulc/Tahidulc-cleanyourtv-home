@@ -8,6 +8,7 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 
 import com.gathin.broadcast.SideStats;
+import com.gathin.broadcast.StatArt;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -26,9 +27,13 @@ import java.util.Map;
  * BoardFx.wave); a player's picture, his name and rating in his side's colour ("player"); a small pitch with every shot
  * ("map"; both StatArt). Beside a taller board (Stacked, Card) the name sits over the figures.
  *
- * <p>Laid out (layout) once as its stats come out and when its size changes, so nothing overlaps at any size (a short
- * room takes the bar or the wave in first, then draws it all smaller) and nothing is made while it is drawn: the paints,
- * the parts and the wave's and the map's values are all kept.
+ * <p>Each page's box hugs its own stat (its name, figures, bar, wave, picture or pitch and its pads), at least
+ * StatArt.LEAST board heights wide and at most StatArt.most (a long line goes in two rather than wider), its words kept to
+ * the board's side; the view is as wide as its widest page and the ground eases from one page's width to the next as
+ * they turn, its near end staying under the board. Laid out (layout) once as its stats come out and when its size
+ * changes, so nothing overlaps at any size (a short room takes the bar or the wave in first, then draws it all smaller)
+ * and nothing is made while it is drawn: the paints, the parts, each page's width and the wave's and the map's values
+ * are all kept.
  */
 final class BoardStats extends BoardSide {
     /** How long each stat shows; the turn from one to the next. */
@@ -42,7 +47,10 @@ final class BoardStats extends BoardSide {
     private final List<Parts> laid = new ArrayList<>();
     private final List<List<int[]>> waves = new ArrayList<>();
     private final List<float[]> maps = new ArrayList<>();
-    private float laidW = -1, laidH = -1, laidStart = -1, laidEnd = -1, laidUnit = -1;
+    private float laidW = -1, laidH = -1, laidOver = -1, laidUnit = -1;
+    private boolean laidLeft;
+    /** Each page's own box width as laid out (its words' room and its ends), for its ground. */
+    private float[] wide = new float[0];
     private int at;
     /** The turn to this stat: 0 the last one, 1 this one. */
     private float turn = 1f;
@@ -193,11 +201,25 @@ final class BoardStats extends BoardSide {
 
     // ---- size --------------------------------------------------------------------------------------------------------
 
-    /** Its width for these at strip height h (after place()): the widest one's and its ends, up to room. */
+    /**
+     * Its width for these at strip height h (after place()): the widest page's own box (each hugs what it shows, at least
+     * StatArt.LEAST board heights), never wider than StatArt.most (a long line goes in two first), nor room.
+     */
     int widthFor(List<String[]> list, int h, int room) {
-        float most = 0;
-        for (String[] s : list) most = Math.max(most, parts(s, h, 0f, 1e6f).need);
-        return Math.round(Math.min(room, most + ends(look, unit, h, tuck, false)));
+        float most = StatArt.most(room, getResources().getDisplayMetrics().widthPixels, unit), over = around(h);
+        float widest = 0;
+        for (String[] s : list) widest = Math.max(widest, parts(s, h, most - over, leftOf).inner + over);
+        return Math.round(Math.min(most, widest));
+    }
+
+    /** A little more room at its ends than an alert's, so a box hugging its stat still breathes (about 22 px at 1080p). */
+    @Override protected float pad(float h) {
+        return look.apart ? h * 0.42f : unit * 0.52f;
+    }
+
+    /** The room its ends keep at strip height h: its pads and its tucked end. */
+    float around(float h) {
+        return 2 * pad(h) + (look.apart ? 0 : tuck);
     }
 
     /** Beside a taller board: the name over the figures. */
@@ -209,8 +231,12 @@ final class BoardStats extends BoardSide {
         return f == null ? 0 : Math.min(5, f.length());
     }
 
-    /** One stat laid out from start to end at strip height h, its words measured here (at layout, never while drawing). */
-    Parts parts(String[] s, int h, float from, float to) {
+    /**
+     * One stat laid out in its own box at strip height h, its words' room room at most, its words measured here (at
+     * layout, never while drawing): as wide as it needs (at least StatArt.LEAST board heights), a line too long for the
+     * room in two; its parts from 0 to its inner, kept to the board's side of it (nearEnd: its right).
+     */
+    Parts parts(String[] s, int h, float room, boolean nearEnd) {
         boolean two = twoRows(h);
         String k = SideStats.kind(s), name = s[0] == null ? "" : s[0].toUpperCase(Locale.UK);
         float vs = unit * (two ? 0.46f : 0.44f), ns = unit * (two ? 0.3f : 0.31f);
@@ -238,7 +264,25 @@ final class BoardStats extends BoardSide {
                 hw = measure(s[1], vs, 0f);
                 aw = measure(s[2], vs, 0f);
         }
-        return layout(k, measure(name, ns, 0.1f), hw, aw, formN(s[1]), formN(s[2]), unit, h, from, to, two);
+        float nw = measure(name, ns, 0.1f);
+        int hn = formN(s[1]), an = formN(s[2]);
+        Parts p = layout(k, nw, hw, aw, hn, an, unit, h, 0f, room, two, null, nearEnd);
+        String[] lines = null;
+        if (p.need > room + 0.5f && ("one".equals(k) || "wave".equals(k))) {
+            // Too long for the room: in two lines (each as short as it can be) rather than wider.
+            String t = "one".equals(k) ? s[1] : s[2];
+            text.setTextSize(lineSize(unit, h, two));
+            int cut = StatArt.wrapAt(text, t);
+            if (cut > 0) {
+                lines = new String[]{t.substring(0, cut), t.substring(cut + 1)};
+                float lw = Math.max(text.measureText(lines[0]), text.measureText(lines[1]));
+                if ("one".equals(k)) hw = lw;
+                else aw = lw;
+                p = layout(k, nw, hw, aw, hn, an, unit, h, 0f, room, two, lines, nearEnd);
+            }
+        }
+        float inner = StatArt.hug(p.need, StatArt.LEAST * unit - around(h), room);
+        return layout(k, nw, hw, aw, hn, an, unit, h, 0f, inner, two, lines, nearEnd);
     }
 
     private float measure(String v, float size, float spacing) {
@@ -251,65 +295,105 @@ final class BoardStats extends BoardSide {
 
     // ---- where each part goes ----------------------------------------------------------------------------------------
 
-    /** The bar's width as drawn and the least it gives way to (in board heights); the wave's and its least. */
-    static final float BAR = 2.4f, BAR_LEAST = 0.8f, WAVE = 3.4f, WAVE_LEAST = 1.6f;
+    /**
+     * The bar's width as drawn, the least it gives way to and the most it grows to under a long name (in board heights);
+     * the wave's and its least.
+     */
+    static final float BAR = 2.4f, BAR_LEAST = 1.2f, BAR_MOST = 4f, WAVE = 3.4f, WAVE_LEAST = 1.6f;
 
     /**
      * One stat's parts as laid out, each {left, top, right, bottom} in the strip, unscaled: the name first, then the
-     * figures. It is drawn scaled by k about (start, the strip's middle); need is what it needs across (before k).
+     * figures. It is drawn scaled by k about (start, the strip's middle); need is what it needs across (before k), inner
+     * the room it was laid out in (its box's words' width); lines a long line in two (null: one), drawn at lineSize.
      */
     static final class Parts {
         final List<float[]> boxes = new ArrayList<>();
-        float k = 1f, need, bar, nameSize, valueSize, start, mid;
+        float k = 1f, need, inner, bar, nameSize, valueSize, lineSize, start, mid;
         boolean two;
         String kind = "bar";
+        String[] lines;
+    }
+
+    /** Pure: the size of a line in two (smaller than a figure's, both lines in the room for the figures). */
+    static float lineSize(float unit, float h, boolean two) {
+        float room = two ? h * 0.62f : h;
+        return Math.min(unit * (two ? 0.46f : 0.44f) * 0.86f, room / 2.4f);
+    }
+
+    /** As below, in one line, kept to the start. */
+    static Parts layout(String kind, float nameW, float homeW, float awayW, int homeN, int awayN, float unit, float h,
+            float start, float end, boolean two) {
+        return layout(kind, nameW, homeW, awayW, homeN, awayN, unit, h, start, end, two, null, false);
     }
 
     /**
      * Pure: where one stat's parts go in a strip h high, its words' room from start to end, unit the board's height;
-     * nameW, homeW, awayW its words' widths as measured (a player's rating with its chip's ends; the map's label in awayW),
-     * homeN and awayN each side's squares (form). In one row the name stands at the start and the figures at the end, a
-     * gap at least between; beside a taller board the name sits over the figures, each centred. A short room takes the bar
-     * (or the wave) in first, then draws it all smaller: the parts never overlap and never leave the strip.
+     * nameW, homeW, awayW its words' widths as measured (a player's rating with its chip's ends; the map's label in awayW;
+     * the longer line's when in two), homeN and awayN each side's squares (form), lines a long line in two (one's or the
+     * wave's words; null: one line). In one row the name stands at the start and the figures at the end, a gap at least
+     * between; beside a taller board the name sits over the figures, both kept to the board's side (nearEnd: the end), a
+     * bar growing under a longer name. A short room takes the bar (or the wave) in first, then draws it all smaller: the
+     * parts never overlap and never leave the strip.
      */
     static Parts layout(String kind, float nameW, float homeW, float awayW, int homeN, int awayN, float unit, float h,
-            float start, float end, boolean two) {
+            float start, float end, boolean two, String[] lines, boolean nearEnd) {
         Parts p = new Parts();
         p.kind = kind == null ? "bar" : kind;
         p.two = two;
         p.start = start;
         p.mid = h / 2f;
+        p.lines = lines != null && lines.length == 2 && ("one".equals(p.kind) || "wave".equals(p.kind)) ? lines : null;
+        boolean wrapped = p.lines != null;
         p.nameSize = unit * (two ? 0.3f : 0.31f);
         p.valueSize = unit * (two ? 0.46f : 0.44f);
+        p.lineSize = lineSize(unit, h, two);
         float room = Math.max(1f, end - start), gapName = unit * 0.45f;
-        float groupY = two ? h * 0.42f : 0f, groupH = two ? h * 0.48f : h;
+        p.inner = room;
+        float groupY = two ? (wrapped ? h * 0.34f : h * 0.42f) : 0f, groupH = two ? (wrapped ? h * 0.62f : h * 0.48f) : h;
         float square = unit * 0.46f, squareGap = unit * 0.06f;
         float homeF = homeN == 0 ? 0 : homeN * square + (homeN - 1) * squareGap, awayF = awayN == 0 ? 0 : awayN * square + (awayN - 1) * squareGap;
-        boolean wave = "wave".equals(p.kind);
+        boolean wave = "wave".equals(p.kind), bar = "bar".equals(p.kind);
         // The bar's, the wave's, the disc's or the pitch's own width.
         float disc = Math.min(groupH * 0.86f, unit * 0.9f), pitchH = Math.min(groupH * 0.84f, unit * 0.86f);
         p.bar = wave ? homeW : "player".equals(p.kind) ? disc : "map".equals(p.kind) ? pitchH * com.gathin.broadcast.StatArt.PITCH_ASPECT : BAR * unit;
         float group = groupWidth(p, homeW, awayW, homeF, awayF, unit);
         float need = two ? Math.max(nameW, group) : nameW + gapName + group;
-        if (need > room && ("bar".equals(p.kind) || wave)) {
+        if (need > room && (bar || wave)) {
             p.bar = Math.max(wave ? Math.min(WAVE_LEAST * unit, homeW) : BAR_LEAST * unit, p.bar - (need - room));
             group = groupWidth(p, homeW, awayW, homeF, awayF, unit);
             need = two ? Math.max(nameW, group) : nameW + gapName + group;
         }
         p.need = need;
         p.k = Math.min(1f, room / Math.max(1f, need));
+        // A longer name over it: the bar grows to its width, up to BAR_MOST.
+        float spare = p.k < 1f || !two ? 0f : Math.min(room, Math.max(nameW, group)) - group;
+        if (bar && spare > 0f && p.bar < BAR_MOST * unit) {
+            p.bar = Math.min(BAR_MOST * unit, p.bar + spare);
+            group = groupWidth(p, homeW, awayW, homeF, awayF, unit);
+        }
         float far = p.k < 1f ? start + need : end;
-        float nameY = two ? h * 0.1f : 0f, nameH = two ? h * 0.34f : h;
-        float nameX = two ? (start + far) / 2f - nameW / 2f : start;
+        float nameY = two ? (wrapped ? h * 0.06f : h * 0.1f) : 0f, nameH = two ? (wrapped ? h * 0.26f : h * 0.34f) : h;
+        float nameX = two ? (nearEnd ? far - nameW : start) : start;
         p.boxes.add(box(nameX, nameY + nameH / 2f, nameW, p.nameSize));
-        float x = two ? (start + far) / 2f - group / 2f : far - group, gy = groupY + groupH / 2f;
+        float x = two ? (nearEnd ? far - group : start) : far - group, gy = groupY + groupH / 2f;
+        float lh = p.lineSize * 1.18f;
         switch (p.kind) {
             case "one":
-                p.boxes.add(box(x, gy, homeW, p.valueSize));
+                if (wrapped) {
+                    p.boxes.add(box(x, gy - lh / 2f, homeW, p.lineSize));
+                    p.boxes.add(box(x, gy + lh / 2f, homeW, p.lineSize));
+                } else {
+                    p.boxes.add(box(x, gy, homeW, p.valueSize));
+                }
                 break;
             case "wave":
                 p.boxes.add(new float[]{x, groupY + groupH * 0.16f, x + p.bar, groupY + groupH * 0.84f});
-                if (awayW > 0) p.boxes.add(box(x + p.bar + unit * 0.3f, gy, awayW, p.valueSize));
+                if (wrapped) {
+                    p.boxes.add(box(x + p.bar + unit * 0.3f, gy - lh / 2f, awayW, p.lineSize));
+                    p.boxes.add(box(x + p.bar + unit * 0.3f, gy + lh / 2f, awayW, p.lineSize));
+                } else if (awayW > 0) {
+                    p.boxes.add(box(x + p.bar + unit * 0.3f, gy, awayW, p.valueSize));
+                }
                 break;
             case "player":
                 // his picture, his name, his rating in a chip of his side's colour
@@ -367,22 +451,45 @@ final class BoardStats extends BoardSide {
 
     // ---- drawing -----------------------------------------------------------------------------------------------------
 
-    /** Laid out again only when its size or room changed (never each frame). */
-    private void layOut(int w, int h) {
-        if (laidW == w && laidH == h && laidStart == start && laidEnd == end && laidUnit == unit && laid.size() == items.size()) return;
+    /**
+     * Laid out again only when its size or room changed (never each frame): each page in its own box, as wide as it needs
+     * up to the view's width (full), its width kept (wide).
+     */
+    private void layOut(int full, int h) {
+        float over = around(h);
+        if (laidW == full && laidH == h && laidOver == over && laidUnit == unit && laidLeft == leftOf && laid.size() == items.size()) return;
         laid.clear();
-        for (String[] s : items) laid.add(parts(s, h, start, end));
-        laidW = w;
+        if (wide.length != items.size()) wide = new float[items.size()];
+        for (int i = 0; i < items.size(); i++) {
+            Parts p = parts(items.get(i), h, full - over, leftOf);
+            laid.add(p);
+            wide[i] = Math.min(full, p.inner + over);
+        }
+        laidW = full;
         laidH = h;
-        laidStart = start;
-        laidEnd = end;
+        laidOver = over;
         laidUnit = unit;
+        laidLeft = leftOf;
         layouts++;
+    }
+
+    /** Its ground as wide as the page out now, easing from the last page's width to this one's as they turn. */
+    @Override protected float groundWidth(int full, int h) {
+        if (items.isEmpty()) return full;
+        layOut(full, h);
+        int i = Math.min(at, items.size() - 1);
+        return turn < 1f && i > 0 ? StatArt.between(wide[i - 1], wide[i], turn) : wide[i];
+    }
+
+    /** The width of each page's box as laid out for its size now (tests), in order. */
+    float[] pageWidths() {
+        if (getWidth() > 0 && getHeight() - head - strap > 0) layOut(getWidth(), getHeight() - head - strap);
+        return wide.clone();
     }
 
     @Override protected void content(Canvas cv, int w, int h) {
         if (items.isEmpty()) return;
-        layOut(w, h);
+        layOut(getWidth(), h);
         int i = Math.min(at, items.size() - 1);
         // One at a time, never two over each other: the last goes up and out, then this one comes up into its place.
         if (turn < 1f && i > 0) item(cv, i - 1, h, -h * 0.6f * turn, 1f - turn, false);
@@ -400,21 +507,32 @@ final class BoardStats extends BoardSide {
         String[] s = items.get(index);
         Parts p = laid.get(index);
         int saved = cv.save();
-        cv.translate(0, dy);
-        if (p.k < 1f) cv.scale(p.k, p.k, start, h / 2f);
+        // Its parts from 0 across its own box, which starts at the strip's words' start.
+        cv.translate(start, dy);
+        if (p.k < 1f) cv.scale(p.k, p.k, 0f, h / 2f);
         float[] n = p.boxes.get(0);
         words(cv, s[0], true, n[0], n[1], n[3] - n[1], p.nameSize, 0.1f, look.dim, a, Paint.Align.LEFT);
         switch (p.kind) {
             case "one": {
                 float[] v = p.boxes.get(1);
-                words(cv, s[1], false, v[0], v[1], v[3] - v[1], p.valueSize, 0f, look.ink, a, Paint.Align.LEFT);
+                if (p.lines != null) {
+                    float[] v2 = p.boxes.get(2);
+                    words(cv, p.lines[0], false, v[0], v[1], v[3] - v[1], p.lineSize, 0f, look.ink, a, Paint.Align.LEFT);
+                    words(cv, p.lines[1], false, v2[0], v2[1], v2[3] - v2[1], p.lineSize, 0f, look.ink, a, Paint.Align.LEFT);
+                } else {
+                    words(cv, s[1], false, v[0], v[1], v[3] - v[1], p.valueSize, 0f, look.ink, a, Paint.Align.LEFT);
+                }
                 break;
             }
             case "wave": {
                 float[] wv = p.boxes.get(1);
                 float drawnBy = current && itemAt > 0 ? com.gathin.broadcast.BoardFx.waveDrawn(android.os.SystemClock.uptimeMillis() - itemAt) : 1f;
                 fx.wave(cv, wv[0], wv[1], wv[2], wv[3], waves.get(index), drawnBy, colour(true), colour(false), look.ink, a / 255f);
-                if (p.boxes.size() > 2) {
+                if (p.lines != null) {
+                    float[] v = p.boxes.get(2), v2 = p.boxes.get(3);
+                    words(cv, p.lines[0], false, v[0], v[1], v[3] - v[1], p.lineSize, 0f, look.ink, a, Paint.Align.LEFT);
+                    words(cv, p.lines[1], false, v2[0], v2[1], v2[3] - v2[1], p.lineSize, 0f, look.ink, a, Paint.Align.LEFT);
+                } else if (p.boxes.size() > 2) {
                     float[] v = p.boxes.get(2);
                     words(cv, s[2], false, v[0], v[1], v[3] - v[1], p.valueSize, 0f, look.ink, a, Paint.Align.LEFT);
                 }
