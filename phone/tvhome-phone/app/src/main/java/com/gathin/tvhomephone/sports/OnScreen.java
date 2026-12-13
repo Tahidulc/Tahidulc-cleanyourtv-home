@@ -677,6 +677,25 @@ public final class OnScreen {
         return ms < 0 ? -1 : ms / 1000;
     }
 
+    /**
+     * The channel's own clock as the picture shows it now, for the match centre (PictureSync.pictureClock): {half, seconds,
+     * 1 standing still / 0 running, now} while it is read off the picture (or was seen turning a minute in this half);
+     * null otherwise, or for another game than id.
+     */
+    public double[] pictureClock(long now, String id) {
+        if (id == null || !id.equals(gameId())) return null;
+        Game g = game(now);
+        if (reading(now)) {
+            double secs = (frozen ? clockMs : clockMs + (now - clockAt)) / 1000.0;
+            int p = g != null && g.period > 0 ? g.period : com.gathin.broadcast.Whistle.periodOf((long) secs);
+            return new double[]{p, secs, frozen ? 1 : 0, now};
+        }
+        if (anchorAt > 0 && now >= anchorAt && g != null && g.period == anchorPeriod && g.state == Game.LIVE && !g.halftime) {
+            return new double[]{anchorPeriod, (anchorMs + (now - anchorAt)) / 1000.0, 0, now};
+        }
+        return null;
+    }
+
     /** Whether the clock is the channel's own (read off it, or seen turning a minute), not only the scores'. */
     public boolean matched() {
         return readAt > 0 || anchorAt > 0;

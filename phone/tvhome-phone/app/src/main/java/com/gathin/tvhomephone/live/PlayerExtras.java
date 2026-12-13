@@ -412,10 +412,7 @@ final class PlayerExtras implements LiveAlerts.Listener {
         inPip = in;
         if (overlay != null) overlay.pip(in);
         if (in) {
-            if (match != null) {
-                root.removeView(match);
-                match = null;
-            }
+            if (match != null) match.close();
             heldLine.setVisibility(View.GONE);
             banner.setVisibility(View.GONE);
             ripple.setVisibility(View.GONE);
@@ -461,25 +458,53 @@ final class PlayerExtras implements LiveAlerts.Listener {
 
     // ---- the match centre -------------------------------------------------------------------------------------
 
-    private com.gathin.tvhomephone.sports.MatchPanel match;
+    private MatchDock match;
 
-    /** The game's Timeline, Line-ups, Stats and Table over the lower half of the picture (slide it down to close). */
+    /**
+     * The match centre beside the game (MatchDock): the picture made smaller and still playing, the game's timeline,
+     * stats, line-ups, table and other scores in time with it (the scoreboard's delay for the channel, its clock read off
+     * the picture where it is). The game the scoreboard follows, the one chosen by hand too. Again: closed.
+     */
     void openMatch() {
-        Game g = host.game();
-        if (g == null || inPip) return;
-        if (match != null) {
+        Game g = overlay != null ? overlay.game() : host.game();
+        if (g == null || inPip || g.id == null || g.slug == null || g.slug.isEmpty()) return;
+        if (match != null && match.shown()) {
             match.close();
             return;
         }
-        com.gathin.tvhomephone.sports.MatchPanel p = new com.gathin.tvhomephone.sports.MatchPanel(a);
-        root.addView(p, com.gathin.tvhomephone.sports.MatchPanel.layoutParams(a));
-        p.setOnClose(() -> {
-            root.removeView(p);
-            if (match == p) match = null;
-        });
-        match = p;
-        p.show(g);
-        p.slideIn();
+        if (match == null) match = new MatchDock(a, root, centreHost);
+        match.open(g.slug, g.id);
+    }
+
+    /** What the match centre is given: the channel's delay as the scoreboard keeps it, its nudges, the picture's clock. */
+    private final com.gathin.broadcast.MatchCentre.Host centreHost = new com.gathin.broadcast.MatchCentre.Host() {
+        @Override public long delayMs() {
+            Channel ch = host.current();
+            return ch == null ? 0 : MatchDock.delayMs(a, ch.key);
+        }
+
+        @Override public long nudge(int steps) {
+            Channel ch = host.current();
+            if (ch == null) return 0;
+            // the scoreboard's own delay for the channel (its alerts' too), as its later and sooner chips set it
+            int s = steps * (int) (com.gathin.broadcast.PictureSync.STEP_MS / 1000);
+            if (overlay != null) overlay.later(s);
+            else MatchDock.later(a, ch.key, s);
+            return MatchDock.delayMs(a, ch.key);
+        }
+
+        @Override public double[] pictureClock(long now) {
+            return overlay == null || match == null ? null : overlay.pictureClock(now, match.gameId());
+        }
+
+        @Override public android.graphics.Bitmap[] crests() {
+            return overlay == null ? null : overlay.crests();
+        }
+    };
+
+    /** The match centre beside the picture (the tests). */
+    MatchDock matchDock() {
+        return match;
     }
 
     /** Back: the line-ups beside the scoreboard closed if they are out (true), before anything else Back does. */
@@ -497,7 +522,7 @@ final class PlayerExtras implements LiveAlerts.Listener {
     }
 
     boolean matchShown() {
-        return match != null;
+        return match != null && match.shown();
     }
 
     /** Back: the scoreboard's or the logo's menu put away if one is open (true). */

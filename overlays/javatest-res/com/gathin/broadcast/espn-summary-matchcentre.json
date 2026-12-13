@@ -1,0 +1,2741 @@
+{
+ "header": {
+  "league": {
+   "name": "Premier League",
+   "slug": "eng.1"
+  },
+  "competitions": [
+   {
+    "status": {
+     "type": {
+      "id": "28",
+      "name": "STATUS_FULL_TIME",
+      "state": "post",
+      "completed": true,
+      "description": "Full Time",
+      "detail": "FT",
+      "shortDetail": "FT"
+     }
+    },
+    "competitors": [
+     {
+      "homeAway": "home",
+      "score": "3",
+      "id": "9000",
+      "team": {
+       "id": "9000",
+       "displayName": "Harbourside",
+       "shortDisplayName": "Harbourside",
+       "abbreviation": "HAR",
+       "color": "1f5fbf",
+       "alternateColor": "ffffff"
+      }
+     },
+     {
+      "homeAway": "away",
+      "score": "3",
+      "id": "9001",
+      "team": {
+       "id": "9001",
+       "displayName": "Millbrook",
+       "shortDisplayName": "Millbrook",
+       "abbreviation": "MIL",
+       "color": "1a7f3c",
+       "alternateColor": "ffffff"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "keyEvents": [
+  {
+   "id": "56383602",
+   "type": {
+    "id": "80",
+    "text": "Kickoff",
+    "type": "kickoff"
+   },
+   "clock": {
+    "value": 0.0,
+    "displayValue": ""
+   },
+   "period": {
+    "number": 1
+   },
+   "wallclock": "2026-12-12T17:31:09Z",
+   "scoringPlay": false,
+   "team": null,
+   "participants": []
+  },
+  {
+   "id": "56385372",
+   "type": {
+    "id": "70",
+    "text": "Goal",
+    "type": "goal"
+   },
+   "clock": {
+    "value": 1185.0,
+    "displayValue": "20'"
+   },
+   "period": {
+    "number": 1
+   },
+   "wallclock": "2026-12-12T17:50:55Z",
+   "scoringPlay": true,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Wes Tennant"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Finn Corrigan"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56385460",
+   "type": {
+    "id": "94",
+    "text": "Yellow Card",
+    "type": "yellow-card"
+   },
+   "clock": {
+    "value": 1230.0,
+    "displayValue": "21'"
+   },
+   "period": {
+    "number": 1
+   },
+   "wallclock": "2026-12-12T17:51:40Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Wes Tennant"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56385558",
+   "type": {
+    "id": "129",
+    "text": "Start Delay",
+    "type": "start-delay"
+   },
+   "clock": {
+    "value": 1344.0,
+    "displayValue": "23'"
+   },
+   "period": {
+    "number": 1
+   },
+   "wallclock": "2026-12-12T17:53:34Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": []
+  },
+  {
+   "id": "56385559",
+   "type": {
+    "id": "129",
+    "text": "Start Delay",
+    "type": "start-delay"
+   },
+   "clock": {
+    "value": 1344.0,
+    "displayValue": "23'"
+   },
+   "period": {
+    "number": 1
+   },
+   "wallclock": "2026-12-12T17:53:34Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9000",
+    "displayName": "Harbourside"
+   },
+   "participants": []
+  },
+  {
+   "id": "56385560",
+   "type": {
+    "id": "130",
+    "text": "End Delay",
+    "type": "end-delay"
+   },
+   "clock": {
+    "value": 1358.0,
+    "displayValue": "23'"
+   },
+   "period": {
+    "number": 1
+   },
+   "wallclock": "2026-12-12T17:53:48Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": []
+  },
+  {
+   "id": "56385722",
+   "type": {
+    "id": "130",
+    "text": "End Delay",
+    "type": "end-delay"
+   },
+   "clock": {
+    "value": 1358.0,
+    "displayValue": "23'"
+   },
+   "period": {
+    "number": 1
+   },
+   "wallclock": "2026-12-12T17:53:48Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9000",
+    "displayName": "Harbourside"
+   },
+   "participants": []
+  },
+  {
+   "id": "56385935",
+   "type": {
+    "id": "76",
+    "text": "Substitution",
+    "type": "substitution"
+   },
+   "clock": {
+    "value": 1546.0,
+    "displayValue": "26'"
+   },
+   "period": {
+    "number": 1
+   },
+   "wallclock": "2026-12-12T17:56:55Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Hal Ellery"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Eli Birch"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56386268",
+   "type": {
+    "id": "94",
+    "text": "Yellow Card",
+    "type": "yellow-card"
+   },
+   "clock": {
+    "value": 1836.0,
+    "displayValue": "31'"
+   },
+   "period": {
+    "number": 1
+   },
+   "wallclock": "2026-12-12T18:01:46Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Cal Zabel"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56386670",
+   "type": {
+    "id": "129",
+    "text": "Start Delay",
+    "type": "start-delay"
+   },
+   "clock": {
+    "value": 2093.0,
+    "displayValue": "35'"
+   },
+   "period": {
+    "number": 1
+   },
+   "wallclock": "2026-12-12T18:06:03Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": []
+  },
+  {
+   "id": "56386667",
+   "type": {
+    "id": "129",
+    "text": "Start Delay",
+    "type": "start-delay"
+   },
+   "clock": {
+    "value": 2093.0,
+    "displayValue": "35'"
+   },
+   "period": {
+    "number": 1
+   },
+   "wallclock": "2026-12-12T18:06:03Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9000",
+    "displayName": "Harbourside"
+   },
+   "participants": []
+  },
+  {
+   "id": "56386692",
+   "type": {
+    "id": "130",
+    "text": "End Delay",
+    "type": "end-delay"
+   },
+   "clock": {
+    "value": 2139.0,
+    "displayValue": "36'"
+   },
+   "period": {
+    "number": 1
+   },
+   "wallclock": "2026-12-12T18:06:48Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": []
+  },
+  {
+   "id": "56386693",
+   "type": {
+    "id": "130",
+    "text": "End Delay",
+    "type": "end-delay"
+   },
+   "clock": {
+    "value": 2139.0,
+    "displayValue": "36'"
+   },
+   "period": {
+    "number": 1
+   },
+   "wallclock": "2026-12-12T18:06:49Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9000",
+    "displayName": "Harbourside"
+   },
+   "participants": []
+  },
+  {
+   "id": "56388240",
+   "type": {
+    "id": "81",
+    "text": "Halftime",
+    "type": "halftime"
+   },
+   "clock": {
+    "value": 2700.0,
+    "displayValue": "45'+7'"
+   },
+   "period": {
+    "number": 1
+   },
+   "wallclock": "2026-12-12T18:22:12Z",
+   "scoringPlay": false,
+   "team": null,
+   "participants": []
+  },
+  {
+   "id": "56388934",
+   "type": {
+    "id": "76",
+    "text": "Substitution",
+    "type": "substitution"
+   },
+   "clock": {
+    "value": 2700.0,
+    "displayValue": "45'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T18:36:35Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9000",
+    "displayName": "Harbourside"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Leo Nakamura"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Kai Ferreira"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56389009",
+   "type": {
+    "id": "82",
+    "text": "Start 2nd Half",
+    "type": "start-2nd-half"
+   },
+   "clock": {
+    "value": 2700.0,
+    "displayValue": "45'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T18:38:07Z",
+   "scoringPlay": false,
+   "team": null,
+   "participants": []
+  },
+  {
+   "id": "56389529",
+   "type": {
+    "id": "70",
+    "text": "Goal",
+    "type": "goal"
+   },
+   "clock": {
+    "value": 3077.0,
+    "displayValue": "52'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T18:44:25Z",
+   "scoringPlay": true,
+   "team": {
+    "id": "9000",
+    "displayName": "Harbourside"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Ivo Moreau"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Jon Haddad"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56390256",
+   "type": {
+    "id": "70",
+    "text": "Goal",
+    "type": "goal"
+   },
+   "clock": {
+    "value": 3669.0,
+    "displayValue": "62'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T18:54:16Z",
+   "scoringPlay": true,
+   "team": {
+    "id": "9000",
+    "displayName": "Harbourside"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Leo Nakamura"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Gus Lindqvist"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56390465",
+   "type": {
+    "id": "76",
+    "text": "Substitution",
+    "type": "substitution"
+   },
+   "clock": {
+    "value": 3905.0,
+    "displayValue": "66'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T18:58:13Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Kai Hollis"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Hal Ellery"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56390959",
+   "type": {
+    "id": "94",
+    "text": "Yellow Card",
+    "type": "yellow-card"
+   },
+   "clock": {
+    "value": 4277.0,
+    "displayValue": "72'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T19:04:25Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9000",
+    "displayName": "Harbourside"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Cal Velasco"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56391105",
+   "type": {
+    "id": "137",
+    "text": "Goal - Header",
+    "type": "goal---header"
+   },
+   "clock": {
+    "value": 4440.0,
+    "displayValue": "74'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T19:07:08Z",
+   "scoringPlay": true,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Ben Yorke"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Finn Corrigan"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56391210",
+   "type": {
+    "id": "76",
+    "text": "Substitution",
+    "type": "substitution"
+   },
+   "clock": {
+    "value": 4514.0,
+    "displayValue": "76'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T19:08:21Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Oli Lowther"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Cal Zabel"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56391211",
+   "type": {
+    "id": "76",
+    "text": "Substitution",
+    "type": "substitution"
+   },
+   "clock": {
+    "value": 4530.0,
+    "displayValue": "76'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T19:08:37Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Ivo Faulk"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Ari Whitlock"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56391490",
+   "type": {
+    "id": "70",
+    "text": "Goal",
+    "type": "goal"
+   },
+   "clock": {
+    "value": 4647.0,
+    "displayValue": "78'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T19:10:34Z",
+   "scoringPlay": true,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Gus Dunmore"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56391393",
+   "type": {
+    "id": "129",
+    "text": "Start Delay",
+    "type": "start-delay"
+   },
+   "clock": {
+    "value": 4649.0,
+    "displayValue": "78'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T19:10:37Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": []
+  },
+  {
+   "id": "56391357",
+   "type": {
+    "id": "94",
+    "text": "Yellow Card",
+    "type": "yellow-card"
+   },
+   "clock": {
+    "value": 4665.0,
+    "displayValue": "78'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T19:10:53Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9000",
+    "displayName": "Harbourside"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Dan Kowal"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56391492",
+   "type": {
+    "id": "130",
+    "text": "End Delay",
+    "type": "end-delay"
+   },
+   "clock": {
+    "value": 4866.0,
+    "displayValue": "82'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T19:14:14Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": []
+  },
+  {
+   "id": "56391579",
+   "type": {
+    "id": "76",
+    "text": "Substitution",
+    "type": "substitution"
+   },
+   "clock": {
+    "value": 4916.0,
+    "displayValue": "82'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T19:15:04Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9000",
+    "displayName": "Harbourside"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Oli Brennan"
+     }
+    },
+    {
+     "athlete": {
+      "displayName": "Hal Batista"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56391615",
+   "type": {
+    "id": "97",
+    "text": "Own Goal",
+    "type": "own-goal"
+   },
+   "clock": {
+    "value": 4989.0,
+    "displayValue": "84'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T19:16:17Z",
+   "scoringPlay": true,
+   "team": {
+    "id": "9000",
+    "displayName": "Harbourside"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Wes Tennant"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56391769",
+   "type": {
+    "id": "129",
+    "text": "Start Delay",
+    "type": "start-delay"
+   },
+   "clock": {
+    "value": 4991.0,
+    "displayValue": "84'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T19:16:19Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": []
+  },
+  {
+   "id": "56391902",
+   "type": {
+    "id": "130",
+    "text": "End Delay",
+    "type": "end-delay"
+   },
+   "clock": {
+    "value": 5252.0,
+    "displayValue": "88'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T19:20:40Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": []
+  },
+  {
+   "id": "56392329",
+   "type": {
+    "id": "94",
+    "text": "Yellow Card",
+    "type": "yellow-card"
+   },
+   "clock": {
+    "value": 5400.0,
+    "displayValue": "90'+4'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T19:26:39Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Zak Varga"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56392479",
+   "type": {
+    "id": "94",
+    "text": "Yellow Card",
+    "type": "yellow-card"
+   },
+   "clock": {
+    "value": 5400.0,
+    "displayValue": "90'+8'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T19:30:45Z",
+   "scoringPlay": false,
+   "team": {
+    "id": "9001",
+    "displayName": "Millbrook"
+   },
+   "participants": [
+    {
+     "athlete": {
+      "displayName": "Kai Hollis"
+     }
+    }
+   ]
+  },
+  {
+   "id": "56392630",
+   "type": {
+    "id": "83",
+    "text": "End Regular Time",
+    "type": "end-regular-time"
+   },
+   "clock": {
+    "value": 5400.0,
+    "displayValue": "90'+12'"
+   },
+   "period": {
+    "number": 2
+   },
+   "wallclock": "2026-12-12T19:34:35Z",
+   "scoringPlay": false,
+   "team": null,
+   "participants": []
+  }
+ ],
+ "commentary": [
+  {
+   "sequence": 39,
+   "time": {
+    "value": 2700.0,
+    "displayValue": "45'"
+   },
+   "text": "Fourth official has announced 5 minutes of added time."
+  },
+  {
+   "sequence": 85,
+   "time": {
+    "value": 4650.0,
+    "displayValue": "78'"
+   },
+   "text": "VAR Decision: Goal Harbourside 2-3 Millbrook (Gus Dunmore).",
+   "play": {
+    "id": "56391491",
+    "type": {
+     "id": "172",
+     "text": "VAR - Referee decision cancelled",
+     "type": "var---referee-decision-cancelled"
+    },
+    "period": {
+     "number": 2
+    },
+    "clock": {
+     "value": 4650.0,
+     "displayValue": "78'"
+    },
+    "wallclock": "2026-12-12T19:10:38Z",
+    "team": {
+     "displayName": "Millbrook"
+    },
+    "participants": [
+     {
+      "athlete": {
+       "displayName": "Gus Dunmore"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "sequence": 92,
+   "time": {
+    "value": 5400.0,
+    "displayValue": "90'"
+   },
+   "text": "Fourth official has announced 11 minutes of added time."
+  }
+ ],
+ "boxscore": {
+  "teams": [
+   {
+    "team": {
+     "id": "9000",
+     "displayName": "Harbourside"
+    },
+    "statistics": [
+     {
+      "name": "foulsCommitted",
+      "displayValue": "14"
+     },
+     {
+      "name": "yellowCards",
+      "displayValue": "2"
+     },
+     {
+      "name": "redCards",
+      "displayValue": "0"
+     },
+     {
+      "name": "offsides",
+      "displayValue": "2"
+     },
+     {
+      "name": "wonCorners",
+      "displayValue": "13"
+     },
+     {
+      "name": "saves",
+      "displayValue": "0"
+     },
+     {
+      "name": "possessionPct",
+      "displayValue": "67.9"
+     },
+     {
+      "name": "totalShots",
+      "displayValue": "15"
+     },
+     {
+      "name": "shotsOnTarget",
+      "displayValue": "6"
+     },
+     {
+      "name": "shotPct",
+      "displayValue": "0.4"
+     },
+     {
+      "name": "penaltyKickGoals",
+      "displayValue": "0"
+     },
+     {
+      "name": "penaltyKickShots",
+      "displayValue": "0"
+     },
+     {
+      "name": "accuratePasses",
+      "displayValue": "598"
+     },
+     {
+      "name": "totalPasses",
+      "displayValue": "673"
+     },
+     {
+      "name": "passPct",
+      "displayValue": "0.9"
+     },
+     {
+      "name": "accurateCrosses",
+      "displayValue": "3"
+     },
+     {
+      "name": "totalCrosses",
+      "displayValue": "20"
+     },
+     {
+      "name": "crossPct",
+      "displayValue": "0.2"
+     },
+     {
+      "name": "totalLongBalls",
+      "displayValue": "34"
+     },
+     {
+      "name": "accurateLongBalls",
+      "displayValue": "16"
+     },
+     {
+      "name": "longballPct",
+      "displayValue": "0.5"
+     },
+     {
+      "name": "blockedShots",
+      "displayValue": "7"
+     },
+     {
+      "name": "effectiveTackles",
+      "displayValue": "9"
+     },
+     {
+      "name": "totalTackles",
+      "displayValue": "19"
+     },
+     {
+      "name": "tacklePct",
+      "displayValue": "0.5"
+     },
+     {
+      "name": "interceptions",
+      "displayValue": "10"
+     },
+     {
+      "name": "effectiveClearance",
+      "displayValue": "14"
+     },
+     {
+      "name": "totalClearance",
+      "displayValue": "14"
+     }
+    ]
+   },
+   {
+    "team": {
+     "id": "9001",
+     "displayName": "Millbrook"
+    },
+    "statistics": [
+     {
+      "name": "foulsCommitted",
+      "displayValue": "9"
+     },
+     {
+      "name": "yellowCards",
+      "displayValue": "4"
+     },
+     {
+      "name": "redCards",
+      "displayValue": "0"
+     },
+     {
+      "name": "offsides",
+      "displayValue": "0"
+     },
+     {
+      "name": "wonCorners",
+      "displayValue": "5"
+     },
+     {
+      "name": "saves",
+      "displayValue": "4"
+     },
+     {
+      "name": "possessionPct",
+      "displayValue": "32.1"
+     },
+     {
+      "name": "totalShots",
+      "displayValue": "7"
+     },
+     {
+      "name": "shotsOnTarget",
+      "displayValue": "3"
+     },
+     {
+      "name": "shotPct",
+      "displayValue": "0.4"
+     },
+     {
+      "name": "penaltyKickGoals",
+      "displayValue": "0"
+     },
+     {
+      "name": "penaltyKickShots",
+      "displayValue": "0"
+     },
+     {
+      "name": "accuratePasses",
+      "displayValue": "254"
+     },
+     {
+      "name": "totalPasses",
+      "displayValue": "323"
+     },
+     {
+      "name": "passPct",
+      "displayValue": "0.8"
+     },
+     {
+      "name": "accurateCrosses",
+      "displayValue": "1"
+     },
+     {
+      "name": "totalCrosses",
+      "displayValue": "7"
+     },
+     {
+      "name": "crossPct",
+      "displayValue": "0.1"
+     },
+     {
+      "name": "totalLongBalls",
+      "displayValue": "52"
+     },
+     {
+      "name": "accurateLongBalls",
+      "displayValue": "15"
+     },
+     {
+      "name": "longballPct",
+      "displayValue": "0.3"
+     },
+     {
+      "name": "blockedShots",
+      "displayValue": "2"
+     },
+     {
+      "name": "effectiveTackles",
+      "displayValue": "11"
+     },
+     {
+      "name": "totalTackles",
+      "displayValue": "22"
+     },
+     {
+      "name": "tacklePct",
+      "displayValue": "0.5"
+     },
+     {
+      "name": "interceptions",
+      "displayValue": "14"
+     },
+     {
+      "name": "effectiveClearance",
+      "displayValue": "27"
+     },
+     {
+      "name": "totalClearance",
+      "displayValue": "27"
+     }
+    ]
+   }
+  ]
+ },
+ "rosters": [
+  {
+   "homeAway": "home",
+   "formation": "4-2-3-1",
+   "team": {
+    "id": "9000"
+   },
+   "uniform": {
+    "color": "1f5fbf",
+    "alternateColor": "ffffff"
+   },
+   "roster": [
+    {
+     "starter": true,
+     "jersey": "1",
+     "formationPlace": "1",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "G"
+     },
+     "athlete": {
+      "id": "700002",
+      "displayName": "Ari Okafor",
+      "lastName": "Okafor",
+      "shortName": "A. Okafor"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "6",
+     "formationPlace": "6",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "CD-L"
+     },
+     "athlete": {
+      "id": "700003",
+      "displayName": "Ben Brandt",
+      "lastName": "Brandt",
+      "shortName": "B. Brandt"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "3",
+     "formationPlace": "5",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "CD-R"
+     },
+     "athlete": {
+      "id": "700004",
+      "displayName": "Cal Velasco",
+      "lastName": "Velasco",
+      "shortName": "C. Velasco"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "24",
+     "formationPlace": "3",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "LB"
+     },
+     "athlete": {
+      "id": "700005",
+      "displayName": "Dan Kowal",
+      "lastName": "Kowal",
+      "shortName": "D. Kowal"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "45",
+     "formationPlace": "2",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "RB"
+     },
+     "athlete": {
+      "id": "700006",
+      "displayName": "Eli Ross",
+      "lastName": "Ross",
+      "shortName": "E. Ross"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "17",
+     "formationPlace": "10",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "AM"
+     },
+     "athlete": {
+      "id": "700007",
+      "displayName": "Finn Delacroix",
+      "lastName": "Delacroix",
+      "shortName": "F. Delacroix"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "5",
+     "formationPlace": "4",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "LM"
+     },
+     "athlete": {
+      "id": "700008",
+      "displayName": "Gus Lindqvist",
+      "lastName": "Lindqvist",
+      "shortName": "G. Lindqvist"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "32",
+     "formationPlace": "8",
+     "subbedIn": false,
+     "subbedOut": true,
+     "position": {
+      "abbreviation": "RM"
+     },
+     "athlete": {
+      "id": "700009",
+      "displayName": "Hal Batista",
+      "lastName": "Batista",
+      "shortName": "H. Batista"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "9",
+     "formationPlace": "9",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "F"
+     },
+     "athlete": {
+      "id": "700010",
+      "displayName": "Ivo Moreau",
+      "lastName": "Moreau",
+      "shortName": "I. Moreau"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "11",
+     "formationPlace": "11",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "AM-L"
+     },
+     "athlete": {
+      "id": "700011",
+      "displayName": "Jon Haddad",
+      "lastName": "Haddad",
+      "shortName": "J. Haddad"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "42",
+     "formationPlace": "7",
+     "subbedIn": false,
+     "subbedOut": true,
+     "position": {
+      "abbreviation": "AM-R"
+     },
+     "athlete": {
+      "id": "700012",
+      "displayName": "Kai Ferreira",
+      "lastName": "Ferreira",
+      "shortName": "K. Ferreira"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "7",
+     "formationPlace": "0",
+     "subbedIn": true,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700013",
+      "displayName": "Leo Nakamura",
+      "lastName": "Nakamura",
+      "shortName": "L. Nakamura"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "28",
+     "formationPlace": "0",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700014",
+      "displayName": "Max Adeyemi",
+      "lastName": "Adeyemi",
+      "shortName": "M. Adeyemi"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "37",
+     "formationPlace": "0",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700015",
+      "displayName": "Ned Castell",
+      "lastName": "Castell",
+      "shortName": "N. Castell"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "10",
+     "formationPlace": "0",
+     "subbedIn": true,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700016",
+      "displayName": "Oli Brennan",
+      "lastName": "Brennan",
+      "shortName": "O. Brennan"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "22",
+     "formationPlace": "0",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700017",
+      "displayName": "Pat Okoro",
+      "lastName": "Okoro",
+      "shortName": "P. Okoro"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "82",
+     "formationPlace": "0",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700018",
+      "displayName": "Rex Marsh",
+      "lastName": "Marsh",
+      "shortName": "R. Marsh"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "27",
+     "formationPlace": "0",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700019",
+      "displayName": "Sam Pemberton",
+      "lastName": "Pemberton",
+      "shortName": "S. Pemberton"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "47",
+     "formationPlace": "0",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700020",
+      "displayName": "Tom Quill",
+      "lastName": "Quill",
+      "shortName": "T. Quill"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "33",
+     "formationPlace": "0",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700021",
+      "displayName": "Uri Rowntree",
+      "lastName": "Rowntree",
+      "shortName": "U. Rowntree"
+     }
+    }
+   ]
+  },
+  {
+   "homeAway": "away",
+   "formation": "4-2-3-1",
+   "team": {
+    "id": "9001"
+   },
+   "uniform": {
+    "color": "1a7f3c",
+    "alternateColor": "ffffff"
+   },
+   "roster": [
+    {
+     "starter": true,
+     "jersey": "1",
+     "formationPlace": "1",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "G"
+     },
+     "athlete": {
+      "id": "700022",
+      "displayName": "Vic Stavros",
+      "lastName": "Stavros",
+      "shortName": "V. Stavros"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "6",
+     "formationPlace": "6",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "CD-L"
+     },
+     "athlete": {
+      "id": "700023",
+      "displayName": "Wes Tennant",
+      "lastName": "Tennant",
+      "shortName": "W. Tennant"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "34",
+     "formationPlace": "5",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "CD-R"
+     },
+     "athlete": {
+      "id": "700024",
+      "displayName": "Yan Ulloa",
+      "lastName": "Ulloa",
+      "shortName": "Y. Ulloa"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "29",
+     "formationPlace": "3",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "LB"
+     },
+     "athlete": {
+      "id": "700025",
+      "displayName": "Zak Varga",
+      "lastName": "Varga",
+      "shortName": "Z. Varga"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "2",
+     "formationPlace": "2",
+     "subbedIn": false,
+     "subbedOut": true,
+     "position": {
+      "abbreviation": "RB"
+     },
+     "athlete": {
+      "id": "700026",
+      "displayName": "Ari Whitlock",
+      "lastName": "Whitlock",
+      "shortName": "A. Whitlock"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "17",
+     "formationPlace": "10",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "AM"
+     },
+     "athlete": {
+      "id": "700027",
+      "displayName": "Ben Yorke",
+      "lastName": "Yorke",
+      "shortName": "B. Yorke"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "25",
+     "formationPlace": "4",
+     "subbedIn": false,
+     "subbedOut": true,
+     "position": {
+      "abbreviation": "LM"
+     },
+     "athlete": {
+      "id": "700028",
+      "displayName": "Cal Zabel",
+      "lastName": "Zabel",
+      "shortName": "C. Zabel"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "45",
+     "formationPlace": "8",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "RM"
+     },
+     "athlete": {
+      "id": "700029",
+      "displayName": "Dan Ashdown",
+      "lastName": "Ashdown",
+      "shortName": "D. Ashdown"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "22",
+     "formationPlace": "9",
+     "subbedIn": false,
+     "subbedOut": true,
+     "position": {
+      "abbreviation": "F"
+     },
+     "athlete": {
+      "id": "700030",
+      "displayName": "Eli Birch",
+      "lastName": "Birch",
+      "shortName": "E. Birch"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "7",
+     "formationPlace": "11",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "AM-L"
+     },
+     "athlete": {
+      "id": "700031",
+      "displayName": "Finn Corrigan",
+      "lastName": "Corrigan",
+      "shortName": "F. Corrigan"
+     }
+    },
+    {
+     "starter": true,
+     "jersey": "10",
+     "formationPlace": "7",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "AM-R"
+     },
+     "athlete": {
+      "id": "700032",
+      "displayName": "Gus Dunmore",
+      "lastName": "Dunmore",
+      "shortName": "G. Dunmore"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "18",
+     "formationPlace": "0",
+     "subbedIn": true,
+     "subbedOut": true,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700033",
+      "displayName": "Hal Ellery",
+      "lastName": "Ellery",
+      "shortName": "H. Ellery"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "27",
+     "formationPlace": "0",
+     "subbedIn": true,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700034",
+      "displayName": "Ivo Faulk",
+      "lastName": "Faulk",
+      "shortName": "I. Faulk"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "3",
+     "formationPlace": "0",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700035",
+      "displayName": "Jon Garside",
+      "lastName": "Garside",
+      "shortName": "J. Garside"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "14",
+     "formationPlace": "0",
+     "subbedIn": true,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700036",
+      "displayName": "Kai Hollis",
+      "lastName": "Hollis",
+      "shortName": "K. Hollis"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "23",
+     "formationPlace": "0",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700037",
+      "displayName": "Leo Ingram",
+      "lastName": "Ingram",
+      "shortName": "L. Ingram"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "39",
+     "formationPlace": "0",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700038",
+      "displayName": "Max Jessop",
+      "lastName": "Jessop",
+      "shortName": "M. Jessop"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "5",
+     "formationPlace": "0",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700039",
+      "displayName": "Ned Kirby",
+      "lastName": "Kirby",
+      "shortName": "N. Kirby"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "41",
+     "formationPlace": "0",
+     "subbedIn": true,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700040",
+      "displayName": "Oli Lowther",
+      "lastName": "Lowther",
+      "shortName": "O. Lowther"
+     }
+    },
+    {
+     "starter": false,
+     "jersey": "4",
+     "formationPlace": "0",
+     "subbedIn": false,
+     "subbedOut": false,
+     "position": {
+      "abbreviation": "SUB"
+     },
+     "athlete": {
+      "id": "700041",
+      "displayName": "Pat Mabry",
+      "lastName": "Mabry",
+      "shortName": "P. Mabry"
+     }
+    }
+   ]
+  }
+ ],
+ "standings": {
+  "groups": [
+   {
+    "standings": {
+     "entries": [
+      {
+       "team": "Kingsbridge",
+       "id": "9142",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 14.0,
+         "displayValue": "14"
+        },
+        {
+         "name": "losses",
+         "value": 1.0,
+         "displayValue": "1"
+        },
+        {
+         "name": "pointDifferential",
+         "value": 10.0,
+         "displayValue": "+10"
+        },
+        {
+         "name": "points",
+         "value": 31.0,
+         "displayValue": "31"
+        },
+        {
+         "name": "ties",
+         "value": 4.0,
+         "displayValue": "4"
+        },
+        {
+         "name": "wins",
+         "value": 9.0,
+         "displayValue": "9"
+        },
+        {
+         "name": "rank",
+         "value": 1.0,
+         "displayValue": "1"
+        }
+       ]
+      },
+      {
+       "team": "Harbourside",
+       "id": "9000",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 15.0,
+         "displayValue": "15"
+        },
+        {
+         "name": "losses",
+         "value": 3.0,
+         "displayValue": "3"
+        },
+        {
+         "name": "pointDifferential",
+         "value": 10.0,
+         "displayValue": "+10"
+        },
+        {
+         "name": "points",
+         "value": 28.0,
+         "displayValue": "28"
+        },
+        {
+         "name": "ties",
+         "value": 4.0,
+         "displayValue": "4"
+        },
+        {
+         "name": "wins",
+         "value": 8.0,
+         "displayValue": "8"
+        },
+        {
+         "name": "rank",
+         "value": 2.0,
+         "displayValue": "2"
+        }
+       ]
+      },
+      {
+       "team": "Ashford Town",
+       "id": "9143",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 15.0,
+         "displayValue": "15"
+        },
+        {
+         "name": "losses",
+         "value": 3.0,
+         "displayValue": "3"
+        },
+        {
+         "name": "pointDifferential",
+         "value": 6.0,
+         "displayValue": "+6"
+        },
+        {
+         "name": "points",
+         "value": 26.0,
+         "displayValue": "26"
+        },
+        {
+         "name": "ties",
+         "value": 5.0,
+         "displayValue": "5"
+        },
+        {
+         "name": "wins",
+         "value": 7.0,
+         "displayValue": "7"
+        },
+        {
+         "name": "rank",
+         "value": 3.0,
+         "displayValue": "3"
+        }
+       ]
+      },
+      {
+       "team": "Oakham Rovers",
+       "id": "9144",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 15.0,
+         "displayValue": "15"
+        },
+        {
+         "name": "losses",
+         "value": 2.0,
+         "displayValue": "2"
+        },
+        {
+         "name": "pointDifferential",
+         "value": 15.0,
+         "displayValue": "+15"
+        },
+        {
+         "name": "points",
+         "value": 25.0,
+         "displayValue": "25"
+        },
+        {
+         "name": "ties",
+         "value": 7.0,
+         "displayValue": "7"
+        },
+        {
+         "name": "wins",
+         "value": 6.0,
+         "displayValue": "6"
+        },
+        {
+         "name": "rank",
+         "value": 4.0,
+         "displayValue": "4"
+        }
+       ]
+      },
+      {
+       "team": "Westmere",
+       "id": "9145",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 14.0,
+         "displayValue": "14"
+        },
+        {
+         "name": "losses",
+         "value": 4.0,
+         "displayValue": "4"
+        },
+        {
+         "name": "pointDifferential",
+         "value": 16.0,
+         "displayValue": "+16"
+        },
+        {
+         "name": "points",
+         "value": 24.0,
+         "displayValue": "24"
+        },
+        {
+         "name": "ties",
+         "value": 3.0,
+         "displayValue": "3"
+        },
+        {
+         "name": "wins",
+         "value": 7.0,
+         "displayValue": "7"
+        },
+        {
+         "name": "rank",
+         "value": 5.0,
+         "displayValue": "5"
+        }
+       ]
+      },
+      {
+       "team": "Redcliffe",
+       "id": "9146",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 15.0,
+         "displayValue": "15"
+        },
+        {
+         "name": "losses",
+         "value": 3.0,
+         "displayValue": "3"
+        },
+        {
+         "name": "pointDifferential",
+         "value": 7.0,
+         "displayValue": "+7"
+        },
+        {
+         "name": "points",
+         "value": 24.0,
+         "displayValue": "24"
+        },
+        {
+         "name": "ties",
+         "value": 6.0,
+         "displayValue": "6"
+        },
+        {
+         "name": "wins",
+         "value": 6.0,
+         "displayValue": "6"
+        },
+        {
+         "name": "rank",
+         "value": 6.0,
+         "displayValue": "6"
+        }
+       ]
+      },
+      {
+       "team": "Millbrook",
+       "id": "9001",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 15.0,
+         "displayValue": "15"
+        },
+        {
+         "name": "losses",
+         "value": 6.0,
+         "displayValue": "6"
+        },
+        {
+         "name": "pointDifferential",
+         "value": 3.0,
+         "displayValue": "+3"
+        },
+        {
+         "name": "points",
+         "value": 23.0,
+         "displayValue": "23"
+        },
+        {
+         "name": "ties",
+         "value": 2.0,
+         "displayValue": "2"
+        },
+        {
+         "name": "wins",
+         "value": 7.0,
+         "displayValue": "7"
+        },
+        {
+         "name": "rank",
+         "value": 7.0,
+         "displayValue": "7"
+        }
+       ]
+      },
+      {
+       "team": "Fernley",
+       "id": "9147",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 14.0,
+         "displayValue": "14"
+        },
+        {
+         "name": "losses",
+         "value": 4.0,
+         "displayValue": "4"
+        },
+        {
+         "name": "pointDifferential",
+         "value": 3.0,
+         "displayValue": "+3"
+        },
+        {
+         "name": "points",
+         "value": 22.0,
+         "displayValue": "22"
+        },
+        {
+         "name": "ties",
+         "value": 4.0,
+         "displayValue": "4"
+        },
+        {
+         "name": "wins",
+         "value": 6.0,
+         "displayValue": "6"
+        },
+        {
+         "name": "rank",
+         "value": 8.0,
+         "displayValue": "8"
+        }
+       ]
+      },
+      {
+       "team": "Hollow Bay",
+       "id": "9148",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 15.0,
+         "displayValue": "15"
+        },
+        {
+         "name": "losses",
+         "value": 5.0,
+         "displayValue": "5"
+        },
+        {
+         "name": "pointDifferential",
+         "value": 1.0,
+         "displayValue": "+1"
+        },
+        {
+         "name": "points",
+         "value": 22.0,
+         "displayValue": "22"
+        },
+        {
+         "name": "ties",
+         "value": 4.0,
+         "displayValue": "4"
+        },
+        {
+         "name": "wins",
+         "value": 6.0,
+         "displayValue": "6"
+        },
+        {
+         "name": "rank",
+         "value": 9.0,
+         "displayValue": "9"
+        }
+       ]
+      },
+      {
+       "team": "Castleton",
+       "id": "9149",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 14.0,
+         "displayValue": "14"
+        },
+        {
+         "name": "losses",
+         "value": 3.0,
+         "displayValue": "3"
+        },
+        {
+         "name": "pointDifferential",
+         "value": 5.0,
+         "displayValue": "+5"
+        },
+        {
+         "name": "points",
+         "value": 21.0,
+         "displayValue": "21"
+        },
+        {
+         "name": "ties",
+         "value": 6.0,
+         "displayValue": "6"
+        },
+        {
+         "name": "wins",
+         "value": 5.0,
+         "displayValue": "5"
+        },
+        {
+         "name": "rank",
+         "value": 10.0,
+         "displayValue": "10"
+        }
+       ]
+      },
+      {
+       "team": "Northfield",
+       "id": "9150",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 14.0,
+         "displayValue": "14"
+        },
+        {
+         "name": "losses",
+         "value": 4.0,
+         "displayValue": "4"
+        },
+        {
+         "name": "pointDifferential",
+         "value": 3.0,
+         "displayValue": "+3"
+        },
+        {
+         "name": "points",
+         "value": 20.0,
+         "displayValue": "20"
+        },
+        {
+         "name": "ties",
+         "value": 5.0,
+         "displayValue": "5"
+        },
+        {
+         "name": "wins",
+         "value": 5.0,
+         "displayValue": "5"
+        },
+        {
+         "name": "rank",
+         "value": 11.0,
+         "displayValue": "11"
+        }
+       ]
+      },
+      {
+       "team": "Marsh Vale",
+       "id": "9151",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 14.0,
+         "displayValue": "14"
+        },
+        {
+         "name": "losses",
+         "value": 3.0,
+         "displayValue": "3"
+        },
+        {
+         "name": "pointDifferential",
+         "value": -2.0,
+         "displayValue": "-2"
+        },
+        {
+         "name": "points",
+         "value": 19.0,
+         "displayValue": "19"
+        },
+        {
+         "name": "ties",
+         "value": 7.0,
+         "displayValue": "7"
+        },
+        {
+         "name": "wins",
+         "value": 4.0,
+         "displayValue": "4"
+        },
+        {
+         "name": "rank",
+         "value": 12.0,
+         "displayValue": "12"
+        }
+       ]
+      },
+      {
+       "team": "Brookhaven",
+       "id": "9152",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 14.0,
+         "displayValue": "14"
+        },
+        {
+         "name": "losses",
+         "value": 4.0,
+         "displayValue": "4"
+        },
+        {
+         "name": "pointDifferential",
+         "value": -3.0,
+         "displayValue": "-3"
+        },
+        {
+         "name": "points",
+         "value": 18.0,
+         "displayValue": "18"
+        },
+        {
+         "name": "ties",
+         "value": 6.0,
+         "displayValue": "6"
+        },
+        {
+         "name": "wins",
+         "value": 4.0,
+         "displayValue": "4"
+        },
+        {
+         "name": "rank",
+         "value": 13.0,
+         "displayValue": "13"
+        }
+       ]
+      },
+      {
+       "team": "Elmstead",
+       "id": "9153",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 14.0,
+         "displayValue": "14"
+        },
+        {
+         "name": "losses",
+         "value": 9.0,
+         "displayValue": "9"
+        },
+        {
+         "name": "pointDifferential",
+         "value": -11.0,
+         "displayValue": "-11"
+        },
+        {
+         "name": "points",
+         "value": 15.0,
+         "displayValue": "15"
+        },
+        {
+         "name": "ties",
+         "value": 0.0,
+         "displayValue": "0"
+        },
+        {
+         "name": "wins",
+         "value": 5.0,
+         "displayValue": "5"
+        },
+        {
+         "name": "rank",
+         "value": 14.0,
+         "displayValue": "14"
+        }
+       ]
+      },
+      {
+       "team": "Gatcombe",
+       "id": "9154",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 14.0,
+         "displayValue": "14"
+        },
+        {
+         "name": "losses",
+         "value": 6.0,
+         "displayValue": "6"
+        },
+        {
+         "name": "pointDifferential",
+         "value": -5.0,
+         "displayValue": "-5"
+        },
+        {
+         "name": "points",
+         "value": 14.0,
+         "displayValue": "14"
+        },
+        {
+         "name": "ties",
+         "value": 5.0,
+         "displayValue": "5"
+        },
+        {
+         "name": "wins",
+         "value": 3.0,
+         "displayValue": "3"
+        },
+        {
+         "name": "rank",
+         "value": 15.0,
+         "displayValue": "15"
+        }
+       ]
+      },
+      {
+       "team": "Ironbridge",
+       "id": "9155",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 15.0,
+         "displayValue": "15"
+        },
+        {
+         "name": "losses",
+         "value": 6.0,
+         "displayValue": "6"
+        },
+        {
+         "name": "pointDifferential",
+         "value": -5.0,
+         "displayValue": "-5"
+        },
+        {
+         "name": "points",
+         "value": 13.0,
+         "displayValue": "13"
+        },
+        {
+         "name": "ties",
+         "value": 7.0,
+         "displayValue": "7"
+        },
+        {
+         "name": "wins",
+         "value": 2.0,
+         "displayValue": "2"
+        },
+        {
+         "name": "rank",
+         "value": 16.0,
+         "displayValue": "16"
+        }
+       ]
+      },
+      {
+       "team": "Lowmoor",
+       "id": "9156",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 14.0,
+         "displayValue": "14"
+        },
+        {
+         "name": "losses",
+         "value": 8.0,
+         "displayValue": "8"
+        },
+        {
+         "name": "pointDifferential",
+         "value": -11.0,
+         "displayValue": "-11"
+        },
+        {
+         "name": "points",
+         "value": 12.0,
+         "displayValue": "12"
+        },
+        {
+         "name": "ties",
+         "value": 3.0,
+         "displayValue": "3"
+        },
+        {
+         "name": "wins",
+         "value": 3.0,
+         "displayValue": "3"
+        },
+        {
+         "name": "rank",
+         "value": 17.0,
+         "displayValue": "17"
+        }
+       ]
+      },
+      {
+       "team": "Stonegate",
+       "id": "9157",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 15.0,
+         "displayValue": "15"
+        },
+        {
+         "name": "losses",
+         "value": 9.0,
+         "displayValue": "9"
+        },
+        {
+         "name": "pointDifferential",
+         "value": -13.0,
+         "displayValue": "-13"
+        },
+        {
+         "name": "points",
+         "value": 12.0,
+         "displayValue": "12"
+        },
+        {
+         "name": "ties",
+         "value": 3.0,
+         "displayValue": "3"
+        },
+        {
+         "name": "wins",
+         "value": 3.0,
+         "displayValue": "3"
+        },
+        {
+         "name": "rank",
+         "value": 18.0,
+         "displayValue": "18"
+        }
+       ]
+      },
+      {
+       "team": "Thornbury",
+       "id": "9158",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 14.0,
+         "displayValue": "14"
+        },
+        {
+         "name": "losses",
+         "value": 7.0,
+         "displayValue": "7"
+        },
+        {
+         "name": "pointDifferential",
+         "value": -12.0,
+         "displayValue": "-12"
+        },
+        {
+         "name": "points",
+         "value": 11.0,
+         "displayValue": "11"
+        },
+        {
+         "name": "ties",
+         "value": 5.0,
+         "displayValue": "5"
+        },
+        {
+         "name": "wins",
+         "value": 2.0,
+         "displayValue": "2"
+        },
+        {
+         "name": "rank",
+         "value": 19.0,
+         "displayValue": "19"
+        }
+       ]
+      },
+      {
+       "team": "Wexley",
+       "id": "9159",
+       "stats": [
+        {
+         "name": "gamesPlayed",
+         "value": 14.0,
+         "displayValue": "14"
+        },
+        {
+         "name": "losses",
+         "value": 10.0,
+         "displayValue": "10"
+        },
+        {
+         "name": "pointDifferential",
+         "value": -17.0,
+         "displayValue": "-17"
+        },
+        {
+         "name": "points",
+         "value": 8.0,
+         "displayValue": "8"
+        },
+        {
+         "name": "ties",
+         "value": 2.0,
+         "displayValue": "2"
+        },
+        {
+         "name": "wins",
+         "value": 2.0,
+         "displayValue": "2"
+        },
+        {
+         "name": "rank",
+         "value": 20.0,
+         "displayValue": "20"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  ]
+ }
+}
