@@ -188,10 +188,11 @@ public class LowerThirdTest {
         // Half time's figures and full time's scorers.
         assertTrue(LowerThird.note(all.get(LowerThird.HALF_TIME), match()).page(0).note.startsWith("Possession"));
         assertEquals(LowerThird.WHITE, LowerThird.colourOf(LowerThird.FULL_TIME, 0));
-        // The decision's why after its line; the badge says the decision.
+        // The decision's line in its strip, its why kept whole for the panel after it; the badge says the decision.
         LowerThird.Note dec = LowerThird.note(all.get(LowerThird.VAR_DECISION), match());
         assertEquals("NO PENALTY", dec.page(0).decision);
-        assertTrue(dec.page(0).note.contains("Contact outside the area"));
+        assertEquals("Penalty overturned", dec.page(0).note);
+        assertEquals("Contact outside the area", dec.why);
         // A penalty missed as the launcher says it ("M. Okafor 88'", the miss in its tag): the taker, the minute, the miss.
         LowerThird.Alert missed = alert("PENALTY MISSED", "Marco Okafor 88'");
         missed.tag = "Over the bar";
@@ -491,9 +492,13 @@ public class LowerThirdTest {
                 String what = style + " " + kind;
                 int[] size = LowerThird.size(s, n, 1920, 1080);
                 assertEquals(what, size[0], f.width);
-                assertEquals(what, size[1], f.height);
+                // (a VAR decision's explanation: its panel's room under the bar too, and its step after the pages)
+                boolean why = !n.why.isEmpty();
+                if (why) assertTrue(what, f.height > size[1]);
+                else assertEquals(what, size[1], f.height);
                 assertEquals(what, f.width, f.base.getWidth());
-                assertEquals(what, n.pages.size(), f.pages.length);
+                assertEquals(what, n.pages.size() + (why ? f.why.length : 0), f.pages.length);
+                assertEquals(what, why ? n.pages.size() : -1, f.explainAt);
                 assertTrue(what + ": its shapes", opaque(f.base) > 500);
                 assertTrue(what + ": its words", opaque(f.pages[0]) > 20);
                 // its tab and bar inside it; its corners' outside clear (it stands on its own)
@@ -506,6 +511,128 @@ public class LowerThirdTest {
         assertEquals(632, LowerThird.size(skin("CLASSIC"), new LowerThird.Note(), 1920, 1080)[0]);
         assertEquals(421, LowerThird.size(skin("CLASSIC"), new LowerThird.Note(), 1280, 720)[0]);
         assertTrue(LowerThird.size(skin("CLASSIC"), new LowerThird.Note(), 800, 1080)[0] <= 800 * 0.9f + 1);
+    }
+
+    // ---- the VAR decision's explanation -------------------------------------------------------------------------------------
+
+    static final String LONG_WHY = "Goal disallowed: in the build-up Riverside's no. 9 was beyond the last defender when the ball was"
+            + " played through, and he then set up the scorer, so he was involved in the move and it can't count.";
+    static final String SHORT_WHY = "Offside in the build-up: Riverside's no. 9 was beyond the last defender.";
+
+    static LowerThird.Note decision(String why) {
+        LowerThird.Alert a = alert("VAR", "Goal disallowed");
+        a.title = "No goal";
+        a.player = "Jordan Smith";
+        a.pages = why == null ? new String[][]{{"No goal", "Goal disallowed"}} : new String[][]{{"No goal", "Goal disallowed"}, {"Why", why}};
+        return LowerThird.note(a, match());
+    }
+
+    private static String joined(String[][] steps) {
+        StringBuilder b = new StringBuilder();
+        for (String[] step : steps) for (String line : step) b.append(b.length() == 0 ? "" : " ").append(line);
+        return b.toString();
+    }
+
+    @Test public void aLongReasonIsWrappedWholeUnderTheBarNeverCut() {
+        LowerThird lt = new LowerThird(app());
+        for (String style : STYLES) {
+            for (String why : new String[]{SHORT_WHY, LONG_WHY, LONG_WHY + " " + LONG_WHY}) {
+                LowerThird.Note n = decision(why);
+                assertEquals(why, n.why);
+                // its first step as it always was: the decision's line in the strip, never the reason squeezed after it
+                assertEquals("Goal disallowed", n.page(0).note);
+                LowerThird.Frames f = lt.render(n, skin(style), 1920, 1080);
+                String what = style + " " + LowerThird.words(why) + " words";
+                assertEquals(what, 1, f.explainAt);
+                // every word there, in order, none cut with an ellipsis
+                assertEquals(what, why, joined(f.why));
+                assertFalse(what, joined(f.why).contains("…"));
+                // at most four lines a step at 600 px; a longer one in two steps (the panel then as tall as it needs)
+                int lines = 0;
+                for (String[] step : f.why) lines += step.length;
+                assertTrue(what, f.why.length >= 1 && f.why.length <= 2);
+                if (lines <= LowerThird.WHY_LINES) assertEquals(what, 1, f.why.length);
+                else assertEquals(what, 2, f.why.length);
+                // the panel opens down from the bar's foot past the strip's, inside its frames
+                assertTrue(what, f.grow > 0f && f.panelFoot <= f.height && f.foot < f.panelFoot);
+                assertNotNull(what, f.panel);
+                assertTrue(what + ": the words", opaque(f.pages[f.explainAt]) > 20);
+            }
+        }
+        // a short reason in one step of a line or two; the long in one step of at most four; twice as long in two steps
+        LowerThird.Skin classic = skin("CLASSIC");
+        assertEquals(1, lt.render(decision(SHORT_WHY), classic, 1920, 1080).why.length);
+        assertEquals(1, lt.render(decision(LONG_WHY), classic, 1920, 1080).why.length);
+        assertEquals(2, lt.render(decision(LONG_WHY + " " + LONG_WHY), classic, 1920, 1080).why.length);
+    }
+
+    @Test public void itStaysUpLongerTheLongerTheReasonCapped() {
+        LowerThird lt = new LowerThird(app());
+        LowerThird.Skin s = skin("TEAM_CAPSULE");
+        long plain = LowerThird.showFor(1);
+        // about a second for every four words, three seconds at least, ten at most
+        assertEquals(0L, LowerThird.readMs(""));
+        assertEquals(3_000L, LowerThird.readMs("Offside."));
+        assertEquals(5_000L, LowerThird.readMs("one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen"
+                + " seventeen eighteen nineteen twenty"));
+        assertEquals(10_000L, LowerThird.readMs(LONG_WHY + " " + LONG_WHY));
+        long prev = 0L;
+        for (String why : new String[]{SHORT_WHY, LONG_WHY, LONG_WHY + " " + LONG_WHY}) {
+            LowerThird.Frames f = lt.render(decision(why), s, 1920, 1080);
+            long up = LowerThird.showFor(f);
+            assertEquals(why, plain + LowerThird.readMs(why), up);
+            assertTrue(why, up >= plain + LowerThird.READ_MIN_MS && up <= plain + LowerThird.READ_MAX_MS);
+            assertTrue(why, up >= prev);
+            prev = up;
+            // its first step held as usual, then the strip opening (EXPAND_MS) into each step: they add up to the reading time
+            assertEquals(LowerThird.HOLD_MS, LowerThird.pageMs(f, 0));
+            long steps = 0;
+            for (int i = f.explainAt; i < f.pageCount(); i++) {
+                assertEquals(LowerThird.EXPAND_MS, LowerThird.turnMs(f, i));
+                assertTrue(LowerThird.pageMs(f, i) >= 1_000L);
+                steps += LowerThird.turnMs(f, i) + LowerThird.pageMs(f, i);
+            }
+            assertEquals(why, LowerThird.readMs(why), steps);
+        }
+        assertTrue(LowerThird.showFor(lt.render(decision(LONG_WHY), s, 1920, 1080)) > LowerThird.showFor(lt.render(decision(SHORT_WHY), s, 1920, 1080)));
+    }
+
+    @Test public void noReasonIsAsBefore() {
+        LowerThird lt = new LowerThird(app());
+        for (String style : STYLES) {
+            LowerThird.Note n = decision(null);
+            assertEquals("", n.why);
+            assertEquals("Goal disallowed", n.page(0).note);
+            LowerThird.Frames f = lt.render(n, skin(style), 1920, 1080);
+            assertEquals(style, -1, f.explainAt);
+            assertNull(style, f.panel);
+            assertEquals(style, 1, f.pageCount());
+            assertEquals(style, LowerThird.size(skin(style), n, 1920, 1080)[1], f.height);
+            assertEquals(style, LowerThird.showFor(1), LowerThird.showFor(f));
+            assertEquals(style, LowerThird.HOLD_MS, LowerThird.pageMs(f, 0));
+        }
+    }
+
+    @Test public void theStripOpensIntoThePanelWithTheBarsWordsKept() {
+        LowerThird lt = new LowerThird(app());
+        LowerThird.Frames f = lt.render(decision(LONG_WHY), skin("SKY_STACK"), 1920, 1080);
+        float[] st = LowerThird.stage(1f, -1f, false, new float[4]);
+        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+        // (a point in the panel past where the strip ended)
+        int x = f.width / 2, y = Math.round(f.panelFoot - f.grow / 2f);
+        // its first step: nothing yet where the panel opens to; the panel open: its ground there; half way: opening
+        Bitmap first = Bitmap.createBitmap(f.width, f.height, Bitmap.Config.ARGB_8888);
+        LowerThird.draw(new android.graphics.Canvas(first), f, null, 0, 1f, st, 0f, p, 0L);
+        Bitmap open = Bitmap.createBitmap(f.width, f.height, Bitmap.Config.ARGB_8888);
+        LowerThird.draw(new android.graphics.Canvas(open), f, null, 1, 1f, st, 0f, p, 0L);
+        assertTrue((first.getPixel(x, y) >>> 24) < 0x20);
+        assertTrue((open.getPixel(x, y) >>> 24) > 0xC0);
+        // the bar's words the same on both steps (kept, not faded across)
+        int bx = Math.round(f.bar.left + f.bar.width() * 0.4f), by = Math.round(f.foot) - 30;
+        assertEquals(first.getPixel(bx, by), open.getPixel(bx, by));
+        Bitmap half = Bitmap.createBitmap(f.width, f.height, Bitmap.Config.ARGB_8888);
+        LowerThird.draw(new android.graphics.Canvas(half), f, null, 1, 0.5f, st, 0f, p, 0L);
+        assertTrue(opaque(half) > opaque(first) && opaque(half) < opaque(open));
     }
 
     // ---- motion ------------------------------------------------------------------------------------------------------------
