@@ -502,6 +502,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     final BoardLineups lineups;
     /** Under it: a penalty shootout's kicks while one is on. */
     final BoardUnder under;
+    /** Before kick-off: the countdown on the board and the facts' strip under it (PreKickBoard). */
+    final PreKickBoard preKick;
     /** The added time put up in each half (minutes; -1 until it is), for the game read. */
     private int[] addedUp = {-1, -1, -1, -1};
     private String statsFor = "";
@@ -668,6 +670,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         // Under the board, its top tucked under the board's foot.
         under = new BoardUnder(ctx);
         view.addView(under, new FrameLayout.LayoutParams(Math.round(200 * d), Math.round(20 * d)));
+        // Before kick-off, under the board: the facts' strip, a tap on its LINE-UPS IN tab opening the line-ups.
+        preKick = new PreKickBoard(ctx);
+        preKick.strip.setOnClickListener(v -> preKickTapped());
+        view.addView(preKick.strip, new FrameLayout.LayoutParams(Math.round(200 * d), Math.round(16 * d)));
         bug = new OverlayBug(ctx);
         dress(bug, ctx);
         bug.setVisibility(View.GONE);
@@ -1464,6 +1470,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                     : mode == NONE ? "no game for this channel" : "nothing to show");
             // Away as a broadcaster's goes: what is out beside it back in, wiped back into its first block, closed to a line.
             under.away();
+            preKick.strip.show(false);
             hideMap();
             if (bug.getVisibility() == View.VISIBLE && !bug.closing()) {
                 foldStats(null);
@@ -1472,6 +1479,12 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 bug.close(() -> bug.setVisibility(View.GONE));
             }
             return;
+        }
+        // Before kick-off: the countdown in the clock's place as the picture goes (PreKickBoard), its words alone each tick
+        String preMode = PreKickBoard.mode(c);
+        if (mode == FOOTBALL_MODE && shown != null) {
+            boolean scoresOn = lastGot != null && shown.id != null && shown.id.equals(lastGot.id) && lastGot.state != Game.PRE;
+            l = preKick.dress(shown, l, preMode, now, now - screen.behind(), scoresOn);
         }
         bug.set(l);
         live = l.live;
@@ -1498,6 +1511,30 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             maybeShotMap(shown);
         }
         underNow(mode == FOOTBALL_MODE ? shown : null, l, now);
+        preKickNow(shown, preMode, now);
+    }
+
+    /** The facts' strip under the board before kick-off (over it when there is no room under it); never on a small board. */
+    private void preKickNow(Game g, String preMode, long now) {
+        boolean up = g != null && !small && !preview && !hidden && !lineupsUp() && boardUp() && !bug.closing()
+                && under.mode() != BoardUnder.PENS;
+        int bh = boardH(), bw = boardW(), vw = view.getWidth();
+        int h = Math.max(8, Math.round(bh * PreKickBoard.TALL)), tuck = Math.round(h * PreKickBoard.TUCK);
+        int w = Math.min(vw > 0 ? vw : bw * 2, Math.max(Math.round(bw * 0.8f), preKick.strip.widthFor(h)));
+        int left = Math.max(0, Math.min((vw > 0 ? vw : bw) - w, boardAt + bw / 2 - w / 2));
+        int top = head + bh - tuck;
+        if (roomBelow < h - tuck) {
+            if (head < h - tuck) up = false;
+            top = head - h + tuck;
+        }
+        preKick.place(bug, g == null ? null : g.id, preMode, up, left, top, w, h, now);
+    }
+
+    /** A tap on the facts' strip: its LINE-UPS IN tab opens the line-ups (the board's own card). */
+    private void preKickTapped() {
+        if (!preKick.strip.tabShown() || lastSum == null || lastGot == null || lastGot.id == null || !lastGot.id.equals(sumFor)) return;
+        Events.Alert a = Events.lineups(lastGot, lastSum);
+        if (a != null) lineupsCard(a);
     }
 
     // ---- the shot map at half time and full time, the referee at kick-off ----------------------------------------------
@@ -2387,6 +2424,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 }
             }
             FotMob.Match read = fm;
+            // Before kick-off: the facts under the board from this read (PreKickBoard), nothing more read for them
+            List<com.gathin.broadcast.PreFacts.Fact> preFacts = state == Game.PRE && got != null
+                    ? PreKickBoard.facts(c, g, got, fm, System.currentTimeMillis()) : null;
+            boolean preLineups = got != null && !got.homeLineup.isEmpty() && !got.awayLineup.isEmpty();
             List<VarExplained.Seen> var = got == null ? null : VarExplained.scan(got.varLines);
             // The commentary gone on past its latest VAR check (play restarted): the check out of the board comes off.
             boolean movedOn = got != null && com.gathin.broadcast.VarCheck.movedOn(got.varLines);
@@ -2447,6 +2488,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 statsFor = id;
                 lastSum = got;
                 sumFor = id;
+                preKick.facts(id, preFacts, preLineups);
                 pensRead(id, got, System.currentTimeMillis(), last);
                 yellowsRead(g, got);
             });

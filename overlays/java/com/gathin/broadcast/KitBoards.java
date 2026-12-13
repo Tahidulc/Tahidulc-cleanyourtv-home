@@ -163,6 +163,38 @@ public final class KitBoards {
         return clock == null || clock.length() <= 5 ? "88:88" : clock;
     }
 
+    /**
+     * The clock's widest sample for a board's widths: before kick-off (PreKick) "KICK-OFF", the longest the countdown's box
+     * ever shows, so the board keeps one width from the countdown to the kick-off.
+     */
+    static String sampleOf(CompBug.Data d) {
+        return d.preOn ? PreKick.KICK : sample(clockText(d));
+    }
+
+    /** Before kick-off: the room for Homefield's mark and the longest of its words (KICK-OFF IN) at size. */
+    private float preW(float size) {
+        return preW(PreKick.IN, size);
+    }
+
+    private float preW(String words, float size) {
+        float tw = words == null || words.isEmpty() ? 0f : c.lwm(words, size, 0.08f);
+        return size * 1.3f + (tw > 0f ? size * 0.4f + tw : 0f);
+    }
+
+    /**
+     * Before kick-off: Homefield's mark and its small words in caps (KICK-OFF IN; none: the mark alone) at cy, starting at x
+     * (align -1), centred on it (0) or ending at it (1); its width.
+     */
+    private float preWords(Canvas cv, String words, float x, float cy, float size, int colour, int align) {
+        float w = preW(words, size), l = align < 0 ? x : align == 0 ? x - w / 2f : x - w, s = size * 1.3f;
+        fill.setShader(null);
+        PreStrip.mark(cv, fill, kitPath, l, cy - s / 2f, s, 1f);
+        if (words != null && !words.isEmpty()) {
+            c.lwords(cv, words, l + s + size * 0.4f, cy, size, w, colour, CompBug.outfit(), -1, CompBug.W800, 0.08f);
+        }
+        return w;
+    }
+
     private final CompBug c;
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG),
             img = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -205,8 +237,8 @@ public final class KitBoards {
                 float[] s = {e + u * 0.28f + u * 0.2f, rowH * (sky ? SKY_CREST : 0.64f) + u * 0.22f, code, cell, u * 0.16f + e};
                 // the header's room: the icon (the Sky board's larger), the clock and the minutes added
                 float hh = h * 0.3f, need = e * 2f + u * 0.44f + hh * 0.7f * (sky ? SKY_ICON : 1f) + u * 0.3f
-                        + c.lwm(sample(clockText(d)), hh * 0.46f, 0.02f)
-                        + c.lwm("+10", hh * 0.36f, 0.02f) + u * 0.35f, sum = 0;
+                        + c.lwm(sampleOf(d), hh * 0.46f, 0.02f)
+                        + (d.preOn ? preW(hh * 0.3f) + u * 0.14f : c.lwm("+10", hh * 0.36f, 0.02f)) + u * 0.35f, sum = 0;
                 for (float v : s) sum += v;
                 if (need > sum) s[2] += need - sum;
                 return s;
@@ -219,7 +251,7 @@ public final class KitBoards {
                 float e = u * 0.05f, code = codesW(d, u * 0.42f);
                 float cell = barCell(k, d, u);
                 float section = u * 0.2f + u * 0.72f + u * 0.18f + code + u * 0.22f + cell + u * 0.14f;
-                float clock = Math.max(u * 1.45f, c.lwm(sample(clockText(d)), u * 0.42f, 0.02f) + u * 0.6f) + e;
+                float clock = Math.max(u * 1.45f, c.lwm(sampleOf(d), u * 0.42f, 0.02f) + u * 0.6f) + e;
                 return new float[]{u * 1.2f + e, u * 0.28f, section, u * 0.14f, section, u * 0.28f, clock};
             }
         }
@@ -229,12 +261,17 @@ public final class KitBoards {
     private float v2Centre(CompBug.Data d, float u) {
         float size = u * 0.56f, num = c.numWm(d, size), dash = c.lwm("–", size, 0f);
         float score = num * 2f + dash + size * 1.3f;
-        float clock = c.lwm(sample(clockText(d)), u * 0.27f, 0.02f) + u * 0.6f;
+        float clock = v2PillW(d, u);
         return Math.max(u * 2.1f, Math.max(score + u * 0.7f, clock + u * V2_SLANT + u * 0.5f));
     }
 
+    /** V2's clock pill: its clock's widest sample; before kick-off with Homefield's mark and its words beside it. */
+    private float v2PillW(CompBug.Data d, float u) {
+        return c.lwm(sampleOf(d), u * 0.27f, 0.02f) + (d.preOn ? preW(u * 0.19f) + u * 0.12f : 0f) + u * 0.6f;
+    }
+
     /** Team Capsule's words in capsule heights: the score's size, the clock's size and the minutes' tag's. */
-    private static final float CAP_SCORE = 0.66f, CAP_CLOCK = 0.2f, CAP_ADDED = 0.17f;
+    private static final float CAP_SCORE = 0.66f, CAP_CLOCK = 0.2f, CAP_ADDED = 0.17f, CAP_PRE = 0.13f;
     /**
      * Team Capsule's emblem between the figures, in the figures' size: its box's width and height (about 80 % of the
      * figures' height: the icon fitted in it, never wider) and the clear room either side of it (wider than half time's
@@ -287,6 +324,7 @@ public final class KitBoards {
 
     /** Team Capsule's clock pill: as wide as its clock's widest sample (88:88 for any clock of five letters or fewer). */
     private float capPillW(CompBug.Data d, float hh) {
+        if (d.preOn) return Math.max(hh * 0.8f, preW(hh * CAP_PRE) + hh * 0.34f);
         return Math.max(hh * 0.8f, c.lwm(sample(clockText(d)), hh * CAP_CLOCK, 0.02f) + hh * 0.34f);
     }
 
@@ -365,7 +403,7 @@ public final class KitBoards {
         float cx = (x1 + x2) / 2f;
         int comp = compColour(d.compKind, d.comp);
         String clk = clockText(d);
-        float pw = Math.max(u * 1.25f, c.lwm(sample(clk), u * 0.27f, 0.02f) + u * 0.6f), pTop = u * 0.9f, pBot = u * 1.42f;
+        float pw = Math.max(u * 1.25f, v2PillW(d, u)), pTop = u * 0.9f, pBot = u * 1.42f;
         if (!same(CompBug.Kind.TILES_V2, left, right, x1, x2, u, pw, 0, 0, 0, 0)) {
             quad(outer, left + sl, 0, right, 0, right - sl, u, left, u, u * 0.16f);
             float t = cx - (pTop - u / 2f) * k, b = cx - (pBot - u / 2f) * k;
@@ -381,7 +419,16 @@ public final class KitBoards {
         fillPath(cv, pill, d.stoppage ? RED : comp);
         edge(cv, pill, 0x33FFFFFF, u);
         float pc = cx - ((pTop + pBot) / 2f - u / 2f) * k, pcy = (u + pBot) / 2f;
-        c.lwords(cv, clk, pc, pcy, u * 0.27f, pw - u * 0.3f, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
+        if (d.preOn) {
+            // before kick-off: Homefield's mark and its words, then the countdown, the pair centred in the pill
+            float ps = u * 0.19f, cw = c.lwm(clk, u * 0.27f, 0.02f), lw = preW(d.pre, ps), gap = lw > 0f ? u * 0.12f : 0f;
+            float l = pc - (lw + gap + cw) / 2f;
+            preWords(cv, d.pre, l, pcy, ps, WHITE, -1);
+            c.lwords(cv, clk, l + lw + gap, pcy, u * 0.27f, cw + 1f, CompBug.faded(WHITE, d.prePulse), CompBug.outfit(), -1,
+                    CompBug.W800, 0.02f);
+        } else {
+            c.lwords(cv, clk, pc, pcy, u * 0.27f, pw - u * 0.3f, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
+        }
         // the minutes added: a small red pill joined to the clock's right
         if (d.added != null && !d.added.isEmpty()) {
             float aw = c.lwm(d.added, u * 0.24f, 0.02f) + u * 0.34f, al = pc + pw / 2f - u * 0.08f - (u * 0.04f) * k;
@@ -463,7 +510,10 @@ public final class KitBoards {
             fill.setColor(RED);
             cv.drawRoundRect(r, u * 0.1f, u * 0.1f, fill);
         }
-        c.lwords(cv, clk, clockRight, hh / 2f, cs, right - left - hh * 1.4f, WHITE, CompBug.outfit(), 1, CompBug.W800, 0.02f);
+        c.lwords(cv, clk, clockRight, hh / 2f, cs, right - left - hh * 1.4f, d.preOn ? CompBug.faded(WHITE, d.prePulse) : WHITE,
+                CompBug.outfit(), 1, CompBug.W800, 0.02f);
+        // before kick-off: Homefield's mark and its words in small caps just before the countdown
+        if (d.preOn) preWords(cv, d.pre, clockRight - cw - u * 0.14f, hh / 2f, hh * 0.3f, WHITE, 1);
         if (d.added != null && !d.added.isEmpty()) {
             float as = hh * 0.36f, aw = c.lwm(d.added, as, 0.02f) + u * 0.24f, ar = clockRight - cw - u * (d.stoppage ? 0.24f : 0.14f);
             r.set(ar - aw, hh * 0.24f, ar, hh * 0.76f);
@@ -535,6 +585,12 @@ public final class KitBoards {
             shadow(cv, tab, u);
             fillPath(cv, tab, RED);
             c.lwords(cv, d.added, tl + tw / 2f, u * 1.08f, u * 0.24f, tw - u * 0.1f, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
+        } else if (d.preOn) {
+            // before kick-off the same tab in the endcap's colour holds Homefield's mark and its words (KICK-OFF IN)
+            shadow(cv, tab, u);
+            fillPath(cv, tab, sky ? ribbonColour(d.compKind, d.compSlug, d.comp) : CompBug.darker(comp, 0.12f));
+            float ps = Math.min(u * 0.15f, (tw - u * 0.16f) / Math.max(1f, preW(d.pre, 1f)));
+            preWords(cv, d.pre, tl + tw / 2f, u * 1.08f, ps, WHITE, 0);
         }
         if (sky) ambient(cv, left, 0, right, u, rad, u);
         else shadow(cv, outer, u);
@@ -592,7 +648,8 @@ public final class KitBoards {
             mark(cv, d, (left + x[1]) / 2f, u / 2f, u * 0.62f, x[1] - left - u * 0.2f, 1f);
         }
         String clk = clockText(d);
-        c.lwords(cv, clk, (x[6] + right) / 2f, u / 2f, u * 0.42f, right - x[6] - u * 0.2f, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
+        c.lwords(cv, clk, (x[6] + right) / 2f, u / 2f, u * 0.42f, right - x[6] - u * 0.2f,
+                d.preOn ? CompBug.faded(WHITE, d.prePulse) : WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
         // home: crest, code, score cell; away the mirror of it about the seam
         int ink = sky ? OBSIDIAN : WHITE;
         float box = u * 0.72f, cellW = barCell(k, d, u), cy = u / 2f;
@@ -701,6 +758,40 @@ public final class KitBoards {
                 c.scoreOne(cv, d, sc[0], 1, cx - at[1], sy, at[0], WHITE, CompBug.outfit());
                 c.scoreOne(cv, d, sc[1], 2, cx + at[1], sy, at[0], WHITE, CompBug.outfit());
             }
+        } else if (d.preOn) {
+            // before kick-off: the countdown large in the centre (its hours' "h" small after it), KICK-OFF pulsing at 0
+            String clk = clockText(d), big = clk, small = "";
+            if (clk.endsWith(" h")) {
+                big = clk.substring(0, clk.length() - 2);
+                small = "h";
+            }
+            boolean digits = clk.length() <= 6;
+            float size = u * CAP_SCORE * (digits ? 0.86f : 0.5f), room = x2 - x1 - u * 0.36f;
+            float sw = small.isEmpty() ? 0f : c.lwm(small, size * 0.4f, 0f) + size * 0.06f;
+            float bw = Math.min(c.lwm(big, size, 0.01f), room - sw), l = cx - (bw + sw) / 2f;
+            int ink = CompBug.faded(WHITE, d.prePulse);
+            c.lwords(cv, big, l, digits ? sy : u / 2f, size, bw + 1f, ink, CompBug.outfit(), -1, CompBug.W800, 0.01f);
+            if (!small.isEmpty()) {
+                c.lwords(cv, small, l + bw + size * 0.06f, sy + size * 0.22f, size * 0.4f, sw, ink, CompBug.outfit(), -1,
+                        CompBug.W800, 0f);
+            }
+            // the pill under it holds Homefield's mark and its words; none at the kick-off itself
+            if (d.pre == null || d.pre.isEmpty()) return;
+            float pw = capPillW(d, u), pt = u * CAP_PILL_TOP, pb = u * CAP_PILL_FOOT, ph = pb - pt, pcy = (pt + pb) / 2f;
+            float pl = cx - pw / 2f, pr = pl + pw;
+            ambient(cv, pl, pt, pr, pb, ph / 2f, u * 0.45f);
+            int deep = pillColour(comp);
+            r.set(pl, pt, pr, pb);
+            fill.setColor(0xFF000000);
+            fill.setShader(c.lgradient(0, pt, 0, pb, CompBug.lighter(deep, 0.05f), CompBug.darker(deep, 0.1f)));
+            cv.drawRoundRect(r, ph / 2f, ph / 2f, fill);
+            fill.setShader(null);
+            line.setColor(0x26FFFFFF);
+            line.setStrokeWidth(px);
+            r.inset(px / 2f, px / 2f);
+            cv.drawRoundRect(r, ph / 2f, ph / 2f, line);
+            preWords(cv, d.pre, cx, pcy, u * CAP_PRE, WHITE, 0);
+            return;
         } else if (!d.figuresAway) {
             float size = u * CAP_SCORE;
             if (d.score != null && !d.score.isEmpty()) {

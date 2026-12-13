@@ -176,6 +176,10 @@ final class BoardMenus {
                         c.getString(R.string.live_style_studio), c.getString(R.string.live35_style_off)},
                 PlayerIntro.lineupsStyle(c), st -> PlayerIntro.setLineupsStyle(c, st));
         m.toggle(p, "Line-ups beside the board", "Before kick-off", ScoreBoard.lineupsOn(c), on -> ScoreBoard.setLineupsOn(c, on));
+        String[] preWords = new String[com.gathin.broadcast.PreKick.MODES.length];
+        for (int i = 0; i < preWords.length; i++) preWords[i] = com.gathin.broadcast.PreKick.words(com.gathin.broadcast.PreKick.MODES[i]);
+        m.choice(p, "Before kick-off", "A countdown on the board, and facts about the match under it", com.gathin.broadcast.PreKick.MODES,
+                preWords, PreKickBoard.mode(c), v -> PreKickBoard.setMode(c, v));
         m.toggle(p, "Full-time table and stats", "Rise from the bottom of the picture when the game ends", PlayerIntro.fullTimeOn(c),
                 on -> PlayerIntro.setFullTimeOn(c, on));
         m.toggle(p, "VAR explained", "A check, then its decision with WHY", ScoreBoard.varExplained(c), on -> ScoreBoard.setVarExplained(c, on));

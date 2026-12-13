@@ -219,6 +219,18 @@ final class BoardPrefs {
         return new boolean[]{true, logo};
     }
 
+    /**
+     * What the board shows before kick-off (PreKick): the countdown and the facts' strip (the default), the countdown
+     * only, or the kick-off's time as before. The phone's "Before kick-off" sets it too (board.prekick).
+     */
+    static String preKick(Context c) {
+        return com.gathin.broadcast.PreKick.of(prefs(c).getString(com.gathin.broadcast.PreKick.KEY, null));
+    }
+
+    static void setPreKick(Context c, String mode) {
+        prefs(c).edit().putString(com.gathin.broadcast.PreKick.KEY, com.gathin.broadcast.PreKick.of(mode)).apply();
+    }
+
     /** The look (BoardBug.Style), By competition unless picked. */
     static BoardBug.Style style(Context c) {
         String s = prefs(c).getString("style", BoardBug.Style.COMPETITION.name());

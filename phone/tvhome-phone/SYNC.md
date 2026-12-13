@@ -99,6 +99,7 @@ and passes them on like the rest.
 |---|---|---|
 | `posters.landscape` | `posters`: `landscape` | `look`: `posters_wide` (shows the next time it opens) |
 | `board.on`, `board.lineups` | `score_overlay`: `on`, `lineups` | `scoreboard`: `on`, `lineups` |
+| `board.prekick` (before kick-off: `facts`, `countdown` or `time`) | `score_overlay`: `prekick` | `scoreboard`: `prekick` |
 | `board.notify`, `board.notify.top`, `board.notify.bottom`, `board.notify.size` | `score_overlay`: `notify` (`out` of the board, the default, or `screen`: pop-ups on screen), `notify_top` (`lower_third`, `under`, `corner`), `notify_bottom` (`above`, `banner`, `corner`), `notify_size` (`1` the board's size, `1.5` the default, `2`) | `scoreboard`: the same keys |
 | `board.popup` | `classic_intro`: `popup_pick`, the moments' pop-up style as last picked (`strap`, `classic`, `off`, or a pop-up look: `look_angled`, `look_glossy`, `look_silver`, `look_blocks`, `look_clean`, `look_neon`, `look_minimal`, `look_chrome`, `look_panels`, `look_pills`, `look_gold`, `look_purple`, `look_stars`, `look_pattern`, `look_mint`: PopLooks); none until someone picks, so each device keeps its own until then | `scoreboard`: `popup_pick` |
 | `board.stat.after` | `score_overlay`: `stat_after`, the stats' quick line after a card or a substitution (on unless switched off) | `scoreboard`: `stat_after` |

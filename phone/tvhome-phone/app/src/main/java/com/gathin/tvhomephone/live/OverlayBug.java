@@ -51,11 +51,18 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         String label = "", cornerA = "", cornerB = "";
         final List<String> codes = new ArrayList<>();
         final List<Integer> colours = new ArrayList<>();
+        /**
+         * Before kick-off (PreKick): the clock the countdown, KICK-OFF or SOON; the words beside Homefield's mark, which
+         * the kit boards draw in their own places ("" the mark alone); when KICK-OFF's pulse began (0 none).
+         */
+        boolean preOn;
+        String pre = "";
+        long preFrom;
 
         @Override public boolean equals(Object o) {
             if (!(o instanceof Look)) return false;
             Look l = (Look) o;
-            return f1 == l.f1 && live == l.live && stoppage == l.stoppage && home.equals(l.home) && away.equals(l.away)
+            return preOn == l.preOn && pre.equals(l.pre) && preFrom == l.preFrom && f1 == l.f1 && live == l.live && stoppage == l.stoppage && home.equals(l.home) && away.equals(l.away)
                     && score.equals(l.score)
                     && clock.equals(l.clock) && added.equals(l.added) && tag.equals(l.tag) && homeColour == l.homeColour
                     && awayColour == l.awayColour && label.equals(l.label) && cornerA.equals(l.cornerA)
@@ -491,6 +498,9 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         d.logo = comp;
         d.logoLight = compLight;
         d.stoppage = pulses(look);
+        d.preOn = look.preOn;
+        d.pre = look.pre;
+        d.prePulse = look.preFrom > 0 ? com.gathin.broadcast.PreKick.pulse(System.currentTimeMillis() - look.preFrom) : 1f;
         // The band's new score glows and pops; the Lab's sets and a rolling board move the figure in instead.
         d.glow = goalSet == com.gathin.broadcast.BoardFx.GOAL_BAND && !rollsNow() ? flash : 0f;
         d.glowSide = flashSide;
@@ -1222,6 +1232,20 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         return pop;
     }
 
+    /** The facts' strip before kick-off in the board's look (PreStrip.Look.of): its pop-outs', Team Capsule its pill's. */
+    com.gathin.broadcast.PreStrip.Look preStripLook() {
+        StripLook s = stripLook();
+        CompBug.Kind k = kind();
+        int pill = k == CompBug.Kind.TEAM_CAPSULE
+                ? com.gathin.broadcast.KitBoards.pillColour(com.gathin.broadcast.KitBoards.capColour(gameKind, compSlug, compName)) : 0;
+        return com.gathin.broadcast.PreStrip.Look.of(k, s.ground, s.ink, s.dim, pill);
+    }
+
+    /** Whether the board draws the words beside Homefield's mark itself before kick-off (the kit boards). */
+    boolean drawsPre() {
+        return com.gathin.broadcast.KitBoards.is(kind());
+    }
+
     /** Its strips' look, made again only when its own look changes. */
     StripLook stripLook() {
         CompBug.Kind k = kind();
@@ -1610,6 +1634,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         CompBug.Kind ck = kind();
         if (ck != null) {
             comp().draw(cv, ck, compData(), w, h);
+            // KICK-OFF pulsing in a kit board's clock: drawn again for it while it pulses
+            if (look.preFrom > 0 && com.gathin.broadcast.KitBoards.is(ck) && animFrozen < 0) postInvalidateDelayed(66);
         } else if (style == Style.MINIMAL) {
             minimal(cv, w, h);
         } else if (look.f1) {

@@ -253,6 +253,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private int edge = 2, boardH = 48, tuck = 6, sideGap, sideMax = 600;
     private boolean sideLeft;
     private final Rect boardRect = new Rect(), logoRect = new Rect();
+    /** Before kick-off: the countdown on the board and the facts' strip under it. */
+    private final BoardPreKick preKick;
     /** Moving with the arrows: 0 not, 1 the board, 2 the logo's cover. */
     private int moving;
     private final Paint dimPaint = new Paint();
@@ -272,6 +274,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         addView(drop, new LayoutParams(1, 1));
         statsRun = new BoardStatsRun(tv, statsHost);
         addView(statsRun.view, new LayoutParams(1, 1));
+        // Before kick-off: the strip of match facts under the board, behind it (BoardPreKick)
+        preKick = new BoardPreKick(tv);
+        addView(preKick.strip, new LayoutParams(1, 1));
         bug = new BoardBug(tv);
         bug.setVisibility(INVISIBLE);
         addView(bug, new LayoutParams(1, 1));
@@ -728,6 +733,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         drop.gone();
         statsRun.gone();
         lastSummary = null;
+        preKick.reset();
     }
 
     private static String full(String a, String b) {
@@ -1397,6 +1403,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             l.stoppage = BoardClock.inAddedTime(l.clock, r.detail);
             if (!l.added.isEmpty()) addedOut(BoardClock.periodOf(l.clock, r.detail), l.added);
         }
+        String preMode = BoardPrefs.preKick(c);
         // What this second brings (the moments, the alerts, a goal): an error in any of it is noted and the board's own up
         // or away below still decided, never left as the last pop-up had it.
         try {
@@ -1415,7 +1422,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 }
             }
             bug.style(BoardPrefs.style(c));
-            bug.set(l);
+            // Before kick-off: the countdown in the clock's place as the picture goes (BoardPreKick), only its words each second
+            bug.set(preKick.dress(g, l, preMode, now, screenNow, r != null && r.state != Game.PRE,
+                    latest != null && latest.state != Game.PRE));
+            preKick.facts(c, g, lastSummary, preMode, now);
         } catch (RuntimeException e) {
             Exec.trouble(e);
             noteError("its moments", e);
@@ -1441,6 +1451,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             boardUp(want && clear && (!only || moving == 1), want && clear && (!only || moving == 1)
                     ? "game " + g.id + (r == null || r.state == Game.PRE ? " before kick-off" : r.state == Game.POST ? " FT" : r.halftime ? " HT" : " live") : why);
         }
+        preKick.place(bug, boardRect, boardH, getWidth(), getHeight(), up && !bug.closing() && moving == 0 && !popupOn && !handing,
+                preMode, now);
         // Away for a moment only (the board's own reasons want it): looked after until it is back (keepBoard).
         boolean goalAway = goalOn && !goalPop.handingBack();
         if (wantBase && moving == 0 && (awayForPopup || lineupsOn || strapOver || goalAway) && momentAwayAt < 0) momentAwayAt = SystemClock.uptimeMillis();
@@ -3226,6 +3238,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         if (!up) return;
         up = false;
+        preKick.strip.show(false);
         noteHide(why);
         drop.fold(null);
         if (!bug.closing()) bug.close(() -> {
@@ -3778,6 +3791,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             lineUp();
             return true;
         }
+        // Before kick-off with the line-ups in: OK on the facts' LINE-UPS IN tab opens them (hold-OK stays the menu's)
+        if (!popupShowing() && preKick.ok(() -> lineups(true))) return true;
         return false;
     }
 
@@ -4270,6 +4285,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.logoHeight = Math.round(p.lh / std.lh * 100);
             m.logoWidth = Math.round(p.lw / std.lw * 100);
             m.lineups = BoardPrefs.lineupsOn(c);
+            m.preKick = BoardPrefs.preKick(c);
             int d = InStep.delay(c, chKey);
             m.timing = d <= 0 ? "Live" : d + " s behind";
             m.usual = BoardMenu.usualWords(InStep.usual(c));
@@ -4348,6 +4364,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 case BoardMenu.M_RESET_SIZE: resetEvery = !resetEvery; return;
                 case BoardMenu.M_HAND: stepHand(step); break;
                 case BoardMenu.M_LINEUPS: BoardPrefs.setLineupsOn(c, !BoardPrefs.lineupsOn(c)); break;
+                case BoardMenu.M_PREKICK: BoardPrefs.setPreKick(c, com.gathin.broadcast.PreKick.step(BoardPrefs.preKick(c), step)); break;
                 case BoardMenu.M_FULLTIME: BoardPrefs.setFullTimeOn(c, !BoardPrefs.fullTimeOn(c)); break;
                 case BoardMenu.M_STATS:
                     BoardPrefs.setStatsOn(c, !BoardPrefs.statsOn(c));

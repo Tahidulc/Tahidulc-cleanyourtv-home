@@ -25,6 +25,7 @@ final class SyncSettingsList {
             {"posters.landscape", "posters", "landscape", "b"},
             {"board.on", "score_overlay", "on", "b"},
             {"board.lineups", "score_overlay", "lineups", "b"},
+            {com.gathin.broadcast.PreKick.SYNC, "score_overlay", com.gathin.broadcast.PreKick.KEY, "s"},
             // On the phones and tablets.
             {"subs.on", "subtitles", "on", "b"},
             {"subs.langs", "subtitles", "langs", "s"},
