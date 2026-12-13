@@ -33,6 +33,9 @@ import java.util.regex.Pattern;
  * chevron over it, the competition's icon in white and larger, the clubs on flat white, their codes and figures obsidian
  * in light grey recessed wells, light hairlines, a soft ambient shadow. No broadcaster's name or mark: the icon only.</li>
  * </ul>
+ * Where Stacked card, Sky Stack, Broadcast Bar or Sky Ribbon has more room for a club's name than its code needs (the menu's
+ * width, the card's header), the club's full name is shown, else its short name, else its code (TeamNames: never set smaller
+ * nor cut short to fit; the bars both sides alike).
  * Flat and matte (no blur, gloss or glass): their paths are made again only when their size changes, their gradients kept
  * (CompBug.lgradient), and their widths come from the clock's widest sample, so a clock's tick never changes their width.
  */
@@ -76,6 +79,25 @@ public final class KitBoards {
     public static boolean is(CompBug.Kind k) {
         return k == CompBug.Kind.TILES_V2 || k == CompBug.Kind.STACK_CARD || k == CompBug.Kind.BROADCAST_BAR
                 || k == CompBug.Kind.TEAM_CAPSULE || sky(k);
+    }
+
+    /** Pure: one of the kit boards with a club's name beside its crest (Stacked card, Sky Stack, Broadcast Bar, Sky Ribbon). */
+    public static boolean named(CompBug.Kind k) {
+        return k == CompBug.Kind.STACK_CARD || k == CompBug.Kind.SKY_STACK || k == CompBug.Kind.BROADCAST_BAR || k == CompBug.Kind.SKY_RIBBON;
+    }
+
+    /**
+     * Pure: a named board's blocks (segs) drawn extra wider than its own width: the extra all to the clubs' names (the card's
+     * name column; half to each of the bar's clubs' sections), its crests, wells, header and endcaps as they are.
+     */
+    public static void widen(CompBug.Kind k, float[] s, float extra) {
+        if (extra <= 0f) return;
+        if (k == CompBug.Kind.STACK_CARD || k == CompBug.Kind.SKY_STACK) {
+            s[2] += extra;
+        } else if (k == CompBug.Kind.BROADCAST_BAR || k == CompBug.Kind.SKY_RIBBON) {
+            s[2] += extra / 2f;
+            s[4] += extra / 2f;
+        }
     }
 
     /** Pure: one of the light kit boards (Sky Stack, Sky Ribbon): their own blue and white, never the competition's colour. */
@@ -151,9 +173,18 @@ public final class KitBoards {
             kitPath = new Path();
     private final float[] key = new float[10], pts = new float[8];
     private CompBug.Kind keyKind;
+    /**
+     * The clubs' names on the boards with a name's room (Stacked card, Sky Stack, Broadcast Bar, Sky Ribbon): the longest
+     * form that fits at the board's own size (TeamNames), chosen again only when the board, its size, its width or the
+     * names change; measured at nameSize.
+     */
+    private final TeamNames.Fit names = new TeamNames.Fit();
+    private float nameSize;
+    private final TeamNames.Measure nameW;
 
     KitBoards(CompBug c) {
         this.c = c;
+        nameW = s -> c.lwm(s, nameSize, 0.04f);
         line.setStyle(Paint.Style.STROKE);
     }
 
@@ -286,6 +317,21 @@ public final class KitBoards {
     /** The wider of the clubs' codes, never narrower than three wide letters (so the board keeps its width game to game). */
     private float codesW(CompBug.Data d, float size) {
         return Math.max(c.lwm("WWW", size, 0.04f), Math.max(c.lwm(d.home, size, 0.04f), c.lwm(d.away, size, 0.04f)));
+    }
+
+    /**
+     * The clubs' names for a board k whose names are set size high in room (rows: a row a club): their full names, short
+     * names or codes, as TeamNames picks them for this room; measured only when one of these changes.
+     */
+    private void names(CompBug.Kind k, CompBug.Data d, float size, float room, boolean rows) {
+        nameSize = size;
+        names.choose(k, size, room, room, rows, d.homeFull, d.homeName, d.homeShort, d.home, d.awayFull, d.awayName, d.awayShort,
+                d.away, nameW);
+    }
+
+    /** The names a board drew last ({home, away}): its codes, short or full names (tests and previews). */
+    String[] namesShown() {
+        return new String[]{names.home, names.away};
     }
 
     // ---- drawing ----------------------------------------------------------------------------------------------------
@@ -431,6 +477,9 @@ public final class KitBoards {
         int ink = sky ? OBSIDIAN : WHITE;
         float size = rowH * 0.58f;
         if (sky) size = skyScore(d, size, x[4] - x[3] - rowH * 0.24f);
+        // each row's name: its full name where the card has the room, else its short name, else its code
+        float nameRoom = x[3] - x[2] - u * 0.2f;
+        names(k, d, rowH * 0.42f, nameRoom, true);
         for (int side = 1; side <= 2; side++) {
             float t = hh + rowH * (side - 1), b = t + rowH, cy = (t + b) / 2f;
             if (sky) {
@@ -446,7 +495,7 @@ public final class KitBoards {
             kitStrip(cv, kit(d, homeSide), left, t, left + strip, b);
             float box = rowH * (sky ? SKY_CREST : 0.64f);
             crestIn(cv, homeSide ? d.homeCrest : d.awayCrest, x[1], cy - box / 2f, box);
-            c.lwords(cv, homeSide ? d.home : d.away, x[2], cy, rowH * 0.42f, x[3] - x[2] - u * 0.2f, ink, CompBug.outfit(), -1,
+            c.lwords(cv, homeSide ? names.home : names.away, x[2], cy, rowH * 0.42f, nameRoom, ink, CompBug.outfit(), -1,
                     CompBug.W800, 0.04f);
             if (sky) skyWell(cv, x[3], t + rowH * 0.14f, x[4], b - rowH * 0.14f, u);
             else cell(cv, x[3], t + rowH * 0.14f, x[4], b - rowH * 0.14f, u);
@@ -550,8 +599,10 @@ public final class KitBoards {
         crestIn(cv, d.homeCrest, x[2] + u * 0.2f, cy - box / 2f, box);
         crestIn(cv, d.awayCrest, x[5] - u * 0.2f - box, cy - box / 2f, box);
         float codeW = x[3] - x[2] - u * (0.2f + 0.72f + 0.18f + 0.22f + 0.14f) - cellW;
-        c.lwords(cv, d.home, x[2] + u * 1.1f, cy, u * 0.42f, codeW, ink, CompBug.outfit(), -1, CompBug.W800, 0.04f);
-        c.lwords(cv, d.away, x[5] - u * 1.1f, cy, u * 0.42f, codeW, ink, CompBug.outfit(), 1, CompBug.W800, 0.04f);
+        // both clubs' full names where the bar has the room, else both short names, else both codes
+        names(k, d, u * 0.42f, codeW, false);
+        c.lwords(cv, names.home, x[2] + u * 1.1f, cy, u * 0.42f, codeW, ink, CompBug.outfit(), -1, CompBug.W800, 0.04f);
+        c.lwords(cv, names.away, x[5] - u * 1.1f, cy, u * 0.42f, codeW, ink, CompBug.outfit(), 1, CompBug.W800, 0.04f);
         float hl = x[3] - u * 0.14f - cellW, ar = x[4] + u * 0.14f;
         if (sky) {
             skyWell(cv, hl, u * 0.13f, hl + cellW, u * 0.87f, u);

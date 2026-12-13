@@ -1255,6 +1255,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                     // The game's competition: By competition draws its own look, and its logo with it; the retro looks name the clubs.
                     bug.competition(got.slug, got.leagueName != null && !got.leagueName.isEmpty() ? got.leagueName : got.league);
                     bug.names(got.homeName, got.awayName);
+                    bug.clubNames(got.homeFull, got.homeName, got.awayFull, got.awayName);
                     bug.teams(got.homeId, got.awayId);
                     // the 3D kits: the look's two shirts made for the kits worn, a new goal's shirt made ahead of its moment
                     FrameLayout kitRoot = src.kitRoot();

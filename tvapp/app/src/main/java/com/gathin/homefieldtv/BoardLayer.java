@@ -683,6 +683,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         bug.game(g.id);
         bug.competition(g.slug, boardComp(g));
         bug.names(full(g.homeFull, g.homeName), full(g.awayFull, g.awayName));
+        bug.clubNames(g.homeFull, g.homeName, g.awayFull, g.awayName);
         bug.teams(g.homeId, g.awayId);
         bug.goalLook(BoardPrefs.goalLook(getContext()));
         bug.crests(g.homeLogo != null || g.awayLogo != null);
