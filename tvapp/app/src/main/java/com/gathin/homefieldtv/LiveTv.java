@@ -327,8 +327,36 @@ final class LiveTv {
         listeners.remove(l);
     }
 
+    /**
+     * The match centre's squeeze-back (BoardLayer, MatchWindow): the whole picture layer (the picture, its subtitles, its
+     * note) drawn at scale about a fixed point, the picture's own place and the player untouched, so the stream goes on
+     * as it was (on a SurfaceView the surface follows the view's scale in step with the frame). 1 is the picture as placed.
+     */
+    void squeeze(float scale, float pivotX, float pivotY) {
+        if (scale >= 0.9999f) {
+            if (layer.getScaleX() != 1f) {
+                layer.setScaleX(1f);
+                layer.setScaleY(1f);
+            }
+            return;
+        }
+        if (layer.getPivotX() != pivotX) layer.setPivotX(pivotX);
+        if (layer.getPivotY() != pivotY) layer.setPivotY(pivotY);
+        layer.setScaleX(scale);
+        layer.setScaleY(scale);
+    }
+
+    /** The squeeze now (1: none). */
+    float squeezed() {
+        return layer.getScaleX();
+    }
+
     /** Where the picture shows, in screen pixels; null or empty hides it (the stream carries on). */
     void place(Rect r) {
+        // Somewhere else (the guide's picture, Home's): never left squeezed by the match centre.
+        if (r == null || r.isEmpty() || layer.getWidth() > 0 && (r.width() < layer.getWidth() - 1 || r.height() < layer.getHeight() - 1)) {
+            squeeze(1f, 0f, 0f);
+        }
         if (r == null || r.isEmpty()) {
             where.setEmpty();
             picture.setVisibility(View.GONE);

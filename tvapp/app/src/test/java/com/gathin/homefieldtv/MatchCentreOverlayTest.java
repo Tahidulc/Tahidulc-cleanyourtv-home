@@ -44,8 +44,9 @@ import java.util.List;
 /**
  * The match centre over the playing match (BoardLayer, MatchCentre): opened from the scoreboard menu or the info (TV data)
  * key on the game the board follows, the remote its own while it is up (Left and Right the tabs, Up to the sync line
- * where Left and Right nudge the channel's delay, the board's own InStep timing), OK its smaller shape (kept), Back
- * closes it and the channel plays on. No network: the feed reads fail. An invented match (Northfield v Riverside).
+ * where Left and Right nudge the channel's delay, the board's own InStep timing), the live picture squeezed back into
+ * its window beside it (the same picture layer scaled, nothing played again), OK its other shapes (kept), Back closes it
+ * and the picture glides back to the whole screen as the channel plays on. No network: the feed reads fail. An invented match (Northfield v Riverside).
  */
 @RunWith(RobolectricTestRunner.class)
 @LooperMode(LooperMode.Mode.PAUSED)
@@ -166,8 +167,12 @@ public class MatchCentreOverlayTest {
         MatchCentre centre = b.centre();
         assertEquals("centre-771", centre.gameId());
         assertEquals(View.VISIBLE, centre.view.getVisibility());
-        assertEquals(MatchCentreView.TV_FULL, centre.view.shape());
+        assertEquals(MatchCentreView.TV_PIP, centre.view.shape());
         assertEquals(MatchCentreView.OVERVIEW, centre.view.tab());
+        // the picture in its window: two thirds of the screen, the same picture (the channel not started again)
+        int started = a.live.streamsStarted;
+        assertEquals(1f, b.squeezeAt(), 1e-4f);
+        assertEquals(2f / 3f, a.live.squeezed(), 1e-3f);
 
         // Right: the next tab; Up: the sync line, where Right is later and Left sooner, the board's own timing
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
@@ -181,21 +186,31 @@ public class MatchCentreOverlayTest {
         assertEquals(30 - InStep.STEP_S, InStep.delay(app, key));
         assertEquals(MatchCentreView.STATS, centre.view.tab());
 
-        // OK: the column down the right, kept for next time
+        // OK: the see-through overlay over the whole picture, then the column down the right, then the window again
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(MatchCentreView.TV_FULL, centre.view.shape());
+        assertEquals(0f, b.squeezeAt(), 1e-4f);
+        assertEquals(1f, a.live.squeezed(), 1e-4f);
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(MatchCentreView.TV_COMPACT, centre.view.shape());
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(MatchCentreView.TV_PIP, centre.view.shape());
+        assertEquals(2f / 3f, a.live.squeezed(), 1e-3f);
 
-        // Back: away, the channel still playing as it was
+        // Back: away, the picture whole again, the channel still playing as it was (never started again)
         press(a, KeyEvent.KEYCODE_BACK);
         assertFalse(b.centreOpen());
         assertEquals(View.GONE, centre.view.getVisibility());
+        assertEquals(0f, b.squeezeAt(), 1e-4f);
+        assertEquals(1f, a.live.squeezed(), 1e-4f);
+        assertEquals(started, a.live.streamsStarted);
         assertFalse(b.takesKeys());
         assertTrue(a.top() == live);
 
         // The info (TV data) key opens it again, in the shape kept, and closes it
         press(a, KeyEvent.KEYCODE_TV_DATA_SERVICE);
         assertTrue(b.centreOpen());
-        assertEquals(MatchCentreView.TV_COMPACT, centre.view.shape());
+        assertEquals(MatchCentreView.TV_PIP, centre.view.shape());
         press(a, KeyEvent.KEYCODE_TV_DATA_SERVICE);
         assertFalse(b.centreOpen());
     }
@@ -207,6 +222,23 @@ public class MatchCentreOverlayTest {
         press(a, KeyEvent.KEYCODE_TV_DATA_SERVICE);
         assertFalse(b.centreOpen());
         assertFalse(b.takesKeys());
+    }
+
+    @Test public void thePicturesWindowOnFullHdAnd4kAndBackToTheWholeScreen() {
+        assertArrayEquals(new int[]{40, 40, 1320, 760}, com.gathin.broadcast.MatchWindow.window(1920, 1080));
+        assertArrayEquals(new int[]{80, 80, 2640, 1520}, com.gathin.broadcast.MatchWindow.window(3840, 2160));
+        assertArrayEquals(new float[]{40, 40, 1320, 760}, com.gathin.broadcast.MatchWindow.rect(1920, 1080, 1f, new float[4]), 1e-2f);
+        assertArrayEquals(new float[]{80, 80, 2640, 1520}, com.gathin.broadcast.MatchWindow.rect(3840, 2160, 1f, new float[4]), 2e-2f);
+        assertArrayEquals(new float[]{0, 0, 1920, 1080}, com.gathin.broadcast.MatchWindow.rect(1920, 1080, 0f, new float[4]), 1e-3f);
+        assertArrayEquals(new float[]{0, 0, 3840, 2160}, com.gathin.broadcast.MatchWindow.rect(3840, 2160, 0f, new float[4]), 1e-3f);
+    }
+
+    @Test public void aShapeKeptIsTheTvsOwnElseTheWindow() {
+        assertEquals(MatchCentreView.TV_PIP, BoardLayer.centreShape(MatchCentreView.TV_PIP));
+        assertEquals(MatchCentreView.TV_FULL, BoardLayer.centreShape(MatchCentreView.TV_FULL));
+        assertEquals(MatchCentreView.TV_COMPACT, BoardLayer.centreShape(MatchCentreView.TV_COMPACT));
+        assertEquals(MatchCentreView.TV_PIP, BoardLayer.centreShape(MatchCentreView.PHONE));
+        assertEquals(MatchCentreView.TV_PIP, BoardLayer.centreShape(-1));
     }
 
     @Test public void theBoardsClockSetAtKickOffIsThePicturesMoment() {
