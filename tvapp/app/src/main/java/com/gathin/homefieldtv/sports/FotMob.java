@@ -47,6 +47,8 @@ public final class FotMob {
         String[] potm;
         /** FotMob's insights, best first: {text, teamId (or ""), playerId (or "")}. */
         final List<String[]> insights = new ArrayList<>();
+        /** Both line-ups as the line-ups' bar matches them (LineupsBar.FM_*): {"1" home / "0", shirt, name, id, "1" captain}. */
+        final List<String[]> lineup = new ArrayList<>();
         /** Cards and substitutions: {type ("Card"/"Substitution"), minute, home ("1"/"0"), name, id, card or name off, id off}. */
         final List<String[]> events = new ArrayList<>();
         /** The minutes added put up in each half (FotMob's AddedTime events): {first, second, extra time's two}; 0 not yet. */
@@ -115,6 +117,16 @@ public final class FotMob {
      */
     static Match forGame(String espnId, String home, String away, long kickoff) {
         return forGame(espnId, home, away, kickoff, READ_FRESH_MS);
+    }
+
+    /**
+     * Both line-ups as FotMob has them, for the line-ups' bar (LineupsBar.fotmob: each player's FotMob id for his photo,
+     * and the captains), from the read the scoreboards share (at most once a minute); empty when FotMob has none. Off the
+     * main thread.
+     */
+    public static List<String[]> lineupRows(String espnId, String home, String away, long kickoff) {
+        Match m = forGame(espnId, home, away, kickoff);
+        return m == null ? new ArrayList<>() : new ArrayList<>(m.lineup);
     }
 
     /** The same, read again when the last read is freshMs old (near the end of a game: sooner, for its full time). */
@@ -432,6 +444,8 @@ public final class FotMob {
                     for (int i = 0; ps != null && i < ps.length(); i++) {
                         JSONObject pl = ps.optJSONObject(i);
                         if (pl == null || pl.optInt("id") <= 0) continue;
+                        m.lineup.add(new String[]{"homeTeam".equals(side) ? "1" : "0", pl.optString("shirtNumber", "").trim(),
+                                pl.optString("name", "").trim(), String.valueOf(pl.optInt("id")), pl.optBoolean("isCaptain", false) ? "1" : "0"});
                         String n = plain(pl.optString("name"));
                         players.put(n, pl.optInt("id"));
                         players.put(surname(n), pl.optInt("id"));

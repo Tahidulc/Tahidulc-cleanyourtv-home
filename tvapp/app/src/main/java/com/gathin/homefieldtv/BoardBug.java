@@ -597,6 +597,11 @@ final class BoardBug extends View {
         return com.gathin.broadcast.LineupsBar.theme(style.name(), watched, compSlug, compName);
     }
 
+    /** The line-ups of another game (its competition's ESPN slug) in this board's look, in that competition's colours. */
+    com.gathin.broadcast.LineupsBar.Theme lineupsTheme(String slug) {
+        return com.gathin.broadcast.LineupsBar.theme(style.name(), CompBug.forGame(slug, ""), slug, "");
+    }
+
     /**
      * The on-screen notifications' lower third in this board's look (LowerThird.skin): its style, the competition it
      * shows, as the line-ups' bar has them.

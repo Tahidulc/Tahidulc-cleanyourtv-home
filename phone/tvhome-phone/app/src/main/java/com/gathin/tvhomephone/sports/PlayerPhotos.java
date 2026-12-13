@@ -35,7 +35,7 @@ public final class PlayerPhotos {
         if (name == null || name.isEmpty()) return null;
         SharedPreferences kept = c.getApplicationContext().getSharedPreferences("player_photos", Context.MODE_PRIVATE);
         String url = kept.getString(name, null);
-        // A miss is kept six hours ("-" and when), not for ever: the photo may be there by the next game.
+        // A miss is kept an hour ("-" and when), not for ever: the photo may be up by the next look.
         if (url != null && (url.isEmpty() || url.startsWith("-") && missOver(url, System.currentTimeMillis()))) url = null;
         if (url != null && url.startsWith("-")) url = "";
         if (url == null) {
@@ -50,11 +50,11 @@ public final class PlayerPhotos {
         return url.isEmpty() ? null : picture(c, url);
     }
 
-    /** Pure: a kept miss ("-" and when it was) is over after six hours. */
+    /** Pure: a kept miss ("-" and when it was) is over after an hour. */
     static boolean missOver(String kept, long now) {
         if (kept == null || !kept.startsWith("-")) return false;
         try {
-            return now - Long.parseLong(kept.substring(1)) > 6L * 3_600_000L;
+            return now - Long.parseLong(kept.substring(1)) > 3_600_000L;
         } catch (NumberFormatException e) {
             return true;
         }

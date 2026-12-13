@@ -219,6 +219,20 @@ public final class PlPhotos {
         return e == null || e.code <= 0 ? null : String.format(Locale.ROOT, PICTURES[0], e.code);
     }
 
+    /**
+     * As url, only from the list already in memory (the classic line-ups' or the squad pages' read of it): nothing is
+     * fetched or read from the disk, so the line-ups' photos never hold the whole list in memory for this alone.
+     */
+    static String keptUrl(String club, String name, String last) {
+        JSONObject b;
+        synchronized (PlPhotos.class) {
+            b = boot != null && System.currentTimeMillis() - bootAt < KEEP_MS ? boot : null;
+        }
+        if (b == null) return null;
+        Element e = elementFor(club(b, club), name, last);
+        return e == null || e.code <= 0 ? null : String.format(Locale.ROOT, PICTURES[0], e.code);
+    }
+
     /** The cut-out for a picture code (a real one: see-through round the player), or null. */
     static Bitmap picture(int code) {
         if (code <= 0) return null;

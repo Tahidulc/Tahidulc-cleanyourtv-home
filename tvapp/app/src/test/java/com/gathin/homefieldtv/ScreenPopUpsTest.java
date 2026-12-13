@@ -525,10 +525,13 @@ public class ScreenPopUpsTest {
                     Rect r = new Rect(up.getLeft(), up.getTop(), up.getRight(), up.getBottom()), board = l.boardBox();
                     assertEquals(what, size[0], r.width());
                     assertEquals(what, size[1], r.height());
-                    int[] at = PopUps.at(place, SW, SH, board.left, board.top, board.width(), board.height(), r.width(), r.height());
+                    // across the middle, inside the safe area, toward where the family put the pop-ups (LineupsBar.at)
+                    int[] at = com.gathin.broadcast.LineupsBar.at(place, SW, SH, board.left, board.top, board.width(), board.height(), r.width(), r.height());
                     assertEquals(what, at[0], r.left);
                     assertEquals(what, at[1], r.top);
                     assertFalse(what + " over the board " + r + " " + board, Rect.intersects(r, board));
+                    int mx = Math.round(SW * PopUps.SAFE), my = Math.round(SH * PopUps.SAFE);
+                    assertTrue(what + " " + r, r.left >= mx && r.right <= SW - mx && r.top >= my && r.bottom <= SH - my);
                     long shows = com.gathin.broadcast.LineupsBar.showFor(d);
                     assertTrue(what, shows > PopUps.HOLD_MS);
                     idle(shows - 1_000);

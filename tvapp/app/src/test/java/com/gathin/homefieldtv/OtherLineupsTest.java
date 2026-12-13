@@ -3,10 +3,12 @@ package com.gathin.homefieldtv;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.RectF;
 import android.view.View;
 
 import com.gathin.broadcast.LineupsBar;
@@ -28,7 +30,8 @@ import java.util.List;
 
 /**
  * Another game's line-ups in the same bar as the game being watched (OtherLineups): made the same way, so the same
- * pages, size, photo places and timing; only the teams differ. Made-up clubs and players.
+ * pages, size, photo places and timing; only the teams differ (a silhouette in each one's own kit where a photo has not
+ * come). Made-up clubs and players.
  */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -67,14 +70,19 @@ public class OtherLineupsTest {
                 "Hollow Bay", "4-3-3", rows(400, "H"), TilesBoard.orPlain(null, 0x1C3C8A, false), solid(0xFFFFFF00), "17:30", null);
     }
 
-    private static Bitmap draw(LineupsBar.Data d, long ms) {
+    private static LineupsBar bar(LineupsBar.Data d, long ms) {
         LineupsBar.Theme t = LineupsBar.theme("CLASSIC", null, "", "");
         int[] size = LineupsBar.size(1920, 1080, t);
         LineupsBar bar = new LineupsBar(RuntimeEnvironment.getApplication());
         bar.showAt(d, t, false, ms);
         bar.measure(View.MeasureSpec.makeMeasureSpec(size[0], View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(size[1], View.MeasureSpec.EXACTLY));
         bar.layout(0, 0, size[0], size[1]);
-        Bitmap b = Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888);
+        return bar;
+    }
+
+    private static Bitmap draw(LineupsBar.Data d, long ms) {
+        LineupsBar bar = bar(d, ms);
+        Bitmap b = Bitmap.createBitmap(bar.getWidth(), bar.getHeight(), Bitmap.Config.ARGB_8888);
         bar.draw(new Canvas(b));
         return b;
     }
@@ -94,14 +102,25 @@ public class OtherLineupsTest {
         Bitmap wa = draw(a, mid), wb = draw(b, mid);
         assertEquals(wa.getWidth(), wb.getWidth());
         assertEquals(wa.getHeight(), wb.getHeight());
-        // each player's round in the same place: the crest (no photos yet) where the first player's photo goes, each club's own
-        int px = 14 + 300 + 14 + 30 + 8, py = 30 + 6 + 46;
-        assertEquals(0xFF00FF00, wa.getPixel(px, py));
-        assertEquals(0xFFFF00FF, wb.getPixel(px, py));
+        // each player's card in the same place, page by page
+        for (int page = 0; page < 3; page++) assertEquals(bar(a, mid).tilesOf(page), bar(b, mid).tilesOf(page));
+        // no photos yet: a silhouette in each club's own kit where the keeper's photo goes, never its crest
+        RectF keeper = bar(a, mid).tilesOf(0).get(0);
+        int sx = Math.round(keeper.left + keeper.width() * 0.22f), sy = Math.round(keeper.top + keeper.height() * 0.8f);
+        assertEquals(0xFF0F6E6A, wa.getPixel(sx, sy));
+        assertEquals(0xFF8A1C1C, wb.getPixel(sx, sy));
+        for (int x = Math.round(keeper.left) + 2; x < keeper.right - 2; x += 3) {
+            for (int y = Math.round(keeper.top) + 2; y < keeper.bottom - 2; y += 3) {
+                assertNotEquals(0xFF00FF00, wa.getPixel(x, y));
+                assertNotEquals(0xFFFF00FF, wb.getPixel(x, y));
+            }
+        }
         // a photo in both: the same place shows it
         a.home.lines.get(0).get(0).photo = solid(0xFFFF0000);
         b.home.lines.get(0).get(0).photo = solid(0xFFFF0000);
-        assertEquals(draw(a, mid).getPixel(px, py), draw(b, mid).getPixel(px, py));
+        int px = Math.round(keeper.centerX()), py = Math.round(keeper.top + keeper.height() * 0.45f);
+        assertEquals(0xFFFF0000, draw(a, mid).getPixel(px, py));
+        assertEquals(0xFFFF0000, draw(b, mid).getPixel(px, py));
         // and no loading or time bar on either: early and late on a page look the same
         assertTrue(draw(b, LineupsBar.IN_MS + 200).sameAs(draw(b, LineupsBar.IN_MS + LineupsBar.PAGE_MS - 200)));
     }

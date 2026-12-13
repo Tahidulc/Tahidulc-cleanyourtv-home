@@ -13,8 +13,9 @@ import java.util.List;
 /**
  * The line-ups' bar's data (LineupsBar.Data) made one way for every game: the game being watched (its board's own ESPN
  * elevens) and another game whose line-ups the launcher hands over (its elevens read from ESPN here, its crests and
- * colours as the launcher sent them), so both show in the same bar, same size, same photos and same behaviour; only the
- * teams differ.
+ * colours as the launcher sent them, its competition's colours on the tab), so both show in the same line-ups, same size,
+ * same photos and same behaviour; only the teams differ. FotMob's rows for either game give its players' FotMob ids (more
+ * photos by id) and its captains.
  */
 final class OtherLineups {
     private OtherLineups() {}
@@ -87,8 +88,18 @@ final class OtherLineups {
         Espn.Summary s = Espn.summary(slug, gameId, 60_000L);
         if (!full(s.homeLineup, s.awayLineup)) return null;
         String[] names = names(title);
-        return data(names[0], s.homeFormation, s.homeLineup, TilesBoard.orPlain(null, homeColour, true), homeCrest,
+        LineupsBar.Data d = data(names[0], s.homeFormation, s.homeLineup, TilesBoard.orPlain(null, homeColour, true), homeCrest,
                 names[1], s.awayFormation, s.awayLineup, TilesBoard.orPlain(null, awayColour, false), awayCrest, names[2], null);
+        // its own competition's colours on the tab, and FotMob's ids and captains for its players
+        d.compSlug = "all".equals(slug) || slug == null ? "" : slug;
+        d.fotmob = fotmob(gameId, names[0], names[1], 0L);
+        return d;
+    }
+
+    /** Where a game's FotMob line-up rows come from (LineupsBar.Rows: read off the main thread, when the photos are fetched). */
+    static LineupsBar.Rows fotmob(String gameId, String home, String away, long kickoff) {
+        if (gameId == null || home == null || home.isEmpty() || away == null || away.isEmpty()) return null;
+        return () -> com.gathin.homefieldtv.sports.FotMob.lineupRows(gameId, home, away, kickoff);
     }
 
     /** Pure: the launcher's line-ups title "Home v Away · 20:00" as {home, away, kick-off} ("" for any part missing). */

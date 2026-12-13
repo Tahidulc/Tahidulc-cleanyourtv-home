@@ -3450,6 +3450,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         d.kickoff = g.kickoff > 0 ? java.time.Instant.ofEpochMilli(g.kickoff).atZone(java.time.ZoneId.systemDefault())
                 .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) : "";
         d.compIcon = bug.comp;
+        // FotMob's ids (more photos by id) and the captains, read when the photos are fetched
+        if (g.id != null && g.homeName != null && g.awayName != null) {
+            d.fotmob = () -> FotMob.lineupRows(g.id, g.homeName, g.awayName, g.kickoff);
+        }
         return d;
     }
 
@@ -3482,9 +3486,9 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     }
 
     /**
-     * The line-ups popped up on the screen: one lower-third bar in the board's look (LineupsBar), inside the picture's safe
-     * area where the family put the pop-ups for a board where this one is (PopUps.at), its pages each side's lines then the
-     * subs, up for all of them (LineupsBar.showFor: longer than a pop-up's PopUps.hold), building in and out by itself
+     * The line-ups popped up on the screen: the broadcast line-up panel in the board's look (LineupsBar), inside the
+     * picture's safe area clear of the board, toward where the family put the pop-ups (LineupsBar.at), its pages each
+     * side's eleven then the benches, up for all of them (LineupsBar.showFor: longer than a pop-up's PopUps.hold), building in and out by itself
      * (fading only with lighter motion).
      */
     private void showLineupsPop(com.gathin.broadcast.LineupsBar.Data d) {
@@ -3498,7 +3502,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         com.gathin.broadcast.LineupsBar.Theme t = bug.lineupsTheme();
         int[] size = com.gathin.broadcast.LineupsBar.size(frameW, frameH, t);
         boolean top = boardAtTop();
-        int[] at = com.gathin.broadcast.PopUps.at(notifyPlace(c, top), frameW, frameH, boardX - frameX, boardY - frameY, boardW(), boardH(), size[0], size[1]);
+        int[] at = com.gathin.broadcast.LineupsBar.at(notifyPlace(c, top), frameW, frameH, boardX - frameX, boardY - frameY, boardW(), boardH(), size[0], size[1]);
         com.gathin.broadcast.LineupsBar bar = new com.gathin.broadcast.LineupsBar(c);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(size[0], size[1]);
         lp.leftMargin = frameX + at[0];

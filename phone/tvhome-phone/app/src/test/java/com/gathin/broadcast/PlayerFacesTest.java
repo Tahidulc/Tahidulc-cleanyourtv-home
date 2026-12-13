@@ -14,7 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** A player's photo for a card or a substitution: his id's pictures first, then a name lookup, then none; each player kept for days. */
+/** A player's photo for a card or a substitution: his id's pictures first, then a name lookup, then none; each player kept for days, a miss an hour. */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
 public class PlayerFacesTest {
@@ -95,7 +95,7 @@ public class PlayerFacesTest {
     }
 
     @Test
-    public void eachPlayerIsLookedUpOnceAndKeptForDaysAMissForADay() {
+    public void eachPlayerIsLookedUpOnceAndKeptForDaysAMissForAnHourAtMost() {
         FakeNet net = new FakeNet();
         net.search = SEARCH;
         Mem keep = new Mem();
@@ -107,14 +107,14 @@ public class PlayerFacesTest {
         // after its week: asked again
         PlayerFaces.resolve(net, keep, 1_000L + 8L * 24 * 3_600_000L, "Rowan Hale", "Whitebrook", null, null);
         assertTrue(net.asked.size() > asked);
-        // a miss is kept for a day, not a week
+        // a miss is kept an hour at most, not a week: a photo added since is found soon
         FakeNet none = new FakeNet();
         Mem keepNone = new Mem();
         assertEquals("", PlayerFaces.resolve(none, keepNone, 1_000L, "Nobody Known", "Whitebrook", null, null));
         int n = none.asked.size();
-        PlayerFaces.resolve(none, keepNone, 1_000L + 3_600_000L, "Nobody Known", "Whitebrook", null, null);
+        PlayerFaces.resolve(none, keepNone, 1_000L + 30 * 60_000L, "Nobody Known", "Whitebrook", null, null);
         assertEquals(n, none.asked.size());
-        PlayerFaces.resolve(none, keepNone, 1_000L + 25L * 3_600_000L, "Nobody Known", "Whitebrook", null, null);
+        PlayerFaces.resolve(none, keepNone, 1_000L + 61 * 60_000L, "Nobody Known", "Whitebrook", null, null);
         assertTrue(none.asked.size() > n);
     }
 
