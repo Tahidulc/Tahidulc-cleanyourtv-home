@@ -173,8 +173,10 @@ public class LowerThirdPopUpsTest {
                 assertSame(what, l.bug.stripLook(), l.drop.look);
                 Rect pop = l.popAt(), board = l.boardBox();
                 assertFalse(what, Rect.intersects(pop, board));
-                // the lower-third centre: centred, in the bottom third, inside the safe area
-                assertTrue(what + " " + pop, Math.abs(pop.centerX() - SW / 2) <= 1 && pop.top > SH * 2 / 3);
+                // the lower-third centre: centred, in the bottom third (a substitution's players' pictures standing up
+                // above its strip, into the lower half), inside the safe area
+                int top = d.subs != null ? SH / 2 : SH * 2 / 3;
+                assertTrue(what + " " + pop, Math.abs(pop.centerX() - SW / 2) <= 1 && pop.top > top);
                 assertTrue(what + " " + pop, pop.bottom <= SH - Math.round(SH * PopUps.SAFE));
                 assertTrue(what + ": drawn", opaque(draw(l.drop)) > 100);
             }
