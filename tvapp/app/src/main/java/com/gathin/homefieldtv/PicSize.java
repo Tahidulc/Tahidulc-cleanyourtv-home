@@ -73,6 +73,55 @@ final class PicSize {
     }
 
     /**
+     * Pure: the width an address's source gives (TMDB's wN, Wikimedia's NNNpx-, TheSportsDB's /tiny, /small, /medium),
+     * Integer.MAX_VALUE for an original or an address that names no width.
+     */
+    static int widthOf(String url) {
+        if (url == null || url.isEmpty()) return Integer.MAX_VALUE;
+        Matcher m = TMDB.matcher(url);
+        if (m.matches()) return m.group(3) == null ? Integer.MAX_VALUE : Integer.parseInt(m.group(3));
+        m = WIKI.matcher(url);
+        if (m.matches()) return Integer.parseInt(m.group(2));
+        for (int i = 0; i < SPORTSDB_SIZES.length; i++) {
+            String end = "/" + SPORTSDB_SIZES[i];
+            if (url.endsWith(end) && SPORTSDB.matcher(url.substring(0, url.length() - end.length())).matches()) return SPORTSDB_WIDTHS[i];
+        }
+        return Integer.MAX_VALUE;
+    }
+
+    /** A larger copy already on disk is read in place of fetching the size drawn only while it is at most this much wider. */
+    static final int DISK_LARGER_MOST = 2;
+
+    /**
+     * Pure: whether a larger copy already on disk (has) is read for a place that asks for at: only while it is at most
+     * DISK_LARGER_MOST times as wide (an original or a w1280 backdrop on disk is not decoded for a 240 px card: the size
+     * drawn is fetched once instead, a few KB, and read from then on).
+     */
+    static boolean diskCopyWillDo(String has, String at) {
+        int hw = widthOf(has), aw = widthOf(at);
+        if (aw == Integer.MAX_VALUE) return true;
+        return hw != Integer.MAX_VALUE && hw <= (long) aw * DISK_LARGER_MOST;
+    }
+
+    /** The steps a picture's smaller copy on disk is kept at (Pics: a copy of a large picture read small): about √2 apart. */
+    static final int[] REDUCED_STEPS = {64, 90, 128, 181, 256, 362, 512, 724, 1024, 1448, 2048};
+
+    /** Pure: the step at or above a size (its last for a larger one). */
+    static int reducedStep(int px) {
+        return step(REDUCED_STEPS, Math.max(1, px));
+    }
+
+    /**
+     * Pure: the inSampleSize a smaller copy on disk of a srcW x srcH picture is made with for a place w x h: the place's
+     * size taken up to REDUCED_STEPS on both sides, the picture sampled down while both its sides still cover that (so
+     * the copy does for any place up to the step, cropped or fitted); 1 when no copy is worth making (under twice it).
+     */
+    static int reducedSample(int srcW, int srcH, int w, int h) {
+        if (srcW <= 0 || srcH <= 0 || w <= 0 || h <= 0) return 1;
+        return sample(srcW, srcH, reducedStep(w), reducedStep(h), false);
+    }
+
+    /**
      * Pure: the inSampleSize to decode a srcW x srcH picture with for a place w x h (a power of two): halved while the
      * picture still covers the place (fit: while it would still be at least as large as the place on either side, so a
      * logo fitted whole is never drawn from too few pixels; else while both sides stay at least the place's).

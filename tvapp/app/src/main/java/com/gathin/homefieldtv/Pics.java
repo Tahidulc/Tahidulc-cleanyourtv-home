@@ -39,11 +39,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Posters, backdrops, programme pictures and channel logos: fetched off the main thread (the newest asked for first, so
@@ -313,7 +311,65 @@ final class Pics {
     private static final Key PROBE = new Key();
     private static final Map<Key, List<Runnable>> waiting = new HashMap<>();
     private static final ArrayDeque<Job> queue = new ArrayDeque<>(), later = new ArrayDeque<>();
-    private static final Set<String> failed = Collections.synchronizedSet(new HashSet<>());
+    /**
+     * The addresses that could not be read: for good when the picture itself can't be (none at that address, nothing a
+     * picture can be made of), for SOFT_MS only when the network or the memory let it down just then (a timeout, a busy
+     * server, memory short while the guide was read): asked again after that, never left blank for the rest of the day.
+     */
+    private static final Failed failed = new Failed();
+    /** How long an address whose read was let down by the network or the memory is left before it is tried again. */
+    static final long SOFT_MS = 60_000L;
+
+    /** The addresses that could not be read, each for good or until a time (soft). */
+    static final class Failed {
+        private final Map<String, Long> until = new HashMap<>();
+
+        /** For good. */
+        synchronized void add(String url) {
+            if (url != null) until.put(url, Long.MAX_VALUE);
+        }
+
+        /** Until SOFT_MS from now (a good mark already there stays). */
+        synchronized void soft(String url, long now) {
+            if (url == null) return;
+            Long had = until.get(url);
+            if (had == null || had != Long.MAX_VALUE) until.put(url, now + SOFT_MS);
+        }
+
+        synchronized boolean contains(String url, long now) {
+            Long t = url == null ? null : until.get(url);
+            if (t == null) return false;
+            if (t > now) return true;
+            until.remove(url);
+            return false;
+        }
+
+        boolean contains(String url) {
+            return contains(url, android.os.SystemClock.uptimeMillis());
+        }
+
+        synchronized void clear() {
+            until.clear();
+        }
+    }
+
+    /** Each picture thread's last read: whether what let it down may pass (the network, the memory), not the picture. */
+    private static final ThreadLocal<boolean[]> SOFT = ThreadLocal.withInitial(() -> new boolean[1]);
+
+    /** A read let down: for good, or for SOFT_MS when this thread's last read was let down by the network or memory. */
+    private static void fail(String url) {
+        if (SOFT.get()[0]) failed.soft(url, android.os.SystemClock.uptimeMillis());
+        else failed.add(url);
+    }
+
+    /** Tests: whether an address is left unread now, and every mark forgotten. */
+    static boolean failedNow(String url, long now) {
+        return failed.contains(url, now);
+    }
+
+    static void forgetFailed() {
+        failed.clear();
+    }
     private static boolean started;
     /** For the tests and the memory log: pictures found in memory, read, and the bytes read from disk or the network. */
     static volatile int hits, loads;
@@ -382,8 +438,9 @@ final class Pics {
         if (failed.contains(url)) return null;
         if (Exec.inline) {
             Key key = probe.copy();
+            SOFT.get()[0] = false;
             Bitmap got = load(key);
-            if (got == null) failed.add(url);
+            if (got == null) fail(url);
             else mem.put(key, got);
             return now ? got : null;
         }
@@ -503,14 +560,18 @@ final class Pics {
                 reading++;
             }
             Bitmap b = null;
+            SOFT.get()[0] = false;
             try {
                 b = load(j.key);
                 // Handed to the graphics chip now, on its own thread, not on the frame that first draws it.
                 if (b != null) b.prepareToDraw();
-            } catch (RuntimeException | OutOfMemoryError ignored) {
+            } catch (OutOfMemoryError e) {
+                // Memory short just then: asked again later, not left blank for good.
+                SOFT.get()[0] = true;
+            } catch (RuntimeException ignored) {
                 // left out
             }
-            if (b == null) failed.add(j.key.url);
+            if (b == null) fail(j.key.url);
             Bitmap got = b;
             synchronized (waiting) {
                 reading--;
@@ -625,17 +686,33 @@ final class Pics {
         long[] read = READ.get();
         read[0] = -1;
         read[1] = read[2] = read[3] = 0;
-        Source src;
+        Source src = null;
+        File copyTo = null, fromCopy = null;
         if (PicSources.madeUp(url)) {
             src = madeUp(url, w, h);
         } else {
             String want = smaller(url, w, h, mode);
             // A size its source turned down once: as it came from then on (never asked for twice).
             if (!want.equals(url) && failed.contains(want)) want = url;
-            src = source(want);
-            if (src == null && !want.equals(url)) {
-                failed.add(want);
-                if (!failed.contains(url)) src = source(url);
+            // A large picture read for a small place before: its smaller copy on disk, read in place of the whole.
+            int[] at = reducible(mode) ? decodeSize(w, h, mode) : null;
+            File copy = at == null ? null : reducedFile(want, at[0], at[1]);
+            if (copy != null && copy.length() > 0) {
+                //noinspection ResultOfMethodCallIgnored
+                copy.setLastModified(System.currentTimeMillis());
+                File f = copy;
+                fromCopy = copy;
+                src = () -> new BufferedInputStream(new FileInputStream(f), 32 * 1024);
+            } else {
+                src = source(want);
+                if (src == null && !want.equals(url)) {
+                    fail(want);
+                    SOFT.get()[0] = false;
+                    if (!failed.contains(url)) src = source(url);
+                    want = url;
+                    copy = at == null ? null : reducedFile(url, at[0], at[1]);
+                }
+                copyTo = copy;
             }
         }
         if (src == null) return null;
@@ -643,7 +720,11 @@ final class Pics {
         boolean timed = PerfMarks.pic();
         long t0 = timed ? System.nanoTime() : 0;
         try {
-            Bitmap b = decode(src, url, w, h, mode, strict);
+            Bitmap b = decode(src, url, w, h, mode, strict, copyTo);
+            if (b == null && fromCopy != null && fromCopy.delete()) {
+                // A smaller copy that can't be read (cut short): gone, and the picture read as it came (once: no copy now).
+                return one(url, w, h, mode, strict);
+            }
             if (timed && b != null) {
                 PerfMarks.picLine(read[0], read[1], (System.nanoTime() - t0) / 1_000_000L, (int) read[2], (int) read[3],
                         b.getWidth(), b.getHeight());
@@ -664,7 +745,49 @@ final class Pics {
         String at = PicSize.at(want, need(w, h, mode));
         if (at.equals(want)) return want;
         if (disk == null || onDisk(at)) return at;
-        return onDisk(want) ? want : at;
+        // The larger copy on disk only while it is not much larger (PicSize.diskCopyWillDo): an original kept from
+        // before is not decoded whole for a small card; the size drawn is fetched once instead.
+        return onDisk(want) && PicSize.diskCopyWillDo(want, at) ? want : at;
+    }
+
+    /**
+     * Whether a mode's picture may be read from a smaller copy of it kept on disk (made the first time a large picture
+     * is read for a small place): the plain ones (posters, backdrops, logos), not a programme picture placed by its
+     * shape, a blurred page picture or a channel's cell.
+     */
+    static boolean reducible(int mode) {
+        return !placedMode(mode) && mode != BLUR && mode != MARK && mode != CELL_COLOUR && mode != CELL_NONE && mode != CELL_BLACK;
+    }
+
+    /** Pure: the size a picture is decoded for in a place w x h in mode (Light reads a poster or backdrop smaller). */
+    static int[] decodeSize(int w, int h, int mode) {
+        if (mode == CROP && Motion.light() && w >= LIGHT_MIN) {
+            return new int[]{Math.max(1, Math.round(w * LIGHT_SCALE)), Math.max(1, Math.round(h * LIGHT_SCALE))};
+        }
+        return new int[]{w, h};
+    }
+
+    /** Where the smaller copy of an address for a place w x h is kept (by its steps, PicSize.REDUCED_STEPS); null: none. */
+    private static File reducedFile(String url, int w, int h) {
+        if (disk == null || url == null || url.startsWith("file:")) return null;
+        return new File(disk, name(url + "#r" + PicSize.reducedStep(w) + "x" + PicSize.reducedStep(h)));
+    }
+
+    /** A picture read small kept as a smaller copy on disk (once; its own colours, JPEG unless it has see-through parts). */
+    private static void keepCopy(Bitmap src, File to) {
+        if (to.exists()) return;
+        File tmp = new File(to.getPath() + "." + Thread.currentThread().getId() + ".part");
+        try (OutputStream o = new java.io.BufferedOutputStream(new FileOutputStream(tmp), 32 * 1024)) {
+            if (!src.compress(src.hasAlpha() ? Bitmap.CompressFormat.PNG : Bitmap.CompressFormat.JPEG, 90, o)) throw new IOException();
+        } catch (IOException | RuntimeException e) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            return;
+        }
+        if (!tmp.renameTo(to)) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+        }
     }
 
     /** Pure: the width a picture needs to be read at for a place w x h in mode (as decode() makes it). */
@@ -735,13 +858,12 @@ final class Pics {
         }
     }
 
-    private static Bitmap decode(Source in, String url, int w, int h, int mode, boolean strict) throws IOException {
-        if (mode == CROP && Motion.light() && w >= LIGHT_MIN) {
-            // Light: a poster or backdrop read smaller (half the bytes; drawn scaled to its place, as they all are: a
-            // shader or a box placed by the picture's own size), 16-bit as before (opaque).
-            w = Math.max(1, Math.round(w * LIGHT_SCALE));
-            h = Math.max(1, Math.round(h * LIGHT_SCALE));
-        }
+    private static Bitmap decode(Source in, String url, int w, int h, int mode, boolean strict, File copyTo) throws IOException {
+        // Light: a poster or backdrop read smaller (half the bytes; drawn scaled to its place, as they all are: a shader
+        // or a box placed by the picture's own size), 16-bit as before (opaque).
+        int[] at = decodeSize(w, h, mode);
+        w = at[0];
+        h = at[1];
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
         try (InputStream s = in.open()) {
@@ -759,14 +881,19 @@ final class Pics {
         }
         boolean fit = mode == FIT || mode == TILE || mode == READY || mode == LOGO_ART || mode == LOGO || mode == TINT;
         int sample = PicSize.sample(o.outWidth, o.outHeight, w, h, fit);
+        // A picture at least twice its place's step on both sides: read once at that step and kept so on disk, so the
+        // next read decodes the small copy, not the whole (a 2000 x 3000 poster, a 1344 x 768 logo for a 64 px row).
+        int copySample = copyTo == null ? 1 : PicSize.reducedSample(o.outWidth, o.outHeight, w, h);
+        boolean copying = copySample >= 2;
         BitmapFactory.Options d = new BitmapFactory.Options();
-        d.inSampleSize = sample;
+        d.inSampleSize = copying ? Math.min(sample, copySample) : sample;
         d.inPreferredConfig = fit ? Bitmap.Config.ARGB_8888 : Bitmap.Config.RGB_565;
         Bitmap src;
         try (InputStream s = in.open()) {
             src = BitmapFactory.decodeStream(s, null, d);
         }
         if (src == null) return null;
+        if (copying) keepCopy(src, copyTo);
         if (mode == LOGO || mode == TINT || mode == LOGO_ART) {
             // Its colours from the logo as it comes (the shared rule, LogoColour: the same on the phone and the
             // launcher), kept for its address; then its box taken away and trimmed.
@@ -1427,13 +1554,21 @@ final class Pics {
                     u = new URL(new URL(u), next).toString();
                     continue;
                 }
-                if (code != 200) return null;
+                if (code != 200) {
+                    // A busy or failing server, or a timeout: asked again later (a missing picture: never again).
+                    if (softStatus(code)) SOFT.get()[0] = true;
+                    return null;
+                }
                 try (InputStream in = c.getInputStream()) {
                     byte[] got = copy(in, out, 8 << 20);
                     clean = got != null;
                     return got;
                 }
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException e) {
+                // The network let it down (no route, a timeout, the line cut): asked again later.
+                SOFT.get()[0] = true;
+                return null;
+            } catch (RuntimeException e) {
                 return null;
             } finally {
                 // Read whole: its connection left for the next picture from the same place (keep-alive).
@@ -1441,6 +1576,11 @@ final class Pics {
             }
         }
         return null;
+    }
+
+    /** Pure: whether an HTTP answer says to try again later (a timeout, too many asks, the server busy or failing). */
+    static boolean softStatus(int code) {
+        return code == 408 || code == 429 || code >= 500;
     }
 
     private static byte[] copy(InputStream in, OutputStream out, int max) throws IOException {

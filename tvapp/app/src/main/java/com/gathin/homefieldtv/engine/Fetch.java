@@ -44,6 +44,8 @@ final class Fetch {
         final String etag, modified;
         private final MessageDigest md;
         private final Counting counted;
+        /** A guide's digest over its programmes only (GuideDigest: its head left out), once read; null: the whole body's. */
+        String guideDigest;
 
         Answer(InputStream body, boolean notModified, String key, String etag, String modified, MessageDigest md, Counting counted) {
             this.body = body;
@@ -57,6 +59,7 @@ final class Fetch {
 
         /** The body's digest so far (hex): the whole body's once it has been read to its end. */
         String digest() {
+            if (guideDigest != null) return guideDigest;
             if (md == null) return "";
             try {
                 byte[] d = ((MessageDigest) md.clone()).digest();
@@ -241,6 +244,14 @@ final class Fetch {
 
     /** url read whole into the file into (see Spool), asked with what the server said last time when conditional. */
     static Spool spool(Context c, String url, String agent, boolean conditional, File into) throws IOException {
+        return spool(c, url, agent, conditional, into, false);
+    }
+
+    /**
+     * As above; guide: an XMLTV guide, told the same as last time by its programmes alone (GuideDigest: the head its
+     * server writes afresh each time, with the time it was made, left out), so an unchanged guide is never parsed again.
+     */
+    static Spool spool(Context c, String url, String agent, boolean conditional, File into, boolean guide) throws IOException {
         Answer a = get(c, url, agent, conditional);
         try {
             if (a.notModified) return new Spool(a, null, true);
@@ -249,8 +260,21 @@ final class Fetch {
                     def.setLevel(java.util.zip.Deflater.BEST_SPEED);
                 }
             }) {
+                GuideDigest g = null;
+                if (guide) {
+                    try {
+                        g = new GuideDigest(MessageDigest.getInstance("MD5"));
+                    } catch (NoSuchAlgorithmException e) {
+                        g = null;
+                    }
+                }
                 byte[] buf = new byte[64 * 1024];
-                for (int n; (n = a.body.read(buf)) >= 0; ) if (n > 0) o.write(buf, 0, n);
+                for (int n; (n = a.body.read(buf)) >= 0; ) {
+                    if (n <= 0) continue;
+                    o.write(buf, 0, n);
+                    if (g != null) g.update(buf, 0, n);
+                }
+                if (g != null) a.guideDigest = g.hex();
             } catch (IOException e) {
                 //noinspection ResultOfMethodCallIgnored
                 into.delete();

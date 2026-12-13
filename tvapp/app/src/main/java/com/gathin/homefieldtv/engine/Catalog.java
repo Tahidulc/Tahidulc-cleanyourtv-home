@@ -2527,7 +2527,11 @@ public final class Catalog {
     public void removeListener(Runnable r) { listeners.remove(r); }
 
     private void changed() {
-        for (Runnable r : listeners) Exec.main(r);
+        for (Runnable r : listeners) Exec.main(() -> {
+            // What a stall's line says the main thread was doing (MainWatch): the catalogue taken in.
+            Perf.tag("catalog.changed");
+            r.run();
+        });
     }
 
     /** Previews only: a catalogue given straight in, as if read from a playlist. */

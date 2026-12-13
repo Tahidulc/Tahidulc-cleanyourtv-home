@@ -537,8 +537,13 @@ public final class TvActivity extends Activity {
     }
 
     @Override protected void onResume() {
+        long began = android.os.SystemClock.uptimeMillis();
+        // Coming back to a process already up (out of sight since onStop): timed as a warm start (MainWatch).
+        boolean warm = stoppedAt > 0;
         super.onResume();
         resumed = true;
+        MainWatch.tag("resume");
+        MainWatch.start();
         Cast.hold(this);
         Updates.resumed(this);
         // Coming back for the launcher's channel: no update looked for (its installer would come over the picture), the
@@ -563,9 +568,14 @@ public final class TvActivity extends Activity {
         leftForOwn = false;
         stoppedAt = 0;
         ambient.resumed();
-        if (back && StartUp.cameBack(this)) return;
+        if (back && StartUp.cameBack(this)) {
+            if (warm) MainWatch.resumed(began, "channel", 0);
+            return;
+        }
         Screen t = top();
+        long shownAt = android.os.SystemClock.uptimeMillis();
         if (t != null) t.shown();
+        if (warm) MainWatch.resumed(began, t == null ? "" : t.getClass().getSimpleName(), android.os.SystemClock.uptimeMillis() - shownAt);
     }
 
     /** Coming back: opened again from the TV's Home, when it went out of sight, whether to one of its own screens. */
@@ -581,6 +591,7 @@ public final class TvActivity extends Activity {
     @Override protected void onPause() {
         super.onPause();
         resumed = false;
+        MainWatch.stop();
         ReminderCard.front = null;
         Cast.release();
         h.removeCallbacks(minute);
@@ -658,6 +669,7 @@ public final class TvActivity extends Activity {
      * panel) is put over it instead, the one under staying on screen, and takes itself in.
      */
     void push(Screen s) {
+        MainWatch.tag("screen.push");
         // A Kids profile in use: only what it allows (ProfileFlow).
         if (!ProfileFlow.allows(this, s)) {
             ProfileFlow.refused(this, s);
@@ -1111,6 +1123,7 @@ public final class TvActivity extends Activity {
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         Screen s = top();
         int code = e.getKeyCode();
+        MainWatch.tag("key");
         if (s == null) return super.dispatchKeyEvent(e);
         // The ambient screen up: any key takes it away and does nothing else; otherwise its wait starts again.
         if (ambient != null && ambient.key(e)) return true;

@@ -465,6 +465,7 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
         }
         publishing = true;
         publishes++;
+        MainWatch.tag("editorial.publish");
         try {
             do {
                 again = false;
@@ -528,7 +529,12 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
     private final Runnable liveAgain = this::liveAgain;
     private final Runnable liveKnown = this::liveKnown;
 
+    /** The programmes' pictures coming in one burst: the row made again at most once in this long (one publish, not one each). */
+    static final long LIVE_BURST_MS = 250L;
+    private boolean liveAgainDue;
+
     private void liveAgain() {
+        liveAgainDue = false;
         if (livePicks != null) liveRow = LiveNowRow.row(tv, livePicks, System.currentTimeMillis(), liveKnown);
         publish();
     }
@@ -538,8 +544,10 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
             liveAgain();
             return;
         }
-        h.removeCallbacks(liveAgain);
-        h.post(liveAgain);
+        // Once for the pictures that come within LIVE_BURST_MS (each made the row and the page again, on the main thread).
+        if (liveAgainDue) return;
+        liveAgainDue = true;
+        h.postDelayed(liveAgain, LIVE_BURST_MS);
     }
 
     /**

@@ -142,6 +142,8 @@ final class Trailer {
      * trailer may take to start playing, how long it plays hidden before it is shown (YouTube's own things over its
      * start), the watch, the picture's fades in and out, the sound's fade in, and the fade back at its end.
      */
+    /** How often a card's trailer held by the app's start (StartQuiet) looks again. */
+    static final long QUIET_MS = 250;
     static final long REST_MS = 700, SETTLE_MS = 100, START_MS = 5000, HOLD_MS = 4500, WATCH_MS = 250, FADE_IN_MS = 320,
             FADE_OUT_MS = 180, SOUND_IN_MS = 500, ENDING_MS = 450;
     /** Shown only once its time is past this (s) and moving; back to the poster this long before its end (s). */
@@ -356,6 +358,12 @@ final class Trailer {
         if (!host.spot(spot)) {
             // The card is still growing, the page still gliding or a key held: a moment more.
             h.postDelayed(start, SETTLE_MS);
+            return;
+        }
+        if (!full && com.gathin.homefieldtv.engine.StartQuiet.holding()) {
+            // The app's start still settling (StartQuiet): no WebView made, no YouTube page (nor the Play integrity check
+            // its player asks the TV for) until it has; the trailer then plays as it would have.
+            h.postDelayed(start, QUIET_MS);
             return;
         }
         Player p = player();

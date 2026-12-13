@@ -2130,7 +2130,7 @@ public final class Library {
                     for (int i = 0; i < list.size(); i++) {
                         // Each read whole into a file first (Fetch.Spool): one the same as last time is never parsed.
                         try {
-                            Fetch.Spool sp = Fetch.spool(app, list.get(i), null, pass == 0 && ask, spoolFile(i));
+                            Fetch.Spool sp = Fetch.spool(app, list.get(i), null, pass == 0 && ask, spoolFile(i), true);
                             spools.add(sp);
                             if (sp.notModified) {
                                 if (log != null) log.notModified();
@@ -2739,6 +2739,10 @@ public final class Library {
     public void removeListener(Runnable r) { listeners.remove(r); }
 
     private void changed() {
-        for (Runnable r : listeners) Exec.main(r);
+        for (Runnable r : listeners) Exec.main(() -> {
+            // What a stall's line says the main thread was doing (MainWatch): the channels or the guide taken in.
+            com.gathin.homefieldtv.engine.Perf.tag("library.changed");
+            r.run();
+        });
     }
 }

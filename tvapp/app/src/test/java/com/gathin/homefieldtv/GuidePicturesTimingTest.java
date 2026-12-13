@@ -104,9 +104,7 @@ public class GuidePicturesTimingTest {
         java.lang.reflect.Field finder = com.gathin.homefieldtv.engine.SkyGuide.class.getDeclaredField("finder");
         finder.setAccessible(true);
         finder.set(null, null);
-        java.lang.reflect.Field failed = Pics.class.getDeclaredField("failed");
-        failed.setAccessible(true);
-        ((java.util.Set<?>) failed.get(null)).clear();
+        Pics.forgetFailed();
         Pics.trim(ComponentCallbacks2.TRIM_MEMORY_COMPLETE);
     }
 

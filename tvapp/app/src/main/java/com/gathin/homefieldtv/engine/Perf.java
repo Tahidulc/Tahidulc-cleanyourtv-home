@@ -17,6 +17,18 @@ public final class Perf {
     /** Whether these lines are written: off in the JVM tests (Robolectric), on on a TV. */
     public static volatile boolean on = !"robolectric".equals(android.os.Build.FINGERPRINT);
 
+    /** What the main thread was last told it was doing (a constant word), for a stall's line (MainWatch). */
+    private static volatile String tag = "-";
+
+    /** What the main thread does next (a constant word: never an address or a name of the family's). */
+    public static void tag(String what) {
+        tag = what == null ? "-" : what;
+    }
+
+    public static String tag() {
+        return tag;
+    }
+
     /** One step's line: its name, its time (ms) and, when given, a few words more. */
     public static void ms(String what, long ms, String extra) {
         if (!on) return;

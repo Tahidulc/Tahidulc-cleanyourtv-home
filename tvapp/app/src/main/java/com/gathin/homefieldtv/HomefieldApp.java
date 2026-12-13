@@ -19,5 +19,10 @@ public final class HomefieldApp extends Application {
         com.gathin.homefieldtv.engine.StartClock.sink = line -> MemLog.note(this, line);
         // Home, Movies and TV Shows opening (one line each, in every build): how long the family waits for the rows.
         com.gathin.homefieldtv.engine.RowClock.sink = line -> MemLog.note(this, line);
+        // Debug builds only: the main thread's disk and network reads and writes logged (never on the family's TV).
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 && !Guard.underTest()) {
+            android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites()
+                    .detectNetwork().penaltyLog().build());
+        }
     }
 }
