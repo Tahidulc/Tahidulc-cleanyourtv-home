@@ -56,6 +56,19 @@ public class PopUpsSyncTest {
         assertEquals("board.notify", PopUps.SYNC_MODE);
         assertEquals("board.notify.top", PopUps.SYNC_TOP);
         assertEquals("board.notify.bottom", PopUps.SYNC_BOTTOM);
+        assertEquals("board.notify.size", PopUps.SYNC_SIZE);
+    }
+
+    /** The pop-ups' size (the board's, 1.5x, 2x) goes and comes back as the places do; nothing until one is chosen. */
+    @Test public void thePopUpSizeGoesAndComesBack() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        assertFalse(SyncSettingsList.read(c).containsKey(PopUps.SYNC_SIZE));
+        board().edit().putString(PopUps.KEY_SIZE, PopUps.SIZE_TWICE).commit();
+        assertEquals(PopUps.SIZE_TWICE, SyncSettingsList.read(c).get(PopUps.SYNC_SIZE).getString("v"));
+        board().edit().clear().commit();
+        SyncSettingsList.write(c, Arrays.asList(item(PopUps.SYNC_SIZE, PopUps.SIZE_BOARD, "s")));
+        assertEquals(PopUps.SIZE_BOARD, board().getString(PopUps.KEY_SIZE, null));
+        board().edit().clear().commit();
     }
 
     /** The pop-up style picked (a pop-up look among them) goes and comes back by name, as Homefield TV's does. */

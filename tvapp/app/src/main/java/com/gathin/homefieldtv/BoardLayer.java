@@ -1173,7 +1173,21 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         d.title = d.line.isEmpty() ? "GOAL" : d.line;
         d.key = game == null ? null : game.id + "|" + shownScore;
         d.what = "GOAL " + d.line;
+        d.alone = aloneScore(shownScore, game);
         return d;
+    }
+
+    /**
+     * Pure: the score a goal or full time of the board's game says standing on its own (a pop-up on screen): "2–1" from
+     * the score shown, else the game's (null: none known).
+     */
+    static String aloneScore(String shown, Game g) {
+        int[] sc = com.gathin.broadcast.LowerThird.scoreOf(shown);
+        if (sc[0] < 0 && g != null) {
+            sc[0] = g.homeScore;
+            sc[1] = g.awayScore;
+        }
+        return sc[0] < 0 || sc[1] < 0 ? null : sc[0] + "\u2013" + sc[1];
     }
 
     /** The kick-off, half time, the second half or full time beside the board (the pop-ups switched off for the first). */
@@ -1183,6 +1197,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         String home = g == null ? "" : full(g.homeName, g.home), away = g == null ? "" : full(g.awayName, g.away);
         d.title = score == null ? home + " v " + away : home + " " + score + " " + away;
         d.what = chip + " " + d.title;
+        if ("FULL TIME".equals(chip) && score != null) d.alone = aloneScore(score, g);
         return d;
     }
 
@@ -2637,7 +2652,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // board where this one is; else out of the board as always. Chosen as each comes, never while one is out.
         boolean pop = out == null ? popsOnScreen() || boardless : drop.detached();
         if (pop) {
+            // (a VAR check turning over into its decision keeps its place)
+            turningOver = out != null && out.varCheck && "VAR".equals(d.chip) && !d.varCheck;
             popUp(d, dh, many ? Math.max(shortRoom(bh, popRoom()), Math.min(popRoom(), bh * 16)) : shortRoom(bh, popRoom()));
+            turningOver = false;
         } else {
             drop.detach(false, true, false);
             drop.place(bug.stripLook(), boardH * TEXT, tuck, sideLeft, dropHead());
@@ -2710,17 +2728,24 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
      * board's look, all but the line-ups; they keep their strip, dh high and up to room wide, its photo's head over it.
      */
     private void popUp(BoardDrop.Drop d, int dh, int room) {
-        drop.place(bug.popLook(), boardH * TEXT, 0, false, 0);
+        // Drawn at its size (its words and shapes sized from it, never a picture scaled up), once, as it is set.
+        float k = popScale();
+        int sh = Math.max(1, Math.round(dh * k)), sw = getWidth() > 0 ? getWidth() : 1920;
+        int head = pictured(d) ? Math.round(sh * POP_HEAD) : 0;
+        drop.place(bug.stripLook(), boardH * TEXT * k, 0, false, head);
         drop.detach(true, true, Motion.light());
-        int[] lt = drop.lowerThird(d, getWidth() > 0 ? getWidth() : 1920, getHeight() > 0 ? getHeight() : 1080);
-        if (lt != null) {
-            onScreen(lt[0], lt[1], 0);
-            return;
-        }
-        int head = pictured(d) ? Math.round(dh * POP_HEAD) : 0;
-        drop.place(bug.popLook(), boardH * TEXT, 0, false, head);
-        drop.detach(true, true, Motion.light());
-        onScreen(drop.widthFor(d, dh, room), dh + head, head);
+        int w = drop.widthFor(d, sh, Math.max(1, Math.min(Math.round(room * k), Math.round(sw * (1f - 2 * com.gathin.broadcast.PopUps.SAFE)))));
+        // VAR's explanation: room under the strip for it to grow down into
+        int panel = drop.explain(d, w);
+        onScreen(w, sh + head + panel, head);
+    }
+
+    /** A pop-up being set to turn over from the one out in its place (a VAR check into its decision). */
+    private boolean turningOver;
+
+    /** How many times the board's strip a pop-up on screen is drawn (Pop-up size: the board's, 1.5x, 2x). */
+    float popScale() {
+        return com.gathin.broadcast.PopUps.scale(BoardPrefs.notifySize(getContext()));
     }
 
     // ---- the lower third's words (LowerThird) ------------------------------------------------------------------------------
@@ -2842,9 +2867,18 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         int sw = getWidth(), sh = getHeight();
         if (sw <= 0 || sh <= 0) return;
         boolean top = boardAtTop();
-        int[] at = com.gathin.broadcast.PopUps.at(BoardPrefs.notifyPlace(getContext(), top), sw, sh, boardRect.left, boardRect.top,
-                boardRect.width(), boardRect.height(), w, hh);
+        String place = BoardPrefs.notifyPlace(getContext(), top);
+        int[] at = com.gathin.broadcast.PopUps.at(place, sw, sh, boardRect.left, boardRect.top, boardRect.width(), boardRect.height(), w, hh);
+        // One turning over in place (a VAR check into its decision, taller with its explanation): its strip stays where it
+        // was when there is room under it.
+        LayoutParams was = (LayoutParams) drop.getLayoutParams();
+        int my = Math.round(sh * com.gathin.broadcast.PopUps.SAFE);
+        if (turningOver && drop.isOut() && drop.detached() && was.height > 0 && was.height < hh && was.topMargin + hh <= sh - my
+                && !com.gathin.broadcast.PopUps.overlaps(at[0], was.topMargin, w, hh, boardRect.left, boardRect.top, boardRect.width(), boardRect.height())) {
+            at[1] = was.topMargin;
+        }
         drop.detach(true, com.gathin.broadcast.PopUps.slidesUp(at[1] + head, hh - head, sh), Motion.light());
+        drop.unfoldFrom(com.gathin.broadcast.PopUps.unfoldsFromRight(place, top, at[0], w, sw));
         size(drop, w, hh, at[0], at[1]);
     }
 
@@ -4209,6 +4243,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.notifyTop = boardAtTop();
             m.notifyScreen = popsOnScreen();
             m.notifyAt = com.gathin.broadcast.PopUps.placeWords(BoardPrefs.notifyPlace(c, m.notifyTop));
+            m.notifySize = com.gathin.broadcast.PopUps.sizeWords(BoardPrefs.notifySize(c));
             m.var = BoardPrefs.varExplainedOn(c);
             m.popups = BoardPrefs.popupWords(BoardPrefs.popupStyle(c));
             m.sound = Sfx.goalName(BoardPrefs.goalSound(c));
@@ -4299,6 +4334,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     BoardPrefs.setNotifyMode(c, com.gathin.broadcast.PopUps.SCREEN);
                     break;
                 }
+                case BoardMenu.M_NOTIFY_SIZE:
+                    BoardPrefs.setNotifySize(c, com.gathin.broadcast.PopUps.step(com.gathin.broadcast.PopUps.SIZES, BoardPrefs.notifySize(c), step));
+                    break;
                 case BoardMenu.M_VAR: BoardPrefs.setVarExplainedOn(c, !BoardPrefs.varExplainedOn(c)); break;
                 case BoardMenu.M_POPUPS: BoardPrefs.setPopupStyle(c, BoardPrefs.nextPopup(BoardPrefs.popupStyle(c), step)); break;
                 case BoardMenu.M_GOAL:

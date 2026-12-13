@@ -106,6 +106,8 @@ final class BoardMenu extends View {
         String notify = com.gathin.broadcast.PopUps.modeWords(com.gathin.broadcast.PopUps.OUT),
                 notifyAt = com.gathin.broadcast.PopUps.placeWords(com.gathin.broadcast.PopUps.LOWER_THIRD);
         boolean notifyTop = true;
+        /** How big a pop-up on screen is, in words (PopUps.sizeWords). */
+        String notifySize = com.gathin.broadcast.PopUps.sizeWords(com.gathin.broadcast.PopUps.SIZE_HALF);
         /** Whether the notifications pop up on the screen (where they go applies only then). */
         boolean notifyScreen;
         /** Up by hand, in words (BoardPrefs.handWords). */
@@ -129,10 +131,10 @@ final class BoardMenu extends View {
             M_LOGO_CHANNEL = 16, M_LOGO_TAG = 17, M_LOGO_GROUND = 18, M_LOGO_COMP = 19, M_LOGO_LIVE = 20, M_LOGO_NEXT = 21,
             M_LOGO_PRAYER = 22, M_LOGO_CLOCK = 23, M_LOGO_MARKS = 24, M_LOOK = 25,
             M_LINEUPS = 26, M_MINE = 27, M_NEW = 28, M_TIMING = 29, M_USUAL = 30, M_NOW = 31, M_ASK = 32, M_ALERTS = 33,
-            M_NOTIFY = 34, M_NOTIFY_AT = 35, M_VAR = 36,
-            M_POPUPS = 37, M_GOAL = 38, M_SOUND = 39, M_SWISH = 40, M_FULLTIME = 41, M_STATS = 42, M_STAT_PICK = 43,
-            M_RESET = 44, M_TRY = 45, M_MATCH = 46;
-    static final int LINES = 47;
+            M_NOTIFY = 34, M_NOTIFY_AT = 35, M_NOTIFY_SIZE = 36, M_VAR = 37,
+            M_POPUPS = 38, M_GOAL = 39, M_SOUND = 40, M_SWISH = 41, M_FULLTIME = 42, M_STATS = 43, M_STAT_PICK = 44,
+            M_RESET = 45, M_TRY = 46, M_MATCH = 47;
+    static final int LINES = 48;
 
     /** Whether a line sizes or places the scoreboard or the logo (the board or cover on the screen shows it live as it steps). */
     static boolean sizeLine(int line) {
@@ -203,6 +205,7 @@ final class BoardMenu extends View {
                 "Notifications:  ‹  " + m.notify + "  ›  ·  every kind, in the board's look",
                 (m.notifyTop ? "Pop-ups, board at the top:  ‹  " : "Pop-ups, board at the bottom:  ‹  ") + m.notifyAt + "  ›"
                         + (m.notifyScreen ? "" : "  ·  only with Pop up on screen: choosing one turns it on"),
+                "Pop-up size:  ‹  " + m.notifySize + "  ›" + (m.notifyScreen ? "  ·  against the board's own" : "  ·  only with Pop up on screen"),
                 "VAR explained:  ‹  " + onOff(m.var) + "  ›",
                 "Kick-off and goal pop-ups:  ‹  " + m.popups + "  ›",
                 "Goal animation:  ‹  " + m.goalLook + "  ›",

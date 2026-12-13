@@ -18,10 +18,11 @@ import android.view.View;
  * is nearer the screen's right. Out from under the board far end first, and back in the same way. What stands out of it
  * (the scorer's picture, over) may rise above its top into the room kept there (head).
  *
- * <p>Or, with the family's Notifications set to pop up on screen (PopUps), a card on its own away from the board (detach):
- * round at both ends, nothing tucked, sliding a little and fading in, held, then fading out where it is (a plain fade on
- * the Light tier). Its alpha is the view's own, set as it animates; its slide a translation drawn with it (nothing made
- * while drawing).
+ * <p>Or, with the family's Notifications set to pop up on screen (PopUps), the same strip on its own away from the board
+ * (detach): round at both ends, nothing tucked, unfolding from its own edge as it slides out of the board (far end first,
+ * PopUps.UNFOLD_MS) from the side PopUps.unfoldsFromRight says, with the swish at the pop-ups' level, and folding back to
+ * that edge with it again (a plain fade on the Light tier, its alpha the view's own). Under its strip it may grow a panel
+ * (panel, grow: VAR's explanation), the same ground reaching down round it. Nothing made while drawing.
  */
 abstract class BoardSide extends View {
     static final long SLIDE_MS = 420L;
@@ -65,6 +66,14 @@ abstract class BoardSide extends View {
     private boolean comingNow = true;
     /** Its slide as it comes in, px (0 once in). */
     private float popDy;
+    /** A pop-up unfolding from its right edge (else its left), and folding back to it. */
+    private boolean fromRight;
+    /** Room under its strip for a panel growing down out of it, px (0: none), and how far it has grown (0 to 1). */
+    protected int panel;
+    protected float grow;
+    /** The swishes it has played, and the last one's gain (tests). */
+    int swishes;
+    float swishGain;
     private final float[] popNow = new float[2];
     private final Paint ground = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path shape = new Path();
@@ -105,8 +114,27 @@ abstract class BoardSide extends View {
             leftOf = false;
         } else {
             popDy = 0f;
+            fromRight = false;
+            panel = 0;
+            grow = 0f;
             if (getAlpha() != 1f) setAlpha(1f);
         }
+    }
+
+    /** A pop-up: unfolding from its right edge (else its left), and folding back to it (PopUps.unfoldsFromRight). */
+    void unfoldFrom(boolean right) {
+        fromRight = right;
+    }
+
+    /** Whether a pop-up unfolds from its right edge (tests). */
+    boolean unfoldsFromRight() {
+        return fromRight;
+    }
+
+    /** The room under its strip for a panel growing down out of it, px (0: none). */
+    void panel(int px) {
+        panel = Math.max(0, px);
+        if (panel == 0) grow = 0f;
     }
 
     /** Its last move was coming in (out rising), else going. */
@@ -121,7 +149,7 @@ abstract class BoardSide extends View {
 
     /** The height a pop-up's slide in is a share of (PopUps.slide): its strip's. */
     protected int slideHeight() {
-        return getHeight() - head - strap;
+        return getHeight() - head - strap - panel;
     }
 
     /** Its slide as it comes in now, px (0 once in). */
@@ -164,7 +192,7 @@ abstract class BoardSide extends View {
         if (!isOut()) out = 0f;
         after = null;
         if (!detached && getAlpha() != 1f) setAlpha(1f);
-        if (detached && out <= 0f) setAlpha(0f);
+        if (detached && out <= 0f) setAlpha(plainFade ? 0f : 1f);
         setVisibility(VISIBLE);
         to(1f, null);
     }
@@ -178,7 +206,11 @@ abstract class BoardSide extends View {
      */
     protected void swish() {
         if (!BoardPrefs.swishOn(getContext())) return;
-        com.gathin.broadcast.Sfx.play(getContext(), com.gathin.broadcast.Sfx.SWISH, panNow(), 0.7f);
+        // A pop-up on screen: the same swish at the level of the pop-ups' own sounds under the programme.
+        float gain = detached ? BoardLayer.popupGain(com.gathin.broadcast.Sfx.level) : 0.7f;
+        swishes++;
+        swishGain = gain;
+        com.gathin.broadcast.Sfx.play(getContext(), com.gathin.broadcast.Sfx.SWISH, panNow(), gain);
     }
 
     /** Where it is across the screen, as a sound's pan (-0.6 left to 0.6 right). */
@@ -262,13 +294,15 @@ abstract class BoardSide extends View {
         ValueAnimator va = ValueAnimator.ofFloat(out, target);
         boolean coming = target > out;
         comingNow = coming;
-        // A pop-up: in over IN_MS, out over OUT_MS (PopUps); out of the board: SLIDE_MS.
-        long ms = detached ? (coming ? com.gathin.broadcast.PopUps.IN_MS : com.gathin.broadcast.PopUps.OUT_MS) : SLIDE_MS;
+        // A pop-up fading (the lighter tiers): in over IN_MS, out over OUT_MS (PopUps); unfolding from its edge, or out of
+        // the board: SLIDE_MS (PopUps.UNFOLD_MS), eased as the board's.
+        boolean fade = detached && plainFade;
+        long ms = fade ? (coming ? com.gathin.broadcast.PopUps.IN_MS : com.gathin.broadcast.PopUps.OUT_MS) : SLIDE_MS;
         va.setDuration(Math.max(1, Math.round(ms * Math.abs(target - out))));
-        if (detached) va.setInterpolator(null);
+        if (fade) va.setInterpolator(null);
         va.addUpdateListener(a -> {
             out = (float) a.getAnimatedValue();
-            if (detached) {
+            if (fade) {
                 // Its alpha (the view's own) and slide: coming, sliding and fading in; going, fading where it is.
                 if (coming) {
                     com.gathin.broadcast.PopUps.in(out, slideHeight(), slidesUp, plainFade, popNow);
@@ -294,6 +328,11 @@ abstract class BoardSide extends View {
         });
         sliding = va;
         va.start();
+    }
+
+    /** How long its last move in or out takes from end to end (tests). */
+    long moveMs() {
+        return sliding == null ? 0L : sliding.getDuration();
     }
 
     @Override protected void onDetachedFromWindow() {
@@ -360,20 +399,25 @@ abstract class BoardSide extends View {
         return look.apart ? h * 0.42f : unit * 0.3f;
     }
 
+    /** The panel grown below px under its strip h high (clipped to its ground). */
+    protected void under(Canvas cv, int w, int h, float below) {
+    }
+
     /** What stands out of it, drawn unclipped by its ground (above its top, up to head): the strip h high from 0. */
     protected void over(Canvas cv, int w, int h) {
     }
 
     @Override protected void onDraw(Canvas cv) {
-        int full = getWidth(), h = getHeight() - head - strap;
+        int full = getWidth(), h = getHeight() - head - strap - panel;
         if (full <= 0 || h <= 0 || out <= 0f) return;
         // Its ground as wide as what it shows now, its near end where it always is (on the right when out to the left).
         int w = Math.max(1, Math.min(full, Math.round(groundWidth(full, h))));
         int outer = cv.save();
         if (leftOf && w < full) cv.translate(full - w, 0);
-        // A pop-up stands whole where it is (its alpha the view's), sliding popDy as it comes.
-        float seen = detached ? w : w * BoardBug.ease(out), tx = leftOf ? w - seen : seen - w;
-        float ty = detached ? popDy : 0f;
+        // A pop-up fading stands whole where it is (its alpha the view's); else it unfolds from its edge as the strip comes
+        // out of the board, far end first.
+        float seen = detached && plainFade ? w : w * BoardBug.ease(out), tx = (detached ? fromRight : leftOf) ? w - seen : seen - w;
+        float ty = detached ? popDy : 0f, below = panel * grow;
         cv.save();
         // Out from under the board, its far end first.
         cv.translate(tx, head + ty);
@@ -381,7 +425,7 @@ abstract class BoardSide extends View {
         float near = look.apart || detached ? rad : 0f, left = leftOf ? rad : near, right = leftOf ? near : rad;
         corners[0] = corners[1] = corners[6] = corners[7] = left;
         corners[2] = corners[3] = corners[4] = corners[5] = right;
-        box.set(0, 0, w, h);
+        box.set(0, 0, w, h + below);
         shape.reset();
         shape.addRoundRect(box, corners, Path.Direction.CW);
         ground.setColor(look.ground);
@@ -425,6 +469,7 @@ abstract class BoardSide extends View {
         start = leftOf ? sw + pad + markRes : tuck + pad;
         end = leftOf ? w - tuck - pad : w - sw - pad - markRes;
         content(cv, w, h);
+        if (below > 0f) under(cv, w, h, below);
         cv.restore();
         cv.restore();
         // What stands out of it, only where it is out from under the board.
