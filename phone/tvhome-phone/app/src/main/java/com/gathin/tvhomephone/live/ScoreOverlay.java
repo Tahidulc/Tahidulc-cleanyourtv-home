@@ -227,6 +227,8 @@ final class ScoreOverlay implements ScoreBoard.Source {
         root.addView(board.view, Gestures.over(root, 2), new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
         // The notifications as pop-ups on screen (PopUps), when the family sets them so: just over the board's view.
         root.addView(board.pop, root.indexOfChild(board.view) + 1);
+        // and the stats popping up where the notifications do (never both out at once)
+        root.addView(board.statsPop, root.indexOfChild(board.pop) + 1);
         // The plates over what grows out of the channel's own scoreboard: just under the board, so what slides out of
         // it is always over them.
         plates = new BugPlates(a);

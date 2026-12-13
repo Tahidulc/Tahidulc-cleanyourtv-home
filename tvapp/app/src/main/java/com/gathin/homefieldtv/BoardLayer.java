@@ -877,22 +877,30 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         firstSummary = false;
         summaryCatchUp = false;
         List<String[]> subs = new ArrayList<>();
-        for (String[] e : s.events) {
+        // Each substitution's count of its side's changes up to it (the quick line after it).
+        java.util.Map<String[], Integer> subsUsed = new java.util.IdentityHashMap<>();
+        for (int i = 0; i < s.events.size(); i++) {
+            String[] e = s.events.get(i);
             if (e == null || e.length < 6 || !eventKeys.add(e[4])) continue;
             // What happened before the board came on is not said again.
             if (first) continue;
             changeSeen = seen;
             String what = e[1] == null ? "" : e[1].toLowerCase(Locale.ROOT);
-            if (what.contains("substitution")) subs.add(new String[]{"sub", e[0], e[3], e[2], e.length > 6 ? e[6] : "", e[5], e.length > 7 ? e[7] : ""});
-            else if (what.contains("red card") || what.contains("yellow card")) {
+            if (what.contains("substitution")) {
+                String[] row = {"sub", e[0], e[3], e[2], e.length > 6 ? e[6] : "", e[5], e.length > 7 ? e[7] : ""};
+                subs.add(row);
+                subsUsed.put(row, com.gathin.broadcast.SideStats.countUpTo(s.events, i, 3, nz(e[3]), 1, "substitution"));
+            } else if (what.contains("red card") || what.contains("yellow card")) {
                 boolean red = what.contains("red card");
                 BoardDrop.Drop cd = cardDrop(red ? "RED CARD" : "YELLOW CARD", red ? RED : BoardPrefs.YELLOW, e);
+                cd.nth = com.gathin.broadcast.SideStats.countUpTo(s.events, i, 3, nz(e[3]), 1, red ? "red card" : "yellow card");
                 face(cd, e[2], e.length > 6 ? e[6] : "", clubOf(e[3]));
                 pend(seen, cd, e[0]);
             }
         }
         for (List<String[]> grp : SubsPage.group(subs)) {
             BoardDrop.Drop sd = subsDrop(grp);
+            if (sd != null) for (String[] row : grp) sd.nth = Math.max(sd.nth, subsUsed.containsKey(row) ? subsUsed.get(row) : 0);
             faces(sd, clubOf(grp.get(0)[2]));
             pend(seen, sd, grp.get(0)[1]);
         }
@@ -2689,6 +2697,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             nextDrop();
             return;
         }
+        // A card or a substitution of the board's game: a quick line of its stats in the same place once it has gone.
+        if (out != null) statsRun.after(out, System.currentTimeMillis());
         drop.fold(this::nextDrop);
     }
 
@@ -3020,6 +3030,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         BoardStats v = statsRun.view;
         if (list == null || list.isEmpty() || getWidth() <= 0 || bug.getLayoutParams() == null) return;
         LayoutParams b = (LayoutParams) bug.getLayoutParams();
+        // Notifications up on the screen: the stats come out where they do (popStats).
+        if (popsOnScreen() && getHeight() > 0 && !boardRect.isEmpty()) {
+            popStats(list, dropHeight(b.height));
+            return;
+        }
         v.place(bug.stripLook(), boardH * TEXT, tuck, sideLeft);
         int need = v.widthFor(list, b.height, Integer.MAX_VALUE / 4);
         if (need <= sideMax || bug.kind() == com.gathin.broadcast.CompBug.Kind.TILES) {
@@ -3042,6 +3057,27 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         int w = Math.min(need, sw - 2 * margin), x = Math.max(margin, Math.min(sw - margin - w, boardRect.left));
         int y = top ? boardRect.bottom + gap : boardRect.top - gap - b.height;
         size(v, w, b.height, x, Math.max(0, Math.min(sh - b.height, y)));
+    }
+
+    /**
+     * The stats as a pop-up on screen, where the family put the notifications for a board where this one is (PopUps.at:
+     * above or under it, the lower-third centre, the top-centre banner, a corner), in the 5 % safe area and clear of the
+     * board, unfolding from the edge PopUps says with the pop-ups' motion: at the board's own strip height, each page
+     * hugging its stat as beside the board (a long line in two rather than wider).
+     */
+    private void popStats(List<String[]> list, int h) {
+        BoardStats v = statsRun.view;
+        int sw = getWidth(), sh = getHeight();
+        boolean top = boardAtTop();
+        String place = BoardPrefs.notifyPlace(getContext(), top);
+        v.place(bug.stripLook(), boardH * TEXT, 0, false);
+        v.detach(true, !top, Motion.light());
+        int room = Math.max(1, Math.round(sw * (1f - 2 * com.gathin.broadcast.PopUps.SAFE)));
+        int w = Math.min(room, v.widthFor(list, h, room));
+        int[] at = com.gathin.broadcast.PopUps.at(place, sw, sh, boardRect.left, boardRect.top, boardRect.width(), boardRect.height(), w, h);
+        v.detach(true, com.gathin.broadcast.PopUps.slidesUp(at[1], h, sh), Motion.light());
+        v.unfoldFrom(com.gathin.broadcast.PopUps.unfoldsFromRight(place, top, at[0], w, sw));
+        size(v, w, h, at[0], at[1]);
     }
 
     /** Previews and tests: these stats out beside the board now, the index'th part way in (howFar 0..1 to the next). */

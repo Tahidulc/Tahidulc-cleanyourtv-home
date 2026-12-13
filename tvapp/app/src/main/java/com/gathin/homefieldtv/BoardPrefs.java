@@ -392,6 +392,11 @@ final class BoardPrefs {
         prefs(c).edit().putBoolean("stat_" + key, on).apply();
     }
 
+    /** The stats' quick line after a card or a substitution (its group, SideStats.AFTER: "After cards and subs"): on unless off. */
+    static boolean afterOn(Context c) {
+        return statOn(c, com.gathin.broadcast.SideStats.AFTER);
+    }
+
     static boolean dropsOn(Context c) {
         return prefs(c).getBoolean("drops", true);
     }

@@ -53,6 +53,7 @@ public final class SideStats {
             {"referee", "Referee's cards", "The referee's bookings so far, with the first"},
             {"table", "Table as it stands", "Where each side would be if it ended now"},
             {"shots", "Big saves and great finishes", "By FotMob's own chances, as they happen"},
+            {"after", "After cards and subs", "A quick line after a card or a substitution: the side's bookings and fouls, or subs used"},
     };
 
     /** Pure: the keys of GROUPS, in order. */
@@ -743,6 +744,70 @@ public final class SideStats {
             n++;
         }
         return n == 0 ? 0 : sum / n;
+    }
+
+    // ---- a quick line after a card or a substitution -----------------------------------------------------------------------
+
+    /** The switch the quick line after a card or a substitution comes under (GROUPS). */
+    public static final String AFTER = "after";
+    /** No more than one quick line this often. */
+    public static final long QUICK_EVERY_MS = 120_000L;
+    /** A quick line waits at most this long for its turn after its card's or substitution's pop-up, then is let go. */
+    public static final long QUICK_WAIT_MS = 45_000L;
+    /** The substitutions a side may make in normal time. */
+    public static final int SUBS_ALLOWED = 5;
+
+    /**
+     * Pure: how many of a side's events of a kind there are up to and including the one at index upTo of events (in
+     * their order): side as the events name it at sideAt ("home", or "1"), the kind a word at whatAt ("yellow card",
+     * "substitution"; any case). 0 when upTo is outside them.
+     */
+    public static int countUpTo(List<String[]> events, int upTo, int sideAt, String side, int whatAt, String word) {
+        if (events == null || upTo < 0 || upTo >= events.size() || side == null || word == null) return 0;
+        String w = word.toLowerCase(Locale.ROOT);
+        int n = 0;
+        for (int i = 0; i <= upTo; i++) {
+            String[] e = events.get(i);
+            if (e == null || e.length <= Math.max(sideAt, whatAt) || !side.equals(e[sideAt]) || e[whatAt] == null) continue;
+            if (e[whatAt].toLowerCase(Locale.ROOT).contains(w)) n++;
+        }
+        return n;
+    }
+
+    /** Pure: a side's fouls in a read as it stands (by, "Fouls": {name, home, away}), side 1 home, 2 away: "12"; "" for none. */
+    public static String fouls(Map<String, String[]> by, int side) {
+        String[] f = by == null ? null : by.get("Fouls");
+        if (f == null || f.length < 3 || side < 1 || side > 2) return "";
+        return lead(f[side]);
+    }
+
+    /**
+     * Pure: the quick line after a side's card: {team, "3rd booking · 12 fouls", "", "one"} (nth its place among the
+     * side's cards of its colour so far, 0 when not known; fouls the side's as the picture has them, "" when not known);
+     * only what is known, null when nothing is.
+     */
+    public static String[] afterCard(String team, boolean red, int nth, String fouls) {
+        if (team == null || team.trim().isEmpty()) return null;
+        StringBuilder b = new StringBuilder();
+        if (nth > 0) b.append(MatchStats.ordinal(nth)).append(red ? " red card" : " booking");
+        int f = (int) number(fouls);
+        if (f > 0) b.append(b.length() > 0 ? " · " : "").append(f).append(f == 1 ? " foul" : " fouls");
+        return b.length() == 0 ? null : new String[]{team.trim(), b.toString(), "", "one"};
+    }
+
+    /**
+     * Pure: the quick line after a side's substitution: {team, "2 of 5 subs used", "", "one"} (used the side's so far,
+     * the change just made in it); in extra time, or past five, the number alone. Null when not known.
+     */
+    public static String[] afterSubs(String team, int used, boolean extraTime) {
+        if (team == null || team.trim().isEmpty() || used <= 0) return null;
+        String line = !extraTime && used <= SUBS_ALLOWED ? used + " of " + SUBS_ALLOWED + " subs used" : used + (used == 1 ? " sub used" : " subs used");
+        return new String[]{team.trim(), line, "", "one"};
+    }
+
+    /** Pure: whether a quick line may come at now, the last at last (negative: none yet): at most one each QUICK_EVERY_MS. */
+    public static boolean quickDue(long now, long last) {
+        return last < 0 || now - last >= QUICK_EVERY_MS;
     }
 
     private static String nz(String s) {

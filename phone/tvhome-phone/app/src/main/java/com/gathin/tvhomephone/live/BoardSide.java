@@ -423,7 +423,8 @@ abstract class BoardSide extends View {
         // Its ground as wide as what it shows now, its near end where it always is (on the right when out to the left).
         int w = Math.max(1, Math.min(full, Math.round(groundWidth(full, h))));
         int outer = cv.save();
-        if (leftOf && w < full) cv.translate(full - w, 0);
+        // (a pop-up's near end at the edge it unfolds from)
+        if ((detached ? fromRight : leftOf) && w < full) cv.translate(full - w, 0);
         // A pop-up fading stands whole where it is (its alpha and slide the view's own); else it unfolds from its edge as the
         // strip comes out of the board, far end first.
         float seen = detached && plainFade ? w : w * ease(out), below = panel * grow;

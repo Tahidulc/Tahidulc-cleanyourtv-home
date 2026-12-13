@@ -33,6 +33,8 @@ final class TvSettingsList {
             {com.gathin.broadcast.PopUps.SYNC_SIZE, "scoreboard", com.gathin.broadcast.PopUps.KEY_SIZE, "s"},
             // The moments' pop-up style picked (the strap, classic, a pop-up look or off): PopLooks.
             {com.gathin.broadcast.PopLooks.SYNC, "scoreboard", com.gathin.broadcast.PopLooks.KEY_PICK, "s"},
+            // The stats' quick line after a card or a substitution (SideStats.AFTER), on unless switched off.
+            {"board.stat.after", "scoreboard", "stat_" + com.gathin.broadcast.SideStats.AFTER, "b"},
     };
 
     private static SharedPreferences prefs(Context c, String file) {
