@@ -513,6 +513,58 @@ public class LowerThirdTest {
         assertTrue(LowerThird.size(skin("CLASSIC"), new LowerThird.Note(), 800, 1080)[0] <= 800 * 0.9f + 1);
     }
 
+    // ---- a substitution in its board's own look -------------------------------------------------------------------------------
+
+    private static int near(Bitmap b, int colour) {
+        int n = 0;
+        for (int y = 0; y < b.getHeight(); y += 2) {
+            for (int x = 0; x < b.getWidth(); x += 2) {
+                int c = b.getPixel(x, y);
+                if ((c >>> 24) < 0xC0) continue;
+                int dr = ((c >> 16) & 0xFF) - ((colour >> 16) & 0xFF), dg = ((c >> 8) & 0xFF) - ((colour >> 8) & 0xFF), db = (c & 0xFF) - (colour & 0xFF);
+                if (dr * dr + dg * dg + db * db < 30 * 30) n++;
+            }
+        }
+        return n;
+    }
+
+    @Test public void aSubstitutionWearsItsBoardsOwnLook() {
+        LowerThird lt = new LowerThird(app());
+        Map<String, LowerThird.Alert> all = everyKind("Jordan Smith");
+        LowerThird.Note sub = LowerThird.note(all.get(LowerThird.SUB), match());
+        for (String style : new String[]{"SKY_STACK", "SKY_RIBBON", "TEAM_CAPSULE", "BROADCAST_BAR", "TILES_V2", "CLASSIC"}) {
+            LowerThird.Skin board = skin(style);
+            // its ground, corners and type the board's: the same look, not one of its own
+            assertSame(style, board, LowerThird.skinFor(board, sub));
+            // its chip in the tab's own colours, the one coming on in his kit as the bar's accent wears it, the one going
+            // off in the board's muted ink: none of the generic green and red
+            int[] c = LowerThird.subLook(board, sub);
+            int tab = BoardColours.mix(board.tabTop, board.tabFoot, 0.5f);
+            assertEquals(style, LowerThird.inkOn(tab), c[LowerThird.SL_CHIP]);
+            assertTrue(style, BoardColours.contrast(c[LowerThird.SL_CHIP_INK], c[LowerThird.SL_CHIP]) >= 4.4);
+            assertEquals(style, LowerThird.accent(sub.match.kit(1), board.groundMid()), c[LowerThird.SL_ON]);
+            assertEquals(style, board.muted, c[LowerThird.SL_OFF]);
+            for (int x : c) {
+                assertNotEquals(style, LowerThird.GREEN, x);
+                assertNotEquals(style, LowerThird.RED_C, x);
+            }
+            LowerThird.Frames f = lt.render(sub, board, 1920, 1080);
+            assertEquals(style + ": no green of its own", 0, near(f.base, LowerThird.GREEN) + near(f.pages[0], LowerThird.GREEN));
+        }
+        // the boards' own definitions: Sky Stack's white card with its rounded corners, the capsule's round ends in its
+        // competition's colour, the Broadcast Bar's charcoal in capitals
+        LowerThird.Skin sky = skin("SKY_STACK"), cap = skin("TEAM_CAPSULE"), bar = skin("BROADCAST_BAR");
+        assertTrue(sky.card);
+        assertEquals(KitBoards.SKY_PANEL, sky.groundTop);
+        assertEquals(12f, sky.radius, 0f);
+        assertEquals(LowerThird.ROUND, cap.shape);
+        assertEquals(KitBoards.pillColour(KitBoards.capColour(CompBug.Kind.PL, "eng.1", "Northern Shield")), cap.tabTop);
+        assertEquals(KitBoards.CHARCOAL_TOP, bar.groundTop);
+        assertTrue(bar.upper);
+        // every other kind keeps its own colour on its chip
+        assertEquals(LowerThird.GREEN, LowerThird.note(all.get(LowerThird.GOAL), match()).colour);
+    }
+
     // ---- the VAR decision's explanation -------------------------------------------------------------------------------------
 
     static final String LONG_WHY = "Goal disallowed: in the build-up Riverside's no. 9 was beyond the last defender when the ball was"

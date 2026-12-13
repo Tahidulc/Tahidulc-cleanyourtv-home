@@ -360,6 +360,22 @@ public final class LowerThird {
         }
     }
 
+    /** subLook's colours: the tab's chip and its words, the badge of the one coming on and its arrow, the one going off. */
+    public static final int SL_CHIP = 0, SL_CHIP_INK = 1, SL_ON = 2, SL_ON_INK = 3, SL_OFF = 4;
+
+    /**
+     * Pure: a substitution's colours in its board's own look (no green or red of its own, as the boards have none): the
+     * chip the tab's own ink with its words in the tab's colour, the one coming on in his side's kit as the bar's accent
+     * wears it (accent(): the main colour, its trim where that clashes), the one going off in the board's muted ink.
+     */
+    public static int[] subLook(Skin s, Note n) {
+        Skin k = skinFor(s, n);
+        int tab = BoardColours.mix(k.tabTop, k.tabFoot, 0.5f), chip = inkOn(tab);
+        TilesBoard.Kit kit = n == null ? null : n.match.kit(n.side == 0 ? 1 : n.side);
+        int on = accent(kit, k.groundMid());
+        return new int[]{chip, BoardColours.legible(CompBug.darker(tab, 0.1f), chip, 4.5), on, inkOn(on), k.muted};
+    }
+
     /** Pure: a kind's colour (its tab's chip); one of no kind of its own keeps the alert's own (0: white). */
     public static int colourOf(String kind, int own) {
         switch (kind) {
@@ -1853,14 +1869,17 @@ public final class LowerThird {
         // -- the tab or the header: the competition's icon, the label, (the header) the minute and the score
         String lab = n.label;
         float chipF = 15.5f, chipW = width(lab, 800, chipF, 0.1f) + 22f;
+        // its chip in the kind's colour; a substitution's in the board's own (the board has no green of its own)
+        int[] sl = SUB.equals(n.kind) ? subLook(s, n) : null;
+        int chipC = sl != null ? sl[SL_CHIP] : n.colour, chipInk = sl != null ? sl[SL_CHIP_INK] : inkOn(n.colour);
         if (s.card) {
             float ty = (g.hy0 + g.hy1) / 2f, ix = g.p1 + 26f;
             l.tab.set(g.x0, g.hy0, g.x1, g.hy1);
             if (cv != null) compIcon(cv, n, ix, ty, 11f, WHITE);
             float cx = ix + 22f;
             if (cv != null) {
-                solid(cv, rrect(path, cx, ty - 11.5f, cx + chipW, ty + 11.5f, 5f), n.colour);
-                say(cv, cx + 11f, ty, lab, 800, chipF, inkOn(n.colour), 0, 0.1f, 0f);
+                solid(cv, rrect(path, cx, ty - 11.5f, cx + chipW, ty + 11.5f, 5f), chipC);
+                say(cv, cx + 11f, ty, lab, 800, chipF, chipInk, 0, 0.1f, 0f);
             }
             float mw = say(cv, g.x1 - 22f, ty, n.minute, 800, 19f, WHITE, 2, 0f, 0f);
             float end = g.x1 - 22f - mw - (mw > 0 ? 16f : 0f);
@@ -1920,8 +1939,8 @@ public final class LowerThird {
                 } else {
                     chip = rrect(new Path(), cx, ty - 11, cx + chipW, ty + 11, s.shape == ROUND ? 11f : 4f);
                 }
-                solid(cv, chip, n.colour);
-                say(cv, cx + 11f + (g.s != 0f ? 4f : 0f), ty, lab, 800, chipF, inkOn(n.colour), 0, 0.1f, 0f);
+                solid(cv, chip, chipC);
+                say(cv, cx + 11f + (g.s != 0f ? 4f : 0f), ty, lab, 800, chipF, chipInk, 0, 0.1f, 0f);
                 say(cv, cx + chipW + 10f + (g.s != 0f ? 4f : 0f), ty, cw, 700, 14f, BoardColours.withAlpha(tabInk, 225), 0, 0.04f, 0f);
             }
         }
@@ -2267,20 +2286,23 @@ public final class LowerThird {
         Person on = p.who, off = p.second;
         float y1 = g.y0 + 34f, y2 = g.y0 + 70f;
         TilesBoard.Kit kit = n.match.kit(n.side == 0 ? 1 : n.side);
+        // the one coming on in his kit (as the board wears it), the one going off a ring in the board's own muted ink
+        int[] sl = subLook(s, n);
         if (cv != null) {
             fill.setShader(null);
-            fill.setColor(GREEN);
+            fill.setColor(sl[SL_ON]);
             cv.drawCircle(x + 11f, y1, 11f, fill);
-            arrow(cv, x + 11f, y1, 13f, WHITE, true);
+            arrow(cv, x + 11f, y1, 13f, sl[SL_ON_INK], true);
         }
         float chip = on.number.isEmpty() ? 0f : numberChip(null, s, 0f, 0f, on.number, kit, 22f) + 10f;
         nameLine(cv, s, x + 30f, y1, on, 34f, s.ink, room - chip, l, 16f);
         if (chip > 0f) numberChip(cv, s, l.name.right + 10f, y1, on.number, kit, 22f);
         if (off != null) {
             if (cv != null) {
-                fill.setColor(RED_C);
-                cv.drawCircle(x + 11f, y2, 11f, fill);
-                arrow(cv, x + 11f, y2, 13f, WHITE, false);
+                line.setColor(sl[SL_OFF]);
+                line.setStrokeWidth(2f);
+                cv.drawCircle(x + 11f, y2, 10f, line);
+                arrow(cv, x + 11f, y2, 13f, sl[SL_OFF], false);
             }
             Lay l2 = new Lay();
             float chip2 = off.number.isEmpty() ? 0f : numberChip(null, s, 0f, 0f, off.number, kit, 19f) + 10f;
