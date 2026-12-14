@@ -114,6 +114,8 @@
         <receiver android:name=".sports.AlarmReceiver" android:exported="false" />
         <receiver android:name=".sports.MuteReceiver" android:exported="false" />
         <activity android:name=".sports.GameActivity" android:exported="false" />
+        <!-- Family predictions for a game (picks before kick-off, the leaderboard after). -->
+        <activity android:name=".sports.PredictionsActivity" android:exported="false" />
         <!-- Another sport's event (an NFL or NBA game, a tennis match, a UFC card, a Grand Prix, golf, a listing):
              every channel showing it and its highlights. -->
         <activity android:name=".sports.EventActivity" android:exported="false" />

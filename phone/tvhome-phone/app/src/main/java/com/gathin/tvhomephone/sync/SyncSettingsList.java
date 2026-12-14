@@ -51,6 +51,8 @@ final class SyncSettingsList {
             {com.gathin.broadcast.PopLooks.SYNC, "classic_intro", com.gathin.broadcast.PopLooks.KEY_PICK, "s"},
             // The stats' quick line after a card or a substitution (SideStats.AFTER; Homefield TV the same), on unless off.
             {"board.stat.after", "score_overlay", "stat_" + com.gathin.broadcast.SideStats.AFTER, "b"},
+            // Family predictions (FamilyPicks; Homefield TV the same), on unless switched off.
+            {com.gathin.broadcast.FamilyPicks.SYNC, "score_overlay", com.gathin.broadcast.FamilyPicks.KEY, "b"},
             // Homefield TV's Appearance and Channels & categories, under its own preference names where it has them.
             {"times.24h", "look", "times24", "b"},
             {"look.progress", "look", "progress", "b"},

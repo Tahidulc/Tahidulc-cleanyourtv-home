@@ -37,6 +37,8 @@ final class BoardPreKick {
     private boolean making;
     private List<PreFacts.Fact> facts = new ArrayList<>();
     private boolean lineupsIn;
+    /** A fact of the family's own (BoardPicks: how many predictions are in), asked off the main thread; null for none. */
+    java.util.function.Function<Game, PreFacts.Fact> extra;
 
     BoardPreKick(Context c) {
         strip = new PreStrip(c);
@@ -81,10 +83,16 @@ final class BoardPreKick {
         factsFrom = s;
         nextFacts = now + FACTS_MS;
         Context app = c.getApplicationContext();
+        java.util.function.Function<Game, PreFacts.Fact> own = extra;
         Exec.io(() -> {
             List<PreFacts.Fact> got;
             try {
                 got = PreFactsFeed.facts(g, s, HighlightsRow.starred(app), now);
+                PreFacts.Fact more = own == null ? null : own.apply(g);
+                if (got != null && more != null) {
+                    got = new ArrayList<>(got);
+                    got.add(Math.min(1, got.size()), more);
+                }
             } catch (RuntimeException | OutOfMemoryError e) {
                 got = null;
             }

@@ -63,6 +63,14 @@ public final class GameRow {
         r.addView(a, Ui.weight(1));
         r.addView(Ui.image(c, g.awayLogo != null ? g.awayLogo : Espn.crest(g.awayId), 30));
         card.addView(r);
+        // Family predictions before kick-off: a small line under the clubs opens the picks (PredictionsActivity).
+        if (g.state == Game.PRE && g.kickoff > System.currentTimeMillis() && Predictions.on(c)) {
+            TextView predict = Ui.text(c, "Predict the score  ›", 12.5f, 0xFFFFB547, true);
+            predict.setGravity(Gravity.CENTER);
+            predict.setPadding(0, Ui.dp(c, 8), 0, 0);
+            predict.setOnClickListener(v -> c.startActivity(PredictionsActivity.intent(c, g)));
+            card.addView(predict, Ui.matchWrap());
+        }
         // P4: a goal since this game's card was last shown (GoalBurst).
         if (g.state == Game.LIVE) {
             int side = GoalBurst.CARDS.scored(g.id, g.homeScore, g.awayScore);

@@ -151,6 +151,9 @@ public class SyncRulesTest {
         assertFalse(SyncRules.relayFits("setting", "", 10, false, 0));
         assertFalse(SyncRules.relayFits("mylist", "tv:1", 10, false, 0));
         assertEquals(10, SyncRules.relayMax("liverecent"));
+        // Family predictions pass through the TVs to Homefield TV and the phones
+        assertTrue(SyncRules.relayFits("predict", "p:9001|@sam", 200, false, 0));
+        assertFalse(SyncRules.relayFits("predict", "r:9001", 200, false, 3000));
     }
 
     @Test public void aLoginGoesOnlyWithAToken() {

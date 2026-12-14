@@ -28,7 +28,8 @@ final class SyncRules {
      * no store of its own for them): the IPTV playlists, favourite channels, categories, recent channels, where each film
      * or episode is up to, and the settings every device has (SYNC.md).
      */
-    static final Set<String> RELAYED = new HashSet<>(Arrays.asList("playlist", "livefav", "livecat", "liverecent", "resume", "setting"));
+    static final Set<String> RELAYED = new HashSet<>(Arrays.asList("playlist", "livefav", "livecat", "liverecent", "resume", "setting",
+            com.gathin.broadcast.FamilyPicks.TYPE));
     /** Kinds that carry a login: only to and from a caller with a token, never between TVs on their own. */
     static final Set<String> SECRET = Collections.singleton("playlist");
     /** A relayed item's data at most this long (as JSON). */
@@ -43,6 +44,8 @@ final class SyncRules {
             case "liverecent": return 10;
             case "resume": return 400;
             case "setting": return 300;
+            // Family predictions: a pick a profile a game, and each game's result (Homefield TV and the phones).
+            case "predict": return 3000;
             default: return 0;
         }
     }

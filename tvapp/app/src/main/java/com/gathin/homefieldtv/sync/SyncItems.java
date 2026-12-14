@@ -29,7 +29,7 @@ public final class SyncItems {
      * clubs ("clubs") are only read (Home's goals and highlights put their games first), never changed here.
      */
     static final java.util.Set<String> KEPT = new java.util.HashSet<>(java.util.Arrays.asList("playlist", "livefav", "liverecent",
-            "resume", "setting", com.gathin.broadcast.MyBoards.TYPE, "clubs"));
+            "resume", "setting", com.gathin.broadcast.MyBoards.TYPE, "clubs", com.gathin.broadcast.FamilyPicks.TYPE));
 
     private static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -123,7 +123,9 @@ public final class SyncItems {
             JSONObject in = items.optJSONObject(i);
             if (in == null || !KEPT.contains(in.optString("type")) || in.optString("key").isEmpty()) continue;
             String k = id(in.optString("type"), in.optString("key"));
-            if (!wins(in, parse(all.get(k)))) continue;
+            JSONObject had = parse(all.get(k));
+            // Family predictions: no pick made after its kick-off, and this TV's own result stands (FamilyPicks.accept).
+            if (!com.gathin.broadcast.FamilyPicks.accept(in, had, true, device()) || !wins(in, had)) continue;
             JSONObject kept = copy(in);
             try {
                 kept.put("seen", -1L);

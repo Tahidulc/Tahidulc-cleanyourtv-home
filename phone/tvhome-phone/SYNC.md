@@ -37,6 +37,7 @@ Every synced thing is one item:
 | `resume` | `mv:` or `tv:` + the title's name made plain | `{tv, name, year, alt, tmdb, s, e, pos, dur, at, poster, title}` |
 | `setting` | the setting's name (`posters.landscape`) | `{v: value, t: "b" boolean, "i" int, "l" long or "s" text}` |
 | `myboard` | `b` and 12 hex digits (made where it was first saved) | `{name, spec: the board's design (BoardSpec), at}`: one of My scoreboards; the TV launcher keeps them as its own (MyBoardStore), Homefield TV in its sync store as they are (its MyBoardStore), synced with the launcher on its TV |
+| `predict` | `p:<game id>\|<profile tag>` (a pick; the tag `""` for a TV's own profile, `@sam`) or `r:<game id>` (a result) | a pick `{g, who, name, h, a, at, ko, home, away}`; a result `{g, h, a, ko, home, away, src: "tv"}`: Family predictions (FamilyPicks). A pick made at or after its kick-off is never taken in; a result only from a TV, and a TV keeps the one it wrote at full time on its picture. Relayed by the launcher (at most 3000) |
 
 ## Endpoints on each TV (all POST, JSON, `X-Token` from pairing)
 
@@ -103,6 +104,7 @@ and passes them on like the rest.
 | `board.notify`, `board.notify.top`, `board.notify.bottom`, `board.notify.size` | `score_overlay`: `notify` (`out` of the board, the default, or `screen`: pop-ups on screen), `notify_top` (`lower_third`, `under`, `corner`), `notify_bottom` (`above`, `banner`, `corner`), `notify_size` (`1` the board's size, `1.5` the default, `2`) | `scoreboard`: the same keys |
 | `board.popup` | `classic_intro`: `popup_pick`, the moments' pop-up style as last picked (`strap`, `classic`, `off`, or a pop-up look: `look_angled`, `look_glossy`, `look_silver`, `look_blocks`, `look_clean`, `look_neon`, `look_minimal`, `look_chrome`, `look_panels`, `look_pills`, `look_gold`, `look_purple`, `look_stars`, `look_pattern`, `look_mint`: PopLooks); none until someone picks, so each device keeps its own until then | `scoreboard`: `popup_pick` |
 | `board.stat.after` | `score_overlay`: `stat_after`, the stats' quick line after a card or a substitution (on unless switched off) | `scoreboard`: `stat_after` |
+| `board.predict` | `score_overlay`: `predict`, Family predictions (on unless switched off) | `scoreboard`: `predict` |
 | `board.cover`, `board.style`, `board.custom`, `board.logo`, `board.subs`, `board.fotmob`, `board.seethrough` | `score_overlay`: the same names (`see_through`; `custom`: the id of the board of My scoreboards in use) | |
 | `subs.on`, `subs.langs`, `subs.size`, `subs.look`, `subs.hi`, `subs.auto`, `captions.live` | `subtitles`: `on`, `langs`, `size`, `look`, `hi`, `auto`, `auto_live` | |
 | `sports.kind.<kind>` | `sports_kinds`: each alert kind's switch | |

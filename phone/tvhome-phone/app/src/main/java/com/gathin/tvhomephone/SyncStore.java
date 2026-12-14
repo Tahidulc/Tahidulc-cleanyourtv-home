@@ -105,7 +105,8 @@ public final class SyncStore {
                 if (in == null || in.optString("type").isEmpty() || in.optString("key").isEmpty()) continue;
                 String k = id(in.optString("type"), in.optString("key"));
                 JSONObject had = parse(p.getAll().get(k));
-                if (!wins(in, had)) continue;
+                // Family predictions: no pick made after its kick-off, a result only from a TV (FamilyPicks.accept).
+                if (!com.gathin.broadcast.FamilyPicks.accept(in, had, false, null) || !wins(in, had)) continue;
                 JSONObject kept = strip(in);
                 try {
                     // When it arrived here: so it goes on to the other TVs at the next sync, even with an older clock.
