@@ -138,6 +138,18 @@ public final class SoundPath {
         return OUT_UNKNOWN;
     }
 
+    /**
+     * Pure: the way out to act on. What Android names for media now wins; for a moment it names none (a box's HDMI
+     * re-checked, a hiccup), the last way out it named stands, so a playing stream never flips between passthrough and
+     * decoding (which stalls the picture). Only where Android has never named one is the guess from the outputs used
+     * (a box can list a built-in speaker it doesn't have).
+     */
+    public static int steady(int lastRouted, int routedNow, int guess) {
+        if (routedNow != OUT_UNKNOWN) return routedNow;
+        if (lastRouted != OUT_UNKNOWN) return lastRouted;
+        return guess;
+    }
+
     /** Pure: a way out that has a sound system on it (or a box's HDMI to one), which decodes surround itself. */
     public static boolean soundSystem(int out) {
         return out == OUT_HDMI || out == OUT_ARC || out == OUT_OPTICAL;

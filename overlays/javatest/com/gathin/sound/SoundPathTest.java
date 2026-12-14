@@ -35,6 +35,17 @@ public class SoundPathTest {
         assertFalse(SoundPath.passthrough(SoundPath.AUTO, SoundPath.OUT_UNKNOWN, true, true));
     }
 
+    @Test public void aMomentWithNoWayOutNamedKeepsTheLastOneSoTheSoundNeverFlipsMidStream() {
+        // The Streamer: HDMI named, then a moment Android names none while its outputs list a speaker it doesn't have.
+        assertEquals(SoundPath.OUT_HDMI, SoundPath.steady(SoundPath.OUT_HDMI, SoundPath.OUT_UNKNOWN, SoundPath.OUT_SPEAKER));
+        assertTrue(SoundPath.passthrough(SoundPath.AUTO,
+                SoundPath.steady(SoundPath.OUT_HDMI, SoundPath.OUT_UNKNOWN, SoundPath.OUT_SPEAKER), true, true));
+        // A real change is taken at once (headphones plugged in).
+        assertEquals(SoundPath.OUT_HEADPHONES, SoundPath.steady(SoundPath.OUT_HDMI, SoundPath.OUT_HEADPHONES, SoundPath.OUT_UNKNOWN));
+        // Nothing ever named: the guess from the outputs.
+        assertEquals(SoundPath.OUT_SPEAKER, SoundPath.steady(SoundPath.OUT_UNKNOWN, SoundPath.OUT_UNKNOWN, SoundPath.OUT_SPEAKER));
+    }
+
     @Test public void autoPassesThroughToASoundSystemThatTakesIt() {
         assertTrue(SoundPath.passthrough(SoundPath.AUTO, SoundPath.OUT_ARC, true, true));
         assertTrue(SoundPath.passthrough(SoundPath.AUTO, SoundPath.OUT_OPTICAL, true, true));

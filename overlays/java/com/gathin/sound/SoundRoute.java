@@ -19,6 +19,8 @@ public final class SoundRoute {
 
     private static volatile int cached = -1;
     private static volatile long at;
+    /** The last way out Android itself named for media (13 and later): kept through a moment it names none. */
+    private static volatile int lastRouted = SoundPath.OUT_UNKNOWN;
 
     public static int now(Context c) {
         long t = SystemClock.elapsedRealtime();
@@ -33,22 +35,25 @@ public final class SoundRoute {
     private static int read(Context c) {
         try {
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
-            if (am == null) return SoundPath.OUT_UNKNOWN;
+            if (am == null) return SoundPath.steady(lastRouted, SoundPath.OUT_UNKNOWN, SoundPath.OUT_UNKNOWN);
+            int routedNow = SoundPath.OUT_UNKNOWN;
             if (Build.VERSION.SDK_INT >= 33) {
                 AudioAttributes a = new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                         .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build();
                 List<AudioDeviceInfo> routed = am.getAudioDevicesForAttributes(a);
-                if (routed != null && !routed.isEmpty()) {
-                    int out = SoundPath.outputOf(routed.get(0).getType());
-                    if (out != SoundPath.OUT_UNKNOWN) return out;
-                }
+                if (routed != null && !routed.isEmpty()) routedNow = SoundPath.outputOf(routed.get(0).getType());
             }
-            AudioDeviceInfo[] all = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
-            int[] types = new int[all == null ? 0 : all.length];
-            for (int i = 0; i < types.length; i++) types[i] = all[i].getType();
-            return SoundPath.pick(types);
+            int guess = SoundPath.OUT_UNKNOWN;
+            if (routedNow == SoundPath.OUT_UNKNOWN && lastRouted == SoundPath.OUT_UNKNOWN) {
+                AudioDeviceInfo[] all = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+                int[] types = new int[all == null ? 0 : all.length];
+                for (int i = 0; i < types.length; i++) types[i] = all[i].getType();
+                guess = SoundPath.pick(types);
+            }
+            if (routedNow != SoundPath.OUT_UNKNOWN) lastRouted = routedNow;
+            return SoundPath.steady(lastRouted, routedNow, guess);
         } catch (RuntimeException e) {
-            return SoundPath.OUT_UNKNOWN;
+            return SoundPath.steady(lastRouted, SoundPath.OUT_UNKNOWN, SoundPath.OUT_UNKNOWN);
         }
     }
 }
