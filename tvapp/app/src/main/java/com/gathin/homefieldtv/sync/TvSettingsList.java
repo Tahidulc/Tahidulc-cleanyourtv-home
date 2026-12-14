@@ -36,6 +36,10 @@ final class TvSettingsList {
             {com.gathin.broadcast.PopLooks.SYNC, "scoreboard", com.gathin.broadcast.PopLooks.KEY_PICK, "s"},
             // The stats' quick line after a card or a substitution (SideStats.AFTER), on unless switched off.
             {"board.stat.after", "scoreboard", "stat_" + com.gathin.broadcast.SideStats.AFTER, "b"},
+            // The story cards: a goal's How it happened, the live table, the full-time summary (Stories), on unless off.
+            {com.gathin.broadcast.Stories.SYNC_REPLAY, "scoreboard", com.gathin.broadcast.Stories.KEY_REPLAY, "b"},
+            {com.gathin.broadcast.Stories.SYNC_TABLE, "scoreboard", com.gathin.broadcast.Stories.KEY_TABLE, "b"},
+            {com.gathin.broadcast.Stories.SYNC_FT, "scoreboard", com.gathin.broadcast.Stories.KEY_FT, "b"},
     };
 
     private static SharedPreferences prefs(Context c, String file) {

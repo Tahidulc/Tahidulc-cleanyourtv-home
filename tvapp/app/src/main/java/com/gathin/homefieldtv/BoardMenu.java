@@ -78,6 +78,8 @@ final class BoardMenu extends View {
         boolean boardShown = true, logoOn = true, lineups = true, ask = true, alerts = true, var = true, swish = true, fullTime = true;
         /** The stats beside the board (BoardStats); the group "Stats to show" is on (SideStats.GROUPS) and whether it is on. */
         boolean stats = true, statOn = true;
+        /** The story cards' switches (Stories.SWITCHES, in order). */
+        boolean replay = true, liveTable = true, ftCard = true;
         String statName = com.gathin.broadcast.SideStats.GROUPS[0][1];
         /** Back to the standard places on every channel (else this channel's); the match on the channel live now. */
         boolean every, live;
@@ -135,8 +137,10 @@ final class BoardMenu extends View {
             M_LINEUPS = 26, M_PREKICK = 27, M_MINE = 28, M_NEW = 29, M_TIMING = 30, M_USUAL = 31, M_NOW = 32, M_ASK = 33, M_ALERTS = 34,
             M_NOTIFY = 35, M_NOTIFY_AT = 36, M_NOTIFY_SIZE = 37, M_VAR = 38,
             M_POPUPS = 39, M_GOAL = 40, M_SOUND = 41, M_SWISH = 42, M_FULLTIME = 43, M_STATS = 44, M_STAT_PICK = 45,
-            M_RESET = 46, M_TRY = 47, M_MATCH = 48;
-    static final int LINES = 49;
+            M_RESET = 46, M_TRY = 47, M_MATCH = 48,
+            // the story cards (Stories): a goal's How it happened, the live table, the full-time summary
+            M_REPLAY = 49, M_LIVE_TABLE = 50, M_FT_CARD = 51;
+    static final int LINES = 52;
 
     /** Whether a line sizes or places the scoreboard or the logo (the board or cover on the screen shows it live as it steps). */
     static boolean sizeLine(int line) {
@@ -219,7 +223,10 @@ final class BoardMenu extends View {
                 "Stats to show:  ‹  " + m.statName + ": " + onOff(m.statOn) + "  ›  ·  Left and Right choose, OK turns it on or off",
                 "Back to the standard places:  ‹  " + (m.every ? "Every channel" : "This channel") + "  ›  ·  OK: put them back",
                 TRY_LINE,
-                MATCH_LINE};
+                MATCH_LINE,
+                "Goal replay card:  ‹  " + onOff(m.replay) + "  ›  ·  how a goal happened, half a minute after it",
+                "Live table:  ‹  " + onOff(m.liveTable) + "  ›  ·  as it stands, once a game, late on or after a big goal",
+                "Full-time summary:  ‹  " + onOff(m.ftCard) + "  ›  ·  the score, scorers, man of the match and the table"};
     }
 
     private static String onOff(boolean on) {

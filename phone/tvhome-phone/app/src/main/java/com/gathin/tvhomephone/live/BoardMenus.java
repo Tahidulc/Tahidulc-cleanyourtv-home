@@ -182,6 +182,12 @@ final class BoardMenus {
                 preWords, PreKickBoard.mode(c), v -> PreKickBoard.setMode(c, v));
         m.toggle(p, "Full-time table and stats", "Rise from the bottom of the picture when the game ends", PlayerIntro.fullTimeOn(c),
                 on -> PlayerIntro.setFullTimeOn(c, on));
+        m.toggle(p, "Goal replay card", "How it happened: the shot on the pitch, its xG and the assist", BoardStories.on(c, com.gathin.broadcast.Stories.KEY_REPLAY),
+                on -> BoardStories.setOn(c, com.gathin.broadcast.Stories.KEY_REPLAY, on));
+        m.toggle(p, "Live table", "The table as it stands, once a game, late on or after a big goal", BoardStories.on(c, com.gathin.broadcast.Stories.KEY_TABLE),
+                on -> BoardStories.setOn(c, com.gathin.broadcast.Stories.KEY_TABLE, on));
+        m.toggle(p, "Full-time summary", "The score, scorers, man of the match and the table now", BoardStories.on(c, com.gathin.broadcast.Stories.KEY_FT),
+                on -> BoardStories.setOn(c, com.gathin.broadcast.Stories.KEY_FT, on));
         m.toggle(p, "VAR explained", "A check, then its decision with WHY", ScoreBoard.varExplained(c), on -> ScoreBoard.setVarExplained(c, on));
         m.toggle(p, "Penalty card", "Who won it, the likely taker and the keeper", ScoreBoard.penaltyCard(c), on -> ScoreBoard.setPenaltyCard(c, on));
         m.toggle(p, "Referee at kick-off", null, ScoreBoard.referee(c), on -> ScoreBoard.setReferee(c, on));

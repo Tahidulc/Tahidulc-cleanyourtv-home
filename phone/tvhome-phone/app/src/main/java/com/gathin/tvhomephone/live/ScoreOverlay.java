@@ -229,6 +229,10 @@ final class ScoreOverlay implements ScoreBoard.Source {
         root.addView(board.pop, root.indexOfChild(board.view) + 1);
         // and the stats popping up where the notifications do (never both out at once)
         root.addView(board.statsPop, root.indexOfChild(board.pop) + 1);
+        // the story cards (a goal's "How it happened", the live table, the full-time summary) over them, one at a time
+        root.addView(board.stories.view, root.indexOfChild(board.statsPop) + 1, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START));
+        // full time's card first, then the full-time table and stats
+        intro.fullTimeCard(board.stories::fullTime, board.stories::holdsFullTime);
         // The plates over what grows out of the channel's own scoreboard: just under the board, so what slides out of
         // it is always over them.
         plates = new BugPlates(a);
