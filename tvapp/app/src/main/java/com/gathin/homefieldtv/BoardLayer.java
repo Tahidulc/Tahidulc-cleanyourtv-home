@@ -122,6 +122,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     final BoardStatsRun statsRun;
     /** Family predictions: the leaderboard by the board at full time, and the score picker from the menu (BoardPicks). */
     final BoardPicks picks;
+    /** The story cards: a goal's How it happened, the live table, the full-time summary (BoardStories). */
+    final BoardStories stories;
     private final LogoCover logo;
     private final Card card;
     /** The scoreboard and logo menu (OK held in plain playback). */
@@ -285,6 +287,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         bug = new BoardBug(tv);
         bug.setVisibility(INVISIBLE);
         addView(bug, new LayoutParams(1, 1));
+        stories = new BoardStories(tv, storiesHost);
+        addView(stories.view, new LayoutParams(1, 1));
         card = new Card(tv);
         addView(card, new LayoutParams(-1, -1));
         menuArt = new CoverArt(tv);
@@ -574,6 +578,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         show(now, playing);
         fullTimeStep(now);
         picks.step(now, picksBusy(), boardRect, getWidth(), getHeight(), bug::preStripLook);
+        storiesTick(now);
         varTick(now);
         // The family's alert switches for this game, from the launcher (AlertSwitches), now and then while there is one.
         if (game != null) AlertSwitches.refresh(getContext(), game.id, game.slug);
@@ -591,6 +596,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (game != null) noteHide("another channel");
         endFullTime();
         picks.away();
+        stories.gone();
         letGo();
         nextFind = now;
         card.away();
@@ -1557,6 +1563,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (com.gathin.broadcast.FullTime.due(kind, !staleSinceStop(now))) fullTimeDue(g, r == null ? new int[]{g.homeScore, g.awayScore} : new int[]{r.home, r.away}, now);
         // the family's predictions: the result as the picture shows it, their leaderboard once the rest has gone (BoardPicks)
         if (com.gathin.broadcast.FullTime.due(kind, !staleSinceStop(now))) picks.fullTime(g, r == null ? new int[]{g.homeScore, g.awayScore} : new int[]{r.home, r.away}, now);
+        if (com.gathin.broadcast.FullTime.due(kind, !staleSinceStop(now))) stories.fullTime(g, now);
         if (!stale) {
             if (kind != null) lastChange = now;
             String[] out = momentOut(was, ph, kind, BoardPrefs.popupOn(c));
@@ -1651,7 +1658,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             BoardInbox.hold(null);
             return;
         }
-        if (d.making || d.cfg == null || !started || !clear() || popupShowing()) return;
+        if (d.making || d.cfg == null || !started || !clear() || popupShowing() || stories.holdsFullTime(d.g.id)) return;
         ftDue = null;
         ftView = BroadcastView.page(getContext(), "fulltime", d.cfg, this::fullTimeGone);
         addView(ftView, indexOfChild(card), new LayoutParams(-1, -1));
@@ -1698,6 +1705,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         String[] goal = nthGoal(game == null ? null : game.goals, side, score);
         String scorer = Moments.scorer(goal), minute = goal == null || goal.length < 3 ? "" : BroadcastData.minute(goal[2]);
         statsGoal(goal, side, now);
+        if (!staleSinceStop(now)) stories.goal(game, goal, side, now);
         if (BoardPrefs.popupOn(c) && game != null) {
             // what its pop-up shows: the side, the scorer (his photo fetched now, kept for when it comes), the sound ready
             GoalInfo gi = new GoalInfo();
@@ -2666,7 +2674,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // screen instead (claimed from the launcher, it shows here or nowhere).
         boolean boardless = !up && !covered && !(game != null && wantBase) && BoardPrefs.on(getContext());
         // The board away a moment (its own pop-up), or a goal's pop-up still to come: the alert waits for it.
-        if (covered || !up && !boardless || bug.closing() || popup != null && !popup.isOver() || goalOn() || pageBack != null || !var && restartWaiting()) {
+        if (covered || !up && !boardless || bug.closing() || popup != null && !popup.isOver() || goalOn() || pageBack != null || !var && restartWaiting()
+                || stories.busy()) {
             h.postDelayed(nextDropRun, 1_500L);
             return;
         }
@@ -3034,6 +3043,96 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
     };
 
+    // ---- the story cards (BoardStories) ------------------------------------------------------------------------------
+
+    /** What the story cards ask of the board. */
+    private final BoardStories.Host storiesHost = new BoardStories.Host() {
+        @Override public Game game() {
+            return game;
+        }
+
+        @Override public boolean boardUp() {
+            return up && boardThere() && BoardPrefs.on(getContext()) && !bug.closing();
+        }
+
+        @Override public boolean clear() {
+            return started && !covered && BoardLayer.this.clear() && !menu.open && !editor.open && moving == 0 && !centreOpen();
+        }
+
+        @Override public boolean busy() {
+            long t = SystemClock.uptimeMillis();
+            return pageUp(t) || restartWaiting() || popupShowing() || statsRun.view.isOut() || dropping || drop.isOut() || !drops.isEmpty()
+                    || lineupsBar != null || ftDue != null && !stories.holdsFullTime(ftDue.g.id);
+        }
+
+        @Override public com.gathin.broadcast.AsSeen.Picture picture() {
+            return picture;
+        }
+
+        @Override public Espn.Summary summary() {
+            return lastSummary;
+        }
+
+        @Override public Rect board() {
+            return up && bug.getVisibility() == VISIBLE ? new Rect(boardRect) : new Rect();
+        }
+
+        @Override public int width() {
+            return getWidth();
+        }
+
+        @Override public int height() {
+            return getHeight();
+        }
+
+        @Override public com.gathin.broadcast.StoryArt.Look look() {
+            BoardBug.StripLook s = bug.stripLook();
+            Game g = game;
+            return com.gathin.broadcast.StoryArt.Look.of(s.ground, s.ink, s.dim, s.block, s.light,
+                    kit(g == null ? null : g.homeColor, 0xFFC8102E), kit(g == null ? null : g.awayColor, 0xFF1B3F8F));
+        }
+
+        @Override public android.graphics.Bitmap crest(boolean home) {
+            return home ? crestHome : crestAway;
+        }
+
+        @Override public void face(String name, String club, String id, java.util.function.Consumer<android.graphics.Bitmap> then) {
+            if ((name == null || name.isEmpty()) && (id == null || id.isEmpty()) || noNetwork()) {
+                then.accept(null);
+                return;
+            }
+            android.content.Context c = getContext().getApplicationContext();
+            Exec.io(() -> {
+                android.graphics.Bitmap b = null;
+                try {
+                    b = faceSource.get(c, name, club, id == null || id.isEmpty() ? null : id);
+                } catch (RuntimeException ignored) {
+                    // his initials then
+                }
+                android.graphics.Bitmap got = b;
+                Exec.main(() -> then.accept(got));
+            });
+        }
+
+        @Override public void place(com.gathin.broadcast.StoryView v, int x, int y, int w, int hh) {
+            size(v, w, hh, x, y);
+        }
+
+        @Override public boolean still() {
+            return Motion.light();
+        }
+    };
+
+    /** Each second: the story card whose time has come (never the board's own second if it fails). */
+    private void storiesTick(long now) {
+        try {
+            stories.tick(now);
+        } catch (RuntimeException e) {
+            Exec.trouble(e);
+            stories.gone();
+        }
+    }
+
     /** Each second: the stats beside the board, when their time comes. */
     private void statsTick(long now) {
         try {
@@ -3166,6 +3265,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     /** Something of the board's moments up now, or on its way: a pop-up or page, one being made (for a while), the goal's due. */
     private boolean pageUp(long t) {
         return popup != null && !popup.isOver() || ftView != null || lineupsBar != null || restartDue() || goalOn() || pageBack != null
+                || stories.busy()
                 || popupMaking && t - popupMakingAt < BoardKeep.MAKING_MS || lineupsMaking && t - lineupsMakingAt < BoardKeep.MAKING_MS
                 || goalMaking && t - goalMakingAt < BoardKeep.MAKING_MS;
     }
@@ -3816,6 +3916,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return true;
         }
         if (centreOpen()) return centre.view.ok();
+        if (stories.dismiss()) return true;
         if (card.asking) {
             lineUp();
             return true;
@@ -3870,6 +3971,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             closeCentre(true);
             return true;
         }
+        if (stories.dismiss()) return true;
         if (card.getVisibility() == VISIBLE) {
             card.away();
             return true;
@@ -4337,6 +4439,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.goalLook = com.gathin.broadcast.GoalLooks.name(BoardPrefs.goalLook(c));
             m.swish = BoardPrefs.swishOn(c);
             m.fullTime = BoardPrefs.fullTimeOn(c);
+            m.replay = BoardPrefs.storyOn(c, com.gathin.broadcast.Stories.KEY_REPLAY);
+            m.liveTable = BoardPrefs.storyOn(c, com.gathin.broadcast.Stories.KEY_TABLE);
+            m.ftCard = BoardPrefs.storyOn(c, com.gathin.broadcast.Stories.KEY_FT);
             m.stats = BoardPrefs.statsOn(c);
             String[] group = com.gathin.broadcast.SideStats.GROUPS[Math.floorMod(statPick, com.gathin.broadcast.SideStats.GROUPS.length)];
             m.statName = group[1];
@@ -4405,6 +4510,14 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     PicksStore.setOn(c, !PicksStore.on(c));
                     if (!PicksStore.on(c)) picks.away();
                     break;
+                case BoardMenu.M_REPLAY:
+                case BoardMenu.M_LIVE_TABLE:
+                case BoardMenu.M_FT_CARD: {
+                    String key = line == BoardMenu.M_REPLAY ? com.gathin.broadcast.Stories.KEY_REPLAY
+                            : line == BoardMenu.M_LIVE_TABLE ? com.gathin.broadcast.Stories.KEY_TABLE : com.gathin.broadcast.Stories.KEY_FT;
+                    BoardPrefs.setStoryOn(c, key, !BoardPrefs.storyOn(c, key));
+                    break;
+                }
                 case BoardMenu.M_STATS:
                     BoardPrefs.setStatsOn(c, !BoardPrefs.statsOn(c));
                     if (!BoardPrefs.statsOn(c)) statsRun.gone();

@@ -39,6 +39,9 @@ final class SyncSettingsList {
             {"board.custom", "score_overlay", "custom", "s"},
             {"board.logo", "score_overlay", "logo", "s"},
             {"board.subs", "score_overlay", "subs", "b"},
+            {com.gathin.broadcast.Stories.SYNC_REPLAY, "score_overlay", com.gathin.broadcast.Stories.KEY_REPLAY, "b"},
+            {com.gathin.broadcast.Stories.SYNC_TABLE, "score_overlay", com.gathin.broadcast.Stories.KEY_TABLE, "b"},
+            {com.gathin.broadcast.Stories.SYNC_FT, "score_overlay", com.gathin.broadcast.Stories.KEY_FT, "b"},
             {"board.fotmob", "score_overlay", "fotmob", "b"},
             {"board.seethrough", "score_overlay", "see_through", "b"},
             // Notifications: out of the board or up on the screen, and where (a board at the top, at the bottom): PopUps.

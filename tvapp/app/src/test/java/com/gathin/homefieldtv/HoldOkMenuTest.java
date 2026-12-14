@@ -244,7 +244,10 @@ public class HoldOkMenuTest {
                 "Back to the standard places:  ‹  Every channel  ›  ·  OK: put them back",
                 "Try scoreboards  ·  OK: every look, size and competition, kept only if you save",
                 "Match centre  ·  OK: stats, line-ups, table and timeline, in step with your picture",
-                "Family predictions:  ‹  On  ›  ·  OK: predict the score before kick-off"}, BoardMenu.menuLines(m));
+                "Family predictions:  ‹  On  ›  ·  OK: predict the score before kick-off",
+                "Goal replay card:  ‹  On  ›  ·  how a goal happened, half a minute after it",
+                "Live table:  ‹  On  ›  ·  as it stands, once a game, late on or after a big goal",
+                "Full-time summary:  ‹  On  ›  ·  the score, scorers, man of the match and the table"}, BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));
         assertEquals("Live, no delay", BoardMenu.usualWords(0));
@@ -632,7 +635,7 @@ public class HoldOkMenuTest {
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(BoardPrefs.Place.standard().bh, BoardPrefs.place(app, key).bh, 1e-6f);
         assertEquals(BoardPrefs.Place.standard().lx, BoardPrefs.place(app, key).lx, 1e-6f);
-        // The last line (Family predictions) is the last: Down stays there.
+        // The last line is the last: Down stays there.
         downTo(a, b, BoardMenu.LINES - 1);
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals(BoardMenu.LINES - 1, b.menu.at);

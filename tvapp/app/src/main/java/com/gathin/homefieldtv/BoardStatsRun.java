@@ -195,10 +195,16 @@ final class BoardStatsRun {
         return true;
     }
 
-    /** Pure but for the switches: only the stats whose group is switched on. */
+    /**
+     * Pure but for the switches: only the stats whose group is switched on; the table as it stands left to the live
+     * table's own card when that is on (StoryRun.keepStat: one table a game, never both).
+     */
     List<String[]> filter(List<String[]> pick) {
         List<String[]> out = new ArrayList<>();
-        for (String[] s : pick) if (BoardPrefs.statOn(c, SideStats.groupOf(s[0]))) out.add(s);
+        boolean table = BoardPrefs.storyOn(c, com.gathin.broadcast.Stories.KEY_TABLE);
+        for (String[] s : pick) {
+            if (BoardPrefs.statOn(c, SideStats.groupOf(s[0])) && com.gathin.broadcast.StoryRun.keepStat(s[0], table)) out.add(s);
+        }
         return out;
     }
 

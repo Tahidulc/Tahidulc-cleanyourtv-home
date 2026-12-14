@@ -38,6 +38,10 @@ final class TvSettingsList {
             {"board.stat.after", "scoreboard", "stat_" + com.gathin.broadcast.SideStats.AFTER, "b"},
             // Family predictions (FamilyPicks), on unless switched off.
             {com.gathin.broadcast.FamilyPicks.SYNC, "scoreboard", com.gathin.broadcast.FamilyPicks.KEY, "b"},
+            // The story cards: a goal's How it happened, the live table, the full-time summary (Stories), on unless off.
+            {com.gathin.broadcast.Stories.SYNC_REPLAY, "scoreboard", com.gathin.broadcast.Stories.KEY_REPLAY, "b"},
+            {com.gathin.broadcast.Stories.SYNC_TABLE, "scoreboard", com.gathin.broadcast.Stories.KEY_TABLE, "b"},
+            {com.gathin.broadcast.Stories.SYNC_FT, "scoreboard", com.gathin.broadcast.Stories.KEY_FT, "b"},
     };
 
     private static SharedPreferences prefs(Context c, String file) {

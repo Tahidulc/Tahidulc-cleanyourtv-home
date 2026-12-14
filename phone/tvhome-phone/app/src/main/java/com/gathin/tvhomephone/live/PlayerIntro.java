@@ -366,7 +366,10 @@ final class PlayerIntro {
         // The full-time graphics: the standings noted while the game is on, and the run due as full time reaches the picture
         // (the scoreboard and the pop-up having no part in it).
         if (!now.isEmpty() && !"ft".equals(now)) com.gathin.broadcast.FullTimeFeed.watch(g.id, g.slug, g.homeId, g.awayId);
-        if (com.gathin.broadcast.FullTime.due(kind, true)) fullTimeDue(g);
+        if (com.gathin.broadcast.FullTime.due(kind, true)) {
+            fullTimeSeen.accept(g);
+            fullTimeDue(g);
+        }
         if (kind != null && popupOn(a)) popup(g, kind, momentScore(kind, g), null, null);
         if ("pre".equals(now) && g.kickoff > 0 && lineupsOn(a) && Moments.lineupsDue(lineupsStyle(a), g.kickoff - screenNow)) lineups(g);
         if ("pre".equals(now) && g.kickoff > 0 && matchOn(a) && Moments.matchWarm(g.kickoff - screenNow)) warmMatch(g);
@@ -636,6 +639,15 @@ final class PlayerIntro {
         inReplay = s == null ? () -> false : s;
     }
 
+    /** Full time reached the picture (the scoreboard's full-time card, BoardStories), and whether that card holds the run. */
+    private Consumer<Game> fullTimeSeen = g -> { };
+    private java.util.function.Predicate<String> ftHeld = id -> false;
+
+    void fullTimeCard(Consumer<Game> seen, java.util.function.Predicate<String> held) {
+        fullTimeSeen = seen == null ? g -> { } : seen;
+        ftHeld = held == null ? id -> false : held;
+    }
+
     // ---- showing ------------------------------------------------------------------------------------------------------
 
     /** Pure: an ESPN colour ("ffff00", "#ff0000") as ARGB; 0 when there is none. */
@@ -895,7 +907,7 @@ final class PlayerIntro {
                 endFullTime();
                 return;
             }
-            if (d.making || d.cfg == null || showing() || fetching || !canShow.getAsBoolean()) {
+            if (d.making || d.cfg == null || showing() || fetching || !canShow.getAsBoolean() || ftHeld.test(d.g.id)) {
                 h.postDelayed(this, 1_000L);
                 return;
             }

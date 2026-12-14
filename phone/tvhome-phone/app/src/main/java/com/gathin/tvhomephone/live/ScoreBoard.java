@@ -498,6 +498,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      * in the player's layout beside pop (the host adds it just over the board's view). Not added: beside the board always.
      */
     final BoardStats statsPop;
+    /** The story cards over the picture (BoardStories), added to the root by the host after the stats' pop-up. */
+    final BoardStories stories;
     /** The line-ups, as the TV's card, beside it. */
     final BoardLineups lineups;
     /** Under it: a penalty shootout's kicks while one is on. */
@@ -616,6 +618,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             }
             draw(now);
             varTick(now);
+            stories.tick(now);
             // A pop-up on screen goes with the board's layer (the small window, the picture's own pop-ups over it).
             if (cur == pop && pop.isOut() && (view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0f)) hideDrop();
             h.postDelayed(this, 250);
@@ -683,6 +686,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             return true;
         });
         view.addView(bug, new FrameLayout.LayoutParams(-2, Math.round(30 * d)));
+        // The story cards (a goal's "How it happened", the live table, the full-time summary): on the host's root.
+        stories = new BoardStories(ctx, storiesHost());
     }
 
     // ---- where it stands, and the room round it -------------------------------------------------------------------
@@ -1108,6 +1113,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         yellowsWaiting.clear();
         held.clear();
         varHeld.clear();
+        stories.gone();
         PhoneKits.stop(src.kitRoot());
     }
 
@@ -1126,6 +1132,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             foldStats(null);
             lineupsGone();
             under.gone();
+            stories.gone();
             PhoneKits.stop(src.kitRoot());   // a goal's shirt would cover the small picture
         }
     }
@@ -1389,6 +1396,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                         if (changed != null) changed.run();
                         caption(g, side);
                         if (channelGame) src.goalShown(g, side);
+                        if (g.id.equals(lastId)) stories.goal(g, side, now);
                     }
                 }
                 lastShownId = g.id;
@@ -1400,6 +1408,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 // Where the picture is (its clock the channel's own while it is read off it): what waits for it comes now.
                 if (g.id != null && g.id.equals(lastId)) {
                     picture = picture(g, l.clock, now, channelGame && screen.reading(now), screen.behind());
+                    storyGame = g;
                     if (lastGot != null && g.id.equals(lastGot.id) && lastGot.state != Game.PRE) {
                         picture.scoresHome = lastGot.homeScore;
                         picture.scoresAway = lastGot.awayScore;
@@ -1552,7 +1561,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      */
     private void maybeShotMap(Game g) {
         if (small || preview || hidden || !shotMap(c) || g == null || g.id == null || !g.id.equals(shotsFor) || shots.isEmpty()) return;
-        if (dropping || mapView != null || lineupsUp() || statsUp() || bug.closing() || !boardUp()) return;
+        if (dropping || mapView != null || lineupsUp() || statsUp() || bug.closing() || !boardUp() || stories.busy()) return;
         String half = g.state == Game.POST ? "ft" : g.halftime ? "ht" : null;
         if (half == null || holdBreak) return;
         boolean statsDone = statsShown.contains(lastId + "|" + half) || statsPick(half).isEmpty();
@@ -1937,7 +1946,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      */
     private void maybeStats(Game g, long now) {
         if (!statsSideOn(c)) return;
-        if (small || preview || hidden || dropping || lineupsUp() || statsUp() || bug.closing() || !boardUp()) return;
+        if (small || preview || hidden || dropping || lineupsUp() || statsUp() || bug.closing() || !boardUp() || stories.busy()) return;
         if (!lastId.equals(statsFor) || now - goalShownAt < 90_000L || statsNow().isEmpty()) return;
         boolean pre = g.state == Game.PRE;
         if (!pre && screen.ahead(now)) return;
@@ -2149,7 +2158,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             if (dh != null) out.put("Goal drought home", dh);
             if (da != null) out.put("Goal drought away", da);
         }
-        if (lastSum != null && g.id.equals(sumFor) && lastSum.standings != null && hg >= 0 && ag >= 0) {
+        if (lastSum != null && g.id.equals(sumFor) && lastSum.standings != null && hg >= 0 && ag >= 0
+                && com.gathin.broadcast.StoryRun.keepStat("As it stands", BoardStories.on(c, com.gathin.broadcast.Stories.KEY_TABLE))) {
             String[] t = com.gathin.broadcast.MatchStats.asItStands(lastSum.standings, g.homeId, g.awayId, hg, ag, hc, ac);
             if (t != null) out.put("As it stands", t);
         }
@@ -2174,7 +2184,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             bug.weather(sky);
         }
         // The stats wait: something out beside the board, a goal just in, the scores ahead of the picture.
-        if (!statsSideOn(c) || dropping || lineupsUp() || statsUp() || bug.closing()) return;
+        if (!statsSideOn(c) || dropping || lineupsUp() || statsUp() || bug.closing() || stories.busy()) return;
         if (now - goalShownAt < 90_000L || screen.ahead(now)) return;
         // The quick line after a card or a substitution, its fouls as the picture has them.
         if (quick != null) {
@@ -2280,6 +2290,88 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 : (g.homeName != null && !g.homeName.isEmpty() ? g.homeName : g.home);
         if (card) return com.gathin.broadcast.SideStats.afterCard(team, red, nth, com.gathin.broadcast.SideStats.fouls(by, side));
         return com.gathin.broadcast.SideStats.afterSubs(team, nth, g.period > 2);
+    }
+
+    // ---- the story cards (BoardStories) ------------------------------------------------------------------------------
+
+    /** The board's own game as last drawn on the picture (the story cards'). */
+    private Game storyGame;
+
+    private BoardStories.Host storiesHost() {
+        return new BoardStories.Host() {
+            @Override public Game game() {
+                Game g = storyGame;
+                return mode == FOOTBALL_MODE && g != null && g.id != null && g.id.equals(lastId) ? g : null;
+            }
+
+            @Override public boolean boardUp() {
+                return ScoreBoard.this.boardUp();
+            }
+
+            @Override public boolean clear() {
+                return !small && !preview && !hidden && view.getVisibility() == View.VISIBLE && view.getAlpha() > 0f
+                        && stories.view.getParent() != null && frameW > 0 && frameH > 0;
+            }
+
+            @Override public boolean busy() {
+                return dropping || cur.isOut() || statsUp() || lineupsUp() || mapView != null || bug.closing()
+                        || why.getVisibility() == View.VISIBLE || introBusy.getAsBoolean() || play.holding(System.currentTimeMillis())
+                        || replayAway || view.getAlpha() < 1f;
+            }
+
+            @Override public com.gathin.broadcast.AsSeen.Picture picture() {
+                return picture;
+            }
+
+            @Override public Espn.Summary summary() {
+                Game g = game();
+                return g != null && g.id.equals(sumFor) ? lastSum : null;
+            }
+
+            @Override public FotMob.Match match() {
+                Game g = game();
+                return g != null && g.id.equals(labFor) ? labMatch : null;
+            }
+
+            @Override public android.graphics.Rect frame() {
+                return new android.graphics.Rect(frameX, frameY, frameX + frameW, frameY + frameH);
+            }
+
+            @Override public android.graphics.Rect board() {
+                if (!ScoreBoard.this.boardUp()) return new android.graphics.Rect();
+                int x = boardX - frameX, y = boardY - frameY;
+                return new android.graphics.Rect(x, y, x + boardW(), y + boardH());
+            }
+
+            @Override public com.gathin.broadcast.StoryArt.Look look() {
+                OverlayBug.StripLook s = bug.stripLook();
+                return com.gathin.broadcast.StoryArt.Look.of(s.ground, s.ink, s.dim, s.block, s.light, mapHome, mapAway);
+            }
+
+            @Override public Bitmap crest(boolean home) {
+                return home ? bug.homeCrest : bug.awayCrest;
+            }
+
+            @Override public boolean photos() {
+                return fotmobOn(c);
+            }
+
+            @Override public void place(com.gathin.broadcast.StoryView v, int x, int y, int w, int hh) {
+                ViewGroup.LayoutParams p = v.getLayoutParams();
+                FrameLayout.LayoutParams l = p instanceof FrameLayout.LayoutParams ? (FrameLayout.LayoutParams) p
+                        : new FrameLayout.LayoutParams(w, hh, android.view.Gravity.TOP | android.view.Gravity.START);
+                l.width = w;
+                l.height = hh;
+                l.leftMargin = x;
+                l.topMargin = y;
+                l.gravity = android.view.Gravity.TOP | android.view.Gravity.START;
+                v.setLayoutParams(l);
+            }
+
+            @Override public boolean still() {
+                return com.gathin.tvhomephone.glass.Motion.reduced(c);
+            }
+        };
     }
 
     /** The stats out now, beside the board or popped up on screen. */
@@ -4019,7 +4111,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         Drop first = drops.peekFirst();
         boolean var = first != null && (first.varCheck || first.why != null);
         // And while the classic pop-up is up, or a goal's restart pop-up is still to come: that first, then this.
-        if (replayAway || !var && (play.holding(System.currentTimeMillis()) || introBusy.getAsBoolean())) {
+        if (replayAway || !var && (play.holding(System.currentTimeMillis()) || introBusy.getAsBoolean() || stories.busy())) {
             h.postDelayed(nextDrop, 1000);
             return;
         }

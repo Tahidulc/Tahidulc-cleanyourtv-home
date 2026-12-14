@@ -526,6 +526,15 @@ final class BoardPrefs {
         prefs(c).edit().putBoolean("fulltime", on).apply();
     }
 
+    /** A story card's switch (Stories.KEY_REPLAY, KEY_TABLE, KEY_FT; synced as board.story.*): on unless off. */
+    static boolean storyOn(Context c, String key) {
+        return prefs(c).getBoolean(key, true);
+    }
+
+    static void setStoryOn(Context c, String key, boolean on) {
+        prefs(c).edit().putBoolean(key, on).apply();
+    }
+
     /** The classic line-ups before kick-off: on unless off. */
     static boolean lineupsOn(Context c) {
         return prefs(c).getBoolean("lineups", true);
