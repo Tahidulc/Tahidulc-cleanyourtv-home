@@ -36,6 +36,8 @@ final class TvSettingsList {
             {com.gathin.broadcast.PopLooks.SYNC, "scoreboard", com.gathin.broadcast.PopLooks.KEY_PICK, "s"},
             // The stats' quick line after a card or a substitution (SideStats.AFTER), on unless switched off.
             {"board.stat.after", "scoreboard", "stat_" + com.gathin.broadcast.SideStats.AFTER, "b"},
+            // Family predictions (FamilyPicks), on unless switched off.
+            {com.gathin.broadcast.FamilyPicks.SYNC, "scoreboard", com.gathin.broadcast.FamilyPicks.KEY, "b"},
     };
 
     private static SharedPreferences prefs(Context c, String file) {

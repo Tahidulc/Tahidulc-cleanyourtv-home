@@ -263,6 +263,18 @@ public class GameActivity extends AppCompatActivity {
             lp.topMargin = Ui.dp(this, 10);
             actions.addView(remind(), lp);
         }
+        // Family predictions: each profile's pick before kick-off, the leaderboard once it is over (PredictionsActivity).
+        if (Predictions.on(this) && game.state != Game.LIVE) {
+            TextView predict = Ui.text(this, (game.state == Game.PRE ? "Predict the score" : "Family predictions") + "  ›", 13.5f,
+                    getColor(R.color.text), true);
+            predict.setGravity(Gravity.CENTER);
+            predict.setBackground(Ui.fill(this, 0x33FFB547, 16));
+            predict.setPadding(Ui.dp(this, 14), Ui.dp(this, 7), Ui.dp(this, 14), Ui.dp(this, 7));
+            predict.setOnClickListener(v -> startActivity(PredictionsActivity.intent(this, game)));
+            LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            pp.topMargin = Ui.dp(this, 8);
+            actions.addView(predict, pp);
+        }
         if (actions.getChildCount() > 0) card.addView(actions, Ui.margins(this, 0, 12, 0, 0));
         hero.addView(card, Ui.matchWrap());
     }

@@ -120,6 +120,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     final BoardDrop drop;
     /** The stats beside the board a few times a game (BoardStats), and when they come out (BoardStatsRun). */
     final BoardStatsRun statsRun;
+    /** Family predictions: the leaderboard by the board at full time, and the score picker from the menu (BoardPicks). */
+    final BoardPicks picks;
     private final LogoCover logo;
     private final Card card;
     /** The scoreboard and logo menu (OK held in plain playback). */
@@ -277,6 +279,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // Before kick-off: the strip of match facts under the board, behind it (BoardPreKick)
         preKick = new BoardPreKick(tv);
         addView(preKick.strip, new LayoutParams(1, 1));
+        picks = new BoardPicks(tv);
+        addView(picks.card, new LayoutParams(1, 1));
+        preKick.extra = picks::fact;
         bug = new BoardBug(tv);
         bug.setVisibility(INVISIBLE);
         addView(bug, new LayoutParams(1, 1));
@@ -285,6 +290,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         menuArt = new CoverArt(tv);
         menu = new BoardMenu(tv, menuHost);
         addView(menu, new LayoutParams(-1, -1));
+        addView(picks.panel, new LayoutParams(-1, -1));
         editor = new BoardEditor(tv, new BoardEditor.Host() {
             @Override public void showing(com.gathin.broadcast.BoardSpec live) {
                 restyle(live == null ? MyBoardStore.inUse(getContext()) : live);
@@ -401,6 +407,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             barAway(false);
             // The lower thirds going up are let go with the rest (not shown again from the start); one still due waits.
             if (ftView != null) endFullTime();
+            picks.away();
             // What was out beside the board goes with it (the launcher's over TiviMate as its menu opens); what waits its
             // turn waits for the picture (stale ones let go then).
             if (drop.isOut()) {
@@ -477,6 +484,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         editor.close();
         closeCentre();
         card.away();
+        picks.away();
         endMove(false);
         hideAll("the live screen went (another screen, or the app left)");
         // Covered by whatever came over the live screen: shown again once it is back and the picture is clear.
@@ -565,6 +573,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         show(now, playing);
         fullTimeStep(now);
+        picks.step(now, picksBusy(), boardRect, getWidth(), getHeight(), bug::preStripLook);
         varTick(now);
         // The family's alert switches for this game, from the launcher (AlertSwitches), now and then while there is one.
         if (game != null) AlertSwitches.refresh(getContext(), game.id, game.slug);
@@ -581,6 +590,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         place = null;
         if (game != null) noteHide("another channel");
         endFullTime();
+        picks.away();
         letGo();
         nextFind = now;
         card.away();
@@ -1545,6 +1555,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // in it), and the run due as full time reaches the picture, the scoreboard on or off (never one seen only now, stale).
         if (!ph.isEmpty() && !"ft".equals(ph)) com.gathin.broadcast.FullTimeFeed.watch(g.id, g.slug, g.homeId, g.awayId);
         if (com.gathin.broadcast.FullTime.due(kind, !staleSinceStop(now))) fullTimeDue(g, r == null ? new int[]{g.homeScore, g.awayScore} : new int[]{r.home, r.away}, now);
+        // the family's predictions: the result as the picture shows it, their leaderboard once the rest has gone (BoardPicks)
+        if (com.gathin.broadcast.FullTime.due(kind, !staleSinceStop(now))) picks.fullTime(g, r == null ? new int[]{g.homeScore, g.awayScore} : new int[]{r.home, r.away}, now);
         if (!stale) {
             if (kind != null) lastChange = now;
             String[] out = momentOut(was, ph, kind, BoardPrefs.popupOn(c));
@@ -1643,6 +1655,13 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         ftDue = null;
         ftView = BroadcastView.page(getContext(), "fulltime", d.cfg, this::fullTimeGone);
         addView(ftView, indexOfChild(card), new LayoutParams(-1, -1));
+    }
+
+    /** Anything else on the picture, or the remote busy: the predictions' card waits for it (or goes as it comes). */
+    private boolean picksBusy() {
+        return !started || covered || !clear() || popupShowing() || restartWaiting() || ftDue != null || ftView != null || dropping
+                || drop.isOut() || !drops.isEmpty() || lineupsBar != null || statsRun.view.isOut() || menu.open || editor.open
+                || centreOpen() || moving != 0 || picks.panel.open || card.getVisibility() == VISIBLE;
     }
 
     private void fullTimeGone(BroadcastView v) {
@@ -3741,7 +3760,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** Whether the board has the remote now: its menu is up, the editor, or it is being moved. */
     boolean takesKeys() {
-        return !covered && (moving != 0 || menu.open || editor.open || centreOpen());
+        return !covered && (moving != 0 || menu.open || editor.open || centreOpen() || picks.panel.open);
     }
 
     /** Whether the scoreboard and logo menu is up. */
@@ -3788,6 +3807,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             editor.ok();
             return true;
         }
+        if (picks.panel.open) {
+            if (!picks.panel.ok()) card.note("Not saved", "Picks lock at kick-off");
+            return true;
+        }
         if (menu.open) {
             menu.ok();
             return true;
@@ -3814,6 +3837,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             }
         }
         if (editor.open) return editor.key(code);
+        if (picks.panel.open) return picks.panel.key(code);
         if (menu.open) return menu.key(code);
         // The match centre: the remote's while it is up; the info (TV data) key opens and closes it.
         if (code == KeyEvent.KEYCODE_TV_DATA_SERVICE) {
@@ -3832,6 +3856,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         if (editor.open) {
             editor.back();
+            return true;
+        }
+        if (picks.panel.open) {
+            picks.panel.close();
             return true;
         }
         if (menu.open) {
@@ -4292,6 +4320,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.logoWidth = Math.round(p.lw / std.lw * 100);
             m.lineups = BoardPrefs.lineupsOn(c);
             m.preKick = BoardPrefs.preKick(c);
+            m.predict = PicksStore.on(c);
             int d = InStep.delay(c, chKey);
             m.timing = d <= 0 ? "Live" : d + " s behind";
             m.usual = BoardMenu.usualWords(InStep.usual(c));
@@ -4372,6 +4401,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 case BoardMenu.M_LINEUPS: BoardPrefs.setLineupsOn(c, !BoardPrefs.lineupsOn(c)); break;
                 case BoardMenu.M_PREKICK: BoardPrefs.setPreKick(c, com.gathin.broadcast.PreKick.step(BoardPrefs.preKick(c), step)); break;
                 case BoardMenu.M_FULLTIME: BoardPrefs.setFullTimeOn(c, !BoardPrefs.fullTimeOn(c)); break;
+                case BoardMenu.M_PREDICT:
+                    PicksStore.setOn(c, !PicksStore.on(c));
+                    if (!PicksStore.on(c)) picks.away();
+                    break;
                 case BoardMenu.M_STATS:
                     BoardPrefs.setStatsOn(c, !BoardPrefs.statsOn(c));
                     if (!BoardPrefs.statsOn(c)) statsRun.gone();
@@ -4473,6 +4506,14 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     menu.close();
                     openCentre();
                     return true;
+                case BoardMenu.M_PREDICT: {
+                    // the score picker for the profile in use, before kick-off (BoardPicks)
+                    menu.close();
+                    String[] why = picks.openPicker(game, System.currentTimeMillis(),
+                            words -> card.note("Pick saved", words + " · hidden from the family until kick-off"), null);
+                    if (why != null) card.note(why[0], why[1]);
+                    return true;
+                }
                 case BoardMenu.M_TRY:
                     // the test screen over the channel, its place this channel's when saved
                     menu.close();

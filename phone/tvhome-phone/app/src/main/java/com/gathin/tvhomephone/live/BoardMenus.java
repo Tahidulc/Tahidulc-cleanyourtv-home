@@ -182,6 +182,8 @@ final class BoardMenus {
                 preWords, PreKickBoard.mode(c), v -> PreKickBoard.setMode(c, v));
         m.toggle(p, "Full-time table and stats", "Rise from the bottom of the picture when the game ends", PlayerIntro.fullTimeOn(c),
                 on -> PlayerIntro.setFullTimeOn(c, on));
+        m.toggle(p, "Family predictions", "Picks before kick-off, the leaderboard at full time", com.gathin.tvhomephone.sports.Predictions.on(c),
+                on -> com.gathin.tvhomephone.sports.Predictions.setOn(c, on));
         m.toggle(p, "VAR explained", "A check, then its decision with WHY", ScoreBoard.varExplained(c), on -> ScoreBoard.setVarExplained(c, on));
         m.toggle(p, "Penalty card", "Who won it, the likely taker and the keeper", ScoreBoard.penaltyCard(c), on -> ScoreBoard.setPenaltyCard(c, on));
         m.toggle(p, "Referee at kick-off", null, ScoreBoard.referee(c), on -> ScoreBoard.setReferee(c, on));
