@@ -41,8 +41,15 @@ public final class ComingUp {
     /** How far ahead a panel's start may be, and how many panels at most. */
     public static final long AHEAD_MS = 7L * 24 * 3_600_000L;
     public static final int MAX = 8;
-    /** Panels across at once on the TV (more come as the remote moves). */
-    public static final int ACROSS = 4;
+    /** Panels across at once in the TV's pop-up (more slide into sight as the remote moves). */
+    public static final int ACROSS = 3;
+    /**
+     * The TV's pop-up sits in the picture's bottom-left corner, out of the way: its panels at POP_SCALE of their full size,
+     * the row's left edge and its foot MARGIN design px (at 1080 high) in from the screen's left and bottom edges.
+     */
+    public static final float POP_SCALE = 0.58f, MARGIN = 48f;
+    /** The gap between two panels' rings, in a panel's own design px. */
+    public static final float GAP = 28f;
     /** A reminder's card comes this long before the start ("Starting in 5 min"). */
     public static final long LEAD_MS = 5 * 60_000L;
 
@@ -58,6 +65,11 @@ public final class ComingUp {
     public static final String FOOTBALL = "football", F1 = "f1", TENNIS = "tennis", FIGHT = "fight", NBA = "nba", NFL = "nfl",
             GOLF = "golf", CRICKET = "cricket", RUGBY = "rugby";
 
+    /** Pure: a sport of clubs or teams, whose panels show the two crests (else the competition's logo, its own mark). */
+    public static boolean teams(String sport) {
+        return FOOTBALL.equals(sport) || NBA.equals(sport) || NFL.equals(sport) || RUGBY.equals(sport) || CRICKET.equals(sport);
+    }
+
     /** One panel: a game, a race, a match or a fight on one of the family's channels. */
     public static final class Panel {
         /** Its key (the reminder's: "football:704321", "f1:2026-22"), its sport, its competition and that's logo's address. */
@@ -68,22 +80,14 @@ public final class ComingUp {
         public String status = "";
         /** Two sides (a team, a player, a fighter); a race's or a tournament's has none: away "" and its name in event. */
         public String home = "", away = "", event = "";
-        /**
-         * Each side's colour (0: none), and a photo's address for each ("": a silhouette in the colour). A race's: its two
-         * leading drivers' (its own mark while there are none). Found off the main thread (ComingUpPhotos) and put on the
-         * panel on the main thread.
-         */
+        /** Each side's colour (0: none): its crest's stand-in while it has no crest (a shield in it, the side's initials). */
         public int homeKit, awayKit;
-        public String homePhoto = "", awayPhoto = "";
-        /** Each side's crest or logo, shown in place of a player when no photo of one is found ("": the kit's silhouette). */
-        public String homeCrest = "", awayCrest = "";
         /**
-         * What each side's photo is looked for by (ComingUpPhotos): the league's ESPN path ("soccer/eng.1",
-         * "basketball/nba", "football/nfl") and each side's team there (its id or short code), whose best-known player is
-         * shown; else the person himself: his name, his ESPN id, and the photos the feed already has of him, best first.
+         * Each side's crest or logo (a club's, a team's), the picture's two halves: home at the left, away at the right. ""
+         * for none (its shield). A sport of people rather than teams (tennis, fights, a race) has none: its competition's
+         * logo stands in the middle instead, else its own mark. Never a player's photo.
          */
-        public String espnLeague = "", homeTeam = "", awayTeam = "", homeWho = "", awayWho = "", homeAthlete = "", awayAthlete = "";
-        public final List<String> homeOwn = new ArrayList<>(), awayOwn = new ArrayList<>();
+        public String homeCrest = "", awayCrest = "";
         /** The channel it is on, as the family's playlist names it, and its logo there ("": none, its name on a tag). */
         public String channel = "", channelLogo = "";
         /** What the app made it from (its item, its game), never drawn. */
@@ -257,6 +261,19 @@ public final class ComingUp {
         public boolean over(long now) {
             return closed || now - touched >= SHOW_MS;
         }
+    }
+
+    /**
+     * Pure: where the TV pop-up's panels are on a screen w by h px, n of them (at most ACROSS in sight), each pw by ph design
+     * px at full size with ring design px round each for its focus ring: {left, top, right, bottom} of the panels in sight
+     * (their bodies, the rings outside them).
+     */
+    public static float[] corner(float w, float h, int n, float pw, float ph, float ring) {
+        float u = h / 1080f, k = u * POP_SCALE;
+        int across = Math.max(1, Math.min(ACROSS, n));
+        float left = MARGIN * u, bottom = h - MARGIN * u;
+        float right = left + across * pw * k + (across - 1) * (GAP + 2f * ring) * k;
+        return new float[]{left, bottom - ph * k, Math.min(w, right), bottom};
     }
 
     /** Pure: the first panel across the screen so the focused one is in sight, across at once (as few moves as can be). */

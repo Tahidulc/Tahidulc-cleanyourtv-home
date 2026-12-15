@@ -20,7 +20,6 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 import com.gathin.broadcast.ComingUp;
-import com.gathin.broadcast.ComingUpPhotos;
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Guide;
@@ -174,7 +173,6 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 comingAsking = false;
                 String was = comingFocus < coming.size() ? coming.get(comingFocus).key : "";
                 coming = new ArrayList<>(list);
-                ComingUpPhotos.apply(coming);
                 comingFocus = 0;
                 for (int i = 0; i < coming.size(); i++) if (coming.get(i).key.equals(was)) comingFocus = i;
                 if (zone == COMING && !comingShown()) zone = LIST;
@@ -1083,27 +1081,6 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         private final ComingUp.Slide comingScroll = new ComingUp.Slide(0f), comingRing = new ComingUp.Slide(0f);
         /** The list the glides were set for (a new list: there at once). */
         private List<ComingUp.Panel> comingFor0;
-        /** A panel's players' photos found (ComingUpPhotos, main thread): put on it, it drawn again. */
-        private final ComingUpPhotos.Listener comingPhotos = key -> {
-            for (int i = 0; i < coming.size(); i++) {
-                if (!coming.get(i).key.equals(key)) continue;
-                ComingUpPhotos.apply(coming.get(i));
-                Bitmap b = comingDrawn.remove(i);
-                comingFor.remove(i);
-                if (b != null) b.recycle();
-                invalidate();
-            }
-        };
-
-        @Override protected void onAttachedToWindow() {
-            super.onAttachedToWindow();
-            ComingUpPhotos.listen(comingPhotos);
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            ComingUpPhotos.unlisten(comingPhotos);
-            super.onDetachedFromWindow();
-        }
 
         /** The row's height in design px: its heading and a panel at COMING_K with its ring's room. */
         private float comingH() {
@@ -1172,10 +1149,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 if (b == null || !want.equals(comingFor.get(i))) {
                     if (b != null) b.recycle();
                     b = comingArt.panel(p, k, focused, set, true, now,
-                            (url, w, hh) -> {
-                                Bitmap got = ComingUpPhotos.kept(url);
-                                return got != null ? got : Exec.inline ? null : Pics.get(url, w, hh, Pics.FIT, comingPics);
-                            }, false);
+                            (url, w, hh) -> Exec.inline ? null : Pics.get(url, w, hh, Pics.FIT, comingPics), false);
                     comingDrawn.put(i, b);
                     comingFor.put(i, want);
                 }

@@ -4,7 +4,6 @@ import android.content.Context;
 import android.widget.Toast;
 
 import com.gathin.broadcast.ComingUp;
-import com.gathin.broadcast.ComingUpPhotos;
 import com.gathin.broadcast.SportBoard;
 import com.gathin.tvhomephone.SyncStore;
 import com.gathin.tvhomephone.live.LiveLinks;
@@ -112,12 +111,9 @@ public final class ComingUpPhone {
         p.away = g.awayName == null ? "" : g.awayName;
         p.homeKit = hex(g.homeColor);
         p.awayKit = hex(g.awayColor);
+        // Each club's crest (the picture on the panel), never a player's photo.
         p.homeCrest = g.homeLogo == null ? "" : g.homeLogo;
         p.awayCrest = g.awayLogo == null ? "" : g.awayLogo;
-        // Each club's best-known player's photo (ComingUpPhotos: its ESPN roster, then the line-ups' sources).
-        if (g.slug != null && !g.slug.isEmpty()) p.espnLeague = "soccer/" + g.slug;
-        p.homeTeam = g.homeId == null ? "" : g.homeId;
-        p.awayTeam = g.awayId == null ? "" : g.awayId;
         p.channel = channel == null ? "" : channel;
         p.tag = g;
         return p;
@@ -135,26 +131,10 @@ public final class ComingUpPhone {
         p.status = p.live ? "Race" : "";
         p.event = w.name;
         p.channel = channel == null ? "" : channel;
-        drivers(p, F1.keptDrivers());
         return p;
     }
 
-    /** Pure: a race's panel's two pictures: the championship's two leaders (formula1.com's photo, then ESPN's headshot). */
-    static void drivers(ComingUp.Panel p, List<F1.Standing> standings) {
-        if (p == null || standings == null) return;
-        for (int i = 0; i < 2 && i < standings.size(); i++) {
-            F1.Standing st = standings.get(i);
-            List<String> own = i == 0 ? p.homeOwn : p.awayOwn;
-            own.clear();
-            String photo = F1.photo(st, 320);
-            if (photo != null) own.add(photo);
-            if (st.headshot != null && !st.headshot.isEmpty()) own.add(st.headshot);
-            if (i == 0) p.homeWho = st.name;
-            else p.awayWho = st.name;
-        }
-    }
-
-    /** Pure: a tennis match or a fight on its channel as a panel, each side's own photo. */
+    /** Pure: a tennis match or a fight on its channel as a panel (no crests: its competition's logo, else its mark). */
     static ComingUp.Panel board(String sport, String comp, SportBoard b, String channel) {
         if (b == null || b.id.isEmpty()) return null;
         ComingUp.Panel p = new ComingUp.Panel();
@@ -166,12 +146,6 @@ public final class ComingUpPhone {
         p.over = b.over();
         p.home = b.a.shortName.isEmpty() ? b.a.name : b.a.shortName;
         p.away = b.b.shortName.isEmpty() ? b.b.name : b.b.shortName;
-        p.homePhoto = b.a.photoUrl;
-        p.awayPhoto = b.b.photoUrl;
-        p.homeWho = b.a.name;
-        p.awayWho = b.b.name;
-        p.homeAthlete = b.a.athleteId;
-        p.awayAthlete = b.b.athleteId;
         p.homeKit = b.a.colour;
         p.awayKit = b.b.colour;
         p.channel = channel == null ? "" : channel;
@@ -192,12 +166,9 @@ public final class ComingUpPhone {
         p.status = p.live ? m.detail : "";
         p.home = m.homeShort.isEmpty() ? m.home : m.homeShort;
         p.away = m.awayShort.isEmpty() ? m.away : m.awayShort;
-        // Each team's star's photo (ComingUpPhotos: its ESPN roster's headshot).
-        p.espnLeague = ComingUp.NBA.equals(sport) ? "basketball/nba" : "football/nfl";
-        p.homeTeam = ComingUpPhotos.teamFromLogo(m.homeLogo);
+        // Each team's logo (the picture on the panel), never a player's photo.
         p.homeCrest = m.homeLogo == null ? "" : m.homeLogo;
         p.awayCrest = m.awayLogo == null ? "" : m.awayLogo;
-        p.awayTeam = ComingUpPhotos.teamFromLogo(m.awayLogo);
         p.channel = m.channel == null ? "" : m.channel;
         return p;
     }
@@ -227,17 +198,7 @@ public final class ComingUpPhone {
                 return Collections.emptyList();
             }
         }
-        if (kept.get("f1") != null && F1.keptDrivers() == null) {
-            try {
-                F1.drivers();
-            } catch (RuntimeException ignored) {
-                // the race's own mark
-            }
-        }
-        List<ComingUp.Panel> out = from(kept, mine(app), System.currentTimeMillis());
-        // Every panel's players' photos looked for now, on their own thread (each shown the moment it is in).
-        ComingUpPhotos.prefetch(app, out);
-        return out;
+        return from(kept, mine(app), System.currentTimeMillis());
     }
 
     // ---- a tap ------------------------------------------------------------------------------------------------------

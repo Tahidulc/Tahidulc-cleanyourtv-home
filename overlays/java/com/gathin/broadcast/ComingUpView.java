@@ -4,7 +4,9 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
+import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.RadialGradient;
 import android.graphics.Shader;
 import android.os.Handler;
 import android.os.Looper;
@@ -24,10 +26,11 @@ import java.util.Map;
 /**
  * Coming up on screen (ComingUp: what and when; ComingUpArt: how it looks), the same view on Homefield TV and the phone.
  *
- * <p>As the pop-up (POPUP): the picture dimmed under it, COMING UP with the hint and the homefield sports lockup along the
- * top, the panels side by side under it (up to four across on the TV, centred; more come into sight as the remote moves),
- * each rising and fading in one after another with a swish, and going out all together with another. Left and Right move
- * between them, OK sets a reminder (or watches one on now), Back closes it; it goes by itself 20 seconds after the last
+ * <p>As the pop-up (POPUP): on the TV, out of the way in the picture's bottom-left corner (ComingUp.corner): the panels at
+ * ComingUp.POP_SCALE of their size side by side, at most three in sight (more slide into sight as the remote moves),
+ * COMING UP with the lockup and the hint just over them, the picture darkened only behind that corner; on the phone the
+ * picture dimmed under it and COMING UP along the top. Each panel rising and fading in one after another with a swish,
+ * and going out all together with another. Left and Right move between them, OK sets a reminder (or watches one on now), Back closes it; it goes by itself 20 seconds after the last
  * key. Left and Right glide: the focus's ring and its lift slide to the next panel and the row slides to keep it in
  * sight (ComingUp.Slide: SLIDE_MS, slowing to a stop), the panels drawn once and only moved each frame (the render
  * thread draws the moved bitmaps; nothing is laid out or drawn anew as they go). On the phone the same panels slide
@@ -36,8 +39,7 @@ import java.util.Map;
  *
  * <p>As a row (ROW, the phone's Sports): the phone's own cards (ComingUpArt.card), about three quarters of the screen
  * wide, sliding the same way, a tap setting a reminder or watching. Each panel is drawn onto a bitmap once a state (and
- * again when its pictures come); nothing is made while it moves. Each panel's players' photos (ComingUpPhotos) are put on
- * it as they are found, off the main thread, and it is drawn again then.
+ * again when its pictures, the clubs' crests and the logos, come); nothing is made while it moves.
  */
 public final class ComingUpView extends View {
     /** What it asks of the app. */
@@ -53,6 +55,8 @@ public final class ComingUpView extends View {
     }
 
     public static final int POPUP = 0, ROW = 1;
+    /** The TV corner's heading at this share of its full size (a 1080-high screen's px). */
+    static final float HEAD_SCALE = 0.8f;
 
     private final int mode;
     private final boolean tv;
@@ -74,7 +78,6 @@ public final class ComingUpView extends View {
     private final ComingUp.Slide scroll = new ComingUp.Slide(0f);
     /** The remote's panel as it glides (its place in the row, between two while it moves): the ring's and the lift's. */
     private final ComingUp.Slide ringAt = new ComingUp.Slide(0f);
-    private final ComingUpPhotos.Listener photos = this::photoFound;
     private Bitmap header;
     private int headerW = -1;
     private final Runnable check = this::check;
@@ -96,9 +99,9 @@ public final class ComingUpView extends View {
         this.host = host;
     }
 
-    /** Where the pictures come from (the app's own cache, decoded at the size shown); the players' photos found first. */
+    /** Where the pictures (the crests, the logos) come from: the app's own cache, decoded at the size shown. */
     public void setPics(ComingUpArt.Pics pics) {
-        this.pics = ComingUpPhotos.pics(pics);
+        this.pics = pics;
     }
 
     /** The swish as it comes and goes (the board's swishes' switch). */
@@ -114,7 +117,6 @@ public final class ComingUpView extends View {
     /** The panels shown (the row's, or the pop-up's before show()). */
     public void setPanels(List<ComingUp.Panel> list) {
         panels = list == null ? new ArrayList<>() : new ArrayList<>(list);
-        ComingUpPhotos.apply(panels);
         forget();
         if (run != null) run = new ComingUp.Run(panels.size(), SystemClock.uptimeMillis());
         first = 0;
@@ -141,24 +143,6 @@ public final class ComingUpView extends View {
         for (Integer i : new ArrayList<>(missing)) drop(i);
         missing.clear();
         invalidate();
-    }
-
-    /** A panel's photos found (ComingUpPhotos, main thread): put on it and it drawn again. */
-    private void photoFound(String key) {
-        boolean any = false;
-        for (int i = 0; i < panels.size(); i++) {
-            if (!panels.get(i).key.equals(key)) continue;
-            ComingUpPhotos.apply(panels.get(i));
-            drop(i);
-            any = true;
-        }
-        if (any) invalidate();
-    }
-
-    @Override protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        ComingUpPhotos.listen(photos);
-        ComingUpPhotos.apply(panels);
     }
 
     private void drop(int i) {
@@ -311,9 +295,22 @@ public final class ComingUpView extends View {
 
     // ---- sizes ------------------------------------------------------------------------------------------------------
 
-    /** A TV panel's px a design px: the screen's height over 1080 (on a phone, so the panels fill 62 % of it). */
+    /** The TV pop-up's corner pop-up: its panels small, in the bottom-left corner. */
+    private boolean corner() {
+        return tv && mode == POPUP;
+    }
+
+    /** The panels in sight in the TV's corner: {left, top, right, bottom} (ComingUp.corner). */
+    private float[] cornerBox() {
+        return ComingUp.corner(getWidth(), getHeight(), panels.size(), ComingUpArt.W, ComingUpArt.H, ComingUpArt.RING);
+    }
+
+    /**
+     * A TV panel's px a design px: the screen's height over 1080 at ComingUp.POP_SCALE (on a phone, so the panels fill 62 %
+     * of it).
+     */
     private float k() {
-        if (tv) return getHeight() / 1080f;
+        if (tv) return getHeight() / 1080f * ComingUp.POP_SCALE;
         return Math.min(getHeight() * 0.62f / (ComingUpArt.H + 2 * ComingUpArt.RING), getWidth() * 0.6f / (ComingUpArt.W + 2 * ComingUpArt.RING));
     }
 
@@ -322,16 +319,13 @@ public final class ComingUpView extends View {
     }
 
     private float gap() {
-        return mode == ROW ? 12f * dp : 28f * k();
+        return mode == ROW ? 12f * dp : ComingUp.GAP * k();
     }
 
     /** The row's first card's left (px). */
     private float lead() {
         if (mode == ROW) return 16f * dp;
-        if (tv) {
-            int across = Math.min(ComingUp.ACROSS, panels.size());
-            return (getWidth() - across * slotW() - (across - 1) * gap()) / 2f;
-        }
+        if (tv) return cornerBox()[0] - ComingUpArt.RING * k();
         // The phone's pop-up. Upright, the panel sits in the middle with its neighbours peeking; on its side,
         // as many as fit are centred, and when there are more they start at the margin and scroll in.
         float side = 16f * dp, room = getWidth() - 2f * side;
@@ -355,7 +349,19 @@ public final class ComingUpView extends View {
     @Override protected void onSizeChanged(int w, int hh, int ow, int oh) {
         super.onSizeChanged(w, hh, ow, oh);
         forget();
-        dim.setShader(new LinearGradient(0, 0, 0, hh, 0x33000000, 0xA6000000, Shader.TileMode.CLAMP));
+        if (corner()) {
+            // Darkened only behind the corner (rising from the bottom-left, gone by the screen's middle): the picture
+            // stays clear.
+            float u = hh / 1080f;
+            RadialGradient g = new RadialGradient(0f, hh, 1250f * u, new int[]{0xB8000000, 0x8C000000, 0x00000000},
+                    new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+            Matrix m = new Matrix();
+            m.setScale(1f, 0.62f, 0f, hh);
+            g.setLocalMatrix(m);
+            dim.setShader(g);
+        } else {
+            dim.setShader(new LinearGradient(0, 0, 0, hh, 0x33000000, 0xA6000000, Shader.TileMode.CLAMP));
+        }
     }
 
     // ---- drawing ----------------------------------------------------------------------------------------------------
@@ -406,17 +412,33 @@ public final class ComingUpView extends View {
             c.drawRect(0, 0, getWidth(), getHeight(), dim);
             // COMING UP, the hint and the Homefield sports lockup over the panels (the TV's at its place, the phone's just
             // above the panel, its sides at the screen's margins).
-            float k = tv ? k() : Math.min(k() * 1.15f, 1.6f * dp);
-            if (header == null || headerW != getWidth()) {
-                if (header != null) header.recycle();
-                header = Bitmap.createBitmap(getWidth(), Math.round(70f * k), Bitmap.Config.ARGB_8888);
-                float side = tv ? 120f * k : 16f * dp;
-                art.header(new Canvas(header), side, getWidth() - side, 35f * k, k, tv);
-                headerW = getWidth();
+            float k = tv ? getHeight() / 1080f : Math.min(k() * 1.15f, 1.6f * dp);
+            float hx = 0f, hy;
+            if (tv) {
+                // Over the row, as wide as three panels, its foot just over the panels' rings.
+                float[] full = ComingUp.corner(getWidth(), getHeight(), ComingUp.ACROSS, ComingUpArt.W, ComingUpArt.H, ComingUpArt.RING);
+                float hk = k * HEAD_SCALE;
+                if (header == null || headerW != getWidth()) {
+                    if (header != null) header.recycle();
+                    header = Bitmap.createBitmap(Math.max(1, Math.round(full[2] - full[0])), Math.round(ComingUpArt.CORNER_HEAD * hk),
+                            Bitmap.Config.ARGB_8888);
+                    art.cornerHeader(new Canvas(header), 0f, header.getWidth(), 0f, hk, true);
+                    headerW = getWidth();
+                }
+                hx = full[0];
+                hy = full[1] - ComingUpArt.RING * k() - 6f * k - header.getHeight();
+            } else {
+                if (header == null || headerW != getWidth()) {
+                    if (header != null) header.recycle();
+                    header = Bitmap.createBitmap(getWidth(), Math.round(70f * k), Bitmap.Config.ARGB_8888);
+                    float side = 16f * dp;
+                    art.header(new Canvas(header), side, getWidth() - side, 35f * k, k, false);
+                    headerW = getWidth();
+                }
+                hy = Math.max(8f * dp, (getHeight() - (ComingUpArt.H + 2 * ComingUpArt.RING) * k()) / 2f - 76f * k);
             }
             bmp.setAlpha(Math.round(255 * Math.min(Math.max(0f, (t - shownAt - 200f) / 300f), fade)));
-            float hy = tv ? 155f * k : Math.max(8f * dp, (getHeight() - (ComingUpArt.H + 2 * ComingUpArt.RING) * k()) / 2f - 76f * k);
-            c.drawBitmap(header, 0, hy, bmp);
+            c.drawBitmap(header, hx, hy, bmp);
             if (t - shownAt < 520L) moving = true;
         }
         int focus = run == null ? -1 : run.focus;
@@ -436,7 +458,14 @@ public final class ComingUpView extends View {
         }
         float ring = focus < 0 ? -1f : ringAt.at(t);
         if (focus >= 0 && ringAt.moving(t)) moving = true;
-        float lead = lead(), top = mode == ROW ? 0f : tv ? 220f * k() - ComingUpArt.RING * k() : (getHeight() - (ComingUpArt.H + 2 * ComingUpArt.RING) * k()) / 2f;
+        float lead = lead(), top = mode == ROW ? 0f : tv ? cornerBox()[1] - ComingUpArt.RING * k() : (getHeight() - (ComingUpArt.H + 2 * ComingUpArt.RING) * k()) / 2f;
+        if (corner()) {
+            // Only the panels in the corner's row show (more slide in from its edges): room for the rings and the lift.
+            float[] box = cornerBox();
+            float room = (ComingUpArt.RING + 14f) * k();
+            c.save();
+            c.clipRect(box[0] - room, 0f, box[2] + room, getHeight());
+        }
         float rise = still ? 0f : ComingUp.RISE * (mode == ROW ? 0f : tv ? k() : k());
         boolean glide = mode == POPUP && tv && !going;
         float ringA = 0f, ringDy = 0f;
@@ -476,6 +505,7 @@ public final class ComingUpView extends View {
             art.ring(c, rx, top + ringDy, k(), ringA);
             c.restore();
         }
+        if (corner()) c.restore();
         if (moving || dragging) postInvalidateOnAnimation();
     }
 
@@ -570,7 +600,6 @@ public final class ComingUpView extends View {
     }
 
     @Override protected void onDetachedFromWindow() {
-        ComingUpPhotos.unlisten(photos);
         h.removeCallbacks(check);
         super.onDetachedFromWindow();
     }

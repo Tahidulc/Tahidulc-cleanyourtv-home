@@ -99,52 +99,37 @@ public class ComingUpPhoneTest {
         assertEquals(Arrays.asList("game:2", "game:tennis:t1", "game:1", "game:f1:" + w.race / MIN, "game:5"), keys);
         ComingUp.Panel tennisPanel = got.get(1);
         assertEquals("http://logos.example/ng1.png", tennisPanel.channelLogo);
-        assertEquals("http://photos.example/brook.png", tennisPanel.homePhoto);
+        assertEquals("never a player's photo", "", tennisPanel.homeCrest);
         assertTrue(got.get(3).solo());
         assertEquals("Harbour Grand Prix", got.get(3).title());
     }
 
-    @Test public void everyPanelSaysWhoseRealPhotoToLookFor() {
+    @Test public void everyPanelShowsTheCrestsNeverAPlayersPhoto() {
         long now = System.currentTimeMillis();
-        // Football: no more kit silhouettes alone: each club's ESPN roster, its best-known player's photo.
+        // Football: each club's crest.
         Game g = game("9", now + HOUR, Game.PRE);
-        g.homeId = "901";
-        g.awayId = "902";
+        g.homeLogo = "http://crests.example/harbour.png";
+        g.awayLogo = "http://crests.example/riverside.png";
         ComingUp.Panel p = ComingUpPhone.game(g, "Northgate Sports 1");
-        assertEquals("soccer/eng.1", p.espnLeague);
-        assertEquals("901", p.homeTeam);
-        assertEquals("902", p.awayTeam);
-        // A fight: each fighter's own photo, his ESPN id and name.
+        assertEquals("http://crests.example/harbour.png", p.homeCrest);
+        assertEquals("http://crests.example/riverside.png", p.awayCrest);
+        // A fight: no crests and no photos (its competition's logo, else its mark).
         SportBoard b = new SportBoard();
         b.id = "f1";
         b.a.name = "Rex Red";
-        b.a.athleteId = "31";
         b.a.photoUrl = "https://a.espncdn.com/i/headshots/mma/players/full/31.png";
         b.b.name = "Bo Blue";
-        b.b.athleteId = "32";
         ComingUp.Panel f = ComingUpPhone.board(ComingUp.FIGHT, "Fight Night", b, "Northgate Sports 2");
-        assertEquals("Rex Red", f.homeWho);
-        assertEquals("31", f.homeAthlete);
-        assertEquals("32", f.awayAthlete);
-        // The NFL: each team's roster by its code.
+        assertEquals("", f.homeCrest);
+        assertEquals("", f.awayCrest);
+        // The NFL: each team's logo.
         MoreSports.Match m = new MoreSports.Match();
         m.id = "5";
         m.homeLogo = "https://a.espncdn.com/i/teamlogos/nfl/500/gul.png";
         m.awayLogo = "https://a.espncdn.com/i/teamlogos/nfl/500/owl.png";
         ComingUp.Panel n = ComingUpPhone.match("nfl", m);
-        assertEquals("football/nfl", n.espnLeague);
-        assertEquals("gul", n.homeTeam);
-        assertEquals("owl", n.awayTeam);
-        // A race: its two leading drivers.
-        ComingUp.Panel race = new ComingUp.Panel();
-        F1.Standing lead = new F1.Standing(), second = new F1.Standing();
-        lead.name = "Lead Driver";
-        lead.headshot = "https://a.espncdn.com/i/headshots/rpm/players/full/1.png";
-        second.name = "Second Driver";
-        ComingUpPhone.drivers(race, Arrays.asList(lead, second));
-        assertEquals("Lead Driver", race.homeWho);
-        assertEquals("Second Driver", race.awayWho);
-        assertTrue(race.homeOwn.contains(lead.headshot));
+        assertEquals(m.homeLogo, n.homeCrest);
+        assertEquals(m.awayLogo, n.awayCrest);
     }
 
     @Test public void theRowAndThePopUpShareTheReminder() throws Exception {
