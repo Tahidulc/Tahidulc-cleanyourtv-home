@@ -112,6 +112,10 @@ final class BoardMenu extends View {
         String notifySize = com.gathin.broadcast.PopUps.sizeWords(com.gathin.broadcast.PopUps.SIZE_HALF);
         /** Whether the notifications pop up on the screen (where they go applies only then). */
         boolean notifyScreen;
+        /** The pop-ups' look on screen, in words (PopUps.lookWords: Broadcast, the default, or Match my scoreboard). */
+        String notifyLook = com.gathin.broadcast.PopUps.lookWords(com.gathin.broadcast.PopUps.LOOK_BROADCAST);
+        /** The match card before kick-off, at half time and at full time, its stats after it (MatchCard), on unless off. */
+        boolean matchCard = true;
         /** Up by hand, in words (BoardPrefs.handWords). */
         String hand = "Off";
         /** The goal animation chosen, in words (GoalLooks.name). */
@@ -147,9 +151,11 @@ final class BoardMenu extends View {
             M_COMING_UP = 61,
             // the logo's cover only while a match is on
             M_COVER_MATCHES = 62,
-            // the card reveal before a moment's stats: the fixture poster or the classic card (FixturePosters)
-            M_REVEAL = 63;
-    static final int LINES = 64;
+            // the pop-ups' look on screen (PopUps.LOOKS), and the match card with its stats (MatchCard)
+            M_NOTIFY_LOOK = 63, M_MATCH_CARD = 64,
+            // the card reveal at the match card's moments: the fixture poster or the classic card (FixturePosters)
+            M_REVEAL = 65;
+    static final int LINES = 66;
 
     // ---- where each setting is ------------------------------------------------------------------------------------------
 
@@ -168,10 +174,10 @@ final class BoardMenu extends View {
             "Words, tag, background, extras", "Choose a game, my team, reset"};
     /** Each page's rows, in order (the two editors' first row is their card's own line). */
     static final int[][] PAGES = {
-            {M_NOTIFY, M_NOTIFY_AT, M_NOTIFY_SIZE, M_VAR, M_POPUPS, M_GOAL, M_ALERTS, M_COMING_UP},
+            {M_NOTIFY, M_NOTIFY_AT, M_NOTIFY_SIZE, M_NOTIFY_LOOK, M_VAR, M_POPUPS, M_GOAL, M_ALERTS, M_COMING_UP},
             {M_SOUND, M_SWISH},
-            {M_PREKICK, M_LINEUPS, M_PREDICT, M_ASK},
-            {M_STATS, M_REVEAL, M_STAT_PICK, M_SPOT, M_BANS, M_AGG, M_REPLAY, M_TICKER, M_UPNEXT, M_LIVE_TABLE, M_MATCH},
+            {M_PREKICK, M_MATCH_CARD, M_REVEAL, M_LINEUPS, M_PREDICT, M_ASK},
+            {M_STATS, M_STAT_PICK, M_SPOT, M_BANS, M_AGG, M_REPLAY, M_TICKER, M_UPNEXT, M_LIVE_TABLE, M_MATCH},
             {M_FULLTIME, M_FT_CARD},
             {M_TIMING, M_USUAL, M_NOW},
             {M_COVER_LINE_UP, M_COVER_REMOVE, M_MOVE_LOGO, M_LOGO_HERE, M_LOGO_STYLE, M_LOGO_WHAT, M_LOGO_CHANNEL, M_LOGO_TAG,
@@ -326,7 +332,7 @@ final class BoardMenu extends View {
             case M_BOARD: case M_LOGO: case M_LOGO_COMP: case M_LOGO_LIVE: case M_LOGO_NEXT: case M_LOGO_PRAYER: case M_LOGO_CLOCK:
             case M_LOGO_MARKS: case M_LINEUPS: case M_ASK: case M_ALERTS: case M_VAR: case M_SWISH: case M_FULLTIME: case M_STATS:
             case M_SPOT: case M_BANS: case M_AGG: case M_PREDICT: case M_REPLAY: case M_LIVE_TABLE: case M_FT_CARD: case M_TICKER:
-            case M_UPNEXT: case M_COMING_UP: case M_COVER_MATCHES:
+            case M_UPNEXT: case M_COMING_UP: case M_COVER_MATCHES: case M_MATCH_CARD:
                 return SWITCH;
             case M_MOVE: case M_MOVE_LOGO: case M_COVER_LINE_UP: case M_COVER_REMOVE: case M_NEW: case M_NOW: case M_TRY: case M_MATCH:
                 return ACTION;
@@ -364,6 +370,7 @@ final class BoardMenu extends View {
             case M_UPNEXT: return m.upNext;
             case M_COMING_UP: return m.comingUp;
             case M_COVER_MATCHES: return m.coverMatches;
+            case M_MATCH_CARD: return m.matchCard;
             default: return false;
         }
     }
@@ -433,6 +440,8 @@ final class BoardMenu extends View {
             case M_MYTEAM: return "My team";
             case M_COMING_UP: return "Coming up pop-ups";
             case M_COVER_MATCHES: return "Only in matches";
+            case M_NOTIFY_LOOK: return "Pop-up look";
+            case M_MATCH_CARD: return "Match card";
             default: return "";
         }
     }
@@ -464,6 +473,7 @@ final class BoardMenu extends View {
             case M_NOTIFY: return m.notify;
             case M_NOTIFY_AT: return m.notifyAt;
             case M_NOTIFY_SIZE: return m.notifySize;
+            case M_NOTIFY_LOOK: return m.notifyLook;
             case M_POPUPS: return m.popups;
             case M_GOAL: return m.goalLook;
             case M_SOUND: return m.sound;
@@ -507,7 +517,7 @@ final class BoardMenu extends View {
             case M_LOOK: return "Left and Right, the board changes as you go";
             case M_LINEUPS: return "OK: show them now";
             case M_PREKICK: return "The countdown, and facts under the board";
-            case M_REVEAL: return "Before the stats at kick-off, half time and full time";
+            case M_REVEAL: return "At the match card's moments: the fixture poster, or the classic card";
             case M_MINE: return "OK: the editor, Generate, Ask AI";
             case M_NEW: return "OK: a new one in the editor";
             case M_TIMING: return "Left sooner, Right later";
@@ -542,6 +552,8 @@ final class BoardMenu extends View {
             case M_MYTEAM: return "The board in its colours when it plays";
             case M_COMING_UP: return "Games on your channels, before and after a match";
             case M_COVER_MATCHES: return "The logo cover only while a match is on";
+            case M_NOTIFY_LOOK: return m.notifyScreen ? "Broadcast, or in the board's own look" : "Only with Pop up on screen";
+            case M_MATCH_CARD: return "Before kick-off, half time and full time, then the stats";
             default: return "";
         }
     }
@@ -613,7 +625,9 @@ final class BoardMenu extends View {
                 "My team:  ‹  " + m.myTeam + "  ›  ·  the board in its colours when it plays",
                 "Coming up pop-ups:  ‹  " + onOff(m.comingUp) + "  ›  ·  games on your channels, before and after a match",
                 "Logo cover only in matches:  ‹  " + onOff(m.coverMatches) + "  ›",
-                "Card reveal:  ‹  " + com.gathin.broadcast.FixturePosters.words(m.reveal) + "  ›  ·  before the stats at kick-off, half time and full time"};
+                "Pop-up look:  ‹  " + m.notifyLook + "  ›" + (m.notifyScreen ? "" : "  ·  only with Pop up on screen"),
+                "Match card:  ‹  " + onOff(m.matchCard) + "  ›  ·  before kick-off, half time and full time, then the stats",
+                "Card reveal:  ‹  " + com.gathin.broadcast.FixturePosters.words(m.reveal) + "  ›  ·  the fixture poster, or the classic match card"};
     }
 
     private static String onOff(boolean on) {

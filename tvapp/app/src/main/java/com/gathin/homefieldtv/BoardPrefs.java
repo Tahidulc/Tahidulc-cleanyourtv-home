@@ -461,6 +461,24 @@ final class BoardPrefs {
         prefs(c).edit().putString(com.gathin.broadcast.PopUps.KEY_SIZE, com.gathin.broadcast.PopUps.size(size)).apply();
     }
 
+    /** The look of a pop-up on screen (PopUps.LOOKS: the broadcast pop-ups unless the board's own style is chosen), synced as board.notify.look. */
+    static String notifyLook(Context c) {
+        return com.gathin.broadcast.PopUps.look(prefs(c).getString(com.gathin.broadcast.PopUps.KEY_LOOK, null));
+    }
+
+    static void setNotifyLook(Context c, String look) {
+        prefs(c).edit().putString(com.gathin.broadcast.PopUps.KEY_LOOK, com.gathin.broadcast.PopUps.look(look)).apply();
+    }
+
+    /** The match card before kick-off, at half time and at full time, then the stats (MatchCard): on unless off. */
+    static boolean matchCardOn(Context c) {
+        return prefs(c).getBoolean(com.gathin.broadcast.MatchCard.KEY, true);
+    }
+
+    static void setMatchCardOn(Context c, boolean on) {
+        prefs(c).edit().putBoolean(com.gathin.broadcast.MatchCard.KEY, on).apply();
+    }
+
     /** VAR explained: a check out of the board as it starts, then the decision and its why. On unless off. */
     static boolean varExplainedOn(Context c) {
         return prefs(c).getBoolean("var", true);

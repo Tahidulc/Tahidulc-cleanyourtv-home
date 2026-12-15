@@ -156,6 +156,11 @@ final class BoardPreKick {
         return true;
     }
 
+    /** The facts made for this game (empty: none yet, or another game's), for the match card's panel before kick-off. */
+    List<PreFacts.Fact> factsFor(String gameId) {
+        return gameId != null && gameId.equals(factsFor) ? new ArrayList<>(facts) : new ArrayList<>();
+    }
+
     /** The game let go: its countdown and facts too. */
     void reset() {
         shown = new PreKick.Shown();

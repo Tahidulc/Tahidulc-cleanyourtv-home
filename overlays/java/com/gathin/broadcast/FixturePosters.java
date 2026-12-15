@@ -76,8 +76,12 @@ public final class FixturePosters {
         return PRE.equals(slot) || HT.equals(slot) || FT.equals(slot);
     }
 
-    /** The pictures are fetched from this long before kick-off (and kept for half time and full time). */
-    public static final long BUILD_MS = 20 * 60_000L;
+    /**
+     * The pictures are fetched from this long before kick-off (and kept for half time and full time): ahead of the match
+     * card's moment before kick-off, which can come from 20 minutes out (MatchCard.PRE_WINDOW_MS), so the poster is made
+     * by then.
+     */
+    public static final long BUILD_MS = 30 * 60_000L;
 
     /** Pure: whether the pictures should be fetched now: from BUILD_MS before kick-off, and all through the game. */
     public static boolean buildDue(boolean pre, long toKickoffMs) {
@@ -85,8 +89,8 @@ public final class FixturePosters {
     }
 
     /**
-     * Pure: the moment whose poster should be made now (null: none near): before kick-off from BUILD_MS out (its moment
-     * is the last ten minutes); half time's from the 38th minute of the first half and through the break; full time's
+     * Pure: the moment whose poster should be made now (null: none near): before kick-off from BUILD_MS out (the match
+     * card's moment is from 20 minutes out); half time's from the 38th minute of the first half and through the break; full time's
      * from the 83rd of the second half (and extra time) and once it is over.
      */
     public static String renderWindow(boolean pre, long toKickoffMs, boolean halftime, boolean over, int period, int minute) {

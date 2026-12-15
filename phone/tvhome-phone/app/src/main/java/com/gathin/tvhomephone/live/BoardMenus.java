@@ -138,6 +138,10 @@ final class BoardMenus {
         for (int i = 0; i < sizes.length; i++) sizeWords[i] = com.gathin.broadcast.PopUps.sizeWords(sizes[i]);
         m.choice(p, "Pop-up size", "Only with Pop up on screen: against the board's own", sizes, sizeWords, ScoreBoard.notifySize(c),
                 v -> ScoreBoard.setNotifySize(c, v));
+        // and their look on screen: the broadcast pop-ups (the default) or the board's own style, as before
+        String[] popLooks = com.gathin.broadcast.PopUps.LOOKS, lookWords = new String[popLooks.length];
+        for (int i = 0; i < popLooks.length; i++) lookWords[i] = com.gathin.broadcast.PopUps.lookWords(popLooks[i]);
+        m.choice(p, "Pop-up look", "Only with Pop up on screen", popLooks, lookWords, ScoreBoard.notifyLook(c), v -> ScoreBoard.setNotifyLook(c, v));
         m.toggle(p, "VAR explained", "A check, then its decision with WHY", ScoreBoard.varExplained(c), on -> ScoreBoard.setVarExplained(c, on));
         // the strap, the classic, the fifteen pop-up looks (PopLooks, the same on Homefield TV) and off
         String[] popStyles = com.gathin.broadcast.PopLooks.styles(), popWords = new String[popStyles.length];
@@ -169,6 +173,12 @@ final class BoardMenus {
                 new String[]{c.getString(R.string.live35_style_beam), c.getString(R.string.live35_style_stadium),
                         c.getString(R.string.live_style_studio), c.getString(R.string.live35_style_off)},
                 PlayerIntro.lineupsStyle(c), st -> PlayerIntro.setLineupsStyle(c, st));
+        m.toggle(before, "Match card", "Before kick-off, at half time and at full time, then the stats", ScoreBoard.matchCardOn(c),
+                on -> ScoreBoard.setMatchCardOn(c, on));
+        String[] revealWords = new String[com.gathin.broadcast.FixturePosters.MODES.length];
+        for (int i = 0; i < revealWords.length; i++) revealWords[i] = com.gathin.broadcast.FixturePosters.words(com.gathin.broadcast.FixturePosters.MODES[i]);
+        m.choice(before, "Card reveal", "At the match card's moments: the fixture poster, or the classic card", com.gathin.broadcast.FixturePosters.MODES,
+                revealWords, ScoreBoard.cardReveal(c), v -> ScoreBoard.setCardReveal(c, v));
         m.toggle(before, "Line-ups beside the board", "Before kick-off", ScoreBoard.lineupsOn(c), on -> ScoreBoard.setLineupsOn(c, on));
         m.toggle(before, "Family predictions", "Picks before kick-off, the leaderboard at full time", com.gathin.tvhomephone.sports.Predictions.on(c),
                 on -> com.gathin.tvhomephone.sports.Predictions.setOn(c, on));
@@ -177,10 +187,6 @@ final class BoardMenus {
         LinearLayout during = m.section("During the match", EVERY);
         m.toggle(during, c.getString(R.string.lab_stats_side), c.getString(R.string.lab_stats_side_line), ScoreBoard.statsSideOn(c),
                 on -> ScoreBoard.setStatsSideOn(c, on));
-        String[] revealWords = new String[com.gathin.broadcast.FixturePosters.MODES.length];
-        for (int i = 0; i < revealWords.length; i++) revealWords[i] = com.gathin.broadcast.FixturePosters.words(com.gathin.broadcast.FixturePosters.MODES[i]);
-        m.choice(during, "Card reveal", "Before the stats at kick-off, half time and full time", com.gathin.broadcast.FixturePosters.MODES,
-                revealWords, ScoreBoard.cardReveal(c), v -> ScoreBoard.setCardReveal(c, v));
         LinearLayout stats = m.more(during, c.getString(R.string.lab_stats_title), "Each stat the board slides out beside it");
         for (int i = 0; i < BoardLab.KEYS.length; i++) {
             String k = BoardLab.KEYS[i];

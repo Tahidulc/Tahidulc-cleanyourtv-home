@@ -238,12 +238,14 @@ final class ScoreOverlay implements ScoreBoard.Source {
         root.addView(board.pop, root.indexOfChild(board.view) + 1);
         // and the stats popping up where the notifications do (never both out at once)
         root.addView(board.statsPop, root.indexOfChild(board.pop) + 1);
+        // the match card before kick-off, at half time and at full time (MatchCard), over them over the picture
+        root.addView(board.cardView, root.indexOfChild(board.statsPop) + 1, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START));
         // the story cards (a goal's "How it happened", the live table, the full-time summary) over them, one at a time
         root.addView(board.stories.view, root.indexOfChild(board.statsPop) + 1, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START));
         // Coming up's panels (before and after the match) over all of it, the whole picture
         root.addView(board.comingUp.view, root.indexOfChild(board.stories.view) + 1, new FrameLayout.LayoutParams(-1, -1));
-        // the fixture poster before a moment's stats (kick-off, half time, full time), the whole picture, over Coming up
-        root.addView(board.poster, root.indexOfChild(board.comingUp.view) + 1, new FrameLayout.LayoutParams(-1, -1));
+        // the fixture poster in the match card's place (before kick-off, half time, full time), over the picture as the card is
+        root.addView(board.poster, root.indexOfChild(board.comingUp.view) + 1, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START));
         // full time's card first, then the full-time table and stats
         intro.fullTimeCard(board.stories::fullTime, board.stories::holdsFullTime);
         // Player in focus, cards and bans, the aggregate bar (BoardExtras): with the pop-ups, by the board or where they go

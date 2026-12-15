@@ -57,15 +57,6 @@ final class BoardStatsRun {
 
         /** A player's picture by his name and club, off the main thread; then() on the main thread with it (null: none). */
         void face(String name, String club, java.util.function.Consumer<Bitmap> then);
-
-        /**
-         * The card reveal before a moment's stats (before kick-off, half time, full time: FixturePosters.moment): true when
-         * the fixture poster is playing now, then() straight after it (main thread); false (the classic card, the stats at
-         * once) when it is switched off or not ready.
-         */
-        default boolean poster(String slot, Runnable then) {
-            return false;
-        }
     }
 
     final BoardStats view;
@@ -145,13 +136,6 @@ final class BoardStatsRun {
         String slot = SideStats.slot(pre, g.kickoff - now, live, st == AsSeen.BREAK, over, host.minute());
         if (slot == null || shown.contains(g.id + "|" + slot)) return;
         List<String[]> pick = SideStats.pick(slot, by);
-        // the fixture poster first at the game's moments, the stats straight after it (else at once, the classic card)
-        if (com.gathin.broadcast.FixturePosters.moment(slot) && !filter(pick).isEmpty() && host.poster(slot, () -> show(pick))) {
-            if (shown.size() > 80) shown.clear();
-            shown.add(g.id + "|" + slot);
-            postersPlayed++;
-            return;
-        }
         if (show(pick)) {
             if (shown.size() > 80) shown.clear();
             shown.add(g.id + "|" + slot);
@@ -186,8 +170,8 @@ final class BoardStatsRun {
         return true;
     }
 
-    /** Checks only: how many quick lines came out; how many moments opened with the fixture poster. */
-    int quicksShown, postersPlayed;
+    /** Checks only: how many quick lines came out. */
+    int quicksShown;
 
     /** Pure: the quick line after a side's card (its place among them, its side's fouls as read) or substitution; null: none. */
     static String[] quickLine(Game g, boolean red, boolean card, int side, int nth, Map<String, String[]> by) {

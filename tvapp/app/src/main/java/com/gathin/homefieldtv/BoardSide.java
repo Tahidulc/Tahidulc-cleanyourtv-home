@@ -281,6 +281,11 @@ abstract class BoardSide extends View {
         invalidate();
     }
 
+    /** A pop-up with a timeline of its own (BroadcastPop): how long coming in (else going) takes, ms; 0: the slide as usual. */
+    protected long timelineMs(boolean coming) {
+        return 0L;
+    }
+
     /** Folding back in, or gone: its own timers stopped. */
     protected void onFolding() {
     }
@@ -297,9 +302,11 @@ abstract class BoardSide extends View {
         // A pop-up fading (the lighter tiers): in over IN_MS, out over OUT_MS (PopUps); unfolding from its edge, or out of
         // the board: SLIDE_MS (PopUps.UNFOLD_MS), eased as the board's.
         boolean fade = detached && plainFade;
-        long ms = fade ? (coming ? com.gathin.broadcast.PopUps.IN_MS : com.gathin.broadcast.PopUps.OUT_MS) : SLIDE_MS;
+        // A broadcast pop-up (BroadcastPop) runs its own timeline, evenly: in over its IN_MS, out over its OUT_MS.
+        long own = fade ? 0L : timelineMs(coming);
+        long ms = fade ? (coming ? com.gathin.broadcast.PopUps.IN_MS : com.gathin.broadcast.PopUps.OUT_MS) : own > 0 ? own : SLIDE_MS;
         va.setDuration(Math.max(1, Math.round(ms * Math.abs(target - out))));
-        if (fade) va.setInterpolator(null);
+        if (fade || own > 0) va.setInterpolator(null);
         va.addUpdateListener(a -> {
             out = (float) a.getAnimatedValue();
             if (fade) {

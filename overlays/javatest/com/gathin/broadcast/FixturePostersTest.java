@@ -317,9 +317,16 @@ public class FixturePostersTest {
         assertFalse(FixturePosters.usePoster(FixturePosters.POSTER, "goal", true));
     }
 
-    @Test public void builtFromTwentyMinutesBeforeKickOffAndMadeAroundEachMoment() {
-        assertFalse(FixturePosters.buildDue(true, 25 * 60_000L));
-        assertTrue(FixturePosters.buildDue(true, 19 * 60_000L));
+    @Test public void builtAheadOfTheMatchCardsMomentAndMadeAroundEachMoment() {
+        // the match card can come from 20 minutes before kick-off: the poster is fetched and made from 30
+        assertTrue(FixturePosters.BUILD_MS > MatchCard.PRE_WINDOW_MS);
+        // the poster's moments are the match card's
+        assertEquals(MatchCard.PRE, FixturePosters.PRE);
+        assertEquals(MatchCard.HT, FixturePosters.HT);
+        assertEquals(MatchCard.FT, FixturePosters.FT);
+        assertFalse(FixturePosters.buildDue(true, 35 * 60_000L));
+        assertTrue(FixturePosters.buildDue(true, 29 * 60_000L));
+        assertEquals(FixturePosters.PRE, FixturePosters.renderWindow(true, MatchCard.PRE_WINDOW_MS, false, false, 0, -1));
         assertTrue(FixturePosters.buildDue(false, -60 * 60_000L));
         assertEquals(FixturePosters.PRE, FixturePosters.renderWindow(true, 15 * 60_000L, false, false, 0, -1));
         assertNull(FixturePosters.renderWindow(false, 0, false, false, 1, 20));

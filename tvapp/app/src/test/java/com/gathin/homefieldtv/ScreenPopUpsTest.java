@@ -219,6 +219,8 @@ public class ScreenPopUpsTest {
         assertEquals(b.leftMargin + b.width - l.dropTuck(), d.leftMargin);
 
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         assertEquals(PopUps.SCREEN, BoardPrefs.notifyMode(app));
         assertTrue(l.popsOnScreen());
         out(l, l.goalDrop(1, "J. Smith", "23'"));
@@ -336,6 +338,8 @@ public class ScreenPopUpsTest {
         }
         // On the screen itself: each place, for a board at the top and at the bottom, clear of it.
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         for (boolean top : new boolean[]{true, false}) {
             for (String place : PopUps.places(top)) {
                 BoardPrefs.setNotifyPlace(app, top, place);
@@ -361,6 +365,8 @@ public class ScreenPopUpsTest {
 
     @Test public void everyRegisteredLookDrawsItsPopUps() {
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         for (BoardBug.Style st : BoardBug.Style.values()) {
             for (boolean top : new boolean[]{true, false}) {
                 BoardLayer l = layer(st, top);
@@ -383,6 +389,8 @@ public class ScreenPopUpsTest {
 
     @Test public void theSkyLooksWearTheirOwnWhiteAndTheCompetitionsIconAlone() {
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         for (BoardBug.Style st : new BoardBug.Style[]{BoardBug.Style.SKY_STACK, BoardBug.Style.SKY_RIBBON}) {
             BoardLayer l = layer(st, true);
             BoardBug.StripLook s = l.bug.popLook();
@@ -422,6 +430,8 @@ public class ScreenPopUpsTest {
 
     @Test public void theyQueueOneAtATimeNeverOverEachOther() {
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         BoardLayer l = layer(BoardBug.Style.TEAM_CAPSULE, true);
         tv.get().setContentView(l);
         idle(100);
@@ -461,6 +471,8 @@ public class ScreenPopUpsTest {
         File out = new File(dir);
         assertTrue(out.isDirectory() || out.mkdirs());
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         BoardBug.Style[] looks = {BoardBug.Style.TILES_V2, BoardBug.Style.TEAM_CAPSULE, BoardBug.Style.STACK_CARD,
                 BoardBug.Style.BROADCAST_BAR, BoardBug.Style.CARD, BoardBug.Style.CLASSIC, BoardBug.Style.GLASS,
                 BoardBug.Style.LIGHT, BoardBug.Style.SKY_STACK, BoardBug.Style.SKY_RIBBON};

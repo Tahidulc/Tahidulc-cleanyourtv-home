@@ -87,4 +87,18 @@ public class PopUpsSyncTest {
             intro.edit().clear().commit();
         }
     }
+
+    /** The pop-ups' look and the match card's switch go and come back as the other board settings do. */
+    @Test public void theLookAndTheMatchCardGoAndComeBack() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        assertFalse(SyncSettingsList.read(c).containsKey(PopUps.SYNC_LOOK));
+        board().edit().putString(PopUps.KEY_LOOK, PopUps.LOOK_BOARD).putBoolean(com.gathin.broadcast.MatchCard.KEY, false).commit();
+        Map<String, JSONObject> mine = SyncSettingsList.read(c);
+        assertEquals(PopUps.LOOK_BOARD, mine.get(PopUps.SYNC_LOOK).getString("v"));
+        assertFalse(mine.get(com.gathin.broadcast.MatchCard.SYNC).getBoolean("v"));
+        board().edit().clear().commit();
+        SyncSettingsList.write(c, Arrays.asList(item(PopUps.SYNC_LOOK, PopUps.LOOK_BROADCAST, "s"), item(com.gathin.broadcast.MatchCard.SYNC, false, "b")));
+        assertEquals(PopUps.LOOK_BROADCAST, board().getString(PopUps.KEY_LOOK, null));
+        assertFalse(board().getBoolean(com.gathin.broadcast.MatchCard.KEY, true));
+    }
 }
