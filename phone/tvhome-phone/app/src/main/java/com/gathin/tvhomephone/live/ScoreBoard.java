@@ -3811,7 +3811,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             // Every player's photo and flag from the TV launcher's own sources, in its order (LineupSources.fill: a
             // minute at most, mostly kept since they were fetched ahead), before it comes up, as the launcher's card.
             try {
-                com.gathin.broadcast.LineupSources.fill(c, com.gathin.broadcast.LineupSources.jobs(d, g.slug), com.gathin.broadcast.LineupSources.DISK);
+                com.gathin.broadcast.LineupSources.fill(c, com.gathin.broadcast.LineupSources.jobs(d, g.slug, g.homeId, g.awayId), com.gathin.broadcast.LineupSources.DISK);
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // without what has not come
             }
@@ -3838,7 +3838,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         if (!lineupsFetched.contains(g.id) && lastSum != null && g.id.equals(sumFor) && lineupsOn(c) && com.gathin.broadcast.LineupsDue.game(g.league, g.slug, g.homeId, g.awayId)
                 && com.gathin.broadcast.LineupSources.prefetchDue(g.kickoff - System.currentTimeMillis()) && Events.lineups(g, lastSum) != null) {
             lineupsFetched.add(g.id);
-            com.gathin.broadcast.LineupSources.prefetch(c, g.id, com.gathin.broadcast.LineupSources.jobs(barData(g, lastSum), g.slug),
+            com.gathin.broadcast.LineupSources.prefetch(c, g.id, com.gathin.broadcast.LineupSources.jobs(barData(g, lastSum), g.slug, g.homeId, g.awayId),
                     com.gathin.broadcast.LineupSources.DISK);
         }
         if (!com.gathin.broadcast.LineupsDue.due(g.kickoff - screenNow) || !com.gathin.broadcast.LineupsDue.game(g.league, g.slug, g.homeId, g.awayId)) return;
