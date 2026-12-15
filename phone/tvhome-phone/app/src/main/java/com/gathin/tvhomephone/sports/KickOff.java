@@ -141,7 +141,16 @@ public final class KickOff {
         String title = r.optString("title");
         NotificationCompat.Builder b = builder(c, c.getString(R.string.f2_kickoff_title, minutes(r.optLong("at"), now)),
                 on.isEmpty() ? title : c.getString(R.string.f2_kickoff_on, title, on), id);
-        b.setContentIntent(Notifier.home(c));
+        // On one of the family's channels (a race's, a match's, a fight's set from Coming up): a tap plays it.
+        android.content.Intent watch = on.isEmpty() ? null : com.gathin.tvhomephone.live.LiveLinks.watch(c, on);
+        if (watch != null) {
+            PendingIntent pi = PendingIntent.getActivity(c, ("ko2:watch:" + id).hashCode(), watch,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            b.setContentIntent(pi);
+            b.addAction(R.drawable.live_ic_play, c.getString(R.string.f2_kickoff_watch), pi);
+        } else {
+            b.setContentIntent(Notifier.home(c));
+        }
         b.addAction(R.drawable.live_ic_close, c.getString(R.string.f2_kickoff_later), KickOffReceiver.dismiss(c, id));
         Notifier.notify(c, id(id), b);
     }

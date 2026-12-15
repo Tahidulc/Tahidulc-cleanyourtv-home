@@ -84,6 +84,8 @@ final class BoardMenu extends View {
         boolean replay = true, liveTable = true, ftCard = true;
         /** Player in focus, cards and bans, the aggregate bar (MatchExtras). */
         boolean spotlight = true, bans = true, aggregate = true;
+        /** Coming up's pop-ups (ComingUp), before and after a match. */
+        boolean comingUp = true;
         String statName = com.gathin.broadcast.SideStats.GROUPS[0][1];
         /** Back to the standard places on every channel (else this channel's); the match on the channel live now. */
         boolean every, live;
@@ -153,8 +155,10 @@ final class BoardMenu extends View {
             M_RESET = 51, M_TRY = 52, M_MATCH = 53, M_PREDICT = 54,
             // the story cards (Stories): a goal's How it happened, the live table, the full-time summary
             M_REPLAY = 55, M_LIVE_TABLE = 56, M_FT_CARD = 57,
-            M_TICKER = 58, M_UPNEXT = 59, M_MYTEAM = 60;
-    static final int LINES = 61;
+            M_TICKER = 58, M_UPNEXT = 59, M_MYTEAM = 60,
+            // Coming up: the games on the family's channels, in the build-up and after the match (ComingUp)
+            M_COMING_UP = 61;
+    static final int LINES = 62;
 
     /** The family's logo cover (Homefield's badge over the channel's own logo, CoverHere): line it up, take it off. */
     static final String COVER_LINE_UP = "Line up logo cover  ·  OK: Homefield's badge over this channel's logo",
@@ -270,7 +274,8 @@ final class BoardMenu extends View {
                 "Full-time summary:  ‹  " + onOff(m.ftCard) + "  ›  ·  the score, scorers, man of the match and the table",
                 "Score ticker:  ‹  " + onOff(m.ticker) + "  ›  ·  other games today along the bottom",
                 "Up next:  ‹  " + onOff(m.upNext) + "  ›  ·  the next game, near the end",
-                "My team:  ‹  " + m.myTeam + "  ›  ·  the board in its colours when it plays"};
+                "My team:  ‹  " + m.myTeam + "  ›  ·  the board in its colours when it plays",
+                "Coming up pop-ups:  ‹  " + onOff(m.comingUp) + "  ›  ·  games on your channels, before and after a match"};
     }
 
     private static String onOff(boolean on) {

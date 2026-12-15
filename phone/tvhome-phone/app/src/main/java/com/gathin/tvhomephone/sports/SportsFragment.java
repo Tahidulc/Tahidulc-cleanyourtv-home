@@ -47,6 +47,13 @@ public class SportsFragment extends Fragment implements SportsScreen.Host {
     private String table = "eng.1";
     /** What each part showed last (by its key), shown again at once when the page is made again. */
     private static final Map<String, Object> KEPT = new HashMap<>();
+
+    /** What each part read last this run, by its name (a copy: Coming up's panels are made from it, ComingUpPhone). Any thread. */
+    static Map<String, Object> kept() {
+        synchronized (KEPT) {
+            return new HashMap<>(KEPT);
+        }
+    }
     /** The featured game from today's football, and your club's next (the featured one when today has none). */
     private Object[] featuredToday, featuredClub, featuredLast;
 
@@ -69,7 +76,8 @@ public class SportsFragment extends Fragment implements SportsScreen.Host {
         Context c = requireContext();
         screen = new SportsScreen(c, this);
         screen.swipe.setOnRefreshListener(() -> load(true));
-        for (Map.Entry<String, Object> e : new ArrayList<>(KEPT.entrySet())) apply(e.getKey(), e.getValue());
+        for (Map.Entry<String, Object> e : kept().entrySet()) apply(e.getKey(), e.getValue());
+        upNextSoon();
         return screen.view();
     }
 
@@ -124,8 +132,11 @@ public class SportsFragment extends Fragment implements SportsScreen.Host {
                 if (my != gen || !isAdded() || screen == null) return;
                 if (--pending <= 0) screen.swipe.setRefreshing(false);
                 if (got == null) return;
-                KEPT.put(key, got);
+                synchronized (KEPT) {
+                    KEPT.put(key, got);
+                }
                 apply(key, got);
+                upNextSoon();
             });
         });
     }
@@ -181,6 +192,36 @@ public class SportsFragment extends Fragment implements SportsScreen.Host {
             default:
                 break;
         }
+    }
+
+    // ---- Coming up on your channels ---------------------------------------------------------------------------------
+
+    private final Runnable upNext = this::upNext;
+
+    /** Coming up's cards made again from what has been read (once the parts stop landing for a moment). */
+    private void upNextSoon() {
+        App.main.removeCallbacks(upNext);
+        App.main.postDelayed(upNext, 400L);
+    }
+
+    /** The cards from every part read (the family's channels looked up off the main thread: ComingUpPhone). */
+    private void upNext() {
+        if (!isAdded() || screen == null) return;
+        Context app = requireContext().getApplicationContext();
+        Map<String, Object> kept = kept();
+        int my = gen;
+        App.io.execute(() -> {
+            List<com.gathin.broadcast.ComingUp.Panel> got;
+            try {
+                got = ComingUpPhone.from(kept, ComingUpPhone.mine(app), System.currentTimeMillis());
+            } catch (RuntimeException e) {
+                return;
+            }
+            App.main.post(() -> {
+                if (my != gen || !isAdded() || screen == null) return;
+                screen.upNext(got);
+            });
+        });
     }
 
     /** The game at the top: today's (live first, your clubs' first), else your club's next. */

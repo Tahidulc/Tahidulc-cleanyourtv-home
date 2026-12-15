@@ -48,6 +48,8 @@ final class TvSettingsList {
             {com.gathin.broadcast.Stories.SYNC_REPLAY, "scoreboard", com.gathin.broadcast.Stories.KEY_REPLAY, "b"},
             {com.gathin.broadcast.Stories.SYNC_TABLE, "scoreboard", com.gathin.broadcast.Stories.KEY_TABLE, "b"},
             {com.gathin.broadcast.Stories.SYNC_FT, "scoreboard", com.gathin.broadcast.Stories.KEY_FT, "b"},
+            // Coming up's pop-ups: the games on the family's channels before and after a match (ComingUp), on unless off.
+            {com.gathin.broadcast.ComingUp.SYNC, "scoreboard", com.gathin.broadcast.ComingUp.KEY, "b"},
     };
 
     private static SharedPreferences prefs(Context c, String file) {

@@ -292,6 +292,8 @@ public class PlayerActivity extends AppCompatActivity {
                 if (extras.endAdjust()) return;
                 // A card picked on the ad-break screen: let go first.
                 if (extras.adBreakBack()) return;
+                // Coming up's panels up (before or after a match): Back closes them.
+                if (extras.closeComingUp()) return;
                 // The line-ups out beside the scoreboard: Back closes them, the channel playing on.
                 if (extras.closeLineups()) return;
                 if (extras.matchShown()) extras.closeMatch();

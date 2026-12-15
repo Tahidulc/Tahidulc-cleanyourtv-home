@@ -255,7 +255,8 @@ public class HoldOkMenuTest {
                 "Full-time summary:  ‹  On  ›  ·  the score, scorers, man of the match and the table",
                 "Score ticker:  ‹  Off  ›  ·  other games today along the bottom",
                 "Up next:  ‹  On  ›  ·  the next game, near the end",
-                "My team:  ‹  Off  ›  ·  the board in its colours when it plays"}, BoardMenu.menuLines(m));
+                "My team:  ‹  Off  ›  ·  the board in its colours when it plays",
+                "Coming up pop-ups:  ‹  On  ›  ·  games on your channels, before and after a match"}, BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));
         assertEquals("Live, no delay", BoardMenu.usualWords(0));

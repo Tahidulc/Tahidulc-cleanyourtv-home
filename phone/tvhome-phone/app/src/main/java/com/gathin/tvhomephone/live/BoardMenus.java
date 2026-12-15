@@ -210,6 +210,8 @@ final class BoardMenus {
                 on -> BoardStories.setOn(c, com.gathin.broadcast.Stories.KEY_TABLE, on));
         m.toggle(p, "Full-time summary", "The score, scorers, man of the match and the table now", BoardStories.on(c, com.gathin.broadcast.Stories.KEY_FT),
                 on -> BoardStories.setOn(c, com.gathin.broadcast.Stories.KEY_FT, on));
+        m.toggle(p, "Coming up pop-ups", "Games on your channels, before and after a match", BoardComingUp.on(c),
+                on -> BoardComingUp.setOn(c, on));
         m.toggle(p, "VAR explained", "A check, then its decision with WHY", ScoreBoard.varExplained(c), on -> ScoreBoard.setVarExplained(c, on));
         m.toggle(p, "Player spotlight", "A player in focus, about every 20 minutes", ScoreBoard.spotlightOn(c), on -> ScoreBoard.setSpotlightOn(c, on));
         m.toggle(p, "Cards and bans", "One yellow from a ban, a side's yellows", ScoreBoard.bansOn(c), on -> ScoreBoard.setBansOn(c, on));
