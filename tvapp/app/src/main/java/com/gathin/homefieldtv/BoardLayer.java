@@ -2108,6 +2108,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         String key = g.id + "|lineups";
         long now = System.currentTimeMillis();
         if (!asked && (shown.contains(key) || now - lineupsTried < Moments.RETRY_MS)) return;
+        // Coming up's panel in the same corner: due ones wait for it to go (asked again each minute); asked for, it goes
+        if (comingUp.busy()) {
+            if (!asked) return;
+            comingUp.gone();
+        }
         if (popupShowing() || lineupsOut() || !asked && drop.isOut() && !drop.showingLineups()) return;
         lineupsTried = now;
         if (!lineupsRoom()) {
@@ -2156,9 +2161,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /**
      * The line-ups with their poster first (LineupsIntro: the two sides, the countdown to kick-off on the picture's clock
-     * (own: the watched game's, behind the broadcast by the picture's delay; else real time), LINE-UPS NEXT) where the
-     * family put the pop-ups for the board where it is, clear of it; the card straight after it. After kick-off, or with
-     * no kick-off, the card alone.
+     * (own: the watched game's, behind the broadcast by the picture's delay; else real time), LINE-UPS NEXT) in the
+     * bottom-left corner (LineupsIntro.place: not where the pop-ups go; smaller there where it would take over the
+     * picture; just above the board when the board is in that corner, else right of it); the card straight after it, in
+     * the same corner. After kick-off, or with no kick-off, the card alone.
      */
     void showLineups(com.gathin.broadcast.LineupsBar.Data d, String venue, long kickoffAt, boolean own) {
         int sw = getWidth(), sh = getHeight();
@@ -2168,9 +2174,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return;
         }
         barAway(false);
-        boolean top = boardAtTop();
-        String place = BoardPrefs.notifyPlace(getContext(), top);
-        int[] at = com.gathin.broadcast.LineupsIntro.place(place, sw, sh, boardRect.left, boardRect.top, boardRect.width(), boardRect.height(),
+        int[] at = com.gathin.broadcast.LineupsIntro.place(sw, sh, boardRect.left, boardRect.top, boardRect.width(), boardRect.height(),
                 com.gathin.broadcast.LineupsIntro.scaleFor(sw));
         com.gathin.broadcast.LineupsIntro intro = new com.gathin.broadcast.LineupsIntro(getContext(),
                 com.gathin.broadcast.LineupsIntro.from(d, kickoffAt), lineupsFaces(getContext()), clock);
@@ -2180,7 +2184,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         addView(intro, indexOfChild(card), lp);
         lineupsIntro = intro;
         drop.fold(null);
-        boolean right = com.gathin.broadcast.PopUps.unfoldsFromRight(place, top, at[0], at[2], sw);
+        // from its left edge, as a pop-up in the bottom-left corner unfolds, the swish on the left
+        boolean right = com.gathin.broadcast.PopUps.unfoldsFromRight(com.gathin.broadcast.PopUps.BOTTOM_LEFT, boardAtTop(), at[0], at[2], sw);
         float pan = right ? 0.4f : -0.4f;
         introSwish(pan);
         // the card straight after, without the fixture page the poster has just said
@@ -2229,8 +2234,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     /**
-     * The line-ups card (the launcher's line-ups over apps, LineupsCard) beside the board, in line with it (on its right,
-     * else its left, else under it, as the launcher's beside its board), in the board's style's colours, its pages
+     * The line-ups card (the launcher's line-ups over apps, LineupsCard) in the bottom-left corner as the cover before it
+     * (LineupsCard.corner: just above the board when the board is in that corner, else right of it; smaller only where it
+     * would take over the picture, LineupsCard.fit), in the board's style's colours, its pages
      * turning by themselves (LineupsCard.showFor), in and out as the launcher's. Tests call it with line-ups made already.
      */
     void showBar(com.gathin.broadcast.LineupsBar.Data d) {
@@ -2249,9 +2255,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         long shows = com.gathin.broadcast.LineupsCard.showFor(data);
         if (sw <= 0 || sh <= 0 || shows <= 0) return;
         barAway(false);
-        float k = com.gathin.broadcast.LineupsCard.scaleFor(sw);
+        float k = com.gathin.broadcast.LineupsCard.fit(com.gathin.broadcast.LineupsCard.scaleFor(sw), sw, sh);
         int[] size = com.gathin.broadcast.LineupsCard.size(k);
-        int[] at = com.gathin.broadcast.LineupsCard.beside(boardRect.left, boardRect.top, boardRect.right, boardRect.bottom, sw, sh, size[0], size[1]);
+        int[] at = com.gathin.broadcast.LineupsCard.corner(sw, sh, boardRect.left, boardRect.top, boardRect.width(), boardRect.height(), k);
         com.gathin.broadcast.LineupsCard bar = new com.gathin.broadcast.LineupsCard(getContext(), data, bug.lineupsLook(), lineupsFaces(getContext()), k);
         LayoutParams lp = new LayoutParams(size[0], size[1]);
         lp.leftMargin = at[0];
@@ -2260,7 +2266,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         addView(bar, indexOfChild(card), lp);
         lineupsBar = bar;
         drop.fold(null);
-        bar.play(at[0] < boardRect.left, false, null, () -> barAway(true));
+        // in from the left, as the cover unfolds from its left edge in that corner
+        bar.play(false, false, null, () -> barAway(true));
         // its own pages end it; this, whatever has happened to them
         h.postDelayed(() -> barGone(bar), shows + com.gathin.broadcast.LineupsCard.OUT_MS);
     }
@@ -2748,7 +2755,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
      */
     private void otherLineupsUp(com.gathin.broadcast.LineupsBar.Data data, String id, int tries) {
         if (!started || !lineupsRoom() || shown.contains(id + "|lineups")) return;
-        if (popupShowing() || lineupsOut() || dropping || drop.isOut()) {
+        if (popupShowing() || lineupsOut() || dropping || drop.isOut() || comingUp.busy()) {
             if (tries < 40) h.postDelayed(() -> otherLineupsUp(data, id, tries + 1), 1_500L);
             return;
         }

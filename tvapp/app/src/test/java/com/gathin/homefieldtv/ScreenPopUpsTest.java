@@ -511,11 +511,11 @@ public class ScreenPopUpsTest {
     }
 
     /**
-     * The line-ups are the launcher's card (LineupsCard) beside the board as the launcher's is beside its own (on its
-     * right, its top level with the board's; else its left; else under it), its size from the screen's width, never over
-     * the board, inside the screen, in the board's style's colours, up for all its pages and then gone.
+     * The line-ups are the launcher's card (LineupsCard) in the bottom-left corner of the safe area (just above the board
+     * when the board is in that corner), its size from the screen's width, never over the board, in the board's style's
+     * colours, up for all its pages and then gone.
      */
-    @Test public void theLineUpsAreTheLaunchersCardBesideTheBoardUpForAllItsPages() {
+    @Test public void theLineUpsAreTheLaunchersCardInTheBottomLeftCornerUpForAllItsPages() {
         for (BoardBug.Style st : new BoardBug.Style[]{BoardBug.Style.CLASSIC, BoardBug.Style.SKY_RIBBON}) {
             for (boolean top : new boolean[]{true, false}) {
                 BoardLayer l = layer(st, top);
@@ -532,11 +532,19 @@ public class ScreenPopUpsTest {
                 Rect r = new Rect(up.getLeft(), up.getTop(), up.getRight(), up.getBottom()), board = l.boardBox();
                 assertEquals(what, size[0], r.width());
                 assertEquals(what, size[1], r.height());
-                int[] at = com.gathin.broadcast.LineupsCard.beside(board.left, board.top, board.right, board.bottom, SW, SH, r.width(), r.height());
+                int[] at = com.gathin.broadcast.LineupsCard.corner(SW, SH, board.left, board.top, board.width(), board.height(),
+                        com.gathin.broadcast.LineupsCard.scaleFor(SW));
                 assertEquals(what, at[0], r.left);
                 assertEquals(what, at[1], r.top);
                 assertFalse(what + " over the board " + r + " " + board, Rect.intersects(r, board));
-                assertTrue(what + " " + r, r.left >= 0 && r.right <= SW && r.top >= 0 && r.bottom <= SH);
+                int mx = Math.round(SW * com.gathin.broadcast.PopUps.SAFE), my = Math.round(SH * com.gathin.broadcast.PopUps.SAFE);
+                assertTrue(what + " " + r, r.left >= mx && r.right <= SW - mx && r.top >= my && r.bottom <= SH - my);
+                // the corner: its foot on the safe area's, or just above a board at the foot
+                assertEquals(what, mx, r.left);
+                boolean inCorner = com.gathin.broadcast.PopUps.overlaps(mx, SH - my - r.height(), r.width(), r.height(),
+                        board.left - com.gathin.broadcast.PopUps.gap(r.height(), SH), board.top - com.gathin.broadcast.PopUps.gap(r.height(), SH),
+                        board.width() + 2 * com.gathin.broadcast.PopUps.gap(r.height(), SH), board.height() + 2 * com.gathin.broadcast.PopUps.gap(r.height(), SH));
+                assertEquals(what, inCorner ? board.top - com.gathin.broadcast.PopUps.gap(r.height(), SH) : SH - my, r.bottom);
                 long shows = com.gathin.broadcast.LineupsCard.showFor(com.gathin.broadcast.LineupsCard.from(d, null, 0L));
                 assertTrue(what, shows > 60_000L);
                 idle(shows - 2_000);
@@ -573,11 +581,12 @@ public class ScreenPopUpsTest {
     }
 
     /**
-     * Before kick-off the line-ups' poster comes first (LineupsIntro), where the family put the pop-ups for the board where
-     * it is (every place, the board at the top and the bottom), inside the safe area and clear of the board; it folds away
-     * after LineupsIntro.SHOW_MS and the line-ups' card comes straight after it.
+     * Before kick-off the line-ups' poster comes first (LineupsIntro), in the bottom-left corner whatever place the family
+     * chose for the pop-ups (every place, the board at the top and the bottom), no more than half the screen's height,
+     * inside the safe area and clear of the board; it folds away after LineupsIntro.SHOW_MS and the line-ups' card comes
+     * straight after it, in the same corner.
      */
-    @Test public void theLineUpsPosterComesFirstWhereThePopUpsGoThenTheCard() {
+    @Test public void theLineUpsPosterComesFirstInTheBottomLeftCornerThenTheCard() {
         for (boolean top : new boolean[]{true, false}) {
             for (String place : com.gathin.broadcast.PopUps.places(top)) {
                 BoardLayer l = layer(BoardBug.Style.SKY_STACK, top);
@@ -590,17 +599,28 @@ public class ScreenPopUpsTest {
                 l.measure(View.MeasureSpec.makeMeasureSpec(SW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(SH, View.MeasureSpec.EXACTLY));
                 l.layout(0, 0, SW, SH);
                 Rect r = new Rect(intro.getLeft(), intro.getTop(), intro.getRight(), intro.getBottom()), board = l.boardBox();
-                int[] at = com.gathin.broadcast.LineupsIntro.place(place, SW, SH, board.left, board.top, board.width(), board.height(),
+                int[] at = com.gathin.broadcast.LineupsIntro.place(SW, SH, board.left, board.top, board.width(), board.height(),
                         com.gathin.broadcast.LineupsIntro.scaleFor(SW));
                 assertEquals(what, new Rect(at[0], at[1], at[0] + at[2], at[1] + at[3]), r);
                 assertFalse(what + " over the board " + r + " " + board, Rect.intersects(r, board));
                 int mx = Math.round(SW * com.gathin.broadcast.PopUps.SAFE), my = Math.round(SH * com.gathin.broadcast.PopUps.SAFE);
                 assertTrue(what + " " + r, r.left >= mx && r.right <= SW - mx && r.top >= my && r.bottom <= SH - my);
+                assertTrue(what + " " + r, r.height() <= SH / 2 && r.width() <= SW * 0.55f);
+                assertEquals(what, mx, r.left);
+                Rect first = r;
                 idle(com.gathin.broadcast.LineupsIntro.SHOW_MS - 1_000L);
                 assertSame(what, intro, l.lineupsIntroUp());
                 idle(1_500L);
                 assertEquals(what, null, l.lineupsIntroUp());
-                assertTrue(what, l.lineupsBarUp() instanceof com.gathin.broadcast.LineupsCard);
+                View card = l.lineupsBarUp();
+                assertTrue(what, card instanceof com.gathin.broadcast.LineupsCard);
+                // the card where the poster was: the same corner, standing on the same foot
+                l.measure(View.MeasureSpec.makeMeasureSpec(SW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(SH, View.MeasureSpec.EXACTLY));
+                l.layout(0, 0, SW, SH);
+                assertEquals(what, mx, card.getLeft());
+                assertFalse(what, Rect.intersects(new Rect(card.getLeft(), card.getTop(), card.getRight(), card.getBottom()), board));
+                if (top) assertEquals(what, first.bottom, card.getBottom());
+                ((com.gathin.broadcast.LineupsCard) card).stop();
             }
         }
         // after kick-off: the card alone

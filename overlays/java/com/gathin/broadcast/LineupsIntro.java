@@ -96,33 +96,20 @@ public final class LineupsIntro extends View {
         return h > 0 ? String.format(Locale.ROOT, "%d:%02d:%02d", h, m, sec) : String.format(Locale.ROOT, "%02d:%02d", m, sec);
     }
 
-    /**
-     * Pure: where it goes, {x, y, w, h}, on a screen sw x sh with the board at (bl, bt) bw x bh: at the pop-ups' place the
-     * family chose (kept; PopUps.at, for where the board is, as the board's own pop-ups and stats go), inside the safe
-     * area and clear of the board (its gap round it too), scaled down from its own size (k) a step at a time until it fits
-     * there. Where it fits nowhere: its smallest, kept on the screen, on the far side of the board from it.
-     */
-    public static int[] place(String kept, int sw, int sh, int bl, int bt, int bw, int bh, float k) {
-        int my = Math.round(sh * PopUps.SAFE);
-        int w = 1, h = 1;
-        for (float s = k; s > k * 0.3f; s *= 0.92f) {
-            w = Math.max(1, Math.round(W * s));
-            h = Math.max(1, Math.round(H * s));
-            int[] at = PopUps.at(kept, sw, sh, bl, bt, bw, bh, w, h);
-            if (fits(at[0], at[1], w, h, sw, sh, bl, bt, bw, bh)) return new int[]{at[0], at[1], w, h};
-        }
-        // nowhere at its place: its smallest, across the screen from the board (under one at the top, over one at the foot)
-        int g = PopUps.gap(h, sh);
-        int x = Math.max(0, Math.min(sw - w, PopUps.at(kept, sw, sh, bl, bt, bw, bh, w, h)[0]));
-        int y = PopUps.boardAtTop(bt, bh, sh) ? Math.max(bt + bh + g, my) : Math.min(bt - g - h, sh - my - h);
-        return new int[]{x, Math.max(0, Math.min(sh - h, y)), w, h};
-    }
+    /** The countdown's size in the design's pixels: the cover's words never drawn smaller than LineupsCorner.MIN_TEXT. */
+    static final float COUNTDOWN_PX = 44f;
 
-    /** Pure: whether a poster w x h at (x, y) is inside the safe area and clear of the board and its gap. */
-    static boolean fits(int x, int y, int w, int h, int sw, int sh, int bl, int bt, int bw, int bh) {
-        int mx = Math.round(sw * PopUps.SAFE), my = Math.round(sh * PopUps.SAFE), g = PopUps.gap(h, sh);
-        boolean inside = x >= mx && y >= my && x + w <= sw - mx && y + h <= sh - my;
-        return inside && !PopUps.overlaps(x, y, w, h, bl - g, bt - g, bw + 2 * g, bh + 2 * g);
+    /**
+     * Pure: where it goes, {x, y, w, h}, on a screen sw x sh with the board at (bl, bt) bw x bh: in the bottom-left corner
+     * as every line-ups page (LineupsCorner), whatever place the family chose for the pop-ups; from its own size (k),
+     * smaller in proportion where that would take more than the corner's share of the screen (LineupsCorner.fit, its
+     * countdown never under LineupsCorner.MIN_TEXT at 1080 lines); just above a board in that corner, else right of it.
+     */
+    public static int[] place(int sw, int sh, int bl, int bt, int bw, int bh, float k) {
+        float s = LineupsCorner.fit(k, W, H, COUNTDOWN_PX, sw, sh);
+        int w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s));
+        int[] at = LineupsCorner.at(sw, sh, bl, bt, bw, bh, w, h);
+        return new int[]{at[0], at[1], w, h};
     }
 
     /** How far down a player's photo begins (design pixels: near the top), and how far his half reaches under the pill. */
