@@ -26,6 +26,7 @@ final class SyncSettingsList {
             {"board.on", "score_overlay", "on", "b"},
             {"board.lineups", "score_overlay", "lineups", "b"},
             {com.gathin.broadcast.PreKick.SYNC, "score_overlay", com.gathin.broadcast.PreKick.KEY, "s"},
+            {com.gathin.broadcast.FixturePosters.SYNC, "score_overlay", com.gathin.broadcast.FixturePosters.KEY, "s"},
             {com.gathin.broadcast.Spotlight.SYNC, "score_overlay", com.gathin.broadcast.Spotlight.KEY, "b"},
             {com.gathin.broadcast.Bans.SYNC, "score_overlay", com.gathin.broadcast.Bans.KEY, "b"},
             {com.gathin.broadcast.TwoLegs.SYNC, "score_overlay", com.gathin.broadcast.TwoLegs.KEY, "b"},

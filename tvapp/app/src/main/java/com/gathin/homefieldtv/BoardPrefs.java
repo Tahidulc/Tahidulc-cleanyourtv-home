@@ -231,6 +231,18 @@ final class BoardPrefs {
         prefs(c).edit().putString(com.gathin.broadcast.PreKick.KEY, com.gathin.broadcast.PreKick.of(mode)).apply();
     }
 
+    /**
+     * The card reveal before a moment's stats (FixturePosters): the fixture poster (the default) or the classic card.
+     * The phone's "Card reveal" sets it too (board.card_reveal).
+     */
+    static String cardReveal(Context c) {
+        return com.gathin.broadcast.FixturePosters.of(prefs(c).getString(com.gathin.broadcast.FixturePosters.KEY, null));
+    }
+
+    static void setCardReveal(Context c, String mode) {
+        prefs(c).edit().putString(com.gathin.broadcast.FixturePosters.KEY, com.gathin.broadcast.FixturePosters.of(mode)).apply();
+    }
+
     /** The look (BoardBug.Style), By competition unless picked. */
     static BoardBug.Style style(Context c) {
         String s = prefs(c).getString("style", BoardBug.Style.COMPETITION.name());

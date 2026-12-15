@@ -97,6 +97,8 @@ final class BoardMenu extends View {
         String timing = "", usual = "", popups = "", sound = "";
         /** What the board shows before kick-off (PreKick: the countdown and facts, the countdown, the kick-off's time). */
         String preKick = com.gathin.broadcast.PreKick.FACTS;
+        /** The card reveal before a moment's stats (FixturePosters: the fixture poster, the classic card). */
+        String reveal = com.gathin.broadcast.FixturePosters.POSTER;
         /** Family predictions (BoardPicks): the facts' line, the picker and the leaderboard at full time. */
         boolean predict = true;
         /**
@@ -144,8 +146,10 @@ final class BoardMenu extends View {
             // Coming up: the games on the family's channels, in the build-up and after the match (ComingUp)
             M_COMING_UP = 61,
             // the logo's cover only while a match is on
-            M_COVER_MATCHES = 62;
-    static final int LINES = 63;
+            M_COVER_MATCHES = 62,
+            // the card reveal before a moment's stats: the fixture poster or the classic card (FixturePosters)
+            M_REVEAL = 63;
+    static final int LINES = 64;
 
     // ---- where each setting is ------------------------------------------------------------------------------------------
 
@@ -167,7 +171,7 @@ final class BoardMenu extends View {
             {M_NOTIFY, M_NOTIFY_AT, M_NOTIFY_SIZE, M_VAR, M_POPUPS, M_GOAL, M_ALERTS, M_COMING_UP},
             {M_SOUND, M_SWISH},
             {M_PREKICK, M_LINEUPS, M_PREDICT, M_ASK},
-            {M_STATS, M_STAT_PICK, M_SPOT, M_BANS, M_AGG, M_REPLAY, M_TICKER, M_UPNEXT, M_LIVE_TABLE, M_MATCH},
+            {M_STATS, M_REVEAL, M_STAT_PICK, M_SPOT, M_BANS, M_AGG, M_REPLAY, M_TICKER, M_UPNEXT, M_LIVE_TABLE, M_MATCH},
             {M_FULLTIME, M_FT_CARD},
             {M_TIMING, M_USUAL, M_NOW},
             {M_COVER_LINE_UP, M_COVER_REMOVE, M_MOVE_LOGO, M_LOGO_HERE, M_LOGO_STYLE, M_LOGO_WHAT, M_LOGO_CHANNEL, M_LOGO_TAG,
@@ -395,6 +399,7 @@ final class BoardMenu extends View {
             case M_LOOK: return "Board style";
             case M_LINEUPS: return "Line-ups on screen";
             case M_PREKICK: return "Before kick-off";
+            case M_REVEAL: return "Card reveal";
             case M_MINE: return "My scoreboards";
             case M_NEW: return "New scoreboard";
             case M_TIMING: return "Timing on this channel";
@@ -452,6 +457,7 @@ final class BoardMenu extends View {
             case M_LOGO_GROUND: return m.logoGround;
             case M_LOOK: return m.look;
             case M_PREKICK: return com.gathin.broadcast.PreKick.words(m.preKick);
+            case M_REVEAL: return com.gathin.broadcast.FixturePosters.words(m.reveal);
             case M_MINE: return m.mine.isEmpty() ? "None" : m.mine;
             case M_TIMING: return m.timing;
             case M_USUAL: return m.usual;
@@ -501,6 +507,7 @@ final class BoardMenu extends View {
             case M_LOOK: return "Left and Right, the board changes as you go";
             case M_LINEUPS: return "OK: show them now";
             case M_PREKICK: return "The countdown, and facts under the board";
+            case M_REVEAL: return "Before the stats at kick-off, half time and full time";
             case M_MINE: return "OK: the editor, Generate, Ask AI";
             case M_NEW: return "OK: a new one in the editor";
             case M_TIMING: return "Left sooner, Right later";
@@ -605,7 +612,8 @@ final class BoardMenu extends View {
                 "Up next:  ‹  " + onOff(m.upNext) + "  ›  ·  the next game, near the end",
                 "My team:  ‹  " + m.myTeam + "  ›  ·  the board in its colours when it plays",
                 "Coming up pop-ups:  ‹  " + onOff(m.comingUp) + "  ›  ·  games on your channels, before and after a match",
-                "Logo cover only in matches:  ‹  " + onOff(m.coverMatches) + "  ›"};
+                "Logo cover only in matches:  ‹  " + onOff(m.coverMatches) + "  ›",
+                "Card reveal:  ‹  " + com.gathin.broadcast.FixturePosters.words(m.reveal) + "  ›  ·  before the stats at kick-off, half time and full time"};
     }
 
     private static String onOff(boolean on) {

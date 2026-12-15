@@ -177,6 +177,10 @@ final class BoardMenus {
         LinearLayout during = m.section("During the match", EVERY);
         m.toggle(during, c.getString(R.string.lab_stats_side), c.getString(R.string.lab_stats_side_line), ScoreBoard.statsSideOn(c),
                 on -> ScoreBoard.setStatsSideOn(c, on));
+        String[] revealWords = new String[com.gathin.broadcast.FixturePosters.MODES.length];
+        for (int i = 0; i < revealWords.length; i++) revealWords[i] = com.gathin.broadcast.FixturePosters.words(com.gathin.broadcast.FixturePosters.MODES[i]);
+        m.choice(during, "Card reveal", "Before the stats at kick-off, half time and full time", com.gathin.broadcast.FixturePosters.MODES,
+                revealWords, ScoreBoard.cardReveal(c), v -> ScoreBoard.setCardReveal(c, v));
         LinearLayout stats = m.more(during, c.getString(R.string.lab_stats_title), "Each stat the board slides out beside it");
         for (int i = 0; i < BoardLab.KEYS.length; i++) {
             String k = BoardLab.KEYS[i];

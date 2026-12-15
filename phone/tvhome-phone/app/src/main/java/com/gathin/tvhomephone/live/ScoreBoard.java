@@ -469,6 +469,18 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         return prefs(c).getBoolean("stats_side", true);
     }
 
+    /**
+     * The card reveal before a moment's stats (FixturePosters): the fixture poster (the default) or the classic card (the
+     * stats at once). Homefield TV's "Card reveal" sets it too (board.card_reveal).
+     */
+    static String cardReveal(Context c) {
+        return com.gathin.broadcast.FixturePosters.of(prefs(c).getString(com.gathin.broadcast.FixturePosters.KEY, null));
+    }
+
+    static void setCardReveal(Context c, String mode) {
+        prefs(c).edit().putString(com.gathin.broadcast.FixturePosters.KEY, com.gathin.broadcast.FixturePosters.of(mode)).apply();
+    }
+
     static void setStatsSideOn(Context c, boolean on) {
         prefs(c).edit().putBoolean("stats_side", on).apply();
     }
@@ -519,6 +531,15 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     final BoardStories stories;
     /** Coming up: the games on the family's channels, in the match's build-up and after it (BoardComingUp), on the host's root. */
     final BoardComingUp comingUp;
+    /**
+     * The fixture poster before a moment's stats, the whole picture (FixturePosterView), on the host's root over Coming
+     * up; not added (the board over other apps): the classic card always.
+     */
+    final com.gathin.broadcast.FixturePosterView poster;
+    /** The poster made ahead (off the main thread) and taken at the moment; the one playing, let go once it has gone. */
+    private final com.gathin.broadcast.FixturePosters.Run posters;
+    private com.gathin.broadcast.FixturePoster posterPlaying;
+    private long posterTickAt;
     /** The line-ups, as the TV's card, beside it. */
     final BoardLineups lineups;
     /** Under it: a penalty shootout's kicks while one is on. */
@@ -643,6 +664,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             varTick(now);
             stories.tick(now);
             comingUp.tick(now);
+            if (now - posterTickAt >= 1_000L || now < posterTickAt) {
+                posterTickAt = now;
+                posterTick(now);
+            }
             // A pop-up on screen goes with the board's layer (the small window, the picture's own pop-ups over it).
             if (cur == pop && pop.isOut() && (view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0f)) hideDrop();
             h.postDelayed(this, 250);
@@ -715,6 +740,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         // The story cards (a goal's "How it happened", the live table, the full-time summary): on the host's root.
         stories = new BoardStories(ctx, storiesHost());
         comingUp = new BoardComingUp(ctx, comingUpHost());
+        poster = new com.gathin.broadcast.FixturePosterView(ctx);
+        posters = new com.gathin.broadcast.FixturePosters.Run(ctx);
     }
 
     // ---- where it stands, and the room round it -------------------------------------------------------------------
@@ -1142,6 +1169,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         varHeld.clear();
         stories.gone();
         comingUp.gone();
+        endPoster();
+        posters.gone();
         PhoneKits.stop(src.kitRoot());
     }
 
@@ -1162,6 +1191,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             under.gone();
             stories.gone();
             comingUp.gone();
+            endPoster();
             PhoneKits.stop(src.kitRoot());   // a goal's shirt would cover the small picture
         }
     }
@@ -2058,7 +2088,97 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         if (pick.isEmpty()) return;
         if (statsShown.size() > 60) statsShown.clear();
         statsShown.add(key);
+        // the fixture poster first at the game's moments, the stats straight after it (else at once: the classic card)
+        if (com.gathin.broadcast.FixturePosters.moment(slot) && playPoster(g, slot, () -> showStats(pick))) return;
         showStats(pick);
+    }
+
+    // ---- the fixture poster, the card reveal before a moment's stats (FixturePoster) -----------------------------------
+
+    /** Whether the poster is out over the picture now. */
+    boolean posterUp() {
+        return poster.playing();
+    }
+
+    /** The poster's room: the whole picture, wide (none in portrait or the board over other apps). */
+    private int[] posterRoom() {
+        int w = poster.getWidth(), hh = poster.getHeight();
+        if (poster.getParent() == null || w <= 0 || hh <= 0 || w < hh * 1.3f) return new int[]{0, 0};
+        return new int[]{w, hh};
+    }
+
+    /**
+     * Each second: the poster made ahead for the board's game (from 20 minutes before kick-off, kept for half and full
+     * time) while it is wanted (football, the stats on, "Fixture poster"); its pictures and bitmaps made off the main thread.
+     */
+    private void posterTick(long now) {
+        Game g = mode == FOOTBALL_MODE && channelGame ? lastGot : null;
+        int[] room = posterRoom();
+        boolean wanted = g != null && g.id != null && !small && !preview && statsSideOn(c)
+                && com.gathin.broadcast.FixturePosters.POSTER.equals(cardReveal(c)) && poster.getParent() != null;
+        try {
+            if (!wanted) {
+                posters.tick(null, false, false, 0, false, false, 0, -1, 0, 0, now);
+                return;
+            }
+            com.gathin.broadcast.AsSeen.Picture p = picture;
+            boolean pre = g.state == Game.PRE, over = g.state == Game.POST;
+            long toKick = g.kickoff - now;
+            com.gathin.broadcast.FixturePosters.Inputs in = null;
+            if (com.gathin.broadcast.FixturePosters.buildDue(pre, toKick)) {
+                in = new com.gathin.broadcast.FixturePosters.Inputs();
+                in.gameId = g.id;
+                in.match = PlayerIntro.match(g);
+                in.espnLeague = g.slug == null || g.slug.isEmpty() ? "" : "soccer/" + g.slug;
+                in.kind = com.gathin.broadcast.CompBug.forGame(g.slug, g.leagueName);
+                Espn.Summary sum = g.id.equals(sumFor) ? lastSum : null;
+                if (sum != null) {
+                    in.homeLineup.addAll(com.gathin.broadcast.FixturePosters.lineup(sum.homeLineup, Espn.P_NAME, Espn.P_POSITION, Espn.P_STARTER, Espn.P_PLACE, Espn.P_ID));
+                    in.awayLineup.addAll(com.gathin.broadcast.FixturePosters.lineup(sum.awayLineup, Espn.P_NAME, Espn.P_POSITION, Espn.P_STARTER, Espn.P_PLACE, Espn.P_ID));
+                }
+                String home = g.homeName, away = g.awayName, id = g.id;
+                long kick = g.kickoff;
+                in.fotmob = () -> FotMob.matchJson(id, home, away, kick);
+            }
+            posters.tick(in, true, pre, toKick, g.halftime || p != null && p.state == com.gathin.broadcast.AsSeen.BREAK, over,
+                    Math.max(1, g.period), boardMinute, room[0], room[1], now);
+        } catch (RuntimeException e) {
+            // never the board's own tick: the classic card at the moment
+            posters.gone();
+        }
+    }
+
+    /**
+     * At a moment: the poster over the picture, the stats straight after it (then); false (the classic card, the stats at
+     * once) when it is switched off or not ready. Its middle says the score the board shows (as the picture has it). The
+     * channel's sound plays on; the swishes on top.
+     */
+    private boolean playPoster(Game g, String slot, Runnable then) {
+        int[] room = posterRoom();
+        if (g == null || posterUp() || room[0] <= 0) return false;
+        if (!com.gathin.broadcast.FixturePosters.usePoster(cardReveal(c), slot, posters.ready(g.id, room[0], room[1]))) return false;
+        com.gathin.broadcast.FixturePoster p = posters.take(g.id, slot, room[0], room[1]);
+        if (p == null) return false;
+        com.gathin.broadcast.AsSeen.Picture seen = picture;
+        p.setMoment(c, slot, seen == null ? -1 : seen.home, seen == null ? -1 : seen.away);
+        endPoster();
+        posterPlaying = p;
+        poster.play(p, in -> {
+            if (PlayerIntro.swishOn(c)) com.gathin.broadcast.Sfx.play(c, com.gathin.broadcast.Sfx.SWISH, in ? -0.3f : 0.3f, 0.7f);
+        }, () -> {
+            endPoster();
+            then.run();
+        });
+        return true;
+    }
+
+    /** The poster away now (if out) and its bitmaps let go. */
+    private void endPoster() {
+        poster.stop();
+        poster.invalidate();
+        com.gathin.broadcast.FixturePoster p = posterPlaying;
+        posterPlaying = null;
+        if (p != null) p.recycle();
     }
 
     // ---- the Scoreboard Lab's moments: the weather touch, the momentum wave, its stats (as the TV's) ------------------
@@ -2497,7 +2617,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
 
     /** The stats out now, beside the board or popped up on screen. */
     boolean statsUp() {
-        return stats.isOut() || statsPop.isOut();
+        return stats.isOut() || statsPop.isOut() || posterUp();
     }
 
     /** The stats out now back in (beside the board or popped up on screen); then() once they are away (at once when none are). */

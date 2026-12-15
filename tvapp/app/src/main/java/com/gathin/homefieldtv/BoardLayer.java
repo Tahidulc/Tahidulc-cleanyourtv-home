@@ -295,6 +295,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         addView(drop, new LayoutParams(1, 1));
         statsRun = new BoardStatsRun(tv, statsHost);
         addView(statsRun.view, new LayoutParams(1, 1));
+        posters = new com.gathin.broadcast.FixturePosters.Run(tv);
         // Before kick-off: the strip of match facts under the board, behind it (BoardPreKick)
         preKick = new BoardPreKick(tv);
         addView(preKick.strip, new LayoutParams(1, 1));
@@ -778,6 +779,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         dropping = false;
         drop.gone();
         statsRun.gone();
+        endPoster();
+        posters.gone();
         lastSummary = null;
         preKick.reset();
         matchExtras.reset();
@@ -3195,6 +3198,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
 
         @Override
+        public boolean poster(String slot, Runnable then) {
+            return playPoster(slot, then);
+        }
+
+        @Override
         public void face(String name, String club, java.util.function.Consumer<android.graphics.Bitmap> then) {
             if (name == null || name.isEmpty() || noNetwork()) return;
             android.content.Context c = getContext().getApplicationContext();
@@ -3335,8 +3343,101 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
     }
 
+    // ---- the fixture poster, the card reveal before a moment's stats (FixturePoster) ----------------------------------
+
+    /** The poster made ahead (off the main thread) and taken at the moment. */
+    private final com.gathin.broadcast.FixturePosters.Run posters;
+    /** The poster playing over the picture (null: none), and its bitmaps, let go once it has gone. */
+    private com.gathin.broadcast.FixturePosterView posterView;
+    private com.gathin.broadcast.FixturePoster posterPlaying;
+
+    private boolean posterUp() {
+        return posterView != null && posterView.playing();
+    }
+
+    /**
+     * Each second: the poster made ahead for the game on the board (from 20 minutes before kick-off, kept for half and
+     * full time), only while it is wanted (the scoreboard and its stats on, "Fixture poster" the card reveal). What it
+     * needs is copied here, its pictures fetched and its bitmaps made off the main thread (FixturePosters.Run).
+     */
+    private void posterTick(long now) {
+        Context c = getContext();
+        Game g = game;
+        boolean wanted = g != null && g.id != null && BoardPrefs.on(c) && BoardPrefs.statsOn(c)
+                && com.gathin.broadcast.FixturePosters.POSTER.equals(BoardPrefs.cardReveal(c));
+        if (!wanted) {
+            posters.tick(null, false, false, 0, false, false, 0, -1, 0, 0, now);
+            return;
+        }
+        com.gathin.broadcast.AsSeen.Picture p = picture;
+        int st = p == null ? -1 : p.state;
+        boolean pre = g.state == Game.PRE, over = st == com.gathin.broadcast.AsSeen.OVER || g.state == Game.POST;
+        long toKick = g.kickoff - now;
+        int minute = p == null || p.secs < 0 ? -1 : p.secs / 60;
+        com.gathin.broadcast.FixturePosters.Inputs in = null;
+        if (com.gathin.broadcast.FixturePosters.buildDue(pre, toKick)) {
+            in = new com.gathin.broadcast.FixturePosters.Inputs();
+            in.gameId = g.id;
+            in.match = match(g);
+            in.espnLeague = g.slug == null || g.slug.isEmpty() ? "" : "soccer/" + g.slug;
+            in.kind = com.gathin.broadcast.CompBug.forGame(g.slug, g.leagueName);
+            in.homeLineup.addAll(com.gathin.broadcast.FixturePosters.lineup(espnHome, Espn.P_NAME, Espn.P_POSITION, Espn.P_STARTER, Espn.P_PLACE, Espn.P_ID));
+            in.awayLineup.addAll(com.gathin.broadcast.FixturePosters.lineup(espnAway, Espn.P_NAME, Espn.P_POSITION, Espn.P_STARTER, Espn.P_PLACE, Espn.P_ID));
+            in.fotmob = () -> FotMob.detailsFor(g);
+        }
+        posters.tick(in, true, pre, toKick, st == com.gathin.broadcast.AsSeen.BREAK || g.halftime, over, periodOf(g), minute,
+                getWidth(), getHeight(), now);
+    }
+
+    /**
+     * At a moment (main thread): the poster over the picture, the stats straight after it (then); false (the classic card:
+     * the stats at once) when it is switched off, not ready, or the screen is covered. Its middle says the score as the
+     * picture shows it (the board's own: AsSeen), never one ahead of it. The channel's sound plays on; the swishes on top.
+     */
+    private boolean playPoster(String slot, Runnable then) {
+        Context c = getContext();
+        Game g = game;
+        if (g == null || covered || !started || posterUp()) return false;
+        if (!com.gathin.broadcast.FixturePosters.usePoster(BoardPrefs.cardReveal(c), slot, posters.ready(g.id, getWidth(), getHeight()))) return false;
+        com.gathin.broadcast.FixturePoster p = posters.take(g.id, slot, getWidth(), getHeight());
+        if (p == null) return false;
+        com.gathin.broadcast.AsSeen.Picture seen = picture;
+        p.setMoment(c, slot, seen == null ? -1 : seen.home, seen == null ? -1 : seen.away);
+        endPoster();
+        posterPlaying = p;
+        posterView = new com.gathin.broadcast.FixturePosterView(c);
+        int at = indexOfChild(card);
+        addView(posterView, at < 0 ? getChildCount() : at, new LayoutParams(-1, -1));
+        posterView.play(p, in -> {
+            if (BoardPrefs.swishOn(c)) Sfx.play(c, Sfx.SWISH, in ? -0.3f : 0.3f, popupGain(Sfx.level));
+        }, () -> {
+            endPoster();
+            then.run();
+        });
+        return true;
+    }
+
+    /** The poster away now (if out) and its bitmaps let go. */
+    private void endPoster() {
+        com.gathin.broadcast.FixturePosterView v = posterView;
+        posterView = null;
+        if (v != null) {
+            v.stop();
+            removeView(v);
+        }
+        com.gathin.broadcast.FixturePoster p = posterPlaying;
+        posterPlaying = null;
+        if (p != null) p.recycle();
+    }
+
     /** Each second: the stats beside the board, when their time comes. */
     private void statsTick(long now) {
+        try {
+            posterTick(now);
+        } catch (RuntimeException e) {
+            // never the board's own second: the classic card at the moment
+            posters.gone();
+        }
         try {
             statsRun.tick(now);
         } catch (RuntimeException e) {
@@ -3466,7 +3567,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** Something of the board's moments up now, or on its way: a pop-up or page, one being made (for a while), the goal's due. */
     private boolean pageUp(long t) {
-        return popup != null && !popup.isOver() || ftView != null || lineupsOut() || restartDue() || goalOn() || pageBack != null
+        return popup != null && !popup.isOver() || posterUp() || ftView != null || lineupsOut() || restartDue() || goalOn() || pageBack != null
                 || stories.busy() || comingUp.busy()
                 || popupMaking && t - popupMakingAt < BoardKeep.MAKING_MS || lineupsMaking && t - lineupsMakingAt < BoardKeep.MAKING_MS
                 || goalMaking && t - goalMakingAt < BoardKeep.MAKING_MS;
@@ -3628,6 +3729,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         bug.setVisibility(INVISIBLE);
         drop.gone();
         statsRun.gone();
+        endPoster();
         logoUp(false);
         if (popup != null) {
             BroadcastView v = popup;
@@ -4720,6 +4822,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.logoWidth = Math.round(p.lw / std.lw * 100);
             m.lineups = BoardPrefs.lineupsOn(c);
             m.preKick = BoardPrefs.preKick(c);
+            m.reveal = BoardPrefs.cardReveal(c);
             m.predict = PicksStore.on(c);
             int d = InStep.delay(c, chKey);
             m.timing = d <= 0 ? "Live" : d + " s behind";
@@ -4814,6 +4917,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 case BoardMenu.M_HAND: stepHand(step); break;
                 case BoardMenu.M_LINEUPS: BoardPrefs.setLineupsOn(c, !BoardPrefs.lineupsOn(c)); break;
                 case BoardMenu.M_PREKICK: BoardPrefs.setPreKick(c, com.gathin.broadcast.PreKick.step(BoardPrefs.preKick(c), step)); break;
+                case BoardMenu.M_REVEAL:
+                    BoardPrefs.setCardReveal(c, com.gathin.broadcast.FixturePosters.step(BoardPrefs.cardReveal(c), step));
+                    // the classic card: nothing made ahead any more
+                    if (!com.gathin.broadcast.FixturePosters.POSTER.equals(BoardPrefs.cardReveal(c))) posters.gone();
+                    break;
                 case BoardMenu.M_FULLTIME: BoardPrefs.setFullTimeOn(c, !BoardPrefs.fullTimeOn(c)); break;
                 case BoardMenu.M_PREDICT:
                     PicksStore.setOn(c, !PicksStore.on(c));

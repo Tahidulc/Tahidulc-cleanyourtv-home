@@ -101,6 +101,7 @@ and passes them on like the rest.
 | `posters.landscape` | `posters`: `landscape` | `look`: `posters_wide` (shows the next time it opens) |
 | `board.on`, `board.lineups` | `score_overlay`: `on`, `lineups` | `scoreboard`: `on`, `lineups` |
 | `board.prekick` (before kick-off: `facts`, `countdown` or `time`) | `score_overlay`: `prekick` | `scoreboard`: `prekick` |
+| `board.card_reveal` (the card reveal before the stats at kick-off, half time and full time: `poster`, the fixture poster, the default, or `classic`) | `score_overlay`: `card_reveal` | `scoreboard`: `card_reveal` |
 | `board.spotlight` (Player spotlight, on unless off) | `score_overlay`: `spotlight` | `scoreboard`: `spotlight` |
 | `board.bans` (Cards and bans, on unless off) | `score_overlay`: `bans` | `scoreboard`: `bans` |
 | `board.aggregate` (Aggregate bar, on unless off) | `score_overlay`: `aggregate` | `scoreboard`: `aggregate` |
