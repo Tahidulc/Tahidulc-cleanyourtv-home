@@ -247,6 +247,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         FrameLayout root = new FrameLayout(tv);
         board = new BoardLayer(tv);
         board.showOnlyWhen(this::plain);
+        // OK on the board's ON NOW card: to that channel, its PIN asked as any other (BoardTicker)
+        board.ticker.tuner = this::tune;
         browse = new FrameLayout(tv);
         View shade = new View(tv);
         shade.setBackgroundColor(Palette.alpha(Palette.GROUND, 0xE0));

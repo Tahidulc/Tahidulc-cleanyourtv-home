@@ -345,6 +345,10 @@ final class ScoreOverlay implements ScoreBoard.Source {
         });
         // Just over the logo's cover, under the scoreboards: drawn with the logo, wherever it is.
         root.addView(extras, root.indexOfChild(cover) + 1, new FrameLayout.LayoutParams(-1, -1));
+        // The score ticker, Up next and my team's colours (MatchExtras): just over the board's pop-ups.
+        matchExtras = new MatchExtras(a, extrasHost);
+        matchExtras.addTo(root, root.indexOfChild(board.statsPop) + 1);
+        board.tickerTakes = matchExtras::otherGoal;
         root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (r - l != or - ol || b - t != ob - ot) h.post(this::place);
         });
@@ -630,6 +634,7 @@ final class ScoreOverlay implements ScoreBoard.Source {
         sport.programme(chKey(), host.programmeNow(), 0);
         sport.start();
         extras.start();
+        matchExtras.start();
     }
 
     /** Whether a view (as laid out on the root, with its moves) and a rect on the root meet. */
@@ -710,6 +715,7 @@ final class ScoreOverlay implements ScoreBoard.Source {
         board.stop();
         sport.stop();
         extras.stop();
+        matchExtras.stop();
         h.removeCallbacksAndMessages(null);
         if (sampler != null) {
             sampler.quit();
@@ -1017,7 +1023,75 @@ final class ScoreOverlay implements ScoreBoard.Source {
     @Override
     public void goalShown(Game g, int side) {
         if (started) intro.goal(g, side);
+        // my team's goal: its celebration at the board's edge
+        if (started && !inPip) matchExtras.goal(side);
     }
+
+    // ---- the score ticker, Up next and my team's colours (MatchExtras) ---------------------------------------------------
+
+    private final MatchExtras matchExtras;
+
+    /** The menu's My team: Off, the starred clubs, today's clubs. */
+    java.util.List<String[]> teamChoices() {
+        return MatchExtras.teamChoices(com.gathin.tvhomephone.sports.Clubs.describe(a), matchExtras.today(), MatchExtras.myTeamValue(a));
+    }
+
+    private final MatchExtras.Host extrasHost = new MatchExtras.Host() {
+        @Override public Game game() {
+            return started && !inPip ? board.shownGame() : null;
+        }
+
+        @Override public boolean boardShown() {
+            return started && !inPip && !editing && board.showing() && !board.bug.closing() && board.view.getAlpha() >= 1f
+                    && board.view.getVisibility() == View.VISIBLE;
+        }
+
+        @Override public int[] board() {
+            return boardRoot;
+        }
+
+        @Override public float[] picture() {
+            return pfw > 10 && pfh > 10 ? new float[]{pfx, pfy, pfw, pfh} : null;
+        }
+
+        @Override public int minute() {
+            return board.minuteShown();
+        }
+
+        @Override public boolean fullTime() {
+            return board.fullTimeShown();
+        }
+
+        @Override public boolean busy() {
+            return overPicture() || board.outNow();
+        }
+
+        @Override public boolean overPicture() {
+            return !started || inPip || editing || carrying || intro.showing() || intro.hidesBoardNow() || (menu != null && menu.open())
+                    || adBreak != null;
+        }
+
+        @Override public View[] around() {
+            return new View[]{board.pop, board.statsPop, cover};
+        }
+
+        @Override public Channel channel() {
+            return host.current();
+        }
+
+        @Override public void play(Channel ch) {
+            host.play(ch);
+        }
+
+        @Override public int[] look() {
+            OverlayBug.StripLook l = board.bug.stripLook();
+            return new int[]{l.ground, l.ink, l.dim, l.block, l.light ? 1 : 0};
+        }
+
+        @Override public void teamColour(int c) {
+            if (board.bug.teamColour() != c) board.bug.teamColour(c);
+        }
+    };
 
     /** The scoreboard editor's board as it stands, on the board over the picture now (null: back to the board as chosen). */
     void previewBoard(com.gathin.broadcast.BoardSpec s) {

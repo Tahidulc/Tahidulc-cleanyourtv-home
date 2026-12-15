@@ -112,6 +112,9 @@ public final class KitBoards {
 
     /** Pure: the competition's colour on these boards: its own (TilesBoard's), the PL's purple for the PL's and for none. */
     public static int compColour(CompBug.Kind watched, String name) {
+        // My team playing: its colour in place of the competition's (MyTeam)
+        int mine = MyTeam.colour();
+        if (mine != 0) return mine;
         CompBug.Kind k = TilesBoard.compOf(watched, name);
         if (k == null || k == CompBug.Kind.PL || k == CompBug.Kind.PL_US || k == CompBug.Kind.R2016) return PL_PURPLE;
         return 0xFF000000 | TilesBoard.compColour(k);
@@ -130,7 +133,7 @@ public final class KitBoards {
      * (their own palette, whatever the competition); any other kit board's as strip(watched, watchedName).
      */
     public static int[] strip(CompBug.Kind board, CompBug.Kind watched, String watchedName) {
-        if (sky(board)) return new int[]{SKY_PANEL, OBSIDIAN, SKY_DIM, SKY_ROYAL};
+        if (sky(board)) return new int[]{SKY_PANEL, OBSIDIAN, SKY_DIM, MyTeam.colour() != 0 ? MyTeam.colour() : SKY_ROYAL};
         int panel = compColour(watched, watchedName);
         TextInk.Pick p = TextInk.pick(panel);
         int ground = TextInk.under(panel, p.scrim), ink = p.ink;
@@ -285,6 +288,7 @@ public final class KitBoards {
      * the Club World Cup's royal blue), else the competition's colour as the other kit boards have it. Team Capsule's only.
      */
     public static int capColour(CompBug.Kind watched, String slug, String name) {
+        if (MyTeam.colour() != 0) return MyTeam.colour();
         switch (CompIcons.slugOf(slug, name)) {
             case "eng.1": return 0xFF37003C;
             case "uefa.champions": return 0xFF0A1A4F;
@@ -956,6 +960,7 @@ public final class KitBoards {
      * League's green (the boards' own competition colours), the Premier League's Sky blue, any other as Team Capsule has it.
      */
     static int skyColour(CompBug.Kind watched, String slug, String name) {
+        if (MyTeam.colour() != 0) return MyTeam.colour();
         switch (CompIcons.slugOf(slug, name)) {
             case "uefa.europa": return 0xFF000000 | TilesBoard.compColour(CompBug.Kind.UEL);
             case "uefa.europa.conf": return 0xFF000000 | TilesBoard.compColour(CompBug.Kind.UECL);
@@ -971,6 +976,7 @@ public final class KitBoards {
      * keeps skyColour for the Champions League too.
      */
     public static int ribbonColour(CompBug.Kind watched, String slug, String name) {
+        if (MyTeam.colour() != 0) return MyTeam.colour();
         if (champions(watched, slug, name)) return compColour(CompBug.Kind.UCL, name);
         return skyColour(watched, slug, name);
     }

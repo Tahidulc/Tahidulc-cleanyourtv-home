@@ -48,6 +48,25 @@ final class BoardMenus {
         return EVERY + " · " + more;
     }
 
+    /** The score ticker, Up next and My team (MatchExtras), as on Homefield TV's menu. */
+    private static void extrasRows(Context c, ScoreOverlay o, OverlayMenu m, LinearLayout p) {
+        m.toggle(p, "Score ticker", "Other games today along the foot of the picture", MatchExtras.tickerOn(c), on -> MatchExtras.setTickerOn(c, on));
+        m.toggle(p, "Up next", "Near the end: the next game here, or a club you follow on another channel", MatchExtras.upNextOn(c),
+                on -> MatchExtras.setUpNextOn(c, on));
+        List<String[]> teams = o.teamChoices();
+        String[] keys = new String[teams.size()], words = new String[teams.size()];
+        String now = "";
+        String[] mine = com.gathin.broadcast.MyTeam.parse(MatchExtras.myTeamValue(c));
+        for (int i = 0; i < keys.length; i++) {
+            keys[i] = teams.get(i)[0];
+            words[i] = teams.get(i)[1];
+            String[] t = com.gathin.broadcast.MyTeam.parse(keys[i]);
+            if (mine != null && t != null && (!mine[0].isEmpty() && mine[0].equals(t[0]) || mine[1].equalsIgnoreCase(t[1]))) now = keys[i];
+        }
+        m.choice(p, "My team", "The board in its colours when it plays, and a cheer when it scores", keys, words, now,
+                v -> MatchExtras.setMyTeam(c, v));
+    }
+
     // ---- the scoreboard's ---------------------------------------------------------------------------------------------
 
     static void board(Activity a, ScoreOverlay o, OverlayMenu m) {
@@ -180,6 +199,7 @@ final class BoardMenus {
         for (int i = 0; i < preWords.length; i++) preWords[i] = com.gathin.broadcast.PreKick.words(com.gathin.broadcast.PreKick.MODES[i]);
         m.choice(p, "Before kick-off", "A countdown on the board, and facts about the match under it", com.gathin.broadcast.PreKick.MODES,
                 preWords, PreKickBoard.mode(c), v -> PreKickBoard.setMode(c, v));
+        extrasRows(c, o, m, p);
         m.toggle(p, "Full-time table and stats", "Rise from the bottom of the picture when the game ends", PlayerIntro.fullTimeOn(c),
                 on -> PlayerIntro.setFullTimeOn(c, on));
         m.toggle(p, "Family predictions", "Picks before kick-off, the leaderboard at full time", com.gathin.tvhomephone.sports.Predictions.on(c),

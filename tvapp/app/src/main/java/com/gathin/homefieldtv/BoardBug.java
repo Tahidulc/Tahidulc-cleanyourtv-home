@@ -410,6 +410,21 @@ final class BoardBug extends View {
         return custom;
     }
 
+    /** My team's colour on the board while it plays (MyTeam; 0: the look's own), its pop-outs and strip with it. */
+    private int team;
+
+    void teamColour(int c) {
+        if (c == team) return;
+        team = c;
+        p = paletteNow();
+        strip = null;
+        invalidate();
+    }
+
+    int teamColour() {
+        return team;
+    }
+
     // ---- the competitions' own looks (CompBug) -----------------------------------------------------------------------
 
     /** The game's competition's look (By competition draws it), its name, and its logo in its own colours. */
@@ -646,6 +661,7 @@ final class BoardBug extends View {
     /** Its colours now: a competition look's own (it draws its grounds itself), else its look's. */
     private Palette paletteNow() {
         CompBug.Kind k = kind();
+        if (k == null && team != 0) return tinted(custom != null ? palette(custom) : palette(style), team);
         if (k == null && custom != null) return palette(custom);
         if (k == null) return palette(style);
         Palette c = new Palette();
@@ -662,6 +678,30 @@ final class BoardBug extends View {
 
     Style style() {
         return style;
+    }
+
+    /**
+     * Pure: a look's colours in my team's colour (MyTeam): its ground deepened from it, the score in it, the words kept
+     * readable on each (BoardColours.legible); a light look keeps its light ground, the score and chips in the colour.
+     */
+    private static Palette tinted(Palette p, int team) {
+        int t = 0xFF000000 | team;
+        boolean lightGround = (p.ground >>> 24) == 0xFF && com.gathin.broadcast.BoardColours.luminance(p.ground) > 0.5;
+        if (!lightGround) {
+            p.ground = com.gathin.broadcast.MyTeam.deeper(t, 0.45f);
+            p.groundFoot = p.groundFoot == 0 ? 0 : com.gathin.broadcast.MyTeam.deeper(t, 0.6f);
+            if (p.comp != 0) p.comp = com.gathin.broadcast.MyTeam.deeper(t, 0.6f);
+            if (p.clock != 0 && (p.clock >>> 24) == 0xFF) p.clock = com.gathin.broadcast.MyTeam.deeper(t, 0.7f);
+            p.ink = com.gathin.broadcast.BoardColours.legible(p.ink, p.ground, 4.5);
+            p.clockInk = com.gathin.broadcast.BoardColours.legible(p.clockInk, p.clock != 0 && (p.clock >>> 24) == 0xFF ? p.clock : p.ground, 4.5);
+            p.dim = com.gathin.broadcast.BoardColours.legible(p.dim, p.ground, 3.0);
+        }
+        if (p.score0 != 0 && (p.score0 >>> 24) == 0xFF) {
+            p.score0 = t;
+            p.score1 = com.gathin.broadcast.MyTeam.deeper(t, 0.3f);
+            p.scoreInk = com.gathin.broadcast.BoardColours.legible(p.scoreInk, t, com.gathin.broadcast.MyTeam.LEAST);
+        }
+        return p;
     }
 
     /** Whether the game has crests: their room is kept from the start. */
@@ -1359,7 +1399,7 @@ final class BoardBug extends View {
     StripLook stripLook() {
         CompBug.Kind k = kind();
         boolean kitted = k != null && k.kitted();
-        String tiles = kitted ? gameKind + "|" + compName : "";
+        String tiles = (kitted ? gameKind + "|" + compName : "") + "|" + com.gathin.broadcast.MyTeam.colour();
         if (strip == null || stripFor != style || stripKind != k || stripCustom != custom || !tiles.equals(stripTiles)) {
             strip = k == CompBug.Kind.TILES ? tilesStrip() : kitted ? kitStrip() : k != null ? compStrip(k) : strip(style, p);
             stripTiles = tiles;

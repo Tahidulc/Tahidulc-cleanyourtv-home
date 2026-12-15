@@ -128,6 +128,9 @@ final class BoardMenu extends View {
         boolean coverHere;
         /** The channel on now ("" when there is none), and the line under the title (BoardLayer.menuLine). */
         String channel = "", note = "";
+        /** The score ticker along the bottom, the Up next card by the board, my team (BoardTicker.teamWords). */
+        boolean ticker, upNext = true;
+        String myTeam = "Off";
     }
 
     /** The lines, in order: the two switches the family uses on TiviMate first, then the rest as the launcher orders them. */
@@ -149,8 +152,9 @@ final class BoardMenu extends View {
             M_SPOT = 48, M_BANS = 49, M_AGG = 50,
             M_RESET = 51, M_TRY = 52, M_MATCH = 53, M_PREDICT = 54,
             // the story cards (Stories): a goal's How it happened, the live table, the full-time summary
-            M_REPLAY = 55, M_LIVE_TABLE = 56, M_FT_CARD = 57;
-    static final int LINES = 58;
+            M_REPLAY = 55, M_LIVE_TABLE = 56, M_FT_CARD = 57,
+            M_TICKER = 58, M_UPNEXT = 59, M_MYTEAM = 60;
+    static final int LINES = 61;
 
     /** The family's logo cover (Homefield's badge over the channel's own logo, CoverHere): line it up, take it off. */
     static final String COVER_LINE_UP = "Line up logo cover  ·  OK: Homefield's badge over this channel's logo",
@@ -263,7 +267,10 @@ final class BoardMenu extends View {
                 "Family predictions:  ‹  " + onOff(m.predict) + "  ›  ·  OK: predict the score before kick-off",
                 "Goal replay card:  ‹  " + onOff(m.replay) + "  ›  ·  how a goal happened, half a minute after it",
                 "Live table:  ‹  " + onOff(m.liveTable) + "  ›  ·  as it stands, once a game, late on or after a big goal",
-                "Full-time summary:  ‹  " + onOff(m.ftCard) + "  ›  ·  the score, scorers, man of the match and the table"};
+                "Full-time summary:  ‹  " + onOff(m.ftCard) + "  ›  ·  the score, scorers, man of the match and the table",
+                "Score ticker:  ‹  " + onOff(m.ticker) + "  ›  ·  other games today along the bottom",
+                "Up next:  ‹  " + onOff(m.upNext) + "  ›  ·  the next game, near the end",
+                "My team:  ‹  " + m.myTeam + "  ›  ·  the board in its colours when it plays"};
     }
 
     private static String onOff(boolean on) {
