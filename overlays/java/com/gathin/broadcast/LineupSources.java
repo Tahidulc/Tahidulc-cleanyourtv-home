@@ -62,6 +62,8 @@ public final class LineupSources {
     public static final Loader DISK = (c, url, px) -> PlayerFaces.picture(c, url, px);
 
     static final String UA = "cleanyourtv-launcher/1.0 (personal TV launcher; github.com/Gathin23/cleanyourtv)";
+    /** Every other host is asked with a generic user agent (Wikipedia's asks for one that says what the app is: UA). */
+    static final String GENERIC = "Mozilla/5.0";
 
     // ---- the order -------------------------------------------------------------------------------------------------------
 
@@ -357,7 +359,7 @@ public final class LineupSources {
         HttpURLConnection conn = null;
         try {
             conn = (HttpURLConnection) new URL(PL_LIST).openConnection();
-            conn.setRequestProperty("User-Agent", UA);
+            conn.setRequestProperty("User-Agent", GENERIC);
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(20000);
             Map<String, String> clubs = new HashMap<>();
@@ -698,6 +700,7 @@ public final class LineupSources {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         conn.setConnectTimeout(6000);
         conn.setReadTimeout(8000);
+        conn.setRequestProperty("User-Agent", GENERIC);
         try (InputStream in = conn.getInputStream()) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];

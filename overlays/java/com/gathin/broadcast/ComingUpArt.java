@@ -104,17 +104,44 @@ public final class ComingUpArt {
 
     /** The panel's bitmap at k screen px a design px, its focus ring's room round it (RING), focused or not, set or not. */
     public Bitmap panel(ComingUp.Panel d, float k, boolean focused, boolean set, boolean tv, long now, Pics pics) {
+        return panel(d, k, focused, set, tv, now, pics, focused);
+    }
+
+    /**
+     * As panel, its focus ring drawn on it or not (ring: false where the ring is drawn by itself, gliding from panel to
+     * panel: ring()).
+     */
+    public Bitmap panel(ComingUp.Panel d, float k, boolean focused, boolean set, boolean tv, long now, Pics pics, boolean ring) {
         int w = Math.round((W + RING * 2) * k), h = Math.round((H + RING * 2) * k);
         Bitmap b = Bitmap.createBitmap(Math.max(1, w), Math.max(1, h), Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(b);
         c.scale(k, k);
         c.translate(RING, RING);
-        panel(c, d, k, focused, set, tv, now, pics);
+        panel(c, d, k, focused, set, tv, now, pics, ring);
         return b;
     }
 
     /** The panel drawn at 0, 0 in design px (the canvas scaled by k already), its ring outside it. */
     public void panel(Canvas c, ComingUp.Panel d, float k, boolean focused, boolean set, boolean tv, long now, Pics pics) {
+        panel(c, d, k, focused, set, tv, now, pics, focused);
+    }
+
+    /**
+     * The focus ring alone, round a panel's bitmap whose top left is at left, top (screen px, k px a design px): drawn by
+     * the host over the panels so it glides from one to the next.
+     */
+    public void ring(Canvas c, float left, float top, float k, float alpha) {
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(5f * k);
+        p.setColor(0xFFFFFFFF);
+        p.setAlpha(Math.round(255 * Math.max(0f, Math.min(1f, alpha))));
+        r.set(left + 2.5f * k, top + 2.5f * k, left + (W + 2 * RING - 2.5f) * k, top + (H + 2 * RING - 2.5f) * k);
+        c.drawRoundRect(r, 26f * k, 26f * k, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    private void panel(Canvas c, ComingUp.Panel d, float k, boolean focused, boolean set, boolean tv, long now, Pics pics, boolean ring) {
         r.set(0, 0, W, H);
         p.setShader(null);
         p.setStyle(Paint.Style.FILL);
@@ -171,7 +198,7 @@ public final class ComingUpArt {
         c.drawRoundRect(r, 12f, 12f, p);
         type(bold, 20f, ink);
         OkKey.centred(c, ComingUp.action(d.live, set, tv), r.centerX(), mid(r.centerY()), p, 8f, disc, 0, discInk);
-        if (focused) {
+        if (focused && ring) {
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(5f);
             p.setColor(0xFFFFFFFF);
@@ -258,11 +285,20 @@ public final class ComingUpArt {
         // A soft light along the top.
         sky.setShader(new LinearGradient(0, top, 0, top + ah * 0.5f, 0x1AFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
         c.drawRect(left, top, right, top + ah * 0.5f, sky);
+        float pw = aw * 0.5f, ph = ah * 1.13f;
         if (d.solo()) {
-            mark(c, d.sport, left + aw / 2f, top + ah * 0.54f, ah * 0.62f);
+            // A race's two leading drivers when their photos are in, else its own mark.
+            Bitmap a = pic(pics, d.homePhoto, pw * k, ph * k), b = pic(pics, d.awayPhoto, pw * k, ph * k);
+            if (a == null && b == null) {
+                mark(c, d.sport, left + aw / 2f, top + ah * 0.54f, ah * 0.62f);
+            } else if (a == null || b == null) {
+                photo(c, a != null ? a : b, left + (aw - pw) / 2f, top + ah * 0.043f, pw, ph);
+            } else {
+                photo(c, a, left + aw * 0.026f, top + ah * 0.043f, pw, ph);
+                photo(c, b, right - aw * 0.026f - pw, top + ah * 0.096f, pw, ph);
+            }
         } else {
             // Each side's player: home at the left, away at the right over it a little.
-            float pw = aw * 0.5f, ph = ah * 1.13f;
             player(c, d.homePhoto, d.homeKit, 0xFFF0F0F0, left + aw * 0.026f, top + ah * 0.043f, pw, ph, k, pics, false);
             player(c, d.awayPhoto, d.awayKit, 0xFFC81E28, right - aw * 0.026f - pw, top + ah * 0.096f, pw, ph, k, pics, true);
         }
@@ -285,12 +321,7 @@ public final class ComingUpArt {
     private void player(Canvas c, String photo, int kit, int fallback, float x, float y, float w, float h, float k, Pics pics, boolean flip) {
         Bitmap b = pic(pics, photo, w * k, h * k);
         if (b != null) {
-            float s = Math.max(w / b.getWidth(), h * 0.78f / b.getHeight());
-            float bw = b.getWidth() * s, bh = b.getHeight() * s;
-            r.set(x + (w - bw) / 2f, y + h - bh, x + (w + bw) / 2f, y + h);
-            p.setShader(null);
-            p.setAlpha(255);
-            c.drawBitmap(b, null, r, p);
+            photo(c, b, x, y, w, h);
             return;
         }
         int shirt = kit != 0 ? kit | 0xFF000000 : fallback;
@@ -316,6 +347,16 @@ public final class ComingUpArt {
         c.drawPath(path, p);
         float bx = flip ? x + w * 0.31f : x + w * 0.69f;
         c.drawCircle(bx, y + h * 0.65f, w * 0.05f, p);
+    }
+
+    /** A photo fitted to the box's width, standing on its foot (cut at the picture's bottom). */
+    private void photo(Canvas c, Bitmap b, float x, float y, float w, float h) {
+        float s = Math.max(w / b.getWidth(), h * 0.78f / b.getHeight());
+        float bw = b.getWidth() * s, bh = b.getHeight() * s;
+        r.set(x + (w - bw) / 2f, y + h - bh, x + (w + bw) / 2f, y + h);
+        p.setShader(null);
+        p.setAlpha(255);
+        c.drawBitmap(b, null, r, p);
     }
 
     /** A race's or a tournament's own mark in white over the blue, s across, its middle at cx, cy. */
