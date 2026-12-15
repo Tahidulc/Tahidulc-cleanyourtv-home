@@ -278,6 +278,21 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         // Just over the board (which stays the first view): the channel's own cover, lined up, over the board's.
         cover = CoverHere.view(tv, this, () -> mode == BROWSE);
         root.addView(cover, new FrameLayout.LayoutParams(-1, -1));
+        // Lined up and taken off from the scoreboard menu (OK held: "Line up logo cover", "Remove logo cover").
+        board.badgeCover = new BoardLayer.BadgeCover() {
+            @Override public boolean has() {
+                return CoverHere.has(tv, tv.live == null ? null : tv.live.channel());
+            }
+
+            @Override public void lineUp() {
+                setMode(NONE);
+                cover.align();
+            }
+
+            @Override public void remove() {
+                cover.remove();
+            }
+        };
         tag = new FormatTag(tv);
         root.addView(tag, FormatTag.params());
         root.addView(browse, new FrameLayout.LayoutParams(-1, -1));
@@ -1013,15 +1028,6 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
                     break;
                 case PlayerBar.START_OVER:
                     startOver(tv.live.channel());
-                    break;
-                case PlayerBar.COVER:
-                    // Logo cover: on for this channel and lined up over the plain picture.
-                    setMode(NONE);
-                    cover.align();
-                    break;
-                case PlayerBar.UNCOVER:
-                    cover.remove();
-                    android.widget.Toast.makeText(tv, "Logo cover removed", android.widget.Toast.LENGTH_SHORT).show();
                     break;
                 default:
                     break;

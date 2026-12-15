@@ -85,7 +85,7 @@ public class HoldOkMenuTest {
     }
 
     private void clear() {
-        for (String p : new String[]{"scoreboard", "remote", "in_step", "sync_store"}) {
+        for (String p : new String[]{"scoreboard", "remote", "in_step", "sync_store", "logo_covers"}) {
             app.getSharedPreferences(p, Context.MODE_PRIVATE).edit().clear().commit();
         }
     }
@@ -207,6 +207,8 @@ public class HoldOkMenuTest {
                 "Choose a game:  ‹  Off  ›  ·  OK: every game today, on any channel",
                 "Scoreboard:  ‹  Off  ›",
                 "Logo's cover:  ‹  On  ›",
+                "Line up logo cover  ·  OK: Homefield's badge over this channel's logo",
+                "Remove logo cover  ·  OK: this channel's own logo again",
                 "Logo's look:  ‹  The channel's own logo  ›",
                 "This channel's logo:  ‹  As the rest  ›",
                 "Style (Whitebrook Road styles):  ‹  1 of 54  ›",
@@ -328,6 +330,66 @@ public class HoldOkMenuTest {
         assertFalse(b.menuOpen());
         assertTrue(a.top() == live);
         assertEquals(LiveScreen.NONE, mode(live));
+    }
+
+    /** The live screen's logo cover (CoverHere), read as the tests may. */
+    private static com.gathin.broadcast.BadgeCoverView badge(LiveScreen live) {
+        try {
+            java.lang.reflect.Field f = LiveScreen.class.getDeclaredField("cover");
+            f.setAccessible(true);
+            return (com.gathin.broadcast.BadgeCoverView) f.get(live);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    @Test public void theLogoCoverIsLinedUpAndRemovedFromTheMenuOnAnyChannel() {
+        TvActivity a = tv.get();
+        LiveScreen live = plainPlayback(2);
+        BoardLayer b = board(live);
+        com.gathin.broadcast.BadgeCoverView cover = badge(live);
+        // No match on the channel, no cover yet: Line up logo cover under Logo's cover, no Remove line.
+        hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(b.menuOpen());
+        assertFalse(b.menuState().coverHere);
+        assertFalse(BoardMenu.shown(b.menuState(), BoardMenu.M_COVER_REMOVE));
+        downTo(a, b, BoardMenu.M_COVER_LINE_UP);
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals(BoardMenu.M_LOGO_LOOK, b.menu.at);
+        press(a, KeyEvent.KEYCODE_DPAD_UP);
+        assertEquals(BoardMenu.M_COVER_LINE_UP, b.menu.at);
+        // OK: the menu away, the cover being lined up with the remote; OK sizes it, OK keeps it.
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(b.menuOpen());
+        assertTrue(cover.aligning());
+        press(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(cover.aligning());
+        assertTrue(CoverHere.has(a, ch.get(2)));
+
+        // Again: now it has one, Remove logo cover is there, under Line up.
+        hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(b.menuOpen());
+        assertTrue(b.menuState().coverHere);
+        assertEquals(BoardMenu.COVER_LINE_UP_AGAIN, BoardMenu.menuLines(b.menuState())[BoardMenu.M_COVER_LINE_UP]);
+        downTo(a, b, BoardMenu.M_COVER_REMOVE);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(b.menuOpen());
+        assertFalse(CoverHere.has(a, ch.get(2)));
+        assertFalse(cover.aligning());
+    }
+
+    @Test public void theMenusLinesSkipRemoveWithNoCover() {
+        BoardMenu.MenuState m = new BoardMenu.MenuState();
+        assertEquals(BoardMenu.M_LOGO_LOOK, BoardMenu.nextShown(m, BoardMenu.M_COVER_LINE_UP, 1));
+        assertEquals(BoardMenu.M_COVER_LINE_UP, BoardMenu.nextShown(m, BoardMenu.M_LOGO_LOOK, -1));
+        assertEquals(BoardMenu.LINES - 1, BoardMenu.order(m).length);
+        assertEquals(0, BoardMenu.nextShown(m, 0, -1));
+        assertEquals(BoardMenu.LINES - 1, BoardMenu.nextShown(m, BoardMenu.LINES - 1, 1));
+        m.coverHere = true;
+        assertEquals(BoardMenu.M_COVER_REMOVE, BoardMenu.nextShown(m, BoardMenu.M_COVER_LINE_UP, 1));
+        assertEquals(BoardMenu.LINES, BoardMenu.order(m).length);
     }
 
     @Test public void overAMatchScoreboardAndLogoOffAndOn() {

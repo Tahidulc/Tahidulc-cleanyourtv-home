@@ -259,6 +259,21 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private final BoardPreKick preKick;
     /** Moving with the arrows: 0 not, 1 the board, 2 the logo's cover. */
     private int moving;
+
+    /** The family's logo cover over the channel's own logo (the live screen's CoverHere), lined up from the menu. */
+    interface BadgeCover {
+        /** Whether the channel on now has one lined up. */
+        boolean has();
+
+        /** On for this channel and being lined up (the remote is the cover's until OK keeps it or Back). */
+        void lineUp();
+
+        /** Off for this channel and all its versions. */
+        void remove();
+    }
+
+    /** The live screen's logo cover, null where there is none (the menu's cover lines then do nothing). */
+    BadgeCover badgeCover;
     private final Paint dimPaint = new Paint();
 
     BoardLayer(TvActivity tv) {
@@ -4344,6 +4359,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.every = resetEvery;
             m.live = game != null && logo.live;
             m.channel = ch == null ? "" : ChannelEdits.name(ch);
+            m.coverHere = badgeCover != null && badgeCover.has();
             menuNote = noteNow();
             m.note = menuNote;
             return m;
@@ -4481,6 +4497,20 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     || line == BoardMenu.M_LINEUPS)) {
                 menu.close();
                 card.note("No match on this channel now", "The match on this channel, when there is one");
+                return true;
+            }
+            // The family's logo cover (CoverHere), on any channel, a match or not.
+            if (line == BoardMenu.M_COVER_LINE_UP) {
+                menu.close();
+                if (badgeCover != null) badgeCover.lineUp();
+                return true;
+            }
+            if (line == BoardMenu.M_COVER_REMOVE) {
+                menu.close();
+                if (badgeCover != null && badgeCover.has()) {
+                    badgeCover.remove();
+                    card.note("Logo cover removed", "This channel's own logo again");
+                }
                 return true;
             }
             if (line == BoardMenu.M_STAT_PICK) {

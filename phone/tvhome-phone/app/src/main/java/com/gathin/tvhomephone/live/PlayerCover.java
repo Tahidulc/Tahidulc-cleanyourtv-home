@@ -18,8 +18,8 @@ import java.util.function.Supplier;
  * The logo cover (BadgeCoverView, shared with Homefield TV) in the phone's player: over the picture, above its gestures
  * (it takes a touch only while being lined up), under the panel and buttons; shown while the channel plays here (not
  * cast elsewhere). Its place is the channel's (CoverSpots, by the versions' identity: the HD and UHD copies share one),
- * lined up from the player's options ("Logo cover": drag to move, pinch to size, Done; "Remove logo cover"). Live TV's
- * settings have "Logo covers" to switch them all off and on. The phone keeps its own, apart from the TV's.
+ * lined up from the channel logo's menu (BoardMenus: "Line up logo cover": drag to move, pinch to size, Done; "Remove
+ * logo cover"). Live TV's settings have "Logo covers" to switch them all off and on. The phone keeps its own, apart from the TV's.
  */
 final class PlayerCover implements BadgeCoverView.Host {
     private final Supplier<Channel> current;

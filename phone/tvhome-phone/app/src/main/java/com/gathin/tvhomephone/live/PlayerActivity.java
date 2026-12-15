@@ -1696,19 +1696,6 @@ public class PlayerActivity extends AppCompatActivity {
             if (sheet != null) sheet.dismiss();
         });
         extras.options(box);
-        // The logo cover: lined up over the channel's logo (drag, pinch, Done), or off again for this channel.
-        action(c, box, R.drawable.live_ic_edit, R.string.logo_cover, () -> {
-            if (sheet != null) sheet.dismiss();
-            hideOverlay();
-            cover.align();
-        });
-        if (PlayerCover.has(c, cur)) {
-            action(c, box, R.drawable.live_ic_hide, R.string.logo_cover_remove, () -> {
-                if (sheet != null) sheet.dismiss();
-                cover.remove();
-                Toast.makeText(c, R.string.logo_cover_removed, Toast.LENGTH_SHORT).show();
-            });
-        }
         action(c, box, R.drawable.live_ic_replay, R.string.live_restart, () -> {
             if (sheet != null) sheet.dismiss();
             restart();
@@ -2193,6 +2180,18 @@ public class PlayerActivity extends AppCompatActivity {
             @Override public void openMatch() { extras.openMatch(); }
 
             @Override public void play(Channel ch) { switchTo(ch); }
+
+            @Override public boolean badgeCoverHere() { return PlayerCover.has(PlayerActivity.this, cur); }
+
+            @Override public void lineUpBadgeCover() {
+                hideOverlay();
+                cover.align();
+            }
+
+            @Override public void removeBadgeCover() {
+                cover.remove();
+                Toast.makeText(PlayerActivity.this, R.string.logo_cover_removed, Toast.LENGTH_SHORT).show();
+            }
 
             @Override public void mute(boolean on) {
                 ExoPlayer p = pb.player();

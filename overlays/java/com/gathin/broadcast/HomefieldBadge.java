@@ -17,14 +17,17 @@ import android.graphics.Typeface;
  * scales with it.
  *
  * <pre>
- *   patch       fills the box and a little round it, rounded and soft-edged, 98 % solid, in the picture's own colours
- *               (each column blending from the video just above the box to just below it: patch()), or a neutral
- *               dark at 85 % when the picture could not be read (neutral())
+ *   patch       tight: the box and MARGIN past it (2 px on a 1080p picture, scaled: unit()) solid, 98 %, then a soft
+ *               edge FEATHER wide fading into the picture, nearly square corners, in the picture's own colours (each
+ *               column blending from the video just above the box to just below it: patch()), or a neutral dark at
+ *               85 % when the picture could not be read (neutral())
  *   top row     the top 31 %: Homefield's mark (the amber rounded square with its house, as Dark.mark draws it) at the
- *               left, square, the row's height; just after it a light box (white, 60 %) to the quality box with
- *               "homefield" in it (Inter SemiBold, dark ink) as large as fits; the quality box (deep red-brown, 65 %)
- *               with "UHD", "FHD" or "HD" from the playlist's name, else no box and the light one to the row's end
- *   line two    the channel's name from the playlist, lower case (CoverWords.line), Inter Regular, white 75 %
+ *               left, square, the row's height; just after it a thin white outline round the rest of the row, with
+ *               "homefield" in it (Inter SemiBold, white) as large as fits; flush at its right, the same height, the
+ *               quality box, see-through light (white at 36 %) with "UHD", "FHD" or "HD" from the playlist's name in
+ *               white, square cornered (the broadcasters' own style); no quality, no box
+ *   line two    what tells the channel apart, lower case, never the broadcaster's name (CoverWords.line: "main
+ *               event"), Inter Regular, thin white
  *   bracket     a thin white line (65 %) from the mark down the left, under line two and up the right to the top row
  *   LIVE        letter-spaced, small, white 80 %, under the bracket
  * </pre>
@@ -47,10 +50,16 @@ public final class HomefieldBadge {
     static final float LINE_Y = 0.522f, LINE_SIZE = 0.232f, LINE_DX = 0.027f;
     static final float BRACKET_TOP = 0.3125f, BRACKET_Y = 0.696f, STROKE = 0.018f, BRACKET_IN = 0.018f;
     static final float LIVE_Y = 0.875f, LIVE_SIZE = 0.16f, LIVE_TRACK = 0.67f;
-    /** The patch past the box, its corners and its soft edge, as shares of the box's height. */
-    static final float PAD = 0.089f, RADIUS = 0.125f, BLUR = 0.045f;
+    /**
+     * The patch, in pixels of a 1080p picture (times unit()): solid MARGIN past the box (what still hides the logo's own
+     * soft edge), its shape drawn EDGE past the box and blurred by BLUR (a radius), so it fades out over the next few
+     * pixels into the picture (REACH past the box, all told); its corners CORNER round.
+     */
+    static final float MARGIN = 2f, EDGE = 5f, BLUR = 2f, REACH = EDGE + 2f * BLUR, CORNER = 2f;
+    /** The outline's width, as a share of the row's height. */
+    static final float OUTLINE = 0.05f;
 
-    static final int LIGHT = 0x99EBEBEB, WORD = 0xE6281E1E, TAG = 0xA63C1414, TAG_INK = 0xDCF0F0F0, LINE = 0xBFF5F5F5,
+    static final int OUTLINE_INK = 0xE6FFFFFF, WORD = 0xF2FFFFFF, TAG = 0x5CFFFFFF, TAG_INK = 0xFAFFFFFF, LINE = 0xE6FFFFFF,
             BRACKET = 0xA6F0F0F0, LIVE = 0xCCF5F5F5, MARK_ALPHA = 235;
 
     private final Typeface semibold, medium, regular;
@@ -71,7 +80,9 @@ public final class HomefieldBadge {
     private String tag = "", second = "";
     private boolean wordsChanged = true;
     // Worked out by layout() for laidOut.
-    private float s, markX, markY, lightL, tagL, rowR, wordSize, tagSize, lineSize, liveSize;
+    private float s, markX, markY, lightL, tagL, rowR, wordSize, tagSize, lineSize, liveSize, laidUnit = -1f;
+    /** Screen pixels to a 1080p picture's: the patch's margin and soft edge scale with the picture. */
+    private float unit = 1f;
 
     /** The faces: SemiBold for "homefield", Medium (or SemiBold) for the quality, Regular for the rest. */
     public HomefieldBadge(Typeface semibold, Typeface medium, Typeface regular) {
@@ -100,6 +111,11 @@ public final class HomefieldBadge {
 
     public String second() {
         return second;
+    }
+
+    /** The picture's scale: its height on the screen over 1080 (the patch's margin and edge are a 1080p picture's pixels). */
+    public void unit(float u) {
+        unit = u > 0.05f ? u : 1f;
     }
 
     /** The patch in the picture's colours: COLS colours just above the box, then COLS just below (alpha ignored). */
@@ -134,28 +150,34 @@ public final class HomefieldBadge {
         return 0xFF000000 | r << 16 | g << 8 | bl;
     }
 
-    /** The patch's whole extent for a box (the box and PAD round it), into out: what the cover covers on the screen. */
-    public static void extent(RectF box, RectF out) {
-        float p = box.height() * PAD;
+    /** The patch's whole extent for a box (the box and REACH round it, at unit), into out: all the cover touches on the screen. */
+    public static void extent(RectF box, float unit, RectF out) {
+        float p = REACH * unit;
+        out.set(box.left - p, box.top - p, box.right + p, box.bottom + p);
+    }
+
+    /** The patch's shape as drawn before its soft edge (the box and EDGE round it). */
+    private void shape(RectF box, RectF out) {
+        float p = EDGE * unit;
         out.set(box.left - p, box.top - p, box.right + p, box.bottom + p);
     }
 
     /** The cover in box, at alpha (1 as it shows, 0.5 while being lined up). */
     public void draw(Canvas c, RectF box, float alpha) {
         if (box.width() < 2f || box.height() < 2f) return;
-        if (wordsChanged || !box.equals(laidOut)) layout(box);
+        if (wordsChanged || !box.equals(laidOut) || unit != laidUnit) layout(box);
         int save = alpha < 0.999f ? c.saveLayerAlpha(box.left - box.height(), box.top - box.height(), box.right + box.height(),
                 box.bottom + box.height(), Math.round(alpha * 255)) : -1;
         float w = box.width(), h = box.height();
 
-        // The patch: the picture's colours, smooth across, soft at its rounded edge.
-        extent(box, r);
+        // The patch: the picture's colours, smooth across, solid just past the box and soft at its edge.
+        shape(box, r);
         matrix.setScale(r.width() / COLS, r.height() / 2f);
         matrix.postTranslate(r.left, r.top);
         patch.getShader().setLocalMatrix(matrix);
         patch.setAlpha(neutral ? NEUTRAL_ALPHA : MATCHED_ALPHA);
         patch.setMaskFilter(blur);
-        float rad = h * RADIUS;
+        float rad = CORNER * unit;
         c.drawRoundRect(r, rad, rad, patch);
 
         // The bracket, under the mark: down the left from the mark, along under line two, up the right to the row.
@@ -169,13 +191,15 @@ public final class HomefieldBadge {
         path.lineTo(rowR, rowB);
         c.drawPath(path, line);
 
-        // The top row: the light box, the quality box, then the mark over the light box's start.
-        fill.setColor(LIGHT);
-        c.drawRect(lightL, markY, tagL, markY + s, fill);
+        // The top row: the quality box (see-through light), the thin outline round "homefield" and it, then the mark.
         if (!tag.isEmpty()) {
             fill.setColor(TAG);
             c.drawRect(tagL, markY, rowR, markY + s, fill);
         }
+        float sw = Math.max(1f, OUTLINE * s), half = sw / 2f;
+        line.setColor(OUTLINE_INK);
+        line.setStrokeWidth(sw);
+        c.drawRect(lightL + half, markY + half, rowR - half, markY + s - half, line);
         mark(c, markX, markY, s);
         text.setLetterSpacing(0f);
         centred(c, "homefield", (lightL + tagL) / 2f, markY + s / 2f, semibold, wordSize, WORD);
@@ -193,6 +217,7 @@ public final class HomefieldBadge {
     /** The sizes for a box: each word as large as its place takes. */
     private void layout(RectF box) {
         laidOut.set(box);
+        laidUnit = unit;
         wordsChanged = false;
         float w = box.width(), h = box.height();
         s = (ROW_B - ROW_T) * h;
@@ -206,7 +231,7 @@ public final class HomefieldBadge {
         tagSize = fit(tag.isEmpty() ? "UHD" : tag, medium, 0.65f * s, (rowR - tagL) * 0.84f);
         lineSize = fit(second.isEmpty() ? "x" : second, regular, LINE_SIZE * h, (IN_R - IN_L) * w * 0.9f);
         liveSize = LIVE_SIZE * h;
-        float bw = Math.max(0.5f, BLUR * h);
+        float bw = Math.max(0.5f, BLUR * unit);
         if (Math.abs(bw - blurFor) > 0.25f) {
             blurFor = bw;
             blur = new BlurMaskFilter(bw, BlurMaskFilter.Blur.NORMAL);

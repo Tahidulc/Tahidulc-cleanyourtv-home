@@ -64,8 +64,8 @@ import java.util.Locale;
  *   Display            Normal, Full, Zoom, Zoom - 2.35:1, Reduced, 4:3, 16:9, 2.35:1 (this channel's); Apply to all
  *                      (Display mode)
  *   Sleep timer        Off, 15, 30, 45, 60, 90, 120, 180, 240 min
- *   Channel            Watch from the start, Lock this channel (with a PIN set), Logo cover (lined up over the
- *                      channel's logo: CoverHere) and Remove logo cover (Channel options)
+ *   Channel            Watch from the start, Lock this channel (with a PIN set), Change picture (Channel options);
+ *                      the logo cover is lined up from the scoreboard menu (OK held: BoardMenu), not here
  * </pre>
  * OK on a choice makes it and closes it all; the offset's buttons stay. Back closes it all. The screen does the rest
  * (Host.act). The names and values are made as the pills open and after a change, never while drawing.
@@ -73,7 +73,7 @@ import java.util.Locale;
 final class PlayerBar extends FrameLayout implements PickerCard.Host {
     static final int SEARCH = 0, CHANNELS = 1, HISTORY = 2, MOVIES = 3, SHOWS = 4, RECORDINGS = 5, MY_LIST = 6, VIDEO = 7,
             AUDIO = 8, OFFSET = 9, CAPTIONS = 10, DISPLAY = 11, SLEEP = 12, FAVOURITE = 13, GUIDE = 14, OPTIONS = 15,
-            SETTINGS = 16, EXIT = 17, START_OVER = 18, LOCK = 19, PICTURE = 20, COVER = 21, UNCOVER = 22;
+            SETTINGS = 16, EXIT = 17, START_OVER = 18, LOCK = 19, PICTURE = 20;
     /** The pills in order, row one then row two (ROW each). */
     static final int[] ORDER = {GUIDE, SEARCH, CHANNELS, HISTORY, MOVIES, SHOWS, RECORDINGS, MY_LIST, SETTINGS,
             VIDEO, AUDIO, OFFSET, CAPTIONS, DISPLAY, SLEEP, FAVOURITE, OPTIONS, EXIT};
@@ -476,13 +476,6 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
                 if (ch != null && nowOn(ch) >= 0) {
                     rows.add(RowList.Row.item(PICTURE, "Change picture", "The programme on now: every picture found for it"));
                 }
-                if (ch != null) {
-                    // The family's logo cover over the channel's own (CoverHere), lined up once for the channel.
-                    boolean has = CoverHere.has(tv, ch);
-                    rows.add(RowList.Row.item(COVER, "Logo cover", has ? "Line it up again over the channel's logo"
-                            : "Homefield's badge over the channel's logo, lined up once"));
-                    if (has) rows.add(RowList.Row.item(UNCOVER, "Remove logo cover", "The channel's own logo again"));
-                }
                 if (rows.isEmpty()) rows.add(RowList.Row.note("Nothing to set for this channel"));
                 break;
             }
@@ -553,11 +546,6 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
                     return;
                 }
                 if (Integer.valueOf(LOCK).equals(tag) && ch != null) lock(ch);
-                if (Integer.valueOf(COVER).equals(tag) || Integer.valueOf(UNCOVER).equals(tag)) {
-                    closeAll();
-                    host.act((Integer) tag);
-                    return;
-                }
                 if (Integer.valueOf(PICTURE).equals(tag) && ch != null) {
                     closeAll();
                     com.gathin.homefieldtv.engine.Guide.Schedule s = com.gathin.homefieldtv.engine.Library.get(c).schedule(ch.key);

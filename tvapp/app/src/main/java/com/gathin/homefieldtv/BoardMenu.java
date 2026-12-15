@@ -20,7 +20,9 @@ import java.util.Locale;
  * scoreboard pop up settings menu comes up ..., and then I can turn the scoreboard and logo on and off just like it is on
  * tivimate". OK held while a channel plays full screen with nothing over the picture opens it (LiveScreen.okLong, then
  * BoardLayer.okLong), on every channel, over a match or not; what it sets with no match on the channel is kept for the
- * next one. It is the only place for the scoreboard's and the logo's settings (Settings has no page for them now).
+ * next one. It is the only place for the scoreboard's and the logo's settings (Settings has no page for them now), the
+ * family's logo cover too (Homefield's badge over the channel's own logo, CoverHere): under "Logo's cover", "Line up logo
+ * cover" (the arrows move it, OK sizes it, OK keeps it) and, where this channel has one, "Remove logo cover".
  *
  * <p>Its look, the launcher's: one panel at the bottom centre, its foot 8 % of the screen's height above the bottom, a
  * dark blue gradient (top left 0xFF141B3A to bottom right 0xFF0A0E22), corners of 28, a 1 px line of white at a quarter
@@ -118,6 +120,8 @@ final class BoardMenu extends View {
         String hand = "Off";
         /** The goal animation chosen, in words (GoalLooks.name). */
         String goalLook = com.gathin.broadcast.GoalLooks.name(com.gathin.broadcast.GoalLooks.DEFAULT);
+        /** This channel has the family's logo cover lined up (CoverHere: Remove logo cover is offered). */
+        boolean coverHere;
         /** The channel on now ("" when there is none), and the line under the title (BoardLayer.menuLine). */
         String channel = "", note = "";
     }
@@ -131,14 +135,36 @@ final class BoardMenu extends View {
      */
     static final int M_SIZE = 0, M_HEIGHT = 1, M_WIDTH = 2, M_MOVE = 3, M_LOGO_SIZE = 4, M_LOGO_HEIGHT = 5, M_LOGO_WIDTH = 6,
             M_MOVE_LOGO = 7, M_RESET_SIZE = 8, M_HAND = 9,
-            M_BOARD = 10, M_LOGO = 11, M_LOGO_LOOK = 12, M_LOGO_HERE = 13, M_LOGO_STYLE = 14, M_LOGO_WHAT = 15,
-            M_LOGO_CHANNEL = 16, M_LOGO_TAG = 17, M_LOGO_GROUND = 18, M_LOGO_COMP = 19, M_LOGO_LIVE = 20, M_LOGO_NEXT = 21,
-            M_LOGO_PRAYER = 22, M_LOGO_CLOCK = 23, M_LOGO_MARKS = 24, M_LOOK = 25,
-            M_LINEUPS = 26, M_PREKICK = 27, M_MINE = 28, M_NEW = 29, M_TIMING = 30, M_USUAL = 31, M_NOW = 32, M_ASK = 33, M_ALERTS = 34,
-            M_NOTIFY = 35, M_NOTIFY_AT = 36, M_NOTIFY_SIZE = 37, M_VAR = 38,
-            M_POPUPS = 39, M_GOAL = 40, M_SOUND = 41, M_SWISH = 42, M_FULLTIME = 43, M_STATS = 44, M_STAT_PICK = 45,
-            M_RESET = 46, M_TRY = 47, M_MATCH = 48, M_PREDICT = 49;
-    static final int LINES = 50;
+            M_BOARD = 10, M_LOGO = 11, M_COVER_LINE_UP = 12, M_COVER_REMOVE = 13,
+            M_LOGO_LOOK = 14, M_LOGO_HERE = 15, M_LOGO_STYLE = 16, M_LOGO_WHAT = 17,
+            M_LOGO_CHANNEL = 18, M_LOGO_TAG = 19, M_LOGO_GROUND = 20, M_LOGO_COMP = 21, M_LOGO_LIVE = 22, M_LOGO_NEXT = 23,
+            M_LOGO_PRAYER = 24, M_LOGO_CLOCK = 25, M_LOGO_MARKS = 26, M_LOOK = 27,
+            M_LINEUPS = 28, M_PREKICK = 29, M_MINE = 30, M_NEW = 31, M_TIMING = 32, M_USUAL = 33, M_NOW = 34, M_ASK = 35, M_ALERTS = 36,
+            M_NOTIFY = 37, M_NOTIFY_AT = 38, M_NOTIFY_SIZE = 39, M_VAR = 40,
+            M_POPUPS = 41, M_GOAL = 42, M_SOUND = 43, M_SWISH = 44, M_FULLTIME = 45, M_STATS = 46, M_STAT_PICK = 47,
+            M_RESET = 48, M_TRY = 49, M_MATCH = 50, M_PREDICT = 51;
+    static final int LINES = 52;
+
+    /** The family's logo cover (Homefield's badge over the channel's own logo, CoverHere): line it up, take it off. */
+    static final String COVER_LINE_UP = "Line up logo cover  ·  OK: Homefield's badge over this channel's logo",
+            COVER_LINE_UP_AGAIN = "Line up logo cover  ·  OK: line it up again over this channel's logo",
+            COVER_REMOVE = "Remove logo cover  ·  OK: this channel's own logo again";
+
+    /** Whether a line is in the menu as things stand: Remove logo cover only where this channel has one. */
+    static boolean shown(MenuState m, int line) {
+        return line != M_COVER_REMOVE || m.coverHere;
+    }
+
+    /** Pure: the line Up (-1) or Down (1) goes to from line, past the lines not shown, stopping at the ends. */
+    static int nextShown(MenuState m, int line, int step) {
+        int i = line;
+        while (true) {
+            int n = i + step;
+            if (n < 0 || n >= LINES) return shown(m, i) ? i : line;
+            i = n;
+            if (shown(m, i)) return i;
+        }
+    }
 
     /** Whether a line sizes or places the scoreboard or the logo (the board or cover on the screen shows it live as it steps). */
     static boolean sizeLine(int line) {
@@ -184,6 +210,8 @@ final class BoardMenu extends View {
                 "Choose a game:  ‹  " + m.hand + "  ›  ·  OK: every game today, on any channel",
                 "Scoreboard:  ‹  " + onOff(m.boardShown) + "  ›",
                 "Logo's cover:  ‹  " + onOff(m.logoOn) + "  ›",
+                m.coverHere ? COVER_LINE_UP_AGAIN : COVER_LINE_UP,
+                COVER_REMOVE,
                 "Logo's look:  ‹  " + m.logoLook + "  ›",
                 "This channel's logo:  ‹  " + m.logoHere + "  ›",
                 "Style (Whitebrook Road styles):  ‹  " + m.logoStyle + "  ›",
@@ -262,6 +290,18 @@ final class BoardMenu extends View {
     int at;
     private MenuState state = new MenuState();
     private String[] lines = menuLines(state);
+    /** The lines shown, in order (Remove logo cover only where there is one), worked out with the lines. */
+    private int[] order = order(state);
+
+    /** Pure: the lines shown as things stand, in order. */
+    static int[] order(MenuState m) {
+        int n = 0;
+        for (int i = 0; i < LINES; i++) if (shown(m, i)) n++;
+        int[] out = new int[n];
+        n = 0;
+        for (int i = 0; i < LINES; i++) if (shown(m, i)) out[n++] = i;
+        return out;
+    }
 
     private final TextPaint headP = Dark.text(19, Type.REGULAR, 0xB3FFFFFF), noteP = Dark.text(17, Type.REGULAR, 0x99FFFFFF),
             rowP = Dark.text(21, Type.SEMIBOLD, 0xFFFFFFFF), labelP = Dark.text(15, Type.REGULAR, 0x99FFFFFF),
@@ -305,6 +345,9 @@ final class BoardMenu extends View {
         if (!open) return;
         state = host.state();
         lines = menuLines(state);
+        order = order(state);
+        // The line the remote was on gone (its cover just removed): the one before it.
+        if (!shown(state, at)) at = nextShown(state, at, -1);
         invalidate();
     }
 
@@ -320,7 +363,7 @@ final class BoardMenu extends View {
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_UP:
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                at = Math.max(0, Math.min(LINES - 1, at + (code == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : -1)));
+                at = nextShown(state, Math.max(0, Math.min(LINES - 1, at)), code == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : -1);
                 invalidate();
                 return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
@@ -373,14 +416,16 @@ final class BoardMenu extends View {
         float noteH = noted ? lineH(noteP) + Ui.f(10) : 0f, noteW = noted ? noteP.measureText(state.note) + Ui.f(20) : 0f;
         float rowH = lineH(rowP) + Ui.f(16), rowStep = rowH + Ui.f(3), pvW = Ui.f(470), gap = Ui.f(18);
         float rowsW = 0;
-        for (String s : lines) rowsW = Math.max(rowsW, rowP.measureText(s) + Ui.f(56));
+        for (int i : order) rowsW = Math.max(rowsW, rowP.measureText(lines[i]) + Ui.f(56));
         // Never wider than the screen (a bigger text size): the lines cut to fit.
         rowsW = Math.min(rowsW, w - Ui.f(48) - 2 * pad - gap - pvW);
         // Its top no higher than the launcher's menu reaches (TOP of the height), so the board and the cover in their
         // standard places stay in sight as they are switched: as many lines as fit, the rest along as the remote goes.
         float bottom = hh - hh * 0.08f, ceiling = hh * TOP, room = bottom - ceiling - 2 * pad - headH - Ui.f(12) - noteH;
-        int shown = Math.max(1, Math.min(LINES, (int) (room / rowStep)));
-        int first = menuFirst(at, LINES, shown);
+        int count = order.length, pos = 0;
+        for (int i = 0; i < count; i++) if (order[i] <= at) pos = i;
+        int shown = Math.max(1, Math.min(count, (int) (room / rowStep)));
+        int first = menuFirst(pos, count, shown);
         float bodyH = Math.max(shown * rowStep, previewH()), bodyW = rowsW + gap + pvW;
         float boxW = Math.min(w - Ui.f(24), Math.max(bodyW, Math.max(headW, noteW)) + 2 * pad);
         float boxH = 2 * pad + headH + Ui.f(12) + noteH + bodyH;
@@ -414,18 +459,19 @@ final class BoardMenu extends View {
         for (int i = first; i < first + shown; i++) {
             float rt = y + (i - first) * rowStep + Ui.f(3);
             row.set(x, rt, x + rowsW, rt + rowH);
-            boolean on = i == at;
+            int lineAt = order[i];
+            boolean on = lineAt == at;
             if (on) {
                 c.drawRoundRect(row, Ui.f(16), Ui.f(16), hi);
                 row.inset(ringW / 2f, ringW / 2f);
                 c.drawRoundRect(row, Ui.f(16), Ui.f(16), ring);
             }
             rowP.setColor(on ? 0xFFFFFFFF : 0xCCFFFFFF);
-            c.drawText(Ui.fit(lines[i], rowP, rowsW - Ui.f(56)), x + Ui.f(20), rt + Ui.f(8) - rowP.getFontMetrics().top, rowP);
+            c.drawText(Ui.fit(lines[lineAt], rowP, rowsW - Ui.f(56)), x + Ui.f(20), rt + Ui.f(8) - rowP.getFontMetrics().top, rowP);
         }
         // More lines above or below: a small chevron where they go on.
         if (first > 0) Ui.chevron(c, x + rowsW / 2f, y - Ui.f(5), Ui.f(12), Ui.UP, hint);
-        if (first + shown < LINES) Ui.chevron(c, x + rowsW / 2f, y + shown * rowStep + Ui.f(6), Ui.f(12), Ui.DOWN, hint);
+        if (first + shown < count) Ui.chevron(c, x + rowsW / 2f, y + shown * rowStep + Ui.f(6), Ui.f(12), Ui.DOWN, hint);
 
         // The logo's cover as it will look, at the right.
         preview(c, x + rowsW + gap, y, pvW);

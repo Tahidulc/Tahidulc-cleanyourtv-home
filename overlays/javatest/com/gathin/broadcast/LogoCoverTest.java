@@ -134,11 +134,36 @@ public class LogoCoverTest {
         assertEquals("riverside one", CoverWords.line("[UK] Riverside One HD 50fps"));
         assertEquals("kestrel news", CoverWords.line("UK | Kestrel News HEVC"));
         assertEquals("harbour arena", CoverWords.line("Harbour Arena ᵁᴴᴰ"));
-        assertEquals("harbour arena +1", CoverWords.line("Harbour Arena +1 HD"));
+        assertEquals("harbour arena", CoverWords.line("Harbour Arena +1 HD"));
         // Nothing left: no line.
         assertEquals("", CoverWords.line("UK: 4K"));
         assertEquals("", CoverWords.line("UHD"));
         assertEquals("", CoverWords.line(null));
+    }
+
+    @Test public void theSecondLineNeverNamesTheBroadcaster() {
+        // The brand at the start left off: only what tells the channel apart.
+        assertEquals("main event", CoverWords.line("Sky Sports Main Event UHD"));
+        assertEquals("main event", CoverWords.line("UK: SKY SPORTS MAIN EVENT ᵁᴴᴰ"));
+        assertEquals("premier league", CoverWords.line("Sky Sports Premier League HD"));
+        assertEquals("premier league", CoverWords.line("|UK| SkySports Premier League FHD (Backup)"));
+        assertEquals("f1", CoverWords.line("Sky Sports F1 4K"));
+        assertEquals("news", CoverWords.line("Sky Sports News +1"));
+        assertEquals("max 3", CoverWords.line("beIN Sports MAX 3 HD"));
+        assertEquals("action", CoverWords.line("Sky Cinema Action HD"));
+        // A number alone keeps the brand's plain word, never its name.
+        assertEquals("sports 2", CoverWords.line("TNT Sports 2 HD"));
+        assertEquals("sport 1", CoverWords.line("BT Sport 1"));
+        assertEquals("sport 1", CoverWords.line("Eurosport 1 FHD"));
+        assertEquals("sports 1", CoverWords.line("DAZN 1 (Backup)"));
+        assertEquals("sports 1", CoverWords.line("Premier Sports 1 +1"));
+        // The brand alone: its plain word, or no line.
+        assertEquals("cinema", CoverWords.line("Sky Cinema"));
+        assertEquals("", CoverWords.line("Sky UHD"));
+        // Not a brand: as it was.
+        assertEquals("skyline drama", CoverWords.line("Skyline Drama HD"));
+        assertEquals("harbour sports 2", CoverWords.line("Harbour Sports 2"));
+        assertEquals("", CoverWords.distinct(null));
     }
 
     @Test public void theBadgeTakesItsWordsFromTheVersionPlaying() {
@@ -239,6 +264,62 @@ public class LogoCoverTest {
         assertEquals(0xB5, (m >> 8) & 0xFF, 25);
         // Outside the patch and its soft edge the picture is untouched.
         assertEquals(0xFF306030, bmp.getPixel(5, 5));
+    }
+
+    @Test public void thePatchIsTightAndSoftEdged() {
+        // A 1080p picture (unit 1): solid just past the box, faded out a few pixels further, nothing beyond.
+        Bitmap bmp = Bitmap.createBitmap(400, 240, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        c.drawColor(0xFF000000);
+        HomefieldBadge b = new HomefieldBadge(null, null, null);
+        b.words("Harbour Arena Prime");
+        int[] cols = new int[HomefieldBadge.COLS * 2];
+        java.util.Arrays.fill(cols, 0xFFFFFFFF);
+        b.patch(cols);
+        b.unit(1f);
+        RectF box = new RectF(100, 80, 316, 181);
+        b.draw(c, box, 1f);
+        int y = 170;
+        // MARGIN (2 px) past the box's left edge: as good as solid.
+        assertTrue(red(bmp.getPixel(Math.round(box.left - HomefieldBadge.MARGIN) - 1, y)) > 0xE0);
+        // Fading out past it, and nothing at all a pixel past its reach.
+        int mid = red(bmp.getPixel(Math.round(box.left - HomefieldBadge.EDGE - 1f), y));
+        assertTrue("soft edge " + mid, mid > 0x10 && mid < 0xE0);
+        assertEquals(0, red(bmp.getPixel(Math.round(box.left - HomefieldBadge.REACH) - 2, y)));
+        assertEquals(0, red(bmp.getPixel(Math.round(box.right + HomefieldBadge.REACH) + 2, y)));
+        assertEquals(0, red(bmp.getPixel(200, Math.round(box.bottom + HomefieldBadge.REACH) + 2)));
+        // The extent the view outlines while lining up: the box and REACH round it, scaled with the picture.
+        RectF e = new RectF();
+        HomefieldBadge.extent(box, 2f, e);
+        assertEquals(box.left - 2f * HomefieldBadge.REACH, e.left, 1e-4f);
+        assertTrue(HomefieldBadge.REACH < 10f);
+    }
+
+    @Test public void theQualityBoxIsSeeThroughLightNeverRed() {
+        Bitmap bmp = Bitmap.createBitmap(400, 240, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        c.drawColor(0xFF000000);
+        HomefieldBadge b = new HomefieldBadge(null, null, null);
+        b.words("Sky Sports Main Event UHD");
+        assertEquals("UHD", b.tag());
+        assertEquals("main event", b.second());
+        int[] cols = new int[HomefieldBadge.COLS * 2];
+        java.util.Arrays.fill(cols, 0xFF204080);
+        b.patch(cols);
+        RectF box = new RectF(100, 80, 316, 181);
+        b.draw(c, box, 1f);
+        // The quality box's top right corner, inside it, clear of its letters: the patch's blue lightened, grey-blue, not red.
+        float s = (HomefieldBadge.ROW_B - HomefieldBadge.ROW_T) * box.height();
+        int p = bmp.getPixel(Math.round(box.left + HomefieldBadge.IN_R * box.width() - s * 0.15f),
+                Math.round(box.top + HomefieldBadge.ROW_T * box.height() + s * 0.15f));
+        int r = red(p), g = (p >> 8) & 0xFF, bl = p & 0xFF;
+        assertTrue("quality box " + Integer.toHexString(p), r > 0x50 && bl > r && bl > g);
+        assertEquals(0x5C, HomefieldBadge.TAG >>> 24, 8);
+        assertEquals(0xFFFFFF, HomefieldBadge.TAG & 0xFFFFFF);
+    }
+
+    private static int red(int c) {
+        return (c >> 16) & 0xFF;
     }
 
     @Test public void drawingMakesNothingPerFrame() {

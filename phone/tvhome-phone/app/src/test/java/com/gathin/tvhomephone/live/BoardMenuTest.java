@@ -51,6 +51,9 @@ public class BoardMenuTest {
     private final Channel ch = new Channel("test.northbridge", "Northbridge Sport", "Sport", "", "http://example.invalid/n", "", null, null, 0);
     private Game game;
     private int matches;
+    /** The family's logo cover on the channel (PlayerCover), as the player tells the menu, and what it was asked. */
+    private boolean badgeHere;
+    private int lineUps, removes;
 
     @Before public void setUp() {
         ActivityController<Activity> ctl = Robolectric.buildActivity(Activity.class);
@@ -97,6 +100,12 @@ public class BoardMenuTest {
             @Override public void play(Channel c) {}
 
             @Override public void mute(boolean on) {}
+
+            @Override public boolean badgeCoverHere() { return badgeHere; }
+
+            @Override public void lineUpBadgeCover() { lineUps++; }
+
+            @Override public void removeBadgeCover() { removes++; }
         });
         o.start();
         o.game(game);
@@ -419,6 +428,29 @@ public class BoardMenuTest {
         // Its looks drawn to pick from (Off is the switch's), "as every channel" first.
         assertNotNull(viewNamed(o.menu().panel, LogoCover.Look.SIGNATURE.label));
         assertTrue(words.contains("Every channel's"));
+    }
+
+    @Test public void theLogoCoverIsLinedUpAndRemovedFromTheLogosMenu() {
+        // No cover on the channel yet: Line up logo cover, no Remove.
+        o.logoMenu();
+        String line = act.getString(R.string.logo_cover_line_up), remove = act.getString(R.string.logo_cover_remove);
+        View up = viewNamed(o.menu().panel, line + ". " + act.getString(R.string.logo_cover_line_up_sub));
+        assertNotNull(up);
+        assertFalse(words(o.menu().panel).contains(remove));
+        up.performClick();
+        settle(600);
+        assertEquals(1, lineUps);
+        assertEquals("the menu away for the lining up", 0, o.menuOpen());
+        // With one: Line it up again, and Remove logo cover.
+        badgeHere = true;
+        o.logoMenu();
+        assertNotNull(viewNamed(o.menu().panel, line + ". " + act.getString(R.string.logo_cover_line_up_again)));
+        View off = viewNamed(o.menu().panel, remove + ". " + act.getString(R.string.logo_cover_remove_sub));
+        assertNotNull(off);
+        off.performClick();
+        settle(600);
+        assertEquals(1, removes);
+        assertEquals(0, o.menuOpen());
     }
 
     @Test public void rowsAreBigEnoughForAFinger() {
