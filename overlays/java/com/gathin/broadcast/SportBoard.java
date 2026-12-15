@@ -49,6 +49,8 @@ public final class SportBoard {
     public static final class Side {
         /** Their name, the short one the boards use (a surname, in capitals by the looks that want it), country (IOC). */
         public String name = "", shortName = "", country = "", flagUrl = "", photoUrl = "", record = "", seed = "";
+        /** Their id on ESPN (its headshots: Coming up's photos), "" when not known. */
+        public String athleteId = "";
         /** Their colour: a country's for tennis, the corner's for a fight. */
         public int colour;
         /** Tennis: games in each set so far (the set in play last), and the tiebreak's points in a set (-1: none). */
@@ -65,6 +67,7 @@ public final class SportBoard {
             s.country = country;
             s.flagUrl = flagUrl;
             s.photoUrl = photoUrl;
+            s.athleteId = athleteId;
             s.record = record;
             s.seed = seed;
             s.colour = colour;

@@ -20,6 +20,7 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 import com.gathin.broadcast.ComingUp;
+import com.gathin.broadcast.ComingUpPhotos;
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Guide;
@@ -173,6 +174,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 comingAsking = false;
                 String was = comingFocus < coming.size() ? coming.get(comingFocus).key : "";
                 coming = new ArrayList<>(list);
+                ComingUpPhotos.apply(coming);
                 comingFocus = 0;
                 for (int i = 0; i < coming.size(); i++) if (coming.get(i).key.equals(was)) comingFocus = i;
                 if (zone == COMING && !comingShown()) zone = LIST;
@@ -1077,6 +1079,31 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             forgetComing();
             invalidate();
         };
+        /** The row's first panel in sight and the remote's panel, gliding as Left and Right move (ComingUp.Slide). */
+        private final ComingUp.Slide comingScroll = new ComingUp.Slide(0f), comingRing = new ComingUp.Slide(0f);
+        /** The list the glides were set for (a new list: there at once). */
+        private List<ComingUp.Panel> comingFor0;
+        /** A panel's players' photos found (ComingUpPhotos, main thread): put on it, it drawn again. */
+        private final ComingUpPhotos.Listener comingPhotos = key -> {
+            for (int i = 0; i < coming.size(); i++) {
+                if (!coming.get(i).key.equals(key)) continue;
+                ComingUpPhotos.apply(coming.get(i));
+                Bitmap b = comingDrawn.remove(i);
+                comingFor.remove(i);
+                if (b != null) b.recycle();
+                invalidate();
+            }
+        };
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            ComingUpPhotos.listen(comingPhotos);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            ComingUpPhotos.unlisten(comingPhotos);
+            super.onDetachedFromWindow();
+        }
 
         /** The row's height in design px: its heading and a panel at COMING_K with its ring's room. */
         private float comingH() {
@@ -1099,10 +1126,14 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             return chosen();
         }
 
-        /** Coming up's heading ("COMING UP ON YOUR CHANNELS", the OK key's hint at its right) and its panels, three across. */
-        private void drawComing(Canvas c, float top) {
+        /**
+         * Coming up's heading ("COMING UP ON YOUR CHANNELS", the OK key's hint at its right) and its panels, three across:
+         * Left and Right glide the ring and the lift to the next panel and slide the row to keep it in sight (each panel's
+         * bitmap drawn once, only moved as they go); true while they move.
+         */
+        private boolean drawComing(Canvas c, float top) {
             float y = top + comingY;
-            if (y > 1090f || y + comingH() < LIST_TOP - 20f) return;
+            if (y > 1090f || y + comingH() < LIST_TOP - 20f) return false;
             float cy = x(y + 6f + 9.7f);
             OkKey.text(c, "COMING UP ON YOUR CHANNELS", x(LIST_X + 10f), Type.centred(headP, cy), headP);
             String hint = "[OK]  on a game sets a reminder";
@@ -1111,31 +1142,70 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                     0xFFFFFFFF, 0, 0xFF16225C);
             if (comingArt == null) comingArt = new com.gathin.broadcast.ComingUpArt(getContext(), java.time.ZoneId.systemDefault());
             int n = coming.size();
+            long t = SystemClock.uptimeMillis();
             comingFirst = ComingUp.first(comingFocus, n, COMING_ACROSS, comingFirst);
+            if (comingFor0 != coming || Motion.light() || Exec.inline) {
+                comingFor0 = coming;
+                comingScroll.jump(comingFirst);
+                comingRing.jump(comingFocus);
+            } else {
+                comingScroll.to(comingFirst, t);
+                comingRing.to(comingFocus, t);
+            }
+            float scroll = comingScroll.at(t), ringAt = comingRing.at(t);
+            boolean moving = comingScroll.moving(t) || comingRing.moving(t);
             float k = x(1f) * COMING_K, ring = com.gathin.broadcast.ComingUpArt.RING * COMING_K;
             float slot = (com.gathin.broadcast.ComingUpArt.W + 2f * com.gathin.broadcast.ComingUpArt.RING) * COMING_K;
             float spare = Math.max(0f, LIST_W - COMING_ACROSS * slot) / Math.max(1, COMING_ACROSS - 1);
+            boolean lit = !onBar && zone == COMING;
             long now = System.currentTimeMillis();
-            for (int i = comingFirst; i < Math.min(n, comingFirst + COMING_ACROSS); i++) {
+            float py = x(y + COMING_HEAD - ring);
+            // The panels in sight as the row slides (one more either side while it moves), clipped at the list's edges.
+            c.save();
+            c.clipRect(x(LIST_X - ring - 12f), x(y), x(LIST_X + LIST_W + ring + 12f), x(y + comingH() + 6f));
+            int from = Math.max(0, (int) Math.floor(scroll)), to = Math.min(n, (int) Math.ceil(scroll) + COMING_ACROSS);
+            for (int i = from; i < to; i++) {
                 ComingUp.Panel p = coming.get(i);
-                boolean focused = !onBar && zone == COMING && i == comingFocus, set = ComingUpTv.isSet(tv, p);
+                boolean focused = lit && i == comingFocus, set = ComingUpTv.isSet(tv, p);
                 String want = focused + "|" + set + "|" + p.live;
                 Bitmap b = comingDrawn.get(i);
                 if (b == null || !want.equals(comingFor.get(i))) {
                     if (b != null) b.recycle();
                     b = comingArt.panel(p, k, focused, set, true, now,
-                            (url, w, hh) -> Exec.inline ? null : Pics.get(url, w, hh, Pics.FIT, comingPics));
+                            (url, w, hh) -> {
+                                Bitmap got = ComingUpPhotos.kept(url);
+                                return got != null ? got : Exec.inline ? null : Pics.get(url, w, hh, Pics.FIT, comingPics);
+                            }, false);
                     comingDrawn.put(i, b);
                     comingFor.put(i, want);
                 }
-                float px = LIST_X - ring + (i - comingFirst) * (slot + spare);
-                c.drawBitmap(b, x(px), x(y + COMING_HEAD - ring), bmp);
+                float px = x(LIST_X - ring + (i - scroll) * (slot + spare));
+                float lift = lit ? 1f + ComingUp.LIFT * ComingUp.lit(i, ringAt) : 1f;
+                if (lift != 1f) {
+                    c.save();
+                    c.scale(lift, lift, px + b.getWidth() / 2f, py + x(ring));
+                    c.drawBitmap(b, px, py, bmp);
+                    c.restore();
+                } else {
+                    c.drawBitmap(b, px, py, bmp);
+                }
             }
+            if (lit && n > 0) {
+                // The ring, gliding from the panel it was on to the remote's.
+                float rx = x(LIST_X - ring + (ringAt - scroll) * (slot + spare)), s = 1f + ComingUp.LIFT;
+                float bw = x(slot);
+                c.save();
+                c.scale(s, s, rx + bw / 2f, py + x(ring));
+                comingArt.ring(c, rx, py, k, 1f);
+                c.restore();
+            }
+            c.restore();
             // More either side: a chevron at the row's edge.
             if (comingFirst > 0) Ui.chevron(c, x(LIST_X - 30f), x(y + COMING_HEAD + slot * 0.75f), x(14f), Ui.LEFT, comingChev);
             if (comingFirst + COMING_ACROSS < n) {
                 Ui.chevron(c, x(LIST_X + LIST_W + 14f), x(y + COMING_HEAD + slot * 0.75f), x(14f), Ui.RIGHT, comingChev);
             }
+            return moving;
         }
 
         private String sectionOf(SportsData.Item it) {
@@ -1363,7 +1433,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 row(c, items.get(i), y);
             }
             if (lifted >= 0) row(c, items.get(lifted), top + rowY[lifted]);
-            if (row) drawComing(c, top);
+            if (row) moving |= drawComing(c, top);
             c.restore();
             SportsData.Item it = zone == COMING ? comingItem() : chosen();
             if (it != null) bigCard(c, it);

@@ -178,6 +178,7 @@ public final class SportFeeds {
         side.country = countryOf(side.flagUrl);
         side.colour = colourOf(side.country);
         side.winner = x.optBoolean("winner");
+        side.athleteId = x.optString("id", a.optString("id", ""));
         JSONObject rank = x.optJSONObject("curatedRank");
         side.seed = rank != null && rank.optInt("current") > 0 && rank.optInt("current") < 99 ? String.valueOf(rank.optInt("current")) : "";
         JSONArray ls = x.optJSONArray("linescores");
@@ -294,6 +295,7 @@ public final class SportFeeds {
         side.colour = corner;
         side.winner = x.optBoolean("winner");
         String id = x.optString("id");
+        side.athleteId = id;
         side.photoUrl = id.isEmpty() ? "" : "https://a.espncdn.com/i/headshots/mma/players/full/" + id + ".png";
         JSONArray recs = x.optJSONArray("records");
         for (int i = 0; recs != null && i < recs.length(); i++) {

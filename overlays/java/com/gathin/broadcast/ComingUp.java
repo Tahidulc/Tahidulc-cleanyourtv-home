@@ -68,9 +68,20 @@ public final class ComingUp {
         public String status = "";
         /** Two sides (a team, a player, a fighter); a race's or a tournament's has none: away "" and its name in event. */
         public String home = "", away = "", event = "";
-        /** Each side's colour (0: none), and a photo's address for each ("": a silhouette in the colour). */
+        /**
+         * Each side's colour (0: none), and a photo's address for each ("": a silhouette in the colour). A race's: its two
+         * leading drivers' (its own mark while there are none). Found off the main thread (ComingUpPhotos) and put on the
+         * panel on the main thread.
+         */
         public int homeKit, awayKit;
         public String homePhoto = "", awayPhoto = "";
+        /**
+         * What each side's photo is looked for by (ComingUpPhotos): the league's ESPN path ("soccer/eng.1",
+         * "basketball/nba", "football/nfl") and each side's team there (its id or short code), whose best-known player is
+         * shown; else the person himself: his name, his ESPN id, and the photos the feed already has of him, best first.
+         */
+        public String espnLeague = "", homeTeam = "", awayTeam = "", homeWho = "", awayWho = "", homeAthlete = "", awayAthlete = "";
+        public final List<String> homeOwn = new ArrayList<>(), awayOwn = new ArrayList<>();
         /** The channel it is on, as the family's playlist names it, and its logo there ("": none, its name on a tag). */
         public String channel = "", channelLogo = "";
         /** What the app made it from (its item, its game), never drawn. */
@@ -270,6 +281,74 @@ public final class ComingUp {
     public static float out(long t) {
         float k = Math.max(0f, Math.min(1f, t / (float) OUT_MS));
         return 1f - k * k;
+    }
+
+    // ---- the slide between panels --------------------------------------------------------------------------------------
+
+    /** Left and Right glide the focus (its ring, its lift) and the row this long, slowing to a stop. */
+    public static final long SLIDE_MS = 220L;
+    /** How much bigger the panel the remote is on is drawn. */
+    public static final float LIFT = 0.04f;
+
+    /** Pure: the slide's ease, 0 to 1 over 0 to 1: fast at first, slowing to a stop (a decelerate curve). */
+    public static float decel(float k) {
+        float c = Math.max(0f, Math.min(1f, k));
+        float u = 1f - c;
+        return 1f - u * u;
+    }
+
+    /**
+     * Pure: a value gliding to where it is sent (a row's place, the focus's): SLIDE_MS, decelerating, from wherever it is
+     * when sent again mid-way, so quick presses never jump. Read once a frame; nothing made as it moves.
+     */
+    public static final class Slide {
+        private float from, to;
+        private long at;
+        private long ms = SLIDE_MS;
+
+        public Slide(float v) {
+            from = to = v;
+        }
+
+        /** Its length (the phone's snap after a fling is the same), from the next send. */
+        public Slide length(long ms) {
+            this.ms = Math.max(1L, ms);
+            return this;
+        }
+
+        /** Where it is at now. */
+        public float at(long now) {
+            if (now - at >= ms || from == to) return to;
+            return from + (to - from) * decel((now - at) / (float) ms);
+        }
+
+        /** Sent to v from where it is at now (nothing when it is going there already). */
+        public void to(float v, long now) {
+            if (v == to) return;
+            from = at(now);
+            to = v;
+            at = now;
+        }
+
+        /** There at once (the lighter tier, a new list, a finger's drag). */
+        public void jump(float v) {
+            from = to = v;
+        }
+
+        /** Where it is going. */
+        public float target() {
+            return to;
+        }
+
+        /** Still on its way at now. */
+        public boolean moving(long now) {
+            return from != to && now - at < ms;
+        }
+    }
+
+    /** Pure: how much panel i is the remote's at focus f (a place between two while it glides): 1 on it, 0 a panel away. */
+    public static float lit(int i, float f) {
+        return Math.max(0f, 1f - Math.abs(f - i));
     }
 
     /** Pure: when the last panel is in. */

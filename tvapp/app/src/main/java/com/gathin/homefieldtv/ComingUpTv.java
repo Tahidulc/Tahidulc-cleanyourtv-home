@@ -4,7 +4,9 @@ import android.content.Context;
 import android.widget.Toast;
 
 import com.gathin.broadcast.ComingUp;
+import com.gathin.broadcast.ComingUpPhotos;
 import com.gathin.broadcast.SportBoard;
+import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Reminders;
 import com.gathin.homefieldtv.sports.F1;
@@ -34,8 +36,6 @@ final class ComingUpTv {
     static final long KEEP_MS = 5 * 60_000L;
     /** At most this many games are looked for on the channels (each a look through the playlist and its guide). */
     static final int LOOK_AT = 14;
-    /** The players' photos are looked for on this many panels at most (their squads are read). */
-    static final int PHOTOS = 6;
 
     private static List<ComingUp.Panel> kept = Collections.emptyList();
     private static long keptAt;
@@ -94,8 +94,18 @@ final class ComingUpTv {
             found.add(p);
         }
         List<ComingUp.Panel> out = ComingUp.pick(found, null, now, ComingUp.MAX);
-        for (int i = 0; i < out.size() && i < PHOTOS; i++) Players.into(c, out.get(i));
+        for (ComingUp.Panel p : out) {
+            if (SportsData.F1.equals(p.sport)) {
+                try {
+                    drivers(p, F1.drivers());
+                } catch (RuntimeException ignored) {
+                    // its own mark
+                }
+            }
+        }
         keep(out, rows, now);
+        // Every panel's players' photos looked for now, on their own thread (shown the moment each is in).
+        if (!Exec.inline) ComingUpPhotos.prefetch(c, out);
         return out;
     }
 
@@ -133,6 +143,7 @@ final class ComingUpTv {
             p.homeKit = BoardLayer.hex(it.game.homeColor);
             p.awayKit = BoardLayer.hex(it.game.awayColor);
         }
+        who(p, it);
         if (best != null && best.ch != null) {
             p.channel = best.name == null || best.name.isEmpty() ? best.ch.name : best.name;
             p.channelLogo = best.logo == null ? "" : best.logo;
@@ -169,31 +180,43 @@ final class ComingUpTv {
     // ---- the players' photos ---------------------------------------------------------------------------------------
 
     /**
-     * One photo per side for a panel, from what the app reads already: a football club's featured player (MatchPicture,
-     * its squad's), a tennis player's or a fighter's own photo. The one place they are looked for, so it can change later.
-     * Off the main thread.
+     * Pure: what each side's photo is looked for by (ComingUpPhotos, for every sport): a football club's or an NBA or NFL
+     * team's ESPN roster (its best-known player's photo), a tennis player's or a fighter's own (the feed's photo, his
+     * ESPN id, his name).
      */
-    static final class Players {
-        private Players() {}
+    static void who(ComingUp.Panel p, SportsData.Item it) {
+        if (SportsData.FOOTBALL.equals(it.kind) && it.game != null) {
+            Game g = it.game;
+            if (g.slug != null && !g.slug.isEmpty()) p.espnLeague = "soccer/" + g.slug;
+            p.homeTeam = g.homeId == null ? "" : g.homeId;
+            p.awayTeam = g.awayId == null ? "" : g.awayId;
+        } else if ((SportsData.NBA.equals(it.kind) || SportsData.NFL.equals(it.kind)) && it.match != null) {
+            p.espnLeague = SportsData.NBA.equals(it.kind) ? "basketball/nba" : "football/nfl";
+            p.homeTeam = ComingUpPhotos.teamFromLogo(it.match.homeLogo);
+            p.awayTeam = ComingUpPhotos.teamFromLogo(it.match.awayLogo);
+        } else if (it.board != null) {
+            SportBoard b = it.board;
+            p.homePhoto = b.a.photoUrl;
+            p.awayPhoto = b.b.photoUrl;
+            p.homeWho = b.a.name;
+            p.awayWho = b.b.name;
+            p.homeAthlete = b.a.athleteId;
+            p.awayAthlete = b.b.athleteId;
+        }
+    }
 
-        static void into(Context c, ComingUp.Panel p) {
-            if (!(p.tag instanceof SportsData.Item)) return;
-            SportsData.Item it = (SportsData.Item) p.tag;
-            try {
-                if (SportsData.FOOTBALL.equals(it.kind) && it.game != null) {
-                    String[] two = MatchPicture.players(c, it.game);
-                    if (two != null) {
-                        p.homePhoto = two[0];
-                        p.awayPhoto = two[1];
-                    }
-                } else if (it.board != null) {
-                    SportBoard b = it.board;
-                    p.homePhoto = b.a.photoUrl;
-                    p.awayPhoto = b.b.photoUrl;
-                }
-            } catch (RuntimeException ignored) {
-                // its silhouettes
-            }
+    /** Pure: a race's panel's two pictures: the championship's two leaders (formula1.com's photo, then ESPN's headshot). */
+    static void drivers(ComingUp.Panel p, List<F1.Standing> standings) {
+        if (standings == null) return;
+        for (int i = 0; i < 2 && i < standings.size(); i++) {
+            F1.Standing st = standings.get(i);
+            List<String> own = i == 0 ? p.homeOwn : p.awayOwn;
+            own.clear();
+            String photo = F1.photo(st, 320);
+            if (photo != null) own.add(photo);
+            if (st.headshot != null && !st.headshot.isEmpty()) own.add(st.headshot);
+            if (i == 0) p.homeWho = st.name;
+            else p.awayWho = st.name;
         }
     }
 

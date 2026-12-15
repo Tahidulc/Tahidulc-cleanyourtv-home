@@ -28,12 +28,16 @@ import java.util.Map;
  * top, the panels side by side under it (up to four across on the TV, centred; more come into sight as the remote moves),
  * each rising and fading in one after another with a swish, and going out all together with another. Left and Right move
  * between them, OK sets a reminder (or watches one on now), Back closes it; it goes by itself 20 seconds after the last
- * key. On the phone the same panels slide under a finger (one in the middle, the next peeking in), each snapping into
- * place, and a tap does what OK does.
+ * key. Left and Right glide: the focus's ring and its lift slide to the next panel and the row slides to keep it in
+ * sight (ComingUp.Slide: SLIDE_MS, slowing to a stop), the panels drawn once and only moved each frame (the render
+ * thread draws the moved bitmaps; nothing is laid out or drawn anew as they go). On the phone the same panels slide
+ * under a finger (one in the middle, the next peeking in), each snapping into place with the same glide, and a tap does
+ * what OK does.
  *
  * <p>As a row (ROW, the phone's Sports): the phone's own cards (ComingUpArt.card), about three quarters of the screen
  * wide, sliding the same way, a tap setting a reminder or watching. Each panel is drawn onto a bitmap once a state (and
- * again when its pictures come); nothing is made while it moves.
+ * again when its pictures come); nothing is made while it moves. Each panel's players' photos (ComingUpPhotos) are put on
+ * it as they are found, off the main thread, and it is drawn again then.
  */
 public final class ComingUpView extends View {
     /** What it asks of the app. */
@@ -65,8 +69,12 @@ public final class ComingUpView extends View {
     private boolean sound = true, still, out, going;
     private long shownAt, goneAt;
     private int first;
-    /** Where the row is slid to (px), and where it is going. */
-    private float offset, target;
+    /** Where the row is slid to (px): gliding to where it is going, or under the finger. */
+    private float offset;
+    private final ComingUp.Slide scroll = new ComingUp.Slide(0f);
+    /** The remote's panel as it glides (its place in the row, between two while it moves): the ring's and the lift's. */
+    private final ComingUp.Slide ringAt = new ComingUp.Slide(0f);
+    private final ComingUpPhotos.Listener photos = this::photoFound;
     private Bitmap header;
     private int headerW = -1;
     private final Runnable check = this::check;
@@ -88,9 +96,9 @@ public final class ComingUpView extends View {
         this.host = host;
     }
 
-    /** Where the pictures come from (the app's own cache, decoded at the size shown). */
+    /** Where the pictures come from (the app's own cache, decoded at the size shown); the players' photos found first. */
     public void setPics(ComingUpArt.Pics pics) {
-        this.pics = pics;
+        this.pics = ComingUpPhotos.pics(pics);
     }
 
     /** The swish as it comes and goes (the board's swishes' switch). */
@@ -106,10 +114,13 @@ public final class ComingUpView extends View {
     /** The panels shown (the row's, or the pop-up's before show()). */
     public void setPanels(List<ComingUp.Panel> list) {
         panels = list == null ? new ArrayList<>() : new ArrayList<>(list);
+        ComingUpPhotos.apply(panels);
         forget();
         if (run != null) run = new ComingUp.Run(panels.size(), SystemClock.uptimeMillis());
         first = 0;
-        offset = target = 0f;
+        offset = 0f;
+        scroll.jump(0f);
+        ringAt.jump(0f);
         if (mode == ROW) requestLayout();
         invalidate();
     }
@@ -130,6 +141,24 @@ public final class ComingUpView extends View {
         for (Integer i : new ArrayList<>(missing)) drop(i);
         missing.clear();
         invalidate();
+    }
+
+    /** A panel's photos found (ComingUpPhotos, main thread): put on it and it drawn again. */
+    private void photoFound(String key) {
+        boolean any = false;
+        for (int i = 0; i < panels.size(); i++) {
+            if (!panels.get(i).key.equals(key)) continue;
+            ComingUpPhotos.apply(panels.get(i));
+            drop(i);
+            any = true;
+        }
+        if (any) invalidate();
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        ComingUpPhotos.listen(photos);
+        ComingUpPhotos.apply(panels);
     }
 
     private void drop(int i) {
@@ -217,7 +246,7 @@ public final class ComingUpView extends View {
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (run.move(code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1, now)) invalidate();
+                if (run.move(code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1, now)) slide(now);
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
@@ -238,6 +267,27 @@ public final class ComingUpView extends View {
             default:
                 return false;
         }
+    }
+
+    /** The remote moved: the ring and the row glide to the new panel (at once in the lighter tier). */
+    private void slide(long now) {
+        int focus = run == null ? 0 : run.focus;
+        float step = slotW() + gap();
+        float to;
+        if (tv) {
+            first = ComingUp.first(focus, panels.size(), ComingUp.ACROSS, first);
+            to = first * step;
+        } else {
+            to = focus * step;
+        }
+        if (still) {
+            ringAt.jump(focus);
+            scroll.jump(to);
+        } else {
+            ringAt.to(focus, now);
+            scroll.to(to, now);
+        }
+        postInvalidateOnAnimation();
     }
 
     /** OK on the panel the remote is on. */
@@ -324,7 +374,7 @@ public final class ComingUpView extends View {
             return got;
         };
         long now = System.currentTimeMillis();
-        b = mode == ROW ? art.card(p, cardW, dp, set, now, noted) : art.panel(p, k(), focused, set, tv, now, noted);
+        b = mode == ROW ? art.card(p, cardW, dp, set, now, noted) : art.panel(p, k(), focused, set, tv, now, noted, !tv);
         drawn.put(i, b);
         drawnFor.put(i, state);
         if (miss[0]) missing.add(i);
@@ -370,22 +420,26 @@ public final class ComingUpView extends View {
             if (t - shownAt < 520L) moving = true;
         }
         int focus = run == null ? -1 : run.focus;
-        // Where the row is slid to: the remote's panel kept in sight (TV), or the finger's place / its snap (phone).
+        // Where the row is slid to: the remote's panel kept in sight (TV), or the finger's place / its glide (phone).
         float step = slotW() + gap();
         if (mode == POPUP && tv) {
-            first = ComingUp.first(focus, panels.size(), ComingUp.ACROSS, first);
-            target = first * step;
-        } else if (!dragging) {
-            if (mode == POPUP && focus >= 0) target = focus * step;
+            int want = ComingUp.first(focus, panels.size(), ComingUp.ACROSS, first);
+            if (want != first) {
+                first = want;
+                if (still) scroll.jump(first * step);
+                else scroll.to(first * step, t);
+            }
         }
-        if (!dragging && Math.abs(target - offset) > 0.5f) {
-            offset += (target - offset) * 0.25f;
-            moving = true;
-        } else if (!dragging) {
-            offset = target;
+        if (!dragging) {
+            offset = scroll.at(t);
+            moving |= scroll.moving(t);
         }
+        float ring = focus < 0 ? -1f : ringAt.at(t);
+        if (focus >= 0 && ringAt.moving(t)) moving = true;
         float lead = lead(), top = mode == ROW ? 0f : tv ? 220f * k() - ComingUpArt.RING * k() : (getHeight() - (ComingUpArt.H + 2 * ComingUpArt.RING) * k()) / 2f;
         float rise = still ? 0f : ComingUp.RISE * (mode == ROW ? 0f : tv ? k() : k());
+        boolean glide = mode == POPUP && tv && !going;
+        float ringA = 0f, ringDy = 0f;
         for (int i = 0; i < panels.size(); i++) {
             float x = lead + i * step - offset;
             if (x > getWidth() || x + slotW() < 0) continue;
@@ -396,7 +450,31 @@ public final class ComingUpView extends View {
             Bitmap b = bitmap(i, tv && i == focus && !going);
             bmp.setAlpha(Math.round(255 * a));
             float dy = going ? (1f - fade) * rise * 0.5f : (1f - e) * rise;
-            c.drawBitmap(b, x, top + dy, bmp);
+            float lift = glide ? 1f + ComingUp.LIFT * ComingUp.lit(i, ring) : 1f;
+            if (lift != 1f) {
+                // The remote's panel a little bigger, growing and shrinking as the focus glides (a transform: the render
+                // thread scales the bitmap it already has).
+                c.save();
+                // Grown from its top edge, so it never reaches up into the line over the panels.
+                c.scale(lift, lift, x + b.getWidth() / 2f, top + dy + ComingUpArt.RING * k());
+                c.drawBitmap(b, x, top + dy, bmp);
+                c.restore();
+            } else {
+                c.drawBitmap(b, x, top + dy, bmp);
+            }
+            if (i == focus) {
+                ringA = a;
+                ringDy = dy;
+            }
+        }
+        if (glide && focus >= 0 && ringA > 0f) {
+            // The ring, gliding from the panel it was on to the remote's.
+            float rx = lead + ring * step - offset, s = 1f + ComingUp.LIFT;
+            float bw = (ComingUpArt.W + 2 * ComingUpArt.RING) * k();
+            c.save();
+            c.scale(s, s, rx + bw / 2f, top + ringDy + ComingUpArt.RING * k());
+            art.ring(c, rx, top + ringDy, k(), ringA);
+            c.restore();
         }
         if (moving || dragging) postInvalidateOnAnimation();
     }
@@ -430,6 +508,7 @@ public final class ComingUpView extends View {
                 }
                 if (dragging) {
                     offset = Math.max(-step * 0.3f, Math.min(max + step * 0.3f, downOffset - dx));
+                    scroll.jump(offset);
                     invalidate();
                 }
                 return true;
@@ -459,15 +538,19 @@ public final class ComingUpView extends View {
                 if (Math.abs(v) > 600f * dp) at = Math.round(downOffset / step) + (v < 0 ? 1 : -1);
                 at = Math.max(0, Math.min(panels.size() - 1, at));
                 if (run != null) run.focus = at;
-                target = at * step;
+                // The snap glides from where the finger left it, slowing to a stop (the TV's feel).
+                scroll.jump(offset);
+                scroll.to(at * step, SystemClock.uptimeMillis());
+                ringAt.jump(at);
                 release();
-                invalidate();
+                postInvalidateOnAnimation();
                 return true;
             }
             case MotionEvent.ACTION_CANCEL:
-                target = Math.max(0f, Math.min(max, Math.round(offset / step) * step));
+                scroll.jump(offset);
+                scroll.to(Math.max(0f, Math.min(max, Math.round(offset / step) * step)), SystemClock.uptimeMillis());
                 release();
-                invalidate();
+                postInvalidateOnAnimation();
                 return true;
             default:
                 return true;
@@ -487,6 +570,7 @@ public final class ComingUpView extends View {
     }
 
     @Override protected void onDetachedFromWindow() {
+        ComingUpPhotos.unlisten(photos);
         h.removeCallbacks(check);
         super.onDetachedFromWindow();
     }
