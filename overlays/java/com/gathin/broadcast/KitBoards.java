@@ -325,7 +325,8 @@ public final class KitBoards {
     /** Team Capsule's clock pill: as wide as its clock's widest sample (88:88 for any clock of five letters or fewer). */
     private float capPillW(CompBug.Data d, float hh) {
         if (d.preOn) return Math.max(hh * 0.8f, preW(hh * CAP_PRE) + hh * 0.34f);
-        return Math.max(hh * 0.8f, c.lwm(sample(clockText(d)), hh * CAP_CLOCK, 0.02f) + hh * 0.34f);
+        float et = CompBug.extraTime(d) ? c.lwm(d.et, hh * CAP_PRE, 0.1f) + hh * 0.08f : 0f;
+        return Math.max(hh * 0.8f, c.lwm(sample(clockText(d)), hh * CAP_CLOCK, 0.02f) + et + hh * 0.34f);
     }
 
     /** The minutes' tag's width out from under the pill. */
@@ -416,7 +417,8 @@ public final class KitBoards {
         shadow(cv, pill, u);
         shadow(cv, outer, u);
         // the clock's pill: the competition's colour (red in added time), a fine light edge, the clock in white
-        fillPath(cv, pill, d.stoppage ? RED : comp);
+        boolean et = CompBug.extraTime(d);
+        fillPath(cv, pill, d.stoppage ? RED : et ? TwoLegs.AMBER : comp);
         edge(cv, pill, 0x33FFFFFF, u);
         float pc = cx - ((pTop + pBot) / 2f - u / 2f) * k, pcy = (u + pBot) / 2f;
         if (d.preOn) {
@@ -427,7 +429,7 @@ public final class KitBoards {
             c.lwords(cv, clk, l + lw + gap, pcy, u * 0.27f, cw + 1f, CompBug.faded(WHITE, d.prePulse), CompBug.outfit(), -1,
                     CompBug.W800, 0.02f);
         } else {
-            c.lwords(cv, clk, pc, pcy, u * 0.27f, pw - u * 0.3f, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
+            c.lwords(cv, clk, pc, pcy, u * 0.27f, pw - u * 0.3f, et ? TwoLegs.AMBER_INK : WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
         }
         // the minutes added: a small red pill joined to the clock's right
         if (d.added != null && !d.added.isEmpty()) {
@@ -491,7 +493,16 @@ public final class KitBoards {
         else shadow(cv, outer, u);
         int saved = cv.save();
         cv.clipPath(outer);
-        if (sky) {
+        boolean et = CompBug.extraTime(d);
+        if (et) {
+            // extra time: the header amber, a faint fall from top to foot (TwoLegs), the icon as ever
+            fill.setColor(0xFF000000);
+            fill.setShader(c.lgradient(0, 0, 0, hh, CompBug.lighter(TwoLegs.AMBER, 0.1f), CompBug.darker(TwoLegs.AMBER, 0.06f)));
+            cv.drawRect(left, 0, right, hh, fill);
+            fill.setShader(null);
+            if (sky) emblem(cv, d, left + u * 0.22f + hh * 0.35f * SKY_ICON, hh / 2f, hh * 0.62f * SKY_ICON, hh * 1.1f * SKY_ICON, 1f);
+            else mark(cv, d, left + u * 0.22f + hh * 0.35f, hh / 2f, hh * 0.62f, hh * 1.1f, 1f);
+        } else if (sky) {
             // the header in the Sky boards' own blue with its chevron, the icon larger
             skyGround(cv, left, 0, right, hh, skyColour(d));
             emblem(cv, d, left + u * 0.22f + hh * 0.35f * SKY_ICON, hh / 2f, hh * 0.62f * SKY_ICON, hh * 1.1f * SKY_ICON, 1f);
@@ -510,8 +521,16 @@ public final class KitBoards {
             fill.setColor(RED);
             cv.drawRoundRect(r, u * 0.1f, u * 0.1f, fill);
         }
-        c.lwords(cv, clk, clockRight, hh / 2f, cs, right - left - hh * 1.4f, d.preOn ? CompBug.faded(WHITE, d.prePulse) : WHITE,
-                CompBug.outfit(), 1, CompBug.W800, 0.02f);
+        c.lwords(cv, clk, clockRight, hh / 2f, cs, right - left - hh * 1.4f, d.preOn ? CompBug.faded(WHITE, d.prePulse)
+                : et ? TwoLegs.AMBER_INK : WHITE, CompBug.outfit(), 1, CompBug.W800, 0.02f);
+        // extra time: which half in small caps just before the clock, where the header has the room
+        if (et) {
+            // clear of the icon (its right edge, then a small gap), and only when the words fit there whole
+            float icon = sky ? SKY_ICON : 1f, from = left + u * 0.22f + hh * 0.35f * icon + hh * 0.55f * icon + u * 0.12f;
+            float to = clockRight - cw - u * 0.14f, ew = c.lwm(d.et, hh * 0.28f, 0.1f);
+            if (to - from >= ew) c.lwords(cv, d.et, to, hh / 2f, hh * 0.28f, to - from, TwoLegs.AMBER_INK, CompBug.outfit(), 1,
+                    CompBug.W800, 0.1f);
+        }
         // before kick-off: Homefield's mark and its words in small caps just before the countdown
         if (d.preOn) preWords(cv, d.pre, clockRight - cw - u * 0.14f, hh / 2f, hh * 0.3f, WHITE, 1);
         if (d.added != null && !d.added.isEmpty()) {
@@ -601,9 +620,10 @@ public final class KitBoards {
             // Champions League the Broadcast Bar's colour for it, shaded as the Broadcast Bar shades it
             int ribbon = ribbonColour(d.compKind, d.compSlug, d.comp);
             skyGround(cv, left, 0, x[1], u, ribbon, ribbonShades(ribbon, d.compKind, d.compSlug, d.comp));
-            if (d.stoppage) {
+            if (d.stoppage || CompBug.extraTime(d)) {
+                int capG = d.stoppage ? RED : TwoLegs.AMBER;
                 fill.setColor(0xFF000000);
-                fill.setShader(c.lgradient(0, 0, 0, u, CompBug.lighter(RED, 0.07f), CompBug.darker(RED, 0.08f)));
+                fill.setShader(c.lgradient(0, 0, 0, u, CompBug.lighter(capG, 0.07f), CompBug.darker(capG, 0.08f)));
                 cv.drawRect(x[6], 0, right, u, fill);
             } else {
                 skyGround(cv, x[6], 0, right, u, ribbon, ribbonShades(ribbon, d.compKind, d.compSlug, d.comp));
@@ -618,7 +638,7 @@ public final class KitBoards {
             fill.setShader(c.lgradient(0, 0, 0, u, CompBug.lighter(comp, 0.07f), CompBug.darker(comp, 0.08f)));
             cv.drawRect(left, 0, x[1], u, fill);
             // the clock's endcap: the same (red in added time)
-            int clockGround = d.stoppage ? RED : comp;
+            int clockGround = d.stoppage ? RED : CompBug.extraTime(d) ? TwoLegs.AMBER : comp;
             fill.setColor(0xFF000000);
             fill.setShader(c.lgradient(0, 0, 0, u, CompBug.lighter(clockGround, 0.07f), CompBug.darker(clockGround, 0.08f)));
             cv.drawRect(x[6], 0, right, u, fill);
@@ -649,7 +669,8 @@ public final class KitBoards {
         }
         String clk = clockText(d);
         c.lwords(cv, clk, (x[6] + right) / 2f, u / 2f, u * 0.42f, right - x[6] - u * 0.2f,
-                d.preOn ? CompBug.faded(WHITE, d.prePulse) : WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
+                d.preOn ? CompBug.faded(WHITE, d.prePulse) : CompBug.extraTime(d) ? TwoLegs.AMBER_INK : WHITE, CompBug.outfit(), 0,
+                CompBug.W800, 0.02f);
         // home: crest, code, score cell; away the mirror of it about the seam
         int ink = sky ? OBSIDIAN : WHITE;
         float box = u * 0.72f, cellW = barCell(k, d, u), cy = u / 2f;
@@ -817,7 +838,8 @@ public final class KitBoards {
             cv.drawRoundRect(r, th / 2f, th / 2f, fill);
             c.lwords(cv, d.added, pr + vis - tw / 2f - u * 0.015f, pcy, as, tw, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
         }
-        int deep = pillColour(comp);
+        boolean et = CompBug.extraTime(d);
+        int deep = et ? TwoLegs.AMBER : pillColour(comp);
         r.set(pl, pt, pr, pb);
         fill.setColor(0xFF000000);
         fill.setShader(c.lgradient(0, pt, 0, pb, CompBug.lighter(deep, 0.05f), CompBug.darker(deep, 0.1f)));
@@ -827,7 +849,15 @@ public final class KitBoards {
         line.setStrokeWidth(px);
         r.inset(px / 2f, px / 2f);
         cv.drawRoundRect(r, ph / 2f, ph / 2f, line);
-        c.lwords(cv, clk, (pl + pr) / 2f, pcy, u * CAP_CLOCK, pw - u * 0.18f, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
+        if (et) {
+            // extra time: which half in small caps, then the clock, the pair centred in the amber pill
+            float es = u * CAP_PRE, ew = c.lwm(d.et, es, 0.1f), cw = c.lwm(clk, u * CAP_CLOCK, 0.02f), gap = u * 0.08f;
+            float l0 = (pl + pr) / 2f - (ew + gap + cw) / 2f;
+            c.lwords(cv, d.et, l0, pcy, es, ew + 1f, TwoLegs.AMBER_INK, CompBug.outfit(), -1, CompBug.W800, 0.1f);
+            c.lwords(cv, clk, l0 + ew + gap, pcy, u * CAP_CLOCK, cw + 1f, TwoLegs.AMBER_INK, CompBug.outfit(), -1, CompBug.W800, 0.02f);
+        } else {
+            c.lwords(cv, clk, (pl + pr) / 2f, pcy, u * CAP_CLOCK, pw - u * 0.18f, WHITE, CompBug.outfit(), 0, CompBug.W800, 0.02f);
+        }
     }
 
     /** A capsule's wing in its kit as Tiles draws it: its body, its pattern across the wing (BoardPaint.kit). */

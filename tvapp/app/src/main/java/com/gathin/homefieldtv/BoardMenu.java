@@ -80,6 +80,8 @@ final class BoardMenu extends View {
         boolean stats = true, statOn = true;
         /** The story cards' switches (Stories.SWITCHES, in order). */
         boolean replay = true, liveTable = true, ftCard = true;
+        /** Player in focus, cards and bans, the aggregate bar (MatchExtras). */
+        boolean spotlight = true, bans = true, aggregate = true;
         String statName = com.gathin.broadcast.SideStats.GROUPS[0][1];
         /** Back to the standard places on every channel (else this channel's); the match on the channel live now. */
         boolean every, live;
@@ -139,10 +141,11 @@ final class BoardMenu extends View {
             M_LINEUPS = 26, M_PREKICK = 27, M_MINE = 28, M_NEW = 29, M_TIMING = 30, M_USUAL = 31, M_NOW = 32, M_ASK = 33, M_ALERTS = 34,
             M_NOTIFY = 35, M_NOTIFY_AT = 36, M_NOTIFY_SIZE = 37, M_VAR = 38,
             M_POPUPS = 39, M_GOAL = 40, M_SOUND = 41, M_SWISH = 42, M_FULLTIME = 43, M_STATS = 44, M_STAT_PICK = 45,
-            M_RESET = 46, M_TRY = 47, M_MATCH = 48, M_PREDICT = 49,
+            M_SPOT = 46, M_BANS = 47, M_AGG = 48,
+            M_RESET = 49, M_TRY = 50, M_MATCH = 51, M_PREDICT = 52,
             // the story cards (Stories): a goal's How it happened, the live table, the full-time summary
-            M_REPLAY = 50, M_LIVE_TABLE = 51, M_FT_CARD = 52;
-    static final int LINES = 53;
+            M_REPLAY = 53, M_LIVE_TABLE = 54, M_FT_CARD = 55;
+    static final int LINES = 56;
 
     /** Whether a line sizes or places the scoreboard or the logo (the board or cover on the screen shows it live as it steps). */
     static boolean sizeLine(int line) {
@@ -223,6 +226,9 @@ final class BoardMenu extends View {
                 "Full-time table and stats:  ‹  " + onOff(m.fullTime) + "  ›",
                 "Stats beside the scoreboard:  ‹  " + onOff(m.stats) + "  ›  ·  a few times a game, in step with your picture",
                 "Stats to show:  ‹  " + m.statName + ": " + onOff(m.statOn) + "  ›  ·  Left and Right choose, OK turns it on or off",
+                "Player spotlight:  ‹  " + onOff(m.spotlight) + "  ›  ·  a player in focus, about every 20 minutes",
+                "Cards and bans:  ‹  " + onOff(m.bans) + "  ›  ·  one yellow from a ban, a side's yellows",
+                "Aggregate bar:  ‹  " + onOff(m.aggregate) + "  ›  ·  a two-legged tie's score",
                 "Back to the standard places:  ‹  " + (m.every ? "Every channel" : "This channel") + "  ›  ·  OK: put them back",
                 TRY_LINE,
                 MATCH_LINE,

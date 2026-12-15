@@ -52,6 +52,8 @@ final class BoardBug extends View {
         boolean live;
         /** In its half's added time (BoardLayer knows the half): every look's clock goes red and stays red, its minutes added beside it. */
         boolean stoppage;
+        /** In extra time, which half ("ET 1ST HALF": TwoLegs.etWords; "" otherwise): the kit boards' clock amber with it. */
+        String et = "";
         /**
          * Before kick-off (PreKick, BoardPreKick): the clock the countdown, KICK-OFF or SOON; the words beside Homefield's
          * mark, which the kit boards draw in their own places ("" the mark alone); when KICK-OFF's pulse began (0 none).
@@ -67,7 +69,7 @@ final class BoardBug extends View {
                     && added.equals(l.added) && tag.equals(l.tag) && homeColour == l.homeColour && awayColour == l.awayColour
                     && homeOwn == l.homeOwn && awayOwn == l.awayOwn && stoppage == l.stoppage
                     && homeBody == l.homeBody && homeAlt == l.homeAlt && awayBody == l.awayBody && awayAlt == l.awayAlt
-                    && preOn == l.preOn && pre.equals(l.pre) && preFrom == l.preFrom;
+                    && preOn == l.preOn && pre.equals(l.pre) && preFrom == l.preFrom && et.equals(l.et);
         }
 
         @Override public int hashCode() {
@@ -549,6 +551,7 @@ final class BoardBug extends View {
         d.logo = comp;
         d.logoLight = compLight;
         d.stoppage = pulses(look);
+        d.et = look.et == null ? "" : look.et;
         d.preOn = look.preOn;
         d.pre = look.pre;
         d.prePulse = look.preFrom > 0 ? com.gathin.broadcast.PreKick.pulse(System.currentTimeMillis() - look.preFrom) : 1f;

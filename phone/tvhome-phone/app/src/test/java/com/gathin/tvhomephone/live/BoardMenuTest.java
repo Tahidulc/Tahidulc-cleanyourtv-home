@@ -362,7 +362,8 @@ public class BoardMenuTest {
                 "Behind the live scores", "It's just happened", "Hold this game's alerts",
                 // pop-ups and alerts
                 "Goals and football alerts", "F1 and other sport alerts", "Breaking news alerts", "Kick-off pop-up",
-                "Line-ups over the picture", "Line-ups beside the board", "VAR explained", "Penalty card", "Referee at kick-off",
+                "Line-ups over the picture", "Line-ups beside the board", "VAR explained",
+                "Player spotlight", "Cards and bans", "Aggregate bar", "Penalty card", "Referee at kick-off",
                 "Substitutions", "Penalty shootout tracker", "Milestones", "Shot map at half and full time",
                 "The scorer's shirt in 3D", "Minutes added stay out", "Sponsor strap under alerts", "FotMob stats and pictures",
                 act.getString(R.string.lab_stats_title),

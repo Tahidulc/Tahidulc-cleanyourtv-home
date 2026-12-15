@@ -61,6 +61,10 @@ public final class FotMob {
         com.gathin.broadcast.Whistle.Status status = new com.gathin.broadcast.Whistle.Status();
         long readAt;
         int homeTeamId, awayTeamId;
+        /** Each player's figures from the same read (Spotlight: key passes, passing, FotMob's rating), by FotMob's id. */
+        public java.util.Map<String, com.gathin.broadcast.Spotlight.Stats> players = new HashMap<>();
+        /** A two-legged tie's first leg from the same read (TwoLegs: header.status.aggregatedStr); null when it says none. */
+        public com.gathin.broadcast.TwoLegs.Tie tie;
         /**
          * FotMob's VAR events, what VAR changed: {minute, player, its key ("var_goal_cancelled"), its words ("Goal
          * ruled out"), the second key when there is one ("offside", "foul"), else ""}.
@@ -380,6 +384,13 @@ public final class FotMob {
             JSONObject ht = general.optJSONObject("homeTeam"), at = general.optJSONObject("awayTeam");
             if (ht != null) m.homeTeamId = ht.optInt("id");
             if (at != null) m.awayTeamId = at.optInt("id");
+        }
+        // The players' figures and a tie's first leg, from this same read (Spotlight, TwoLegs): nothing more read for them.
+        try {
+            m.players = com.gathin.broadcast.Spotlight.fotmob(d);
+            m.tie = com.gathin.broadcast.TwoLegs.fotmob(d);
+        } catch (RuntimeException ignored) {
+            // without them
         }
         JSONObject c = d.optJSONObject("content");
         if (c == null) return m;

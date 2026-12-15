@@ -440,6 +440,19 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     /** The milestones on the pop-outs: a goal's place in the season, a yellow card's ban. */
     static boolean milestonesOn(Context c) { return prefs(c).getBoolean("milestones", true); }
 
+    /** Player in focus (Spotlight), cards and bans (Bans), the aggregate bar (TwoLegs): each on unless switched off. */
+    static boolean spotlightOn(Context c) { return prefs(c).getBoolean(com.gathin.broadcast.Spotlight.KEY, true); }
+
+    static void setSpotlightOn(Context c, boolean on) { prefs(c).edit().putBoolean(com.gathin.broadcast.Spotlight.KEY, on).apply(); }
+
+    static boolean bansOn(Context c) { return prefs(c).getBoolean(com.gathin.broadcast.Bans.KEY, true); }
+
+    static void setBansOn(Context c, boolean on) { prefs(c).edit().putBoolean(com.gathin.broadcast.Bans.KEY, on).apply(); }
+
+    static boolean aggregateOn(Context c) { return prefs(c).getBoolean(com.gathin.broadcast.TwoLegs.KEY, true); }
+
+    static void setAggregateOn(Context c, boolean on) { prefs(c).edit().putBoolean(com.gathin.broadcast.TwoLegs.KEY, on).apply(); }
+
     static void setMilestonesOn(Context c, boolean v) { prefs(c).edit().putBoolean("milestones", v).apply(); }
 
     /** One of the board's stats (BoardLab.KEYS, by its key, as the TV's) shown: on unless switched off ("": no switch). */
@@ -506,6 +519,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     final BoardUnder under;
     /** Before kick-off: the countdown on the board and the facts' strip under it (PreKickBoard). */
     final PreKickBoard preKick;
+    /** Player in focus, cards and bans, the aggregate bar (BoardExtras: MatchExtras), in the player's layout (ScoreOverlay). */
+    /** The frame and the board as the extras are placed by: kept, not made each tick. */
+    private final int[] extrasFrame = new int[4], extrasBoard = new int[4];
+    final BoardExtras extras;
     /** The added time put up in each half (minutes; -1 until it is), for the game read. */
     private int[] addedUp = {-1, -1, -1, -1};
     private String statsFor = "";
@@ -677,6 +694,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         preKick = new PreKickBoard(ctx);
         preKick.strip.setOnClickListener(v -> preKickTapped());
         view.addView(preKick.strip, new FrameLayout.LayoutParams(Math.round(200 * d), Math.round(16 * d)));
+        extras = new BoardExtras(ctx);
+        for (View v : extras.x.views()) v.setLayoutParams(new FrameLayout.LayoutParams(1, 1, android.view.Gravity.TOP | android.view.Gravity.START));
         bug = new OverlayBug(ctx);
         dress(bug, ctx);
         bug.setVisibility(View.GONE);
@@ -1480,6 +1499,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             // Away as a broadcaster's goes: what is out beside it back in, wiped back into its first block, closed to a line.
             under.away();
             preKick.strip.show(false);
+            extras.x.tick(null);
             hideMap();
             if (bug.getVisibility() == View.VISIBLE && !bug.closing()) {
                 foldStats(null);
@@ -1521,6 +1541,33 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         }
         underNow(mode == FOOTBALL_MODE ? shown : null, l, now);
         preKickNow(shown, preMode, now);
+        extrasNow(mode == FOOTBALL_MODE ? shown : null, l, now);
+    }
+
+    /**
+     * Player in focus, cards and bans, the aggregate bar (BoardExtras): only on a full board in the player's layout, while
+     * nothing of the board's own is out (an alert, a pop-up, the stats, the line-ups, the shootout, the map).
+     */
+    private void extrasNow(Game g, OverlayBug.Look l, long now) {
+        boolean placed = extras.x.spot.getParent() != null && frameW > 0 && frameH > 0;
+        if (g == null || l == null || l.f1 || small || preview || hidden || !placed) {
+            extras.x.tick(null);
+            return;
+        }
+        extras.game(c, g, bug);
+        boolean shootout = inShootout(g) || under.mode() == BoardUnder.PENS || bug.pensShown();
+        boolean busy = dropping || cur.isOut() || statsUp() || lineupsUp() || mapView != null || bug.closing() || bug.bandLeft(now) > 0
+                || momentUp.getAsBoolean() || preKick.strip.getVisibility() == View.VISIBLE;
+        extrasFrame[0] = frameX;
+        extrasFrame[1] = frameY;
+        extrasFrame[2] = frameW;
+        extrasFrame[3] = frameH;
+        extrasBoard[0] = boardX;
+        extrasBoard[1] = boardY;
+        extrasBoard[2] = boardW();
+        extrasBoard[3] = boardH();
+        extras.tick(c, now, picture, l, g, bug, boardUp(), busy, shootout, extrasFrame, extrasBoard, Math.round(unit()),
+                notifyPlace(c, boardAtTop()));
     }
 
     /** The facts' strip under the board before kick-off (over it when there is no room under it); never on a small board. */
@@ -2583,6 +2630,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 preKick.facts(id, preFacts, preLineups);
                 pensRead(id, got, System.currentTimeMillis(), last);
                 yellowsRead(g, got);
+                // the match extras: this read and FotMob's, once the picture has reached them (BoardExtras)
+                extras.read(c, g, got, read, st);
             });
         });
     }
@@ -3379,6 +3428,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         }
         // In added time every look's score comes alive (decided here, where the clock's words are made).
         l.stoppage = stoppage(g, l.clock);
+        // In extra time the kit boards' clock goes amber and says which half (TwoLegs), as the board's clock has it.
+        l.et = com.gathin.broadcast.TwoLegs.etWords(period(g, l.clock), minuteOfClock(l.clock), l.live);
         return l;
     }
 

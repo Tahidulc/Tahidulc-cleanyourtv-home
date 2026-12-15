@@ -43,6 +43,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         boolean f1, live;
         /** In added time: the clock past its period's end, as the board's controller (ScoreBoard) decides it; its clock beats red then. */
         boolean stoppage;
+        /** In extra time, which half ("ET 1ST HALF": TwoLegs.etWords; "" otherwise): the kit boards' clock amber with it. */
+        String et = "";
         String home = "", away = "", score = "", clock = "", added = "", tag = "";
         int homeColour = 0xFFFFFFFF, awayColour = 0xFFFFFFFF;
         /** Each side's kit as it is (body, second colour; 0 when not known): Tiles' background, not the toned colour above. */
@@ -62,7 +64,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         @Override public boolean equals(Object o) {
             if (!(o instanceof Look)) return false;
             Look l = (Look) o;
-            return preOn == l.preOn && pre.equals(l.pre) && preFrom == l.preFrom && f1 == l.f1 && live == l.live && stoppage == l.stoppage && home.equals(l.home) && away.equals(l.away)
+            return preOn == l.preOn && pre.equals(l.pre) && preFrom == l.preFrom && et.equals(l.et) && f1 == l.f1 && live == l.live && stoppage == l.stoppage && home.equals(l.home) && away.equals(l.away)
                     && score.equals(l.score)
                     && clock.equals(l.clock) && added.equals(l.added) && tag.equals(l.tag) && homeColour == l.homeColour
                     && awayColour == l.awayColour && label.equals(l.label) && cornerA.equals(l.cornerA)
@@ -498,6 +500,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         d.logo = comp;
         d.logoLight = compLight;
         d.stoppage = pulses(look);
+        d.et = look.et == null ? "" : look.et;
         d.preOn = look.preOn;
         d.pre = look.pre;
         d.prePulse = look.preFrom > 0 ? com.gathin.broadcast.PreKick.pulse(System.currentTimeMillis() - look.preFrom) : 1f;
