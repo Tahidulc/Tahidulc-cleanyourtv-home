@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -704,8 +706,8 @@ final class BoardEditor extends FrameLayout implements Keyboard.Host {
             c.drawRoundRect(r, Ui.f(28), Ui.f(28), ground);
             c.drawRoundRect(r, Ui.f(28), Ui.f(28), edge);
             float tx = x0 + PAD;
-            c.drawText(Ui.fit(title, titleP, Ui.f(PW - 2 * PAD)), Ui.f(tx), Ui.f(y0 + PAD + 28), titleP);
-            c.drawText("Shown on a made-up match here, and on your board as you change it", Ui.f(tx), Ui.f(y0 + PAD + 58), subP);
+            OkKey.text(c, Ui.fit(title, titleP, Ui.f(PW - 2 * PAD)), Ui.f(tx), Ui.f(y0 + PAD + 28), titleP);
+            OkKey.text(c, "Shown on a made-up match here, and on your board as you change it", Ui.f(tx), Ui.f(y0 + PAD + 58), subP);
             // The still, the board over it (a child view).
             r.set(Ui.f(tx), Ui.f(y0 + STAGE_Y), Ui.f(tx + STAGE_W), Ui.f(y0 + STAGE_Y + STAGE_H));
             if (still != null) {
@@ -723,14 +725,14 @@ final class BoardEditor extends FrameLayout implements Keyboard.Host {
                     boolean on = i == Math.floorMod(ideaAt, Math.max(1, ideas.size()));
                     c.drawRoundRect(r, Ui.f(14), Ui.f(14), on ? hi : cellP);
                     if (on) c.drawRoundRect(r, Ui.f(14), Ui.f(14), ring);
-                    c.drawText(Ui.fit(ideas.get(i).name, ideaP, Ui.f(cell - 16f)), Ui.f(cx + 8f), Ui.f(y + IDEAS_H - 26f), ideaP);
+                    OkKey.text(c, Ui.fit(ideas.get(i).name, ideaP, Ui.f(cell - 16f)), Ui.f(cx + 8f), Ui.f(y + IDEAS_H - 26f), ideaP);
                 }
                 y += IDEAS_H;
             }
             String n = note.isEmpty() ? warn : note;
             if (!n.isEmpty()) {
                 noteP.setColor(note.isEmpty() ? Look07.AMBER : noteColour);
-                c.drawText(Ui.fit(n, noteP, Ui.f(PW - 2 * PAD)), Ui.f(tx), Ui.f(y + 24f), noteP);
+                OkKey.text(c, Ui.fit(n, noteP, Ui.f(PW - 2 * PAD)), Ui.f(tx), Ui.f(y + 24f), noteP);
             }
             float linesTop = mode == IDEAS_MODE ? LINES_IDEAS_Y : LINES_Y;
             int shown = (int) ((PH - linesTop - FOOT - PAD) / ROW_H), count = words.length, cur = current();
@@ -745,9 +747,9 @@ final class BoardEditor extends FrameLayout implements Keyboard.Host {
                     c.drawRoundRect(r, Ui.f(14), Ui.f(14), ring);
                 }
                 lineP.setColor(on ? 0xFFFFFFFF : 0xCCFFFFFF);
-                c.drawText(Ui.fit(words[k], lineP, Ui.f(PW - 2 * PAD - 16f)), Ui.f(tx + 8f), Ui.f(ry + ROW_H * 0.66f), lineP);
+                OkKey.text(c, Ui.fit(words[k], lineP, Ui.f(PW - 2 * PAD - 16f)), Ui.f(tx + 8f), Ui.f(ry + ROW_H * 0.66f), lineP);
             }
-            c.drawText(Ui.fit(hints, hintP, Ui.f(PW - 2 * PAD)), Ui.f(tx), Ui.f(y0 + PH - PAD), hintP);
+            OkKey.text(c, Ui.fit(hints, hintP, Ui.f(PW - 2 * PAD)), Ui.f(tx), Ui.f(y0 + PH - PAD), hintP);
             if (typing) {
                 // The keyboard's own sheet at the left, so it reads over the picture.
                 r.set(Ui.f(KEYS_X - 28f), Ui.f(KEYS_Y - 200f), Ui.f(KEYS_X + Keyboard.W + 28f), Ui.f(KEYS_Y + Keyboard.H + 36f));

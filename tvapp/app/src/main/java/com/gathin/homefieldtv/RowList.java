@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -460,7 +462,7 @@ final class RowList extends View {
                 headingFor = heading;
                 headingW = hw;
             }
-            c.drawText(headingFit, Ui.f(x + TEXT_X - 12f), Ui.f(headingY), headingP);
+            OkKey.text(c, headingFit, Ui.f(x + TEXT_X - 12f), Ui.f(headingY), headingP);
         }
         c.save();
         // Room for the remote's row to lift past the list's sides.
@@ -485,7 +487,7 @@ final class RowList extends View {
         switch (row.kind) {
             case HEADER:
                 headerP.setColor(Look07.AMBER);
-                c.drawText(row.fitted(headerP, right - left - Ui.f(TEXT_X * 2)), left + Ui.f(TEXT_X - 10f), top0 + Ui.f(40f), headerP);
+                OkKey.text(c, row.fitted(headerP, right - left - Ui.f(TEXT_X * 2)), left + Ui.f(TEXT_X - 10f), top0 + Ui.f(40f), headerP);
                 return;
             case NOTE:
                 noteP.setColor(Look07.L3);
@@ -532,7 +534,7 @@ final class RowList extends View {
             iconFill.setColor(lit ? Look07.INK : Look07.L2);
             Dark.icon(c, row.icon, left + Ui.f(INSET + 30f), cy, Ui.f(30), iconLine, iconFill);
             titleP.setColor(ink);
-            c.drawText(row.fitted(titleP, right - left - Ui.f(ICON_TEXT_X + TEXT_X)), left + Ui.f(ICON_TEXT_X),
+            OkKey.text(c, row.fitted(titleP, right - left - Ui.f(ICON_TEXT_X + TEXT_X)), left + Ui.f(ICON_TEXT_X),
                     Type.centred(titleP, cy), titleP);
             c.restore();
             return;
@@ -585,7 +587,7 @@ final class RowList extends View {
         }
         if (stepP == null) stepP = Type.paint(Type.H3, Type.SEMIBOLD, Look07.L1);
         String v = Ui.fit(row.value, stepP, right - left - in * 2 - bw * 2 - Ui.f(32));
-        c.drawText(v, (left + right) / 2f - stepP.measureText(v) / 2f, Type.centred(stepP, cy), stepP);
+        OkKey.text(c, v, (left + right) / 2f - stepP.measureText(v) / 2f, Type.centred(stepP, cy), stepP);
     }
 
     private TextPaint stepP;

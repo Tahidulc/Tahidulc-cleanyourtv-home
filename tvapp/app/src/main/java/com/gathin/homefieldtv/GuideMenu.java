@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -425,7 +427,7 @@ final class GuideMenu extends View {
                 float tw = buttonP.measureText(it.title), is = Ui.f(22f), all = is + Ui.f(10f) + tw;
                 float sx = r.centerX() - all / 2f;
                 Icons07.draw(c, iconOf(it), sx + is / 2f, r.centerY(), is, ink);
-                c.drawText(it.title, sx + is + Ui.f(10f), Type.centred(buttonP, r.centerY()), buttonP);
+                OkKey.text(c, it.title, sx + is + Ui.f(10f), Type.centred(buttonP, r.centerY()), buttonP);
                 c.restore();
             }
         }
@@ -526,14 +528,14 @@ final class GuideMenu extends View {
         float base = ty + aboutTitle.getHeight() + Ui.f(16f + 30f);
         float lx = left;
         if (!aboutTimes.isEmpty()) {
-            c.drawText(aboutTimes, lx, base, aboutP);
+            OkKey.text(c, aboutTimes, lx, base, aboutP);
             lx += aboutP.measureText(aboutTimes) + Ui.f(20f);
         }
         if (aboutDone >= 0f) {
             Pills.progress(c, lx, base - Ui.f(7f), Ui.f(150f), aboutDone);
             lx += Ui.f(150f + 20f);
         }
-        if (!aboutLeft.isEmpty()) c.drawText(aboutLeft, lx, base, aboutP);
+        if (!aboutLeft.isEmpty()) OkKey.text(c, aboutLeft, lx, base, aboutP);
         Ui.draw(c, aboutDesc, left, base + Ui.f(24f));
     }
 }

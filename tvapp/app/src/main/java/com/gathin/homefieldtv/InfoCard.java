@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -290,13 +292,13 @@ final class InfoCard {
         x = x0;
         if (i >= 0) {
             String span = Words.span(s.start[i], s.stop[i]);
-            c.drawText(span, x, base, metaP);
+            OkKey.text(c, span, x, base, metaP);
             x += metas.width(span) + gap;
             if (archived) {
                 Icons07.draw(c, Icons07.CATCHUP, x + Ui.f(10f), cy, Ui.f(20f), words);
                 x += Ui.f(20f) + Ui.f(10f);
                 String len = Words.minutes(s.stop[i] - s.start[i]);
-                c.drawText(len, x, base, metaP);
+                OkKey.text(c, len, x, base, metaP);
                 x += metas.width(len) + gap;
             } else if (s.start[i] <= now && now < s.stop[i]) {
                 if (com.gathin.homefieldtv.prefs.Look.progress) {
@@ -304,12 +306,12 @@ final class InfoCard {
                     x += Ui.f(200f) + gap;
                 }
                 String left = leftWords(s.stop[i] - now);
-                c.drawText(left, x, base, metaP);
+                OkKey.text(c, left, x, base, metaP);
                 x += metas.width(left) + gap;
             }
         } else {
             String none = s == null ? "No programme information" : "Nothing in the guide now";
-            c.drawText(none, x, base, metaP);
+            OkKey.text(c, none, x, base, metaP);
             x += metas.width(none) + gap;
         }
         // What it is about, up to three lines.
@@ -508,7 +510,7 @@ final class InfoCard {
             nextLabel = "NEXT · " + LiveText.hm(s.start[n]);
         }
         float x = Ui.f(NEXT_X);
-        c.drawText(nextLabel, x, Ui.f(top + 50f), nextLabelP);
+        OkKey.text(c, nextLabel, x, Ui.f(top + 50f), nextLabelP);
         r.set(x, Ui.f(top + 64f), x + Ui.f(NEXT_W), Ui.f(top + 64f + NEXT_H));
         float rad = Ui.f(20f);
         next.draw(c, r, rad, ch, s, n, PicTile.COVER, false, false, settled);
@@ -517,7 +519,7 @@ final class InfoCard {
         ring.setColor(0x24FFFFFF);
         c.drawRoundRect(r.left + sw / 2f, r.top + sw / 2f, r.right - sw / 2f, r.bottom - sw / 2f, rad, rad, ring);
         nextTitles.line(c, s.title[n], x, Ui.f(top + 64f + NEXT_H + 33f), Ui.f(NEXT_W));
-        c.drawText(Words.span(s.start[n], s.stop[n]), x, Ui.f(top + 64f + NEXT_H + 58f), nextTimeP);
+        OkKey.text(c, Words.span(s.start[n], s.stop[n]), x, Ui.f(top + 64f + NEXT_H + 58f), nextTimeP);
     }
 
 

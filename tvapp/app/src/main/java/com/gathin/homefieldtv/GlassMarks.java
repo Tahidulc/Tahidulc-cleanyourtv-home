@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -127,6 +129,6 @@ final class GlassMarks {
         c.drawCircle(sx + s * 0.95f, sy - s * 0.85f, Ui.f(2.2f) * scale, FILL);
         aiP.setColor(ink);
         if (aiP.getTextSize() != aiSize * scale) aiP.setTextSize(aiSize * scale);
-        c.drawText("AI", cx + Ui.f(1f) * scale, Type.centred(aiP, cy), aiP);
+        OkKey.text(c, "AI", cx + Ui.f(1f) * scale, Type.centred(aiP, cy), aiP);
     }
 }

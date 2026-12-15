@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -286,10 +288,10 @@ final class PictureScreen extends Screen {
             c.drawRoundRect(r, Ui.f(Look07.R_LOGO_CARD), Ui.f(Look07.R_LOGO_CARD), fill);
             frost.draw(c, r, Ui.f(Look07.R_LOGO_CARD), 1f);
             float tx = CARD_LEFT + PAD, room = CARD_W - 2 * PAD;
-            c.drawText(step == WHERE ? "CHANGE PICTURE  ·  WHERE" : "CHANGE PICTURE", Ui.f(tx), Ui.f(CARD_TOP + PAD + 18f), headP);
-            c.drawText(Ui.fit(s.title[i], nameP, Ui.f(room)), Ui.f(tx), Ui.f(CARD_TOP + PAD + 56f), nameP);
+            OkKey.text(c, step == WHERE ? "CHANGE PICTURE  ·  WHERE" : "CHANGE PICTURE", Ui.f(tx), Ui.f(CARD_TOP + PAD + 18f), headP);
+            OkKey.text(c, Ui.fit(s.title[i], nameP, Ui.f(room)), Ui.f(tx), Ui.f(CARD_TOP + PAD + 56f), nameP);
             String line = ChannelEdits.name(ch) + "  ·  " + Ui.day(s.start[i], System.currentTimeMillis()) + " " + LiveText.span(s.start[i], s.stop[i]);
-            c.drawText(Ui.fit(line, lineP, Ui.f(room)), Ui.f(tx), Ui.f(CARD_TOP + PAD + 88f), lineP);
+            OkKey.text(c, Ui.fit(line, lineP, Ui.f(room)), Ui.f(tx), Ui.f(CARD_TOP + PAD + 88f), lineP);
             float body = CARD_TOP + HEAD;
             c.save();
             c.clipRect(Ui.f(CARD_LEFT), Ui.f(body - 8f), Ui.f(CARD_LEFT + CARD_W), Ui.f(CARD_TOP + CARD_H - 10f));
@@ -310,9 +312,9 @@ final class PictureScreen extends Screen {
             }
             float foot = top + rows.size() * ROW + 40f;
             if (offered == null) {
-                c.drawText("Looking for every picture of it…", Ui.f(CARD_LEFT + PAD), Ui.f(foot), aboutP);
+                OkKey.text(c, "Looking for every picture of it…", Ui.f(CARD_LEFT + PAD), Ui.f(foot), aboutP);
             } else if (offered.isEmpty()) {
-                c.drawText("No pictures found for this programme", Ui.f(CARD_LEFT + PAD), Ui.f(foot), aboutP);
+                OkKey.text(c, "No pictures found for this programme", Ui.f(CARD_LEFT + PAD), Ui.f(foot), aboutP);
             }
         }
 
@@ -357,9 +359,9 @@ final class PictureScreen extends Screen {
             }
             float textX = tx0 + THUMB_W + 22f, room = right - 14f - textX - (now ? 44f : 0f);
             titleP.setColor(lit ? Look07.INK : Look07.L1);
-            c.drawText(Ui.fit(PicChoice.label(k.source), titleP, Ui.f(room)), Ui.f(textX), Ui.f(cy - 6f), titleP);
+            OkKey.text(c, Ui.fit(PicChoice.label(k.source), titleP, Ui.f(room)), Ui.f(textX), Ui.f(cy - 6f), titleP);
             aboutP.setColor(lit ? Look07.INK2 : Look07.L3);
-            c.drawText(Ui.fit(now ? "Shown now" : about(k.source), aboutP, Ui.f(room)), Ui.f(textX), Ui.f(cy + 22f), aboutP);
+            OkKey.text(c, Ui.fit(now ? "Shown now" : about(k.source), aboutP, Ui.f(room)), Ui.f(textX), Ui.f(cy + 22f), aboutP);
             if (now) Icons07.draw(c, Icons07.CHECK, Ui.f(right - 34f), Ui.f(cy), Ui.f(26f), lit ? Look07.INK : Look07.GREEN);
             aboutP.setColor(Look07.L3);
         }
@@ -376,13 +378,13 @@ final class PictureScreen extends Screen {
             Icons07.draw(c, Icons07.SEARCH, box.centerX(), box.centerY(), Ui.f(36f), lit ? Look07.INK : Look07.L2);
             float textX = tx0 + THUMB_W + 22f, room = right - 14f - textX;
             titleP.setColor(lit ? Look07.INK : Look07.L1);
-            c.drawText("Search by keywords", Ui.f(textX), Ui.f(cy - 6f), titleP);
+            OkKey.text(c, "Search by keywords", Ui.f(textX), Ui.f(cy - 6f), titleP);
             aboutP.setColor(lit ? Look07.INK2 : Look07.L3);
             String line = searching ? "Looking for “" + keywords + "”…"
                     : searched == null ? "“" + keywords() + "”  ·  OK to change the words"
                     : searched.isEmpty() ? "Nothing found for “" + keywords + "”: OK to try other words"
                     : searched.size() + (searched.size() == 1 ? " picture" : " pictures") + " for “" + keywords + "”  ·  OK to search again";
-            c.drawText(Ui.fit(line, aboutP, Ui.f(room)), Ui.f(textX), Ui.f(cy + 22f), aboutP);
+            OkKey.text(c, Ui.fit(line, aboutP, Ui.f(room)), Ui.f(textX), Ui.f(cy + 22f), aboutP);
             aboutP.setColor(Look07.L3);
         }
 
@@ -392,9 +394,9 @@ final class PictureScreen extends Screen {
             Icons07.draw(c, Icons07.REFRESH, Ui.f(left + 12f + THUMB_W / 2f), Ui.f(cy), Ui.f(34f), lit ? Look07.INK : Look07.L2);
             float textX = left + 12f + THUMB_W + 22f;
             titleP.setColor(lit ? Look07.INK : Look07.L1);
-            c.drawText("Reset to automatic", Ui.f(textX), Ui.f(cy - 6f), titleP);
+            OkKey.text(c, "Reset to automatic", Ui.f(textX), Ui.f(cy - 6f), titleP);
             aboutP.setColor(lit ? Look07.INK2 : Look07.L3);
-            c.drawText("The picture found for it, in your order (Settings › Appearance)", Ui.f(textX), Ui.f(cy + 22f), aboutP);
+            OkKey.text(c, "The picture found for it, in your order (Settings › Appearance)", Ui.f(textX), Ui.f(cy + 22f), aboutP);
             aboutP.setColor(Look07.L3);
         }
 
@@ -417,8 +419,8 @@ final class PictureScreen extends Screen {
                     c.restore();
                 }
                 titleP.setColor(Look07.L1);
-                c.drawText(PicChoice.label(picked.source), Ui.f(left + w + 28f), Ui.f(body + 40f), titleP);
-                c.drawText("Use it for…", Ui.f(left + w + 28f), Ui.f(body + 76f), aboutP);
+                OkKey.text(c, PicChoice.label(picked.source), Ui.f(left + w + 28f), Ui.f(body + 40f), titleP);
+                OkKey.text(c, "Use it for…", Ui.f(left + w + 28f), Ui.f(body + 76f), aboutP);
             }
             float y = body + h + 36f;
             for (int k = 0; k < 2; k++) {
@@ -426,13 +428,13 @@ final class PictureScreen extends Screen {
                 rowGround(c, y, CHOICE, lit, false);
                 float cy = y + (CHOICE - 8f) / 2f;
                 titleP.setColor(lit ? Look07.INK : Look07.L1);
-                c.drawText(PicChoice.SCOPE_NAMES[k], Ui.f(left + 28f), Ui.f(cy - 4f), titleP);
+                OkKey.text(c, PicChoice.SCOPE_NAMES[k], Ui.f(left + 28f), Ui.f(cy - 4f), titleP);
                 aboutP.setColor(lit ? Look07.INK2 : Look07.L3);
-                c.drawText(PicChoice.SCOPE_LINES[k], Ui.f(left + 28f), Ui.f(cy + 24f), aboutP);
+                OkKey.text(c, PicChoice.SCOPE_LINES[k], Ui.f(left + 28f), Ui.f(cy + 24f), aboutP);
                 y += CHOICE;
             }
             aboutP.setColor(Look07.L3);
-            c.drawText("Back: the other pictures", Ui.f(left + 4f), Ui.f(y + 40f), aboutP);
+            OkKey.text(c, "Back: the other pictures", Ui.f(left + 4f), Ui.f(y + 40f), aboutP);
         }
     }
 

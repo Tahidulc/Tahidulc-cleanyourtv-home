@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
@@ -753,11 +755,11 @@ final class ReminderCard {
             float ky = Ui.f(58f), ms = Ui.f(26f);
             Dark.mark(c, pad, ky - Ui.f(20f), ms, amber, amberInk);
             float kx = pad + ms + Ui.f(12f);
-            c.drawText("Homefield", kx, ky, brandP);
+            OkKey.text(c, "Homefield", kx, ky, brandP);
             kx += brandP.measureText("Homefield") + Ui.f(12f);
             Icons07.draw(c, Icons07.BELL, kx + Ui.f(10f), ky - Ui.f(7f), Ui.f(20f), Look07.AMBER);
             kx += Ui.f(20f + 10f);
-            c.drawText("Reminder", kx, ky, kickP);
+            OkKey.text(c, "Reminder", kx, ky, kickP);
             long left = r.start - System.currentTimeMillis(), second = left / 1000;
             if (second != countdownFor) {
                 countdownFor = second;
@@ -767,7 +769,7 @@ final class ReminderCard {
             rect.set(w - pad - pw, ky - Ui.f(30f), w - pad, ky - Ui.f(30f) + ph);
             fill.setColor(Look07.AMBER);
             c.drawRoundRect(rect, ph / 2f, ph / 2f, fill);
-            c.drawText(countdown, rect.centerX() - pillP.measureText(countdown) / 2f, Type.centred(pillP, rect.centerY()), pillP);
+            OkKey.text(c, countdown, rect.centerX() - pillP.measureText(countdown) / 2f, Type.centred(pillP, rect.centerY()), pillP);
 
             // The channel's logo on its tile, the title (more lines where it needs them), its time and channel, the message.
             float ly = Ui.f(118f), lw = Ui.f(120f), lh = Ui.f(74f);
@@ -776,7 +778,7 @@ final class ReminderCard {
                 Ui.draw(c, standIn, rect.centerX() - standIn.getWidth() / 2f, rect.centerY() - standIn.getHeight() / 2f);
             }
             Ui.draw(c, titleL, pad, titleTop);
-            c.drawText(subFit, pad, subBase, subP);
+            OkKey.text(c, subFit, pad, subBase, subP);
             Ui.draw(c, msgL, pad, msgTop);
 
             // The buttons under the words: Watch (OK), Remind again in 5 min, Dismiss (BACK).
@@ -798,22 +800,26 @@ final class ReminderCard {
 
         /** A button: its key in a chip (none for Remind again), then what it does; the remote's white, the others on glass. */
         private float button(Canvas c, float x, float cy, String key, String what, boolean lit) {
-            float h = Ui.f(58f), kw = key.isEmpty() ? 0f : Math.max(Ui.f(40f), keyP.measureText(key) + Ui.f(16f)), kh = Ui.f(28f);
+            boolean ok = "OK".equals(key);
+            float h = Ui.f(58f), kw = key.isEmpty() ? 0f : ok ? Ui.f(32f) : Math.max(Ui.f(40f), keyP.measureText(key) + Ui.f(16f)), kh = Ui.f(28f);
             float w = Ui.f(18f) + (kw > 0 ? kw + Ui.f(12f) : 0f) + buttonP.measureText(what) + Ui.f(24f);
             rect.set(x, cy - h / 2f, x + w, cy + h / 2f);
             fill.setColor(lit ? Look07.L1 : 0x40FFFFFF);
             c.drawRoundRect(rect, h / 2f, h / 2f, fill);
             float tx = x + Ui.f(18f);
-            if (kw > 0) {
+            if (ok) {
+                OkKey.draw(c, tx + kw / 2f, cy, kw, lit ? Look07.INK : 0xFFFFFFFF, lit ? 0 : 0x4DFFFFFF, lit ? 0xFFFFFFFF : 0xFF11131A);
+                tx += kw + Ui.f(12f);
+            } else if (kw > 0) {
                 rect.set(tx, cy - kh / 2f, tx + kw, cy + kh / 2f);
                 fill.setColor(lit ? 0x1F000000 : 0x2EFFFFFF);
                 c.drawRoundRect(rect, Ui.f(9f), Ui.f(9f), fill);
                 keyP.setColor(lit ? Look07.INK : Look07.L1);
-                c.drawText(key, rect.centerX() - keyP.measureText(key) / 2f, Type.centred(keyP, cy), keyP);
+                OkKey.text(c, key, rect.centerX() - keyP.measureText(key) / 2f, Type.centred(keyP, cy), keyP);
                 tx = rect.right + Ui.f(12f);
             }
             buttonP.setColor(lit ? Look07.INK : Look07.L1);
-            c.drawText(what, tx, Type.centred(buttonP, cy), buttonP);
+            OkKey.text(c, what, tx, Type.centred(buttonP, cy), buttonP);
             return w;
         }
     }

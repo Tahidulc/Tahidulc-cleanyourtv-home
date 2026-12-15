@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -977,7 +979,7 @@ final class Editorial extends View {
             heroMark.draw(c, tx, ty, a, redraw);
             if (!card.kicker.isEmpty()) {
                 kickP.setAlpha((Look07.L2 >>> 24) * a / 255);
-                c.drawText(card.kicker, tx, ty - Ui.f(14f), kickP);
+                OkKey.text(c, card.kicker, tx, ty - Ui.f(14f), kickP);
             }
         }
         if (up > 0.01f) {
@@ -1085,7 +1087,7 @@ final class Editorial extends View {
                 x += Ui.f(26f) + Ui.f(10f);
             }
             scoreP.setAlpha(a);
-            c.drawText(card.score, x, Type.centred(scoreP, cy), scoreP);
+            OkKey.text(c, card.score, x, Type.centred(scoreP, cy), scoreP);
             x += scoreP.measureText(card.score) + gap;
             first = false;
         }
@@ -1107,12 +1109,12 @@ final class Editorial extends View {
     private float word(Canvas c, String w, float x, float cy, float gap, boolean dot) {
         if (w.isEmpty()) return x;
         if (dot) x = dot(c, x, cy);
-        c.drawText(w, x, Type.centred(lineP, cy), lineP);
+        OkKey.text(c, w, x, Type.centred(lineP, cy), lineP);
         return x + lineP.measureText(w) + gap;
     }
 
     private float dot(Canvas c, float x, float cy) {
-        c.drawText("·", x - Ui.f(8f), Type.centred(lineP, cy), lineP);
+        OkKey.text(c, "·", x - Ui.f(8f), Type.centred(lineP, cy), lineP);
         return x + Ui.f(12f);
     }
 
@@ -1133,10 +1135,10 @@ final class Editorial extends View {
         TextPaint tp = here ? headP : quietHead;
         tp.setAlpha(((here ? Look07.L1 : Look07.L3) >>> 24) * fade / 255);
         float base = Hero07.baseline(top, Hero07.normal(Ui.f(30f)), Ui.f(30f));
-        c.drawText(rw.title, left, base, tp);
+        OkKey.text(c, rw.title, left, base, tp);
         if (!rw.note.isEmpty()) {
             noteRowP.setAlpha((Look07.L3 >>> 24) * fade / 255);
-            c.drawText(rw.note, left + tp.measureText(rw.title) + Ui.f(18f), base, noteRowP);
+            OkKey.text(c, rw.note, left + tp.measureText(rw.title) + Ui.f(18f), base, noteRowP);
         }
         int a = pics * fade / 255;
         float yy = top + Ui.f(HEAD), hh = Ui.f(CARD_H), screenW = getWidth(), gap = Ui.f(GAP), stepP = Ui.f(POSTER_W + GAP);
@@ -1243,7 +1245,7 @@ final class Editorial extends View {
             int na = Math.round(a * Math.max(0f, 1f - 2f * g));
             if (na > 0) {
                 nameP.setAlpha(na);
-                c.drawText(card.shortName, Ui.f(16f), h - Ui.f(24f), nameP);
+                OkKey.text(c, card.shortName, Ui.f(16f), h - Ui.f(24f), nameP);
             }
         }
         // Grown and whole: its backdrop with its foot darkened over it, in one draw.
@@ -1316,7 +1318,7 @@ final class Editorial extends View {
             Icons07.draw(c, Icons07.PLAY, tx + Ui.f(6f), cy, Ui.f(14f), Palette.alpha(Look07.L1, a));
         }
         chipP.setAlpha(a);
-        c.drawText(words, tx + sign, Type.centred(chipP, cy), chipP);
+        OkKey.text(c, words, tx + sign, Type.centred(chipP, cy), chipP);
     }
 
     /** A game's crests either side of its score at the wide card's foot left (in place of its mark). */
@@ -1324,7 +1326,7 @@ final class Editorial extends View {
         float d = Ui.f(64f), x = Ui.f(26f), cy = h - Ui.f(card.progress >= 0f ? 40f : 28f) - d / 2f;
         x = crest(c, card.homeCrest, x, cy, d, a);
         scoreBigP.setAlpha(a);
-        c.drawText(card.scoreLine, x, Type.centred(scoreBigP, cy), scoreBigP);
+        OkKey.text(c, card.scoreLine, x, Type.centred(scoreBigP, cy), scoreBigP);
         x += scoreBigP.measureText(card.scoreLine) + Ui.f(14f);
         crest(c, card.awayCrest, x, cy, d, a);
     }
@@ -1399,7 +1401,7 @@ final class Editorial extends View {
         chipFill.setAlpha(0xB3 * a / 255);
         c.drawRoundRect(r, Ui.f(8f), Ui.f(8f), chipFill);
         chipP.setAlpha(a);
-        c.drawText(words, r.left + Ui.f(10f), Type.centred(chipP, r.centerY()), chipP);
+        OkKey.text(c, words, r.left + Ui.f(10f), Type.centred(chipP, r.centerY()), chipP);
     }
 
     /** Tests: a wide card's mark as it is drawn. */
@@ -1457,8 +1459,8 @@ final class Editorial extends View {
     private void drawNote(Canvas c) {
         if (note.isEmpty() && noteWhy.isEmpty()) return;
         float x = Ui.f(LEFT + 40f), yy = Ui.f(470f);
-        if (!note.isEmpty()) c.drawText(note, x, yy, noteP);
-        if (!noteWhy.isEmpty()) c.drawText(noteWhy, x, yy + Ui.f(56f), whyP);
+        if (!note.isEmpty()) OkKey.text(c, note, x, yy, noteP);
+        if (!noteWhy.isEmpty()) OkKey.text(c, noteWhy, x, yy + Ui.f(56f), whyP);
     }
 
     /** Previews and tests: a card's line under its row as it reads (its score, year, genre, age and length). */

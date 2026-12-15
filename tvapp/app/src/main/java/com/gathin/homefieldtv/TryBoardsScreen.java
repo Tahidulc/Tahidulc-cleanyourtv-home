@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -718,11 +720,11 @@ final class TryBoardsScreen extends Screen {
             }
             c.drawRoundRect(r, Ui.f(24), Ui.f(24), ground);
             float x = r.left + pad, y = r.top + pad;
-            c.drawText("Try scoreboards  ·  Up and Down, Left and Right, OK  ·  Back leaves without saving", x + Ui.f(10),
+            OkKey.text(c, "Try scoreboards  ·  Up and Down, Left and Right, OK  ·  Back leaves without saving", x + Ui.f(10),
                     y - headP.getFontMetrics().top, headP);
             y += headH;
             if (!note.isEmpty()) {
-                c.drawText(Ui.fit(note, noteP, boxW - 2 * pad), x + Ui.f(10), y - noteP.getFontMetrics().top, noteP);
+                OkKey.text(c, Ui.fit(note, noteP, boxW - 2 * pad), x + Ui.f(10), y - noteP.getFontMetrics().top, noteP);
                 y += lineH(noteP) + Ui.f(6);
             }
             String[] words = rowWords();
@@ -759,7 +761,7 @@ final class TryBoardsScreen extends Screen {
                         CompIcons.drawMonogram(c, CompIcons.monogram(cp[0], cp[1]), sx + s / 2f, cy, s, 0xFFFFFFFF, 1f, CompIcons.colour(cp[0], cp[1]));
                     }
                 }
-                c.drawText(Ui.fit(words[i], rowP, rowsW - Ui.f(120)), tx, base, rowP);
+                OkKey.text(c, Ui.fit(words[i], rowP, rowsW - Ui.f(120)), tx, base, rowP);
                 if (i == R_MOMENT || i == R_CLOCK) {
                     float cx = tx + rowP.measureText(words[i]) + Ui.f(14);
                     String[] names = i == R_MOMENT ? momentNames : clockNames;
@@ -789,7 +791,7 @@ final class TryBoardsScreen extends Screen {
                 boolean chosen = i == at;
                 c.drawRoundRect(chip, ch / 2f, ch / 2f, chosen && rowOn ? chipOn : chipFill);
                 chipP.setColor(chosen && rowOn ? 0xFF0A0E22 : chosen ? 0xFFFFFFFF : 0xB3FFFFFF);
-                c.drawText(names[i], x + padX, cy - (chipP.descent() + chipP.ascent()) / 2f, chipP);
+                OkKey.text(c, names[i], x + padX, cy - (chipP.descent() + chipP.ascent()) / 2f, chipP);
                 x += w[i] + gap;
             }
             c.restore();

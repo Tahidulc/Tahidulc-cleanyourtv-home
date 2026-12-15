@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.text.TextPaint;
@@ -68,7 +70,7 @@ final class FactsLine {
             String w = words.get(i);
             switch (kinds.get(i)) {
                 case BOLD:
-                    c.drawText(w, x, base, bold);
+                    OkKey.text(c, w, x, base, bold);
                     x += bold.measureText(w);
                     break;
                 case CHIP:
@@ -77,11 +79,11 @@ final class FactsLine {
                 case TORBOX:
                     SourcePicker.badge(c, x + Ui.f(16f), base - Ui.f(9f), Ui.f(32f), alpha);
                     x += Ui.f(40f);
-                    c.drawText(w, x, base, plain);
+                    OkKey.text(c, w, x, base, plain);
                     x += plain.measureText(w);
                     break;
                 default:
-                    c.drawText(w, x, base, plain);
+                    OkKey.text(c, w, x, base, plain);
                     x += plain.measureText(w);
                     break;
             }

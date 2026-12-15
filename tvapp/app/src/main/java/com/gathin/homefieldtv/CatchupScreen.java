@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -813,8 +815,8 @@ final class CatchupScreen extends Screen implements LiveTv.Listener {
             tip.close();
             c.drawPath(tip, bubbleP);
             float base = Type.centred(bubbleT, by + bh / 2f), tx = bx + Ui.f(20f);
-            c.drawText(bubbleClock, tx, base, bubbleT);
-            c.drawText(bubbleMore, tx + cw, base, bubbleS);
+            OkKey.text(c, bubbleClock, tx, base, bubbleT);
+            OkKey.text(c, bubbleMore, tx + cw, base, bubbleS);
         }
 
         /** Where the picture still is while the spot is moved: a small mark on the line. */
@@ -850,7 +852,7 @@ final class CatchupScreen extends Screen implements LiveTv.Listener {
             fill.setColor(ink);
             c.drawPath(head, fill);
             skipP.setColor(ink);
-            c.drawText(n, cx - skipP.measureText(n) / 2f, Type.centred(skipP, cy + Ui.f(1f)), skipP);
+            OkKey.text(c, n, cx - skipP.measureText(n) / 2f, Type.centred(skipP, cy + Ui.f(1f)), skipP);
         }
 
         /** The seek bar by itself at the foot: the line, the bubble while moving, the programme under it. */
@@ -872,11 +874,11 @@ final class CatchupScreen extends Screen implements LiveTv.Listener {
             float base = Ui.f(STRIP_WORDS_Y);
             Icons07.draw(c, Icons07.CATCHUP, x0 + Ui.f(13f), base - Ui.f(10f), Ui.f(26f), Palette.ACCENT);
             float tx = x0 + Ui.f(40f);
-            c.drawText(title, tx, base, titleP);
-            c.drawText(sub, tx + titleP.measureText(title) + Ui.f(20f), base, subP);
+            OkKey.text(c, title, tx, base, titleP);
+            OkKey.text(c, sub, tx + titleP.measureText(title) + Ui.f(20f), base, subP);
             // While the programme is on its way, the ring over the picture (LiveTv), no words.
             String right = target >= 0 ? deltaWords : tv.live.held() ? "Paused" : "";
-            if (!right.isEmpty()) c.drawText(right, x1 - deltaP.measureText(right), base, deltaP);
+            if (!right.isEmpty()) OkKey.text(c, right, x1 - deltaP.measureText(right), base, deltaP);
         }
 
         @Override protected void onDraw(Canvas c) {
@@ -913,13 +915,13 @@ final class CatchupScreen extends Screen implements LiveTv.Listener {
             if (target >= 0) pictureMark(c, shown, programme(at), y);
             if (focus == SEEK || target >= 0) bubble(c, sh[0], y);
             float base = Ui.f(947f), tx = Ui.f(PlayerTiles.SEEK_X0);
-            c.drawText(timeWords, tx, base, timeP);
+            OkKey.text(c, timeWords, tx, base, timeP);
             float x = tx + timeP.measureText(timeWords);
-            c.drawText(totalWords, x, base, totalP);
+            OkKey.text(c, totalWords, x, base, totalP);
             x += totalP.measureText(totalWords) + Ui.f(28);
             // Words only once it has failed; on its way, the ring over the picture (LiveTv).
             String note = st == LiveTv.FAILED ? "Couldn't play this · OK to try again" : "";
-            if (!note.isEmpty()) c.drawText(note, x, base - Ui.f(4), noteP);
+            if (!note.isEmpty()) OkKey.text(c, note, x, base - Ui.f(4), noteP);
             // The transport: the programme before, back a Skip step, play/pause, on 30 seconds, the next programme.
             if (skipNow != skipFor) {
                 skipFor = skipNow;
@@ -948,7 +950,7 @@ final class CatchupScreen extends Screen implements LiveTv.Listener {
             line.setColor(liveInk);
             line.setStrokeWidth(Math.max(1f, Ui.f(2f)));
             c.drawRoundRect(r, Ui.f(4f), Ui.f(4f), line);
-            c.drawText("LIVE", r.centerX() - liveP.measureText("LIVE") / 2f, Type.centred(liveP, cy), liveP);
+            OkKey.text(c, "LIVE", r.centerX() - liveP.measureText("LIVE") / 2f, Type.centred(liveP, cy), liveP);
             fill.setColor(tv.live.behind() ? 0xFFB3B0AD : Palette.ACCENT);
             c.drawCircle(Ui.f(1804f), cy, Ui.f(11f), fill);
             if (!Exec.inline && (target >= 0 || playing || st == LiveTv.LOADING)) postInvalidateDelayed(target >= 0 ? 120 : 500);

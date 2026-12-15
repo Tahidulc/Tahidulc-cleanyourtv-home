@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -230,7 +232,7 @@ final class Cine {
         float top = baseline + m.ascent * 0.86f - Ui.f(6f), bottom = baseline + m.descent + Ui.f(3f);
         BOX.set(x, top, x + w + pad * 2, bottom);
         c.drawRoundRect(BOX, Ui.f(4f), Ui.f(4f), line);
-        c.drawText(words, x + pad, baseline, p);
+        OkKey.text(c, words, x + pad, baseline, p);
         return BOX.width();
     }
 

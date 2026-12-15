@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -314,7 +316,7 @@ final class BoardDrop extends BoardSide {
         chipText.setAlpha(a);
         chipText.setTextAlign(Paint.Align.LEFT);
         Paint.FontMetrics fm = chipText.getFontMetrics();
-        cv.drawText("WHY", x, y + unit * 0.21f - (fm.ascent + fm.descent) / 2f, chipText);
+        OkKey.text(cv, "WHY", x, y + unit * 0.21f - (fm.ascent + fm.descent) / 2f, chipText);
         whyText.setColor(look.ink);
         cv.save();
         cv.translate(x, y + unit * 0.42f + unit * 0.1f);
@@ -935,7 +937,7 @@ final class BoardDrop extends BoardSide {
         chipText.setAlpha(a);
         chipText.setTextAlign(Paint.Align.LEFT);
         Paint.FontMetrics fm = chipText.getFontMetrics();
-        cv.drawText(o.tag, tx, top + th / 2f - (fm.ascent + fm.descent) / 2f, chipText);
+        OkKey.text(cv, o.tag, tx, top + th / 2f - (fm.ascent + fm.descent) / 2f, chipText);
     }
 
     private final android.graphics.Path starPath = new android.graphics.Path();
@@ -990,7 +992,7 @@ final class BoardDrop extends BoardSide {
         chipText.setAlpha(a);
         chipText.setTextAlign(Paint.Align.CENTER);
         Paint.FontMetrics fm = chipText.getFontMetrics();
-        cv.drawText(text, x + lead + (cw - lead) / 2f, top + ch / 2f - (fm.ascent + fm.descent) / 2f, chipText);
+        OkKey.text(cv, text, x + lead + (cw - lead) / 2f, top + ch / 2f - (fm.ascent + fm.descent) / 2f, chipText);
     }
 
     // ---- substitutions: OFF, then ON, each player with picture and name -------------------------------------------------
@@ -1103,7 +1105,7 @@ final class BoardDrop extends BoardSide {
         chipText.setAlpha(a);
         chipText.setTextAlign(Paint.Align.CENTER);
         Paint.FontMetrics fm = chipText.getFontMetrics();
-        cv.drawText(in, cx, cy - (fm.ascent + fm.descent) / 2f, chipText);
+        OkKey.text(cv, in, cx, cy - (fm.ascent + fm.descent) / 2f, chipText);
     }
 
     /** Pure: s cut to fit max at size with "…" after it (s itself when it fits). */
@@ -1167,7 +1169,7 @@ final class BoardDrop extends BoardSide {
         p.setAlpha(Math.round(a * ((colour >>> 24) / 255f)));
         p.setTextAlign(Paint.Align.LEFT);
         Paint.FontMetrics fm = p.getFontMetrics();
-        cv.drawText(s, x, y + rowH / 2f - (fm.ascent + fm.descent) / 2f, p);
+        OkKey.text(cv, s, x, y + rowH / 2f - (fm.ascent + fm.descent) / 2f, p);
     }
 
     /** A crest filling a square of side size at (x, y). */

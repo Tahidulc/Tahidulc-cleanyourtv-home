@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -229,7 +231,7 @@ final class RecentGrid extends View {
 
     /** "Recently Watched" at the left, and nothing else. */
     private void drawHead(Canvas c) {
-        c.drawText(HEAD, Ui.f(TEXT_X), Type.centred(headP, Ui.f(HEAD_Y)), headP);
+        OkKey.text(c, HEAD, Ui.f(TEXT_X), Type.centred(headP, Ui.f(HEAD_Y)), headP);
     }
 
     /** "40 min left" for card k, made again only when its minute changes. */
@@ -276,7 +278,7 @@ final class RecentGrid extends View {
         nameFit.line(c, names[k], wx, Ui.f(NAME_Y), room);
         titleFit.line(c, i >= 0 ? s.title[i] : s == null ? NO_GUIDE : NOTHING_NOW, wx, Ui.f(TITLE_Y), room);
         if (i >= 0) {
-            c.drawText(left(k, s.stop[i] - now), Ui.f(PAD), Ui.f(LEFT_Y), leftP);
+            OkKey.text(c, left(k, s.stop[i] - now), Ui.f(PAD), Ui.f(LEFT_Y), leftP);
             if (com.gathin.homefieldtv.prefs.Look.progress) {
                 // How far through, along the foot inside the card's corners (the card's shape cut to the line).
                 float top = h - Ui.f(LINE_H), p = LiveText.progress(now, s.start[i], s.stop[i]);

@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.Manifest;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
@@ -769,16 +771,16 @@ final class VoiceScreen extends Screen implements RecognitionListener {
                 String tail = "…”";
                 float tw = quote.measureText(fit) + dots.measureText("…") + quote.measureText("”");
                 float x = cx - tw / 2f;
-                c.drawText(fit, x, base, quote);
+                OkKey.text(c, fit, x, base, quote);
                 x += quote.measureText(fit);
-                c.drawText("…", x, base, dots);
+                OkKey.text(c, "…", x, base, dots);
                 x += dots.measureText("…");
-                c.drawText(tail.substring(1), x, base, quote);
+                OkKey.text(c, tail.substring(1), x, base, quote);
             } else {
-                c.drawText(fit, cx - quote.measureText(fit) / 2f, base, quote);
+                OkKey.text(c, fit, cx - quote.measureText(fit) / 2f, base, quote);
             }
             String hl = Ui.fit(help, hint, Ui.f(1700f));
-            c.drawText(hl, cx - hint.measureText(hl) / 2f, Ui.f(422f), hint);
+            OkKey.text(c, hl, cx - hint.measureText(hl) / 2f, Ui.f(422f), hint);
         }
 
         private void results(Canvas c) {
@@ -801,8 +803,8 @@ final class VoiceScreen extends Screen implements RecognitionListener {
         }
 
         private void heading(Canvas c, String words, int n, float x, float base) {
-            c.drawText(words, x, base, head);
-            c.drawText(String.valueOf(n), x + head.measureText(words) + Ui.f(14f), base, count);
+            OkKey.text(c, words, x, base, head);
+            OkKey.text(c, String.valueOf(n), x + head.measureText(words) + Ui.f(14f), base, count);
         }
 
         /** The first card shown in a column, so the one with the remote is in view. */
@@ -831,8 +833,8 @@ final class VoiceScreen extends Screen implements RecognitionListener {
                 r.set(x + Ui.f(18f), t + Ui.f(14f), x + Ui.f(118f), t + hgt - Ui.f(14f));
                 badge(c, k, r, badge);
                 float tx = x + Ui.f(134f), room = w - Ui.f(150f);
-                c.drawText(Ui.fit(k.name, name, room), tx, t + Ui.f(42f), name);
-                if (!k.line.isEmpty()) c.drawText(Ui.fit(k.line, line, room), tx, t + Ui.f(70f), line);
+                OkKey.text(c, Ui.fit(k.name, name, room), tx, t + Ui.f(42f), name);
+                if (!k.line.isEmpty()) OkKey.text(c, Ui.fit(k.line, line, room), tx, t + Ui.f(70f), line);
             }
         }
 
@@ -849,7 +851,7 @@ final class VoiceScreen extends Screen implements RecognitionListener {
             art.setColor(k.colour);
             c.drawRoundRect(box, rad, rad, art);
             String t = k.badge;
-            c.drawText(t, box.centerX() - letters.measureText(t) / 2f, Type.centred(letters, box.centerY()), letters);
+            OkKey.text(c, t, box.centerX() - letters.measureText(t) / 2f, Type.centred(letters, box.centerY()), letters);
         }
 
         private void live(Canvas c, float x, float y, float w) {
@@ -877,9 +879,9 @@ final class VoiceScreen extends Screen implements RecognitionListener {
                 badge(c, k, r, small);
                 r.set(Ui.f(94f), Ui.f(27f), Ui.f(94f) + small.measureText("● LIVE") + Ui.f(20f), Ui.f(55f));
                 c.drawRoundRect(r, Ui.f(8f), Ui.f(8f), red);
-                c.drawText("● LIVE", r.left + Ui.f(10f), Type.centred(small, r.centerY()), small);
-                c.drawText(Ui.fit(k.name, big, w - Ui.f(40f)), Ui.f(20f), Ui.f(100f), big);
-                c.drawText(Ui.fit(k.line, line, w - Ui.f(40f)), Ui.f(20f), Ui.f(132f), line);
+                OkKey.text(c, "● LIVE", r.left + Ui.f(10f), Type.centred(small, r.centerY()), small);
+                OkKey.text(c, Ui.fit(k.name, big, w - Ui.f(40f)), Ui.f(20f), Ui.f(100f), big);
+                OkKey.text(c, Ui.fit(k.line, line, w - Ui.f(40f)), Ui.f(20f), Ui.f(132f), line);
                 // How far in.
                 float bt = hgt - Ui.f(12f);
                 c.drawRect(Ui.f(8f), bt, w - Ui.f(8f), bt + Ui.f(6f), track);
@@ -915,8 +917,8 @@ final class VoiceScreen extends Screen implements RecognitionListener {
                     r.set(l - Ui.f(5f), y - Ui.f(5f), l + pw + Ui.f(5f), y + ph + Ui.f(5f));
                     c.drawRoundRect(r, rad + Ui.f(5f), rad + Ui.f(5f), ring);
                 }
-                c.drawText(Ui.fit(k.name, caption, pw), l, y + ph + Ui.f(36f), caption);
-                c.drawText(Ui.fit(k.line, sub, pw), l, y + ph + Ui.f(60f), sub);
+                OkKey.text(c, Ui.fit(k.name, caption, pw), l, y + ph + Ui.f(36f), caption);
+                OkKey.text(c, Ui.fit(k.line, sub, pw), l, y + ph + Ui.f(60f), sub);
             }
         }
 
@@ -937,7 +939,7 @@ final class VoiceScreen extends Screen implements RecognitionListener {
             c.translate(l, t + ph - Ui.f(212f));
             c.drawRect(0, 0, pw, Ui.f(212f), shade);
             c.restore();
-            c.drawText(Ui.fit(k.name, caption, pw - Ui.f(24f)), l + Ui.f(12f), t + ph - Ui.f(18f), caption);
+            OkKey.text(c, Ui.fit(k.name, caption, pw - Ui.f(24f)), l + Ui.f(12f), t + ph - Ui.f(18f), caption);
         }
 
         /** The single match about to be tuned to: a note at the foot with the moment running out under it. */
@@ -947,7 +949,7 @@ final class VoiceScreen extends Screen implements RecognitionListener {
             float l = (w - tw) / 2f - pad, t = h - Ui.f(150f);
             r.set(l, t, l + tw + 2 * pad, t + hgt);
             c.drawRoundRect(r, hgt / 2f, hgt / 2f, panel);
-            c.drawText(words, l + pad, Type.centred(name, t + hgt / 2f - Ui.f(4f)), name);
+            OkKey.text(c, words, l + pad, Type.centred(name, t + hgt / 2f - Ui.f(4f)), name);
             float left = Math.max(0f, Math.min(1f, (tuneAt - SystemClock.uptimeMillis()) / (float) TUNE_MS));
             float bl = l + pad, br = l + tw + pad, bt = t + hgt - Ui.f(16f);
             c.drawRect(bl, bt, br, bt + Ui.f(4f), track);

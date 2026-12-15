@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -151,7 +153,7 @@ final class SidePanel extends View {
         float x0 = Ui.f(X), x1 = Ui.f(X + W);
         c.drawRect(x0, 0, x1, getHeight(), back);
         c.drawRect(x1 - Math.max(1f, Ui.f(1.5f)), 0, x1, getHeight(), edge);
-        c.drawText(heading, x0 + Ui.f(40), Ui.f(100), head);
+        OkKey.text(c, heading, x0 + Ui.f(40), Ui.f(100), head);
         long now = SystemClock.uptimeMillis();
         float dt = last == 0 ? 16f : Math.min(48f, now - last);
         last = now;
@@ -174,7 +176,7 @@ final class SidePanel extends View {
             }
             if (y > bottom + ROW) break;
             if (e.section) {
-                c.drawText(e.words, x0 + Ui.f(40), Ui.f(y + 36), sectionP);
+                OkKey.text(c, e.words, x0 + Ui.f(40), Ui.f(y + 36), sectionP);
             } else {
                 boolean sel = i == chosen;
                 r.set(x0 + Ui.f(22), Ui.f(y + 6), x1 - Ui.f(22), Ui.f(y + ROW - 6));
@@ -191,8 +193,8 @@ final class SidePanel extends View {
                 TextPaint cp = dark ? countOn : count;
                 float cw = n.isEmpty() ? 0 : cp.measureText(n);
                 float room = x1 - Ui.f(84) - cw - tx - Ui.f(16);
-                c.drawText(Ui.fit(e.words, p, room), tx, Ui.f(y + ROW / 2f + 9), p);
-                if (!n.isEmpty()) c.drawText(n, x1 - Ui.f(84) - cw, Ui.f(y + ROW / 2f + 8), cp);
+                OkKey.text(c, Ui.fit(e.words, p, room), tx, Ui.f(y + ROW / 2f + 9), p);
+                if (!n.isEmpty()) OkKey.text(c, n, x1 - Ui.f(84) - cw, Ui.f(y + ROW / 2f + 8), cp);
                 Ui.chevron(c, x1 - Ui.f(56), Ui.f(y + ROW / 2f), Ui.f(7), Ui.RIGHT, dark ? chevronOn : chevron);
             }
             y += hh;

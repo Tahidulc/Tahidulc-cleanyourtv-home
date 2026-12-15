@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.os.SystemClock;
@@ -189,15 +191,15 @@ final class PosterGrid extends View {
         }
         float x0 = Ui.f(left);
         headP.setColor(Palette.TEXT1);
-        c.drawText(Ui.fit(title, headP, Ui.f(WIDTH - 200)), x0 + Ui.f(4), Ui.f(HEAD_Y), headP);
+        OkKey.text(c, Ui.fit(title, headP, Ui.f(WIDTH - 200)), x0 + Ui.f(4), Ui.f(HEAD_Y), headP);
         // Where the remote is in the list: "1 / 25", the number white, the rest grey.
         String n = (focus + 1) + "", of = " / " + items.size();
         float right = Ui.f(left + COUNT_RIGHT - 52f);
         countP.setColor(Palette.TEXT2);
         float ow = countP.measureText(of);
-        c.drawText(of, right - ow, Ui.f(HEAD_Y), countP);
+        OkKey.text(c, of, right - ow, Ui.f(HEAD_Y), countP);
         countP.setColor(Palette.TEXT1);
-        c.drawText(n, right - ow - countP.measureText(n), Ui.f(HEAD_Y), countP);
+        OkKey.text(c, n, right - ow - countP.measureText(n), Ui.f(HEAD_Y), countP);
         countP.setColor(Palette.TEXT2);
 
         PosterArt a = art();

@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
@@ -58,7 +60,7 @@ final class Avatars {
             letter.setColor(fg);
             letter.setAlpha(alpha);
             String s = p.letter();
-            c.drawText(s, cx - letter.measureText(s) / 2f, Type.centred(letter, cy), letter);
+            OkKey.text(c, s, cx - letter.measureText(s) / 2f, Type.centred(letter, cy), letter);
         } else {
             icon(c, p.icon, cx, cy, rad * 0.62f, p.kids ? 0xFFF4F6FF : fg, alpha);
         }

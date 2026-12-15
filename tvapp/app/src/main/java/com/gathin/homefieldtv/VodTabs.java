@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -562,7 +564,7 @@ final class VodTabs {
             TextPaint p = lit ? tabOnP : tabP;
             p.setColor(lit ? Look07.INK : raised ? 0xFFFFFFFF : VodGlass.INK_DIM);
             p.setAlpha(Math.round((p.getColor() >>> 24) * alpha));
-            c.drawText(name, x + Ui.f(TAB_PAD), base, p);
+            OkKey.text(c, name, x + Ui.f(TAB_PAD), base, p);
             x += pw + Ui.f(TAB_GAP);
         }
     }
@@ -618,10 +620,10 @@ final class VodTabs {
         picture(c, artUrl, Ui.f(X0 + PAD), Ui.f(top), Ui.f(ART_W), Ui.f(ART_H), Ui.f(18f), Pics.CROP);
         float tx = Ui.f(textLeft()), right = Ui.f(textRight());
         float y = Ui.f(top) + Ui.f(34f);
-        c.drawText(nameW, tx, y, nameP);
+        OkKey.text(c, nameW, tx, y, nameP);
         if (!lineW.isEmpty()) {
             y += Ui.f(34f);
-            c.drawText(lineW, tx, y, lineP);
+            OkKey.text(c, lineW, tx, y, lineP);
         }
         y += Ui.f(16f);
         if (story != null) {
@@ -637,13 +639,13 @@ final class VodTabs {
                 } else {
                     moreP.setColor(0xFFFFFFFF);
                 }
-                c.drawText("MORE", mx, lastBase, moreP);
+                OkKey.text(c, "MORE", mx, lastBase, moreP);
             }
             y += story.getHeight();
         }
         // Its kind, length, age and rating; under it what really plays, as the live card's badge row, and where from.
         y += Ui.f(34f);
-        if (!metaW.isEmpty()) c.drawText(metaW, tx, y, metaP);
+        if (!metaW.isEmpty()) OkKey.text(c, metaW, tx, y, metaP);
         float cy = y + Ui.f(34f);
         float x = tx + FormatMarks.row(c, a, tx, cy, right, a.chips(), marks);
         Catalog.Play p = a.source();
@@ -651,7 +653,7 @@ final class VodTabs {
             if (x > tx) x += Ui.f(14f);
             if (x + Ui.f(120f) < right) x += mark.draw(c, x, cy, Ui.f(30f), p.torbox, p.playlist, Math.max(0f, right - x - Ui.f(150f)));
             String n = a.copiesWords();
-            if (!n.isEmpty() && x + countP.measureText(n) + Ui.f(14f) < right) c.drawText(n, x + Ui.f(14f), Type.centred(countP, cy), countP);
+            if (!n.isEmpty() && x + countP.measureText(n) + Ui.f(14f) < right) OkKey.text(c, n, x + Ui.f(14f), Type.centred(countP, cy), countP);
         }
         // The buttons at the right.
         float bx = Ui.f(X1 - PAD - BTN_W), bw = Ui.f(BTN_W), bh = Ui.f(BTN_H);
@@ -668,12 +670,12 @@ final class VodTabs {
         btnP.setColor(ink);
         float tw = btnP.measureText(words), gw = play ? Ui.f(34f) : 0f, tx = x + (w - tw - gw) / 2f + gw;
         if (play) RoundButton.glyph(c, Dark.PLAY, tx - Ui.f(20f), r.centerY(), Ui.f(24f), ink);
-        c.drawText(words, tx, Type.centred(btnP, r.centerY()), btnP);
+        OkKey.text(c, words, tx, Type.centred(btnP, r.centerY()), btnP);
     }
 
     private void drawAbout(Canvas c) {
         float tx = Ui.f(X0 + PAD + 8f), y = Ui.f(CARD_TOP + PAD + 34f);
-        c.drawText(nameW, tx, y, nameP);
+        OkKey.text(c, nameW, tx, y, nameP);
         if (full != null) Ui.draw(c, full, tx, y + Ui.f(18f));
         if (side != null) Ui.draw(c, side, Ui.f(1180f), Ui.f(CARD_TOP + PAD + 6f));
     }
@@ -690,7 +692,7 @@ final class VodTabs {
             fill.setColor(lit ? Look07.FOCUS_FILL : on ? 0x40FFFFFF : 0x1AFFFFFF);
             c.drawRoundRect(r, ph / 2f, ph / 2f, fill);
             pillP.setColor(lit ? Look07.INK : 0xFFFFFFFF);
-            c.drawText(n, x + Ui.f(20f), Type.centred(pillP, r.centerY()), pillP);
+            OkKey.text(c, n, x + Ui.f(20f), Type.centred(pillP, r.centerY()), pillP);
             x += pw + Ui.f(10f);
         }
         if (season >= seasons.size()) return;
@@ -716,8 +718,8 @@ final class VodTabs {
             }
             if (i == episodeAt && !onTabs && !onSeasons) focusRing(c, ex, top, w, h, Ui.f(16f));
             if (i < epName.length) {
-                c.drawText(epName[i], ex, top + h + Ui.f(32f), tileP);
-                c.drawText(epSub[i], ex, top + h + Ui.f(58f), tileSub);
+                OkKey.text(c, epName[i], ex, top + h + Ui.f(32f), tileP);
+                OkKey.text(c, epSub[i], ex, top + h + Ui.f(58f), tileSub);
             }
         }
         c.restore();
@@ -738,8 +740,8 @@ final class VodTabs {
             Catalog.Title t = like.get(i);
             picture(c, t.poster.isEmpty() ? t.backdrop : t.poster, px, top, w, h, Ui.f(14f), Pics.CROP);
             if (i == likeAt && !onTabs) focusRing(c, px, top, w, h, Ui.f(14f));
-            c.drawText(likeName[i], px, top + h + Ui.f(30f), tileSub);
-            if (!likeYear[i].isEmpty()) c.drawText(likeYear[i], px, top + h + Ui.f(54f), countP);
+            OkKey.text(c, likeName[i], px, top + h + Ui.f(30f), tileSub);
+            if (!likeYear[i].isEmpty()) OkKey.text(c, likeYear[i], px, top + h + Ui.f(54f), countP);
         }
         c.restore();
     }
@@ -760,9 +762,9 @@ final class VodTabs {
             r.set(cx + Ui.f(12f), top + Ui.f(12f), cx + Ui.f(12f) + bw, top + Ui.f(42f));
             fill.setColor(Look07.FOCUS_FILL);
             c.drawRoundRect(r, Ui.f(8f), Ui.f(8f), fill);
-            c.drawText(chTime[i], r.left + Ui.f(10f), Type.centred(badgeP, r.centerY()), badgeP);
+            OkKey.text(c, chTime[i], r.left + Ui.f(10f), Type.centred(badgeP, r.centerY()), badgeP);
             if (i == chapterAt && !onTabs) focusRing(c, cx, top, w, h, Ui.f(16f));
-            c.drawText(chName[i], cx, top + h + Ui.f(34f), tileP);
+            OkKey.text(c, chName[i], cx, top + h + Ui.f(34f), tileP);
         }
         c.restore();
     }

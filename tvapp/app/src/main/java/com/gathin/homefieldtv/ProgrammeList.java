@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -218,7 +220,7 @@ final class ProgrammeList extends View {
                 c.drawRect(x0 + Ui.f(24), Ui.f(y - GAP) - Ui.f(1), x1 - Ui.f(24), Ui.f(y - GAP) + Ui.f(1), fill);
             }
             headP.setColor(Palette.TEXT2);
-            c.drawText(headNames.get(i), x0 + Ui.f(24), Ui.f(y + 58), headP);
+            OkKey.text(c, headNames.get(i), x0 + Ui.f(24), Ui.f(y + 58), headP);
         }
         for (int i = 0; i < entries.size(); i++) {
             float y = tops.get(i) - sc;
@@ -253,7 +255,7 @@ final class ProgrammeList extends View {
         }
         if (!e.state.isEmpty()) {
             whenP.setColor(e.stateLit ? Palette.ACCENT_LIGHT : Palette.TEXT2);
-            c.drawText(e.state, x + Ui.f(LOGO_X - 24) - whens.width(e.state), y + Ui.f(90), whenP);
+            OkKey.text(c, e.state, x + Ui.f(LOGO_X - 24) - whens.width(e.state), y + Ui.f(90), whenP);
         }
         // The channel: its logo and name.
         float lx = x + Ui.f(LOGO_X), ly = y + (h - Ui.f(LOGO_H)) / 2f;
@@ -290,7 +292,7 @@ final class ProgrammeList extends View {
         Ui.draw(c, e.cardTitleL, x, Ui.f(y));
         y += hTitle + 44f;
         cardP.setColor(Palette.TEXT2);
-        c.drawText(e.when, x, Ui.f(y), cardP);
+        OkKey.text(c, e.when, x, Ui.f(y), cardP);
         if (e.archive || e.bell) {
             float ix = x + cardP.measureText(e.when) + Ui.f(30), iy = Ui.f(y - 9);
             icon.setColor(Palette.TEXT2);
@@ -302,7 +304,7 @@ final class ProgrammeList extends View {
         if (!e.cardLine.isEmpty()) {
             y += 40f;
             cardP.setColor(e.stateLit ? Palette.ACCENT_LIGHT : Palette.TEXT1);
-            c.drawText(Ui.fit(e.cardLine, cardP, Ui.f(room)), x, Ui.f(y), cardP);
+            OkKey.text(c, Ui.fit(e.cardLine, cardP, Ui.f(room)), x, Ui.f(y), cardP);
         }
         if (e.cardAboutL != null) {
             cardP.setColor(Palette.TEXT2);

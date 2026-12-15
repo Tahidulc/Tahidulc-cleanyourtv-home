@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
@@ -1102,7 +1104,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             float y = top + comingY;
             if (y > 1090f || y + comingH() < LIST_TOP - 20f) return;
             float cy = x(y + 6f + 9.7f);
-            c.drawText("COMING UP ON YOUR CHANNELS", x(LIST_X + 10f), Type.centred(headP, cy), headP);
+            OkKey.text(c, "COMING UP ON YOUR CHANNELS", x(LIST_X + 10f), Type.centred(headP, cy), headP);
             String hint = "[OK]  on a game sets a reminder";
             float gap = x(6f), hw = com.gathin.broadcast.OkKey.width(hint, comingHintP, gap);
             com.gathin.broadcast.OkKey.line(c, hint, x(LIST_X + LIST_W - 10f) - hw, Type.centred(comingHintP, cy), comingHintP, gap,
@@ -1297,7 +1299,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         @Override protected void onDraw(Canvas c) {
             boolean moving = ground.draw(c, getWidth(), getHeight());
             // The title, the sections' pills beside it, the line under them.
-            c.drawText("Sports", x(Look07.MARGIN), x(176.6f), titleP);
+            OkKey.text(c, "Sports", x(Look07.MARGIN), x(176.6f), titleP);
             // While the remote is up on the tab bar, nothing on the page is lit (its section stays chosen).
             onBar = tv.tabs() != null && tv.tabs().active();
             for (int i = 0; i < SECTIONS.length; i++) pills.draw(c, i, x(160f), i == section, !onBar && zone == PILLS && i == pill, 1f);
@@ -1308,7 +1310,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         }
 
         private void subtitle(Canvas c, String words) {
-            c.drawText(words, x(Look07.MARGIN), x(218.3f), subP);
+            OkKey.text(c, words, x(Look07.MARGIN), x(218.3f), subP);
         }
 
         // ---- today ----
@@ -1347,7 +1349,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                     c.drawCircle(tx + x(4.5f), cy, x(4.5f), dot);
                     tx += x(19f);
                 }
-                c.drawText(words, tx, Type.centred(headP, cy), headP);
+                OkKey.text(c, words, tx, Type.centred(headP, cy), headP);
             }
             // The lifted row last, over its neighbours.
             int lifted = -1;
@@ -1410,17 +1412,17 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             compMark(c, it, x(16f), cy, CMP_MARK, Theme.mix(0xFFFFFFFF, 0xFF000000, k), cmpP.getAlpha());
             float cmpX = x(16f + CMP_MARK + CMP_GAP);
             if (l.cmp.length == 1) {
-                c.drawText(l.cmp[0], cmpX, Type.centred(cmpP, cy), cmpP);
+                OkKey.text(c, l.cmp[0], cmpX, Type.centred(cmpP, cy), cmpP);
             } else {
-                c.drawText(l.cmp[0], cmpX, Type.centred(cmpP, cy - x(7.8f)), cmpP);
-                c.drawText(l.cmp[1], cmpX, Type.centred(cmpP, cy + x(7.8f)), cmpP);
+                OkKey.text(c, l.cmp[0], cmpX, Type.centred(cmpP, cy - x(7.8f)), cmpP);
+                OkKey.text(c, l.cmp[1], cmpX, Type.centred(cmpP, cy + x(7.8f)), cmpP);
             }
             // The sides with their crests.
             image(c, it.homeLogo, x(137f), cy, 34f, 255);
             sideP.setColor(ink);
-            c.drawText(l.home, x(166f), Type.centred(sideP, cy), sideP);
+            OkKey.text(c, l.home, x(166f), Type.centred(sideP, cy), sideP);
             image(c, it.awayLogo, x(857f), cy, 34f, 255);
-            c.drawText(l.away, x(828f) - sideP.measureText(l.away), Type.centred(sideP, cy), sideP);
+            OkKey.text(c, l.away, x(828f) - sideP.measureText(l.away), Type.centred(sideP, cy), sideP);
             // The score in the sides' colours, or the kick-off.
             if (l.scored) {
                 float bx = x(453f);
@@ -1432,7 +1434,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 fill.setColor(k > 0.5f ? 0x1A000000 : 0x1FFFFFFF);
                 c.drawRoundRect(r, x(11f), x(11f), fill);
                 koP.setColor(ink);
-                c.drawText(l.kickOff, r.centerX() - koP.measureText(l.kickOff) / 2f, Type.centred(koP, cy), koP);
+                OkKey.text(c, l.kickOff, r.centerX() - koP.measureText(l.kickOff) / 2f, Type.centred(koP, cy), koP);
                 // A kick-off reminder set: a small bell beside the kick-off (amber; dark on the remote's white row).
                 if (bells && Reminders.hasGame(getContext(), it.key)) {
                     Icons07.draw(c, Icons07.BELL, r.right + x(16f), cy, x(20f), k > 0.5f ? Look07.INK : Look07.AMBER);
@@ -1441,7 +1443,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             if (!l.clock.isEmpty()) {
                 clockP.setColor(l.live ? Theme.mix(0xFFFFB3AE, 0xFFC8231B, k) : Theme.mix(Look07.L3 | 0xFF000000, 0xFF8A8A8E, k));
                 clockP.setAlpha(l.live ? 255 : Math.round(0x85 + (0xFF - 0x85) * k));
-                c.drawText(l.clock, x(944f) - clockP.measureText(l.clock), Type.centred(clockP, cy), clockP);
+                OkKey.text(c, l.clock, x(944f) - clockP.measureText(l.clock), Type.centred(clockP, cy), clockP);
             }
             c.restore();
         }
@@ -1460,7 +1462,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             // Dark figures on a light kit (white, yellow, light grey), white on a dark one; a halo when neither reads well.
             goalsP.setColor(ink);
             if (halo) goalsP.setShadowLayer(x(2.5f), 0, 0, KitInk.haloOf(ink));
-            c.drawText(goals, r.centerX() - goalsP.measureText(goals) / 2f, Cine.mid(goalsP, cy), goalsP);
+            OkKey.text(c, goals, r.centerX() - goalsP.measureText(goals) / 2f, Cine.mid(goalsP, cy), goalsP);
             if (halo) goalsP.clearShadowLayer();
             return r.right;
         }
@@ -1548,7 +1550,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             inks(hc, ac);
             // The competition (its mark, then its name: on the home side's colour) and LIVE.
             compMark(c, it, x(28f), x(40f), BIG_MARK, compBigP.getColor(), 255);
-            c.drawText(bigComp, x(28f + BIG_MARK + 10f), Type.centred(compBigP, x(40f)), compBigP);
+            OkKey.text(c, bigComp, x(28f + BIG_MARK + 10f), Type.centred(compBigP, x(40f)), compBigP);
             if (it.live) Pills.live(c, x(CARD_W - 28f) - liveW, x(40f));
             // The two sides: crests and names; the one the remote is on ringed (Right from the list).
             for (int s = 0; s < 2; s++) {
@@ -1571,11 +1573,11 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 } else {
                     teamBigP.clearShadowLayer();
                 }
-                c.drawText(nm, cx - teamBigP.measureText(nm) / 2f, Type.centred(teamBigP, x(226f)), teamBigP);
+                OkKey.text(c, nm, cx - teamBigP.measureText(nm) / 2f, Type.centred(teamBigP, x(226f)), teamBigP);
             }
             // The score huge, the clock under it (a red card when one has been shown).
             float mid = x(CARD_W / 2f);
-            c.drawText(bigScore, mid - scoreBigP.measureText(bigScore) / 2f, x(197f), scoreBigP);
+            OkKey.text(c, bigScore, mid - scoreBigP.measureText(bigScore) / 2f, x(197f), scoreBigP);
             float cw = clockBigP.measureText(bigClock), rw = bigRed ? x(12f + 8f) : 0f;
             float cx0 = mid - (cw + rw) / 2f;
             if (bigRed) {
@@ -1583,7 +1585,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 fill.setColor(Look07.RED_CARD);
                 c.drawRoundRect(r, x(2f), x(2f), fill);
             }
-            c.drawText(bigClock, cx0 + rw, Type.centred(clockBigP, x(233f)), clockBigP);
+            OkKey.text(c, bigClock, cx0 + rw, Type.centred(clockBigP, x(233f)), clockBigP);
             // The body: the scorers and red cards, the channels, in step, what OK does.
             float bx = x(32f), bw = x(CARD_W - 64f), y = 384f;
             boolean anyEv = !homeScorers.isEmpty() || !awayScorers.isEmpty() || !homeReds.isEmpty() || !awayReds.isEmpty();
@@ -1597,12 +1599,12 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 }
                 y += 23f + 20f;
             }
-            c.drawText("WATCH ON YOUR CHANNELS", bx, Type.centred(lblP, x(y + 9f)), lblP);
+            OkKey.text(c, "WATCH ON YOUR CHANNELS", bx, Type.centred(lblP, x(y + 9f)), lblP);
             y += 18.2f + 10f;
             List<Matching.Row> rows = channels.get(it.key);
             if (buttons.isEmpty()) {
                 String w = rows == null ? (it.over ? "Finished" : "Looking for it in your channels…") : "Not found in your channels";
-                c.drawText(w, bx, Type.centred(noteP, x(y + 20f)), noteP);
+                OkKey.text(c, w, bx, Type.centred(noteP, x(y + 20f)), noteP);
                 y += 40f;
             }
             for (int i = 0; i < buttons.size(); i++) {
@@ -1612,7 +1614,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 Matching.Row row = rows == null || i >= rows.size() ? null : rows.get(i);
                 box.set(bx + x(18f), r.centerY() - x(20f), bx + x(18f + 64f), r.centerY() + x(20f));
                 if (row != null && !Logos.draw(c, row.logo, box, redraw)) Logos.empty(c, box);
-                c.drawText(buttons.get(i), bx + x(18f + 64f + 14f), Type.centred(btnP, r.centerY()), btnP);
+                OkKey.text(c, buttons.get(i), bx + x(18f + 64f + 14f), Type.centred(btnP, r.centerY()), btnP);
                 y += 62f + 10f;
             }
             y -= 10f;
@@ -1624,7 +1626,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 c.drawCircle(bx + x(5f), cy, x(9f), dot);
                 dot.setAlpha(255);
                 c.drawCircle(bx + x(5f), cy, x(5f), dot);
-                c.drawText(stepWords, bx + x(20f), Type.centred(stepP, cy), stepP);
+                OkKey.text(c, stepWords, bx + x(20f), Type.centred(stepP, cy), stepP);
                 y += 22f;
             }
             int hz = zone == SIDES ? SIDES : zone == COMING ? COMING : LIST, hs = zone == COMING ? comingFocus : side;
@@ -1646,7 +1648,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 }
                 hintWords = Ui.fit(hint, hintP, bw);
             }
-            c.drawText(hintWords, bx, Type.centred(hintP, x(y + 14f + 10.5f)), hintP);
+            OkKey.text(c, hintWords, bx, Type.centred(hintP, x(y + 14f + 10.5f)), hintP);
             c.restore();
         }
 
@@ -1725,7 +1727,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 leagueP.setColor(k > 0.5f ? Look07.INK : sel ? Look07.L1 : Look07.L2);
                 compMark(c, Espn.TABLES[i][0], Espn.TABLES[i][1], "", x(LEAGUE_X + 30f), r.centerY(), 24f,
                         k > 0.5f ? Look07.INK : 0xFFFFFFFF, k > 0.5f || sel ? 255 : 0xC0);
-                c.drawText(Espn.TABLES[i][1], x(LEAGUE_X + 30f + 24f + 10f), Type.centred(leagueP, r.centerY()), leagueP);
+                OkKey.text(c, Espn.TABLES[i][1], x(LEAGUE_X + 30f + 24f + 10f), Type.centred(leagueP, r.centerY()), leagueP);
             }
             // The table on glass: its head, then a row a club, kept in sight round the remote.
             int n = t == null ? 0 : t.size();
@@ -1734,9 +1736,9 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             box.set(x(TABLE_X), x(LIST_TOP), x(TABLE_X + TABLE_W), x(Math.min(1076f, panelB)));
             Frost.glass(c, box, x(Look07.R_PANEL), 1f);
             float hy = LIST_TOP + 14f + TABLE_HEAD / 2f, inner = TABLE_X + 18f + 14f;
-            c.drawText("#", x(inner), Type.centred(tHeadP, x(hy)), tHeadP);
-            c.drawText("CLUB", x(inner + 112f), Type.centred(tHeadP, x(hy)), tHeadP);
-            for (int i = 0; i < heads7.length; i++) c.drawText(heads7[i], x(cols[i]) - tHeadP.measureText(heads7[i]) / 2f, Type.centred(tHeadP, x(hy)), tHeadP);
+            OkKey.text(c, "#", x(inner), Type.centred(tHeadP, x(hy)), tHeadP);
+            OkKey.text(c, "CLUB", x(inner + 112f), Type.centred(tHeadP, x(hy)), tHeadP);
+            for (int i = 0; i < heads7.length; i++) OkKey.text(c, heads7[i], x(cols[i]) - tHeadP.measureText(heads7[i]) / 2f, Type.centred(tHeadP, x(hy)), tHeadP);
             String[] on = !onBar && zone == TABLE && t != null && row >= 0 && row < n ? t.get(row) : null;
             moving |= tableLift.step(on);
             if (n == 0) return moving;
@@ -1786,17 +1788,17 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             }
             TableLook tl = tableLook(rr);
             rankP.setColor(dark ? Look07.INK : Look07.L1);
-            c.drawText(rr[Espn.T_RANK], x(29f), Type.centred(rankP, cy), rankP);
+            OkKey.text(c, rr[Espn.T_RANK], x(29f), Type.centred(rankP, cy), rankP);
             image(c, rr[Espn.T_LOGO], x(74f + 16f), cy, 32f, 255);
             clubP.setColor(dark ? Look07.INK : Look07.L1);
-            c.drawText(tl.name, x(126f), Type.centred(clubP, cy), clubP);
+            OkKey.text(c, tl.name, x(126f), Type.centred(clubP, cy), clubP);
             for (int i = 0; i < cells.length; i++) {
                 String v = i == 4 ? tl.gd : rr[cells[i]];
                 if (v == null) continue;
                 TextPaint p = i == cells.length - 1 ? ptsP : cellP;
                 p.setColor(i == cells.length - 1 ? (dark ? Look07.INK : Look07.L1) : dark ? 0x99000000 : Look07.L2);
                 float cx = x(cols[i] - left);
-                c.drawText(v, cx - p.measureText(v) / 2f, Type.centred(p, cy), p);
+                OkKey.text(c, v, cx - p.measureText(v) / 2f, Type.centred(p, cy), p);
             }
             c.restore();
         }
@@ -1878,22 +1880,22 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             boolean dark = k > 0.5f;
             float cy = hh / 2f;
             posP.setColor(dark ? Look07.INK : Look07.L1);
-            c.drawText(d.position, x(34f) - posP.measureText(d.position) / 2f, Cine.mid(posP, cy), posP);
+            OkKey.text(c, d.position, x(34f) - posP.measureText(d.position) / 2f, Cine.mid(posP, cy), posP);
             r.set(x(70f), cy - x(26f), x(76f), cy + x(26f));
             fill.setColor(F1.colour(d.teamId));
             c.drawRoundRect(r, x(3f), x(3f), fill);
             avatar(c, d, x(125f), cy, x(33f));
             driverP.setColor(dark ? Look07.INK : Look07.L1);
-            c.drawText(d.name, x(174f), cy - x(2f), driverP);
+            OkKey.text(c, d.name, x(174f), cy - x(2f), driverP);
             DriverLook dl = driverLook(d);
             driverSubP.setColor(dark ? 0x8C000000 : Look07.L3);
-            c.drawText(dl.sub, x(174f), cy + x(20f), driverSubP);
+            OkKey.text(c, dl.sub, x(174f), cy + x(20f), driverSubP);
             float right = w - x(22f);
             ptsUnitP.setColor(dark ? 0x8C000000 : Look07.L3);
             float uw = ptsUnitP.measureText("PTS");
-            c.drawText("PTS", right - uw, Type.centred(ptsUnitP, cy) + x(5f), ptsUnitP);
+            OkKey.text(c, "PTS", right - uw, Type.centred(ptsUnitP, cy) + x(5f), ptsUnitP);
             pointsP.setColor(dark ? Look07.INK : Look07.L1);
-            c.drawText(d.points, right - uw - x(6f) - pointsP.measureText(d.points), Cine.mid(pointsP, cy), pointsP);
+            OkKey.text(c, d.points, right - uw - x(6f) - pointsP.measureText(d.points), Cine.mid(pointsP, cy), pointsP);
             c.restore();
         }
 
@@ -1928,7 +1930,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 if (url == null) {
                     fill.setColor(ClubLook.at(F1.colour(d.teamId), 0.12, 0.6f));
                     c.drawCircle(cx, cy, rad, fill);
-                    c.drawText(a.initials, cx - initialsP.measureText(a.initials) / 2f, Type.centred(initialsP, cy), initialsP);
+                    OkKey.text(c, a.initials, cx - initialsP.measureText(a.initials) / 2f, Type.centred(initialsP, cy), initialsP);
                 }
                 return;
             }
@@ -2004,16 +2006,16 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 cardTeam = Ui.fit(d.team + (d.nationality.isEmpty() ? "" : " · " + d.nationality), sideSubP, x(CARD_W - 370f));
             }
             float tx = x(340f);
-            if (!d.number.isEmpty()) c.drawText(d.number, tx, x(172f), bigNumP);
+            if (!d.number.isEmpty()) OkKey.text(c, d.number, tx, x(172f), bigNumP);
             float ny = x(226f);
             if (!cardGiven.isEmpty()) {
-                c.drawText(cardGiven, tx, ny, bigNameP);
+                OkKey.text(c, cardGiven, tx, ny, bigNameP);
                 ny += x(38f);
             }
-            c.drawText(cardFamily, tx, ny, bigNameP);
-            c.drawText(cardTeam, tx, ny + x(33f), sideSubP);
-            c.drawText(standing, tx, ny + x(81f), standP);
-            if (!winsWords.isEmpty()) c.drawText(winsWords, tx, ny + x(116f), sideSubP);
+            OkKey.text(c, cardFamily, tx, ny, bigNameP);
+            OkKey.text(c, cardTeam, tx, ny + x(33f), sideSubP);
+            OkKey.text(c, standing, tx, ny + x(81f), standP);
+            if (!winsWords.isEmpty()) OkKey.text(c, winsWords, tx, ny + x(116f), sideSubP);
             // The next Grand Prix along its foot, under a rule.
             if (weekend != null && weekend.name != null) {
                 if (wordsWeekend != weekend) {
@@ -2026,11 +2028,11 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 }
                 line.setColor(0x24FFFFFF);
                 c.drawRect(x(32f), x(608f), x(CARD_W - 32f), x(608f) + Math.max(1f, x(1f)), line);
-                c.drawText(gpHead, x(32f), Type.centred(lblP, x(640f)), lblP);
-                c.drawText(gpName, x(32f), x(689f), gpP);
-                if (!gpDays.isEmpty()) c.drawText(gpDays, x(32f), x(721f), gpSubP);
+                OkKey.text(c, gpHead, x(32f), Type.centred(lblP, x(640f)), lblP);
+                OkKey.text(c, gpName, x(32f), x(689f), gpP);
+                if (!gpDays.isEmpty()) OkKey.text(c, gpDays, x(32f), x(721f), gpSubP);
             }
-            c.drawText("OK  The driver's page", x(32f), Type.centred(hintP, x(749f)), hintP);
+            OkKey.text(c, "OK  The driver's page", x(32f), Type.centred(hintP, x(749f)), hintP);
             c.restore();
         }
     }

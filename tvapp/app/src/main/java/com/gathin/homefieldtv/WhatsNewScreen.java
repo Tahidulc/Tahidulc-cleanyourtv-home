@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -55,9 +57,9 @@ final class WhatsNewScreen extends Screen {
             c.drawRoundRect(r, Ui.f(16), Ui.f(16), card);
             float tx = Ui.f(x + PAD);
             kicker.setColor(Palette.ACCENT);
-            c.drawText("What's new", tx, Ui.f(y + PAD + 18f), kicker);
+            OkKey.text(c, "What's new", tx, Ui.f(y + PAD + 18f), kicker);
             title.setColor(Palette.TEXT1);
-            c.drawText(Ui.fit("Homefield TV " + name, title, Ui.f(W - 2 * PAD)), tx, Ui.f(y + PAD + 70f), title);
+            OkKey.text(c, Ui.fit("Homefield TV " + name, title, Ui.f(W - 2 * PAD)), tx, Ui.f(y + PAD + 70f), title);
             body.setColor(Palette.TEXT2);
             Ui.draw(c, lines, tx, Ui.f(y + PAD + 30f + 52f + 20f));
             // OK, where the remote is: the focus pill, 16 px in from the card's sides.

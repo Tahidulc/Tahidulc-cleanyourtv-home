@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -87,7 +89,7 @@ final class RoundButton {
         float tw = play.measureText(text), s = Ui.f(24), gap = Ui.f(12);
         float x = r.centerX() - (s + gap + tw) / 2f;
         glyph(c, Dark.PLAY, x + s / 2f, r.centerY(), s, Palette.ACCENT_INK);
-        c.drawText(text, x + s + gap, Type.centred(play, r.centerY()), play);
+        OkKey.text(c, text, x + s + gap, Type.centred(play, r.centerY()), play);
     }
 
     /** A rectangle for play(): x, y and size in design pixels. */

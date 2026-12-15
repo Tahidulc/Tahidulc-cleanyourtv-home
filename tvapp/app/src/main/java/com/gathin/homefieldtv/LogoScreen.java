@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -642,8 +644,8 @@ final class LogoScreen extends Screen {
             c.drawRoundRect(r, Ui.f(Look07.R_LOGO_CARD), Ui.f(Look07.R_LOGO_CARD), fill);
             frost.draw(c, r, Ui.f(Look07.R_LOGO_CARD), 1f);
             float tx = CARD_LEFT + PAD;
-            c.drawText("CHANGE LOGO", Ui.f(tx), Ui.f(top0 + PAD + 18f), headP);
-            c.drawText(Ui.fit(ChannelEdits.name(ch), nameP, Ui.f(CARD_W - 2 * PAD - 140f)), Ui.f(tx), Ui.f(top0 + PAD + 56f), nameP);
+            OkKey.text(c, "CHANGE LOGO", Ui.f(tx), Ui.f(top0 + PAD + 18f), headP);
+            OkKey.text(c, Ui.fit(ChannelEdits.name(ch), nameP, Ui.f(CARD_W - 2 * PAD - 140f)), Ui.f(tx), Ui.f(top0 + PAD + 56f), nameP);
             // The logo shown now, at the head's right.
             float nx = CARD_LEFT + CARD_W - PAD - TILE_W, ny = top0 + PAD;
             r.set(Ui.f(nx), Ui.f(ny), Ui.f(nx + TILE_W), Ui.f(ny + TILE_H));
@@ -676,7 +678,7 @@ final class LogoScreen extends Screen {
                     c.drawRoundRect(r, rad, rad, fill);
                 }
                 tabP.setColor(lit ? Look07.INK : on ? Look07.L1 : Look07.L3);
-                c.drawText(TABS[i], Ui.f(x + 24f), Type.centred(tabP, r.centerY()), tabP);
+                OkKey.text(c, TABS[i], Ui.f(x + 24f), Type.centred(tabP, r.centerY()), tabP);
                 x += w + 10f;
             }
         }
@@ -692,7 +694,7 @@ final class LogoScreen extends Screen {
                 drawRow(c, rows.get(i), y, !onTabs && i == focus);
             }
             if (found == null) {
-                c.drawText("Looking for logos…", Ui.f(tx), Ui.f(top + rows.size() * ROW + 40f), aboutP);
+                OkKey.text(c, "Looking for logos…", Ui.f(tx), Ui.f(top + rows.size() * ROW + 40f), aboutP);
             } else if (found.isEmpty()) {
                 if (none == null) none = Ui.layout(NONE, aboutP, Ui.px(CARD_W - 2 * PAD - 12f), 3);
                 Ui.draw(c, none, Ui.f(tx), Ui.f(top + rows.size() * ROW + 12f));
@@ -723,9 +725,9 @@ final class LogoScreen extends Screen {
             }
             float textX = tileX + TILE_W + 16f, room = right - 14f - textX - (now ? 40f : 0f);
             titleP.setColor(lit ? Look07.INK : Look07.L1);
-            c.drawText(Ui.fit(row[1], titleP, Ui.f(room)), Ui.f(textX), Ui.f(cy - 4f), titleP);
+            OkKey.text(c, Ui.fit(row[1], titleP, Ui.f(room)), Ui.f(textX), Ui.f(cy - 4f), titleP);
             aboutP.setColor(lit ? Look07.INK2 : Look07.L3);
-            c.drawText(Ui.fit(row[2], aboutP, Ui.f(room)), Ui.f(textX), Ui.f(cy + 20f), aboutP);
+            OkKey.text(c, Ui.fit(row[2], aboutP, Ui.f(room)), Ui.f(textX), Ui.f(cy + 20f), aboutP);
             if (now) Icons07.draw(c, Icons07.CHECK, Ui.f(right - 30f), Ui.f(cy), Ui.f(26f), lit ? Look07.INK : Look07.GREEN);
             aboutP.setColor(Look07.L3);
         }
@@ -756,12 +758,12 @@ final class LogoScreen extends Screen {
             c.drawRoundRect(r, rad, rad, fill);
             Icons07.draw(c, Icons07.SEARCH, Ui.f(left + 36f), r.centerY(), Ui.f(26f), lit ? Look07.INK : Look07.L2);
             titleP.setColor(lit ? Look07.INK : Look07.L1);
-            c.drawText(Ui.fit(query, titleP, Ui.f(CARD_W - 2 * PAD - 360f)), Ui.f(left + 66f), Type.centred(titleP, r.centerY()), titleP);
+            OkKey.text(c, Ui.fit(query, titleP, Ui.f(CARD_W - 2 * PAD - 360f)), Ui.f(left + 66f), Type.centred(titleP, r.centerY()), titleP);
             aboutP.setColor(lit ? Look07.INK2 : Look07.L3);
             String hint = "OK to search the web with other words";
-            c.drawText(hint, Ui.f(right - 28f) - aboutP.measureText(hint), Type.centred(aboutP, r.centerY()), aboutP);
+            OkKey.text(c, hint, Ui.f(right - 28f) - aboutP.measureText(hint), Type.centred(aboutP, r.centerY()), aboutP);
             aboutP.setColor(Look07.L3);
-            c.drawText(Ui.fit(catalogueLine(), aboutP, Ui.f(CARD_W - 2 * PAD)), Ui.f(left + 6f), Ui.f(body + FIELD_H + 32f), aboutP);
+            OkKey.text(c, Ui.fit(catalogueLine(), aboutP, Ui.f(CARD_W - 2 * PAD)), Ui.f(left + 6f), Ui.f(body + FIELD_H + 32f), aboutP);
             float y = body + FIELD_H + 56f;
             if (preview != null) {
                 drawPreview(c, left, y);
@@ -771,9 +773,9 @@ final class LogoScreen extends Screen {
                 LogoPacks.Pack pack = packs.get(p);
                 List<LogoPacks.Logo> logos = packLogos.get(p);
                 String head = pack.label.toUpperCase(Locale.UK) + "  ·  " + logos.size();
-                c.drawText(head, Ui.f(left + 6f), Ui.f(y + 18f), packP);
+                OkKey.text(c, head, Ui.f(left + 6f), Ui.f(y + 18f), packP);
                 aboutP.setColor(Look07.L4);
-                c.drawText("from " + pack.credit, Ui.f(left + 16f) + packP.measureText(head), Ui.f(y + 18f), aboutP);
+                OkKey.text(c, "from " + pack.credit, Ui.f(left + 16f) + packP.measureText(head), Ui.f(y + 18f), aboutP);
                 aboutP.setColor(Look07.L3);
                 float cy = y + PACK_HEAD;
                 int col = ccol[p], perRow = (int) ((CARD_W - 2 * PAD + CELL_GAP) / (CELL_W + CELL_GAP));
@@ -787,7 +789,7 @@ final class LogoScreen extends Screen {
                 y = cy + CELL_H + CELL_NAME + PACK_GAP;
             }
             aboutP.setColor(Look07.L4);
-            c.drawText("Logo packs and Wikimedia Commons; each logo stays its channel's own. Settings › About › Logo packs' licences",
+            OkKey.text(c, "Logo packs and Wikimedia Commons; each logo stays its channel's own. Settings › About › Logo packs' licences",
                     Ui.f(left + 6f), Ui.f(CARD_TOP + CARD_H - PAD), aboutP);
             aboutP.setColor(Look07.L3);
         }
@@ -808,22 +810,22 @@ final class LogoScreen extends Screen {
                 Icons07.draw(c, Icons07.TV, r.centerX(), r.centerY(), Ui.f(48f), Look07.L3);
             }
             float ix = left + BIG_W + 32f, room = CARD_LEFT + CARD_W - PAD - ix;
-            c.drawText(Ui.fit(l.name, bigP, Ui.f(room)), Ui.f(ix), Ui.f(y + 40f), bigP);
+            OkKey.text(c, Ui.fit(l.name, bigP, Ui.f(room)), Ui.f(ix), Ui.f(y + 40f), bigP);
             aboutP.setColor(Look07.L2);
             String about = l.pack.label + (l.country.isEmpty() ? "" : "  ·  " + l.country.toUpperCase(Locale.UK));
-            c.drawText(Ui.fit(about, aboutP, Ui.f(room)), Ui.f(ix), Ui.f(y + 74f), aboutP);
-            if (l.width > 0 && l.height > 0) c.drawText(l.width + " × " + l.height, Ui.f(ix), Ui.f(y + 100f), aboutP);
+            OkKey.text(c, Ui.fit(about, aboutP, Ui.f(room)), Ui.f(ix), Ui.f(y + 74f), aboutP);
+            if (l.width > 0 && l.height > 0) OkKey.text(c, l.width + " × " + l.height, Ui.f(ix), Ui.f(y + 100f), aboutP);
             aboutP.setColor(Look07.L3);
-            c.drawText(Ui.fit("OK: use it for " + plainName, aboutP, Ui.f(room)), Ui.f(ix), Ui.f(y + 160f), aboutP);
-            c.drawText("Left and Right: the others", Ui.f(ix), Ui.f(y + 186f), aboutP);
-            c.drawText("Back: all the results", Ui.f(ix), Ui.f(y + 212f), aboutP);
+            OkKey.text(c, Ui.fit("OK: use it for " + plainName, aboutP, Ui.f(room)), Ui.f(ix), Ui.f(y + 160f), aboutP);
+            OkKey.text(c, "Left and Right: the others", Ui.f(ix), Ui.f(y + 186f), aboutP);
+            OkKey.text(c, "Back: all the results", Ui.f(ix), Ui.f(y + 212f), aboutP);
             // What it replaces: the logo shown now, under it.
             float sy = y + BIG_H + 30f;
-            c.drawText("SHOWN NOW", Ui.f(left + 6f), Ui.f(sy + 18f), packP);
+            OkKey.text(c, "SHOWN NOW", Ui.f(left + 6f), Ui.f(sy + 18f), packP);
             r.set(Ui.f(left), Ui.f(sy + 32f), Ui.f(left + TILE_W), Ui.f(sy + 32f + TILE_H));
             Logos.draw(c, LogoPack.url(ch), r, redraw);
             aboutP.setColor(Look07.L4);
-            c.drawText("The playlist's own logo stays a choice in Found for it.", Ui.f(left + TILE_W + 20f),
+            OkKey.text(c, "The playlist's own logo stays a choice in Found for it.", Ui.f(left + TILE_W + 20f),
                     Type.centred(aboutP, r.centerY()), aboutP);
             aboutP.setColor(Look07.L3);
         }
@@ -844,7 +846,7 @@ final class LogoScreen extends Screen {
             }
             cellP.setColor(lit ? Look07.L1 : Look07.L3);
             String name = l.country.isEmpty() ? l.name : l.name + " · " + l.country.toUpperCase(Locale.UK);
-            c.drawText(Ui.fit(name, cellP, Ui.f(CELL_W)), Ui.f(x + 2f), Ui.f(y + CELL_H + 22f), cellP);
+            OkKey.text(c, Ui.fit(name, cellP, Ui.f(CELL_W)), Ui.f(x + 2f), Ui.f(y + CELL_H + 22f), cellP);
         }
 
         /** A cell's ground in a logo's row colours: a line of light along its top, then its fall (ChannelLook's). */
@@ -873,16 +875,16 @@ final class LogoScreen extends Screen {
             float ix = left + BIG_W + 32f, room = right - ix;
             if (madeAt < made.size()) {
                 LogoSpec s = made.get(madeAt);
-                c.drawText(Ui.fit(s.layout.label, bigP, Ui.f(room)), Ui.f(ix), Ui.f(y + 40f), bigP);
+                OkKey.text(c, Ui.fit(s.layout.label, bigP, Ui.f(room)), Ui.f(ix), Ui.f(y + 40f), bigP);
                 aboutP.setColor(Look07.L2);
-                c.drawText(Ui.fit((madeAt + 1) + " of " + made.size() + "  ·  " + s.font.label
+                OkKey.text(c, Ui.fit((madeAt + 1) + " of " + made.size() + "  ·  " + s.font.label
                         + (s.mark == LogoSpec.Mark.NONE ? "" : "  ·  " + cap(s.mark.name())), aboutP, Ui.f(room)), Ui.f(ix), Ui.f(y + 74f), aboutP);
                 aboutP.setColor(Look07.L3);
             }
-            c.drawText("Left and Right: the next one", Ui.f(ix), Ui.f(y + 150f), aboutP);
-            c.drawText("(fresh ones after the last)", Ui.f(ix), Ui.f(y + 176f), aboutP);
-            c.drawText(Ui.fit("OK: use it for " + plainName, aboutP, Ui.f(room)), Ui.f(ix), Ui.f(y + 214f), aboutP);
-            c.drawText("Drawn crisp at any size, kept on this TV", Ui.f(ix), Ui.f(y + 240f), aboutP);
+            OkKey.text(c, "Left and Right: the next one", Ui.f(ix), Ui.f(y + 150f), aboutP);
+            OkKey.text(c, "(fresh ones after the last)", Ui.f(ix), Ui.f(y + 176f), aboutP);
+            OkKey.text(c, Ui.fit("OK: use it for " + plainName, aboutP, Ui.f(room)), Ui.f(ix), Ui.f(y + 214f), aboutP);
+            OkKey.text(c, "Drawn crisp at any size, kept on this TV", Ui.f(ix), Ui.f(y + 240f), aboutP);
             // The strip of all of them.
             float sy = y + BIG_H + 28f;
             for (int i = 0; i < madeArt.size(); i++) {
@@ -894,7 +896,7 @@ final class LogoScreen extends Screen {
                 fit(c, madeArt.get(i), box, Ui.f(10f));
                 if (i == madeAt) focusRing(c, box, rad);
                 cellP.setColor(i == madeAt ? Look07.L1 : Look07.L3);
-                if (i < made.size()) c.drawText(made.get(i).layout.label, Ui.f(sx + 4f), Ui.f(sy + SMALL_H + 24f), cellP);
+                if (i < made.size()) OkKey.text(c, made.get(i).layout.label, Ui.f(sx + 4f), Ui.f(sy + SMALL_H + 24f), cellP);
             }
         }
 
@@ -909,7 +911,7 @@ final class LogoScreen extends Screen {
                 fit(c, art, box, Ui.f(30f));
             } else if (!words.isEmpty()) {
                 aboutP.setColor(Look07.L2);
-                c.drawText(Ui.fit(words, aboutP, box.width() - Ui.f(40f)), box.centerX() - Math.min(aboutP.measureText(words),
+                OkKey.text(c, Ui.fit(words, aboutP, box.width() - Ui.f(40f)), box.centerX() - Math.min(aboutP.measureText(words),
                         box.width() - Ui.f(40f)) / 2f, Type.centred(aboutP, box.centerY()), aboutP);
                 aboutP.setColor(Look07.L3);
             } else {
@@ -933,7 +935,7 @@ final class LogoScreen extends Screen {
             float y = body + 6f;
             drawBig(c, left, y, aiArt, asking ? "Claude is designing it…" : ai == null ? "Your logo from Claude shows here" : "");
             float ix = left + BIG_W + 32f, room = right - ix;
-            c.drawText(ai != null ? "Claude's design" : "Ask Claude", Ui.f(ix), Ui.f(y + 40f), bigP);
+            OkKey.text(c, ai != null ? "Claude's design" : "Ask Claude", Ui.f(ix), Ui.f(y + 40f), bigP);
             String n = aiNote.isEmpty() ? (AiKey.has(tv) ? "Pick a quick ask, or type your own words: Claude designs a logo for "
                     + plainName + " and the TV draws it." : AiSettings.NO_KEY) : aiNote;
             if (note == null || !n.equals(noteFor)) {
@@ -969,7 +971,7 @@ final class LogoScreen extends Screen {
             }
             if (use) Icons07.draw(c, Icons07.CHECK, Ui.f(left + 28f), r.centerY(), Ui.f(24f), lit ? Look07.INK : Look07.GREEN);
             titleP.setColor(lit ? Look07.INK : Look07.L1);
-            c.drawText(Ui.fit(words, titleP, Ui.f(CARD_W - 2 * PAD - 80f)), Ui.f(left + (use ? 56f : 22f)), Type.centred(titleP, r.centerY()), titleP);
+            OkKey.text(c, Ui.fit(words, titleP, Ui.f(CARD_W - 2 * PAD - 80f)), Ui.f(left + (use ? 56f : 22f)), Type.centred(titleP, r.centerY()), titleP);
         }
     }
 

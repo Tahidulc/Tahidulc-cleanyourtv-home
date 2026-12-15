@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -366,12 +368,12 @@ final class Keyboard extends View {
         String l = k.action == CHAR && caps && !digits ? k.label.toUpperCase(Locale.ROOT) : k.label;
         TextPaint p = l.length() > 1 ? smallP : keyP;
         p.setColor(ink);
-        c.drawText(l, cx - p.measureText(l) / 2f, Type.centred(p, cy), p);
+        OkKey.text(c, l, cx - p.measureText(l) / 2f, Type.centred(p, cy), p);
         // The letters' digits, small at their top right corner.
         if (!digits && ri == 0 && k.action == CHAR) {
             String d = String.valueOf((ki + 1) % 10);
             digitP.setColor(on ? INK_ON : INK_SOFT);
-            c.drawText(d, box.right - Ui.f(8) - digitP.measureText(d), box.top + Ui.f(20), digitP);
+            OkKey.text(c, d, box.right - Ui.f(8) - digitP.measureText(d), box.top + Ui.f(20), digitP);
         }
     }
 
@@ -382,7 +384,7 @@ final class Keyboard extends View {
             String s = label == null ? "" : label;
             if (s.isEmpty() || showField) return;
             chipP.setColor(CHIP_INK);
-            c.drawText(Ui.fit(s, chipP, Ui.f(W - 48)), px + (Ui.f(W) - Math.min(chipP.measureText(s), Ui.f(W - 48))) / 2f,
+            OkKey.text(c, Ui.fit(s, chipP, Ui.f(W - 48)), px + (Ui.f(W) - Math.min(chipP.measureText(s), Ui.f(W - 48))) / 2f,
                     Type.centred(chipP, cy), chipP);
             return;
         }
@@ -396,7 +398,7 @@ final class Keyboard extends View {
             fill.setColor(on ? 0xFFFFFFFF : CHIP);
             c.drawRoundRect(r, r.height() / 2f, r.height() / 2f, fill);
             chipP.setColor(on ? INK_ON : CHIP_INK);
-            c.drawText(s, cx + Ui.f(22), Type.centred(chipP, cy), chipP);
+            OkKey.text(c, s, cx + Ui.f(22), Type.centred(chipP, cy), chipP);
             cx += w + Ui.f(16);
         }
     }
@@ -405,7 +407,7 @@ final class Keyboard extends View {
     private void drawField(Canvas c) {
         float fx = Ui.f(x), top = Ui.f(y - 176f);
         labelP.setColor(Palette.TEXT1);
-        if (!label.isEmpty()) c.drawText(Ui.fit(label, labelP, Ui.f(W)), fx, top + Ui.f(34), labelP);
+        if (!label.isEmpty()) OkKey.text(c, Ui.fit(label, labelP, Ui.f(W)), fx, top + Ui.f(34), labelP);
         r.set(fx, top + Ui.f(56), fx + Ui.f(W), top + Ui.f(148));
         fill.setColor(FIELD);
         c.drawRoundRect(r, Ui.f(16), Ui.f(16), fill);
@@ -428,10 +430,10 @@ final class Keyboard extends View {
         float base = Type.centred(p, box.centerY());
         if (shown.isEmpty() && hint != null && !hint.isEmpty()) {
             p.setColor(FIELD_HINT);
-            c.drawText(Ui.fit(hint, p, room), left, base, p);
+            OkKey.text(c, Ui.fit(hint, p, room), left, base, p);
         } else {
             p.setColor(FIELD_INK);
-            c.drawText(Ui.fit(visible, p, room), left, base, p);
+            OkKey.text(c, Ui.fit(visible, p, room), left, base, p);
         }
         if (showCaret) {
             float cx = left + p.measureText(shown, from, at);

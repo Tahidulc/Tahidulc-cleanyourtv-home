@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.text.TextPaint;
@@ -84,6 +86,6 @@ final class CornerClock extends View {
     @Override protected void onDraw(Canvas c) {
         if (words.isEmpty()) return;
         float right = Ui.f(1920f - Look07.CLOCK_RIGHT);
-        c.drawText(words, right - p.measureText(words), Ui.f(Look07.CLOCK_TOP + 31f), p);
+        OkKey.text(c, words, right - p.measureText(words), Ui.f(Look07.CLOCK_TOP + 31f), p);
     }
 }

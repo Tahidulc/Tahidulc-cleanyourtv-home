@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -433,7 +435,7 @@ final class TeamScreen extends Screen {
                 }
                 drawNames(c, now, k);
             } else {
-                c.drawText(note, w / 2f - noteP.measureText(note) / 2f, x(560f), noteP);
+                OkKey.text(c, note, w / 2f - noteP.measureText(note) / 2f, x(560f), noteP);
             }
             drawTop(c);
             drawHints(c);
@@ -457,17 +459,22 @@ final class TeamScreen extends Screen {
         private void drawHints(Canvas c) {
             float cy = x(1035f), hx = x(Look07.MARGIN);
             hx = key(c, hx, cy, 0) + x(8f);
-            c.drawText("The squad", hx, Type.centred(hintP, cy), hintP);
+            OkKey.text(c, "The squad", hx, Type.centred(hintP, cy), hintP);
             hx += hintP.measureText("The squad") + x(24f);
             hx = key(c, hx, cy, 1) + x(8f);
-            c.drawText("Pills", hx, Type.centred(hintP, cy), hintP);
+            OkKey.text(c, "Pills", hx, Type.centred(hintP, cy), hintP);
             hx += hintP.measureText("Pills") + x(24f);
             hx = key(c, hx, cy, 2) + x(8f);
-            c.drawText("His page", hx, Type.centred(hintP, cy), hintP);
+            OkKey.text(c, "His page", hx, Type.centred(hintP, cy), hintP);
         }
 
         /** A remote key's chip (07's .k): 0 Left and Right, 1 Up, 2 OK; its right edge. */
         private float key(Canvas c, float left, float cy, int which) {
+            if (which == 2) {
+                float d = x(32f);
+                OkKey.draw(c, left + d / 2f, cy, d, 0xFFFFFFFF, 0x4DFFFFFF, 0xFF11131A);
+                return left + d;
+            }
             float kh = x(30f), kw = which == 0 ? x(46f) : x(38f);
             r.set(left, cy - kh / 2f, left + kw, cy + kh / 2f);
             c.drawRoundRect(r, kh / 2f, kh / 2f, keyFill);
@@ -507,14 +514,14 @@ final class TeamScreen extends Screen {
             c.save();
             c.translate(x(MID), x(850f + rise));
             c.scale(card.lastSize, card.lastSize);
-            c.drawText(card.last, -(lastP.measureText(card.last) - lastP.getLetterSpacing() * lastP.getTextSize()) / 2f, 0, lastP);
+            OkKey.text(c, card.last, -(lastP.measureText(card.last) - lastP.getLetterSpacing() * lastP.getTextSize()) / 2f, 0, lastP);
             c.restore();
             if (card.label.isEmpty()) return;
             float lx = x(MID + W0 / 2f + 28f), ly = x(360f);
             labelP.setAlpha(Math.round(0xBF * k * s));
             c.save();
             c.rotate(90f, lx, ly);
-            c.drawText(card.label, lx, ly, labelP);
+            OkKey.text(c, card.label, lx, ly, labelP);
             c.restore();
         }
 
@@ -551,11 +558,11 @@ final class TeamScreen extends Screen {
                 float size = slot(slotName, Math.max(1f, ad));
                 nameP.setTextSize(x(size) / s);
                 nameP.setAlpha(Math.round(255 * alpha * small));
-                c.drawText(card.name, art.w / 2f - nameP.measureText(card.name) / 2f, foot - x(16f + size * 0.3f) / s, nameP);
+                OkKey.text(c, card.name, art.w / 2f - nameP.measureText(card.name) / 2f, foot - x(16f + size * 0.3f) / s, nameP);
             }
             if (large > 0.01f && !card.first.isEmpty()) {
                 firstP.setAlpha(Math.round(255 * alpha * large));
-                c.drawText(card.first, art.w / 2f - firstP.measureText(card.first) / 2f, foot - x(26f + 34f * 0.26f) / s, firstP);
+                OkKey.text(c, card.first, art.w / 2f - firstP.measureText(card.first) / 2f, foot - x(26f + 34f * 0.26f) / s, firstP);
             }
             c.restore();
         }

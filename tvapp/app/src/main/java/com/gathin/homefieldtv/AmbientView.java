@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -198,12 +200,12 @@ final class AmbientView extends FrameLayout {
             // Homefield's mark and name.
             float ms = Ui.f(40f), my = Ui.f(70f);
             Dark.mark(c, left, my, ms, amber, amberInk);
-            c.drawText("Homefield", left + ms + Ui.f(14f), Type.centred(brand, my + ms / 2f), brand);
+            OkKey.text(c, "Homefield", left + ms + Ui.f(14f), Type.centred(brand, my + ms / 2f), brand);
             // What is showing, at the top right.
             String cap = "Drawn landscapes · " + (scene + 1) + " of " + Landscapes.COUNT + " · Press any button to return";
             float cy = my + ms / 2f;
             float cw = caption.measureText(cap);
-            c.drawText(cap, right - cw, Type.centred(caption, cy), caption);
+            OkKey.text(c, cap, right - cw, Type.centred(caption, cy), caption);
             shuffle(c, right - cw - Ui.f(26f), cy, Ui.f(22f));
             // The clock and the date.
             long t = time > 0 ? time : System.currentTimeMillis();
@@ -212,22 +214,22 @@ final class AmbientView extends FrameLayout {
                     ? String.format(Locale.ROOT, "%02d:%02d", z.getHour(), z.getMinute())
                     : String.format(Locale.ROOT, "%d:%02d", z.getHour() % 12 == 0 ? 12 : z.getHour() % 12, z.getMinute());
             float clockBase = h - Ui.f(208f);
-            c.drawText(hm, left - Ui.f(8f), clockBase, clock);
+            OkKey.text(c, hm, left - Ui.f(8f), clockBase, clock);
             String day = z.getDayOfWeek().getDisplayName(TextStyle.FULL, Locale.UK) + " " + z.getDayOfMonth() + " "
                     + z.getMonth().getDisplayName(TextStyle.FULL, Locale.UK);
-            c.drawText(day, left, h - Ui.f(128f), date);
+            OkKey.text(c, day, left, h - Ui.f(128f), date);
             // The weather, when there is some.
             Weather.Now wx = weather;
             if (wx != null) {
                 String deg = wx.temp + "°";
                 float tw = temp.measureText(deg);
                 float tBase = h - Ui.f(240f);
-                c.drawText(deg, right - tw, tBase, temp);
+                OkKey.text(c, deg, right - tw, tBase, temp);
                 weatherIcon(c, Weather.kind(wx.code), right - tw - Ui.f(70f), tBase - Ui.f(46f), Ui.f(62f));
                 String words = wx.words() + (city.isEmpty() ? "" : " · " + city);
-                c.drawText(words, right - said.measureText(words), h - Ui.f(176f), said);
+                OkKey.text(c, words, right - said.measureText(words), h - Ui.f(176f), said);
                 String l = wx.line();
-                c.drawText(l, right - line.measureText(l), h - Ui.f(134f), line);
+                OkKey.text(c, l, right - line.measureText(l), h - Ui.f(134f), line);
             }
             // The slideshow's dots: the one showing long.
             int n = Math.min(7, Landscapes.COUNT), at = shown % n;

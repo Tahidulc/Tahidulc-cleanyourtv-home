@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -729,10 +731,10 @@ final class MyListScreen extends Screen implements DialogCard.Host {
                 Icons07.draw(c, ICONS[i], r.left + Ui.f(18f) + Ui.f(12f), cy, Ui.f(24f), iconColour);
                 TextPaint p = chosen ? itemOn : itemP;
                 p.setColor(here ? Look07.INK : chosen ? Look07.L1 : Look07.L2);
-                c.drawText(LISTS[i], r.left + Ui.f(18f + 24f + 16f), Type.centred(p, cy), p);
+                OkKey.text(c, LISTS[i], r.left + Ui.f(18f + 24f + 16f), Type.centred(p, cy), p);
                 if (!countWords[i].isEmpty()) {
                     countP.setColor(here ? Look07.INK2 : Look07.L3);
-                    c.drawText(countWords[i], r.right - Ui.f(18f) - countP.measureText(countWords[i]), Type.centred(countP, cy), countP);
+                    OkKey.text(c, countWords[i], r.right - Ui.f(18f) - countP.measureText(countWords[i]), Type.centred(countP, cy), countP);
                 }
                 c.restore();
                 iy += Ui.f(ITEM_H);
@@ -748,13 +750,13 @@ final class MyListScreen extends Screen implements DialogCard.Host {
             r.set(x, y, x + w, y + h);
             glass.draw(c, r, Ui.f(34f), 1f);
             float tx = x + Ui.f(24f), ty = y + Ui.f(22f);
-            c.drawText("MY REMINDERS · TONIGHT", tx, ty + Ui.f(14f), labelP);
+            OkKey.text(c, "MY REMINDERS · TONIGHT", tx, ty + Ui.f(14f), labelP);
             ty += Ui.f(18f) + Ui.f(14f);
             for (String[] rem : remWords) {
                 float cy = ty + Ui.f(22f);
-                c.drawText(rem[0], tx, Type.centred(timeP, cy), timeP);
-                c.drawText(Ui.fit(rem[1], remTitle, w - Ui.f(24f + 76f + 16f)), tx + Ui.f(76f), cy - Ui.f(4f), remTitle);
-                c.drawText(rem[2], tx + Ui.f(76f), cy + Ui.f(19f), remChannel);
+                OkKey.text(c, rem[0], tx, Type.centred(timeP, cy), timeP);
+                OkKey.text(c, Ui.fit(rem[1], remTitle, w - Ui.f(24f + 76f + 16f)), tx + Ui.f(76f), cy - Ui.f(4f), remTitle);
+                OkKey.text(c, rem[2], tx + Ui.f(76f), cy + Ui.f(19f), remChannel);
                 ty += rowH;
             }
         }
@@ -763,11 +765,11 @@ final class MyListScreen extends Screen implements DialogCard.Host {
             float x0 = Ui.f(CONTENT_X), sy = Ui.f(scroll.value());
             // The list's name and its line.
             float hy = Ui.f(140f) - sy;
-            c.drawText(heading, x0, Hero07.baseline(hy, Hero07.normal(Ui.f(46f)), Ui.f(46f)), headP);
-            if (!sub.isEmpty()) c.drawText(sub, x0, Hero07.baseline(hy + Ui.f(56f), Hero07.normal(Ui.f(23f)), Ui.f(23f)), subP);
+            OkKey.text(c, heading, x0, Hero07.baseline(hy, Hero07.normal(Ui.f(46f)), Ui.f(46f)), headP);
+            if (!sub.isEmpty()) OkKey.text(c, sub, x0, Hero07.baseline(hy + Ui.f(56f), Hero07.normal(Ui.f(23f)), Ui.f(23f)), subP);
             if (entries.isEmpty()) {
-                c.drawText(EMPTY[which], x0, Ui.f(330f), emptyP);
-                c.drawText(EMPTY_HOW[which], x0, Ui.f(372f), emptyP);
+                OkKey.text(c, EMPTY[which], x0, Ui.f(330f), emptyP);
+                OkKey.text(c, EMPTY_HOW[which], x0, Ui.f(372f), emptyP);
                 return;
             }
             boolean posters = which == MOVIES || which == SHOWS;

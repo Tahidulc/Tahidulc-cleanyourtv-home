@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -303,7 +305,7 @@ final class FormatMarks {
         float tx = left + iw + gap;
         c.save();
         c.scale(l[3], l[3], tx, cy);
-        c.drawText(word, tx, Type.centred(s.word, cy), s.word);
+        OkKey.text(c, word, tx, Type.centred(s.word, cy), s.word);
         c.restore();
     }
 
@@ -364,7 +366,7 @@ final class FormatMarks {
             if (i > 0) x += Ui.f(s.gap);
             float w = width(p, s);
             if (p.kind == ARROW) {
-                c.drawText("→", x + Ui.f(s.gap) / 2f, Type.centred(s.text, cy), s.text);
+                OkKey.text(c, "→", x + Ui.f(s.gap) / 2f, Type.centred(s.text, cy), s.text);
                 x += w;
                 continue;
             }
@@ -390,7 +392,7 @@ final class FormatMarks {
                 float tw = s.text.measureText(p.what), k = tw > roomW ? roomW / tw : 1f;
                 c.save();
                 c.scale(k, k, mid, cy);
-                c.drawText(p.what, mid - tw / 2f, Type.centred(s.text, cy), s.text);
+                OkKey.text(c, p.what, mid - tw / 2f, Type.centred(s.text, cy), s.text);
                 c.restore();
             }
             x += w;

@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -351,14 +353,14 @@ final class ListScreen extends Screen {
 
         private void heading(Canvas c) {
             float x = Ui.f(TopBar.LEFT);
-            c.drawText(heading, x, Ui.f(214f), headP);
-            c.drawText(count, x, Ui.f(262f), countP);
+            OkKey.text(c, heading, x, Ui.f(214f), headP);
+            OkKey.text(c, count, x, Ui.f(262f), countP);
             // The sort pill: grey, white where the remote is.
             float pw = pillP.measureText(sortWords) + Ui.f(64f);
             r.set(Ui.f(1920f - TopBar.LEFT) - pw, Ui.f(176f), Ui.f(1920f - TopBar.LEFT), Ui.f(240f));
             boolean here = onPill && !onBar;
             c.drawRoundRect(r, r.height() / 2f, r.height() / 2f, here ? white : grey);
-            c.drawText(sortWords, r.left + Ui.f(32f), Cine.mid(pillP, r.centerY()), here ? pillInk : pillP);
+            OkKey.text(c, sortWords, r.left + Ui.f(32f), Cine.mid(pillP, r.centerY()), here ? pillInk : pillP);
             if (menuOpen) menu(c, r.right);
         }
 
@@ -376,7 +378,7 @@ final class ListScreen extends Screen {
                     c.drawRoundRect(r, Ui.f(12f), Ui.f(12f), lit);
                 }
                 rowP.setColor(i == menuAt ? Cine.TEXT : Cine.SOFT);
-                c.drawText(BrowseScreen.SORTS[i], right - w + Ui.f(68f), Cine.mid(rowP, ry + rowH / 2f), rowP);
+                OkKey.text(c, BrowseScreen.SORTS[i], right - w + Ui.f(68f), Cine.mid(rowP, ry + rowH / 2f), rowP);
                 if (i == sort) {
                     tick.setStrokeWidth(Ui.f(4f));
                     Cine.tick(c, right - w + Ui.f(36f), ry + rowH / 2f, Ui.f(22f), tick);

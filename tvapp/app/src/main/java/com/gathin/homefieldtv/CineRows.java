@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -596,7 +598,7 @@ final class CineRows extends View {
             int ink = here ? Look07.INK : Look07.L2;
             Icons07.draw(c, Icons07.SORT, x0 + Ui.f(20f) + Ui.f(10f), cy, Ui.f(20f), ink);
             sortP.setColor(ink);
-            c.drawText(sortWords, x0 + Ui.f(50f), Type.centred(sortP, cy), sortP);
+            OkKey.text(c, sortWords, x0 + Ui.f(50f), Type.centred(sortP, cy), sortP);
             c.restore();
         }
     }
@@ -686,8 +688,8 @@ final class CineRows extends View {
             Hero07.button(c, cx + Ui.f(35f) - bw, cy, playWords, "", Icons07.PLAY, true, a);
         } else if (!heroNote.isEmpty()) {
             allP.setAlpha(255);
-            c.drawText(heroNote, tx, Ui.f(150f), allP);
-            if (!heroWhy.isEmpty()) c.drawText(heroWhy, tx, Ui.f(200f), noteP);
+            OkKey.text(c, heroNote, tx, Ui.f(150f), allP);
+            if (!heroWhy.isEmpty()) OkKey.text(c, heroWhy, tx, Ui.f(200f), noteP);
         }
         edge.setStrokeWidth(Math.max(1f, Ui.f(1f)));
         edge.setColor(0x1AFFFFFF);
@@ -699,7 +701,7 @@ final class CineRows extends View {
     private void drawNothing(Canvas c) {
         float x = Ui.f(LEFT), y = Ui.f(HERO_T + HERO_H + 80f);
         if (!heroNote.isEmpty()) return;
-        c.drawText(heroWhy, x, y, noteP);
+        OkKey.text(c, heroWhy, x, y, noteP);
     }
 
     /** One shelf at top (screen px); true while its cards are still sliding. */
@@ -710,11 +712,11 @@ final class CineRows extends View {
         if (layer) c.saveLayerAlpha(0, top, getWidth(), top + Ui.f(height(rw)), alpha);
         // Its heading, its quiet words, its count at the right.
         float base = Hero07.baseline(top, Hero07.normal(Ui.f(30f)), Ui.f(30f));
-        c.drawText(rw.title, left, base, headP);
-        if (!rw.quiet.isEmpty()) c.drawText(rw.quiet, left + headP.measureText(rw.title) + Ui.f(16f), base, quietP);
+        OkKey.text(c, rw.title, left, base, headP);
+        if (!rw.quiet.isEmpty()) OkKey.text(c, rw.quiet, left + headP.measureText(rw.title) + Ui.f(16f), base, quietP);
         if (here && area == SHELVES && rw.total > 0) {
             String n = count(rw);
-            c.drawText(n, Ui.f(1920f - LEFT) - countP.measureText(n), base - Ui.f(3f), countP);
+            OkKey.text(c, n, Ui.f(1920f - LEFT) - countP.measureText(n), base - Ui.f(3f), countP);
         }
         float tw = Ui.f(tileW(rw)), th = Ui.f(tileH(rw)), step = tw + Ui.f(gap(rw));
         float x0 = left + Ui.f(rw.x.value()), y = top + Ui.f(CARDS_TOP - SHELF_TOP);
@@ -758,7 +760,7 @@ final class CineRows extends View {
             // The end of a long list: "All 1,234" on a dark card.
             cards.begin(c, x, y, w, h, up, null);
             float tw = allP.measureText(rw.allWords);
-            c.drawText(rw.allWords, (w - tw) / 2f, h / 2f, allP);
+            OkKey.text(c, rw.allWords, (w - tw) / 2f, h / 2f, allP);
             Icons07.draw(c, Icons07.RIGHT, w / 2f, h / 2f + Ui.f(40f), Ui.f(30f), Look07.L2);
             cards.end(c);
             return;
@@ -777,7 +779,7 @@ final class CineRows extends View {
             c.scale(w, h);
             c.drawRect(0, 0.3f, 1f, 1f, wideFoot);
             c.restore();
-            if (b == null || rw.kind == WIDE) c.drawText(t.shortName, Ui.f(20f), h - Ui.f(t.progress >= 0f ? 30f : 22f), wideName);
+            if (b == null || rw.kind == WIDE) OkKey.text(c, t.shortName, Ui.f(20f), h - Ui.f(t.progress >= 0f ? 30f : 22f), wideName);
             String badge = t.badge;
             marks.badge = "";
             cards.marks(c, w, h, marks);
@@ -790,7 +792,7 @@ final class CineRows extends View {
                 // No picture: its name on the card's own colour.
                 fill.setColor(PosterArt.blank(t.title.name));
                 c.drawRoundRect(0, 0, w, h, Ui.f(Look07.R_POSTER), Ui.f(Look07.R_POSTER), fill);
-                c.drawText(t.shortName, Ui.f(16f), h - Ui.f(22f), nameP);
+                OkKey.text(c, t.shortName, Ui.f(16f), h - Ui.f(22f), nameP);
             }
             cards.marks(c, w, h, marks);
             cards.end(c);
@@ -803,7 +805,7 @@ final class CineRows extends View {
         r.set(Ui.f(14f), Ui.f(14f), Ui.f(14f) + w, Ui.f(14f) + h);
         fill.setColor(0x80000000);
         c.drawRoundRect(r, h / 2f, h / 2f, fill);
-        c.drawText(words, r.left + Ui.f(10f), Type.centred(chip, r.centerY()), chip);
+        OkKey.text(c, words, r.left + Ui.f(10f), Type.centred(chip, r.centerY()), chip);
     }
 
     private TextPaint chip;

@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -127,13 +129,13 @@ final class PickPanel extends View {
         c.drawRoundRect(r, Ui.f(28), Ui.f(28), edge);
         float cx = r.centerX(), y = r.top + pad;
         String title = "PREDICT THE SCORE  ·  " + who.toUpperCase(java.util.Locale.getDefault());
-        c.drawText(Ui.fit(title, head, bw - 2 * pad), cx - Math.min(bw - 2 * pad, head.measureText(title)) / 2f, y - head.getFontMetrics().top, head);
+        OkKey.text(c, Ui.fit(title, head, bw - 2 * pad), cx - Math.min(bw - 2 * pad, head.measureText(title)) / 2f, y - head.getFontMetrics().top, head);
         // the two wells, each side's name over it
         float wellW = Ui.f(200), wellH = Ui.f(150), gap = Ui.f(90), wellTop = y + Ui.f(78);
         for (int s = 0; s < 2; s++) {
             float wl = s == 0 ? cx - gap / 2f - wellW : cx + gap / 2f;
             String name = Ui.fit(s == 0 ? homeName : awayName, club, wellW + Ui.f(60));
-            c.drawText(name, wl + wellW / 2f - club.measureText(name) / 2f, wellTop - Ui.f(14), club);
+            OkKey.text(c, name, wl + wellW / 2f - club.measureText(name) / 2f, wellTop - Ui.f(14), club);
             wr.set(wl, wellTop, wl + wellW, wellTop + wellH);
             c.drawRoundRect(wr, Ui.f(22), Ui.f(22), well);
             if (s == side) {
@@ -146,20 +148,20 @@ final class PickPanel extends View {
             }
             String n = String.valueOf(s == 0 ? home : away);
             Paint.FontMetrics fm = goals.getFontMetrics();
-            c.drawText(n, wr.centerX() - goals.measureText(n) / 2f, wr.centerY() - (fm.ascent + fm.descent) / 2f, goals);
+            OkKey.text(c, n, wr.centerX() - goals.measureText(n) / 2f, wr.centerY() - (fm.ascent + fm.descent) / 2f, goals);
         }
         String dash = "–";
         Paint.FontMetrics fm = goals.getFontMetrics();
-        c.drawText(dash, cx - goals.measureText(dash) / 2f, wellTop + wellH / 2f - (fm.ascent + fm.descent) / 2f, goals);
+        OkKey.text(c, dash, cx - goals.measureText(dash) / 2f, wellTop + wellH / 2f - (fm.ascent + fm.descent) / 2f, goals);
         float ly = wellTop + wellH + Ui.f(22);
         String pl = pickLine();
-        c.drawText(pl, cx - line.measureText(pl) / 2f, ly - line.getFontMetrics().top, line);
+        OkKey.text(c, pl, cx - line.measureText(pl) / 2f, ly - line.getFontMetrics().top, line);
         ly += Ui.f(36);
         String lock = "Locks at kick-off · " + FamilyPicks.untilWords(ko, System.currentTimeMillis()) + (note.isEmpty() ? "" : "  ·  " + note);
         lock = Ui.fit(lock, small, bw - 2 * pad);
-        c.drawText(lock, cx - small.measureText(lock) / 2f, ly - small.getFontMetrics().top, small);
+        OkKey.text(c, lock, cx - small.measureText(lock) / 2f, ly - small.getFontMetrics().top, small);
         ly += Ui.f(30);
         String hint = Ui.fit("Left and Right: the side  ·  Up and Down: the goals  ·  OK: save  ·  Back: as it was", small, bw - 2 * pad);
-        c.drawText(hint, cx - small.measureText(hint) / 2f, ly - small.getFontMetrics().top, small);
+        OkKey.text(c, hint, cx - small.measureText(hint) / 2f, ly - small.getFontMetrics().top, small);
     }
 }

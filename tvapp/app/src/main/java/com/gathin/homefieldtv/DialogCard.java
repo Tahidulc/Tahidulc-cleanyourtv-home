@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -138,7 +140,7 @@ final class DialogCard extends FrameLayout implements RowList.Host {
         float x0 = (1920f - W) / 2f;
         r.set(Ui.f(x0), Ui.f(cardTop), Ui.f(x0 + W), Ui.f(cardTop + cardH));
         card.draw(c, r, Ui.f(RADIUS), 1f);
-        c.drawText(Ui.fit(title, titleP, Ui.f(W - PAD * 2)), Ui.f(x0 + PAD), Ui.f(cardTop + PAD + 32f), titleP);
+        OkKey.text(c, Ui.fit(title, titleP, Ui.f(W - PAD * 2)), Ui.f(x0 + PAD), Ui.f(cardTop + PAD + 32f), titleP);
         if (wordsL != null) Ui.draw(c, wordsL, Ui.f(x0 + PAD), Ui.f(cardTop + PAD + 44f + 20f));
     }
 

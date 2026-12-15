@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -564,11 +566,11 @@ final class GameScreen extends Screen implements DialogCard.Host {
                 }
                 image(c, s == 0 ? item.homeLogo : item.awayLogo, r.centerX(), x(34f + 116f - 33f), 120f);
                 String nm = s == 0 ? homeName : awayName;
-                c.drawText(nm, r.centerX() - sideP.measureText(nm) / 2f, Type.centred(sideP, x(34f + 184f)), sideP);
+                OkKey.text(c, nm, r.centerX() - sideP.measureText(nm) / 2f, Type.centred(sideP, x(34f + 184f)), sideP);
             }
             // The middle: the competition and the ground, the score, its state in a pill, what OK does.
             float mid = x(HEAD_W / 2f);
-            c.drawText(compWords, mid - (compP.measureText(compWords) - compP.getLetterSpacing() * compP.getTextSize()) / 2f,
+            OkKey.text(c, compWords, mid - (compP.measureText(compWords) - compP.getLetterSpacing() * compP.getTextSize()) / 2f,
                     Type.centred(compP, x(39f)), compP);
             String sc;
             boolean liveNow;
@@ -604,7 +606,7 @@ final class GameScreen extends Screen implements DialogCard.Host {
                 liveNow = item.live;
                 clk = item.status.isEmpty() ? (item.over ? "Final" : Ui.day(item.start, now)) : item.status;
             }
-            c.drawText(sc, mid - scoreP.measureText(sc) / 2f, x(177f), scoreP);
+            OkKey.text(c, sc, mid - scoreP.measureText(sc) / 2f, x(177f), scoreP);
             // The pill: the clock, or full time with how many were there.
             int crowd = d == null ? 0 : d.attendance;
             if (!clk.equals(sawPill) || crowd != pillFor) {
@@ -620,7 +622,7 @@ final class GameScreen extends Screen implements DialogCard.Host {
                 fill.setColor(Look07.RED);
                 c.drawCircle(r.left + x(16f) + x(4f), r.centerY(), x(4.5f), fill);
             }
-            c.drawText(pillWords, r.left + x(16f) + dotW, Type.centred(pillP, r.centerY()), pillP);
+            OkKey.text(c, pillWords, r.left + x(16f) + dotW, Type.centred(pillP, r.centerY()), pillP);
             // The note under the pill, made again only when what it says changes (the side, the channel, its delay).
             int why = side >= 0 ? -1 - side : k.isEmpty() ? 0 : 31 * k.hashCode() + delay;
             if (why != okFor) {
@@ -628,7 +630,7 @@ final class GameScreen extends Screen implements DialogCard.Host {
                 okWords = side >= 0 ? "OK  Open " + (side == 0 ? item.home : item.away) + "'s page"
                         : k.isEmpty() ? "" : "In step with " + inStepName() + " · " + (delay <= 0 ? "no delay" : delay + " s behind live");
             }
-            if (!okWords.isEmpty()) c.drawText(okWords, mid - okP.measureText(okWords) / 2f, Type.centred(okP, x(249f)), okP);
+            if (!okWords.isEmpty()) OkKey.text(c, okWords, mid - okP.measureText(okWords) / 2f, Type.centred(okP, x(249f)), okP);
             c.restore();
         }
 
@@ -640,7 +642,7 @@ final class GameScreen extends Screen implements DialogCard.Host {
             }
             if (d == null) {
                 String words = SportsData.FOOTBALL.equals(item.kind) ? "Reading the game…" : "Live stats come with football games; the score and the channels are here.";
-                c.drawText(words, x(HEAD_X + 28f), Type.centred(noteP, x(PANEL_Y + 60f)), noteP);
+                OkKey.text(c, words, x(HEAD_X + 28f), Type.centred(noteP, x(PANEL_Y + 60f)), noteP);
                 return;
             }
             events(c, d);
@@ -651,10 +653,10 @@ final class GameScreen extends Screen implements DialogCard.Host {
         /** What's happened, oldest first: the minute, its mark, who and what. */
         private void events(Canvas c, Detail d) {
             float left = HEAD_X + 28f;
-            c.drawText("WHAT'S HAPPENED", x(left), Type.centred(headP, x(PANEL_Y + 33f)), headP);
+            OkKey.text(c, "WHAT'S HAPPENED", x(left), Type.centred(headP, x(PANEL_Y + 33f)), headP);
             Lines l = linesOf(d);
             if (l.rows.isEmpty()) {
-                c.drawText("Nothing yet", x(left), Type.centred(noteP, x(PANEL_Y + 74f)), noteP);
+                OkKey.text(c, "Nothing yet", x(left), Type.centred(noteP, x(PANEL_Y + 74f)), noteP);
                 return;
             }
             int n = l.rows.size(), shown = Math.min(EVENT_LINES, n);
@@ -663,12 +665,12 @@ final class GameScreen extends Screen implements DialogCard.Host {
             for (int i = first; i < last; i++) {
                 String[] e = l.rows.get(i);
                 float cy = x(PANEL_Y + 74f + (i - first) * 40f);
-                c.drawText(e[0], x(left), Type.centred(minuteP, cy), minuteP);
+                OkKey.text(c, e[0], x(left), Type.centred(minuteP, cy), minuteP);
                 float mx = x(left + 74f + 9f);
                 mark(c, l.marks.get(i), mx, cy);
                 float tx = x(left + 74f + 28f);
-                c.drawText(e[1], tx, Type.centred(whoP, cy), whoP);
-                if (!e[2].isEmpty()) c.drawText(e[2], tx + whoP.measureText(e[1]) + x(10f), Type.centred(whatP, cy), whatP);
+                OkKey.text(c, e[1], tx, Type.centred(whoP, cy), whoP);
+                if (!e[2].isEmpty()) OkKey.text(c, e[2], tx + whoP.measureText(e[1]) + x(10f), Type.centred(whatP, cy), whatP);
             }
         }
 
@@ -762,15 +764,15 @@ final class GameScreen extends Screen implements DialogCard.Host {
         /** The stats, each as its two figures either side of its name, over a bar split between the sides' colours. */
         private void stats(Canvas c, Detail d, Game g) {
             float left = HEAD_X + PANEL_W + 30f + 28f, w = PANEL_W - 56f;
-            c.drawText(g != null && g.state == Game.POST ? "STATS · FULL TIME" : "STATS", x(left), Type.centred(headP, x(PANEL_Y + 33f)), headP);
+            OkKey.text(c, g != null && g.state == Game.POST ? "STATS · FULL TIME" : "STATS", x(left), Type.centred(headP, x(PANEL_Y + 33f)), headP);
             float y = PANEL_Y + 54f;
             int shown = 0;
             for (String[] s : d.stats) {
                 if (s == null || s.length < 3 || shown >= 8) continue;
                 float cy = x(y + 11.5f);
-                c.drawText(s[1], x(left), Type.centred(statP, cy), statP);
-                c.drawText(s[2], x(left + w) - statP.measureText(s[2]), Type.centred(statP, cy), statP);
-                c.drawText(s[0], x(left + w / 2f) - statLabelP.measureText(s[0]) / 2f, Type.centred(statLabelP, cy), statLabelP);
+                OkKey.text(c, s[1], x(left), Type.centred(statP, cy), statP);
+                OkKey.text(c, s[2], x(left + w) - statP.measureText(s[2]), Type.centred(statP, cy), statP);
+                OkKey.text(c, s[0], x(left + w / 2f) - statLabelP.measureText(s[0]) / 2f, Type.centred(statLabelP, cy), statLabelP);
                 float[] share = Detail.shares(s[1], s[2]);
                 float by = y + 23f + 6f, gap = 6f;
                 r.set(x(left), x(by), x(left + (w - gap) * share[0]), x(by + 6f));
@@ -781,7 +783,7 @@ final class GameScreen extends Screen implements DialogCard.Host {
                 shown++;
             }
             if (shown == 0) {
-                c.drawText(g == null || g.state == Game.PRE ? "The stats come once it kicks off." : "No stats for this game.", x(left),
+                OkKey.text(c, g == null || g.state == Game.PRE ? "The stats come once it kicks off." : "No stats for this game.", x(left),
                         Type.centred(noteP, x(y + 20f)), noteP);
             }
             if (!d.momentum.isEmpty() && shown <= 6) momentum(c, d, left, w, Math.min(PANEL_Y + PANEL_H - 50f, Math.max(y + 60f, 880f)));
@@ -789,7 +791,7 @@ final class GameScreen extends Screen implements DialogCard.Host {
 
         /** FotMob's momentum, a bar a minute: up for the home side, down for the away side. */
         private void momentum(Canvas c, Detail d, float left, float w, float mid) {
-            c.drawText("MOMENTUM", x(left), Type.centred(headP, x(mid - 44f)), headP);
+            OkKey.text(c, "MOMENTUM", x(left), Type.centred(headP, x(mid - 44f)), headP);
             int n = d.momentum.size();
             float bw = w / Math.max(1, n);
             for (int i = 0; i < n; i++) {
@@ -805,10 +807,10 @@ final class GameScreen extends Screen implements DialogCard.Host {
         private void lineups(Canvas c, Detail d) {
             float left = HEAD_X + 2 * (PANEL_W + 30f) + 28f, w = PANEL_W - 56f, col = (w - 18f) / 2f;
             Lines l = linesOf(d);
-            c.drawText(l.lineupTitle, x(left), Type.centred(headP, x(PANEL_Y + 33f)), headP);
+            OkKey.text(c, l.lineupTitle, x(left), Type.centred(headP, x(PANEL_Y + 33f)), headP);
             List<String[]> hs = l.home, as = l.away;
             if (hs.isEmpty() && as.isEmpty()) {
-                c.drawText("The line-ups come about an hour before kick-off.", x(left), Type.centred(noteP, x(PANEL_Y + 74f)), noteP);
+                OkKey.text(c, "The line-ups come about an hour before kick-off.", x(left), Type.centred(noteP, x(PANEL_Y + 74f)), noteP);
                 return;
             }
             for (int i = 0; i < Math.max(hs.size(), as.size()) && i < 11; i++) {
@@ -819,8 +821,8 @@ final class GameScreen extends Screen implements DialogCard.Host {
         }
 
         private void player(Canvas c, String[] p, float x0, float cy) {
-            c.drawText(p[0], x0, Type.centred(numP, cy), numP);
-            c.drawText(p[1], x0 + x(30f), Type.centred(nameP, cy), nameP);
+            OkKey.text(c, p[0], x0, Type.centred(numP, cy), numP);
+            OkKey.text(c, p[1], x0 + x(30f), Type.centred(nameP, cy), nameP);
         }
 
         /** A side's starters as {number, name cut to fit}. */
@@ -845,7 +847,7 @@ final class GameScreen extends Screen implements DialogCard.Host {
                     // WATCH ON before the channels (Remind me, when there is one, before it).
                     label = true;
                     if (i > 0) bx += x(10f);
-                    c.drawText("WATCH ON", bx, Type.centred(watchP, cy), watchP);
+                    OkKey.text(c, "WATCH ON", bx, Type.centred(watchP, cy), watchP);
                     bx += watchP.measureText("WATCH ON") + x(16f);
                 }
                 String words = buttonWords.get(i);
@@ -866,17 +868,17 @@ final class GameScreen extends Screen implements DialogCard.Host {
                     Icons07.draw(c, Icons07.BELL, bx + x(22f + 12f), cy, x(24f), set ? Look07.AMBER : on ? Look07.INK : Look07.L1);
                     tx = bx + x(22f + 24f + 10f);
                 }
-                c.drawText(words, tx, Type.centred(btnP, cy), on ? btnInkP : btnP);
+                OkKey.text(c, words, tx, Type.centred(btnP, cy), on ? btnInkP : btnP);
                 bx += bw + x(14f);
             }
             if (!channels) {
                 if (!label) {
                     if (!buttons.isEmpty()) bx += x(10f);
-                    c.drawText("WATCH ON", bx, Type.centred(watchP, cy), watchP);
+                    OkKey.text(c, "WATCH ON", bx, Type.centred(watchP, cy), watchP);
                     bx += watchP.measureText("WATCH ON") + x(16f);
                 }
                 String w = rows == null ? "Looking for it in your channels…" : "Not found in your channels";
-                c.drawText(w, bx, Type.centred(noteP, cy), noteP);
+                OkKey.text(c, w, bx, Type.centred(noteP, cy), noteP);
             }
         }
     }

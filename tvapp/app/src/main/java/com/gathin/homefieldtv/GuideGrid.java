@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -744,7 +746,7 @@ final class GuideGrid extends View {
             if (fade <= 0f) continue;
             float k = Math.min(1f, fade);
             labelP.setColor(Palette.alpha(0xFFEBEBF5, Math.round(a * k)));
-            c.drawText(Words.hm(t), x + Ui.f(10f), Ui.f(LABELS_Y), labelP);
+            OkKey.text(c, Words.hm(t), x + Ui.f(10f), Ui.f(LABELS_Y), labelP);
             fill.setAlpha(Math.round(0x40 * k));
             c.drawRoundRect(x, Ui.f(TICK_Y), x + Ui.f(2f), Ui.f(TICK_Y + 8f), Ui.f(1f), Ui.f(1f), fill);
         }

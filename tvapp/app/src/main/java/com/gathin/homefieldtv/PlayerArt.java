@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
@@ -179,7 +181,7 @@ final class PlayerArt {
         }
         if (initials != null && !initials.isEmpty()) {
             initialsP.setAlpha(Math.round(a * 0.9f));
-            c.drawText(initials, cx - initialsP.measureText(initials) / 2f, ct + side + w * 0.24f, initialsP);
+            OkKey.text(c, initials, cx - initialsP.measureText(initials) / 2f, ct + side + w * 0.24f, initialsP);
         }
     }
 

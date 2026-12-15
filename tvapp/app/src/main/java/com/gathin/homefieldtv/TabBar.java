@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -395,10 +397,10 @@ final class TabBar extends View {
         markInk.setAlpha(a);
         Dark.mark(c, mx, my, ms, mark, markInk);
         brandP.setAlpha(a);
-        c.drawText("Homefield", mx + ms + Ui.f(Look07.BRAND_GAP), Type.centred(brandP, my + ms / 2f), brandP);
+        OkKey.text(c, "Homefield", mx + ms + Ui.f(Look07.BRAND_GAP), Type.centred(brandP, my + ms / 2f), brandP);
         if (!time.isEmpty()) {
             clockP.setAlpha(a);
-            c.drawText(time, timeX, Ui.f(Look07.CLOCK_TOP + 31f), clockP);
+            OkKey.text(c, time, timeX, Ui.f(Look07.CLOCK_TOP + 31f), clockP);
         }
         if (back == null || active) {
             float top = Ui.f(Look07.BAR_TOP), h = Ui.f(Look07.BAR_H);
@@ -476,7 +478,7 @@ final class TabBar extends View {
                 boolean dark = ink[i] > 0.5f;
                 TextPaint p = dark ? tabInk : tabP;
                 p.setColor(Palette.alpha(colour, alpha));
-                c.drawText(NAMES[i], cx - (dark ? inkW[i] : wordsW[i]) / 2f, Type.centred(p, cy), p);
+                OkKey.text(c, NAMES[i], cx - (dark ? inkW[i] : wordsW[i]) / 2f, Type.centred(p, cy), p);
             }
         }
         return moving;

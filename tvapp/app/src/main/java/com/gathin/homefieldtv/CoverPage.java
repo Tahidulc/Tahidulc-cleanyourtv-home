@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -1032,12 +1034,12 @@ final class CoverPage extends View {
             fill.setColor(Palette.alpha(0xFFFFD166, a));
             Ui.drawStar(c, x + Ui.f(10f), cy, Ui.f(10f), fill);
             ratingP.setColor(Palette.alpha(0xFFFFD166, a));
-            c.drawText(rating, x + Ui.f(26f), base, ratingP);
+            OkKey.text(c, rating, x + Ui.f(26f), base, ratingP);
             x += Ui.f(26f) + ratingP.measureText(rating) + Ui.f(16f);
         }
         factsP.setColor(Palette.alpha(0xFFFFFFFF, Math.round(0xCC * k)));
         if (!facts.isEmpty()) {
-            c.drawText(facts, x, base, factsP);
+            OkKey.text(c, facts, x, base, factsP);
             x += factsP.measureText(facts) + Ui.f(16f);
         }
         if (!certificate.isEmpty()) {
@@ -1047,7 +1049,7 @@ final class CoverPage extends View {
             line.setStrokeWidth(Math.max(1f, Ui.f(1.5f)));
             c.drawRoundRect(r, Ui.f(6f), Ui.f(6f), line);
             certP.setColor(Palette.alpha(0xFFFFFFFF, Math.round(0xE6 * k)));
-            c.drawText(certificate, x + Ui.f(9f), Type.centred(certP, cy), certP);
+            OkKey.text(c, certificate, x + Ui.f(9f), Type.centred(certP, cy), certP);
         }
         if (!pills.isEmpty()) drawPills(c, pillsBeside ? cy : Ui.f(pillsY), k, a);
         c.restore();
@@ -1079,7 +1081,7 @@ final class CoverPage extends View {
             float ix = x + Ui.f(PILL_PAD), is = Ui.f(PILL_ICON);
             Icons07.draw(c, p.icon, ix + is / 2f, cy, is, Palette.alpha(ink, a));
             pillP.setColor(Palette.alpha(ink, Math.round((lit ? 0xFF : 0xE6) * k)));
-            c.drawText(p.words, ix + is + Ui.f(PILL_ICON_GAP), Type.centred(pillP, cy), pillP);
+            OkKey.text(c, p.words, ix + is + Ui.f(PILL_ICON_GAP), Type.centred(pillP, cy), pillP);
             c.restore();
             x += pillW[i] + Ui.f(PILLS_GAP);
         }
@@ -1114,10 +1116,10 @@ final class CoverPage extends View {
                 fill.setColor(Palette.alpha(Theme.mix(Dark.face(p[0]), 0xFF000000, 0.45f), a));
                 c.drawCircle(cx, cy, rad, fill);
                 faceP.setColor(Palette.alpha(0xFFFFFFFF, Math.round(0xE6 * k)));
-                c.drawText(p[2], cx - faceP.measureText(p[2]) / 2f, Type.centred(faceP, cy), faceP);
+                OkKey.text(c, p[2], cx - faceP.measureText(p[2]) / 2f, Type.centred(faceP, cy), faceP);
             }
             nameP.setColor(Palette.alpha(Look07.L1, a));
-            c.drawText(p[3], cx - nameP.measureText(p[3]) / 2f, cy + rad + Ui.f(8f + 16f), nameP);
+            OkKey.text(c, p[3], cx - nameP.measureText(p[3]) / 2f, cy + rad + Ui.f(8f + 16f), nameP);
         }
         c.restore();
     }
@@ -1136,17 +1138,17 @@ final class CoverPage extends View {
         float k = partIn(t, part++, lite) * fade, foot = Ui.f(labelFoot());
         slide(c, k);
         labelP.setColor(Palette.alpha(0xFFFFFFFF, Math.round(0x80 * k)));
-        c.drawText(label, Ui.f(TEXT_X), foot, labelP);
+        OkKey.text(c, label, Ui.f(TEXT_X), foot, labelP);
         String more = moreWords(last);
         if (!more.isEmpty()) {
             // A long list: where it is in it.
             moreP.setColor(Palette.alpha(0xFFFFFFFF, Math.round(0x80 * k)));
-            c.drawText(more, Ui.f(TEXT_X + TEXT_W) - moreP.measureText(more), foot, moreP);
+            OkKey.text(c, more, Ui.f(TEXT_X + TEXT_W) - moreP.measureText(more), foot, moreP);
         }
         if (rows.isEmpty()) {
             statusP.setColor(Palette.alpha(Look07.L2, Math.round(0xBD * k)));
             String s = status.isEmpty() ? "Finding where it plays from…" : status;
-            c.drawText(s, Ui.f(TEXT_X), foot + Ui.f(LABEL_TO_ROWS + 44f), statusP);
+            OkKey.text(c, s, Ui.f(TEXT_X), foot + Ui.f(LABEL_TO_ROWS + 44f), statusP);
         }
         c.restore();
         for (int i = Math.max(first, a); i < last; i++) {
@@ -1219,7 +1221,7 @@ final class CoverPage extends View {
                 Palette.alpha(play ? Palette.ACCENT_INK : ink, a));
         float tx = mx + ms + Ui.f(16f);
         qualityP.setColor(Palette.alpha(ink, a));
-        c.drawText(act.name, tx, Type.centred(qualityP, cy), qualityP);
+        OkKey.text(c, act.name, tx, Type.centred(qualityP, cy), qualityP);
         tx += act.nameW + Ui.f(16f);
         float end = right - Ui.f(22f);
         if (act.watched > 0f) {
@@ -1238,11 +1240,11 @@ final class CoverPage extends View {
         boolean two = !under.isEmpty();
         if (!act.words.isEmpty()) {
             whatP.setColor(Palette.alpha(ink, Math.round(0xB8 * k)));
-            c.drawText(actionFitted(i, 0, act.words, whatP, room), tx, two ? cy - Ui.f(3f) : Type.centred(whatP, cy), whatP);
+            OkKey.text(c, actionFitted(i, 0, act.words, whatP, room), tx, two ? cy - Ui.f(3f) : Type.centred(whatP, cy), whatP);
         }
         if (two) {
             fileP.setColor(Palette.alpha(ink, Math.round(0x8C * k)));
-            c.drawText(actionFitted(i, 1, under, fileP, room), tx, act.words.isEmpty() ? Type.centred(fileP, cy) : cy + Ui.f(20f), fileP);
+            OkKey.text(c, actionFitted(i, 1, under, fileP, room), tx, act.words.isEmpty() ? Type.centred(fileP, cy) : cy + Ui.f(20f), fileP);
         }
         c.restore();
     }
@@ -1269,7 +1271,7 @@ final class CoverPage extends View {
         mark(c, w[0].equals("T"), mx + ms / 2f, cy, ms, a);
         float tx = mx + ms + Ui.f(16f);
         qualityP.setColor(Palette.alpha(ink, a));
-        c.drawText(w[1], tx, Type.centred(qualityP, cy), qualityP);
+        OkKey.text(c, w[1], tx, Type.centred(qualityP, cy), qualityP);
         tx += Ui.f(120f) + Ui.f(16f);
         // At the right: BEST on the first of several, then the size before it.
         float end = right - Ui.f(22f);
@@ -1279,22 +1281,22 @@ final class CoverPage extends View {
             fill.setColor(lit ? Palette.alpha(0xFF0D0D10, Math.round(0x1F * k)) : Palette.alpha(0xFFFFFFFF, Math.round(0x1F * k)));
             c.drawRoundRect(r, Ui.f(12f), Ui.f(12f), fill);
             bestP.setColor(Palette.alpha(ink, a));
-            c.drawText("BEST", r.left + Ui.f(12f), Type.centred(bestP, cy), bestP);
+            OkKey.text(c, "BEST", r.left + Ui.f(12f), Type.centred(bestP, cy), bestP);
             end -= bw + Ui.f(16f);
         }
         if (!w[3].isEmpty()) {
             sizeP.setColor(Palette.alpha(ink, Math.round(0xB8 * k)));
             float sw = sizeP.measureText(w[3]);
-            c.drawText(w[3], end - sw, Type.centred(sizeP, cy), sizeP);
+            OkKey.text(c, w[3], end - sw, Type.centred(sizeP, cy), sizeP);
             end -= sw + Ui.f(16f);
         }
         whatP.setColor(Palette.alpha(ink, Math.round(0xB8 * k)));
         float room = Math.max(0f, end - tx);
         boolean two = !w[4].isEmpty();
-        c.drawText(fitted(i, 2, w[2], whatP, room), tx, two ? cy - Ui.f(3f) : Type.centred(whatP, cy), whatP);
+        OkKey.text(c, fitted(i, 2, w[2], whatP, room), tx, two ? cy - Ui.f(3f) : Type.centred(whatP, cy), whatP);
         if (two) {
             fileP.setColor(Palette.alpha(ink, Math.round(0x8C * k)));
-            c.drawText(fitted(i, 4, w[4], fileP, room), tx, cy + Ui.f(20f), fileP);
+            OkKey.text(c, fitted(i, 4, w[4], fileP, room), tx, cy + Ui.f(20f), fileP);
         }
         c.restore();
     }

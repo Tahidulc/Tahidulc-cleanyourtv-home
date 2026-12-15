@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -132,7 +134,7 @@ final class VodOverlay extends View {
         if (a.ring != null) a.ring.words(error, a.cover() != null && a.cover().isOpen());
         if (!error.isEmpty() && !LoadingRing.waiting(error)) {
             String m = Ui.fit(error, errorP, Ui.f(1600));
-            c.drawText(m, (w - errorP.measureText(m)) / 2f, hh / 2f, errorP);
+            OkKey.text(c, m, (w - errorP.measureText(m)) / 2f, hh / 2f, errorP);
         }
         boolean over = a.overlayOn(), scrub = !over && a.seekTarget() >= 0 && a.ready();
         VodTabs tabs = a.tabs();
@@ -165,8 +167,8 @@ final class VodOverlay extends View {
     private void drawTitle(Canvas c) {
         float x = Ui.f(SEEK_X0), room = Ui.f(SEEK_X1 - SEEK_X0) - Ui.f(ICON_STEP) * a.buttons().length - Ui.f(40f);
         String sub = a.subWords(kickerP, room);
-        if (!sub.isEmpty()) c.drawText(sub, x, Ui.f(KICKER_Y), kickerP);
-        c.drawText(a.headWords(titleP, room), x - Ui.f(3f), Ui.f(TITLE_Y), titleP);
+        if (!sub.isEmpty()) OkKey.text(c, sub, x, Ui.f(KICKER_Y), kickerP);
+        OkKey.text(c, a.headWords(titleP, room), x - Ui.f(3f), Ui.f(TITLE_Y), titleP);
     }
 
     /** The bar, the time gone under the playhead and the time left at its end; the bubble while the spot is moved. */
@@ -205,10 +207,10 @@ final class VodOverlay extends View {
             leftW = known ? left(dur - at) : "";
         }
         float base = Ui.f(TIME_Y), lw = timeP.measureText(leftW);
-        if (!leftW.isEmpty()) c.drawText(leftW, x1 - lw, base, timeP);
+        if (!leftW.isEmpty()) OkKey.text(c, leftW, x1 - lw, base, timeP);
         float ew = timeP.measureText(timeW);
         float tx = Math.max(x0, Math.min(x1 - lw - Ui.f(28f) - ew, kx - ew / 2f));
-        c.drawText(timeW, tx, base, timeP);
+        OkKey.text(c, timeW, tx, base, timeP);
     }
 
     /** The clock and when it ends, at the right of the tabs' line (made again each minute, or as the speed changes). */
@@ -222,7 +224,7 @@ final class VodOverlay extends View {
             endsFor = key;
             endsW = Ui.clock(now) + "   ·   Ends " + Ui.clock(ends);
         }
-        c.drawText(endsW, Ui.f(SEEK_X1) - endsP.measureText(endsW), Ui.f(VodTabs.TABS_DOWN), endsP);
+        OkKey.text(c, endsW, Ui.f(SEEK_X1) - endsP.measureText(endsW), Ui.f(VodTabs.TABS_DOWN), endsP);
     }
 
     /** Over the playhead the white bubble: where it will go and how far; over that the picture at the spot. */
@@ -248,8 +250,8 @@ final class VodOverlay extends View {
         tip.lineTo(kx, by + bh + Ui.f(10f));
         tip.close();
         c.drawPath(tip, fill);
-        c.drawText(bubbleW, r.centerX() - bubbleT.measureText(bubbleW) / 2f, by + Ui.f(33f), bubbleT);
-        c.drawText(bubbleBy, r.centerX() - bubbleS.measureText(bubbleBy) / 2f, by + Ui.f(56f), bubbleS);
+        OkKey.text(c, bubbleW, r.centerX() - bubbleT.measureText(bubbleW) / 2f, by + Ui.f(33f), bubbleT);
+        OkKey.text(c, bubbleBy, r.centerX() - bubbleS.measureText(bubbleBy) / 2f, by + Ui.f(56f), bubbleS);
     }
 
     /**
@@ -281,7 +283,7 @@ final class VodOverlay extends View {
             previewFill.setColor(0x99000000);
             c.drawRoundRect(r, rad, rad, previewFill);
             String t = bubbleW;
-            c.drawText(t, r.centerX() - previewTimeP.measureText(t) / 2f, Type.centred(previewTimeP, r.centerY()), previewTimeP);
+            OkKey.text(c, t, r.centerX() - previewTimeP.measureText(t) / 2f, Type.centred(previewTimeP, r.centerY()), previewTimeP);
         }
         previewRing.setColor(0x40FFFFFF);
         float sw = Math.max(1f, Ui.f(1.5f));
@@ -359,12 +361,12 @@ final class VodOverlay extends View {
             countFor = left;
             countW = left >= 0 ? "UP NEXT  ·  " + left : "UP NEXT";
         }
-        c.drawText(countW, tx, py + Ui.f(20f), upP);
-        c.drawText(a.upNextTitle(nextP, room), tx, py + Ui.f(58f), nextP);
+        OkKey.text(c, countW, tx, py + Ui.f(20f), upP);
+        OkKey.text(c, a.upNextTitle(nextP, room), tx, py + Ui.f(58f), nextP);
         String sub = a.upNextSub(nextSub, room);
-        if (!sub.isEmpty()) c.drawText(sub, tx, py + Ui.f(90f), nextSub);
+        if (!sub.isEmpty()) OkKey.text(c, sub, tx, py + Ui.f(90f), nextSub);
         String hint = left >= 0 ? "OK plays it now  ·  Back cancels" : "OK plays it  ·  Back goes back";
-        c.drawText(Ui.fit(hint, hintP, w - pad * 2), px, y + h - Ui.f(38f), hintP);
+        OkKey.text(c, Ui.fit(hint, hintP, w - pad * 2), px, y + h - Ui.f(38f), hintP);
         float share = a.upNextShare();
         if (share >= 0f) Pills.progress(c, px, y + h - Ui.f(18f), w - pad * 2, share);
         return left >= 0;
@@ -386,7 +388,7 @@ final class VodOverlay extends View {
         ring.setStrokeWidth(sw);
         c.drawRoundRect(r.left + sw / 2f, r.top + sw / 2f, r.right - sw / 2f, r.bottom - sw / 2f, h / 2f, h / 2f, ring);
         float tx = r.left + Ui.f(40f);
-        c.drawText(words, tx, Type.centred(skipP, cy), skipP);
+        OkKey.text(c, words, tx, Type.centred(skipP, cy), skipP);
         RoundButton.glyph(c, Dark.SKIP_NEXT, tx + tw + Ui.f(10f) + gw / 2f, cy, Ui.f(26f), 0xFFFFFFFF);
     }
 
@@ -396,6 +398,6 @@ final class VodOverlay extends View {
         float tw = noteP.measureText(n) + Ui.f(56f), hh = Ui.f(60f), x = (w - tw) / 2f, y = Ui.f(44f);
         r.set(x, y, x + tw, y + hh);
         a.glass().panel(c, r, hh / 2f, w, sh, 1f);
-        c.drawText(n, x + Ui.f(28f), Type.centred(noteP, r.centerY()), noteP);
+        OkKey.text(c, n, x + Ui.f(28f), Type.centred(noteP, r.centerY()), noteP);
     }
 }

@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -130,7 +132,7 @@ final class PickerCard extends FrameLayout implements RowList.Host {
     @Override protected void onDraw(Canvas c) {
         r.set(Ui.f(X), Ui.f(Y), Ui.f(X + W), Ui.f(Y + H));
         card.draw(c, r, Ui.f(RADIUS), 1f);
-        c.drawText(Ui.fit(title, titleP, Ui.f(W - (TITLE_X - X) * 2)), Ui.f(TITLE_X), Ui.f(TITLE_Y), titleP);
+        OkKey.text(c, Ui.fit(title, titleP, Ui.f(W - (TITLE_X - X) * 2)), Ui.f(TITLE_X), Ui.f(TITLE_Y), titleP);
     }
 
     @Override public void chosen(RowList l, RowList.Row row) {

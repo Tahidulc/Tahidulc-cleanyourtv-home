@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -192,11 +194,11 @@ final class PlayerTiles extends View {
             String where = whereText;
             float ww = where.isEmpty() ? 0f : whereP.measureText(where);
             whereP.setColor(Palette.TEXT2);
-            if (!where.isEmpty()) c.drawText(where, Ui.f(1888f) - ww, base, whereP);
+            if (!where.isEmpty()) OkKey.text(c, where, Ui.f(1888f) - ww, base, whereP);
             if (i >= 0) {
                 lineP.setColor(Palette.TEXT1);
                 String sp = Words.span(s.start[i], s.stop[i]);
-                c.drawText(sp, Ui.f(SEEK_X0), base, lineP);
+                OkKey.text(c, sp, Ui.f(SEEK_X0), base, lineP);
                 float tx = Ui.f(SEEK_X0) + lines.width(sp) + Ui.f(24);
                 lines.line(c, s.title[i], tx, base, Ui.f(1888f) - ww - Ui.f(40) - tx);
             }
@@ -228,7 +230,7 @@ final class PlayerTiles extends View {
             Dark.icon(c, k == GUIDE ? Dark.SHEET : Dark.HISTORY, r.centerX(), r.top + r.height() * 0.38f, Ui.f(60f), iconLine, iconFill);
             String t = k == GUIDE ? "TV guide" : "History";
             labelP.setColor(Palette.TEXT1);
-            c.drawText(t, r.centerX() - labelP.measureText(t) / 2f, r.top + r.height() * 0.83f, labelP);
+            OkKey.text(c, t, r.centerX() - labelP.measureText(t) / 2f, r.top + r.height() * 0.83f, labelP);
             ringAround(c, rad, up);
             return;
         }

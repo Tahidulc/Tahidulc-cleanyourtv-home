@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -309,7 +311,7 @@ final class HistoryScreen extends Screen implements DialogCard.Host {
 
             // "History" and the bin at the top right.
             headP.setColor(Palette.TEXT1);
-            c.drawText("History", Ui.f(1752f) - headP.measureText("History"), Ui.f(96f), headP);
+            OkKey.text(c, "History", Ui.f(1752f) - headP.measureText("History"), Ui.f(96f), headP);
             float bx = Ui.f(1836f), by = Ui.f(78f);
             if (focus == BIN) Focus.circle(c, bx, by, Ui.f(72f));
             else {
@@ -320,7 +322,7 @@ final class HistoryScreen extends Screen implements DialogCard.Host {
 
             if (lines.isEmpty()) {
                 emptyP.setColor(Palette.TEXT2);
-                c.drawText("Programmes you watch for a little while come here", Ui.f(72f), Ui.f(150f), emptyP);
+                OkKey.text(c, "Programmes you watch for a little while come here", Ui.f(72f), Ui.f(150f), emptyP);
             }
             c.save();
             c.clipRect(0, Ui.f(TOP - 8f), Ui.f(LIST_X + LIST_W + 8f), getHeight());
@@ -332,7 +334,7 @@ final class HistoryScreen extends Screen implements DialogCard.Host {
                 switch (l.kind) {
                     case HEADER:
                         dayP.setColor(Palette.TEXT2);
-                        c.drawText(l.day, Ui.f(72f), Type.centred(dayP, Ui.f(y + l.h / 2f)), dayP);
+                        OkKey.text(c, l.day, Ui.f(72f), Type.centred(dayP, Ui.f(y + l.h / 2f)), dayP);
                         break;
                     case RULE:
                         fill.setColor(Palette.DIVIDER);
@@ -350,7 +352,7 @@ final class HistoryScreen extends Screen implements DialogCard.Host {
                 drawCard(c, f, now, lib);
                 String w = where.where(getContext(), f.channel);
                 whereP.setColor(Palette.TEXT1);
-                c.drawText(w, Ui.f(1872f) - whereP.measureText(w), Ui.f(1048f), whereP);
+                OkKey.text(c, w, Ui.f(1872f) - whereP.measureText(w), Ui.f(1048f), whereP);
             }
             if (moving) postInvalidateOnAnimation();
         }
@@ -383,18 +385,18 @@ final class HistoryScreen extends Screen implements DialogCard.Host {
                     boolean today = dayName(e.start, now).equals("Today");
                     l.span = (today ? "" : dayName(e.start, now) + ", ") + LiveText.span(e.start, e.stop);
                 }
-                c.drawText(l.span, x, base, lineP);
+                OkKey.text(c, l.span, x, base, lineP);
                 x += words.width(l.span) + Ui.f(24);
                 if (onNow) {
                     Bars.thin(c, x, base - Ui.f(9), Ui.f(80), Ui.f(6), LiveText.progress(now, e.start, e.stop));
                     x += Ui.f(80 + 24);
-                    c.drawText(Words.minutes(e.stop - now), x, base, lineP);
+                    OkKey.text(c, Words.minutes(e.stop - now), x, base, lineP);
                 } else {
                     icon(c, Dark.HISTORY, x + Ui.f(14), base - Ui.f(9), 28f, Palette.TEXT2);
                 }
             }
             String at = Words.hm(e.at);
-            c.drawText(at, Ui.f(680f) - words.width(at), base, lineP);
+            OkKey.text(c, at, Ui.f(680f) - words.width(at), base, lineP);
             // The channel.
             r.set(Ui.f(728f), Ui.f(y + 22f), Ui.f(827f), Ui.f(y + 88f));
             Logos.draw(c, l.channel, r, redraw);
@@ -433,7 +435,7 @@ final class HistoryScreen extends Screen implements DialogCard.Host {
             float base = Ui.f(y + 28f);
             if (e.stop > 0) {
                 String sp = Words.span(e.start, e.stop);
-                c.drawText(sp, tx, base, lineP);
+                OkKey.text(c, sp, tx, base, lineP);
                 float ix = tx + words.width(sp) + Ui.f(24);
                 boolean onNow = e.start <= now && now < e.stop;
                 if (onNow) Bars.thin(c, ix, base - Ui.f(9), Ui.f(80), Ui.f(6), LiveText.progress(now, e.start, e.stop));

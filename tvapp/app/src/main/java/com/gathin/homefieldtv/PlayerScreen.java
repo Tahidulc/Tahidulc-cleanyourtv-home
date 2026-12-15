@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
@@ -387,20 +389,20 @@ final class PlayerScreen extends Screen {
             float tx = x(TEXT_X);
             if (!s.first.isEmpty()) {
                 firstP.setAlpha(wa);
-                c.drawText(s.first, tx, x(295f), firstP);
+                OkKey.text(c, s.first, tx, x(295f), firstP);
             }
             lastP.setAlpha(wa);
             c.save();
             c.translate(tx, x(416f));
             c.scale(s.lastSize, s.lastSize);
-            c.drawText(s.last, 0, 0, lastP);
+            OkKey.text(c, s.last, 0, 0, lastP);
             c.restore();
             drawFacts(c, s, tx, x(466f), wa);
             line.setAlpha(Math.round(0x38 * words));
             c.drawRect(tx, x(511f), x(TEXT_R), x(511f) + Math.max(1f, x(1f)), line);
             if (s.figures.isEmpty()) return;
             whatP.setAlpha(Math.round(0xBF * words));
-            c.drawText(s.what, tx, Type.centred(whatP, x(548f)), whatP);
+            OkKey.text(c, s.what, tx, Type.centred(whatP, x(548f)), whatP);
             float colW = (TEXT_R - TEXT_X - 3 * 20f) / 4f;
             for (int i = 0; i < s.figures.size() && i < 8; i++) {
                 String[] f = s.figures.get(i);
@@ -410,9 +412,9 @@ final class PlayerScreen extends Screen {
                 c.drawRoundRect(r, x(26f), x(26f), tint);
                 Frost.glass(c, r, x(26f), words);
                 valueP.setAlpha(wa);
-                c.drawText(f[1], x(fx + 22f), x(fy + 18f + 62f * 0.8f), valueP);
+                OkKey.text(c, f[1], x(fx + 22f), x(fy + 18f + 62f * 0.8f), valueP);
                 labelP.setAlpha(Math.round(0xBF * words));
-                c.drawText(f[0], x(fx + 22f), x(fy + 18f + 62f + 8f + 18f), labelP);
+                OkKey.text(c, f[0], x(fx + 22f), x(fy + 18f + 62f + 8f + 18f), labelP);
             }
         }
 
@@ -422,7 +424,7 @@ final class PlayerScreen extends Screen {
             factP.setAlpha(a);
             boolean any = false;
             if (!s.position.isEmpty()) {
-                c.drawText(s.position, xx, base, factP);
+                OkKey.text(c, s.position, xx, base, factP);
                 xx += factP.measureText(s.position);
                 any = true;
             }
@@ -434,14 +436,14 @@ final class PlayerScreen extends Screen {
                     xx += x(40f) + gap;
                 }
                 if (!s.country.isEmpty()) {
-                    c.drawText(s.country, xx, base, factP);
+                    OkKey.text(c, s.country, xx, base, factP);
                     xx += factP.measureText(s.country);
                 }
                 any = true;
             }
             if (!s.age.isEmpty()) {
                 if (any) xx = dot(c, xx, cy, gap, a);
-                c.drawText(s.age, xx, base, factP);
+                OkKey.text(c, s.age, xx, base, factP);
             }
         }
 

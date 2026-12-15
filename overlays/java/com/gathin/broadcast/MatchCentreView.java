@@ -802,7 +802,7 @@ public final class MatchCentreView extends View {
         String hint = "OK: see-through  ·  Back: full screen";
         if (tabsEnd + 24 * s + text.measureText(hint) <= wr) {
             text.setTextAlign(Paint.Align.RIGHT);
-            c.drawText(hint, wr, ty + th / 2 + 7 * s, text);
+            OkKey.text(c, hint, wr, ty + th / 2 + 7 * s, text);
             text.setTextAlign(Paint.Align.LEFT);
         }
         // beside the picture: the tab's own panel, scrolled with Up and Down
@@ -1137,7 +1137,7 @@ public final class MatchCentreView extends View {
             text.setTextSize(10.5f * k);
             text.setColor(0x99FFFFFF);
             text.setTextAlign(Paint.Align.CENTER);
-            c.drawText("OK: larger  ·  Back: the match  ·  Up: the delay", (x0 + x1) / 2, y1, text);
+            OkKey.text(c, "OK: larger  ·  Back: the match  ·  Up: the delay", (x0 + x1) / 2, y1, text);
             text.setTextAlign(Paint.Align.LEFT);
         }
     }

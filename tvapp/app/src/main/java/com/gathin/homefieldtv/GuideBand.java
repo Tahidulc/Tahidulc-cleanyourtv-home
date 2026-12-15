@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -194,7 +196,7 @@ final class GuideBand extends View {
         if (i >= 0) {
             String span = Words.span(start, end);
             if (!Words.sameDay(start, now)) span = dayAndSpan(now);
-            c.drawText(span, x, base, metaP);
+            OkKey.text(c, span, x, base, metaP);
             x += metas.width(span) + gap;
             if (start <= now && now < end) {
                 if (com.gathin.homefieldtv.prefs.Look.progress) {
@@ -202,27 +204,27 @@ final class GuideBand extends View {
                     x += Ui.f(96f) + gap;
                 }
                 String left = Words.minutes(end - now);
-                c.drawText(left, x, base, metaP);
+                OkKey.text(c, left, x, base, metaP);
                 x += metas.width(left) + gap;
             } else if (end <= now && Catchup.has(ch, start, now)) {
                 // Already shown, in the archive: how long it is (the catch-up mark after the chips).
                 String len = Words.minutes(end - start);
-                c.drawText(len, x, base, metaP);
+                OkKey.text(c, len, x, base, metaP);
                 x += metas.width(len) + gap;
             } else if (start > now && Reminders.has(getContext(), ch.key, start)) {
                 Icons07.draw(c, Icons07.BELL, x + Ui.f(9f), rowCy, Ui.f(18f), Look07.AMBER);
                 x += Ui.f(26f);
-                c.drawText("Reminder set", x, base, metaP);
+                OkKey.text(c, "Reminder set", x, base, metaP);
                 x += metas.width("Reminder set") + gap;
             }
         } else {
             String none = "No information";
-            c.drawText(none, x, base, metaP);
+            OkKey.text(c, none, x, base, metaP);
             x += metas.width(none) + gap;
         }
         // Favourites and Recently watched with several playlists: which one the channel is from.
         if (!from.isEmpty()) {
-            c.drawText(from, x, base, metaP);
+            OkKey.text(c, from, x, base, metaP);
             x += metas.width(from) + gap;
         }
         if (i >= 0 && (start <= now && now < end || end <= now) && Catchup.has(ch, start, now)) {
@@ -311,8 +313,8 @@ final class GuideBand extends View {
         float right = CARD_X + CARD_W - 24f, top = CARD_Y + 24f;
         r.set(Ui.f(right - 220f), Ui.f(top), Ui.f(right), Ui.f(top + 112f));
         box.draw(c, r, Ui.f(26f), 1f);
-        c.drawText("CHANNEL", r.left + Ui.f(24f), r.top + Ui.f(34f), typedLabel);
+        OkKey.text(c, "CHANNEL", r.left + Ui.f(24f), r.top + Ui.f(34f), typedLabel);
         String d = typed.length() >= 3 ? typed : (typed + "---").substring(0, 3);
-        c.drawText(d, r.left + Ui.f(24f), r.top + Ui.f(88f), typedP);
+        OkKey.text(c, d, r.left + Ui.f(24f), r.top + Ui.f(88f), typedP);
     }
 }

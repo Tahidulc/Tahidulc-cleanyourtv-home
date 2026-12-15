@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -853,7 +855,7 @@ final class TitlePage extends View {
             } else {
                 p = i == seasonAt ? tabP : tabQuiet;
             }
-            c.drawText(seasonWords[i], x + Ui.f(TAB_PAD), Type.centred(p, cy), p);
+            OkKey.text(c, seasonWords[i], x + Ui.f(TAB_PAD), Type.centred(p, cy), p);
         }
     }
 
@@ -905,7 +907,7 @@ final class TitlePage extends View {
             r.set(Ui.f(12f), Ui.f(12f), Ui.f(12f) + bw, Ui.f(40f));
             fill.setColor(Look07.L1);
             c.drawRoundRect(r, Ui.f(8f), Ui.f(8f), fill);
-            c.drawText("UP NEXT", r.left + Ui.f(10f), Type.centred(upNextP, r.centerY()), upNextP);
+            OkKey.text(c, "UP NEXT", r.left + Ui.f(10f), Type.centred(upNextP, r.centerY()), upNextP);
         }
         epCards.end(c);
         words(c, i, x, y + h, w, h, up);
@@ -927,11 +929,11 @@ final class TitlePage extends View {
         }
         float tx = x + Ui.f(PAD), ty = top + Ui.f(12f);
         float ch = Hero07.normal(Ui.f(17f)), nh = Hero07.normal(Ui.f(22f)), lh = Ui.f(STORY_LINE);
-        c.drawText(epCodes[i], tx, Hero07.baseline(ty, ch, Ui.f(17f)), codeP);
+        OkKey.text(c, epCodes[i], tx, Hero07.baseline(ty, ch, Ui.f(17f)), codeP);
         ty += ch + Ui.f(4f);
         epNameP.setColor(Theme.mix(Look07.L2 | 0xFF000000, Look07.L1, k));
         epNameP.setAlpha(Math.round(0xD8 + (0xFF - 0xD8) * k));
-        c.drawText(epNames[i], tx, Hero07.baseline(ty, nh, Ui.f(22f)), epNameP);
+        OkKey.text(c, epNames[i], tx, Hero07.baseline(ty, nh, Ui.f(22f)), epNameP);
         ty += nh + Ui.f(6f);
         StaticLayout s = storyOf(i);
         if (s != null) {
@@ -940,14 +942,14 @@ final class TitlePage extends View {
             Ui.draw(c, s, tx, ty + (lh - (epStoryP.descent() - epStoryP.ascent())) / 2f);
         }
         ty += 2 * lh + Ui.f(6f);
-        if (!epFacts[i].isEmpty()) c.drawText(epFacts[i], tx, Hero07.baseline(ty, ch, Ui.f(17f)), epFactsP);
+        if (!epFacts[i].isEmpty()) OkKey.text(c, epFacts[i], tx, Hero07.baseline(ty, ch, Ui.f(17f)), epFactsP);
         c.restore();
     }
 
     /** The Videos row: each a 16:9 still (YouTube's) with its kind on a small badge at its top left, its name under it. */
     private void drawVideos(Canvas c) {
         float x = Ui.f(LEFT), top = Ui.f(VIDEOS_TOP);
-        c.drawText("Videos", x, Hero07.baseline(top, Hero07.normal(Ui.f(30f)), Ui.f(30f)), headP);
+        OkKey.text(c, "Videos", x, Hero07.baseline(top, Hero07.normal(Ui.f(30f)), Ui.f(30f)), headP);
         float w = Ui.f(VID_W), h = Ui.f(VID_H), step = Ui.f(VID_STEP), y = top + Ui.f(48f), x0 = x - Ui.f(vidX.value());
         int lifted = -1;
         for (int i = 0; i < videos.size(); i++) {
@@ -977,14 +979,14 @@ final class TitlePage extends View {
         r.set(Ui.f(12f), Ui.f(12f), Ui.f(12f) + bw, Ui.f(38f));
         fill.setColor(0xB3000000);
         c.drawRoundRect(r, Ui.f(7f), Ui.f(7f), fill);
-        c.drawText(kind, r.left + Ui.f(9f), Type.centred(badgeP, r.centerY()), badgeP);
+        OkKey.text(c, kind, r.left + Ui.f(9f), Type.centred(badgeP, r.centerY()), badgeP);
         vidCards.end(c);
         vidCards.caption(c, x, y + h, w, up, vidNames[i], "");
     }
 
     /** More like this: posters that lift and tilt, their names and years under them. */
     private void drawMore(Canvas c, float top) {
-        c.drawText("More like this", Ui.f(LEFT), Hero07.baseline(top, Hero07.normal(Ui.f(30f)), Ui.f(30f)), headP);
+        OkKey.text(c, "More like this", Ui.f(LEFT), Hero07.baseline(top, Hero07.normal(Ui.f(30f)), Ui.f(30f)), headP);
         float w = Ui.f(MORE_W), h = Ui.f(MORE_H), step = Ui.f(MORE_STEP), y = top + Ui.f(52f), x0 = Ui.f(LEFT) - Ui.f(moreX.value());
         int lifted = -1;
         for (int i = 0; i < more.size(); i++) {

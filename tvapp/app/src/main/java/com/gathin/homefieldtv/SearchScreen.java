@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -802,14 +804,14 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
             String words = keys.text();
             float x = r.left + Ui.f(30f);
             String shown = Ui.fit(words, fieldP, Ui.f(980f));
-            c.drawText(shown, x, Type.centred(fieldP, cy), fieldP);
+            OkKey.text(c, shown, x, Type.centred(fieldP, cy), fieldP);
             if (area == KEYS || area == FIELD) {
                 float cx = x + fieldP.measureText(shown) + Ui.f(4f);
                 c.drawRect(cx, cy - Ui.f(20f), cx + Ui.f(3f), cy + Ui.f(20f), caret);
             }
             String hint = "Films, shows, channels and what's on";
             if (words.isEmpty() && area != KEYS && area != FIELD) hint = "Speak or type to search";
-            c.drawText(hint, r.right - Ui.f(30f) - hintP.measureText(hint), Type.centred(hintP, cy), hintP);
+            OkKey.text(c, hint, r.right - Ui.f(30f) - hintP.measureText(hint), Type.centred(hintP, cy), hintP);
         }
 
         private void round(Canvas c, float cx, float cy, int icon, boolean here, Object key) {
@@ -859,7 +861,7 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
                     return !Exec.inline;
                 }
                 String s = "Nothing in your playlists or tonight's guide is called that";
-                c.drawText(s, Ui.f(90f), Ui.f(380f), emptyP);
+                OkKey.text(c, s, Ui.f(90f), Ui.f(380f), emptyP);
                 return false;
             }
             boolean moving = scroll.step();
@@ -887,8 +889,8 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
             boolean moving = rw.x.step();
             float base = Hero07.baseline(Ui.f(y), Hero07.normal(Ui.f(30f)), Ui.f(30f));
             String name = rw.heading;
-            c.drawText(name, Ui.f(90f), base, headP);
-            c.drawText(rw.count, Ui.f(90f) + headP.measureText(name) + Ui.f(16f), base, countP);
+            OkKey.text(c, name, Ui.f(90f), base, headP);
+            OkKey.text(c, rw.count, Ui.f(90f) + headP.measureText(name) + Ui.f(16f), base, countP);
             boolean channels = rw.kind == CHANNELS;
             float w = Ui.f(channels ? TILE_W : POSTER_W), h = Ui.f(channels ? TILE_H : POSTER_H), step = Ui.f(channels ? TILE_STEP : POSTER_STEP);
             float x0 = Ui.f(90f) + Ui.f(rw.x.value()), top = Ui.f(y + HEAD);
@@ -944,15 +946,15 @@ final class SearchScreen extends Screen implements SearchKeys.Host {
             box.set(Ui.f(16f), h - Ui.f(76f), Ui.f(16f + 56f), h - Ui.f(44f));
             Logos.draw(c, a.channel, box, redraw);
             float cy = box.centerY();
-            c.drawText(rw.lines.get(i), box.right + Ui.f(10f), Type.centred(chanP, cy), chanP);
-            c.drawText(rw.names.get(i), Ui.f(16f), h - Ui.f(16f), titleP);
+            OkKey.text(c, rw.lines.get(i), box.right + Ui.f(10f), Type.centred(chanP, cy), chanP);
+            OkKey.text(c, rw.names.get(i), Ui.f(16f), h - Ui.f(16f), titleP);
             tiles07.end(c);
         }
 
         /** The searches made before: glass pills in two columns, the bin to clear them. */
         private void drawHistory(Canvas c) {
             float base = Hero07.baseline(Ui.f(330f), Hero07.normal(Ui.f(30f)), Ui.f(30f));
-            c.drawText("Recent searches", Ui.f(90f), base, headP);
+            OkKey.text(c, "Recent searches", Ui.f(90f), base, headP);
             round(c, Ui.f(90f) + headP.measureText("Recent searches") + Ui.f(60f), Ui.f(352f), Icons07.BIN, area == TRASH, trashKey);
             for (int i = 0; i < history.size(); i++) {
                 float x = i % 2 == 0 ? 90f : 600f, cy = 430f + (i / 2) * 68f;

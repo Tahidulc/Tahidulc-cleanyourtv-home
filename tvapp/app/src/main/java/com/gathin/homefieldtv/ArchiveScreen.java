@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -522,9 +524,9 @@ final class ArchiveScreen extends Screen implements GuideMenu.Host, DialogCard.H
                 subText = kept == null ? "No catch-up for this channel"
                         : "Keeps programmes for " + kept.archiveDays + (kept.archiveDays == 1 ? " day" : " days") + " · OK plays one from its start";
             }
-            c.drawText(headText, tx, Ui.f(HEAD_Y + 44f), nameP);
+            OkKey.text(c, headText, tx, Ui.f(HEAD_Y + 44f), nameP);
             Icons07.draw(c, Icons07.CATCHUP, tx + Ui.f(10f), Ui.f(HEAD_Y + 72f), Ui.f(20f), Look07.L2);
-            c.drawText(subText, tx + Ui.f(28f), Ui.f(HEAD_Y + 79f), subP);
+            OkKey.text(c, subText, tx + Ui.f(28f), Ui.f(HEAD_Y + 79f), subP);
         }
 
         /** The days as pills: weekday over date, the remote's day white (lifted while the remote is on them). */
@@ -559,8 +561,8 @@ final class ArchiveScreen extends Screen implements GuideMenu.Host, DialogCard.H
                 dayP.setColor(on ? Look07.INK : Look07.L2);
                 dateP.setColor(on ? Look07.INK2 : Look07.L3);
                 float mid = r.centerX();
-                c.drawText(day.weekday, mid - dayP.measureText(day.weekday) / 2f, cy - Ui.f(2f), dayP);
-                c.drawText(day.dayMonth, mid - dateP.measureText(day.dayMonth) / 2f, cy + Ui.f(19f), dateP);
+                OkKey.text(c, day.weekday, mid - dayP.measureText(day.weekday) / 2f, cy - Ui.f(2f), dayP);
+                OkKey.text(c, day.dayMonth, mid - dateP.measureText(day.dayMonth) / 2f, cy + Ui.f(19f), dateP);
                 if (on && inDays) c.restore();
                 x += w + Ui.f(8f);
             }
@@ -583,7 +585,7 @@ final class ArchiveScreen extends Screen implements GuideMenu.Host, DialogCard.H
                 if (top + PITCH < LIST_Y - 8f) continue;
                 int[] row = rows.get(k);
                 if (row[0] == HEADER) {
-                    c.drawText(days.get(row[1]).caps, Ui.f(LIST_X + 12f), Ui.f(top + 34f), headP);
+                    OkKey.text(c, days.get(row[1]).caps, Ui.f(LIST_X + 12f), Ui.f(top + 34f), headP);
                     continue;
                 }
                 if (k != focus) drawRow(c, k, row, top, now, nowAt, kept, bells);
@@ -620,14 +622,14 @@ final class ArchiveScreen extends Screen implements GuideMenu.Host, DialogCard.H
             // Its time, title and length; its mark at the right.
             int ink = white ? Look07.INK : gone ? Look07.L3 : Look07.L1;
             timeP.setColor(ink);
-            c.drawText(Words.hm(s.start[i]), r.left + Ui.f(137f), Type.centred(timeP, cy), timeP);
+            OkKey.text(c, Words.hm(s.start[i]), r.left + Ui.f(137f), Type.centred(timeP, cy), timeP);
             float tx = r.left + Ui.f(225f), right = r.right - Ui.f(20f);
             float markW = 0f;
             if (on) {
                 markP.setColor(white ? Look07.INK : Look07.AMBER);
                 markW = Ui.f(18f + 8f) + markP.measureText("Start over");
                 Icons07.draw(c, Icons07.PLAY, right - markW + Ui.f(9f), cy, Ui.f(18f), white ? Look07.INK : Look07.AMBER);
-                c.drawText("Start over", right - markP.measureText("Start over"), Type.centred(markP, cy), markP);
+                OkKey.text(c, "Start over", right - markP.measureText("Start over"), Type.centred(markP, cy), markP);
             } else if (over && !gone) {
                 markW = Ui.f(20f);
                 Icons07.draw(c, Icons07.CATCHUP, right - Ui.f(10f), cy, Ui.f(20f), white ? Look07.INK2 : Look07.L3);
@@ -686,7 +688,7 @@ final class ArchiveScreen extends Screen implements GuideMenu.Host, DialogCard.H
                         .setEllipsize(TextUtils.TruncateAt.END).build();
             }
             float tx = r.left + Ui.f(34f);
-            c.drawText(kicker, tx, r.top + Ui.f(28f + 15f), kickP);
+            OkKey.text(c, kicker, tx, r.top + Ui.f(28f + 15f), kickP);
             cardTitles.line(c, s.title[i], tx, r.top + Ui.f(28f + 23f + 8f + 35f), r.width() - Ui.f(68f));
             if (cardDesc != null) Ui.draw(c, cardDesc, tx, r.top + Ui.f(28f + 23f + 8f + 44f + 6f));
             // What OK does, My List, its description.

@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -94,7 +96,7 @@ final class Hero07 {
         c.drawRoundRect(R, Ui.f(Look07.R_CHIP), Ui.f(Look07.R_CHIP), LINE);
         chipP.setColor(Look07.L2);
         chipP.setAlpha((Look07.L2 >>> 24) * alpha / 255);
-        c.drawText(text, x + Ui.f(7f), Type.centred(chipP, cy), chipP);
+        OkKey.text(c, text, x + Ui.f(7f), Type.centred(chipP, cy), chipP);
         return w;
     }
 
@@ -106,7 +108,7 @@ final class Hero07 {
         FILL.setColor(Palette.alpha(0x33FFFFFF, 0x33 * alpha / 255));
         c.drawRoundRect(R, Ui.f(Look07.R_CHIP), Ui.f(Look07.R_CHIP), FILL);
         certP.setAlpha(alpha);
-        c.drawText(text, x + Ui.f(8f), Type.centred(certP, cy), certP);
+        OkKey.text(c, text, x + Ui.f(8f), Type.centred(certP, cy), certP);
         return w;
     }
 
@@ -148,12 +150,12 @@ final class Hero07 {
         }
         buttonP.setColor(ink);
         buttonP.setAlpha(alpha);
-        c.drawText(words, tx, Type.centred(buttonP, cy), buttonP);
+        OkKey.text(c, words, tx, Type.centred(buttonP, cy), buttonP);
         if (after != null && !after.isEmpty()) {
             tx += buttonP.measureText(words) + Ui.f(14f);
             afterP.setColor(lit ? Look07.INK2 : Look07.L2);
             afterP.setAlpha(((lit ? Look07.INK2 : Look07.L2) >>> 24) * alpha / 255);
-            c.drawText(after, tx, Type.centred(afterP, cy), afterP);
+            OkKey.text(c, after, tx, Type.centred(afterP, cy), afterP);
         }
         return w;
     }
@@ -233,7 +235,7 @@ final class Hero07 {
             if (!words.isEmpty()) {
                 p.setColor(Look07.L2);
                 p.setAlpha((Look07.L2 >>> 24) * alpha / 255);
-                c.drawText(words, x, Type.centred(p, cy), p);
+                OkKey.text(c, words, x, Type.centred(p, cy), p);
                 x += p.measureText(words) + gap;
             }
             for (int i = 0; i < chips.size(); i++) x += chip(c, x, cy, chips.get(i), alpha) + Ui.f(10f);
@@ -406,7 +408,7 @@ final class Hero07 {
             if (waiting(ready) || shown.isEmpty()) return;
             p.setAlpha(alpha);
             float lh = p.getTextSize() * 1.02f;
-            c.drawText(shown, x, baseline(top, lh, p.getTextSize()), p);
+            OkKey.text(c, shown, x, baseline(top, lh, p.getTextSize()), p);
         }
     }
 }

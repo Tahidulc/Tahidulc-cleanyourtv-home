@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -324,7 +326,7 @@ final class RecordingsScreen extends Screen implements ProgrammeList.Host, Dialo
         @Override protected void onDraw(Canvas c) {
             String t = "Recordings";
             titleP.setColor(Palette.TEXT1);
-            c.drawText(t, Ui.f(1752) - titleP.measureText(t), Ui.f(97), titleP);
+            OkKey.text(c, t, Ui.f(1752) - titleP.measureText(t), Ui.f(97), titleP);
             float cx = Ui.f(1836), cy = Ui.f(78);
             if (gearOn) {
                 Focus.circle(c, cx, cy, Ui.f(72));

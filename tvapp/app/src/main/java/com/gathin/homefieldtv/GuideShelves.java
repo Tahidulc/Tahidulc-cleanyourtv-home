@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -182,9 +184,9 @@ final class GuideShelves extends View {
         float right = 1830f, top = 240f;
         r.set(Ui.f(right - 220f), Ui.f(top), Ui.f(right), Ui.f(top + 112f));
         typedBox.draw(c, r, Ui.f(26f), 1f);
-        c.drawText("CHANNEL", r.left + Ui.f(24f), r.top + Ui.f(34f), typedLabel);
+        OkKey.text(c, "CHANNEL", r.left + Ui.f(24f), r.top + Ui.f(34f), typedLabel);
         String d = typed.length() >= 3 ? typed : (typed + "---").substring(0, 3);
-        c.drawText(d, r.left + Ui.f(24f), r.top + Ui.f(88f), typedP);
+        OkKey.text(c, d, r.left + Ui.f(24f), r.top + Ui.f(88f), typedP);
     }
 
     // ---- drawing ------------------------------------------------------------------------------------------------------
@@ -291,7 +293,7 @@ final class GuideShelves extends View {
 
     /** "Live Guide", what it shows, and the lists as glass pills at the right. */
     private void drawHead(Canvas c, long now) {
-        c.drawText("Live Guide", Ui.f(HEAD_X), Ui.f(180f), titleP);
+        OkKey.text(c, "Live Guide", Ui.f(HEAD_X), Ui.f(180f), titleP);
         String list = host == null ? "" : host.listName();
         long day = Words.dayIndex(now);
         String key = list + "|" + day;
@@ -312,7 +314,7 @@ final class GuideShelves extends View {
             subCutFor = subW;
             subCut = cut(headSub, subP, Ui.f(subW));
         }
-        c.drawText(subCut, Ui.f(HEAD_X), Ui.f(218f), subP);
+        OkKey.text(c, subCut, Ui.f(HEAD_X), Ui.f(218f), subP);
         if (pillsN == 0) return;
         float x = HEAD_RIGHT - pillsTotal, cy = 150f + 32f;
         r.set(Ui.f(x), Ui.f(150f), Ui.f(HEAD_RIGHT), Ui.f(150f + h + pad * 2));
@@ -520,10 +522,10 @@ final class GuideShelves extends View {
         if (live) {
             float py = Ui.f(top + 4f + 4 * 32.7f + 22f);
             String a = Words.hm(s.start[i]);
-            c.drawText(a, rx, Type.centred(progP, py), progP);
+            OkKey.text(c, a, rx, Type.centred(progP, py), progP);
             float bx0 = rx + progP.measureText(a) + Ui.f(16f), bw = Ui.f(300f);
             Pills.progress(c, bx0, py, bw, LiveText.progress(now, s.start[i], s.stop[i]));
-            c.drawText(leftOf(s, i, now), bx0 + bw + Ui.f(16f), Type.centred(progP, py), progP);
+            OkKey.text(c, leftOf(s, i, now), bx0 + bw + Ui.f(16f), Type.centred(progP, py), progP);
         }
     }
 }

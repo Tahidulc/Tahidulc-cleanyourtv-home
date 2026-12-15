@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -276,8 +278,8 @@ final class MoveMode {
             c.drawRoundRect(r, h / 2f, h / 2f, back);
             arrows(c, r.left + Ui.f(40f), r.centerY(), Palette.ACCENT_LIGHT);
             float x = r.left + Ui.f(68f);
-            c.drawText(Ui.fit(name, nameP, nw), x, Type.centred(nameP, r.centerY()), nameP);
-            c.drawText(keys, x + nw + gap, Type.centred(keysP, r.centerY()), keysP);
+            OkKey.text(c, Ui.fit(name, nameP, nw), x, Type.centred(nameP, r.centerY()), nameP);
+            OkKey.text(c, keys, x + nw + gap, Type.centred(keysP, r.centerY()), keysP);
         }
     }
 }

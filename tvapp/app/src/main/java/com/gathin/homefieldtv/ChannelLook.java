@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -346,7 +348,7 @@ final class ChannelLook {
             P.set(x - w, cy - h / 2f, x, cy + h / 2f);
             PILL.setColor(0x4DFFFFFF);
             c.drawRoundRect(P, Ui.f(4f), Ui.f(4f), PILL);
-            c.drawText(words, P.centerX() - (w - Ui.f(PILL_PAD) * 2f) / 2f, Type.centred(pillP, cy), pillP);
+            OkKey.text(c, words, P.centerX() - (w - Ui.f(PILL_PAD) * 2f) / 2f, Type.centred(pillP, cy), pillP);
             x = P.left - Ui.f(MARK_STEP);
         }
         float size = Ui.f(MARK);
@@ -450,7 +452,7 @@ final class ChannelLook {
         if (t.isEmpty()) t = name.length() > 2 ? name.substring(0, 2) : name;
         if (t.isEmpty()) return;
         float w = initialsP.measureText(t);
-        c.drawText(t, box.centerX() - w / 2f, Type.centred(initialsP, box.centerY()), initialsP);
+        OkKey.text(c, t, box.centerX() - w / 2f, Type.centred(initialsP, box.centerY()), initialsP);
     }
 
     private static void edge(Canvas c, RectF r, float rad, float sw, int colour) {
@@ -498,7 +500,7 @@ final class ChannelLook {
             else if (i == 2 && (marks & ARCHIVE) != 0) Icons07.draw(c, Icons07.CATCHUP, x, y, size, QUIET);
             else if (i == 3 && quality != null && !quality.isEmpty()) {
                 float tw = chipP.measureText(quality);
-                c.drawText(quality, x - tw / 2f, Type.centred(chipP, y), chipP);
+                OkKey.text(c, quality, x - tw / 2f, Type.centred(chipP, y), chipP);
             } else drew = false;
             if (!drew) continue;
             if (across) y += size + step;

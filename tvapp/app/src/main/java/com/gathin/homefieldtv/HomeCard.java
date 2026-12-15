@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -660,8 +662,8 @@ final class HomeCard extends View {
         r.set(x, y, x + cw, y + ch);
         Frost f = glassNote;
         f.draw(c, r, Ui.f(Look07.R_HERO), 1f);
-        if (!noteHead.isEmpty()) c.drawText(noteHead, x + Ui.f(PAD), y + Ui.f(150f), headP);
-        if (!note.isEmpty()) c.drawText(Ui.fit(note, noteP, cw - Ui.f(PAD * 2)), x + Ui.f(PAD), y + Ui.f(206f), noteP);
+        if (!noteHead.isEmpty()) OkKey.text(c, noteHead, x + Ui.f(PAD), y + Ui.f(150f), headP);
+        if (!note.isEmpty()) OkKey.text(c, Ui.fit(note, noteP, cw - Ui.f(PAD * 2)), x + Ui.f(PAD), y + Ui.f(206f), noteP);
     }
 
     private final Frost glassNote = new Frost(Look07.MAT_DARK);
@@ -755,7 +757,7 @@ final class HomeCard extends View {
             float tx = x + Ui.f(74f + 12f);
             kickP.setAlpha((Look07.L2 >>> 24) * a / 255);
             if (!card.kick.isEmpty()) {
-                c.drawText(card.kick, tx, Type.centred(kickP, cy), kickP);
+                OkKey.text(c, card.kick, tx, Type.centred(kickP, cy), kickP);
                 tx += kickP.measureText(card.kick) + Ui.f(12f);
             }
             if (card.liveBadge) tx += live(c, tx, cy, a) + Ui.f(12f);
@@ -763,7 +765,7 @@ final class HomeCard extends View {
         } else {
             rowH = Hero07.normal(Ui.f(21f));
             kickP.setAlpha((Look07.L2 >>> 24) * a / 255);
-            if (!card.kick.isEmpty()) c.drawText(card.kick, x, Hero07.baseline(y, rowH, kickP.getTextSize()), kickP);
+            if (!card.kick.isEmpty()) OkKey.text(c, card.kick, x, Hero07.baseline(y, rowH, kickP.getTextSize()), kickP);
         }
         y += rowH;
         // Its logo (TMDB's), else its name, large.
@@ -816,7 +818,7 @@ final class HomeCard extends View {
         fill.setColor(Palette.alpha(Look07.L1, a));
         c.drawCircle(x + Ui.f(12f) + dot / 2f, cy, dot / 2f, fill);
         liveP.setAlpha(a);
-        c.drawText("LIVE", x + Ui.f(12f) + dot + Ui.f(7f), Type.centred(liveP, cy), liveP);
+        OkKey.text(c, "LIVE", x + Ui.f(12f) + dot + Ui.f(7f), Type.centred(liveP, cy), liveP);
         return w;
     }
 
@@ -831,12 +833,12 @@ final class HomeCard extends View {
         float tx = x + Ui.f(12f);
         tx = crest(c, card.homeCrest, tx, cy, crest, a) + gap;
         sideP.setAlpha((Look07.L2 >>> 24) * a / 255);
-        c.drawText(card.home, tx, Type.centred(sideP, cy), sideP);
+        OkKey.text(c, card.home, tx, Type.centred(sideP, cy), sideP);
         tx += sideP.measureText(card.home) + gap;
         scoreP.setAlpha(a);
-        c.drawText(card.score, tx, Type.centred(scoreP, cy), scoreP);
+        OkKey.text(c, card.score, tx, Type.centred(scoreP, cy), scoreP);
         tx += scoreP.measureText(card.score) + gap;
-        c.drawText(card.away, tx, Type.centred(sideP, cy), sideP);
+        OkKey.text(c, card.away, tx, Type.centred(sideP, cy), sideP);
         tx += sideP.measureText(card.away) + gap;
         tx = crest(c, card.awayCrest, tx, cy, crest, a) + gap;
         if (card.red) {
@@ -846,7 +848,7 @@ final class HomeCard extends View {
             tx += Ui.f(12f) + Ui.f(8f);
         }
         minuteP.setAlpha(a);
-        c.drawText(card.minute, tx, Type.centred(minuteP, cy), minuteP);
+        OkKey.text(c, card.minute, tx, Type.centred(minuteP, cy), minuteP);
     }
 
     private float crest(Canvas c, String url, float x, float cy, float d, int a) {
@@ -871,7 +873,7 @@ final class HomeCard extends View {
         String label = focus != null && !focus.heading.isEmpty() ? focus.heading : card.stripLabel;
         if (!label.isEmpty()) {
             labelP.setColor(Look07.L2);
-            c.drawText(label, Ui.f(PAD), Hero07.baseline(top - Ui.f(38f), Hero07.normal(Ui.f(16f)), labelP.getTextSize()), labelP);
+            OkKey.text(c, label, Ui.f(PAD), Hero07.baseline(top - Ui.f(38f), Hero07.normal(Ui.f(16f)), labelP.getTextSize()), labelP);
         }
         float right = Ui.f(W);
         Tile up = null;
@@ -927,7 +929,7 @@ final class HomeCard extends View {
             box.set(x + Ui.f(10f), y + Ui.f(10f), x + Ui.f(10f) + cw, y + Ui.f(10f) + chh);
             fill.setColor(0x8C000000);
             c.drawRoundRect(box, chh / 2f, chh / 2f, fill);
-            c.drawText(t.chip, box.left + Ui.f(9f), Type.centred(chipP, box.centerY()), chipP);
+            OkKey.text(c, t.chip, box.left + Ui.f(9f), Type.centred(chipP, box.centerY()), chipP);
         }
         if (t.progress >= 0f) Pills.progressOn(c, x + Ui.f(10f), y + h - Ui.f(7f) - Ui.f(4f), w - Ui.f(20f), t.progress);
         if (k > 0.01f) {
@@ -939,8 +941,8 @@ final class HomeCard extends View {
         }
         // Its name and line under it.
         float nt = y + h + Ui.f(10f), nh = Hero07.normal(Ui.f(18f));
-        c.drawText(t.small, x, Hero07.baseline(nt, nh, nameP.getTextSize()), nameP);
-        if (!t.line.isEmpty()) c.drawText(t.line, x, Hero07.baseline(nt + nh, Hero07.normal(Ui.f(15f)), subP.getTextSize()), subP);
+        OkKey.text(c, t.small, x, Hero07.baseline(nt, nh, nameP.getTextSize()), nameP);
+        if (!t.line.isEmpty()) OkKey.text(c, t.line, x, Hero07.baseline(nt + nh, Hero07.normal(Ui.f(15f)), subP.getTextSize()), subP);
     }
 
     /** The dots under the card: the section's cards (at most DOTS, sliding with the remote), its own long and white. */

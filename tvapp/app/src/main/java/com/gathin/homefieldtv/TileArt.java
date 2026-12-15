@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -62,7 +64,7 @@ final class TileArt {
                 cut.put(t, n);
             }
             name.setAlpha(alpha);
-            c.drawText(n, Ui.f(14f), h - Ui.f(20f), name);
+            OkKey.text(c, n, Ui.f(14f), h - Ui.f(20f), name);
         }
         marks(c, t, w, alpha);
         edge(c, w, h, up, alpha);
@@ -101,10 +103,10 @@ final class TileArt {
         line.setAlpha(alpha);
         float base = h - Ui.f(progress >= 0 ? 26f : 18f);
         if (!words.isEmpty()) {
-            c.drawText(words, Ui.f(18f), base, line);
+            OkKey.text(c, words, Ui.f(18f), base, line);
             base -= Ui.f(32f);
         }
-        c.drawText(n, Ui.f(18f), base, title);
+        OkKey.text(c, n, Ui.f(18f), base, title);
         if (progress >= 0f) {
             float bh = Ui.f(5f);
             track.setAlpha(alpha * 0x59 / 255);
@@ -129,7 +131,7 @@ final class TileArt {
         c.drawRect(r, place);
         name.setAlpha(alpha);
         float tw = name.measureText(words);
-        c.drawText(words, (w - tw) / 2f, h / 2f - Ui.f(4f), name);
+        OkKey.text(c, words, (w - tw) / 2f, h / 2f - Ui.f(4f), name);
         ring.setAlpha(alpha);
         ring.setStrokeWidth(Ui.f(3.4f));
         Ui.chevron(c, w / 2f, h / 2f + Ui.f(40f), Ui.f(28f), Ui.RIGHT, ring);
@@ -157,7 +159,7 @@ final class TileArt {
             chipFill.setAlpha(alpha * 0xCC / 255);
             c.drawRoundRect(r, Ui.f(5f), Ui.f(5f), chipFill);
             chip.setAlpha(alpha);
-            c.drawText("4K", r.left + Ui.f(7f), Cine.mid(chip, r.centerY()), chip);
+            OkKey.text(c, "4K", r.left + Ui.f(7f), Cine.mid(chip, r.centerY()), chip);
         }
     }
 

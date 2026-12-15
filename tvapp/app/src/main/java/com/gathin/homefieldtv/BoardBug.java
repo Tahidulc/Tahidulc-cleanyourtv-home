@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
@@ -2938,7 +2940,7 @@ final class BoardBug extends View {
         text.setColor(colour);
         text.setTextAlign(Paint.Align.CENTER);
         Paint.FontMetrics fm = text.getFontMetrics();
-        cv.drawText(s, cx, y + h / 2 - (fm.ascent + fm.descent) / 2, text);
+        OkKey.text(cv, s, cx, y + h / 2 - (fm.ascent + fm.descent) / 2, text);
     }
 
     /** Words from x along, in the middle of (y, h). */
@@ -2948,7 +2950,7 @@ final class BoardBug extends View {
         text.setColor(colour);
         text.setTextAlign(Paint.Align.LEFT);
         Paint.FontMetrics fm = text.getFontMetrics();
-        cv.drawText(s, x, y + h / 2 - (fm.ascent + fm.descent) / 2, text);
+        OkKey.text(cv, s, x, y + h / 2 - (fm.ascent + fm.descent) / 2, text);
     }
 
     /** White, for the competition's icon in its slot. */

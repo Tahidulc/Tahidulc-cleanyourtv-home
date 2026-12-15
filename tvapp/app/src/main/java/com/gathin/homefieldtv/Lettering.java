@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -120,7 +122,7 @@ final class Lettering {
         for (TextPaint p : lines) p.setAlpha(alpha);
         little.setAlpha(alpha);
         for (int i = 0; i < words.length; i++) {
-            c.drawText(words[i], x + wx[i], y + wy[i], small[i] ? little : lines[line[i]]);
+            OkKey.text(c, words[i], x + wx[i], y + wy[i], small[i] ? little : lines[line[i]]);
         }
     }
 

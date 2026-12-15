@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -653,7 +655,7 @@ final class BoardStats extends BoardSide {
         text.setTextAlign(align);
         Paint.FontMetrics fm = metrics;
         text.getFontMetrics(fm);
-        cv.drawText(upper ? upper(s) : s, x, y + rowH / 2f - (fm.ascent + fm.descent) / 2f, text);
+        OkKey.text(cv, upper ? upper(s) : s, x, y + rowH / 2f - (fm.ascent + fm.descent) / 2f, text);
         text.setLetterSpacing(0f);
     }
 

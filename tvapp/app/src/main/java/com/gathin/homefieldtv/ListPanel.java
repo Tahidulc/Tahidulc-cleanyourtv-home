@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -229,11 +231,11 @@ final class ListPanel extends View {
     private void drawItem(Canvas c, Item it, boolean on, float top, float h, boolean rule) {
         float left = Ui.f(x), right = Ui.f(x + w);
         if (it.kind == HEADING) {
-            c.drawText(Ui.fit(it.title, headP, right - left), left, Ui.f(top + 44), headP);
+            OkKey.text(c, Ui.fit(it.title, headP, right - left), left, Ui.f(top + 44), headP);
             return;
         }
         if (it.kind == NOTE) {
-            c.drawText(Ui.fit(it.title, noteP, right - left), left, Ui.f(top + 32), noteP);
+            OkKey.text(c, Ui.fit(it.title, noteP, right - left), left, Ui.f(top + 32), noteP);
             return;
         }
         boolean lit = on && active, quietOn = on && !active;
@@ -265,8 +267,8 @@ final class ListPanel extends View {
         float mid = Ui.f(top + h / 2);
         String title = Ui.fit(it.title, tp, room);
         float base = it.subtitle.isEmpty() ? mid + Ui.f(10) : mid - Ui.f(4);
-        c.drawText(title, tx, base, tp);
-        if (!it.subtitle.isEmpty()) c.drawText(Ui.fit(it.subtitle, lit ? subOn : subP, room), tx, mid + Ui.f(28), lit ? subOn : subP);
+        OkKey.text(c, title, tx, base, tp);
+        if (!it.subtitle.isEmpty()) OkKey.text(c, Ui.fit(it.subtitle, lit ? subOn : subP, room), tx, mid + Ui.f(28), lit ? subOn : subP);
         if (it.dot) c.drawCircle(tx + tp.measureText(title) + Ui.f(18), base - Ui.f(10), Ui.f(7), dot);
     }
 
@@ -279,7 +281,7 @@ final class ListPanel extends View {
         float tx = left + Ui.f(10), room = right - tx - Ui.f(34) - (it.dot ? Ui.f(30) : 0);
         String title = Ui.fit(it.title, p, room);
         float base = Ui.f(top + h / 2f + 9);
-        c.drawText(title, tx, base, p);
+        OkKey.text(c, title, tx, base, p);
         if (it.dot) c.drawCircle(tx + p.measureText(title) + Ui.f(18), base - Ui.f(10), Ui.f(7), dot);
         Ui.chevron(c, right - Ui.f(14), Ui.f(top + h / 2f), Ui.f(7), Ui.RIGHT, lit ? chevronOn : chevron);
     }

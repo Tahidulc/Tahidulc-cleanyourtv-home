@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -273,7 +275,7 @@ final class SearchKeys {
             sugBold.setColor(on ? Look07.INK : Look07.L1);
             float base = Type.centred(sugP, cy);
             if (at < 0 || end <= at) {
-                c.drawText(s, x, base, sugP);
+                OkKey.text(c, s, x, base, sugP);
             } else {
                 c.drawText(s, 0, at, x, base, sugP);
                 x += sugP.measureText(s, 0, at);
@@ -319,7 +321,7 @@ final class SearchKeys {
             TextPaint p = small ? smallP : on ? keyOn : keyP;
             int was = p.getColor();
             if (small) p.setColor(on ? Look07.INK : Look07.L2);
-            c.drawText(label, r.centerX() - p.measureText(label) / 2f, Type.centred(p, r.centerY()), p);
+            OkKey.text(c, label, r.centerX() - p.measureText(label) / 2f, Type.centred(p, r.centerY()), p);
             p.setColor(was);
         }
         c.restore();

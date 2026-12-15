@@ -457,7 +457,7 @@ public final class BadgeCoverView extends View {
         float rr = hintBox.height() / 2f;
         c.drawRoundRect(hintBox, rr, rr, ground);
         hint.setColor(0xFFF2F2F2);
-        c.drawText(words, cx - tw / 2f, y - (fm.ascent + fm.descent) / 2f, hint);
+        OkKey.text(c, words, cx - tw / 2f, y - (fm.ascent + fm.descent) / 2f, hint);
         if (!touch) return;
         // Cancel and Done under it, Done in amber.
         float bw = Math.max(hint.measureText(cancelWord), hint.measureText(doneWord)) + pad * 3f, bh = lineH + pad * 1.6f;

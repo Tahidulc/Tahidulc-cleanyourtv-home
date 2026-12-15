@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -436,7 +438,7 @@ final class SettingsPanel extends FrameLayout implements RowList.Host {
     private boolean drawSections(Canvas c) {
         float x0 = X + 14f;
         Dark.mark(c, Ui.f(x0 + 16f), Ui.f(Y + 34f), Ui.f(34f), amber, amberInk);
-        c.drawText("Settings", Ui.f(x0 + 16f + 34f + 12f), Ui.f(Y + 34f + 29f), brandP);
+        OkKey.text(c, "Settings", Ui.f(x0 + 16f + 34f + 12f), Ui.f(Y + 34f + 29f), brandP);
         List<RowList.Row> rows = sections.rows();
         int focus = sections.focusIndex();
         boolean onSections = pages.size() <= 1 && sections.active();
@@ -464,7 +466,7 @@ final class SettingsPanel extends FrameLayout implements RowList.Host {
             Icons07.draw(c, icon, r.left + Ui.f(16f + 11f), r.centerY(), Ui.f(22f), white ? Look07.INK : here ? Look07.AMBER : Look07.L3);
             TextPaint p = here ? sectionOnP : sectionP;
             p.setColor(white ? Look07.INK : here ? Look07.L1 : Look07.L2);
-            c.drawText(row.title, r.left + Ui.f(52f), Type.centred(p, r.centerY()), p);
+            OkKey.text(c, row.title, r.left + Ui.f(52f), Type.centred(p, r.centerY()), p);
             if (row.dot) c.drawCircle(r.right - Ui.f(16f + 5f), r.centerY(), Ui.f(5f), dot);
             c.restore();
         }
@@ -489,7 +491,7 @@ final class SettingsPanel extends FrameLayout implements RowList.Host {
     /** Appearance › Logos: the family's own channels' logos as the guide will draw them (Behind logos as chosen). */
     private void drawLogos(Canvas c) {
         float x0 = PAGE_X + 12f, y = LOGOS_Y + 30f;
-        c.drawText("PREVIEW · AS THE GUIDE WILL DRAW THEM", Ui.f(x0), Ui.f(y), labelP);
+        OkKey.text(c, "PREVIEW · AS THE GUIDE WILL DRAW THEM", Ui.f(x0), Ui.f(y), labelP);
         List<Channel> all = Library.get(getContext()).all();
         int n = Math.min(12, all.size());
         float gap = 12f, tw = (PAGE_W - 24f - 3 * gap) / 4f, th = 84f;
@@ -501,7 +503,7 @@ final class SettingsPanel extends FrameLayout implements RowList.Host {
             int num = Library.get(getContext()).number(ch);
             if (num > 0) {
                 String s = Words.number(num);
-                c.drawText(s, r.centerX() - numP.measureText(s) / 2f, Ui.f(ty + th + 22f), numP);
+                OkKey.text(c, s, r.centerX() - numP.measureText(s) / 2f, Ui.f(ty + th + 22f), numP);
             }
         }
     }

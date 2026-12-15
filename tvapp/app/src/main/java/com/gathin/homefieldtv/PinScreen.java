@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -266,7 +268,7 @@ final class PinScreen extends Screen {
                 else {
                     String s = String.valueOf(k);
                     TextPaint p = on ? keyInk : keyText;
-                    c.drawText(s, r.centerX() - p.measureText(s) / 2f, r.centerY() + Ui.f(11), p);
+                    OkKey.text(c, s, r.centerX() - p.measureText(s) / 2f, r.centerY() + Ui.f(11), p);
                 }
             }
             if (!note.isEmpty()) centre(c, Ui.fit(note, noteBad ? bad : good, Ui.f(W - 96)), mid, y + 506, noteBad ? bad : good);
@@ -274,7 +276,7 @@ final class PinScreen extends Screen {
         }
 
         private void centre(Canvas c, String s, float cx, float baseline, TextPaint p) {
-            c.drawText(s, Ui.f(cx) - p.measureText(s) / 2f, Ui.f(baseline), p);
+            OkKey.text(c, s, Ui.f(cx) - p.measureText(s) / 2f, Ui.f(baseline), p);
         }
 
         private void padlock(Canvas c, float cx, float cy) {

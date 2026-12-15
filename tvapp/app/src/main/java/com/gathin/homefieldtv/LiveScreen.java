@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -1211,11 +1213,11 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
             if (i >= 0) {
                 String sp = Words.span(s.start[i], s.stop[i]);
                 float cy = Ui.f(y + 14f), base = Type.centred(lineP, cy);
-                c.drawText(sp, tx, base, lineP);
+                OkKey.text(c, sp, tx, base, lineP);
                 float bx = tx + lineP.measureText(sp) + Ui.f(16f);
                 if (s.start[i] <= now && now < s.stop[i]) {
                     Pills.progress(c, bx, cy, Ui.f(150f), LiveText.progress(now, s.start[i], s.stop[i]));
-                    c.drawText(GuideGrid.leftWords((int) Math.max(1L, (s.stop[i] - now + 59_999L) / 60_000L)), bx + Ui.f(166f), base, lineP);
+                    OkKey.text(c, GuideGrid.leftWords((int) Math.max(1L, (s.stop[i] - now + 59_999L) / 60_000L)), bx + Ui.f(166f), base, lineP);
                 }
                 y += 40f + 16f;
             }
@@ -1235,7 +1237,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
             Channel ch = Library.get(getContext()).numbered(n);
             if (ch == null) return;
             String name = Ui.fit(ChannelEdits.name(ch), nameP, Ui.f(320f));
-            c.drawText(name, Ui.f(1920f - TYPED_RIGHT - 4f) - nameP.measureText(name), Ui.f(148f), nameP);
+            OkKey.text(c, name, Ui.f(1920f - TYPED_RIGHT - 4f) - nameP.measureText(name), Ui.f(148f), nameP);
         }
 
         /** The frosted box at the top right while a number is typed: "Channel" and the digits so far ("10-"). */
@@ -1244,8 +1246,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
             float w = Ui.f(22f) + lw + Ui.f(12f) + nw + Ui.f(22f), right = Ui.f(1920f - TYPED_RIGHT), top = Ui.f(54f), h = Ui.f(64f);
             r.set(right - w, top, right, top + h);
             box.draw(c, r, Ui.f(18f), 1f);
-            c.drawText(label, r.left + Ui.f(22f), Type.centred(typedP, r.centerY()), typedP);
-            c.drawText(number, r.left + Ui.f(22f) + lw + Ui.f(12f), Type.centred(typedNumP, r.centerY()), typedNumP);
+            OkKey.text(c, label, r.left + Ui.f(22f), Type.centred(typedP, r.centerY()), typedP);
+            OkKey.text(c, number, r.left + Ui.f(22f) + lw + Ui.f(12f), Type.centred(typedNumP, r.centerY()), typedNumP);
         }
     }
 
@@ -1391,23 +1393,23 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
                 String at = LiveText.hm(s.start[k]);
                 float aw = atP.measureText(at);
                 if (x + aw + Ui.f(140) > right) break;
-                c.drawText(at, x, y, atP);
+                OkKey.text(c, at, x, y, atP);
                 x += aw + Ui.f(12);
                 String t = Ui.fit(s.title[k], laterP, Math.min(Ui.f(330), right - x));
-                c.drawText(t, x, y, laterP);
+                OkKey.text(c, t, x, y, laterP);
                 x += laterP.measureText(t) + Ui.f(22);
                 c.drawRect(x, y - Ui.f(18), x + Math.max(1f, Ui.f(2f)), y + Ui.f(4), sep);
                 x += Ui.f(22);
             }
             r.set(x0, Ui.f(100), x0 + Ui.f(124), Ui.f(172));
-            if (!Logos.draw(c, ch, r, redraw)) c.drawText(Ui.fit(ChannelEdits.name(ch), logoName, Ui.f(600)), x0 + Ui.f(140), Ui.f(150), logoName);
+            if (!Logos.draw(c, ch, r, redraw)) OkKey.text(c, Ui.fit(ChannelEdits.name(ch), logoName, Ui.f(600)), x0 + Ui.f(140), Ui.f(150), logoName);
             String title = i >= 0 ? s.title[i] : ChannelEdits.name(ch);
-            c.drawText(Ui.fit(title, titleP, Ui.f(1400)), x0, Ui.f(250), titleP);
+            OkKey.text(c, Ui.fit(title, titleP, Ui.f(1400)), x0, Ui.f(250), titleP);
             String chan = lib.number(ch) + "  " + ChannelEdits.name(ch) + (ch.group.isEmpty() ? "" : "  ·  " + ch.group);
-            c.drawText(Ui.fit(chan, chanP, Ui.f(1400)), x0, Ui.f(294), chanP);
+            OkKey.text(c, Ui.fit(chan, chanP, Ui.f(1400)), x0, Ui.f(294), chanP);
             if (i >= 0) {
                 String t = LiveText.span(s.start[i], s.stop[i]) + "  ·  " + InfoCard.minutes(Math.max(0, s.stop[i] - now));
-                c.drawText(t, x0, Ui.f(334), timeP);
+                OkKey.text(c, t, x0, Ui.f(334), timeP);
                 float bx = x0 + timeP.measureText(t) + Ui.f(20);
                 Bars.thin(c, bx, Ui.f(326), Ui.f(120), Ui.f(6), LiveText.progress(now, s.start[i], s.stop[i]));
                 if (!s.desc[i].isEmpty()) {
@@ -1419,7 +1421,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
                     Ui.draw(c, descL, x0, Ui.f(358));
                 }
             } else {
-                c.drawText(s == null ? "No programme information" : "Nothing in the guide now", x0, Ui.f(334), timeP);
+                OkKey.text(c, s == null ? "No programme information" : "Nothing in the guide now", x0, Ui.f(334), timeP);
             }
         }
     }
@@ -1515,7 +1517,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
 
         private void drawRow(Canvas c, Row g, float y, float sc, boolean mine, long now, Library lib) {
             TextPaint hp = mine ? headP : headNext;
-            c.drawText(Ui.fit(g.name, hp, Ui.f(1500)), Ui.f(X0), Ui.f(y), hp);
+            OkKey.text(c, Ui.fit(g.name, hp, Ui.f(1500)), Ui.f(X0), Ui.f(y), hp);
             float pitch = TILE_W + GAP_X;
             int from = Math.max(0, (int) Math.floor(sc / pitch));
             for (int k = from; k < g.channels.size(); k++) {
@@ -1550,15 +1552,15 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
                 r.set(x + w / 2f - Ui.f(60), y + Ui.f(23), x + w / 2f + Ui.f(60), y + Ui.f(93));
                 if (!Logos.draw(c, ch, r, redraw)) {
                     String nm = Ui.fit(ChannelEdits.name(ch), logoName, w - Ui.f(32));
-                    c.drawText(nm, x + (w - logoName.measureText(nm)) / 2f, y + Ui.f(66), logoName);
+                    OkKey.text(c, nm, x + (w - logoName.measureText(nm)) / 2f, y + Ui.f(66), logoName);
                 }
             }
             r.set(x, y, x + w, y + hgt);
             float room = w - Ui.f(32);
             String title = i >= 0 ? s.title[i] : ChannelEdits.name(ch);
-            c.drawText(Ui.fit(title, tTitle, room), x + Ui.f(16), y + hgt - Ui.f(46), tTitle);
+            OkKey.text(c, Ui.fit(title, tTitle, room), x + Ui.f(16), y + hgt - Ui.f(46), tTitle);
             String about = i < 0 ? "No programme information" : s.desc[i].isEmpty() ? LiveText.span(s.start[i], s.stop[i]) : s.desc[i];
-            c.drawText(Ui.fit(about, tDesc, room), x + Ui.f(16), y + hgt - Ui.f(22), tDesc);
+            OkKey.text(c, Ui.fit(about, tDesc, room), x + Ui.f(16), y + hgt - Ui.f(22), tDesc);
             if (i >= 0 && com.gathin.homefieldtv.prefs.Look.progress) {
                 Bars.thin(c, x + Ui.f(16), y + hgt - Ui.f(9), room, Ui.f(4), LiveText.progress(now, s.start[i], s.stop[i]));
             }
@@ -1571,7 +1573,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
             c.restore();
             TextPaint np = l > 0.5f ? nameOn : nameP;
             String nm = Ui.fit((com.gathin.homefieldtv.prefs.Look.numbers ? lib.number(ch) + "  " : "") + ChannelEdits.name(ch), np, w);
-            c.drawText(nm, x, y + hgt + Ui.f(32) + (LIFT - 1f) * hgt / 2f * l, np);
+            OkKey.text(c, nm, x, y + hgt + Ui.f(32) + (LIFT - 1f) * hgt / 2f * l, np);
         }
     }
 }

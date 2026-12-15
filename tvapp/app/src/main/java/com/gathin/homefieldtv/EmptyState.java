@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Canvas;
 import android.graphics.RectF;
 import android.text.Layout;
@@ -50,7 +52,7 @@ final class EmptyState {
         RoundButton.glyph(c, icon, cx, top + s / 2f, s, Palette.TEXT2);
         float y = top + s + gap + Ui.f(32);
         String t = heading == null ? "" : heading;
-        c.drawText(t, cx - title.measureText(t) / 2f, y, title);
+        OkKey.text(c, t, cx - title.measureText(t) / 2f, y, title);
         if (lineL != null) Ui.draw(c, lineL, cx - lineL.getWidth() / 2f, y + Ui.f(22));
     }
 }

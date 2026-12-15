@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -308,10 +310,10 @@ final class SourcePicker extends View {
         Shadows.draw(c, r, Ui.f(RADIUS), Look07.SH_PANEL, 1f);
         card.draw(c, r, Ui.f(RADIUS), 1f);
         title.setColor(Palette.TEXT1);
-        c.drawText("Sources", x + Ui.f(48), Ui.f(TOP + 70), title);
+        OkKey.text(c, "Sources", x + Ui.f(48), Ui.f(TOP + 70), title);
         String count = plays.size() + " copies  ·  " + (plays.get(0).torbox ? "TorBox's first" : "your playlist's first")
                 + "  ·  another carries on from here";
-        c.drawText(Ui.fit(count, sub, w - Ui.f(96)), x + Ui.f(48), Ui.f(TOP + 108), sub);
+        OkKey.text(c, Ui.fit(count, sub, w - Ui.f(96)), x + Ui.f(48), Ui.f(TOP + 108), sub);
 
         // The list scrolled so that the line the remote is on stays in sight.
         float listTop = TOP + HEAD, listBottom = BOTTOM - FOOT, room = listBottom - listTop;
@@ -342,12 +344,12 @@ final class SourcePicker extends View {
             ly += lh;
         }
         c.restore();
-        c.drawText("OK plays it from here  ·  Back closes", x + Ui.f(48), Ui.f(BOTTOM - 26), hint);
+        OkKey.text(c, "OK plays it from here  ·  Back closes", x + Ui.f(48), Ui.f(BOTTOM - 26), hint);
     }
 
     private void drawHeading(Canvas c, Line l, float x, float y) {
         TextPaint p = l.torbox ? torboxHead : iptvHead;
-        c.drawText(Ui.fit(l.heading, p, Ui.f(W - 80)), x + Ui.f(40), Ui.f(y + 32), p);
+        OkKey.text(c, Ui.fit(l.heading, p, Ui.f(W - 80)), x + Ui.f(40), Ui.f(y + 32), p);
     }
 
     private void drawCopy(Canvas c, int index, boolean on, float x, float w, float y) {
@@ -375,14 +377,14 @@ final class SourcePicker extends View {
         if (flag.equals("Best match")) {
             float tw = best.measureText(flag);
             best.setColor(on ? Look07.INK2 : Dark.MUTED);
-            c.drawText(flag, right - tw, fy + Ui.f(8), best);
+            OkKey.text(c, flag, right - tw, fy + Ui.f(8), best);
         }
         if (index == playing) {
             // The one playing: a tick and its word at the line's end (07's green, dark on the white row).
             String word = "Playing";
             float tw = status.measureText(word);
             status.setColor(on ? Look07.INK : Dark.TEXT);
-            c.drawText(word, right - tw, fy + Ui.f(8), status);
+            OkKey.text(c, word, right - tw, fy + Ui.f(8), status);
             float tx = right - tw - Ui.f(30);
             check.reset();
             check.moveTo(tx - Ui.f(10), fy + Ui.f(1));
@@ -394,7 +396,7 @@ final class SourcePicker extends View {
         String d = detail(p);
         detail.setColor(on ? Look07.INK2 : Dark.MUTED);
         float flagW = flag.isEmpty() ? 0f : (flag.equals("Playing") ? status : best).measureText(flag) + Ui.f(64);
-        if (!d.isEmpty()) c.drawText(Ui.fit(d, detail, right - left - flagW), left, Ui.f(y + 80), detail);
+        if (!d.isEmpty()) OkKey.text(c, Ui.fit(d, detail, right - left - flagW), left, Ui.f(y + 80), detail);
     }
 
     private static final float MARK_H = 34f;
@@ -424,7 +426,7 @@ final class SourcePicker extends View {
             logoBox.set(x + bh * 0.3f, cy - lh / 2f, x + bh * 0.3f + lw, cy + lh / 2f);
             c.drawBitmap(b, logoSrc, logoBox, logoPaint);
         } else {
-            c.drawText(m, x + bh * 0.28f, cy + markP.getTextSize() * 0.36f, markP);
+            OkKey.text(c, m, x + bh * 0.28f, cy + markP.getTextSize() * 0.36f, markP);
         }
     }
 
@@ -433,7 +435,7 @@ final class SourcePicker extends View {
         float tw = chipP.measureText(words), cw = tw + Ui.f(20), ch = Ui.f(30);
         r.set(x, cy - ch / 2f, x + cw, cy + ch / 2f);
         c.drawRoundRect(r, Ui.f(8), Ui.f(8), chip);
-        c.drawText(words, x + Ui.f(10), cy + Ui.f(7), chipP);
+        OkKey.text(c, words, x + Ui.f(10), cy + Ui.f(7), chipP);
         return cw;
     }
 
@@ -485,10 +487,10 @@ final class SourcePicker extends View {
             else screen(c, gx, cy, gs);
             float tx = x + h * 0.34f + gs + h * 0.2f, base = cy + h * 0.17f;
             String k = torbox ? TorBox.NAME : "IPTV";
-            c.drawText(k, tx, base, kind);
+            OkKey.text(c, k, tx, base, kind);
             float used = tx - x + kind.measureText(k);
             String more = rest(torbox, playlist, maxW, used + h * 0.42f);
-            if (!more.isEmpty()) c.drawText(more, tx + kind.measureText(k), base, which);
+            if (!more.isEmpty()) OkKey.text(c, more, tx + kind.measureText(k), base, which);
             return w;
         }
 

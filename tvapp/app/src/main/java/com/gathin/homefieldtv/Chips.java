@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -47,7 +49,7 @@ final class Chips {
         FILL.setColor(back);
         c.drawRoundRect(R, Ui.f(RADIUS), Ui.f(RADIUS), FILL);
         p.setColor(ink);
-        c.drawText(text, x + Ui.f(PAD), Type.centred(p, cy), p);
+        OkKey.text(c, text, x + Ui.f(PAD), Type.centred(p, cy), p);
         return w;
     }
 
@@ -83,7 +85,7 @@ final class Chips {
         c.drawRoundRect(r, rad, rad, FILL);
         row.setColor(focused || chosen ? Palette.TEXT1 : Palette.TEXT2);
         float tw = row.measureText(text);
-        c.drawText(Ui.fit(text, row, r.width() - Ui.f(32)), r.centerX() - Math.min(tw, r.width() - Ui.f(32)) / 2f,
+        OkKey.text(c, Ui.fit(text, row, r.width() - Ui.f(32)), r.centerX() - Math.min(tw, r.width() - Ui.f(32)) / 2f,
                 Type.centred(row, r.centerY()), row);
     }
 
@@ -94,6 +96,6 @@ final class Chips {
         FILL.setColor(focused ? Palette.FOCUS : Palette.alpha(Palette.PANEL, 0x99));
         c.drawRoundRect(r, rad, rad, FILL);
         past.setColor(focused ? Palette.TEXT1 : Palette.TEXT2);
-        c.drawText(Ui.fit(text, past, r.width() - Ui.f(48)), r.left + Ui.f(24), Type.centred(past, r.centerY()), past);
+        OkKey.text(c, Ui.fit(text, past, r.width() - Ui.f(48)), r.left + Ui.f(24), Type.centred(past, r.centerY()), past);
     }
 }

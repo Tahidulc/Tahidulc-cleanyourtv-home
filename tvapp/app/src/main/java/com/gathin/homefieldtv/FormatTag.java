@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.RectF;
@@ -151,7 +153,7 @@ final class FormatTag extends View {
         glass.draw(c, r, h / 2f, 1f);
         float base = Type.centred(dotP, r.centerY()), dotW = dotP.measureText("·");
         for (int i = 0; i < words.size(); i++) {
-            if (i > 0) c.drawText("·", r.left + xs[i] - Ui.f(DOT_GAP) - dotW, base, dotP);
+            if (i > 0) OkKey.text(c, "·", r.left + xs[i] - Ui.f(DOT_GAP) - dotW, base, dotP);
             FormatMarks.draw(c, getContext(), r.left + xs[i], r.centerY(), words.get(i), marks);
         }
     }

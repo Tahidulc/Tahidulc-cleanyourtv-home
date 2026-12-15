@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -142,12 +144,12 @@ final class TopBar extends View {
                 r.set(x[i] - Ui.f(20f), cy - Ui.f(27f), x[i] + w[i] + Ui.f(20f), cy + Ui.f(27f));
                 c.drawRoundRect(r, Ui.f(27f), Ui.f(27f), pill);
             }
-            c.drawText(WORDS[i], x[i], base, on ? ink : i == current ? wordOn : word);
+            OkKey.text(c, WORDS[i], x[i], base, on ? ink : i == current ? wordOn : word);
         }
         // Homefield's mark and name.
         float s = Ui.f(46f);
         Dark.mark(c, brandX, cy - s / 2f, s, amber, amberInk);
-        c.drawText("HOMEFIELD", brandX + s + Ui.f(16f), Cine.mid(brand, cy), brand);
+        OkKey.text(c, "HOMEFIELD", brandX + s + Ui.f(16f), Cine.mid(brand, cy), brand);
         // Search's glass, My list, the clock.
         boolean on = focus == SEARCH;
         float sx = x[SEARCH] + w[SEARCH] / 2f;
@@ -158,12 +160,12 @@ final class TopBar extends View {
             r.set(x[MY_LIST] - Ui.f(20f), cy - Ui.f(27f), x[MY_LIST] + w[MY_LIST] + Ui.f(20f), cy + Ui.f(27f));
             c.drawRoundRect(r, Ui.f(27f), Ui.f(27f), pill);
         }
-        c.drawText(WORDS[MY_LIST], x[MY_LIST], base, on ? ink : word);
+        OkKey.text(c, WORDS[MY_LIST], x[MY_LIST], base, on ? ink : word);
         long minute = System.currentTimeMillis() / 60_000L;
         if (minute != timeFor) {
             timeFor = minute;
             time = Ui.cornerClock(System.currentTimeMillis());
         }
-        if (!time.isEmpty()) c.drawText(time, clockRight - clock.measureText(time), base, clock);
+        if (!time.isEmpty()) OkKey.text(c, time, clockRight - clock.measureText(time), base, clock);
     }
 }

@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -306,12 +308,12 @@ final class KidsHomeScreen extends Screen {
                 hiFor = p.name;
                 hi = Ui.fit("Hi " + p.name + "! What shall we watch?", hello, Ui.f(1740f));
             }
-            c.drawText(hi, Ui.f(MARGIN), Type.centred(hello, Ui.f(207f)), hello);
+            OkKey.text(c, hi, Ui.f(MARGIN), Type.centred(hello, Ui.f(207f)), hello);
             List<Tile> big = big();
             if (big.isEmpty()) {
                 String s = tab == CHANNELS ? "No channels yet. A grown-up can allow some in Settings › Profiles."
                         : "Nothing here yet. A grown-up can allow more in Settings › Profiles.";
-                c.drawText(s, Ui.f(MARGIN), Ui.f(ROW1_Y + 60f), empty);
+                OkKey.text(c, s, Ui.f(MARGIN), Ui.f(ROW1_Y + 60f), empty);
             } else {
                 bigRow(c, big);
             }
@@ -324,12 +326,12 @@ final class KidsHomeScreen extends Screen {
             float ms = Ui.f(Look07.MARK), mx = Ui.f(Look07.BRAND_X), my = Ui.f(45f);
             Dark.mark(c, mx, my, ms, mark, markInk);
             float bx = mx + ms + Ui.f(Look07.BRAND_GAP);
-            c.drawText("Homefield", bx, Type.centred(brand, my + ms / 2f), brand);
+            OkKey.text(c, "Homefield", bx, Type.centred(brand, my + ms / 2f), brand);
             float px = bx + brand.measureText("Homefield") + Ui.f(18f), pw = kidsPill.measureText("Kids") + Ui.f(32f), ph = Ui.f(40f);
             r.set(px, my + ms / 2f - ph / 2f, px + pw, my + ms / 2f + ph / 2f);
             fill.setColor(0xFF5CD6A8);
             c.drawRoundRect(r, ph / 2f, ph / 2f, fill);
-            c.drawText("Kids", px + Ui.f(16f), Type.centred(kidsPill, r.centerY()), kidsPill);
+            OkKey.text(c, "Kids", px + Ui.f(16f), Type.centred(kidsPill, r.centerY()), kidsPill);
             // The tabs: a glass pill across the middle, the tab shown on a white pill (the remote's ringed).
             float pad = Ui.f(10f), gap = Ui.f(8f), th = Ui.f(56f), tw = 0f;
             for (int i = 0; i < TABS.length; i++) {
@@ -358,7 +360,7 @@ final class KidsHomeScreen extends Screen {
                     c.drawRoundRect(r, th / 2f, th / 2f, ring);
                 }
                 TextPaint tp = on ? tabOn : tabP;
-                c.drawText(TABS[i], r.centerX() - tp.measureText(TABS[i]) / 2f, Type.centred(tp, r.centerY()), tp);
+                OkKey.text(c, TABS[i], r.centerX() - tp.measureText(TABS[i]) / 2f, Type.centred(tp, r.centerY()), tp);
                 x += widths[i] + gap;
             }
             // Exit: a padlock and the word, amber on a quiet pill (white where the remote is).
@@ -370,7 +372,7 @@ final class KidsHomeScreen extends Screen {
             fill.setColor(on ? Look07.L1 : 0x298C8CFF);
             c.drawRoundRect(r, eh / 2f, eh / 2f, fill);
             Avatars.lock(c, ex + Ui.f(20f) + Ui.f(8f), ey + Ui.f(1f), Ui.f(10f), on ? Look07.INK : Look07.AMBER, 255);
-            c.drawText("Exit", ex + Ui.f(20f) + Ui.f(28f), Type.centred(ep, ey), ep);
+            OkKey.text(c, "Exit", ex + Ui.f(20f) + Ui.f(28f), Type.centred(ep, ey), ep);
         }
 
         /** The large square cards: the remote's one LARGE and ringed, its name under it; the row moves to keep it in view. */
@@ -393,8 +395,8 @@ final class KidsHomeScreen extends Screen {
                 }
                 TextPaint np = on ? nameBig : name;
                 float ny = ROW1_Y + s + (on ? 46f : 38f);
-                c.drawText(Ui.fit(l.get(i).name, np, Ui.f(s)), Ui.f(x), Type.centred(np, Ui.f(ny)), np);
-                c.drawText(Ui.fit(l.get(i).sub, sub, Ui.f(s)), Ui.f(x), Type.centred(sub, Ui.f(ny + 34f)), sub);
+                OkKey.text(c, Ui.fit(l.get(i).name, np, Ui.f(s)), Ui.f(x), Type.centred(np, Ui.f(ny)), np);
+                OkKey.text(c, Ui.fit(l.get(i).sub, sub, Ui.f(s)), Ui.f(x), Type.centred(sub, Ui.f(ny + 34f)), sub);
                 x += s + GAP;
             }
         }
@@ -402,7 +404,7 @@ final class KidsHomeScreen extends Screen {
         /** The channels on now: a heading with LIVE, then wide tiles (the remote's ringed). */
         private void wideRow(Canvas c, List<Tile> l) {
             String t = "On now";
-            c.drawText(t, Ui.f(MARGIN), Type.centred(head, Ui.f(ROW2_TITLE_Y - 8f)), head);
+            OkKey.text(c, t, Ui.f(MARGIN), Type.centred(head, Ui.f(ROW2_TITLE_Y - 8f)), head);
             Pills.live(c, Ui.f(MARGIN) + head.measureText(t) + Ui.f(18f), Ui.f(ROW2_TITLE_Y - 8f));
             int focus = Math.min(at[2], l.size() - 1), from = row == 2 ? Math.max(0, focus - 4) : 0;
             float x = MARGIN;
@@ -451,10 +453,10 @@ final class KidsHomeScreen extends Screen {
                     float fh = Ui.f(square ? 0f : 44f);
                     if (!square) {
                         c.drawRect(box.left, box.bottom - fh, box.right, box.bottom, fill);
-                        c.drawText(Ui.fit(t.sub, sub, box.width() - Ui.f(32f)), box.left + Ui.f(16f), Type.centred(sub, box.bottom - fh / 2f), sub);
-                        if (lg == null) c.drawText(n, box.left + Ui.f(16f), Type.centred(tileName, box.top + Ui.f(34f)), tileName);
+                        OkKey.text(c, Ui.fit(t.sub, sub, box.width() - Ui.f(32f)), box.left + Ui.f(16f), Type.centred(sub, box.bottom - fh / 2f), sub);
+                        if (lg == null) OkKey.text(c, n, box.left + Ui.f(16f), Type.centred(tileName, box.top + Ui.f(34f)), tileName);
                     } else if (lg == null) {
-                        c.drawText(n, box.centerX() - tileName.measureText(n) / 2f, Type.centred(tileName, box.top + box.height() * 0.42f), tileName);
+                        OkKey.text(c, n, box.centerX() - tileName.measureText(n) / 2f, Type.centred(tileName, box.top + box.height() * 0.42f), tileName);
                     }
                 }
             }

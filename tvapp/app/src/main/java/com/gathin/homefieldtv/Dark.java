@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -152,7 +154,7 @@ final class Dark {
         String s = initials(name);
         float w = ink.measureText(s);
         Paint.FontMetrics fm = ink.getFontMetrics();
-        c.drawText(s, cx - w / 2f, cy - (fm.ascent + fm.descent) / 2f, ink);
+        OkKey.text(c, s, cx - w / 2f, cy - (fm.ascent + fm.descent) / 2f, ink);
     }
 
     // ---- icons, drawn in a box of side s centred on (cx, cy) -----------------------------------------------------

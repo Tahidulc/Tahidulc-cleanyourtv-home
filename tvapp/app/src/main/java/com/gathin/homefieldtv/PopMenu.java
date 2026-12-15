@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -136,8 +138,8 @@ final class PopMenu extends View {
         c.drawRoundRect(r, Ui.f(20), Ui.f(20), card);
         c.drawRoundRect(r, Ui.f(20), Ui.f(20), edge);
         float tx = x + 28f, room = Ui.f(w - 56f);
-        c.drawText(Ui.fit(title, titleP, room), Ui.f(tx), Ui.f(y + PAD + 36f), titleP);
-        if (!sub.isEmpty()) c.drawText(Ui.fit(sub, subP, room), Ui.f(tx), Ui.f(y + PAD + 64f), subP);
+        OkKey.text(c, Ui.fit(title, titleP, room), Ui.f(tx), Ui.f(y + PAD + 36f), titleP);
+        if (!sub.isEmpty()) OkKey.text(c, Ui.fit(sub, subP, room), Ui.f(tx), Ui.f(y + PAD + 64f), subP);
         float ry = y + PAD + head();
         if (body != null) {
             c.save();
@@ -155,7 +157,7 @@ final class PopMenu extends View {
             TextPaint p = on ? itemLit : itemP;
             boolean mark = chosen(items.get(i));
             float labelRoom = mark ? room - Ui.f(48f) : room;
-            c.drawText(Ui.fit(items.get(i)[1], p, labelRoom), Ui.f(tx), Ui.f(ry + ROW / 2f + 10f), p);
+            OkKey.text(c, Ui.fit(items.get(i)[1], p, labelRoom), Ui.f(tx), Ui.f(ry + ROW / 2f + 10f), p);
             if (mark) {
                 // The one chosen: a tick at the line's end.
                 float cx = Ui.f(x + w - 46f), cy = Ui.f(ry + ROW / 2f);

@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -4282,7 +4284,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 name.setColor(look.ink);
                 name.setTextSize(Math.min(hh * 0.3f, w * 0.16f));
                 String n = TextFit.fit(ChannelEdits.name(c), name, w - 4 * e);
-                cv.drawText(n, (w - name.measureText(n)) / 2f, midY + name.getTextSize() * 0.35f, name);
+                OkKey.text(cv, n, (w - name.measureText(n)) / 2f, midY + name.getTextSize() * 0.35f, name);
             }
             if (live) {
                 tag.setTextSize(tagH * 0.62f);
@@ -4291,7 +4293,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 float tw = tag.measureText(t) + tagH * 0.8f;
                 r.set((w - tw) / 2f, hh - tagH - 2 * e, (w + tw) / 2f, hh - 2 * e);
                 cv.drawRoundRect(r, tagH * 0.2f, tagH * 0.2f, pill);
-                cv.drawText(t, (w - tag.measureText(t)) / 2f, r.bottom - tagH * 0.28f, tag);
+                OkKey.text(cv, t, (w - tag.measureText(t)) / 2f, r.bottom - tagH * 0.28f, tag);
             }
             if (ringed) {
                 ring.setStrokeWidth(Math.max(2f, e));
@@ -4483,16 +4485,15 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             c.drawLine(cx, cy, cx, cy - cr * 0.6f, clock);
             c.drawLine(cx, cy, cx + cr * 0.45f, cy, clock);
             float tx = r.left + Ui.f(68);
-            c.drawText(title, tx, r.top + Ui.f(34), titleP);
+            OkKey.text(c, title, tx, r.top + Ui.f(34), titleP);
             float base = r.top + Ui.f(62);
-            c.drawText(line, tx, base, lineP);
+            OkKey.text(c, line, tx, base, lineP);
             if (!key) return;
-            // the remote's OK: a small white pill, "OK" dark in it
-            float kx = tx + lineP.measureText(line), kh = Ui.f(22), kc = base - Ui.f(6);
-            k.set(kx, kc - kh / 2f, kx + kh * 1.5f, kc + kh / 2f);
-            c.drawRoundRect(k, kh / 2f, kh / 2f, pill);
-            c.drawText("OK", k.centerX(), kc + keyP.getTextSize() * 0.36f, keyP);
-            c.drawText(after, k.right + Ui.f(3), base, lineP);
+            // the remote's OK key, drawn
+            float kx = tx + lineP.measureText(line), kh = Ui.f(26), kc = base - Ui.f(6);
+            k.set(kx, kc - kh / 2f, kx + kh, kc + kh / 2f);
+            OkKey.draw(c, k.centerX(), kc, kh, 0xFFFFFFFF, 0, 0xFF11131A);
+            OkKey.text(c, after, k.right + Ui.f(3), base, lineP);
         }
     }
 

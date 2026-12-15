@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -102,13 +104,13 @@ final class PicksCard extends View {
         houseMark(c, r);
         title.setColor(ink);
         float tx = r.right + Ui.f(12);
-        c.drawText("FAMILY PREDICTIONS", tx, baseline(title, headMid), title);
+        OkKey.text(c, "FAMILY PREDICTIONS", tx, baseline(title, headMid), title);
         float pw = pill.measureText(result) + Ui.f(36), ph = Ui.f(32);
         r.set(w - pad - pw, headMid - ph / 2f, w - pad, headMid + ph / 2f);
         fill.setColor(0x26FFFFFF);
         c.drawRoundRect(r, Ui.f(8), Ui.f(8), fill);
         pill.setColor(ink);
-        c.drawText(result, r.centerX() - pill.measureText(result) / 2f, baseline(pill, r.centerY()), pill);
+        OkKey.text(c, result, r.centerX() - pill.measureText(result) / 2f, baseline(pill, r.centerY()), pill);
         fill.setColor(0x26FFFFFF);
         c.drawRect(pad, Ui.f(HEAD), w - pad, Ui.f(HEAD) + Math.max(1f, Ui.f(1)), fill);
 
@@ -117,8 +119,8 @@ final class PicksCard extends View {
         float colMid = Ui.f(HEAD) + Ui.f(COLS) / 2f + Ui.f(2);
         col.setColor(dim);
         centred(c, "PICK", col, pickX, colMid);
-        c.drawText("THIS GAME", gameX + Ui.f(30), baseline(col, colMid), col);
-        c.drawText("TOTAL", totalR - col.measureText("TOTAL"), baseline(col, colMid), col);
+        OkKey.text(c, "THIS GAME", gameX + Ui.f(30), baseline(col, colMid), col);
+        OkKey.text(c, "TOTAL", totalR - col.measureText("TOTAL"), baseline(col, colMid), col);
 
         // a line each
         float top = Ui.f(HEAD + COLS);
@@ -135,7 +137,7 @@ final class PicksCard extends View {
             c.drawCircle(pad + Ui.f(4) + av, mid, av, fill);
             centred(c, row.letter(), letter, pad + Ui.f(4) + av, mid);
             name.setColor(ink);
-            c.drawText(Ui.fit(row.name, name, pickX - Ui.f(36) - (pad + Ui.f(54))), pad + Ui.f(54), baseline(name, mid), name);
+            OkKey.text(c, Ui.fit(row.name, name, pickX - Ui.f(36) - (pad + Ui.f(54))), pad + Ui.f(54), baseline(name, mid), name);
             // the pick in its dark well
             r.set(pickX - Ui.f(32), mid - Ui.f(18), pickX + Ui.f(32), mid + Ui.f(18));
             fill.setColor(0x59000000);
@@ -151,18 +153,18 @@ final class PicksCard extends View {
             if (row.points > 0) {
                 String kind = row.points == FamilyPicks.EXACT ? "exact" : "result", pts = "+" + row.points;
                 words.setColor(ink);
-                c.drawText(kind, wx, baseline(words, mid), words);
-                c.drawText(pts, wx + words.measureText(kind + " "), baseline(plus, mid), plus);
+                OkKey.text(c, kind, wx, baseline(words, mid), words);
+                OkKey.text(c, pts, wx + words.measureText(kind + " "), baseline(plus, mid), plus);
             } else {
                 words.setColor(dim);
-                c.drawText(row.words, wx, baseline(words, mid), words);
+                OkKey.text(c, row.words, wx, baseline(words, mid), words);
             }
             // the season's total, the game's best starred
             String t = String.valueOf(row.total);
             total.setColor(ink);
             float tw = total.measureText(t);
             float tcx = totalR - Ui.f(14);
-            c.drawText(t, tcx - tw / 2f, baseline(total, mid), total);
+            OkKey.text(c, t, tcx - tw / 2f, baseline(total, mid), total);
             if (row.star) star(c, tcx - Math.max(tw / 2f, Ui.f(14)) - Ui.f(22), mid, Ui.f(10));
             top += Ui.f(ROW);
         }
@@ -228,7 +230,7 @@ final class PicksCard extends View {
     }
 
     private static void centred(Canvas c, String s, TextPaint p, float cx, float mid) {
-        c.drawText(s, cx - p.measureText(s) / 2f, baseline(p, mid), p);
+        OkKey.text(c, s, cx - p.measureText(s) / 2f, baseline(p, mid), p);
     }
 
     static int opaque(int colour) {

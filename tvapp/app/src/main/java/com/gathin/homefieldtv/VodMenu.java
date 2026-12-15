@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -313,7 +315,7 @@ final class VodMenu {
         Shadows.draw(c, r, Ui.f(RADIUS), Look07.SH_PANEL, 0.8f);
         glass.panel(c, r, Ui.f(RADIUS), sw, sh, 1f);
         float pad = Ui.f(PAD);
-        c.drawText(head, x + pad + Ui.f(22f), top + pad + Ui.f(HEAD_H * 0.62f), headP);
+        OkKey.text(c, head, x + pad + Ui.f(22f), top + pad + Ui.f(HEAD_H * 0.62f), headP);
         float y = top + pad + Ui.f(HEAD_H);
         // The pill: the remote's row inside, else the one in use (as it shows before it is entered).
         int lit = inside ? focus : checked();
@@ -328,7 +330,7 @@ final class VodMenu {
             TextPaint p = on ? onP : rowP;
             int ink = on ? Look07.INK : !row.enabled ? 0x80FFFFFF : row.checked ? 0xFFFFFFFF : 0xC2FFFFFF;
             p.setColor(ink);
-            c.drawText(row.fit, x + pad + Ui.f(22f), Type.centred(p, cy), p);
+            OkKey.text(c, row.fit, x + pad + Ui.f(22f), Type.centred(p, cy), p);
             if (row.checked && row.enabled) Icons07.draw(c, Icons07.CHECK, right - pad - Ui.f(30f), cy, Ui.f(24f), on ? Look07.INK : 0xFFFFFFFF);
             y += Ui.f(ROW_H);
         }

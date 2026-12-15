@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -679,7 +681,7 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
                 chevron.setStrokeWidth(Math.max(1f, Ui.f(2.6f)));
                 Ui.chevron(c, Ui.f(960f), cy, Ui.f(8f), Ui.UP, chevron);
             }
-            c.drawText(HEAD, x, Type.centred(headP, cy), headP);
+            OkKey.text(c, HEAD, x, Type.centred(headP, cy), headP);
             // The resting pills first, then the lifted one over them.
             for (int pass = 0; pass < 2; pass++) {
                 for (int k = 0; k < ORDER.length; k++) {

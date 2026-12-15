@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -469,12 +471,12 @@ final class BoardMenu extends View {
         float x = r.left + pad, y = r.top + pad;
         float base = y - headP.getFontMetrics().top;
         for (String s : heads) {
-            c.drawText(Ui.fit(s, headP, boxW - 2 * pad - Ui.f(20)), x + Ui.f(10), base, headP);
+            OkKey.text(c, Ui.fit(s, headP, boxW - 2 * pad - Ui.f(20)), x + Ui.f(10), base, headP);
             base += lineStep(headP);
         }
         y += headH + Ui.f(12);
         if (noted) {
-            c.drawText(Ui.fit(state.note, noteP, boxW - 2 * pad - Ui.f(20)), x + Ui.f(10), y - noteP.getFontMetrics().top, noteP);
+            OkKey.text(c, Ui.fit(state.note, noteP, boxW - 2 * pad - Ui.f(20)), x + Ui.f(10), y - noteP.getFontMetrics().top, noteP);
             y += noteH;
         }
 
@@ -492,7 +494,7 @@ final class BoardMenu extends View {
                 c.drawRoundRect(row, Ui.f(16), Ui.f(16), ring);
             }
             rowP.setColor(on ? 0xFFFFFFFF : 0xCCFFFFFF);
-            c.drawText(Ui.fit(lines[lineAt], rowP, rowsW - Ui.f(56)), x + Ui.f(20), rt + Ui.f(8) - rowP.getFontMetrics().top, rowP);
+            OkKey.text(c, Ui.fit(lines[lineAt], rowP, rowsW - Ui.f(56)), x + Ui.f(20), rt + Ui.f(8) - rowP.getFontMetrics().top, rowP);
         }
         // More lines above or below: a small chevron where they go on.
         if (first > 0) Ui.chevron(c, x + rowsW / 2f, y - Ui.f(5), Ui.f(12), Ui.UP, hint);
@@ -561,6 +563,6 @@ final class BoardMenu extends View {
     /** One line of words in the middle of a width, its top at top. */
     private static void centred(Canvas c, String s, TextPaint p, float cx, float top, float width) {
         String t = Ui.fit(s, p, width);
-        c.drawText(t, cx - p.measureText(t) / 2f, top - p.getFontMetrics().top, p);
+        OkKey.text(c, t, cx - p.measureText(t) / 2f, top - p.getFontMetrics().top, p);
     }
 }

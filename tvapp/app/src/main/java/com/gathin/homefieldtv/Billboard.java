@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -116,7 +118,7 @@ final class Billboard extends View {
     @Override protected void onDraw(Canvas c) {
         if (title == null) return;
         float x = Ui.f(textX), y = Ui.f(104);
-        c.drawText(Ui.fit(kicker, kickerP, Ui.f(textW)), x, y, kickerP);
+        OkKey.text(c, Ui.fit(kicker, kickerP, Ui.f(textW)), x, y, kickerP);
         y += Ui.f(24);
         if (titleL != null) {
             Ui.draw(c, titleL, x, y);
@@ -127,27 +129,27 @@ final class Billboard extends View {
         if (rating > 0) {
             Dark.icon(c, Dark.STAR, mx + Ui.f(11), base - Ui.f(8), Ui.f(22), star, star);
             String r = String.format(java.util.Locale.UK, "%.1f", rating);
-            c.drawText(r, mx + Ui.f(28), base, metaP);
+            OkKey.text(c, r, mx + Ui.f(28), base, metaP);
             mx += Ui.f(28) + metaP.measureText(r);
             if (!meta.isEmpty()) {
-                c.drawText(" · ", mx, base, metaP);
+                OkKey.text(c, " · ", mx, base, metaP);
                 mx += metaP.measureText(" · ");
             }
         }
         if (!meta.isEmpty()) {
             String m = Ui.fit(meta, metaP, Ui.f(textW) - (mx - x) - Ui.f(80));
-            c.drawText(m, mx, base, metaP);
+            OkKey.text(c, m, mx, base, metaP);
             mx += metaP.measureText(m) + Ui.f(14);
         }
         if (!age.isEmpty()) {
             String a = age.length() > 4 ? age.substring(0, 4) : age;
             float aw = ageP.measureText(a) + Ui.f(14);
             c.drawRoundRect(mx, base - Ui.f(22), mx + aw, base + Ui.f(5), Ui.f(4), Ui.f(4), ageBox);
-            c.drawText(a, mx + Ui.f(7), base - Ui.f(1), ageP);
+            OkKey.text(c, a, mx + Ui.f(7), base - Ui.f(1), ageP);
         }
         y = base + Ui.f(24);
         if (!note.isEmpty()) {
-            c.drawText(Ui.fit(note, noteP, Ui.f(textW)), x, y + Ui.f(10), noteP);
+            OkKey.text(c, Ui.fit(note, noteP, Ui.f(textW)), x, y + Ui.f(10), noteP);
             y += Ui.f(36);
         }
         if (plotL != null) {
@@ -162,7 +164,7 @@ final class Billboard extends View {
                 Dark.avatar(c, px, cy, r, cast.get(i), disc, initialsP);
             }
             float tx = cx + (cast.size() - 1) * Ui.f(32) + r + Ui.f(16);
-            c.drawText(Ui.fit(String.join(", ", cast), castP, Ui.f(textX + textW) - tx), tx, cy + Ui.f(8), castP);
+            OkKey.text(c, Ui.fit(String.join(", ", cast), castP, Ui.f(textX + textW) - tx), tx, cy + Ui.f(8), castP);
         }
     }
 }

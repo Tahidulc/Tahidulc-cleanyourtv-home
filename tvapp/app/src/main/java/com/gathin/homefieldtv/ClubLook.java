@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
@@ -326,7 +328,7 @@ final class ClubLook {
             if (n != null && !n.isEmpty()) {
                 number.setAlpha(a);
                 number.setTextSize(rad * 1.0f);
-                c.drawText(n, -number.measureText(n) / 2f, Cine.mid(number, 0f), number);
+                OkKey.text(c, n, -number.measureText(n) / 2f, Cine.mid(number, 0f), number);
             }
             c.restore();
         }
@@ -453,7 +455,7 @@ final class ClubLook {
             TextPaint t = chosen ? on : off;
             t.setAlpha(chosen ? ai : Math.round((Look07.L2 >>> 24) * a));
             float tw = t.measureText(words[i]) - t.getLetterSpacing() * t.getTextSize();
-            c.drawText(words[i], r.centerX() - tw / 2f, Type.centred(t, cy), t);
+            OkKey.text(c, words[i], r.centerX() - tw / 2f, Type.centred(t, cy), t);
             if (focused) {
                 float k = ring.getStrokeWidth() / 2f;
                 ring.setAlpha(ai);

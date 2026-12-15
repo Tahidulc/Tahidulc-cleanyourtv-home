@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -117,10 +119,10 @@ final class Pills {
             Frost.glass(c, R, hh, 1f);
         }
         p.setColor(on ? Look07.INK : Look07.L2);
-        c.drawText(text, x + pad, Type.centred(p, cy), p);
+        OkKey.text(c, text, x + pad, Type.centred(p, cy), p);
         if (n != null && !n.isEmpty()) {
             count.setColor(on ? Look07.INK3 : Look07.L3);
-            c.drawText(n, x + pad + p.measureText(text) + gap, Type.centred(count, cy), count);
+            OkKey.text(c, n, x + pad + p.measureText(text) + gap, Type.centred(count, cy), count);
         }
         return w;
     }
@@ -149,7 +151,7 @@ final class Pills {
             tx += is + Ui.f(14f);
         }
         p.setColor(ink);
-        c.drawText(text, tx, Type.centred(p, cy), p);
+        OkKey.text(c, text, tx, Type.centred(p, cy), p);
         return w;
     }
 
@@ -166,6 +168,12 @@ final class Pills {
     /** A remote key's chip in a hint ("OK"), 30 high: white at 18 % with a hairline. */
     static float key(Canvas c, float x, float cy, String k) {
         prepare();
+        if ("OK".equals(k)) {
+            // the remote's OK key, drawn: a round button as the middle of the D-pad
+            float d = Ui.f(32f);
+            OkKey.draw(c, x + d / 2f, cy, d, 0xFFFFFFFF, 0x4DFFFFFF, 0xFF11131A);
+            return d;
+        }
         float h = Ui.f(30f), w = Math.max(Ui.f(38f), key.measureText(k) + Ui.f(18f));
         R.set(x, cy - h / 2f, x + w, cy + h / 2f);
         FILL.setColor(0x2EFFFFFF);
@@ -173,14 +181,14 @@ final class Pills {
         LINE.setStrokeWidth(Math.max(1f, Ui.f(1f)));
         LINE.setColor(0x4DFFFFFF);
         c.drawRoundRect(R, h / 2f, h / 2f, LINE);
-        c.drawText(k, R.centerX() - key.measureText(k) / 2f, Type.centred(key, cy), key);
+        OkKey.text(c, k, R.centerX() - key.measureText(k) / 2f, Type.centred(key, cy), key);
         return w;
     }
 
     /** A hint's words after its key (19 px, L2). */
     static float hint(Canvas c, float x, float cy, String text) {
         prepare();
-        c.drawText(text, x, Type.centred(hint, cy), hint);
+        OkKey.text(c, text, x, Type.centred(hint, cy), hint);
         return hint.measureText(text);
     }
 
@@ -202,7 +210,7 @@ final class Pills {
         c.drawRoundRect(R, Ui.f(Look07.R_CHIP), Ui.f(Look07.R_CHIP), LINE);
         int was = chip.getColor();
         if (ink) chip.setColor(Look07.INK2);
-        c.drawText(text, x + Ui.f(CHIP_PAD), Type.centred(chip, cy), chip);
+        OkKey.text(c, text, x + Ui.f(CHIP_PAD), Type.centred(chip, cy), chip);
         chip.setColor(was);
         return w;
     }
@@ -217,7 +225,7 @@ final class Pills {
         LINE.setStrokeWidth(Math.max(1f, Ui.f(1f)));
         LINE.setColor(0x40FFFFFF);
         c.drawRoundRect(R, Ui.f(7f), Ui.f(7f), LINE);
-        c.drawText(text, x + Ui.f(CHIP_FILLED_PAD), Type.centred(chipFilled, cy), chipFilled);
+        OkKey.text(c, text, x + Ui.f(CHIP_FILLED_PAD), Type.centred(chipFilled, cy), chipFilled);
         return w;
     }
 
@@ -230,7 +238,7 @@ final class Pills {
         c.drawRoundRect(R, Ui.f(8f), Ui.f(8f), FILL);
         FILL.setColor(Look07.L1);
         c.drawCircle(x + Ui.f(12f) + dot / 2f, cy, dot / 2f, FILL);
-        c.drawText("LIVE", x + Ui.f(12f) + dot + Ui.f(7f), Type.centred(live, cy), live);
+        OkKey.text(c, "LIVE", x + Ui.f(12f) + dot + Ui.f(7f), Type.centred(live, cy), live);
         return w;
     }
 
@@ -244,7 +252,7 @@ final class Pills {
         c.drawRoundRect(R, h / 2f, h / 2f, FILL);
         FILL.setColor(Look07.RED);
         c.drawCircle(x + Ui.f(12f) + dot / 2f, cy, dot / 2f, FILL);
-        c.drawText(t, x + Ui.f(12f) + dot + Ui.f(7f), Type.centred(liveOn, cy), liveOn);
+        OkKey.text(c, t, x + Ui.f(12f) + dot + Ui.f(7f), Type.centred(liveOn, cy), liveOn);
         return w;
     }
 
@@ -261,7 +269,7 @@ final class Pills {
         FILL.setColor(0x6B000000);
         c.drawRoundRect(R, h / 2f, h / 2f, FILL);
         if (bell) Icons07.draw(c, Icons07.BELL, x + Ui.f(12f) + Ui.f(8f), cy, Ui.f(16f), Look07.L1);
-        c.drawText(text, x + Ui.f(12f) + bw, Type.centred(time, cy), time);
+        OkKey.text(c, text, x + Ui.f(12f) + bw, Type.centred(time, cy), time);
         return w;
     }
 
@@ -273,7 +281,7 @@ final class Pills {
         FILL.setColor(0xEBFFFFFF);
         c.drawRoundRect(R, Ui.f(Look07.R_CHIP), Ui.f(Look07.R_CHIP), FILL);
         small.setColor(Look07.INK);
-        c.drawText(text, R.left + Ui.f(7f), Type.centred(small, R.centerY()), small);
+        OkKey.text(c, text, R.left + Ui.f(7f), Type.centred(small, R.centerY()), small);
         return w;
     }
 
@@ -285,7 +293,7 @@ final class Pills {
         FILL.setColor(Look07.AMBER);
         c.drawRoundRect(R, Ui.f(Look07.R_CHIP), Ui.f(Look07.R_CHIP), FILL);
         small.setColor(Look07.AMBER_INK);
-        c.drawText(text, x + Ui.f(8f), Type.centred(small, R.centerY()), small);
+        OkKey.text(c, text, x + Ui.f(8f), Type.centred(small, R.centerY()), small);
         small.setColor(Look07.INK);
         return w;
     }
@@ -297,7 +305,7 @@ final class Pills {
         R.set(x, cy - h / 2f, x + w, cy + h / 2f);
         FILL.setColor(0x80000000);
         c.drawRoundRect(R, Ui.f(Look07.R_CHIP), Ui.f(Look07.R_CHIP), FILL);
-        c.drawText(text, x + Ui.f(8f), Type.centred(rating, cy), rating);
+        OkKey.text(c, text, x + Ui.f(8f), Type.centred(rating, cy), rating);
         return w;
     }
 
@@ -308,7 +316,7 @@ final class Pills {
         R.set(x, cy - h / 2f, x + w, cy + h / 2f);
         FILL.setColor(0x33FFFFFF);
         c.drawRoundRect(R, Ui.f(Look07.R_CHIP), Ui.f(Look07.R_CHIP), FILL);
-        c.drawText(text, x + Ui.f(8f), Type.centred(chipFilled, cy), chipFilled);
+        OkKey.text(c, text, x + Ui.f(8f), Type.centred(chipFilled, cy), chipFilled);
         return w;
     }
 
@@ -357,17 +365,17 @@ final class Pills {
         float is = Ui.f(Look07.BACK_ICON);
         Icons07.draw(c, Icons07.LEFT, x + is / 2f, cy, is, Look07.L3);
         float tx = x + is + Ui.f(Look07.BACK_GAP);
-        c.drawText(text, tx, Type.centred(back, cy), back);
+        OkKey.text(c, text, tx, Type.centred(back, cy), back);
         return tx - x + back.measureText(text);
     }
 
     /** A shelf's title (30 px bold) and a quieter word after it, on one baseline. */
     static float section(Canvas c, float x, float baseline, String title, String quiet) {
         prepare();
-        c.drawText(title, x, baseline, section);
+        OkKey.text(c, title, x, baseline, section);
         float w = section.measureText(title);
         if (quiet == null || quiet.isEmpty()) return w;
-        c.drawText(quiet, x + w + Ui.f(16f), baseline, after);
+        OkKey.text(c, quiet, x + w + Ui.f(16f), baseline, after);
         return w + Ui.f(16f) + after.measureText(quiet);
     }
 
@@ -375,7 +383,7 @@ final class Pills {
     static float label(Canvas c, float x, float baseline, String caps, int colour) {
         prepare();
         label.setColor(colour);
-        c.drawText(caps, x, baseline, label);
+        OkKey.text(c, caps, x, baseline, label);
         return label.measureText(caps);
     }
 }

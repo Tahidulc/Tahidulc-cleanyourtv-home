@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
@@ -383,7 +385,7 @@ final class GroupsPanel extends View {
             }
             if (e.kind == HEADING) {
                 label07.setColor(on ? Look07.INK2 : Look07.AMBER);
-                c.drawText(e.fitted(label07, x1 - x0 - Ui.f(96f)), r.left + Ui.f(18f), Type.centred(label07, cy), label07);
+                OkKey.text(c, e.fitted(label07, x1 - x0 - Ui.f(96f)), r.left + Ui.f(18f), Type.centred(label07, cy), label07);
                 chevron.setColor(on ? Look07.INK2 : Look07.L3);
                 chevron.setStrokeWidth(Math.max(1f, Ui.f(2.5f)));
                 Ui.chevron(c, r.right - Ui.f(26f), cy, Ui.f(8f), e.folded ? Ui.DOWN : Ui.UP, chevron);
@@ -391,7 +393,7 @@ final class GroupsPanel extends View {
                 TextPaint p = on ? groupOn07 : group07;
                 p.setColor(on ? Look07.INK : chosen ? Look07.L1 : Look07.L2);
                 float tx = r.left + Ui.f(e.kind == GROUP ? 30f : 18f);
-                c.drawText(e.fitted(p, r.right - tx - Ui.f(i == focus && liftFrom >= 0 ? 60f : 18f)), tx, Type.centred(p, cy), p);
+                OkKey.text(c, e.fitted(p, r.right - tx - Ui.f(i == focus && liftFrom >= 0 ? 60f : 18f)), tx, Type.centred(p, cy), p);
             }
             if (i == focus && liftFrom >= 0) MoveMode.drawLifted(c, r, r.right - Ui.f(36f), cy);
         }
@@ -421,7 +423,7 @@ final class GroupsPanel extends View {
             else if (current != null && current.equals(e.tag) && e.kind != HEADING) Focus.selected(c, r);
             if (e.kind == HEADING) {
                 headP.setColor(Palette.TEXT1);
-                c.drawText(e.fitted(headP, Ui.f(W - HEAD_X - 96)), x0 + Ui.f(HEAD_X), Type.centred(headP, cy), headP);
+                OkKey.text(c, e.fitted(headP, Ui.f(W - HEAD_X - 96)), x0 + Ui.f(HEAD_X), Type.centred(headP, cy), headP);
                 chevron.setColor(Palette.TEXT2);
                 chevron.setStrokeWidth(Math.max(1f, Ui.f(3f)));
                 Ui.chevron(c, x1 - Ui.f(68), cy, Ui.f(10), e.folded ? Ui.DOWN : Ui.UP, chevron);
@@ -429,7 +431,7 @@ final class GroupsPanel extends View {
                 TextPaint p = e.kind == BOLD ? boldP : groupP;
                 p.setColor(Palette.TEXT1);
                 float tx = e.kind == BOLD ? HEAD_X : e.kind == PLAIN ? PLAIN_X : GROUP_X;
-                c.drawText(e.fitted(p, Ui.f(W - tx - (i == focus && liftFrom >= 0 ? 96 : 48))), x0 + Ui.f(tx), Type.centred(p, cy), p);
+                OkKey.text(c, e.fitted(p, Ui.f(W - tx - (i == focus && liftFrom >= 0 ? 96 : 48))), x0 + Ui.f(tx), Type.centred(p, cy), p);
             }
             // Lifted (Move group): raised, its edge in the accent, ▲▼ at its right.
             if (i == focus && liftFrom >= 0) MoveMode.drawLifted(c, r, x1 - Ui.f(68), cy);

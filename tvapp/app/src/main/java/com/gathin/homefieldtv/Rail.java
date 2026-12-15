@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -198,8 +200,8 @@ final class Rail extends View {
             tv.setColor(Palette.alpha(Palette.TEXT2, Math.round(((Palette.TEXT2 >>> 24) & 0xFF) * open)));
             c.save();
             c.clipRect(0, 0, right, h);
-            c.drawText("Homefield", Ui.f(LABEL_X), Ui.f(84), name);
-            c.drawText("TV", Ui.f(LABEL_X + 1), Ui.f(120), tv);
+            OkKey.text(c, "Homefield", Ui.f(LABEL_X), Ui.f(84), name);
+            OkKey.text(c, "TV", Ui.f(LABEL_X + 1), Ui.f(120), tv);
             c.restore();
         }
 
@@ -218,7 +220,7 @@ final class Rail extends View {
                 label.setColor(Palette.alpha(Palette.TEXT1, Math.round(((Palette.TEXT1 >>> 24) & 0xFF) * open)));
                 c.save();
                 c.clipRect(0, 0, right - Ui.f(INSET), h);
-                c.drawText(NAMES[id], Ui.f(LABEL_X), Type.centred(label, cy), label);
+                OkKey.text(c, NAMES[id], Ui.f(LABEL_X), Type.centred(label, cy), label);
                 c.restore();
             }
         }

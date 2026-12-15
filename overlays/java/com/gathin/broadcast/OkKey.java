@@ -179,6 +179,87 @@ public final class OkKey extends Drawable {
         line(c, text, cx - width(text, p, gap) / 2f, y, p, gap, fill, ring, ink);
     }
 
+    /**
+     * Pure: where a hint's words name the remote's OK key, as the start of each such "OK". It is the key when it is a
+     * word on its own and reads as one: the whole line ("OK"); "OK:", "OK," or "OK ·"; "OK" then two spaces
+     * (a hint's gap); "OK" then a word in lower case ("OK to", "OK plays", "OK on"); or after "Hold", "Long", "press",
+     * "Press" or "then". Not "OK!" or "OK Computer": a title's own word stays as it is.
+     */
+    public static int[] keysIn(String s) {
+        if (s == null || s.length() < 2 || s.indexOf("OK") < 0) return NONE;
+        int[] out = new int[4];
+        int n = 0;
+        for (int i = s.indexOf("OK"); i >= 0; i = s.indexOf("OK", i + 2)) {
+            if (i > 0 && Character.isLetterOrDigit(s.charAt(i - 1))) continue;
+            if (i > 0 && s.charAt(i - 1) == '[') continue;
+            int j = i + 2;
+            if (j < s.length() && Character.isLetterOrDigit(s.charAt(j))) continue;
+            if (!reads(s, i, j)) continue;
+            if (n == out.length) out = java.util.Arrays.copyOf(out, n * 2);
+            out[n++] = i;
+        }
+        return n == 0 ? NONE : java.util.Arrays.copyOf(out, n);
+    }
+
+    private static final int[] NONE = new int[0];
+
+    private static boolean reads(String s, int i, int j) {
+        if (i == 0 && j == s.length()) return true;
+        String before = s.substring(0, i).trim();
+        for (String w : new String[]{"Hold", "Long", "press", "Press", "then", "hold"}) {
+            if (before.endsWith(w) && (before.length() == w.length() || !Character.isLetter(before.charAt(before.length() - w.length() - 1)))) return true;
+        }
+        if (j == s.length()) return false;
+        char a = s.charAt(j);
+        if (a == ':' || a == ',' || a == ')') return true;
+        if (a != ' ') return false;
+        if (j + 1 >= s.length()) return false;
+        char b = s.charAt(j + 1);
+        if (b == ' ' || b == '·' || b == ' ') return true;
+        return Character.isLowerCase(b);
+    }
+
+    /**
+     * Draws a line of words as Canvas.drawText(s, x, y, p) would, but with each "OK" that names the remote's key (keysIn)
+     * drawn as the key: a round button as wide as the word was (so a line's layout is unchanged), in the words' colour,
+     * its "OK" cut in dark (light words) or white (dark words). Honours p's alignment. Main thread.
+     */
+    public static void text(Canvas c, String s, float x, float y, Paint p) {
+        int[] at = keysIn(s);
+        if (at.length == 0) {
+            c.drawText(s, x, y, p);
+            return;
+        }
+        Paint.Align align = p.getTextAlign();
+        float keyW = p.measureText("OK");
+        float total = 0f;
+        int from = 0;
+        for (int i : at) {
+            total += p.measureText(s, from, i) + keyW;
+            from = i + 2;
+        }
+        total += p.measureText(s, from, s.length());
+        float left = align == Paint.Align.CENTER ? x - total / 2f : align == Paint.Align.RIGHT ? x - total : x;
+        p.setTextAlign(Paint.Align.LEFT);
+        int col = p.getColor();
+        float lum = (0.299f * ((col >> 16) & 0xFF) + 0.587f * ((col >> 8) & 0xFF) + 0.114f * (col & 0xFF)) / 255f;
+        int alpha = (col >>> 24) & 0xFF;
+        int ink = ((lum > 0.55f ? 0x11131A : 0xFFFFFF)) | (alpha << 24);
+        float d = Math.min(keyW, p.getTextSize() * 1.3f), cy = y - p.getTextSize() * 0.36f;
+        from = 0;
+        for (int i : at) {
+            if (i > from) {
+                c.drawText(s, from, i, left, y, p);
+                left += p.measureText(s, from, i);
+            }
+            draw(c, left + keyW / 2f, cy, d, col, 0, ink);
+            left += keyW;
+            from = i + 2;
+        }
+        if (from < s.length()) c.drawText(s, from, s.length(), left, y, p);
+        p.setTextAlign(align);
+    }
+
     @Override public void draw(Canvas c) {
         float d = Math.min(getBounds().width(), getBounds().height());
         draw(c, paint, getBounds().exactCenterX(), getBounds().exactCenterY(), d, ink, ground);

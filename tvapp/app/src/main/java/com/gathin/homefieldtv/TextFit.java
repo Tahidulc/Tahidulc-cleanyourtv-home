@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Canvas;
 import android.text.TextPaint;
 
@@ -144,7 +146,7 @@ final class TextFit {
         if (end <= from) return 0f;
         c.drawText(m.text, from, end, x, y, paint);
         float w = m.width(from, end);
-        c.drawText(ELLIPSIS, x + w, y, paint);
+        OkKey.text(c, ELLIPSIS, x + w, y, paint);
         return w + ellipsis;
     }
 

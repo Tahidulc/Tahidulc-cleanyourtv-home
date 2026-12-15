@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -752,7 +754,7 @@ final class ChannelList extends FrameLayout implements GroupsPanel.Host {
                     dateFor = date;
                     dateW = dateP.measureText(date);
                 }
-                c.drawText(date, Ui.f(1880f) - dateW, Ui.f(46f), dateP);
+                OkKey.text(c, date, Ui.f(1880f) - dateW, Ui.f(46f), dateP);
                 if (f != null) drawInfo(c, f, fs, now, VIDEO_X, PREVIEW_CARD_Y, VIDEO_W, false, moving);
             } else if (!groupsOpen && f != null) {
                 drawInfo(c, f, fs, now, CARD_X, CARD_Y, CARD_W, true, moving);
@@ -933,7 +935,7 @@ final class ChannelList extends FrameLayout implements GroupsPanel.Host {
             // Its time, the catch-up mark beside it (still in the archive), its title.
             float cy = Ui.f(y + 24.5f), base = Type.centred(progP, cy);
             timeP.setColor(on ? AMBER : lit ? 0xD9FFFFFF : 0x80FFFFFF);
-            c.drawText(Words.hm(s.start[k]), Ui.f(TL_X + TL_WORDS), base, timeP);
+            OkKey.text(c, Words.hm(s.start[k]), Ui.f(TL_X + TL_WORDS), base, timeP);
             if (kept) Icons07.draw(c, Icons07.CATCHUP, Ui.f(TL_X + TL_WORDS + TL_TIME_W + 10f), cy, Ui.f(17f), lit ? Look07.L1 : 0xA6FFFFFF);
             float tx = Ui.f(TL_X + TL_WORDS + TL_TIME_W + 16f + markRoom), end = right - Ui.f(18f);
             boolean bell = !past && !on && Reminders.has(getContext(), ch.key, s.start[k]);
@@ -1041,7 +1043,7 @@ final class ChannelList extends FrameLayout implements GroupsPanel.Host {
                     line.setStrokeWidth(sw);
                     line.setColor(0x73FFFFFF);
                     c.drawRoundRect(o, Ui.f(7f), Ui.f(7f), line);
-                    c.drawText(infoChip, cx + Ui.f(9f), Type.centred(chipP, cy), chipP);
+                    OkKey.text(c, infoChip, cx + Ui.f(9f), Type.centred(chipP, cy), chipP);
                 }
             }
             y += 24f;
@@ -1062,7 +1064,7 @@ final class ChannelList extends FrameLayout implements GroupsPanel.Host {
             } else {
                 Icons07.draw(c, Icons07.CATCHUP, x + Ui.f(14f) + mark / 2f, cy, mark, Look07.L1);
             }
-            c.drawText(word, x + Ui.f(14f) + mark + Ui.f(8f), Type.centred(pillP, cy), pillP);
+            OkKey.text(c, word, x + Ui.f(14f) + mark + Ui.f(8f), Type.centred(pillP, cy), pillP);
         }
     }
 }

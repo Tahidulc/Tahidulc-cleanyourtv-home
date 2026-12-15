@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.text.StaticLayout;
@@ -102,20 +104,20 @@ final class VodHero extends View {
         if (!rating.isEmpty()) mx += Chips.grey(c, mx, Ui.f(y - 10f), rating) + Ui.f(32);
         metaP.setColor(Palette.TEXT2);
         String m = meta + (tag.isEmpty() ? "" : (meta.isEmpty() ? "" : "  •  ") + tag);
-        c.drawText(Ui.fit(m, metaP, Ui.f(x + w) - mx), mx, Ui.f(y), metaP);
+        OkKey.text(c, Ui.fit(m, metaP, Ui.f(x + w) - mx), mx, Ui.f(y), metaP);
         y += 54f;
         // Cast and Director: their labels in grey, the names lined up after the longer label.
         labelP.setColor(Palette.TEXT2);
         float labelW = Math.max(cast.isEmpty() ? 0f : labelP.measureText("Cast:"), director.isEmpty() ? 0f : labelP.measureText("Director:"));
         float vx = x0 + labelW + Ui.f(14);
         if (!cast.isEmpty()) {
-            c.drawText("Cast:", x0, Ui.f(y), labelP);
-            c.drawText(Ui.fit(cast, nameP, Ui.f(x + w) - vx), vx, Ui.f(y), nameP);
+            OkKey.text(c, "Cast:", x0, Ui.f(y), labelP);
+            OkKey.text(c, Ui.fit(cast, nameP, Ui.f(x + w) - vx), vx, Ui.f(y), nameP);
             y += 38f;
         }
         if (!director.isEmpty()) {
-            c.drawText("Director:", x0, Ui.f(y), labelP);
-            c.drawText(Ui.fit(director, nameP, Ui.f(x + w) - vx), vx, Ui.f(y), nameP);
+            OkKey.text(c, "Director:", x0, Ui.f(y), labelP);
+            OkKey.text(c, Ui.fit(director, nameP, Ui.f(x + w) - vx), vx, Ui.f(y), nameP);
             y += 38f;
         }
         if (!cast.isEmpty() || !director.isEmpty()) y += 16f;

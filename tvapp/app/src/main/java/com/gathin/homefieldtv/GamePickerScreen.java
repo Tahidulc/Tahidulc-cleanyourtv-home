@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -240,9 +242,9 @@ final class GamePickerScreen extends Screen {
             c.drawRoundRect(r, rad, rad, sheet);
             c.drawRoundRect(r, rad, rad, edge);
             float x = left + Ui.f(PAD), w = right - left - 2 * Ui.f(PAD);
-            c.drawText("Choose a game", x, top + Ui.f(52), titleP);
+            OkKey.text(c, "Choose a game", x, top + Ui.f(52), titleP);
             String sub = read ? "Any game today, whatever the channel  ·  the board stays on it until full time" : "Reading today's games";
-            c.drawText(sub, x, top + Ui.f(86), subP);
+            OkKey.text(c, sub, x, top + Ui.f(86), subP);
             // the rows, the remote's kept in sight
             float y0 = top + Ui.f(TOP_H), y1 = bottom - Ui.f(PAD);
             float yAt = 0, hAt = 0, total = 0;
@@ -265,7 +267,7 @@ final class GamePickerScreen extends Screen {
                 y += rh;
             }
             c.restore();
-            if (total - scroll > view) c.drawText("⌄", right - Ui.f(PAD + 16), bottom - Ui.f(10), hintP);
+            if (total - scroll > view) OkKey.text(c, "⌄", right - Ui.f(PAD + 16), bottom - Ui.f(10), hintP);
         }
 
         private void drawRow(Canvas c, GamePick.Row row, float x, float y, float w, float rh, boolean focus, String pin) {
@@ -280,11 +282,11 @@ final class GamePickerScreen extends Screen {
                 case GamePick.SEARCH: {
                     if (!focus) c.drawRoundRect(r, rad, rad, field);
                     String t = row.title.isEmpty() ? "Search for a team  ·  OK to type" : "Search: " + row.title;
-                    c.drawText(t, x + Ui.f(16), baseline(mid, row.title.isEmpty() ? hintP : rowP), row.title.isEmpty() ? hintP : rowP);
+                    OkKey.text(c, t, x + Ui.f(16), baseline(mid, row.title.isEmpty() ? hintP : rowP), row.title.isEmpty() ? hintP : rowP);
                     break;
                 }
                 case GamePick.AUTO: {
-                    c.drawText("Automatic: the channel's own game", x + Ui.f(16), baseline(mid, rowP), rowP);
+                    OkKey.text(c, "Automatic: the channel's own game", x + Ui.f(16), baseline(mid, rowP), rowP);
                     if (pin == null) drawPinMark(c, x + w - Ui.f(20), mid);
                     break;
                 }
@@ -294,14 +296,14 @@ final class GamePickerScreen extends Screen {
                     drawBadge(c, row.slug, row.title, bx, mid - s / 2f, s);
                     String t = row.kind == GamePick.CHANNEL ? "ON THIS CHANNEL" : row.title.toUpperCase(java.util.Locale.ROOT);
                     headP.setColor(row.kind == GamePick.CHANNEL ? 0xFF32D74B : 0xCCFFFFFF);
-                    c.drawText(t, bx + s + Ui.f(14), baseline(mid, headP), headP);
+                    OkKey.text(c, t, bx + s + Ui.f(14), baseline(mid, headP), headP);
                     break;
                 }
                 case GamePick.GAME:
                     drawGame(c, row.game, x, mid, w, row.game.id.equals(pin));
                     break;
                 default: {
-                    c.drawText(row.title, x + Ui.f(16), baseline(mid, hintP), hintP);
+                    OkKey.text(c, row.title, x + Ui.f(16), baseline(mid, hintP), hintP);
                 }
             }
         }
@@ -309,18 +311,18 @@ final class GamePickerScreen extends Screen {
         private void drawGame(Canvas c, Game g, float x, float mid, float w, boolean pinned) {
             float crest = Ui.f(CREST), statusW = Ui.f(110), centre = x + (w - statusW) / 2f, scoreW = Ui.f(120);
             String score = GamePick.middle(g, ZoneId.systemDefault());
-            c.drawText(score, centre - scoreP.measureText(score) / 2f, baseline(mid, scoreP), scoreP);
+            OkKey.text(c, score, centre - scoreP.measureText(score) / 2f, baseline(mid, scoreP), scoreP);
             // home: its name up to the score, its crest at the left
             float hx = x + Ui.f(8);
             drawCrest(c, g.homeLogo, g.home, g.homeColor, hx, mid - crest / 2f, crest);
             float nameRight = centre - scoreW / 2f, nameLeft = hx + crest + Ui.f(12);
             String hn = ellipsize(g.homeName, nameRight - nameLeft);
-            c.drawText(hn, nameRight - teamP.measureText(hn), baseline(mid, teamP), teamP);
+            OkKey.text(c, hn, nameRight - teamP.measureText(hn), baseline(mid, teamP), teamP);
             // away: from the score, its crest before the status
             float ax = x + w - statusW - crest - Ui.f(8);
             drawCrest(c, g.awayLogo, g.away, g.awayColor, ax, mid - crest / 2f, crest);
             float aLeft = centre + scoreW / 2f;
-            c.drawText(ellipsize(g.awayName, ax - Ui.f(12) - aLeft), aLeft, baseline(mid, teamP), teamP);
+            OkKey.text(c, ellipsize(g.awayName, ax - Ui.f(12) - aLeft), aLeft, baseline(mid, teamP), teamP);
             // the minute, HT, FT or the kick-off's day; a red dot for live, the pin's green
             String st = GamePick.status(g);
             float sx = x + w - statusW + Ui.f(14);
@@ -329,7 +331,7 @@ final class GamePickerScreen extends Screen {
                 sx += Ui.f(18);
             }
             statusP.setColor(g.state == Game.LIVE ? 0xFFFFFFFF : 0xB3FFFFFF);
-            c.drawText(ellipsizeP(st, statusP, x + w - sx - (pinned ? Ui.f(26) : 0)), sx, baseline(mid, statusP), statusP);
+            OkKey.text(c, ellipsizeP(st, statusP, x + w - sx - (pinned ? Ui.f(26) : 0)), sx, baseline(mid, statusP), statusP);
             if (pinned) drawPinMark(c, x + w - Ui.f(8), mid);
         }
 
@@ -350,7 +352,7 @@ final class GamePickerScreen extends Screen {
             c.drawCircle(x + s / 2f, y + s / 2f, s / 2f, disc);
             abbrP.setColor(ink(bg));
             String a = abbr == null ? "" : abbr.length() > 4 ? abbr.substring(0, 4) : abbr;
-            c.drawText(a, x + s / 2f - abbrP.measureText(a) / 2f, baseline(y + s / 2f, abbrP), abbrP);
+            OkKey.text(c, a, x + s / 2f - abbrP.measureText(a) / 2f, baseline(y + s / 2f, abbrP), abbrP);
         }
 
         /** A competition's badge: its monogram on its colour (CompIcons), as the board's own drawn badge. */
@@ -361,7 +363,7 @@ final class GamePickerScreen extends Screen {
             String m = CompIcons.monogram(slug, name);
             if (m == null) m = "";
             if (m.length() > 3) m = m.substring(0, 3);
-            c.drawText(m, x + s / 2f - monoP.measureText(m) / 2f, baseline(y + s / 2f, monoP), monoP);
+            OkKey.text(c, m, x + s / 2f - monoP.measureText(m) / 2f, baseline(y + s / 2f, monoP), monoP);
         }
 
         private String ellipsize(String s, float room) {

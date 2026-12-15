@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -433,7 +435,7 @@ final class PosterArt {
         c.drawRoundRect(tmp, u * 0.025f, u * 0.025f, pill);
         ratingP.setColor(Palette.ACCENT_INK);
         ratingP.setAlpha(alpha);
-        c.drawText(it.line, tmp.left + pad, tmp.centerY() + ratingP.getTextSize() * 0.36f, ratingP);
+        OkKey.text(c, it.line, tmp.left + pad, tmp.centerY() + ratingP.getTextSize() * 0.36f, ratingP);
     }
 
     /** TorBox's cloud and New at the top left; the picture's chip and the Dolby mark at the top right. */
@@ -455,7 +457,7 @@ final class PosterArt {
             c.drawRoundRect(tmp, rad, rad, pill);
             badgeP.setColor(Palette.ACCENT_INK);
             badgeP.setAlpha(alpha);
-            c.drawText(it.badge, tmp.left + u * 0.05f, tmp.centerY() + badgeP.getTextSize() * 0.36f, badgeP);
+            OkKey.text(c, it.badge, tmp.left + u * 0.05f, tmp.centerY() + badgeP.getTextSize() * 0.36f, badgeP);
         }
         String q = chip(t.bestPicture());
         float right = x + w - m;
@@ -466,7 +468,7 @@ final class PosterArt {
             white.setAlpha(alpha);
             c.drawRoundRect(tmp, rad, rad, white);
             chipP.setAlpha(alpha);
-            c.drawText(q, tmp.left + u * 0.035f, tmp.centerY() + chipP.getTextSize() * 0.36f, chipP);
+            OkKey.text(c, q, tmp.left + u * 0.035f, tmp.centerY() + chipP.getTextSize() * 0.36f, chipP);
             right = tmp.left - u * 0.035f;
         }
         Bitmap mark = t.anyDolbyVision() ? dolbyVision : t.anyAtmos() ? atmos : null;
@@ -496,7 +498,7 @@ final class PosterArt {
         }
         captionP.setColor(Palette.TEXT1);
         captionP.setAlpha(alpha);
-        c.drawText(it.underTitle, x + u * 0.05f, y + cap / 2f + captionP.getTextSize() * 0.36f, captionP);
+        OkKey.text(c, it.underTitle, x + u * 0.05f, y + cap / 2f + captionP.getTextSize() * 0.36f, captionP);
     }
 
     /** Pure-ish: words cut to fit a width with ".." as the other app cuts its captions. */

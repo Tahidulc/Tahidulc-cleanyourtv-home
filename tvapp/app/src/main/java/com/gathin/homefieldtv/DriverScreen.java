@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
@@ -448,16 +450,16 @@ final class DriverScreen extends Screen {
         private void drawNext(Canvas c) {
             if (gpName.isEmpty()) return;
             float lx = x(930f);
-            c.drawText("NEXT GRAND PRIX", lx, Type.centred(headP, x(262f)), headP);
-            c.drawText(gpShown, lx, x(314f), gpP);
+            OkKey.text(c, "NEXT GRAND PRIX", lx, Type.centred(headP, x(262f)), headP);
+            OkKey.text(c, gpShown, lx, x(314f), gpP);
             float y = x(351f);
             if (!gpDays.isEmpty()) {
-                c.drawText(gpDays, lx, y, smallP);
+                OkKey.text(c, gpDays, lx, y, smallP);
                 y += x(30.5f);
             }
-            if (!gpCircuit.isEmpty()) c.drawText(Ui.fit(gpCircuit, smallP, x(470f)), lx, y, smallP);
+            if (!gpCircuit.isEmpty()) OkKey.text(c, Ui.fit(gpCircuit, smallP, x(470f)), lx, y, smallP);
             if (started) {
-                c.drawText("Under way", x(1780f) - gpP.measureText("Under way"), x(314f), gpP);
+                OkKey.text(c, "Under way", x(1780f) - gpP.measureText("Under way"), x(314f), gpP);
                 return;
             }
             for (int i = 0; i < 3; i++) {
@@ -465,8 +467,8 @@ final class DriverScreen extends Screen {
                 r.set(left, x(252f), left + x(112f), x(364f));
                 Frost.glass(c, r, x(28f), 1f);
                 float cx = r.centerX();
-                c.drawText(UNITS[i], cx - unitP.measureText(UNITS[i]) / 2f, Type.centred(unitP, x(279f)), unitP);
-                c.drawText(count[i], cx - countP.measureText(count[i]) / 2f, x(340f), countP);
+                OkKey.text(c, UNITS[i], cx - unitP.measureText(UNITS[i]) / 2f, Type.centred(unitP, x(279f)), unitP);
+                OkKey.text(c, count[i], cx - countP.measureText(count[i]) / 2f, x(340f), countP);
             }
         }
 
@@ -477,7 +479,7 @@ final class DriverScreen extends Screen {
             // His number, huge, italic and faded behind him.
             if (!s.number.isEmpty()) {
                 bigNumber.setAlpha(Math.round(0x24 * alpha));
-                c.drawText(s.number, x(150f + d * 300f), x(636f), bigNumber);
+                OkKey.text(c, s.number, x(150f + d * 300f), x(636f), bigNumber);
             }
             // The car from the side, breaking out past the card's right edge; the driver over the card's left half.
             drawCar(c, s, x(900f + d * 640f), x(1040f), x(1120f), alpha);
@@ -500,7 +502,7 @@ final class DriverScreen extends Screen {
             int n = (races ? 1 : 0) + (points ? 1 : 0) + (podiums ? 1 : 0);
             // Laid out from the foot up, as the mock-ups' block sits 54 px over the card's foot.
             float y = 946f - n * 77.6f - Math.max(0, n - 1) * 12f;
-            if (!s.head.isEmpty()) c.drawText(s.head, sx, Type.centred(headP, x(y - 33.4f + 9.7f)), headP);
+            if (!s.head.isEmpty()) OkKey.text(c, s.head, sx, Type.centred(headP, x(y - 33.4f + 9.7f)), headP);
             if (races) y = figure(c, sx, y, "Grands Prix", s.races);
             if (points) y = figure(c, sx, y, "Points", st.points);
             if (podiums) figure(c, sx, y, "Podiums", s.podiums);
@@ -510,7 +512,7 @@ final class DriverScreen extends Screen {
             c.save();
             c.translate(tx, x(555f));
             c.scale(s.teamSize, s.teamSize);
-            c.drawText(s.team, 0, 0, teamP);
+            OkKey.text(c, s.team, 0, 0, teamP);
             c.restore();
             float tileL = tx + (teamP.measureText(s.team) - teamP.getLetterSpacing() * teamP.getTextSize()) * s.teamSize + x(24f);
             r.set(tileL, x(460f), tileL + x(104f), x(564f));
@@ -523,7 +525,7 @@ final class DriverScreen extends Screen {
             float nx = tx, cy = x(622f);
             if (!s.number.isEmpty()) {
                 numberP.setAlpha(wa);
-                c.drawText(s.number, nx, Type.centred(numberP, cy) + x(2f), numberP);
+                OkKey.text(c, s.number, nx, Type.centred(numberP, cy) + x(2f), numberP);
                 nx += numberP.measureText(s.number) + x(16f);
             }
             Bitmap flag = s.flag == null ? null : Pics.get(s.flag, Ui.px(54f), Ui.px(36f), Pics.CROP, redraw);
@@ -532,17 +534,17 @@ final class DriverScreen extends Screen {
                 nx += x(54f) + x(16f);
             }
             nameP.setAlpha(wa);
-            c.drawText(s.name, nx, Type.centred(nameP, cy), nameP);
+            OkKey.text(c, s.name, nx, Type.centred(nameP, cy), nameP);
             if (!s.facts.isEmpty()) {
                 factsP.setAlpha(Math.round(0xD9 * words));
-                c.drawText(s.facts, tx, Type.centred(factsP, x(675f)), factsP);
+                OkKey.text(c, s.facts, tx, Type.centred(factsP, x(675f)), factsP);
             }
         }
 
         /** One of the season's figures from y (design px): its label and its value; the next one's y. */
         private float figure(Canvas c, float sx, float y, String label, String value) {
-            c.drawText(label, sx, Type.centred(labelP, x(y + 11.5f)), labelP);
-            c.drawText(value, sx, x(y + 23f + 46f), valueP);
+            OkKey.text(c, label, sx, Type.centred(labelP, x(y + 11.5f)), labelP);
+            OkKey.text(c, value, sx, x(y + 23f + 46f), valueP);
             return y + 77.6f + 12f;
         }
 
@@ -617,7 +619,7 @@ final class DriverScreen extends Screen {
                     }
                     if (!s.initials.isEmpty()) {
                         initialsP.setAlpha(Math.round(220 * alpha));
-                        c.drawText(s.initials, cx - initialsP.measureText(s.initials) / 2f, x(800f), initialsP);
+                        OkKey.text(c, s.initials, cx - initialsP.measureText(s.initials) / 2f, x(800f), initialsP);
                     }
                 }
             }

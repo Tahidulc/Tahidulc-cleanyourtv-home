@@ -1,5 +1,7 @@
 package com.gathin.homefieldtv;
 
+import com.gathin.broadcast.OkKey;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
@@ -150,9 +152,9 @@ final class WhosWatchingScreen extends Screen {
             c.drawRect(0, 0, w, h, glow);
             float ms = Ui.f(Look07.MARK), mx = Ui.f(Look07.BRAND_X), my = Ui.f(56f);
             Dark.mark(c, mx, my, ms, mark, markInk);
-            c.drawText("Homefield", mx + ms + Ui.f(Look07.BRAND_GAP), Type.centred(brand, my + ms / 2f), brand);
+            OkKey.text(c, "Homefield", mx + ms + Ui.f(Look07.BRAND_GAP), Type.centred(brand, my + ms / 2f), brand);
             String q = "Who's watching?";
-            c.drawText(q, w / 2f - title.measureText(q) / 2f, Type.centred(title, Ui.f(270f)), title);
+            OkKey.text(c, q, w / 2f - title.measureText(q) / 2f, Type.centred(title, Ui.f(270f)), title);
 
             int n = places();
             float first = 960f - (n - 1) * STEP / 2f;
@@ -175,10 +177,10 @@ final class WhosWatchingScreen extends Screen {
                 TextPaint np = on ? nameOn : name;
                 String label = Ui.fit(p.name, np, Ui.f(STEP - 24f));
                 float ny = on ? NAME_Y + 38f : NAME_Y;
-                c.drawText(label, cx - np.measureText(label) / 2f, Type.centred(np, Ui.f(ny)), np);
+                OkKey.text(c, label, cx - np.measureText(label) / 2f, Type.centred(np, Ui.f(ny)), np);
                 if (p.kids) {
                     String s = "PIN to leave";
-                    c.drawText(s, cx - sub.measureText(s) / 2f, Type.centred(sub, Ui.f(ny + 38f)), sub);
+                    OkKey.text(c, s, cx - sub.measureText(s) / 2f, Type.centred(sub, Ui.f(ny + 38f)), sub);
                 }
             }
             // Manage profiles.
@@ -202,7 +204,7 @@ final class WhosWatchingScreen extends Screen {
             c.drawLine(cx, cy - a, cx, cy + a, plus);
             TextPaint p = on ? nameOn : add;
             String s = "Add profile";
-            c.drawText(s, cx - p.measureText(s) / 2f, Type.centred(p, Ui.f(on ? NAME_Y + 38f : NAME_Y)), p);
+            OkKey.text(c, s, cx - p.measureText(s) / 2f, Type.centred(p, Ui.f(on ? NAME_Y + 38f : NAME_Y)), p);
         }
     }
 }

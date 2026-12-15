@@ -386,6 +386,11 @@ public class LoadingRingTest {
         @Override public void drawText(String t, float x, float y, Paint p) {
             said.add(t);
         }
+
+        /** A line drawn in parts around the OK key (OkKey.text): each part as it is drawn, the key as "OK". */
+        @Override public void drawText(String t, int start, int end, float x, float y, Paint p) {
+            said.add(t.substring(start, end));
+        }
     }
 
     private static Object catalogueWas;
@@ -430,7 +435,7 @@ public class LoadingRingTest {
             field(VodActivity.class, "error").set(v, "It didn't play. OK to try again.");
             w = new Words();
             overlay.draw(w);
-            assertTrue(w.said.contains("It didn't play. OK to try again."));
+            assertTrue(w.said.toString(), String.join("", w.said).contains("It didn't play. OK to try again."));
             assertFalse(v.ring.wanted());
         } finally {
             field(Catalog.class, "instance").set(null, catalogueWas);
