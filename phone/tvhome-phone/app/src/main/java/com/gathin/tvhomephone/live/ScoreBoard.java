@@ -3983,7 +3983,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         intro.play(right, () -> {
             if (intro != lineupsIntro) return;
             introGone(intro, false);
-            showLineupsPop(d, venue, kickoffAt);
+            // the card straight after, without the fixture page the poster has just said
+            showLineupsPop(d, venue, kickoffAt, true);
         });
         h.postDelayed(() -> { if (intro == lineupsIntro) introSwish(right); },
                 com.gathin.broadcast.LineupsIntro.SHOW_MS - com.gathin.broadcast.PopUps.UNFOLD_MS);
@@ -4032,8 +4033,14 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      * (LineupsCard.showFor), in and out as the launcher's.
      */
     private void showLineupsPop(com.gathin.broadcast.LineupsBar.Data d, String venue, long kickoffAt) {
+        showLineupsPop(d, venue, kickoffAt, false);
+    }
+
+    /** afterCover: the players' poster has just been up (the fixture page left out: LineupsCard.fixture). */
+    private void showLineupsPop(com.gathin.broadcast.LineupsBar.Data d, String venue, long kickoffAt, boolean afterCover) {
         ViewGroup parent = pop.getParent() instanceof ViewGroup ? (ViewGroup) pop.getParent() : null;
         com.gathin.broadcast.LineupsCard.Data data = d == null ? null : com.gathin.broadcast.LineupsCard.from(d, venue, kickoffAt);
+        if (data != null) data.afterCover = afterCover;
         long shows = data == null ? 0 : com.gathin.broadcast.LineupsCard.showFor(data);
         if (shows <= 0 || parent == null || !running || small || !boardUp() || frameW <= 0) {
             dropping = false;

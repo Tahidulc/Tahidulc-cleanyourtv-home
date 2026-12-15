@@ -333,6 +333,15 @@ public final class LineupsBar extends View {
     }
 
     /**
+     * Pure: the colour a side's players are shown in today (opaque), else fallback: the body of the kit its board gave it
+     * (TilesBoard.choose: the kit ESPN's line-ups name for the game, its "away" one included, else the clash rule's), never
+     * a guess of our own. The line-ups' cards, silhouettes and poster all take it from here.
+     */
+    public static int wornColour(Team t, int fallback) {
+        return t == null || t.kit == null ? fallback : 0xFF000000 | t.kit.body;
+    }
+
+    /**
      * Pure: a side from ESPN's line-up rows (P_*): its starters by line (the keeper, then each line from the back as its
      * formation counts them, each as the bar shows it, right to left as the side plays), each with his position in the
      * formation's place, and its subs.
