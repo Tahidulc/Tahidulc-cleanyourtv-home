@@ -76,7 +76,8 @@ final class ReminderCard {
     static void show(Context c, Reminders.Reminder r) {
         TvActivity in = front == null ? null : front.get();
         if (in != null && !in.isFinishing()) {
-            in.push(new ReminderScreen(in, r));
+            // One set from Coming up: its own card (the Homefield sports card, OK watches it).
+            in.push(r.isGame() && ComingUpTv.marked(in, r.game) ? new ComingUpCard(in, r) : new ReminderScreen(in, r));
             return;
         }
         Context app = c.getApplicationContext();

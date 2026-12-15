@@ -78,9 +78,11 @@ final class SportsScreen {
     /** A tablet with the room: the two columns side by side and each column (null on a phone: one column). */
     private LinearLayout columns, leftColumn, rightColumn;
     /** The sections down the left column (football); the rest go down the right. */
-    private static final java.util.Set<String> LEFT = new java.util.HashSet<>(java.util.Arrays.asList("live", "clubs", "today", "coming"));
+    private static final java.util.Set<String> LEFT = new java.util.HashSet<>(java.util.Arrays.asList("live", "upnext", "clubs", "today", "coming"));
     /** Each section by its key, in the page's order. */
     private final Map<String, Section> sections = new LinkedHashMap<>();
+    /** Coming up on your channels' cards (ComingUpView's row). */
+    private com.gathin.broadcast.ComingUpView upNext;
     private String under = "Manchester";
     private int spinnerFor = -1;
     private boolean tableFull;
@@ -202,6 +204,26 @@ final class SportsScreen {
         }
 
         section("live", null, null, null);
+        // Coming up on your channels: the games still to come (or on) on the family's channels, cards to swipe between;
+        // a tap sets a reminder, or plays a game on now (ComingUpPhone). The whole width, the next card peeking.
+        Section next = section("upnext", "Coming up on your channels", null, null);
+        upNext = new com.gathin.broadcast.ComingUpView(c, com.gathin.broadcast.ComingUpView.ROW, false);
+        upNext.setPics(new com.gathin.tvhomephone.live.ComingUpPics(c, upNext::picturesChanged));
+        upNext.setHost(new com.gathin.broadcast.ComingUpView.Host() {
+            @Override public boolean isSet(com.gathin.broadcast.ComingUp.Panel p) {
+                return ComingUpPhone.isSet(c, p);
+            }
+
+            @Override public void press(com.gathin.broadcast.ComingUp.Panel p) {
+                ComingUpPhone.press(c, p);
+                upNext.changed(p);
+            }
+
+            @Override public void closed() {
+                // a row: always there
+            }
+        });
+        next.box.addView(upNext, next.box.indexOfChild(next.body), new LinearLayout.LayoutParams(-1, -2));
         section("clubs", "Your clubs", null, null);
         section("today", "Today", Competitions.logo("eng.1"), OnTv.FOOTBALL).chipName = "Football";
         section("ontv", "Live sport on TV", null, null);
@@ -1057,6 +1079,16 @@ final class SportsScreen {
             v.add(card);
         }
         fill("golf", v);
+    }
+
+    // ---- coming up on your channels ---------------------------------------------------------------------------------
+
+    /** Coming up's cards under Live now (none: the section hidden). */
+    void upNext(List<com.gathin.broadcast.ComingUp.Panel> panels) {
+        Section s = sections.get("upnext");
+        if (s == null || upNext == null) return;
+        upNext.setPanels(panels);
+        s.box.setVisibility(panels == null || panels.isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     // ---- football coming up ----------------------------------------------------------------------------------------

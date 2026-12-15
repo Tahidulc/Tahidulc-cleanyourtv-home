@@ -535,6 +535,15 @@ final class BoardPrefs {
         prefs(c).edit().putBoolean(key, on).apply();
     }
 
+    /** Coming up: the games on the family's channels in a match's build-up and after it (ComingUp.KEY; synced as board.comingup): on unless off. */
+    static boolean comingUpOn(Context c) {
+        return prefs(c).getBoolean(com.gathin.broadcast.ComingUp.KEY, true);
+    }
+
+    static void setComingUpOn(Context c, boolean on) {
+        prefs(c).edit().putBoolean(com.gathin.broadcast.ComingUp.KEY, on).apply();
+    }
+
     /** The classic line-ups before kick-off: on unless off. */
     static boolean lineupsOn(Context c) {
         return prefs(c).getBoolean("lineups", true);

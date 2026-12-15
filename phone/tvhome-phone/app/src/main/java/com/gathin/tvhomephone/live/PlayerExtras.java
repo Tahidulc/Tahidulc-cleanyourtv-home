@@ -512,6 +512,11 @@ final class PlayerExtras implements LiveAlerts.Listener {
         return overlay != null && overlay.closeLineups();
     }
 
+    /** Coming up's panels up over the picture: Back closes them, the channel playing on. */
+    boolean closeComingUp() {
+        return overlay != null && overlay.closeComingUp();
+    }
+
     /** The ad-break screen's cards: a key for them (true when taken), Back letting a picked card go. */
     boolean adBreakKey(android.view.KeyEvent e) {
         return overlay != null && overlay.adBreakKey(e);

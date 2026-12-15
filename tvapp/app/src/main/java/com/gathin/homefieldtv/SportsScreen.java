@@ -17,6 +17,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 
+import com.gathin.broadcast.ComingUp;
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Guide;
@@ -78,6 +79,11 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             SECTION_NAMES = {"Live", "Today", "Tomorrow", "Yesterday", "Tables", "F1 & more"};
     /** Where the remote is: the pills, today's games, a game's two clubs, the leagues, a table, the drivers. */
     static final int PILLS = 1, LIST = 2, SIDES = 3, LEAGUES = 4, TABLE = 5, DRIVERS = 6;
+    /** Coming up on your channels: its row of panels under Live now (Live and Today). */
+    static final int COMING = 7;
+    /** Coming up's panels across the list at once, and their size (a share of the pop-up's). */
+    static final int COMING_ACROSS = 3;
+    static final float COMING_K = 0.78f;
 
     private Hub hub;
     /** The over-apps question, the first time a reminder is set (the guide's). */
@@ -88,6 +94,10 @@ final class SportsScreen extends Screen implements DialogCard.Host {
     int pill = TODAY;
     /** The games the section shows (Live, Today, Tomorrow, Yesterday); today's every game; the other days' as read. */
     private List<SportsData.Item> items = new ArrayList<>(), today = new ArrayList<>();
+    /** Coming up on your channels (ComingUpTv: the games on the family's channels), the panel the remote is on. */
+    List<ComingUp.Panel> coming = new ArrayList<>();
+    int comingFocus;
+    private boolean comingAsking;
     private final Map<Integer, List<SportsData.Item>> days = new HashMap<>();
     private final Set<Integer> dayAsking = new HashSet<>();
     int focus;
@@ -124,6 +134,49 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         loading = false;
         focus = 0;
         if (hub != null) hub.laidOut();
+    }
+
+    /** For previews and tests: Coming up's panels as if read. */
+    void previewComing(List<ComingUp.Panel> list) {
+        coming = new ArrayList<>(list);
+        comingFocus = 0;
+        if (hub != null) hub.laidOut();
+    }
+
+    /** Whether the page shows Coming up's row: on Live and Today, with games on the family's channels. */
+    boolean comingShown() {
+        return (section == LIVE || section == TODAY) && !coming.isEmpty();
+    }
+
+    /** Pure: where Coming up's row goes in a list: before its first game not live (directly under Live now). */
+    static int comingAt(List<SportsData.Item> list) {
+        int i = 0;
+        while (i < list.size() && list.get(i).live) i++;
+        return i;
+    }
+
+    /** Coming up's panels read (off the main thread, kept a few minutes: ComingUpTv), once the list is in. */
+    private void askComing() {
+        if (comingAsking || Exec.inline) return;
+        comingAsking = true;
+        Exec.io(() -> {
+            List<ComingUp.Panel> got;
+            try {
+                got = ComingUpTv.load(tv, null);
+            } catch (RuntimeException e) {
+                got = new ArrayList<>();
+            }
+            List<ComingUp.Panel> list = got;
+            Exec.main(() -> {
+                comingAsking = false;
+                String was = comingFocus < coming.size() ? coming.get(comingFocus).key : "";
+                coming = new ArrayList<>(list);
+                comingFocus = 0;
+                for (int i = 0; i < coming.size(); i++) if (coming.get(i).key.equals(was)) comingFocus = i;
+                if (zone == COMING && !comingShown()) zone = LIST;
+                if (hub != null) hub.laidOut();
+            });
+        });
     }
 
     /** For previews and tests: a league's table and clubs as if read. */
@@ -280,6 +333,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             }
         }
         if (done && showing) {
+            askComing();
             h.removeCallbacks(refresh);
             h.postDelayed(refresh, REFRESH_MS);
         }
@@ -406,7 +460,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         if (listSection(s)) {
             items = listFor(s);
             focus = 0;
-            if (zone == SIDES) zone = LIST;
+            if (zone == SIDES || zone == COMING && !comingShown()) zone = LIST;
             if (hub != null) hub.laidOut();
             askChannelsSoon();
         }
@@ -480,6 +534,9 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             case DRIVERS:
                 used = driversKey(code);
                 break;
+            case COMING:
+                used = comingKey(code);
+                break;
             default:
                 used = listKey(code);
                 break;
@@ -501,6 +558,8 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
                 zone = home();
+                // Coming up's row at the list's top (nothing live, or nothing listed): the remote on it first.
+                if (zone == LIST && comingShown() && (items.isEmpty() || comingAt(items) == 0 && focus == 0)) zone = COMING;
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
                 toTabs();
@@ -511,13 +570,17 @@ final class SportsScreen extends Screen implements DialogCard.Host {
     }
 
     private boolean listKey(int code) {
+        boolean row = comingShown();
+        int at = comingAt(items);
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_UP:
-                if (focus > 0) focus--;
+                if (row && focus == at) zone = COMING;
+                else if (focus > 0) focus--;
                 else up();
                 break;
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (focus < items.size() - 1) focus++;
+                if (row && focus == at - 1) zone = COMING;
+                else if (focus < items.size() - 1) focus++;
                 break;
             case KeyEvent.KEYCODE_DPAD_LEFT:
                 return true;
@@ -537,6 +600,41 @@ final class SportsScreen extends Screen implements DialogCard.Host {
     private void up() {
         zone = PILLS;
         pill = section;
+    }
+
+    /** Coming up's row: Left and Right go along it, Up and Down back to the games either side of it. */
+    private boolean comingKey(int code) {
+        int at = comingAt(items);
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+                if (comingFocus > 0) comingFocus--;
+                return true;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                if (comingFocus < coming.size() - 1) comingFocus++;
+                return true;
+            case KeyEvent.KEYCODE_DPAD_UP:
+                if (at > 0) {
+                    zone = LIST;
+                    focus = at - 1;
+                } else {
+                    up();
+                }
+                return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                if (at < items.size()) {
+                    zone = LIST;
+                    focus = at;
+                    askChannelsSoon();
+                }
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /** The panel the remote is on in Coming up's row, or null. */
+    ComingUp.Panel comingOn() {
+        return zone == COMING && comingFocus >= 0 && comingFocus < coming.size() ? coming.get(comingFocus) : null;
     }
 
     private boolean sidesKey(int code) {
@@ -682,6 +780,15 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             case DRIVERS:
                 if (driver >= 0 && driver < drivers.size()) tv.push(new DriverScreen(tv, new ArrayList<>(drivers), driver, weekend));
                 return;
+            case COMING: {
+                // OK on a panel: its reminder set or taken off (the same as Hold OK on its row), or a game on now watched.
+                ComingUp.Panel p = comingOn();
+                if (p == null) return;
+                boolean ask = ComingUpTv.press(tv, p);
+                hub.reminded();
+                if (ask && tv.isTop(this)) GuideActions.ask(tv, dialog);
+                return;
+            }
             default: {
                 SportsData.Item it = chosen();
                 if (it != null) tv.push(new GameScreen(tv, it, channels.get(it.key)));
@@ -917,7 +1024,17 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             rowY = new float[items.size()];
             float y = 0;
             String last = "";
+            boolean row = comingShown();
+            int at = comingAt(items);
+            comingY = -1f;
+            forgetComing();
             for (int i = 0; i < items.size(); i++) {
+                if (row && i == at) {
+                    if (y > 0) y += HEAD_GAP;
+                    comingY = y;
+                    y += comingH();
+                    last = "";
+                }
                 String s = sectionOf(items.get(i));
                 if (!s.equals(last)) {
                     if (!last.isEmpty()) y += HEAD_GAP;
@@ -929,6 +1046,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 rowY[i] = y;
                 y += ROW + ROW_GAP;
             }
+            if (row && at >= items.size()) comingY = y > 0 ? y + HEAD_GAP : 0f;
             for (float[] hd : heads) headWords.add(sectionOf(items.get((int) hd[1])) + " · " + (int) hd[2]);
             looks.clear();
             for (SportsData.Item it : items) looks.put(it, look(it));
@@ -939,6 +1057,83 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         void channelsKnown() {
             bigFor = null;
             invalidate();
+        }
+
+        // ---- Coming up on your channels ----
+
+        /** Coming up's row: its place from the list's top (-1: none), its heading's height, the panels' first in sight. */
+        private float comingY = -1f;
+        private static final float COMING_HEAD = 50f;
+        private int comingFirst;
+        private com.gathin.broadcast.ComingUpArt comingArt;
+        /** Each panel drawn (by its place in the row), and what for (focused, its reminder): drawn again when that changes. */
+        private final Map<Integer, Bitmap> comingDrawn = new HashMap<>();
+        private final Map<Integer, String> comingFor = new HashMap<>();
+        private final TextPaint comingHintP = Type.paint(17f, Type.MEDIUM, Look07.L3);
+        private final Paint comingChev = Dark.line(0x99FFFFFF, 2.5f);
+        private final Runnable comingPics = () -> {
+            forgetComing();
+            invalidate();
+        };
+
+        /** The row's height in design px: its heading and a panel at COMING_K with its ring's room. */
+        private float comingH() {
+            return COMING_HEAD + (com.gathin.broadcast.ComingUpArt.H + 2f * com.gathin.broadcast.ComingUpArt.RING) * COMING_K + 12f;
+        }
+
+        private void forgetComing() {
+            for (Bitmap b : comingDrawn.values()) b.recycle();
+            comingDrawn.clear();
+            comingFor.clear();
+        }
+
+        /** The hub's own row for the panel the remote is on (its colours and words on the big card), else the list's. */
+        private SportsData.Item comingItem() {
+            ComingUp.Panel p = comingOn();
+            if (p != null) {
+                for (SportsData.Item it : items) if (it.key.equals(p.key)) return it;
+                if (p.tag instanceof SportsData.Item) return (SportsData.Item) p.tag;
+            }
+            return chosen();
+        }
+
+        /** Coming up's heading ("COMING UP ON YOUR CHANNELS", the OK key's hint at its right) and its panels, three across. */
+        private void drawComing(Canvas c, float top) {
+            float y = top + comingY;
+            if (y > 1090f || y + comingH() < LIST_TOP - 20f) return;
+            float cy = x(y + 6f + 9.7f);
+            c.drawText("COMING UP ON YOUR CHANNELS", x(LIST_X + 10f), Type.centred(headP, cy), headP);
+            String hint = "[OK]  on a game sets a reminder";
+            float gap = x(6f), hw = com.gathin.broadcast.OkKey.width(hint, comingHintP, gap);
+            com.gathin.broadcast.OkKey.line(c, hint, x(LIST_X + LIST_W - 10f) - hw, Type.centred(comingHintP, cy), comingHintP, gap,
+                    0xFFFFFFFF, 0, 0xFF16225C);
+            if (comingArt == null) comingArt = new com.gathin.broadcast.ComingUpArt(getContext(), java.time.ZoneId.systemDefault());
+            int n = coming.size();
+            comingFirst = ComingUp.first(comingFocus, n, COMING_ACROSS, comingFirst);
+            float k = x(1f) * COMING_K, ring = com.gathin.broadcast.ComingUpArt.RING * COMING_K;
+            float slot = (com.gathin.broadcast.ComingUpArt.W + 2f * com.gathin.broadcast.ComingUpArt.RING) * COMING_K;
+            float spare = Math.max(0f, LIST_W - COMING_ACROSS * slot) / Math.max(1, COMING_ACROSS - 1);
+            long now = System.currentTimeMillis();
+            for (int i = comingFirst; i < Math.min(n, comingFirst + COMING_ACROSS); i++) {
+                ComingUp.Panel p = coming.get(i);
+                boolean focused = !onBar && zone == COMING && i == comingFocus, set = ComingUpTv.isSet(tv, p);
+                String want = focused + "|" + set + "|" + p.live;
+                Bitmap b = comingDrawn.get(i);
+                if (b == null || !want.equals(comingFor.get(i))) {
+                    if (b != null) b.recycle();
+                    b = comingArt.panel(p, k, focused, set, true, now,
+                            (url, w, hh) -> Exec.inline ? null : Pics.get(url, w, hh, Pics.FIT, comingPics));
+                    comingDrawn.put(i, b);
+                    comingFor.put(i, want);
+                }
+                float px = LIST_X - ring + (i - comingFirst) * (slot + spare);
+                c.drawBitmap(b, x(px), x(y + COMING_HEAD - ring), bmp);
+            }
+            // More either side: a chevron at the row's edge.
+            if (comingFirst > 0) Ui.chevron(c, x(LIST_X - 30f), x(y + COMING_HEAD + slot * 0.75f), x(14f), Ui.LEFT, comingChev);
+            if (comingFirst + COMING_ACROSS < n) {
+                Ui.chevron(c, x(LIST_X + LIST_W + 14f), x(y + COMING_HEAD + slot * 0.75f), x(14f), Ui.RIGHT, comingChev);
+            }
         }
 
         private String sectionOf(SportsData.Item it) {
@@ -1128,10 +1323,11 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             subtitle(c, listWords(section, reading, items.isEmpty(), todayWords));
             SportsData.Item on = !onBar && (zone == LIST || zone == SIDES) ? chosen() : null;
             boolean moving = rowLift.step(on);
-            if (items.isEmpty() || rowY.length != items.size()) return moving;
-            // Kept in sight round the remote.
-            float fy = focus < rowY.length ? rowY[focus] : 0f;
-            listScroll.to(Math.max(0f, fy - 330f));
+            boolean row = comingShown() && comingY >= 0f;
+            if ((items.isEmpty() || rowY.length != items.size()) && !row) return moving;
+            // Kept in sight round the remote (Coming up's row whole at the list's top while the remote is on it).
+            float fy = zone == COMING && row ? comingY : focus < rowY.length ? rowY[focus] : 0f;
+            listScroll.to(Math.max(0f, zone == COMING && row ? fy : fy - 330f));
             moving |= listScroll.step();
             float top = LIST_TOP - listScroll.value();
             c.save();
@@ -1155,7 +1351,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             }
             // The lifted row last, over its neighbours.
             int lifted = -1;
-            for (int i = 0; i < items.size(); i++) {
+            for (int i = 0; i < items.size() && i < rowY.length; i++) {
                 float y = top + rowY[i];
                 if (y > 1090f || y < LIST_TOP - ROW - 20f) continue;
                 if (items.get(i) == rowLift.on()) {
@@ -1165,8 +1361,9 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 row(c, items.get(i), y);
             }
             if (lifted >= 0) row(c, items.get(lifted), top + rowY[lifted]);
+            if (row) drawComing(c, top);
             c.restore();
-            SportsData.Item it = chosen();
+            SportsData.Item it = zone == COMING ? comingItem() : chosen();
             if (it != null) bigCard(c, it);
             return moving;
         }
@@ -1430,17 +1627,22 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 c.drawText(stepWords, bx + x(20f), Type.centred(stepP, cy), stepP);
                 y += 22f;
             }
-            int hz = zone == SIDES ? SIDES : LIST;
-            if (hintFor != it || hintZone != hz || hintSide != side) {
+            int hz = zone == SIDES ? SIDES : zone == COMING ? COMING : LIST, hs = zone == COMING ? comingFocus : side;
+            if (hintFor != it || hintZone != hz || hintSide != hs) {
                 hintFor = it;
                 hintZone = hz;
-                hintSide = side;
+                hintSide = hs;
                 String hint = zone == SIDES ? "OK  Open " + (side == 0 ? it.home : it.away) + "'s page: the squad and the players"
                         : football(it) ? "OK  The game's page  ·  Right  Its clubs' pages" : "OK  Open the game's page, live in step with your channel";
                 // A game still to start: hold OK for its kick-off reminder (as in the guide).
                 if (zone != SIDES && KickOffs.has(tv, it)) hint = "OK  The game's page  ·  Hold OK  Cancel the kick-off reminder";
                 else if (zone != SIDES && KickOffs.upcoming(it, System.currentTimeMillis())) {
                     hint = (football(it) ? "OK  The game's page  ·  Right  Its clubs" : "OK  The game's page") + "  ·  Hold OK  Remind me at kick-off";
+                }
+                ComingUp.Panel cp = comingOn();
+                if (cp != null) {
+                    hint = cp.live ? "OK  Watch it on " + cp.channel : ComingUpTv.isSet(tv, cp) ? "OK  Take the reminder off"
+                            : "OK  Remind me 5 min before, on " + cp.channel;
                 }
                 hintWords = Ui.fit(hint, hintP, bw);
             }

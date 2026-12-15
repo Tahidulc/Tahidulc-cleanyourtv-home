@@ -247,7 +247,8 @@ public class HoldOkMenuTest {
                 "Family predictions:  ‹  On  ›  ·  OK: predict the score before kick-off",
                 "Goal replay card:  ‹  On  ›  ·  how a goal happened, half a minute after it",
                 "Live table:  ‹  On  ›  ·  as it stands, once a game, late on or after a big goal",
-                "Full-time summary:  ‹  On  ›  ·  the score, scorers, man of the match and the table"}, BoardMenu.menuLines(m));
+                "Full-time summary:  ‹  On  ›  ·  the score, scorers, man of the match and the table",
+                "Coming up pop-ups:  ‹  On  ›  ·  games on your channels, before and after a match"}, BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));
         assertEquals("Live, no delay", BoardMenu.usualWords(0));

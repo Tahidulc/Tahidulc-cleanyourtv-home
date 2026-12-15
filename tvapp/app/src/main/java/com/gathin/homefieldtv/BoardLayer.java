@@ -124,6 +124,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     final BoardPicks picks;
     /** The story cards: a goal's How it happened, the live table, the full-time summary (BoardStories). */
     final BoardStories stories;
+    /** Coming up: the games on the family's channels, in the match's build-up and after it (BoardComingUp). */
+    final BoardComingUp comingUp;
     private final LogoCover logo;
     private final Card card;
     /** The scoreboard and logo menu (OK held in plain playback). */
@@ -289,6 +291,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         addView(bug, new LayoutParams(1, 1));
         stories = new BoardStories(tv, storiesHost);
         addView(stories.view, new LayoutParams(1, 1));
+        comingUp = new BoardComingUp(tv, comingUpHost);
+        addView(comingUp.view, new LayoutParams(-1, -1));
         card = new Card(tv);
         addView(card, new LayoutParams(-1, -1));
         menuArt = new CoverArt(tv);
@@ -579,6 +583,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         fullTimeStep(now);
         picks.step(now, picksBusy(), boardRect, getWidth(), getHeight(), bug::preStripLook);
         storiesTick(now);
+        comingUpTick(now);
         varTick(now);
         // The family's alert switches for this game, from the launcher (AlertSwitches), now and then while there is one.
         if (game != null) AlertSwitches.refresh(getContext(), game.id, game.slug);
@@ -597,6 +602,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         endFullTime();
         picks.away();
         stories.gone();
+        comingUp.gone();
         letGo();
         nextFind = now;
         card.away();
@@ -3062,7 +3068,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         @Override public boolean busy() {
             long t = SystemClock.uptimeMillis();
             return pageUp(t) || restartWaiting() || popupShowing() || statsRun.view.isOut() || dropping || drop.isOut() || !drops.isEmpty()
-                    || lineupsBar != null || ftDue != null && !stories.holdsFullTime(ftDue.g.id);
+                    || lineupsBar != null || ftDue != null && !stories.holdsFullTime(ftDue.g.id) || comingUp.busy();
         }
 
         @Override public com.gathin.broadcast.AsSeen.Picture picture() {
@@ -3122,6 +3128,40 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return Motion.light();
         }
     };
+
+    // ---- Coming up (BoardComingUp) -------------------------------------------------------------------------------------
+
+    /** What Coming up asks of the board. */
+    private final BoardComingUp.Host comingUpHost = new BoardComingUp.Host() {
+        @Override public Game game() {
+            return game;
+        }
+
+        @Override public boolean clear() {
+            return started && !covered && BoardLayer.this.clear() && !menu.open && !editor.open && moving == 0 && !centreOpen()
+                    && !picks.panel.open && !card.asking;
+        }
+
+        @Override public boolean busy() {
+            long t = SystemClock.uptimeMillis();
+            return pageUp(t) || restartWaiting() || popupShowing() || statsRun.view.isOut() || dropping || drop.isOut() || !drops.isEmpty()
+                    || lineupsBar != null || ftDue != null || stories.busy() || drop.showingLineups();
+        }
+
+        @Override public Channel playing() {
+            return ch;
+        }
+    };
+
+    /** Each second: Coming up when its time has come (never the board's own second if it fails). */
+    private void comingUpTick(long now) {
+        try {
+            comingUp.tick(now);
+        } catch (RuntimeException e) {
+            Exec.trouble(e);
+            comingUp.gone();
+        }
+    }
 
     /** Each second: the story card whose time has come (never the board's own second if it fails). */
     private void storiesTick(long now) {
@@ -3265,7 +3305,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     /** Something of the board's moments up now, or on its way: a pop-up or page, one being made (for a while), the goal's due. */
     private boolean pageUp(long t) {
         return popup != null && !popup.isOver() || ftView != null || lineupsBar != null || restartDue() || goalOn() || pageBack != null
-                || stories.busy()
+                || stories.busy() || comingUp.busy()
                 || popupMaking && t - popupMakingAt < BoardKeep.MAKING_MS || lineupsMaking && t - lineupsMakingAt < BoardKeep.MAKING_MS
                 || goalMaking && t - goalMakingAt < BoardKeep.MAKING_MS;
     }
@@ -3860,7 +3900,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** Whether the board has the remote now: its menu is up, the editor, or it is being moved. */
     boolean takesKeys() {
-        return !covered && (moving != 0 || menu.open || editor.open || centreOpen() || picks.panel.open);
+        return !covered && (moving != 0 || menu.open || editor.open || centreOpen() || picks.panel.open || comingUp.busy());
     }
 
     /** Whether the scoreboard and logo menu is up. */
@@ -3916,6 +3956,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return true;
         }
         if (centreOpen()) return centre.view.ok();
+        if (comingUp.ok()) return true;
         if (stories.dismiss()) return true;
         if (card.asking) {
             lineUp();
@@ -3940,6 +3981,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (editor.open) return editor.key(code);
         if (picks.panel.open) return picks.panel.key(code);
         if (menu.open) return menu.key(code);
+        // Coming up's panels: Left and Right choose while they are up.
+        if (comingUp.key(code)) return true;
         // The match centre: the remote's while it is up; the info (TV data) key opens and closes it.
         if (code == KeyEvent.KEYCODE_TV_DATA_SERVICE) {
             if (centreOpen()) closeCentre(true);
@@ -3971,6 +4014,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             closeCentre(true);
             return true;
         }
+        if (comingUp.dismiss()) return true;
         if (stories.dismiss()) return true;
         if (card.getVisibility() == VISIBLE) {
             card.away();
@@ -4442,6 +4486,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.replay = BoardPrefs.storyOn(c, com.gathin.broadcast.Stories.KEY_REPLAY);
             m.liveTable = BoardPrefs.storyOn(c, com.gathin.broadcast.Stories.KEY_TABLE);
             m.ftCard = BoardPrefs.storyOn(c, com.gathin.broadcast.Stories.KEY_FT);
+            m.comingUp = BoardPrefs.comingUpOn(c);
             m.stats = BoardPrefs.statsOn(c);
             String[] group = com.gathin.broadcast.SideStats.GROUPS[Math.floorMod(statPick, com.gathin.broadcast.SideStats.GROUPS.length)];
             m.statName = group[1];
@@ -4518,6 +4563,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     BoardPrefs.setStoryOn(c, key, !BoardPrefs.storyOn(c, key));
                     break;
                 }
+                case BoardMenu.M_COMING_UP:
+                    BoardPrefs.setComingUpOn(c, !BoardPrefs.comingUpOn(c));
+                    if (!BoardPrefs.comingUpOn(c)) comingUp.gone();
+                    break;
                 case BoardMenu.M_STATS:
                     BoardPrefs.setStatsOn(c, !BoardPrefs.statsOn(c));
                     if (!BoardPrefs.statsOn(c)) statsRun.gone();

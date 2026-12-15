@@ -500,6 +500,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     final BoardStats statsPop;
     /** The story cards over the picture (BoardStories), added to the root by the host after the stats' pop-up. */
     final BoardStories stories;
+    /** Coming up: the games on the family's channels, in the match's build-up and after it (BoardComingUp), on the host's root. */
+    final BoardComingUp comingUp;
     /** The line-ups, as the TV's card, beside it. */
     final BoardLineups lineups;
     /** Under it: a penalty shootout's kicks while one is on. */
@@ -619,6 +621,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             draw(now);
             varTick(now);
             stories.tick(now);
+            comingUp.tick(now);
             // A pop-up on screen goes with the board's layer (the small window, the picture's own pop-ups over it).
             if (cur == pop && pop.isOut() && (view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0f)) hideDrop();
             h.postDelayed(this, 250);
@@ -688,6 +691,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         view.addView(bug, new FrameLayout.LayoutParams(-2, Math.round(30 * d)));
         // The story cards (a goal's "How it happened", the live table, the full-time summary): on the host's root.
         stories = new BoardStories(ctx, storiesHost());
+        comingUp = new BoardComingUp(ctx, comingUpHost());
     }
 
     // ---- where it stands, and the room round it -------------------------------------------------------------------
@@ -1114,6 +1118,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         held.clear();
         varHeld.clear();
         stories.gone();
+        comingUp.gone();
         PhoneKits.stop(src.kitRoot());
     }
 
@@ -1133,6 +1138,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             lineupsGone();
             under.gone();
             stories.gone();
+            comingUp.gone();
             PhoneKits.stop(src.kitRoot());   // a goal's shirt would cover the small picture
         }
     }
@@ -1561,7 +1567,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      */
     private void maybeShotMap(Game g) {
         if (small || preview || hidden || !shotMap(c) || g == null || g.id == null || !g.id.equals(shotsFor) || shots.isEmpty()) return;
-        if (dropping || mapView != null || lineupsUp() || statsUp() || bug.closing() || !boardUp() || stories.busy()) return;
+        if (dropping || mapView != null || lineupsUp() || statsUp() || bug.closing() || !boardUp() || stories.busy() || comingUp.busy()) return;
         String half = g.state == Game.POST ? "ft" : g.halftime ? "ht" : null;
         if (half == null || holdBreak) return;
         boolean statsDone = statsShown.contains(lastId + "|" + half) || statsPick(half).isEmpty();
@@ -1946,7 +1952,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      */
     private void maybeStats(Game g, long now) {
         if (!statsSideOn(c)) return;
-        if (small || preview || hidden || dropping || lineupsUp() || statsUp() || bug.closing() || !boardUp() || stories.busy()) return;
+        if (small || preview || hidden || dropping || lineupsUp() || statsUp() || bug.closing() || !boardUp() || stories.busy() || comingUp.busy()) return;
         if (!lastId.equals(statsFor) || now - goalShownAt < 90_000L || statsNow().isEmpty()) return;
         boolean pre = g.state == Game.PRE;
         if (!pre && screen.ahead(now)) return;
@@ -2184,7 +2190,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             bug.weather(sky);
         }
         // The stats wait: something out beside the board, a goal just in, the scores ahead of the picture.
-        if (!statsSideOn(c) || dropping || lineupsUp() || statsUp() || bug.closing() || stories.busy()) return;
+        if (!statsSideOn(c) || dropping || lineupsUp() || statsUp() || bug.closing() || stories.busy() || comingUp.busy()) return;
         if (now - goalShownAt < 90_000L || screen.ahead(now)) return;
         // The quick line after a card or a substitution, its fouls as the picture has them.
         if (quick != null) {
@@ -2316,7 +2322,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             @Override public boolean busy() {
                 return dropping || cur.isOut() || statsUp() || lineupsUp() || mapView != null || bug.closing()
                         || why.getVisibility() == View.VISIBLE || introBusy.getAsBoolean() || play.holding(System.currentTimeMillis())
-                        || replayAway || view.getAlpha() < 1f;
+                        || replayAway || view.getAlpha() < 1f || comingUp.busy();
             }
 
             @Override public com.gathin.broadcast.AsSeen.Picture picture() {
@@ -2370,6 +2376,28 @@ public final class ScoreBoard implements LiveAlerts.Listener {
 
             @Override public boolean still() {
                 return com.gathin.tvhomephone.glass.Motion.reduced(c);
+            }
+        };
+    }
+
+    // ---- Coming up (BoardComingUp) ------------------------------------------------------------------------------------
+
+    private BoardComingUp.Host comingUpHost() {
+        return new BoardComingUp.Host() {
+            @Override public Game game() {
+                Game g = storyGame;
+                return mode == FOOTBALL_MODE && g != null && g.id != null && g.id.equals(lastId) ? g : null;
+            }
+
+            @Override public boolean clear() {
+                return !small && !preview && !hidden && view.getVisibility() == View.VISIBLE && comingUp.view.getParent() != null
+                        && frameW > 0 && frameH > 0;
+            }
+
+            @Override public boolean busy() {
+                return dropping || cur.isOut() || statsUp() || lineupsUp() || mapView != null || bug.closing()
+                        || why.getVisibility() == View.VISIBLE || introBusy.getAsBoolean() || play.holding(System.currentTimeMillis())
+                        || replayAway || view.getAlpha() < 1f || stories.busy();
             }
         };
     }
