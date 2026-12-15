@@ -342,8 +342,8 @@ public final class LineupsIntro extends View {
 
     /**
      * A side's player in his box {l, t, r, b} (box): a wash of his side's kit rising from the foot behind him; his photo
-     * filling the box (fillBox), clipped to it, with his number on a box in the kit at the panel's edge; without a photo
-     * his side's crest whole in the open part of his half (beside the pill), the number box with it; without either a
+     * filling the box (fillBox), clipped to it, with no shirt number; without a photo
+     * his side's crest whole in the open part of his half (beside the pill); without either a
      * silhouette in the kit (its number on its chest) filling the box as a photo would. s: the design's scale.
      */
     private static void player(Canvas c, Paint p, Bitmap photo, Bitmap crest, int kit, String number, float[] box, float s, boolean home) {
@@ -380,31 +380,7 @@ public final class LineupsIntro extends View {
             return;
         }
         c.restore();
-        numberBox(c, p, number, body, home ? l + 18 * s : r - 18 * s, b - 22 * s, s, home);
-    }
-
-    /** His number on a box in the kit at the panel's foot (its edge at x, its foot at y), in the ink that reads on it. */
-    private static void numberBox(Canvas c, Paint p, String number, int body, float x, float y, float s, boolean fromLeft) {
-        if (number == null || number.trim().isEmpty()) return;
-        Paint t = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-        t.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
-        t.setTextSize(30 * s);
-        t.setTextAlign(Paint.Align.CENTER);
-        float bw = Math.max(52 * s, t.measureText(number.trim()) + 22 * s), bh = 46 * s;
-        float l = fromLeft ? x : x - bw;
-        RectF r = new RectF(l, y - bh, l + bw, y);
-        p.setColor(body);
-        c.drawRoundRect(r, 9 * s, 9 * s, p);
-        // a white or navy edge where the kit is near the panel's blue
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeWidth(Math.max(1f, 2.5f * s));
-        p.setColor(BoardColours.luminance(body) > 0.45 ? 0x5914286E : 0xB3FFFFFF);
-        c.drawRoundRect(r, 9 * s, 9 * s, p);
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFFFFFFFF);
-        t.setColor(TextInk.pick(body).ink);
-        Paint.FontMetrics fm = t.getFontMetrics();
-        c.drawText(number.trim(), r.centerX(), r.centerY() - (fm.ascent + fm.descent) / 2f, t);
+        // No shirt number at the foot: the family asked for the two players without it.
     }
 
     private static boolean usable(Bitmap b) {
