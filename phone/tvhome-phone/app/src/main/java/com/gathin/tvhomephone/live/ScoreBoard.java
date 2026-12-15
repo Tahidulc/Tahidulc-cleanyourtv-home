@@ -1201,6 +1201,34 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 || why.getVisibility() == View.VISIBLE;
     }
 
+    // ---- for the score ticker, Up next and my team's colours (MatchExtras) ------------------------------------------------
+
+    /**
+     * Another game's goal alert: true when the score ticker took it (it flashes there, and is not dropped beside the board
+     * as well); null or false: as ever.
+     */
+    java.util.function.Predicate<Events.Alert> tickerTakes;
+
+    /** The football game on the board as the picture shows it (null: none). */
+    Game shownGame() {
+        return mode == FOOTBALL_MODE ? screen.game(System.currentTimeMillis()) : null;
+    }
+
+    /** The minute the board's clock shows (-1: none), and whether its full time is shown. */
+    int minuteShown() {
+        return boardMinute;
+    }
+
+    boolean fullTimeShown() {
+        Game g = shownGame();
+        return g != null && g.id != null && g.id.equals(ftFor);
+    }
+
+    /** Whether the board's own game is the channel's (the picture's: in step with it). */
+    boolean pictureGame() {
+        return channelGame();
+    }
+
     /** Whether it shows a scoreboard now (not only alerts). */
     boolean showing() {
         return bug.getVisibility() == View.VISIBLE;
@@ -3350,6 +3378,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         Drop d = drop(a);
         Game g = a.game;
         d.own = g != null && g.id != null && g.id.equals(lastId) && mode == FOOTBALL_MODE;
+        // Another game's goal with the score ticker on and carrying it: it flashes there instead (MatchExtras).
+        if (!d.own && "goal".equals(a.kind) && tickerTakes != null && tickerTakes.test(a)) return;
         // standing on its own as a pop-up on screen, the board's goal and full time say both crests round the score
         if (d.own && ("goal".equals(a.kind) || "ft".equals(a.kind))) d.alone = aloneScore(g);
         // VAR explained has the board's own game's checks and decisions from the commentary: the plain alert not as well.

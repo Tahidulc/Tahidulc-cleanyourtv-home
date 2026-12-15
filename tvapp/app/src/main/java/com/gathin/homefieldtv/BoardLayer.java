@@ -282,6 +282,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         addView(bug, new LayoutParams(1, 1));
         card = new Card(tv);
         addView(card, new LayoutParams(-1, -1));
+        // The score ticker, the Up next card and my team's marks (BoardExtras), under the board's cards
+        matchExtras = new BoardExtras(extrasHost);
+        matchExtras.addTo(this, indexOfChild(card));
         menuArt = new CoverArt(tv);
         menu = new BoardMenu(tv, menuHost);
         addView(menu, new LayoutParams(-1, -1));
@@ -564,6 +567,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             if (want != shownCustom) restyle(want);
         }
         show(now, playing);
+        matchExtrasTick(now);
         fullTimeStep(now);
         varTick(now);
         // The family's alert switches for this game, from the launcher (AlertSwitches), now and then while there is one.
@@ -705,6 +709,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     /** The game let go (another channel, or its day done): what was kept of it too. */
     private void letGo() {
         game = null;
+        matchExtras.letGo();
         closeCentre();
         time.reset();
         Arrays.fill(announced, 0);
@@ -1675,6 +1680,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             if (game != null) bug.teams(game.homeId, game.awayId);
             bug.goal(side);
             Sfx.goal(c, BoardPrefs.goalSound(c));
+            // my team's goal: its celebration at the board's edge (BoardExtras)
+            matchExtras.goal(side);
         }
         String[] goal = nthGoal(game == null ? null : game.goals, side, score);
         String scorer = Moments.scorer(goal), minute = goal == null || goal.length < 3 ? "" : BroadcastData.minute(goal[2]);
@@ -2526,6 +2533,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             otherLineups(d);
             return;
         }
+        // Another game's goal with the score ticker on and carrying it: it flashes there, not beside the board as well.
+        if (!d.own && "goal".equals(a.kind) && matchExtras.otherGoal(a.gameId, a.key, a.line)) return;
         drop(d);
     }
 
@@ -2969,7 +2978,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
         @Override
         public boolean sideBusy() {
-            return dropping || drop.isOut() || !drops.isEmpty() || lineupsBar != null;
+            return dropping || drop.isOut() || !drops.isEmpty() || lineupsBar != null || matchExtras.cardUp();
         }
 
         @Override
@@ -3316,6 +3325,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             removeView(v);
         }
         barAway(false);
+        matchExtras.hide();
     }
 
     /** Burn-in: a step round a slow circle each minute; dimmer after five minutes without a goal. */
@@ -3392,6 +3402,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             beside(drop.getLayoutParams().width);
         }
         if (statsRun.view.isOut()) placeStats(statsRun.view.showing());
+        if (matchExtras != null) matchExtras.layout();
     }
 
     private static void size(View v, int w, int hh, int left, int top) {
@@ -3797,6 +3808,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             lineUp();
             return true;
         }
+        // The Up next card's ON NOW up: OK to that channel (only while it is up)
+        if (matchExtras.ok()) return true;
         // Before kick-off with the line-ups in: OK on the facts' LINE-UPS IN tab opens them (hold-OK stays the menu's)
         if (!popupShowing() && preKick.ok(() -> lineups(true))) return true;
         return false;
@@ -4250,6 +4263,82 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (started) update();
     }
 
+    // ---- the score ticker, Up next and my team's colours (BoardExtras) -------------------------------------------------------
+
+    final BoardExtras matchExtras;
+
+    private void matchExtrasTick(long now) {
+        try {
+            matchExtras.tick(now);
+        } catch (RuntimeException e) {
+            Exec.trouble(e);
+            noteError("its extras", e);
+        }
+    }
+
+    private final BoardExtras.Host extrasHost = new BoardExtras.Host() {
+        @Override public Context context() {
+            return getContext();
+        }
+
+        @Override public Game game() {
+            return game;
+        }
+
+        @Override public boolean boardShown() {
+            return statsHost.boardUp();
+        }
+
+        @Override public Rect board() {
+            return boardRect;
+        }
+
+        @Override public int minute() {
+            return statsHost.minute();
+        }
+
+        @Override public boolean fullTime() {
+            return ftSince >= 0;
+        }
+
+        @Override public boolean busy() {
+            return overPicture() || dropping || drop.isOut() || !drops.isEmpty() || statsRun.view.isOut() || restartWaiting() || moving != 0;
+        }
+
+        @Override public boolean overPicture() {
+            return popupShowing() || pageUp(SystemClock.uptimeMillis()) || menu.open || editor.open || centreOpen() || card.asking;
+        }
+
+        @Override public boolean clear() {
+            return started && !covered && BoardLayer.this.clear() && playingNow;
+        }
+
+        @Override public Channel channel() {
+            return ch;
+        }
+
+        @Override public List<Game> today() {
+            return todayGames;
+        }
+
+        @Override public View[] around() {
+            return new View[]{drop, statsRun.view, preKick.strip, logo};
+        }
+
+        @Override public boolean lightMotion() {
+            return Motion.light() || Motion.lite();
+        }
+
+        @Override public int[] look() {
+            BoardBug.StripLook l = bug.stripLook();
+            return new int[]{l.ground, l.ink, l.dim, l.block, l.light ? 1 : 0};
+        }
+
+        @Override public void teamColour(int c) {
+            if (bug.teamColour() != c) bug.teamColour(c);
+        }
+    };
+
     private final BoardMenu.Host menuHost = new BoardMenu.Host() {
         @Override public BoardMenu.MenuState state() {
             Context c = getContext();
@@ -4315,6 +4404,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.every = resetEvery;
             m.live = game != null && logo.live;
             m.channel = ch == null ? "" : ChannelEdits.name(ch);
+            matchExtras.state(m);
             menuNote = noteNow();
             m.note = menuNote;
             return m;
@@ -4322,6 +4412,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
         @Override public void step(int line, int step) {
             Context c = getContext();
+            if (matchExtras.step(line, step)) {
+                if (started) update();
+                return;
+            }
             switch (line) {
                 case BoardMenu.M_BOARD: boardShown(!BoardPrefs.on(c)); return;
                 case BoardMenu.M_LOGO: BoardPrefs.setLogoOn(c, !BoardPrefs.logoOn(c)); break;

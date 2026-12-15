@@ -26,6 +26,9 @@ final class TvSettingsList {
             {"board.on", "scoreboard", "on", "b"},
             {"board.lineups", "scoreboard", "lineups", "b"},
             {com.gathin.broadcast.PreKick.SYNC, "scoreboard", com.gathin.broadcast.PreKick.KEY, "s"},
+            {com.gathin.broadcast.ScoreTicker.SYNC, "scoreboard", com.gathin.broadcast.ScoreTicker.KEY, "b"},
+            {com.gathin.broadcast.UpNextCard.SYNC, "scoreboard", com.gathin.broadcast.UpNextCard.KEY, "b"},
+            {com.gathin.broadcast.MyTeam.SYNC, "scoreboard", com.gathin.broadcast.MyTeam.KEY, "s"},
             // Notifications: out of the board or up on the screen, and where (a board at the top, at the bottom).
             {com.gathin.broadcast.PopUps.SYNC_MODE, "scoreboard", com.gathin.broadcast.PopUps.KEY_MODE, "s"},
             {com.gathin.broadcast.PopUps.SYNC_TOP, "scoreboard", com.gathin.broadcast.PopUps.KEY_TOP, "s"},

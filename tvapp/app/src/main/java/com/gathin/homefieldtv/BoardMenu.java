@@ -118,6 +118,9 @@ final class BoardMenu extends View {
         String goalLook = com.gathin.broadcast.GoalLooks.name(com.gathin.broadcast.GoalLooks.DEFAULT);
         /** The channel on now ("" when there is none), and the line under the title (BoardLayer.menuLine). */
         String channel = "", note = "";
+        /** The score ticker along the bottom, the Up next card by the board, my team (BoardExtras.teamWords). */
+        boolean ticker, upNext = true;
+        String myTeam = "Off";
     }
 
     /** The lines, in order: the two switches the family uses on TiviMate first, then the rest as the launcher orders them. */
@@ -135,8 +138,9 @@ final class BoardMenu extends View {
             M_LINEUPS = 26, M_PREKICK = 27, M_MINE = 28, M_NEW = 29, M_TIMING = 30, M_USUAL = 31, M_NOW = 32, M_ASK = 33, M_ALERTS = 34,
             M_NOTIFY = 35, M_NOTIFY_AT = 36, M_NOTIFY_SIZE = 37, M_VAR = 38,
             M_POPUPS = 39, M_GOAL = 40, M_SOUND = 41, M_SWISH = 42, M_FULLTIME = 43, M_STATS = 44, M_STAT_PICK = 45,
-            M_RESET = 46, M_TRY = 47, M_MATCH = 48;
-    static final int LINES = 49;
+            M_RESET = 46, M_TRY = 47, M_MATCH = 48,
+            M_TICKER = 49, M_UPNEXT = 50, M_MYTEAM = 51;
+    static final int LINES = 52;
 
     /** Whether a line sizes or places the scoreboard or the logo (the board or cover on the screen shows it live as it steps). */
     static boolean sizeLine(int line) {
@@ -219,7 +223,10 @@ final class BoardMenu extends View {
                 "Stats to show:  ‹  " + m.statName + ": " + onOff(m.statOn) + "  ›  ·  Left and Right choose, OK turns it on or off",
                 "Back to the standard places:  ‹  " + (m.every ? "Every channel" : "This channel") + "  ›  ·  OK: put them back",
                 TRY_LINE,
-                MATCH_LINE};
+                MATCH_LINE,
+                "Score ticker:  ‹  " + onOff(m.ticker) + "  ›  ·  other games today along the bottom",
+                "Up next:  ‹  " + onOff(m.upNext) + "  ›  ·  the next game, near the end",
+                "My team:  ‹  " + m.myTeam + "  ›  ·  the board in its colours when it plays"};
     }
 
     private static String onOff(boolean on) {

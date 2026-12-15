@@ -58,6 +58,56 @@ public final class Espn {
         return body;
     }
 
+    /** Scoreboards already read, parsed once each time they are read: {when read (Long), its games}, by address. */
+    private static final Map<String, Object[]> KEPT = new HashMap<>();
+
+    /**
+     * A competition's scoreboard for a day as already read (memory only: never a read of its own): {when it was read
+     * (Long), its games}; null when none is kept. For the score ticker (com.gathin.broadcast.ScoreTicker).
+     */
+    public static Object[] kept(String slug, LocalDate day) {
+        String url = SITE + slug + "/scoreboard?dates=" + day.format(DateTimeFormatter.BASIC_ISO_DATE);
+        Object[] had;
+        synchronized (CACHE) {
+            had = CACHE.get(url);
+        }
+        if (had == null || had[1] == null) return null;
+        synchronized (KEPT) {
+            Object[] p = KEPT.get(url);
+            if (p != null && p[0].equals(had[0])) return p.clone();
+        }
+        List<Game> out = new ArrayList<>();
+        try {
+            JSONObject root = new JSONObject((String) had[1]);
+            JSONArray events = root.optJSONArray("events");
+            ZoneId zone = ZoneId.systemDefault();
+            for (int i = 0; events != null && i < events.length(); i++) {
+                Game g = parse(events.getJSONObject(i), zone);
+                if (g == null) continue;
+                g.slug = slug;
+                g.league = tag(slug);
+                g.leagueName = name(slug);
+                out.add(g);
+            }
+        } catch (Exception ignored) {
+            // not one to show
+        }
+        Object[] p = {had[0], out};
+        synchronized (KEPT) {
+            KEPT.put(url, p);
+            if (KEPT.size() > 64) KEPT.clear();
+        }
+        return p.clone();
+    }
+
+    /** Previews and tests: a scoreboard as if read at that time. */
+    public static void keep(String slug, LocalDate day, String body, long at) {
+        String url = SITE + slug + "/scoreboard?dates=" + day.format(DateTimeFormatter.BASIC_ISO_DATE);
+        synchronized (CACHE) {
+            CACHE.put(url, new Object[]{at, body});
+        }
+    }
+
     public static String tag(String slug) {
         for (String[] l : LEAGUES) if (l[0].equals(slug)) return l[1];
         return slug.toUpperCase(Locale.ROOT);

@@ -243,7 +243,10 @@ public class HoldOkMenuTest {
                 "Stats to show:  ‹  Possession, shots and corners: On  ›  ·  Left and Right choose, OK turns it on or off",
                 "Back to the standard places:  ‹  Every channel  ›  ·  OK: put them back",
                 "Try scoreboards  ·  OK: every look, size and competition, kept only if you save",
-                "Match centre  ·  OK: stats, line-ups, table and timeline, in step with your picture"}, BoardMenu.menuLines(m));
+                "Match centre  ·  OK: stats, line-ups, table and timeline, in step with your picture",
+                "Score ticker:  ‹  Off  ›  ·  other games today along the bottom",
+                "Up next:  ‹  On  ›  ·  the next game, near the end",
+                "My team:  ‹  Off  ›  ·  the board in its colours when it plays"}, BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));
         assertEquals("Live, no delay", BoardMenu.usualWords(0));

@@ -26,6 +26,9 @@ final class SyncSettingsList {
             {"board.on", "score_overlay", "on", "b"},
             {"board.lineups", "score_overlay", "lineups", "b"},
             {com.gathin.broadcast.PreKick.SYNC, "score_overlay", com.gathin.broadcast.PreKick.KEY, "s"},
+            {com.gathin.broadcast.ScoreTicker.SYNC, "score_overlay", com.gathin.broadcast.ScoreTicker.KEY, "b"},
+            {com.gathin.broadcast.UpNextCard.SYNC, "score_overlay", com.gathin.broadcast.UpNextCard.KEY, "b"},
+            {com.gathin.broadcast.MyTeam.SYNC, "score_overlay", com.gathin.broadcast.MyTeam.KEY, "s"},
             // On the phones and tablets.
             {"subs.on", "subtitles", "on", "b"},
             {"subs.langs", "subtitles", "langs", "s"},
