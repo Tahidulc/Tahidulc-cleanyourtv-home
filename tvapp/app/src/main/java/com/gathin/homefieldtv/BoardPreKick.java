@@ -25,8 +25,11 @@ import java.util.List;
 final class BoardPreKick {
     /** The facts made again this often (the summary and FotMob are read no more often before kick-off). */
     static final long FACTS_MS = 60_000L;
-    /** The strip's height in the board's heights, and how far it tucks under the board. */
-    static final float TALL = 0.5f, TUCK = 0.16f;
+    /**
+     * The strip's line in the board's heights (a third bigger than the board's own words, to read from the sofa; two
+     * lines of it, PreStrip.TWO, when a fact needs them), and how far it tucks under the board in its line's heights.
+     */
+    static final float TALL = 0.75f, TUCK = 0.16f;
 
     final PreStrip strip;
     private final PreKick.Run run = new PreKick.Run();
@@ -116,7 +119,8 @@ final class BoardPreKick {
     /**
      * The strip's words and its place under the board (over it when the board is too low), shown while the board is up
      * before kick-off: its facts and the tab with the facts chosen, else (Countdown only) Homefield's mark and its words
-     * alone for a board that does not draw them itself.
+     * alone for a board that does not draw them itself. As wide as its facts need, up to PreStrip.MOST_W of the screen
+     * (never narrower than most of the board); a fact wider than that on two lines.
      */
     void place(BoardBug bug, Rect board, int boardH, int sw, int sh, boolean up, String mode, long now) {
         boolean withFacts = PreKick.strip(mode);
@@ -132,10 +136,12 @@ final class BoardPreKick {
             strip.show(false);
             return;
         }
-        int h = Math.max(8, Math.round(boardH * TALL)), margin = Math.round(sw * 0.02f);
-        int w = Math.min(sw - 2 * margin, Math.max(Math.round(board.width() * 0.8f), strip.widthFor(h)));
+        int u = Math.max(8, Math.round(boardH * TALL)), margin = Math.round(sw * 0.02f);
+        int least = Math.round(board.width() * 0.8f), room = Math.max(1, sw - 2 * margin);
+        int[] size = strip.sizeFor(u, Math.min(room, PreStrip.most(sw, least)));
+        int w = Math.min(room, Math.max(least, size[0])), h = size[1];
         int left = Math.max(margin, Math.min(sw - margin - w, board.centerX() - w / 2));
-        int tuck = Math.round(h * TUCK), top = board.bottom - tuck;
+        int tuck = Math.round(u * TUCK), top = board.bottom - tuck;
         if (top + h > sh - margin / 2) top = board.top - h + tuck;
         FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) strip.getLayoutParams();
         if (l.width != w || l.height != h || l.leftMargin != left || l.topMargin != top) {

@@ -164,6 +164,44 @@ public class BoardPreKickTest {
         assertEquals("venue", pk.strip.factNow().key);
     }
 
+    @Test @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    public void bigEnoughToReadFromTheSofa() {
+        BoardPreKick pk = new BoardPreKick(c);
+        FrameLayout host = new FrameLayout(c);
+        host.addView(pk.strip, new FrameLayout.LayoutParams(1, 1));
+        BoardBug bug = new BoardBug(c);
+        Game g = game();
+        // the board's default size at 1080p (0.045 of the screen), at the top left
+        int boardH = 49;
+        Rect board = new Rect(96, 54, 456, 54 + boardH);
+        pk.dress(g, BoardLayer.preLook(g), PreKick.FACTS, KO - 600_000L, KO - 600_000L, false, false);
+        pk.factsNow(facts(), true);
+        pk.place(bug, board, boardH, 1920, 1080, true, PreKick.FACTS, KO - 600_000L);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) pk.strip.getLayoutParams();
+        // a half bigger than it was (its line half the board, words 0.44 of it): its line and its words
+        int u = Math.round(boardH * BoardPreKick.TALL);
+        assertTrue(u >= Math.round(1.5f * 0.5f * boardH));
+        assertTrue(pk.strip.textSizeNow() >= 1.5f * 0.5f * 0.44f * boardH - 0.01f);
+        assertTrue(lp.height >= u);
+        // at most 45% of the screen wide, still tucked under the board
+        assertTrue(lp.width <= Math.round(1920 * com.gathin.broadcast.PreStrip.MOST_W));
+        assertTrue(lp.topMargin < board.bottom && lp.topMargin + lp.height > board.bottom);
+        // a long fact: two lines, as wide as it may be, its words the same size
+        List<PreFacts.Fact> f = facts();
+        f.add(new PreFacts.Fact("streak", PreFacts.STREAK, "Harbourside have scored in each of their last 9 · 4 clean sheets in a row · unbeaten in 11"));
+        pk.factsNow(f, true);
+        pk.place(bug, board, boardH, 1920, 1080, true, PreKick.FACTS, KO - 590_000L);
+        lp = (FrameLayout.LayoutParams) pk.strip.getLayoutParams();
+        assertEquals(Math.round(u * com.gathin.broadcast.PreStrip.TWO), lp.height);
+        assertEquals(Math.round(1920 * com.gathin.broadcast.PreStrip.MOST_W), lp.width);
+        pk.strip.measure(View.MeasureSpec.makeMeasureSpec(lp.width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(lp.height, View.MeasureSpec.EXACTLY));
+        pk.strip.layout(lp.leftMargin, lp.topMargin, lp.leftMargin + lp.width, lp.topMargin + lp.height);
+        assertEquals(com.gathin.broadcast.PreStrip.textSize(u), pk.strip.textSizeNow(), 0.01f);
+        assertEquals(2, pk.strip.linesOf(2).length);
+        assertEquals(1, pk.strip.linesOf(0).length);
+    }
+
     @Test public void atMostSevenDotsTheLitOneInStep() {
         assertEquals(2, com.gathin.broadcast.PreStrip.dotOf(2, 5));
         assertEquals(0, com.gathin.broadcast.PreStrip.dotOf(0, 13));
