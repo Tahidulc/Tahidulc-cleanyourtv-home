@@ -22,8 +22,11 @@ import java.util.Set;
  * from what it read; nothing more is read for them.
  */
 final class PreKickBoard {
-    /** The strip's height in the board's heights, and how far it tucks under the board. */
-    static final float TALL = 0.55f, TUCK = 0.16f;
+    /**
+     * The strip's line in the board's heights (bigger than the board's own words, to read at a glance; two lines of it,
+     * PreStrip.TWO, when a fact needs them), and how far it tucks under the board in its line's heights.
+     */
+    static final float TALL = 0.82f, TUCK = 0.16f;
 
     final PreStrip strip;
     private final PreKick.Run run = new PreKick.Run();
@@ -156,13 +159,7 @@ final class PreKickBoard {
      * words alone for a board that does not draw them itself.
      */
     void place(OverlayBug bug, String gameId, String mode, boolean up, int left, int top, int w, int h, long now) {
-        boolean withFacts = PreKick.strip(mode) && factsFor.equals(gameId == null ? "" : gameId);
-        if (shown.on()) {
-            strip.look(bug.preStripLook());
-            strip.lead(bug.drawsPre() ? null : shown.label, shown.pulseFrom);
-            strip.facts(withFacts ? facts : null);
-            strip.lineups(withFacts && lineupsIn, "TAP");
-        }
+        words(bug, gameId, mode);
         if (!up || !shown.on() || !strip.hasContent() || w <= 0 || h <= 0) {
             strip.show(false);
             return;
@@ -177,6 +174,19 @@ final class PreKickBoard {
         }
         strip.show(true);
         strip.tick(now);
+    }
+
+    /**
+     * What the strip says now (its look, Homefield's mark's words, the facts, the tab), before its size is worked out
+     * for them (ScoreBoard, PreStrip.sizeFor); again in place (nothing done when nothing changed).
+     */
+    void words(OverlayBug bug, String gameId, String mode) {
+        if (!shown.on()) return;
+        boolean withFacts = PreKick.strip(mode) && factsFor.equals(gameId == null ? "" : gameId);
+        strip.look(bug.preStripLook());
+        strip.lead(bug.drawsPre() ? null : shown.label, shown.pulseFrom);
+        strip.facts(withFacts ? facts : null);
+        strip.lineups(withFacts && lineupsIn, "TAP");
     }
 
     /** The game let go. */

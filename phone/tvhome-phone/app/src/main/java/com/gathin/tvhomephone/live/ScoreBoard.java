@@ -1627,8 +1627,13 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         boolean up = g != null && !small && !preview && !hidden && !lineupsUp() && boardUp() && !bug.closing()
                 && under.mode() != BoardUnder.PENS;
         int bh = boardH(), bw = boardW(), vw = view.getWidth();
-        int h = Math.max(8, Math.round(bh * PreKickBoard.TALL)), tuck = Math.round(h * PreKickBoard.TUCK);
-        int w = Math.min(vw > 0 ? vw : bw * 2, Math.max(Math.round(bw * 0.8f), preKick.strip.widthFor(h)));
+        preKick.words(bug, g == null ? null : g.id, preMode);
+        // as wide as its facts need, up to PreStrip.MOST_W of the picture (never narrower than most of the board), a
+        // fact wider than that on two lines; its words never smaller
+        int u = Math.max(8, Math.round(bh * PreKickBoard.TALL)), tuck = Math.round(u * PreKickBoard.TUCK);
+        int span = vw > 0 ? vw : bw * 2, least = Math.round(bw * 0.8f);
+        int[] size = preKick.strip.sizeFor(u, com.gathin.broadcast.PreStrip.most(span, least));
+        int w = Math.min(span, Math.max(least, size[0])), h = size[1];
         int left = Math.max(0, Math.min((vw > 0 ? vw : bw) - w, boardAt + bw / 2 - w / 2));
         int top = head + bh - tuck;
         if (roomBelow < h - tuck) {

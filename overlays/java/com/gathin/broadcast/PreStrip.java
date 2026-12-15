@@ -8,7 +8,6 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.text.TextPaint;
-import android.text.TextUtils;
 import android.view.View;
 import android.view.animation.DecelerateInterpolator;
 
@@ -22,10 +21,16 @@ import java.util.List;
  * end, once the line-ups are in, a "LINE-UPS IN" tab with a breathing red dot and OK (the host opens the line-ups); at
  * its near end, on a board that does not say it itself, Homefield's mark and "KICK-OFF IN" (PreKick).
  *
- * <p>Kind to playback: nothing is measured or made while drawing (the facts are fitted to its width when they or its
- * size change, the icons are a few kept paths), it draws again only while a fact turns (a fraction of a second every
- * eight), while KICK-OFF pulses, and a few times a second for the red dot's breath (still in lite, with the turn a plain
- * fade).
+ * <p>Read from the sofa: its words are never smaller than TEXT of its line's height (the host sets the line from the
+ * board's own size, so they grow and shrink with it), white with a soft shadow on a ground kept dark enough for them
+ * (readable). A fact that does not fit widens it, up to the room the host gives it (MOST_W of the screen, never narrower
+ * than the board); one that still doesn't goes on two lines (the strip TWO lines high), then is shortened at its last
+ * " · " part or with an ellipsis, never drawn smaller (sizeFor, lines).
+ *
+ * <p>Kind to playback: nothing is measured or made while drawing (the facts are fitted to its width, their lines broken,
+ * when they or its size change, before any turn; the icons are a few kept paths), it draws again only while a fact turns
+ * (a fraction of a second every eight), while KICK-OFF pulses, and a few times a second for the red dot's breath (still
+ * in lite, with the turn a plain fade and no shadow).
  */
 public final class PreStrip extends View {
     /** A fact stays this long; its turn takes TURN_ANIM_MS. */
@@ -71,11 +76,14 @@ public final class PreStrip extends View {
         }
     }
 
-    private Look look = new Look();
+    /** The look as the host gave it, and as drawn (readable: white words on a ground dark enough for them). */
+    private Look given = new Look(), look = readable(given);
     private final List<PreFacts.Fact> facts = new ArrayList<>();
     private final PreFacts.Turn turn = new PreFacts.Turn();
-    /** The facts' words fitted to the strip's width (as the facts or its width change), by index. */
-    private String[] fitted = new String[0];
+    /** The facts' words fitted to the strip's width (as the facts or its size change), by index: one line or two. */
+    private String[][] fitted = new String[0][];
+    /** Its line's height as the host set it (sizeFor; 0: its own height). */
+    private int unit;
     private int shown = -1, from = -1;
     private long turnedAt;
     private float t = 1f;
@@ -115,11 +123,28 @@ public final class PreStrip extends View {
 
     // ---- what it shows ----------------------------------------------------------------------------------------------------
 
-    /** Its colours (drawn again only when they change). */
+    /** Its colours (drawn again only when they change), made readable. */
     public void look(Look l) {
-        if (l == null || l.equals(look)) return;
-        look = l;
+        if (l == null || l.equals(given)) return;
+        given = l;
+        look = readable(l);
         invalidate();
+    }
+
+    /** Its words' white, and the least contrast its ground keeps with it (WCAG's AAA for text). */
+    static final int WHITE = 0xFFFFFFFF;
+    static final double CONTRAST = 7.0;
+
+    /**
+     * Pure: a look as the strip draws it: white words, its ground (the board's colour) darkened just enough for CONTRAST
+     * with them and nearly opaque, its quieter colour (dots, dividers) lightened where it would be lost on that ground.
+     * The board's own looks keep their colours elsewhere (its pop-outs, the extras).
+     */
+    public static Look readable(Look l) {
+        int alpha = Math.max(0xF2, l.ground >>> 24), g = 0xFF000000 | l.ground;
+        for (int i = 0; i < 20 && BoardColours.contrast(WHITE, g) < CONTRAST; i++) g = BoardColours.mix(g, 0xFF000000, 0.12f);
+        int dim = BoardColours.contrast(0xFF000000 | l.dim, g) < 3.0 ? BoardColours.mix(WHITE, g, 0.38f) : l.dim;
+        return new Look(alpha << 24 | g & 0xFFFFFF, WHITE, dim, l.round);
     }
 
     /** The facts to turn through (the one shown kept where it is still among them). */
@@ -283,34 +308,70 @@ public final class PreStrip extends View {
 
     // ---- sizes --------------------------------------------------------------------------------------------------------------
 
-    /** Pure but for its paints: the width it wants at h high (the widest fact whole, up to MAX_TEXT heights of words). */
-    public int widthFor(int h) {
-        float u = Math.max(8f, h);
-        float w = pad(u) * 2f + leadW(u) + tabW(u);
-        float most = 0f;
-        text.setTextSize(textSize(u));
-        for (PreFacts.Fact f : facts) most = Math.max(most, text.measureText(f.text));
-        if (!facts.isEmpty()) w += iconW(u) + Math.min(most, u * MAX_TEXT) + u * 0.4f + dots(u, facts.size());
-        return Math.round(w);
+    /** The most it widens to for a fact, as a share of the screen's width (at 1080p about 860 px). */
+    public static final float MOST_W = 0.45f;
+    /** Its words' size, and its small capitals', in heights of its line; never drawn smaller. */
+    public static final float TEXT = 0.45f, CAPS = 0.33f;
+    /** Its height in heights of its line when a fact goes on two lines, and their spacing in heights of the words. */
+    public static final float TWO = 1.56f, LEADING = 1.16f;
+
+    /** Pure: the most it may be wide on a screen sw wide under a board bw wide (MOST_W of the screen, never less than the board). */
+    public static int most(int sw, int bw) {
+        return Math.max(1, Math.min(Math.max(sw, 1), Math.max(bw, Math.round(sw * MOST_W))));
     }
 
-    /** The longest a fact's words run, in heights of the strip (a longer one ends with an ellipsis). */
-    static final float MAX_TEXT = 15f;
+    /**
+     * Pure but for its paints: its size {w, h} for a line u high (the host's, from the board's size) and at most most
+     * wide: the widest fact whole on one line where it can be, else as wide as it may be and TWO lines high. Kept for
+     * its drawing (its words are fitted to it, their lines broken, now and when it is laid out, never while drawing).
+     */
+    public int[] sizeFor(int u, int most) {
+        int uu = Math.max(8, u);
+        if (uu != unit) {
+            unit = uu;
+            fit();
+        }
+        float widest = 0f;
+        text.setTextSize(textSize(uu));
+        for (PreFacts.Fact f : facts) widest = Math.max(widest, text.measureText(f.text));
+        float overhead = -roomAt(0f, uu);
+        int whole = (int) Math.ceil(facts.isEmpty() ? pad(uu) * 2f + leadW(uu) + tabW(uu) : overhead + widest + 1f);
+        int w = Math.min(Math.max(1, most), whole);
+        return new int[]{w, whole > w && !facts.isEmpty() ? Math.round(uu * TWO) : uu};
+    }
+
+    /** Its words' size now (tests: never below TEXT of its line). */
+    public float textSizeNow() {
+        return text.getTextSize();
+    }
+
+    /** A fact's words as drawn, on one line or two (tests, previews); empty for none. */
+    public String[] linesOf(int i) {
+        return i >= 0 && i < fitted.length ? fitted[i].clone() : new String[0];
+    }
+
+    /** The room a fact's words have on a strip w wide with a line u high. */
+    private float roomAt(float w, float u) {
+        float le = hasLead() ? leadW(u) : 0f, ts = tab ? w - tabW(u) : w, dw = dots(u, facts.size());
+        float ms = le + (hasLead() ? u * 0.3f : pad(u)), me = ts - (tab ? u * 0.3f : pad(u));
+        return me - ms - iconW(u) - (dw > 0 ? dw + u * 0.4f : 0f);
+    }
 
     private static float pad(float u) {
-        return u * 0.42f;
+        return u * 0.5f;
     }
 
-    private static float textSize(float u) {
-        return u * 0.44f;
+    /** Pure: its words' size for a line u high. */
+    public static float textSize(float u) {
+        return u * TEXT;
     }
 
     private static float capsSize(float u) {
-        return u * 0.32f;
+        return u * CAPS;
     }
 
     private static float iconW(float u) {
-        return u * 0.5f + u * 0.32f;
+        return u * 0.52f + u * 0.34f;
     }
 
     private float leadW(float u) {
@@ -318,7 +379,7 @@ public final class PreStrip extends View {
         caps.setTextSize(capsSize(u));
         // room for the longest words always, so the strip keeps its width as they change
         float words = u * 0.24f + Math.max(caps.measureText(PreKick.IN), caps.measureText(lead));
-        return u * 0.58f + words + u * 0.4f;
+        return pad(u) * 0.8f + u * 0.58f + words + u * 0.3f;
     }
 
     private float tabW(float u) {
@@ -347,23 +408,100 @@ public final class PreStrip extends View {
         fit();
     }
 
-    /** The parts' places and the facts' words fitted to the width (never while drawing). */
+    /** Its line's height on a strip h high: the host's (sizeFor), else its own height. */
+    private float unitOf(int h) {
+        return unit > 0 && unit <= h ? unit : h;
+    }
+
+    /** Whether it is two lines high (a fact on two lines). */
+    private boolean twoLines(int h) {
+        return h >= unitOf(h) * (TWO - 0.06f);
+    }
+
+    /** The parts' places and the facts' words fitted to the size, their lines broken (never while drawing). */
     private void fit() {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
-        float u = h, p = pad(u);
+        float u = unitOf(h), p = pad(u);
         leadEnd = hasLead() ? leadW(u) : 0f;
         tabStart = tab ? w - tabW(u) : w;
         dotsW = dots(u, facts.size());
         midStart = leadEnd + (hasLead() ? u * 0.3f : p);
         midEnd = tabStart - (tab ? u * 0.3f : p);
-        float room = midEnd - midStart - iconW(u) - (dotsW > 0 ? dotsW + u * 0.4f : 0f);
+        float room = roomAt(w, u);
         text.setTextSize(textSize(u));
-        fitted = new String[facts.size()];
+        int most = twoLines(h) ? 2 : 1;
+        fitted = new String[facts.size()][];
         for (int i = 0; i < facts.size(); i++) {
-            String s = facts.get(i).text;
-            fitted[i] = room <= u ? "" : TextUtils.ellipsize(s, text, room, TextUtils.TruncateAt.END).toString();
+            fitted[i] = room <= u ? new String[]{""} : lines(facts.get(i).text, text, room, most);
         }
+    }
+
+    /**
+     * Pure but for the paint's measures: a fact's words in at most most lines of room, at the paint's size (never
+     * smaller): whole on one line where they fit; else broken after a part (" · ", "x:") where the rest then fits, else
+     * at the last word that fits, the " · " at the break left out; the last line shortened where it still runs over.
+     */
+    public static String[] lines(String s, TextPaint p, float room, int most) {
+        String all = s == null ? "" : s.trim();
+        if (p.measureText(all) <= room) return new String[]{all};
+        if (most >= 2) {
+            String[] w = all.split(" ");
+            int greedy = 0;
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < w.length; i++) {
+                String next = b.length() == 0 ? w[i] : b + " " + w[i];
+                if (p.measureText(next) > room) break;
+                b.setLength(0);
+                b.append(next);
+                greedy = i + 1;
+            }
+            if (greedy > 0 && greedy < w.length) {
+                // the latest part's end within the first line whose rest fits whole, else the most words that fit
+                int at = greedy;
+                for (int k = greedy; k >= 1; k--) {
+                    boolean part = "·".equals(w[k - 1]) || k < w.length && "·".equals(w[k]) || w[k - 1].endsWith(":");
+                    if (part && p.measureText(join(w, k, w.length)) <= room) {
+                        at = k;
+                        break;
+                    }
+                }
+                return new String[]{join(w, 0, at), shorten(join(w, at, w.length), p, room)};
+            }
+        }
+        return new String[]{shorten(all, p, room)};
+    }
+
+    /** Words from..to joined, without a " · " at either end. */
+    private static String join(String[] w, int from, int to) {
+        while (from < to && "·".equals(w[from])) from++;
+        while (to > from && "·".equals(w[to - 1])) to--;
+        StringBuilder b = new StringBuilder();
+        for (int i = from; i < to; i++) {
+            if (b.length() > 0) b.append(' ');
+            b.append(w[i]);
+        }
+        return b.toString();
+    }
+
+    /** Pure but for the paint's measures: words shortened to room: their last " · " parts left off, else an ellipsis. */
+    static String shorten(String s, TextPaint p, float room) {
+        String t = s;
+        while (p.measureText(t) > room) {
+            int cut = t.lastIndexOf(" · ");
+            if (cut <= 0) break;
+            t = t.substring(0, cut);
+        }
+        if (p.measureText(t) <= room) return t;
+        // an ellipsis after the most of it that fits, at a word's end where one is near
+        int n = t.length();
+        while (n > 0 && p.measureText(t.substring(0, n).trim() + "…") > room) n--;
+        String cut = t.substring(0, n);
+        int sp = cut.lastIndexOf(' ');
+        if (sp > n * 0.7f) cut = cut.substring(0, sp);
+        cut = cut.trim();
+        while (cut.endsWith("·") || cut.endsWith(":") || cut.endsWith(",")) cut = cut.substring(0, cut.length() - 1).trim();
+        return cut.isEmpty() ? "" : cut + "…";
     }
 
     // ---- drawing -------------------------------------------------------------------------------------------------------------
@@ -371,7 +509,7 @@ public final class PreStrip extends View {
     @Override protected void onDraw(Canvas c) {
         int w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
-        float u = h, rad = Math.min(h / 2f, h * look.round);
+        float u = unitOf(h), rad = Math.min(h / 2f, u * look.round);
         long now = System.currentTimeMillis();
         r.set(0, 0, w, h);
         fill.setColor(look.ground);
@@ -385,6 +523,7 @@ public final class PreStrip extends View {
             if (!lead.isEmpty()) {
                 caps.setTextSize(capsSize(u));
                 caps.setColor(withAlpha(look.ink, alpha));
+                shadow(caps, u, alpha);
                 caps.getFontMetrics(fm);
                 c.drawText(lead, x + s + u * 0.24f, cy - (fm.ascent + fm.descent) / 2f, caps);
             }
@@ -395,7 +534,7 @@ public final class PreStrip extends View {
         if (!facts.isEmpty() && shown >= 0 && shown < facts.size()) {
             int saved = c.save();
             c.clipRect(midStart, 0, midEnd - dotsW - (dotsW > 0 ? u * 0.2f : 0f), h);
-            float shift = lite ? 0f : u * 0.62f;
+            float shift = lite ? 0f : twoLines(h) ? h * 0.5f : u * 0.62f;
             if (from >= 0 && from < facts.size() && t < 1f) factAt(c, from, midStart, cy - shift * t, 1f - t, u);
             factAt(c, shown, midStart, cy + (from >= 0 && t < 1f ? shift * (1f - t) : 0f), from >= 0 ? t : 1f, u);
             c.restoreToCount(saved);
@@ -413,10 +552,12 @@ public final class PreStrip extends View {
             x += u * 0.24f + u * 0.2f;
             caps.setTextSize(capsSize(u));
             caps.setColor(look.ink);
+            shadow(caps, u, 1f);
             caps.getFontMetrics(fm);
             float base = cy - (fm.ascent + fm.descent) / 2f;
             c.drawText("LINE-UPS IN", x, base, caps);
             x += caps.measureText("LINE-UPS IN") + u * 0.26f;
+            caps.clearShadowLayer();
             if ("OK".equals(openWord)) {
                 // the remote's OK key, drawn (OkKey)
                 OkKey.draw(c, caps, x + u * 0.31f, cy, u * 0.62f, look.ink, 0xFF000000 | look.ground);
@@ -435,12 +576,27 @@ public final class PreStrip extends View {
     private void factAt(Canvas c, int i, float x, float cy, float alpha, float u) {
         if (alpha <= 0.01f || i >= fitted.length) return;
         PreFacts.Fact f = facts.get(i);
-        float s = u * 0.5f;
-        icon(c, f.icon, x + s / 2f, cy, s, withAlpha(look.ink, alpha * 0.92f));
+        float s = u * 0.52f;
+        icon(c, f.icon, x + s / 2f, cy, s, withAlpha(look.ink, alpha * 0.95f));
         text.setTextSize(textSize(u));
         text.setColor(withAlpha(look.ink, alpha));
+        shadow(text, u, alpha);
         text.getFontMetrics(fm);
-        c.drawText(fitted[i], x + iconW(u), cy - (fm.ascent + fm.descent) / 2f, text);
+        float mid = -(fm.ascent + fm.descent) / 2f, tx = x + iconW(u);
+        String[] ls = fitted[i];
+        if (ls.length < 2) {
+            c.drawText(ls.length == 0 ? "" : ls[0], tx, cy + mid, text);
+        } else {
+            float gap = text.getTextSize() * LEADING / 2f;
+            c.drawText(ls[0], tx, cy - gap + mid, text);
+            c.drawText(ls[1], tx, cy + gap + mid, text);
+        }
+    }
+
+    /** A soft shadow under its words (none in lite), as faint as they are while they fade. */
+    private void shadow(TextPaint p, float u, float alpha) {
+        if (lite) p.clearShadowLayer();
+        else p.setShadowLayer(Math.max(1f, u * 0.07f), 0f, Math.max(0.5f, u * 0.025f), withAlpha(0x8C000000, alpha));
     }
 
     private void dotsAt(Canvas c, float x, float cy, float u) {
@@ -464,7 +620,8 @@ public final class PreStrip extends View {
 
     private void divider(Canvas c, float x, float u) {
         fill.setColor(withAlpha(look.dim, 0.45f));
-        c.drawRect(x - Math.max(1f, u * 0.025f) / 2f, u * 0.24f, x + Math.max(1f, u * 0.025f) / 2f, u * 0.76f, fill);
+        float h = getHeight();
+        c.drawRect(x - Math.max(1f, u * 0.025f) / 2f, h * 0.24f, x + Math.max(1f, u * 0.025f) / 2f, h * 0.76f, fill);
     }
 
     /** Homefield's mark (Dark.mark's shape, HomefieldBadge's): an amber rounded square with a house and a play shape. */
