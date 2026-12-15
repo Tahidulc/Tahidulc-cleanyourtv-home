@@ -2524,6 +2524,11 @@ final class ScoreOverlay implements ScoreBoard.Source {
         openMenu(OverlayMenu.BOARD);
     }
 
+    /** A live match on the channel as its picture has it (the logo cover's "only during matches"). */
+    boolean matchOnPicture() {
+        return started && board.matchOnPicture();
+    }
+
     /** The family's logo cover on the channel playing (PlayerCover): whether it has one, line it up, take it off. */
     boolean badgeCoverHere() {
         return host.badgeCoverHere();

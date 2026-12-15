@@ -132,7 +132,7 @@ public class LogoLooksLikeTiviMateTest {
     }
 
     private static void downTo(TvActivity a, BoardLayer b, int line) {
-        for (int i = 0; i < BoardMenu.LINES && b.menu.open && b.menu.at < line; i++) press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        for (int i = 0; i < BoardMenu.LINES && b.menu.open && BoardMenu.seqPos(b.menu.at) < BoardMenu.seqPos(line); i++) press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals(line, b.menu.at);
     }
 

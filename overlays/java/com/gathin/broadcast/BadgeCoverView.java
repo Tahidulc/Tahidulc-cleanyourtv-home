@@ -25,12 +25,17 @@ import android.view.View;
  * resolution, the phone upright or sideways). A see-through view over the picture, the whole screen's size, that draws
  * only when something changes: the picture's colours read again, the picture moved, or while it is being lined up.
  *
- * <p>Its patch takes the picture's colours round the logo: about every SAMPLE_MS while it shows (never per frame) a
- * strip just above the box and one just below are copied small from the video's own surface (PixelCopy of the
- * SurfaceView, or the TextureView's picture), read on a thread of their own, and the patch fades to them over FADE_MS
- * (at once in the Light motion tier); a picture that can't be read gives the neutral dark patch. Shown only while the
- * channel plays and nothing covers the picture (Host.shows), the cover is on for the channel and Settings' "Logo covers"
- * is on.
+ * <p>No box: its ground is the picture itself going on where the logo was. A few times a second while it shows
+ * (CoverFill.Chooser.EVERY_MS, never per frame) the picture just round the cover is copied tiny from the video's own
+ * surface (PixelCopy of the SurfaceView into CoverFill.COPY_W x COPY_H, or the TextureView's picture), on a thread of its
+ * own, and filled inward from its thin outer ring alone (CoverFill: what is inside the ring, the channel's logo, is never
+ * read); the ground fades to each new fill over FADE_MS (at once in the Light motion tier), and only when it changed
+ * enough to see. When the picture can't be copied, copies slowly or copies black (a protected picture), the ground is
+ * frosted glass tinted from the last good reading (else neutral) instead, so the logo is hidden whatever happens
+ * (CoverFill.Chooser decides; the way chosen is logged once under HFCover). Nothing is read while it is hidden, the
+ * app is away (its window not shown), or the app has something of its own over the picture (Host.paused: the TV's
+ * scoreboard menu). Shown only while the channel plays and nothing covers the picture (Host.shows), the cover is on for
+ * the channel and Settings' "Logo covers" is on.
  *
  * <p>Lining up (align()): the cover at half strength with a thin amber outline. On the TV the arrows move it (small
  * steps, faster held); OK turns them to sizing (Left and Right narrower and wider, Up and Down taller and shorter),
@@ -58,16 +63,30 @@ public final class BadgeCoverView extends View {
 
         /** The Light motion tier (or the phone's Remove animations): no fade between colours. */
         boolean light();
+
+        /**
+         * A live match is on the channel now, as its picture has it (kick-off to full time, half time, extra time and
+         * penalties too, the channel's delay honoured): with "only during matches" on, the cover shows only then.
+         */
+        default boolean matchOn() {
+            return true;
+        }
+
+        /** Something of the app's own is over the picture (the TV's scoreboard menu): the cover stays as read, nothing read. */
+        default boolean paused() {
+            return false;
+        }
     }
 
-    static final long SAMPLE_MS = 3000L, LOOK_MS = 1000L, FADE_MS = 400L, SETTLE_MS = 300L;
+    static final String TAG = "HFCover";
+
+    static final long LOOK_MS = 1000L, FADE_MS = 150L, SETTLE_MS = 300L, SHOW_MS = 300L;
     public static final int MOVE = 0, SIZE = 1;
     /** A step of the arrows, as a share of the frame's width (about 4 px on a 1080p screen); sizing's, a factor. */
     static final float STEP = 0.002f, SIZE_STEP = 0.015f, SCALE_STEP = 0.04f;
-    /** The copy of the strips round the cover: columns by rows (SurfaceView), and the whole picture's (TextureView). */
-    static final int REGION_W = HomefieldBadge.COLS * 2, REGION_H = 24, WHOLE_W = 160, WHOLE_H = 90;
-    /** The strips read for the patch, above the box and below it, in the box's heights past its edge. */
-    static final float NEAR = 0.14f, FAR = 0.29f;
+    /** The whole picture's copy when it is a TextureView (it can't copy a part of itself). */
+    static final int WHOLE_W = 192, WHOLE_H = 108;
+    private static final int CELLS = CoverFill.GW * CoverFill.GH;
 
     private static HandlerThread thread;
     private static Handler worker;
@@ -82,19 +101,35 @@ public final class BadgeCoverView extends View {
             ground = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint.FontMetrics fm = new Paint.FontMetrics();
 
-    // The colours: what shows (to), what it fades from, and the last reading (landed from the worker).
-    private final int[] from = new int[HomefieldBadge.COLS * 2], to = new int[HomefieldBadge.COLS * 2],
-            read = new int[HomefieldBadge.COLS * 2];
-    private boolean fading, readOk;
+    // The ground: what it fades to (to) and from (from, the glass's share with each), what shows mid-fade (shown), the
+    // glass as a fill of one tint, and the last reading (fresh: filled on the worker, landed on the main thread).
+    private final int[] from = new int[CELLS], to = new int[CELLS], shown = new int[CELLS], tint = new int[CELLS],
+            fresh = new int[CELLS];
+    private float glassFrom = 1f, glassTo = 1f;
+    private boolean fading;
     private long fadeAt;
-    private volatile boolean busy;
+    /** The frosted glass's tint: the last good reading's, else neutral. */
+    private int lastTint = HomefieldBadge.NEUTRAL;
+    private final CoverFill.Chooser chooser = new CoverFill.Chooser();
+    private int logged = -1;
+    private String via = "";
 
-    // The copy: its bitmaps and the region (shares of the frame) and strips it was asked for (worker reads these).
-    private final Bitmap region = Bitmap.createBitmap(REGION_W, REGION_H, Bitmap.Config.ARGB_8888);
+    // The copy: its bitmaps and the region (shares of the frame) it was asked for, read on the worker (CoverFill).
+    private final CoverFill fill = new CoverFill();
+    private final Bitmap region = Bitmap.createBitmap(CoverFill.COPY_W, CoverFill.COPY_H, Bitmap.Config.ARGB_8888);
     private Bitmap whole;
-    private final int[] pixels = new int[Math.max(REGION_W * REGION_H, WHOLE_W * WHOLE_H)];
-    private final float[] job = new float[10];
+    private final int[] pixels = new int[Math.max(CoverFill.COPY_W * CoverFill.COPY_H, WHOLE_W * WHOLE_H)];
+    private final float[] job = new float[8];
     private final Rect src = new Rect();
+    private volatile boolean busy, freshOk, freshBlack;
+    private volatile int freshAverage;
+    private volatile long askedAt, took;
+    /** The channel's turn (a reading asked for on the one before is let go), and the turn a reading was asked on. */
+    private int turn;
+    private volatile int askedTurn;
+    /** Readings asked for (tests), and whether one is waiting or being made. */
+    int asks;
+    private boolean queued, windowShown = true;
 
     private boolean started, showing, aligning, touch;
     private int mode = MOVE;
@@ -112,11 +147,13 @@ public final class BadgeCoverView extends View {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             refresh();
-            if (showing) sample();
-            main.postDelayed(this, showing ? SAMPLE_MS : LOOK_MS);
+            main.postDelayed(this, LOOK_MS);
         }
     };
-    private final Runnable sampleNow = this::sample;
+    private final Runnable sampleNow = () -> {
+        queued = false;
+        sample();
+    };
     private final Runnable landed = this::landed;
     private final View.OnLayoutChangeListener moved = (v, l, t, r, b, ol, ot, or, ob) -> invalidate();
     private View watched;
@@ -132,6 +169,7 @@ public final class BadgeCoverView extends View {
         setFocusable(false);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         setVisibility(GONE);
+        java.util.Arrays.fill(to, HomefieldBadge.NEUTRAL);
         pinch = new ScaleGestureDetector(c, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override public boolean onScale(ScaleGestureDetector d) {
                 pinched(d);
@@ -173,7 +211,7 @@ public final class BadgeCoverView extends View {
         if (aligning) cancel();
         started = false;
         main.removeCallbacks(tick);
-        main.removeCallbacks(sampleNow);
+        halt();
         watch(null);
         show(false);
     }
@@ -193,24 +231,87 @@ public final class BadgeCoverView extends View {
             if (aligning) cancel();
             id = now;
             spot = CoverSpots.get(getContext(), id);
-            badge.neutral();
-            readOk = false;
-            fading = false;
+            fresh();
         }
         badge.words(name);
         watch(host.picture());
-        show(aligning || spot != null && CoverSpots.on(getContext()) && host.shows());
+        boolean matchesOnly = CoverSpots.matchesOnly(getContext());
+        boolean want = CoverSpots.wanted(aligning, spot != null, CoverSpots.on(getContext()), host.shows(), matchesOnly,
+                !matchesOnly || host.matchOn());
+        // Only during matches: in and out over SHOW_MS as the match comes and goes (at once for the rest, a panel over
+        // the picture, and in the Light tier).
+        boolean matchTurn = matchesOnly && !aligning && spot != null && CoverSpots.on(getContext()) && host.shows();
+        show(want, matchTurn && !host.light());
         if (showing) invalidate();
+        if (reading()) kick();
+        else halt();
+    }
+
+    /** A new channel: the neutral glass until its picture is read, read afresh. */
+    private void fresh() {
+        halt();
+        turn++;
+        chooser.reset();
+        logged = -1;
+        lastTint = HomefieldBadge.NEUTRAL;
+        fading = false;
+        java.util.Arrays.fill(to, HomefieldBadge.NEUTRAL);
+        glassTo = 1f;
+        badge.neutral();
     }
 
     private void show(boolean on) {
+        show(on, false);
+    }
+
+    /** Shown or hidden, faded over SHOW_MS or at once; nothing read from the moment it starts going. */
+    private void show(boolean on, boolean fade) {
         if (on == showing) return;
         showing = on;
-        setVisibility(on ? VISIBLE : GONE);
-        if (on) {
-            main.removeCallbacks(sampleNow);
-            main.postDelayed(sampleNow, readOk ? SETTLE_MS : 0L);
+        animate().cancel();
+        if (!on) halt();
+        if (!fade) {
+            setAlpha(1f);
+            setVisibility(on ? VISIBLE : GONE);
+            return;
         }
+        if (on) {
+            if (getVisibility() != VISIBLE) setAlpha(0f);
+            setVisibility(VISIBLE);
+            animate().alpha(1f).setDuration(SHOW_MS);
+        } else {
+            animate().alpha(0f).setDuration(SHOW_MS).withEndAction(() -> {
+                if (!showing) setVisibility(GONE);
+                setAlpha(1f);
+            });
+        }
+    }
+
+    /** Whether the picture is read now: the cover up, the app in front with nothing of its own over it, worth reading. */
+    private boolean reading() {
+        return started && showing && windowShown && spot != null && !host.paused() && !chooser.stopped();
+    }
+
+    /** A reading asked for now, unless one is waiting or being made. */
+    private void kick() {
+        if (!queued && !busy) queue(0L);
+    }
+
+    private void queue(long ms) {
+        main.removeCallbacks(sampleNow);
+        queued = ms >= 0L;
+        if (queued) main.postDelayed(sampleNow, ms);
+    }
+
+    /** No more readings for now (one being made lands and is let be). */
+    private void halt() {
+        main.removeCallbacks(sampleNow);
+        queued = false;
+    }
+
+    /** Tests: whether a reading is waiting or being made. */
+    boolean sampling() {
+        return queued || busy;
     }
 
     private void watch(View v) {
@@ -253,6 +354,7 @@ public final class BadgeCoverView extends View {
         aligning = true;
         mode = MOVE;
         show(true);
+        if (reading()) kick();
         invalidate();
     }
 
@@ -358,9 +460,8 @@ public final class BadgeCoverView extends View {
         if (s == null || s.equals(spot)) return;
         spot = s;
         invalidate();
-        // The colours round its new place, once it has stopped moving.
-        main.removeCallbacks(sampleNow);
-        main.postDelayed(sampleNow, SETTLE_MS);
+        // The picture round its new place, once it has stopped moving.
+        if (reading()) queue(SETTLE_MS);
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
@@ -428,12 +529,15 @@ public final class BadgeCoverView extends View {
     }
 
     @Override protected void onDraw(Canvas c) {
-        if (spot == null || !showing || !frame(frame)) return;
+        // Drawn while it shows, and while it fades out (only during matches).
+        if (spot == null || getVisibility() != VISIBLE || !frame(frame)) return;
         spot.place(frame.left, frame.top, frame.width(), frame.height(), box);
         badge.unit(frame.height() / 1080f);
         if (fading) {
-            float t = (SystemClock.uptimeMillis() - fadeAt) / (float) FADE_MS;
-            badge.patch(from, to, t);
+            float t = CoverFill.fade(SystemClock.uptimeMillis(), fadeAt, FADE_MS);
+            CoverFill.mix(from, to, t, shown, CELLS);
+            badge.fill(shown);
+            badge.glass(glassFrom + (glassTo - glassFrom) * t);
             if (t >= 1f) fading = false;
             else postInvalidateOnAnimation();
         }
@@ -473,39 +577,41 @@ public final class BadgeCoverView extends View {
         c.drawText(doneWord, doneBox.centerX() - hint.measureText(doneWord) / 2f, base, hint);
     }
 
-    // ---- the picture's colours ------------------------------------------------------------------------------------
+    // ---- the picture round the logo -------------------------------------------------------------------------------
 
-    /** A small copy of the picture round the cover asked for (main thread; read on the worker). */
+    /**
+     * A tiny copy of the picture round the cover asked for (main thread; filled on the worker): the region is the cover's
+     * ground (the box and HomefieldBadge.REACH round it) and CoverFill.RING cells further all round, as shares of the frame.
+     */
     void sample() {
-        if (!showing || busy || spot == null) return;
+        if (!reading() || busy) return;
         View p = host.picture();
         int[] vp = host.videoPixels();
         CoverSpot s = spot;
-        // The region: the box and its patch across, the strips above and below it down; as shares of the frame (the
-        // patch's reach is a 1080p picture's pixels: a share of the frame's height, across by its shape).
+        // The ground's reach is a 1080p picture's pixels: a share of the frame's height, across by its shape.
         float aspect = vp != null && vp[0] > 0 && vp[1] > 0 ? vp[0] / (float) vp[1] : frame.height() > 0 ? frame.width() / frame.height() : 16f / 9f;
-        float padX = HomefieldBadge.REACH / 1080f / aspect;
-        float cx0 = s.left - padX, cx1 = s.left + s.width + padX;
-        float a0 = s.top - FAR * s.height, a1 = s.top - NEAR * s.height;
-        float b0 = s.top + s.height * (1f + NEAR), b1 = s.top + s.height * (1f + FAR);
-        float rx0 = clamp01(cx0), rx1 = clamp01(cx1), ry0 = clamp01(a0), ry1 = clamp01(b1);
+        float ry = HomefieldBadge.REACH / 1080f, rx = ry / aspect;
+        float ix0 = s.left - rx, ix1 = s.left + s.width + rx, iy0 = s.top - ry, iy1 = s.top + s.height + ry;
+        float gx = (ix1 - ix0) * CoverFill.RING / CoverFill.GW, gy = (iy1 - iy0) * CoverFill.RING / CoverFill.GH;
+        float wx0 = ix0 - gx, wx1 = ix1 + gx, wy0 = iy0 - gy, wy1 = iy1 + gy;
+        asks++;
+        askedTurn = turn;
+        askedAt = SystemClock.uptimeMillis();
         if (p instanceof SurfaceView && vp != null && vp[0] > 0 && vp[1] > 0) {
             SurfaceView sv = (SurfaceView) p;
+            via = "PixelCopy of the SurfaceView";
             if (sv.getHolder().getSurface() == null || !sv.getHolder().getSurface().isValid()) {
                 failed();
                 return;
             }
-            src.set(Math.round(rx0 * vp[0]), Math.round(ry0 * vp[1]), Math.round(rx1 * vp[0]), Math.round(ry1 * vp[1]));
+            // The region on the picture only (rounded to whole pixels); a side past its edge is made from the one across.
+            src.set(Math.round(clamp01(wx0) * vp[0]), Math.round(clamp01(wy0) * vp[1]), Math.round(clamp01(wx1) * vp[0]),
+                    Math.round(clamp01(wy1) * vp[1]));
             if (src.width() < 1 || src.height() < 1) {
                 failed();
                 return;
             }
-            // The region as copied (rounded to whole pixels).
-            rx0 = src.left / (float) vp[0];
-            rx1 = src.right / (float) vp[0];
-            ry0 = src.top / (float) vp[1];
-            ry1 = src.bottom / (float) vp[1];
-            job(rx0, ry0, rx1, ry1, cx0, cx1, a0, a1, b0, b1);
+            job(src.left / (float) vp[0], src.top / (float) vp[1], src.right / (float) vp[0], src.bottom / (float) vp[1], wx0, wy0, wx1, wy1);
             busy = true;
             try {
                 PixelCopy.request(sv, src, region, result -> read(result == PixelCopy.SUCCESS ? region : null), worker());
@@ -514,6 +620,7 @@ public final class BadgeCoverView extends View {
                 failed();
             }
         } else if (p instanceof TextureView && ((TextureView) p).isAvailable()) {
+            via = "the TextureView's picture";
             if (whole == null) whole = Bitmap.createBitmap(WHOLE_W, WHOLE_H, Bitmap.Config.ARGB_8888);
             Bitmap b;
             try {
@@ -525,10 +632,11 @@ public final class BadgeCoverView extends View {
                 failed();
                 return;
             }
-            job(0f, 0f, 1f, 1f, cx0, cx1, a0, a1, b0, b1);
+            job(0f, 0f, 1f, 1f, wx0, wy0, wx1, wy1);
             busy = true;
             worker().post(() -> read(whole));
         } else {
+            via = "no picture view to copy";
             failed();
         }
     }
@@ -537,17 +645,15 @@ public final class BadgeCoverView extends View {
         return v < 0f ? 0f : v > 1f ? 1f : v;
     }
 
-    private void job(float rx0, float ry0, float rx1, float ry1, float cx0, float cx1, float a0, float a1, float b0, float b1) {
-        job[0] = rx0;
-        job[1] = ry0;
-        job[2] = rx1;
-        job[3] = ry1;
-        job[4] = cx0;
-        job[5] = cx1;
-        job[6] = a0;
-        job[7] = a1;
-        job[8] = b0;
-        job[9] = b1;
+    private void job(float sx0, float sy0, float sx1, float sy1, float wx0, float wy0, float wx1, float wy1) {
+        job[0] = sx0;
+        job[1] = sy0;
+        job[2] = sx1;
+        job[3] = sy1;
+        job[4] = wx0;
+        job[5] = wy0;
+        job[6] = wx1;
+        job[7] = wy1;
     }
 
     private static synchronized Handler worker() {
@@ -559,137 +665,128 @@ public final class BadgeCoverView extends View {
         return worker;
     }
 
-    /** On the worker: the copy read into the strips' colours, handed to the main thread. */
+    /** On the worker: the copy filled inward from its ring (CoverFill), handed to the main thread with how long it took. */
     private void read(Bitmap b) {
         boolean ok = false;
         try {
             if (b != null) {
                 int w = b.getWidth(), h = b.getHeight();
                 b.getPixels(pixels, 0, w, 0, 0, w, h);
-                synchronized (read) {
-                    ok = strips(pixels, w, h, job[0], job[1], job[2], job[3], job[4], job[5], job[6], job[7], job[8], job[9], read);
+                if (fill.resample(pixels, w, h, job[0], job[1], job[2], job[3], job[4], job[5], job[6], job[7])) {
+                    synchronized (fresh) {
+                        fill.fill(fresh);
+                    }
+                    ok = true;
                 }
             }
         } catch (RuntimeException e) {
             ok = false;
-        } finally {
-            busy = false;
         }
-        readOk = ok;
+        freshBlack = ok && fill.black();
+        freshAverage = fill.average();
+        freshOk = ok;
+        took = SystemClock.uptimeMillis() - askedAt;
+        busy = false;
         main.post(landed);
     }
 
+    /** The copy couldn't even be asked for: as a failed reading. */
     private void failed() {
-        readOk = false;
-        if (!badge.isNeutral() || fading) {
-            fading = false;
-            badge.neutral();
-            invalidate();
-        }
+        freshOk = false;
+        freshBlack = false;
+        took = SystemClock.uptimeMillis() - askedAt;
+        landed();
     }
 
-    /** Main thread: the new colours faded to (at once in the Light tier), only when they differ enough to see. */
+    /**
+     * Main thread: the reading taken (CoverFill.Chooser): the picture's fill faded to, only when it differs enough to
+     * see, or the frosted glass in the last good reading's tint; the next reading asked for when it is due.
+     */
     private void landed() {
-        if (!readOk) {
-            failed();
+        if (askedTurn != turn) {
+            if (reading()) kick();
             return;
         }
-        boolean was = !badge.isNeutral();
-        synchronized (read) {
-            if (was && !fading && close(to, read)) return;
-            if (fading) {
-                float t = Math.min(1f, (SystemClock.uptimeMillis() - fadeAt) / (float) FADE_MS);
-                for (int i = 0; i < from.length; i++) from[i] = HomefieldBadge.mix(from[i], to[i], t);
-            } else if (was) {
-                System.arraycopy(to, 0, from, 0, to.length);
-            } else {
-                java.util.Arrays.fill(from, HomefieldBadge.NEUTRAL);
-            }
-            System.arraycopy(read, 0, to, 0, to.length);
+        int ground = chooser.result(freshOk, took, freshBlack);
+        if (ground != logged) {
+            logged = ground;
+            android.util.Log.i(TAG, (ground == CoverFill.Chooser.FILL ? "fill: " : "glass: ") + chooser.why() + " (" + via + ")");
         }
-        if (host.light() || !was && aligning) {
+        if (freshOk && !freshBlack) lastTint = HomefieldBadge.frosted(freshAverage);
+        if (ground == CoverFill.Chooser.FILL && freshOk) {
+            synchronized (fresh) {
+                if (fading || glassTo > 0f || !CoverFill.close(to, fresh, CELLS)) fadeTo(fresh, 0f);
+            }
+        } else if (ground == CoverFill.Chooser.GLASS) {
+            java.util.Arrays.fill(tint, lastTint);
+            if (fading || glassTo < 1f || !CoverFill.close(to, tint, CELLS)) fadeTo(tint, 1f);
+        }
+        if (reading()) queue(chooser.next());
+        else halt();
+    }
+
+    /** The ground faded from as it shows now to target, with glass of it (0 none, 1 all). */
+    private void fadeTo(int[] target, float glass) {
+        long now = SystemClock.uptimeMillis();
+        if (fading) {
+            float t = CoverFill.fade(now, fadeAt, FADE_MS);
+            CoverFill.mix(from, to, t, from, CELLS);
+            glassFrom = glassFrom + (glassTo - glassFrom) * t;
+        } else {
+            System.arraycopy(to, 0, from, 0, CELLS);
+            glassFrom = glassTo;
+        }
+        System.arraycopy(target, 0, to, 0, CELLS);
+        glassTo = glass;
+        if (host.light()) {
             fading = false;
-            badge.patch(to);
+            badge.fill(to);
+            badge.glass(glassTo);
         } else {
             fading = true;
-            fadeAt = SystemClock.uptimeMillis();
-            badge.patch(from, to, 0f);
+            fadeAt = now;
         }
         invalidate();
     }
 
-    /** Pure: two sets of colours too close to tell apart (each channel within a few steps). */
-    static boolean close(int[] a, int[] b) {
-        for (int i = 0; i < a.length; i++) {
-            int x = a[i], y = b[i];
-            if (Math.abs(((x >> 16) & 0xFF) - ((y >> 16) & 0xFF)) > 6 || Math.abs(((x >> 8) & 0xFF) - ((y >> 8) & 0xFF)) > 6
-                    || Math.abs((x & 0xFF) - (y & 0xFF)) > 6) return false;
+    /** Tests: a reading as if copied (CoverFill's ring and cells, COPY_W x COPY_H, all on the picture), taking tookMs. */
+    void copied(int[] ringAndCells, long tookMs) {
+        askedTurn = turn;
+        fill.ring(ringAndCells);
+        synchronized (fresh) {
+            fill.fill(fresh);
         }
-        return true;
-    }
-
-    /**
-     * Pure: the patch's colours from a copy of part of the frame (bw x bh pixels showing the frame from rx0, ry0 to rx1,
-     * ry1, as shares of it): for each of COLS columns across cx0 to cx1, the average of the rows within a0 to a1 (just
-     * above the box), then of those within b0 to b1 (just below); a strip off the copy takes its nearest row. Into out
-     * (COLS above, then COLS below); false when the copy has nothing to read.
-     */
-    static boolean strips(int[] px, int bw, int bh, float rx0, float ry0, float rx1, float ry1, float cx0, float cx1,
-                          float a0, float a1, float b0, float b1, int[] out) {
-        int cols = HomefieldBadge.COLS;
-        if (bw <= 0 || bh <= 0 || rx1 <= rx0 || ry1 <= ry0) return false;
-        for (int i = 0; i < cols; i++) {
-            float x0 = cx0 + (cx1 - cx0) * i / cols, x1 = cx0 + (cx1 - cx0) * (i + 1) / cols;
-            int p0 = (int) Math.floor((x0 - rx0) / (rx1 - rx0) * bw), p1 = (int) Math.ceil((x1 - rx0) / (rx1 - rx0) * bw);
-            p0 = Math.max(0, Math.min(bw - 1, p0));
-            p1 = Math.max(p0 + 1, Math.min(bw, p1));
-            out[i] = average(px, bw, bh, p0, p1, ry0, ry1, a0, a1);
-            out[cols + i] = average(px, bw, bh, p0, p1, ry0, ry1, b0, b1);
-        }
-        return true;
-    }
-
-    /** The average colour of columns p0 to p1 over the rows whose middles are within y0 to y1 (else the nearest row). */
-    private static int average(int[] px, int bw, int bh, int p0, int p1, float ry0, float ry1, float y0, float y1) {
-        long r = 0, g = 0, b = 0;
-        int n = 0;
-        for (int row = 0; row < bh; row++) {
-            float y = ry0 + (ry1 - ry0) * (row + 0.5f) / bh;
-            if (y < y0 || y > y1) continue;
-            for (int x = p0; x < p1; x++) {
-                int c = px[row * bw + x];
-                r += (c >> 16) & 0xFF;
-                g += (c >> 8) & 0xFF;
-                b += c & 0xFF;
-                n++;
-            }
-        }
-        if (n == 0) {
-            int row = Math.round(((y0 + y1) / 2f - ry0) / (ry1 - ry0) * bh - 0.5f);
-            row = Math.max(0, Math.min(bh - 1, row));
-            for (int x = p0; x < p1; x++) {
-                int c = px[row * bw + x];
-                r += (c >> 16) & 0xFF;
-                g += (c >> 8) & 0xFF;
-                b += c & 0xFF;
-                n++;
-            }
-        }
-        return 0xFF000000 | (int) (r / n) << 16 | (int) (g / n) << 8 | (int) (b / n);
-    }
-
-    /** Tests: the colours as if read from the picture (at once). */
-    void colours(int[] c) {
-        synchronized (read) {
-            System.arraycopy(c, 0, read, 0, read.length);
-        }
-        readOk = true;
+        freshBlack = fill.black();
+        freshAverage = fill.average();
+        freshOk = true;
+        took = tookMs;
         landed();
+    }
+
+    /** Tests: a copy that failed. */
+    void copyFailed() {
+        askedTurn = turn;
+        freshOk = false;
+        freshBlack = false;
+        took = 0L;
+        landed();
+    }
+
+    /** The way the ground is now (CoverFill.Chooser.FILL or GLASS) and why (tests, the log). */
+    int ground() {
+        return chooser.ground();
+    }
+
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        windowShown = visibility == VISIBLE;
+        if (windowShown) refresh();
+        else halt();
     }
 
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
-        main.removeCallbacks(sampleNow);
+        halt();
         main.removeCallbacks(tick);
         watch(null);
         started = false;

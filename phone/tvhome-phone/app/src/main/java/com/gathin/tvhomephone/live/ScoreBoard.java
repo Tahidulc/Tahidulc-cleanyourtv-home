@@ -1260,6 +1260,19 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         return g != null && g.id != null && g.id.equals(ftFor);
     }
 
+    /** A live match on the channel watched, as its picture has reached it (the channel's delay honoured). */
+    boolean matchOnPicture() {
+        return matchOn(channelGame(), shownGame());
+    }
+
+    /**
+     * Pure: whether the channel's own game, as the picture has reached it, is being played: kick-off to full time, half
+     * time, extra time and penalties too; none before or after, nor a game elsewhere.
+     */
+    static boolean matchOn(boolean channelGame, Game g) {
+        return channelGame && g != null && g.state == Game.LIVE;
+    }
+
     /** Whether the board's own game is the channel's (the picture's: in step with it). */
     boolean pictureGame() {
         return channelGame();

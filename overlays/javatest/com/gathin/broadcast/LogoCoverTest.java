@@ -208,34 +208,32 @@ public class LogoCoverTest {
 
     // ---- the picture's colours --------------------------------------------------------------------------------------
 
-    @Test public void eachColumnBlendsFromAboveTheBoxToBelowIt() {
-        // A copy 16 x 24 of the frame from y 0.0 to 0.3: red above 0.1, blue below 0.2, grey (the logo) between.
-        int bw = 16, bh = 24;
-        int[] px = new int[bw * bh];
-        for (int y = 0; y < bh; y++) {
-            float f = 0.3f * (y + 0.5f) / bh;
-            int c = f < 0.1f ? 0xFFC81E1E : f > 0.2f ? 0xFF1E3CC8 : 0xFF808080;
-            for (int x = 0; x < bw; x++) px[y * bw + x] = x < bw / 2 ? c : (c & 0xFF00FF00) | 0x00800000;
-        }
-        int[] out = new int[HomefieldBadge.COLS * 2];
-        assertTrue(BadgeCoverView.strips(px, bw, bh, 0.8f, 0f, 1f, 0.3f, 0.8f, 1f, 0.02f, 0.08f, 0.22f, 0.28f, out));
-        assertEquals(0xFFC81E1E, out[0]);
-        assertEquals(0xFF1E3CC8, out[HomefieldBadge.COLS]);
-        // The right half's columns are the right half's colours.
-        assertEquals(0x80, (out[HomefieldBadge.COLS - 1] >> 16) & 0xFF);
-        // A strip off the copy takes its nearest row.
-        assertTrue(BadgeCoverView.strips(px, bw, bh, 0.8f, 0f, 1f, 0.3f, 0.8f, 1f, -0.2f, -0.1f, 0.22f, 0.28f, out));
-        assertEquals(0xFFC81E1E, out[0]);
-    }
-
     @Test public void colourChangesSmallerThanASeeingStepAreLeftAlone() {
-        int[] a = new int[HomefieldBadge.COLS * 2], b = new int[HomefieldBadge.COLS * 2];
+        int n = CoverFill.GW * CoverFill.GH;
+        int[] a = new int[n], b = new int[n];
         java.util.Arrays.fill(a, 0xFF405060);
         java.util.Arrays.fill(b, 0xFF425262);
-        assertTrue(BadgeCoverView.close(a, b));
+        assertTrue(CoverFill.close(a, b, n));
         b[3] = 0xFF607080;
-        assertFalse(BadgeCoverView.close(a, b));
+        assertFalse(CoverFill.close(a, b, n));
         assertEquals(0xFF808080, HomefieldBadge.mix(0xFF000000, 0xFFFFFFFF, 0.5f));
+    }
+
+    /** CoverFill's cells all one colour. */
+    static int[] cells(int colour) {
+        int[] c = new int[CoverFill.GW * CoverFill.GH];
+        java.util.Arrays.fill(c, colour);
+        return c;
+    }
+
+    /** A copy round the cover (CoverFill's ring and cells): the ring in ring, the logo's own colour inside it. */
+    static int[] copy(int ring, int logo) {
+        int w = CoverFill.COPY_W, h = CoverFill.COPY_H, r = CoverFill.RING;
+        int[] c = new int[w * h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) c[y * w + x] = x < r || x >= w - r || y < r || y >= h - r ? ring : logo;
+        }
+        return c;
     }
 
     // ---- drawn ------------------------------------------------------------------------------------------------------
@@ -246,10 +244,8 @@ public class LogoCoverTest {
         c.drawColor(0xFF306030);
         HomefieldBadge b = new HomefieldBadge(null, null, null);
         b.words("Harbour Arena Prime UHD");
-        int[] cols = new int[HomefieldBadge.COLS * 2];
-        java.util.Arrays.fill(cols, 0, HomefieldBadge.COLS, 0xFFA05050);
-        java.util.Arrays.fill(cols, HomefieldBadge.COLS, cols.length, 0xFFA05050);
-        b.patch(cols);
+        b.fill(cells(0xFFA05050));
+        b.glass(0f);
         RectF box = new RectF(50, 40, 342, 152);
         b.draw(c, box, 1f);
         // The patch just inside the box's bottom left corner: the picture's colour, nearly solid.
@@ -273,9 +269,8 @@ public class LogoCoverTest {
         c.drawColor(0xFF000000);
         HomefieldBadge b = new HomefieldBadge(null, null, null);
         b.words("Harbour Arena Prime");
-        int[] cols = new int[HomefieldBadge.COLS * 2];
-        java.util.Arrays.fill(cols, 0xFFFFFFFF);
-        b.patch(cols);
+        b.fill(cells(0xFFFFFFFF));
+        b.glass(0f);
         b.unit(1f);
         RectF box = new RectF(100, 80, 316, 181);
         b.draw(c, box, 1f);
@@ -303,9 +298,8 @@ public class LogoCoverTest {
         b.words("Sky Sports Main Event UHD");
         assertEquals("UHD", b.tag());
         assertEquals("main event", b.second());
-        int[] cols = new int[HomefieldBadge.COLS * 2];
-        java.util.Arrays.fill(cols, 0xFF204080);
-        b.patch(cols);
+        b.fill(cells(0xFF204080));
+        b.glass(0f);
         RectF box = new RectF(100, 80, 316, 181);
         b.draw(c, box, 1f);
         // The quality box's top right corner, inside it, clear of its letters: the patch's blue lightened, grey-blue, not red.
@@ -327,19 +321,21 @@ public class LogoCoverTest {
         Canvas c = new Canvas(bmp);
         HomefieldBadge b = new HomefieldBadge(null, null, null);
         b.words("UK: Harbour Arena Prime UHD");
-        int[] from = new int[HomefieldBadge.COLS * 2], to = new int[HomefieldBadge.COLS * 2];
-        java.util.Arrays.fill(from, 0xFF203040);
-        java.util.Arrays.fill(to, 0xFF804020);
+        int[] from = cells(0xFF203040), to = cells(0xFF804020), shown = new int[from.length];
         RectF box = new RectF();
         CoverSpot.START.place(0, 0, 1920, 1080, box);
         // Warmed up (the sizes worked out once for the box, the faces' caches filled).
         for (int i = 0; i < 300; i++) {
-            b.patch(from, to, (i % 20) / 20f);
+            CoverFill.mix(from, to, (i % 20) / 20f, shown, shown.length);
+            b.fill(shown);
+            b.glass(1f - (i % 20) / 20f);
             b.draw(c, box, 1f);
         }
         long before = allocated();
         for (int i = 0; i < 200; i++) {
-            b.patch(from, to, (i % 25) / 25f);
+            CoverFill.mix(from, to, (i % 25) / 25f, shown, shown.length);
+            b.fill(shown);
+            b.glass(1f - (i % 25) / 25f);
             b.draw(c, box, 1f);
         }
         long per = (allocated() - before) / 200;
@@ -352,7 +348,7 @@ public class LogoCoverTest {
     static final class FakeHost implements BadgeCoverView.Host {
         final View picture;
         String name = "UK: Harbour Arena Prime UHD", key = "k1";
-        boolean shows = true;
+        boolean shows = true, paused, match = true;
 
         FakeHost(View picture) {
             this.picture = picture;
@@ -369,6 +365,10 @@ public class LogoCoverTest {
         @Override public String channelKey() { return key; }
 
         @Override public boolean light() { return false; }
+
+        @Override public boolean paused() { return paused; }
+
+        @Override public boolean matchOn() { return match; }
     }
 
     private static BadgeCoverView laidOut(FakeHost[] hostOut) {
@@ -490,9 +490,8 @@ public class LogoCoverTest {
         v.start();
         v.align();
         v.done();
-        int[] cols = new int[HomefieldBadge.COLS * 2];
-        java.util.Arrays.fill(cols, 0xFF5A3030);
-        v.colours(cols);
+        v.copied(copy(0xFF5A3030, 0xFFFF00FF), 5L);
+        assertEquals(CoverFill.Chooser.FILL, v.ground());
         assertNotNull(v.spot());
         Bitmap bmp = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
@@ -510,12 +509,177 @@ public class LogoCoverTest {
         for (int i = 0; i < 200; i++) v.onDraw(c);
         per = (allocated() - before) / 200;
         assertTrue("bytes made per frame: " + per, per < 16);
-        // It drew where the channel's logo is: the patch's colour inside the box's lower left.
+        // It drew where the channel's logo is: the picture's colour round it inside the box's lower left, none of the logo's.
         RectF box = new RectF();
         v.spot().place(0, 0, 1920, 1080, box);
         int p = bmp.getPixel(Math.round(box.left + 4), Math.round(box.bottom - 4));
         assertEquals(0x5A, (p >> 16) & 0xFF, 14);
         v.stop();
+    }
+
+    @Test public void onlyDuringMatchesShowsTheCoverOnlyWhileAMatchIsOn() {
+        // Off (as it comes): today's behaviour, the cover whenever the channel plays clear.
+        assertFalse(CoverSpots.matchesOnly(app()));
+        assertTrue(CoverSpots.wanted(false, true, true, true, false, false));
+        // On: only with a match on the channel as the picture has it.
+        assertFalse(CoverSpots.wanted(false, true, true, true, true, false));
+        assertTrue(CoverSpots.wanted(false, true, true, true, true, true));
+        // Never without a cover lined up, with the covers off, or with the picture covered; always while lining up.
+        assertFalse(CoverSpots.wanted(false, false, true, true, true, true));
+        assertFalse(CoverSpots.wanted(false, true, false, true, true, true));
+        assertFalse(CoverSpots.wanted(false, true, true, false, true, true));
+        assertTrue(CoverSpots.wanted(true, false, false, false, true, false));
+
+        FakeHost[] h = new FakeHost[1];
+        BadgeCoverView v = laidOut(h);
+        v.start();
+        v.align();
+        v.done();
+        assertTrue(v.showing());
+        CoverSpots.setMatchesOnly(app(), true);
+        h[0].match = false;
+        v.refresh();
+        // Going (faded out over SHOW_MS) and nothing read from the moment it goes.
+        assertFalse(v.showing());
+        assertFalse(v.sampling());
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(BadgeCoverView.SHOW_MS + 100, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertEquals(View.GONE, v.getVisibility());
+        int asked = v.asks;
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals("no reading between matches", asked, v.asks);
+        // The match on: back, faded in, read again.
+        h[0].match = true;
+        v.refresh();
+        assertTrue(v.showing());
+        assertEquals(View.VISIBLE, v.getVisibility());
+        assertTrue(v.sampling());
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(BadgeCoverView.SHOW_MS + 100, java.util.concurrent.TimeUnit.MILLISECONDS);
+        assertEquals(1f, v.getAlpha(), 0.01f);
+        // Lining up shows it between matches too.
+        h[0].match = false;
+        v.refresh();
+        v.align();
+        assertTrue(v.showing());
+        v.cancel();
+        // Off again: whenever the channel plays.
+        CoverSpots.setMatchesOnly(app(), false);
+        v.refresh();
+        assertTrue(v.showing());
+        v.stop();
+    }
+
+    @Test public void thePictureIsReadOnlyWhileTheCoverShowsAndNothingIsOverIt() {
+        FakeHost[] h = new FakeHost[1];
+        BadgeCoverView v = laidOut(h);
+        v.start();
+        v.refresh();
+        // No cover lined up: nothing read.
+        assertFalse(v.sampling());
+        v.align();
+        v.done();
+        assertTrue(v.showing());
+        assertTrue("read while it shows", v.sampling());
+        // The picture covered (a panel up): hidden, nothing read.
+        h[0].shows = false;
+        v.refresh();
+        assertFalse(v.showing());
+        assertFalse(v.sampling());
+        int asked = v.asks;
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals("no reading while hidden", asked, v.asks);
+        h[0].shows = true;
+        v.refresh();
+        assertTrue(v.sampling());
+        // The scoreboard menu up: the cover stays as it is, nothing read.
+        h[0].paused = true;
+        v.refresh();
+        assertTrue(v.showing());
+        assertFalse(v.sampling());
+        asked = v.asks;
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals("no reading under the menu", asked, v.asks);
+        h[0].paused = false;
+        v.refresh();
+        assertTrue(v.sampling());
+        // The app away: nothing.
+        v.stop();
+        assertFalse(v.sampling());
+        asked = v.asks;
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS);
+        assertEquals(asked, v.asks);
+    }
+
+    @Test public void aPictureThatCantBeReadGetsFrostedGlassThatStillHidesTheLogo() {
+        FakeHost[] h = new FakeHost[1];
+        BadgeCoverView v = laidOut(h);
+        v.start();
+        v.align();
+        v.done();
+        // A good reading: the fill.
+        v.copied(copy(0xFF3070A0, 0xFFFF00FF), 6L);
+        assertEquals(CoverFill.Chooser.FILL, v.ground());
+        // Slow twice: glass for good on this channel, no more readings.
+        v.copied(copy(0xFF3070A0, 0xFFFF00FF), CoverFill.Chooser.SLOW_MS + 5);
+        assertEquals(CoverFill.Chooser.FILL, v.ground());
+        v.copied(copy(0xFF3070A0, 0xFFFF00FF), CoverFill.Chooser.SLOW_MS + 5);
+        assertEquals(CoverFill.Chooser.GLASS, v.ground());
+        assertFalse(v.sampling());
+        // Drawn: the glass in the last reading's tint, frosted, over a logo of its own colour: none of it shows.
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(BadgeCoverView.FADE_MS + 50));
+        Bitmap bmp = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        RectF box = new RectF();
+        v.spot().place(0, 0, 1920, 1080, box);
+        android.graphics.Paint logo = new android.graphics.Paint();
+        logo.setColor(0xFFFF00FF);
+        c.drawRect(box, logo);
+        v.onDraw(c);
+        v.onDraw(c);
+        int p = bmp.getPixel(Math.round(box.left + 4), Math.round(box.bottom - 4));
+        assertFalse("logo shows: " + Integer.toHexString(p), red(p) > 0xC0 && (p & 0xFF) > 0xC0 && ((p >> 8) & 0xFF) < 0x60);
+        int tint = HomefieldBadge.frosted(0xFF3070A0);
+        assertEquals((tint & 0xFF), p & 0xFF, 40);
+        // A new channel: read afresh.
+        h[0].name = "Kestrel News";
+        h[0].key = "k9";
+        v.refresh();
+        v.stop();
+    }
+
+    @Test public void theFillHidesTheLogoAndTheLettersHaveASoftShadow() {
+        // A bright frame (white), a logo in the box; the ground filled from a white ring: no logo left, and just above the
+        // top row, clear of its letters, the shadow's soft edge darkens the white a little; far from the letters, none.
+        Bitmap bmp = Bitmap.createBitmap(400, 240, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        c.drawColor(0xFFFFFFFF);
+        RectF box = new RectF(100, 80, 316, 181);
+        android.graphics.Paint logo = new android.graphics.Paint();
+        logo.setColor(0xFFFF00FF);
+        c.drawRect(box.left + 4, box.top + 4, box.right - 4, box.bottom - 4, logo);
+        HomefieldBadge b = new HomefieldBadge(null, null, null);
+        b.words("Harbour Arena Prime UHD");
+        CoverFill f = new CoverFill();
+        f.ring(copy(0xFFFFFFFF, 0xFFFF00FF));
+        int[] grid = new int[CoverFill.GW * CoverFill.GH];
+        f.fill(grid);
+        b.fill(grid);
+        b.glass(0f);
+        b.draw(c, box, 1f);
+        for (int y = Math.round(box.top); y < box.bottom; y += 3) {
+            for (int x = Math.round(box.left); x < box.right; x += 3) {
+                int p = bmp.getPixel(x, y);
+                assertFalse("logo at " + x + "," + y, red(p) > 0xC0 && ((p >> 8) & 0xFF) < 0x40 && (p & 0xFF) > 0xC0);
+            }
+        }
+        // The shadow: dark behind the top row's middle, line two's and LIVE's; none at the box's foot corner or past it.
+        float s = (HomefieldBadge.ROW_B - HomefieldBadge.ROW_T) * box.height();
+        assertTrue(b.shadowAt(box.centerX(), box.top + HomefieldBadge.ROW_T * box.height() + s / 2f) > 80);
+        assertTrue(b.shadowAt(box.centerX(), box.top + HomefieldBadge.LINE_Y * box.height()) > 80);
+        assertTrue(b.shadowAt(box.centerX(), box.top + HomefieldBadge.LIVE_Y * box.height()) > 30);
+        assertTrue(b.shadowAt(box.left + 2, box.bottom - 2) < 8);
+        assertEquals(0, b.shadowAt(box.left - 60, box.top));
+        assertEquals(0x59, HomefieldBadge.SHADOW >>> 24);
+        assertTrue(red(bmp.getPixel(Math.round(box.left + 2), Math.round(box.bottom - 2))) > 0xF4);
     }
 
     /** The JVM's count of the bytes this thread has made (com.sun.management.ThreadMXBean, through a kept handle). */

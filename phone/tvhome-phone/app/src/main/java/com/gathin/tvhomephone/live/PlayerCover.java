@@ -27,6 +27,8 @@ final class PlayerCover implements BadgeCoverView.Host {
     private final Video video;
     private final Context app;
     private final int[] size = new int[2];
+    /** A live match on the channel as its picture has it (ScoreBoard.matchOnPicture), for "only during matches". */
+    private java.util.function.BooleanSupplier match = () -> true;
 
     private PlayerCover(Context c, Supplier<Channel> current, Playback pb, Video video) {
         this.app = c.getApplicationContext();
@@ -35,9 +37,11 @@ final class PlayerCover implements BadgeCoverView.Host {
         this.video = video;
     }
 
-    static BadgeCoverView view(Context c, Supplier<Channel> current, Playback pb, Video video) {
+    static BadgeCoverView view(Context c, Supplier<Channel> current, Playback pb, Video video, java.util.function.BooleanSupplier match) {
         Typeface semibold = font(c, R.font.inter_semibold), regular = font(c, R.font.inter_regular);
-        BadgeCoverView v = new BadgeCoverView(c, new PlayerCover(c, current, pb, video), semibold, semibold, regular);
+        PlayerCover h = new PlayerCover(c, current, pb, video);
+        if (match != null) h.match = match;
+        BadgeCoverView v = new BadgeCoverView(c, h, semibold, semibold, regular);
         v.touch(true);
         v.words(null, null, c.getString(R.string.logo_cover_hint), c.getString(R.string.logo_cover_done),
                 c.getString(R.string.logo_cover_cancel));
@@ -88,6 +92,10 @@ final class PlayerCover implements BadgeCoverView.Host {
     @Override public String channelKey() {
         Channel c = current.get();
         return c == null ? null : c.key;
+    }
+
+    @Override public boolean matchOn() {
+        return match.getAsBoolean();
     }
 
     @Override public boolean light() {

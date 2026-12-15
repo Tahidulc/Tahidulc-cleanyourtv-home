@@ -159,7 +159,7 @@ public class MatchCentreOverlayTest {
         hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(b.menuOpen());
         assertEquals(BoardMenu.MATCH_LINE, BoardMenu.menuLines(b.menuState())[BoardMenu.M_MATCH]);
-        while (b.menu.at < BoardMenu.M_MATCH) press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        while (BoardMenu.seqPos(b.menu.at) < BoardMenu.seqPos(BoardMenu.M_MATCH)) press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(b.menuOpen());
         assertTrue(b.centreOpen());

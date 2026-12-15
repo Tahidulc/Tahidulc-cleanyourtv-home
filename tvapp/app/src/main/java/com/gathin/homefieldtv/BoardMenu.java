@@ -130,6 +130,8 @@ final class BoardMenu extends View {
         String goalLook = com.gathin.broadcast.GoalLooks.name(com.gathin.broadcast.GoalLooks.DEFAULT);
         /** This channel has the family's logo cover lined up (CoverHere: Remove logo cover is offered). */
         boolean coverHere;
+        /** The logo covers only while a live match is on the channel (CoverSpots.matchesOnly). */
+        boolean coverMatches;
         /** The channel on now ("" when there is none), and the line under the title (BoardLayer.menuLine). */
         String channel = "", note = "";
         /** The score ticker along the bottom, the Up next card by the board, my team (BoardTicker.teamWords). */
@@ -159,8 +161,30 @@ final class BoardMenu extends View {
             M_REPLAY = 55, M_LIVE_TABLE = 56, M_FT_CARD = 57,
             M_TICKER = 58, M_UPNEXT = 59, M_MYTEAM = 60,
             // Coming up: the games on the family's channels, in the build-up and after the match (ComingUp)
-            M_COMING_UP = 61;
-    static final int LINES = 62;
+            M_COMING_UP = 61,
+            // The family's logo covers only during matches (CoverSpots.matchesOnly), shown under Remove logo cover (SEQ)
+            M_COVER_MATCHES = 62;
+    static final int LINES = 63;
+
+    /** The lines in the order they are shown: as numbered, but the logo covers' "only during matches" with its lines. */
+    static final int[] SEQ = seq();
+
+    private static int[] seq() {
+        int[] s = new int[LINES];
+        int n = 0;
+        for (int i = 0; i < LINES; i++) {
+            if (i == M_COVER_MATCHES) continue;
+            s[n++] = i;
+            if (i == M_COVER_REMOVE) s[n++] = M_COVER_MATCHES;
+        }
+        return s;
+    }
+
+    /** Pure: where a line is in the order shown (SEQ). */
+    static int seqPos(int line) {
+        for (int i = 0; i < SEQ.length; i++) if (SEQ[i] == line) return i;
+        return -1;
+    }
 
     /** The family's logo cover (Homefield's badge over the channel's own logo, CoverHere): line it up, take it off. */
     static final String COVER_LINE_UP = "Line up logo cover  ·  OK: Homefield's badge over this channel's logo",
@@ -174,12 +198,12 @@ final class BoardMenu extends View {
 
     /** Pure: the line Up (-1) or Down (1) goes to from line, past the lines not shown, stopping at the ends. */
     static int nextShown(MenuState m, int line, int step) {
-        int i = line;
+        int i = Math.max(0, seqPos(line));
         while (true) {
             int n = i + step;
-            if (n < 0 || n >= LINES) return shown(m, i) ? i : line;
+            if (n < 0 || n >= LINES) return shown(m, SEQ[i]) ? SEQ[i] : line;
             i = n;
-            if (shown(m, i)) return i;
+            if (shown(m, SEQ[i])) return SEQ[i];
         }
     }
 
@@ -277,7 +301,8 @@ final class BoardMenu extends View {
                 "Score ticker:  ‹  " + onOff(m.ticker) + "  ›  ·  other games today along the bottom",
                 "Up next:  ‹  " + onOff(m.upNext) + "  ›  ·  the next game, near the end",
                 "My team:  ‹  " + m.myTeam + "  ›  ·  the board in its colours when it plays",
-                "Coming up pop-ups:  ‹  " + onOff(m.comingUp) + "  ›  ·  games on your channels, before and after a match"};
+                "Coming up pop-ups:  ‹  " + onOff(m.comingUp) + "  ›  ·  games on your channels, before and after a match",
+                "Logo cover only during matches:  ‹  " + onOff(m.coverMatches) + "  ›  ·  the channel's own logo between them"};
     }
 
     private static String onOff(boolean on) {
@@ -323,10 +348,10 @@ final class BoardMenu extends View {
     /** Pure: the lines shown as things stand, in order. */
     static int[] order(MenuState m) {
         int n = 0;
-        for (int i = 0; i < LINES; i++) if (shown(m, i)) n++;
+        for (int i : SEQ) if (shown(m, i)) n++;
         int[] out = new int[n];
         n = 0;
-        for (int i = 0; i < LINES; i++) if (shown(m, i)) out[n++] = i;
+        for (int i : SEQ) if (shown(m, i)) out[n++] = i;
         return out;
     }
 
@@ -450,7 +475,7 @@ final class BoardMenu extends View {
         // standard places stay in sight as they are switched: as many lines as fit, the rest along as the remote goes.
         float bottom = hh - hh * 0.08f, ceiling = hh * TOP, room = bottom - ceiling - 2 * pad - headH - Ui.f(12) - noteH;
         int count = order.length, pos = 0;
-        for (int i = 0; i < count; i++) if (order[i] <= at) pos = i;
+        for (int i = 0; i < count; i++) if (seqPos(order[i]) <= seqPos(at)) pos = i;
         int shown = Math.max(1, Math.min(count, (int) (room / rowStep)));
         int first = menuFirst(pos, count, shown);
         float bodyH = Math.max(shown * rowStep, previewH()), bodyW = rowsW + gap + pvW;
