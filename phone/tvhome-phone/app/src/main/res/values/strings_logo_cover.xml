@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The logo cover over a channel's own logo (PlayerCover, BadgeCoverView). -->
 <resources>
-    <string name="logo_cover">Logo cover</string>
+    <string name="logo_cover_line_up">Line up logo cover</string>
+    <string name="logo_cover_line_up_sub">Homefield\'s badge over this channel\'s logo</string>
+    <string name="logo_cover_line_up_again">Line it up again over this channel\'s logo</string>
     <string name="logo_cover_remove">Remove logo cover</string>
+    <string name="logo_cover_remove_sub">This channel\'s own logo again</string>
     <string name="logo_cover_removed">Logo cover removed</string>
     <string name="logo_cover_hint">Drag to move · pinch to size</string>
     <string name="logo_cover_done">Done</string>

@@ -430,6 +430,7 @@ public final class BadgeCoverView extends View {
     @Override protected void onDraw(Canvas c) {
         if (spot == null || !showing || !frame(frame)) return;
         spot.place(frame.left, frame.top, frame.width(), frame.height(), box);
+        badge.unit(frame.height() / 1080f);
         if (fading) {
             float t = (SystemClock.uptimeMillis() - fadeAt) / (float) FADE_MS;
             badge.patch(from, to, t);
@@ -444,7 +445,7 @@ public final class BadgeCoverView extends View {
     private void lineUp(Canvas c) {
         float d = getResources().getDisplayMetrics().density, unit = Math.max(getHeight() / 1080f, d * 0.75f);
         edge.setStrokeWidth(Math.max(1.5f, 2f * unit));
-        HomefieldBadge.extent(box, outline);
+        HomefieldBadge.extent(box, frame.height() / 1080f, outline);
         c.drawRect(outline, edge);
         hint.setTextSize(Math.max(13f * d, 24f * unit));
         hint.getFontMetrics(fm);
@@ -480,9 +481,10 @@ public final class BadgeCoverView extends View {
         View p = host.picture();
         int[] vp = host.videoPixels();
         CoverSpot s = spot;
-        // The region: the box and its patch across, the strips above and below it down; as shares of the frame.
+        // The region: the box and its patch across, the strips above and below it down; as shares of the frame (the
+        // patch's reach is a 1080p picture's pixels: a share of the frame's height, across by its shape).
         float aspect = vp != null && vp[0] > 0 && vp[1] > 0 ? vp[0] / (float) vp[1] : frame.height() > 0 ? frame.width() / frame.height() : 16f / 9f;
-        float padX = s.height * HomefieldBadge.PAD / aspect;
+        float padX = HomefieldBadge.REACH / 1080f / aspect;
         float cx0 = s.left - padX, cx1 = s.left + s.width + padX;
         float a0 = s.top - FAR * s.height, a1 = s.top - NEAR * s.height;
         float b0 = s.top + s.height * (1f + NEAR), b1 = s.top + s.height * (1f + FAR);

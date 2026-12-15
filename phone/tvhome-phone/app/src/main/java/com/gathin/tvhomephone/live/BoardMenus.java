@@ -436,6 +436,21 @@ final class BoardMenus {
             o.setLogoOn(on);
             m.refresh();
         });
+        // The family's logo cover (Homefield's badge, PlayerCover): lined up here over the channel's own logo, on any channel.
+        if (o.channel() != null) {
+            boolean has = o.badgeCoverHere();
+            m.action(cv, R.drawable.live_ic_edit, c.getString(R.string.logo_cover_line_up),
+                    c.getString(has ? R.string.logo_cover_line_up_again : R.string.logo_cover_line_up_sub), () -> {
+                        m.close();
+                        o.lineUpBadgeCover();
+                    });
+            if (has) {
+                m.action(cv, R.drawable.live_ic_hide, c.getString(R.string.logo_cover_remove), c.getString(R.string.logo_cover_remove_sub), () -> {
+                    m.close();
+                    o.removeBadgeCover();
+                });
+            }
+        }
         if (o.lookNow() != LogoCover.Look.OFF && !o.coverShowing()) {
             m.note(cv, "Not seen on the picture yet: it comes over the channel's logo once that is found, or put it where you want it in Move and resize.");
         }

@@ -74,6 +74,15 @@ final class ScoreOverlay implements ScoreBoard.Source {
 
         /** Whether the channel playing may be showing a match (a sports channel, a fixture in its guide). */
         default boolean sportsNow() { return false; }
+
+        /** Whether the channel playing has the family's logo cover lined up (PlayerCover: Remove logo cover offered). */
+        default boolean badgeCoverHere() { return false; }
+
+        /** The family's logo cover on for this channel and being lined up (drag, pinch, Done). */
+        default void lineUpBadgeCover() {}
+
+        /** The family's logo cover off for this channel. */
+        default void removeBadgeCover() {}
     }
 
     /** Whether the player's scoreboard is up (the one over other apps keeps out of its way). */
@@ -2432,6 +2441,19 @@ final class ScoreOverlay implements ScoreBoard.Source {
     /** The scoreboard's menu: a tap on it (the tennis or boxing board's too), the options' Scoreboard, the screen reader. */
     void boardMenu() {
         openMenu(OverlayMenu.BOARD);
+    }
+
+    /** The family's logo cover on the channel playing (PlayerCover): whether it has one, line it up, take it off. */
+    boolean badgeCoverHere() {
+        return host.badgeCoverHere();
+    }
+
+    void lineUpBadgeCover() {
+        host.lineUpBadgeCover();
+    }
+
+    void removeBadgeCover() {
+        host.removeBadgeCover();
     }
 
     /** The channel logo's menu: a tap on its cover, the options' Channel logo, the screen reader. */
