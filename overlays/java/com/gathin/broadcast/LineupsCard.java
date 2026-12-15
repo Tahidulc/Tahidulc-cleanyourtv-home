@@ -1419,6 +1419,27 @@ public final class LineupsCard extends FrameLayout {
 
     // ---- where it goes, and Homefield TV's and the phone's line-ups as it draws them (pure) -----------------------------
 
+    /** A player's last name, the largest of the names, in the design's pixels (text(..., 17, ...) in a player's page). */
+    static final float NAME_PX = 17f;
+
+    /**
+     * Pure: the card's scale before a game on a screen sw x sh: k, or smaller in proportion where the card would take more
+     * than the bottom-left corner's share of the screen (LineupsCorner.fit), never with its names under
+     * LineupsCorner.MIN_TEXT at 1080 lines (they are under it at k already: then never smaller than k).
+     */
+    public static float fit(float k, int sw, int sh) {
+        return LineupsCorner.fit(k, W, H, NAME_PX, sw, sh);
+    }
+
+    /**
+     * Pure: where the card goes, {x, y} of its top left, at scale k on a screen sw x sh with the board at (bl, bt) bw x bh:
+     * the bottom-left corner as the cover before it (LineupsCorner.at): just above a board in that corner, else right of it.
+     */
+    public static int[] corner(int sw, int sh, int bl, int bt, int bw, int bh, float k) {
+        int[] size = size(k);
+        return LineupsCorner.at(sw, sh, bl, bt, bw, bh, size[0], size[1]);
+    }
+
     /**
      * Pure: where the card goes beside a board at (bl, bt, br, bb) on an sw by sh screen, as the launcher's beside its
      * board: on its right, its top level with the board's; else on its left; else under it. {x, y} of the card's top left.

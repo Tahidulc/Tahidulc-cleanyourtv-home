@@ -53,30 +53,29 @@ public class LineupsIntroTest {
         assertEquals(123L, i.kickoffAt);
     }
 
-    @Test public void itGoesWhereThePopUpsGoInsideTheSafeAreaClearOfTheBoard() {
+    @Test public void itGoesInTheBottomLeftCornerInsideTheSafeAreaClearOfTheBoardWhereverThePopUpsGo() {
         for (int[] screen : new int[][]{{1920, 1080}, {1280, 720}}) {
             int sw = screen[0], sh = screen[1];
+            int mx = Math.round(sw * PopUps.SAFE), my = Math.round(sh * PopUps.SAFE);
             for (boolean top : new boolean[]{true, false}) {
                 int bw = Math.round(sw * 0.3f), bh = Math.round(sh * 0.06f), bl = Math.round(sw * 0.05f);
                 int bt = top ? Math.round(sh * 0.05f) : sh - Math.round(sh * 0.05f) - bh;
-                for (String place : PopUps.places(top)) {
-                    String what = sw + " " + place + (top ? " top" : " bottom");
-                    int[] at = LineupsIntro.place(place, sw, sh, bl, bt, bw, bh, LineupsIntro.scaleFor(sw));
-                    int mx = Math.round(sw * PopUps.SAFE), my = Math.round(sh * PopUps.SAFE);
-                    assertTrue(what, at[0] >= mx && at[1] >= my && at[0] + at[2] <= sw - mx && at[1] + at[3] <= sh - my);
-                    assertFalse(what, PopUps.overlaps(at[0], at[1], at[2], at[3], bl, bt, bw, bh));
-                    // the poster's shape kept
-                    assertEquals(what, LineupsIntro.W / (float) LineupsIntro.H, at[2] / (float) at[3], 0.01f);
-                    // where the pop-ups' own rule puts one its size
-                    int[] pop = PopUps.at(place, sw, sh, bl, bt, bw, bh, at[2], at[3]);
-                    assertEquals(what, pop[0], at[0]);
-                    assertEquals(what, pop[1], at[1]);
-                }
+                String what = sw + (top ? " top" : " bottom");
+                int[] at = LineupsIntro.place(sw, sh, bl, bt, bw, bh, LineupsIntro.scaleFor(sw));
+                assertTrue(what, at[0] >= mx && at[1] >= my && at[0] + at[2] <= sw - mx && at[1] + at[3] <= sh - my);
+                assertFalse(what, PopUps.overlaps(at[0], at[1], at[2], at[3], bl, bt, bw, bh));
+                // the poster's shape kept
+                assertEquals(what, LineupsIntro.W / (float) LineupsIntro.H, at[2] / (float) at[3], 0.01f);
+                // the bottom-left corner over a board at the top; just above one in that corner
+                assertEquals(what, mx, at[0]);
+                if (top) assertEquals(what, sh - my, at[1] + at[3]);
+                else assertEquals(what, bt - PopUps.gap(at[3], sh), at[1] + at[3]);
             }
         }
-        // its own size (0.85 of the mock-up's at 1080 lines) where there is room
-        int[] at = LineupsIntro.place(PopUps.LOWER_THIRD, 1920, 1080, 96, 54, 600, 64, LineupsIntro.scaleFor(1920));
-        assertEquals(Math.round(LineupsIntro.W * 0.85f), at[2]);
+        // at 1080 lines its own 0.85 of the mock-up would be 646 high, more than half the screen: 540 high, in proportion
+        int[] at = LineupsIntro.place(1920, 1080, 1920 - 96 - 600, 54, 600, 64, LineupsIntro.scaleFor(1920));
+        assertEquals(540, at[3]);
+        assertEquals(Math.round(LineupsIntro.W * 540f / LineupsIntro.H), at[2]);
     }
 
     @Test public void aFrameIsDrawnWithTheCountdown() {

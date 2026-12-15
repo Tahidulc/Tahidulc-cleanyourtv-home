@@ -23,8 +23,8 @@ import java.util.List;
 
 /**
  * The line-ups' cover (LineupsIntro) and the card after it (LineupsCard): each player filling his half of the cover from
- * near the top to its foot, his head never cut, his crest without a photo; the cover at every pop-up place, on the
- * screen and clear of the board; the fixture page only when the cover has not said it; and the kit each side is shown
+ * near the top to its foot, his head never cut, his crest without a photo; the cover in the bottom-left corner whatever
+ * the pop-up place, on the screen and clear of the board; the fixture page only when the cover has not said it; and the kit each side is shown
  * in, its away one only when the game's data names it or the clash rule changes it. Made-up clubs and colours.
  */
 @RunWith(RobolectricTestRunner.class)
@@ -120,44 +120,38 @@ public class LineupsCoverTest {
     // ---- the place ----------------------------------------------------------------------------------------------------
 
     /**
-     * At every pop-up place (lower-third centre, the corners, top centre, above or under the board) for a board in each
-     * corner, at 1080 and 720 lines: where the pop-ups' own rule puts one its size, inside the safe area, clear of the
-     * board and its gap.
+     * Whatever pop-up place the family chose (lower-third centre, the corners, top centre, above or under the board), for a
+     * board in each corner, at 1080 and 720 lines: the bottom-left corner of the safe area, the same place for every one;
+     * just above a board in that corner (the pop-ups' gap between), never over the board or within its gap.
      */
-    @Test public void itGoesWhereThePopUpsGo() {
-        String[] all = {PopUps.LOWER_THIRD, PopUps.UNDER, PopUps.ABOVE, PopUps.BANNER, PopUps.CORNER, PopUps.BOTTOM_LEFT,
-                PopUps.BOTTOM_RIGHT, PopUps.TOP_LEFT, PopUps.TOP_RIGHT};
+    @Test public void itGoesInTheBottomLeftCornerWhateverThePopUpPlace() {
         for (int[] screen : new int[][]{{1920, 1080}, {1280, 720}}) {
             int sw = screen[0], sh = screen[1], mx = Math.round(sw * PopUps.SAFE), my = Math.round(sh * PopUps.SAFE);
             int bw = Math.round(sw * 0.16f), bh = Math.round(sh * 0.1f);
             for (int corner = 0; corner < 4; corner++) {
                 boolean top = corner < 2, left = corner % 2 == 0;
                 int bl = left ? mx : sw - mx - bw, bt = top ? my : sh - my - bh;
-                for (String place : all) {
-                    String what = sw + " " + place + " board " + (top ? "top" : "bottom") + (left ? "-left" : "-right");
-                    int[] at = LineupsIntro.place(place, sw, sh, bl, bt, bw, bh, LineupsIntro.scaleFor(sw));
-                    assertTrue(what, LineupsIntro.fits(at[0], at[1], at[2], at[3], sw, sh, bl, bt, bw, bh));
-                    int[] pop = PopUps.at(place, sw, sh, bl, bt, bw, bh, at[2], at[3]);
-                    assertEquals(what, pop[0], at[0]);
-                    assertEquals(what, pop[1], at[1]);
-                }
+                String what = sw + " board " + (top ? "top" : "bottom") + (left ? "-left" : "-right");
+                int[] at = LineupsIntro.place(sw, sh, bl, bt, bw, bh, LineupsIntro.scaleFor(sw));
+                int g = PopUps.gap(at[3], sh);
+                assertTrue(what, at[0] >= mx && at[1] >= my && at[0] + at[2] <= sw - mx && at[1] + at[3] <= sh - my);
+                assertFalse(what, PopUps.overlaps(at[0], at[1], at[2], at[3], bl - g, bt - g, bw + 2 * g, bh + 2 * g));
+                assertEquals(what, mx, at[0]);
+                assertEquals(what, !top && left ? bt - g : sh - my, at[1] + at[3]);
             }
         }
     }
 
-    @Test public void theLowerThirdCentreAndTheBottomRightCorner() {
-        int[] lt = LineupsIntro.place(PopUps.LOWER_THIRD, 1920, 1080, 96, 54, 300, 110, LineupsIntro.scaleFor(1920));
-        assertEquals("centred", 1920 / 2f, lt[0] + lt[2] / 2f, 1f);
-        assertEquals("on the safe area's foot", 1080 - 54, lt[1] + lt[3]);
-        int[] br = LineupsIntro.place(PopUps.BOTTOM_RIGHT, 1920, 1080, 96, 54, 300, 110, LineupsIntro.scaleFor(1920));
-        assertEquals(1920 - 96, br[0] + br[2]);
-        assertEquals(1080 - 54, br[1] + br[3]);
+    @Test public void theBottomLeftCornerOfTheSafeArea() {
+        int[] at = LineupsIntro.place(1920, 1080, 1920 - 96 - 300, 54, 300, 110, LineupsIntro.scaleFor(1920));
+        assertEquals(96, at[0]);
+        assertEquals(1080 - 54, at[1] + at[3]);
     }
 
-    /** No room anywhere at its place (a board filling most of a small screen): still whole on the screen, off the board. */
+    /** No room anywhere in the safe area (a board filling most of a small screen): still whole on the screen. */
     @Test public void withNoRoomItStaysOnTheScreen() {
         int sw = 640, sh = 360, bl = 32, bt = 18, bw = 576, bh = 250;
-        int[] at = LineupsIntro.place(PopUps.UNDER, sw, sh, bl, bt, bw, bh, LineupsIntro.scaleFor(sw));
+        int[] at = LineupsIntro.place(sw, sh, bl, bt, bw, bh, LineupsIntro.scaleFor(sw));
         assertTrue(at[0] >= 0 && at[1] >= 0 && at[0] + at[2] <= sw && at[1] + at[3] <= sh);
     }
 
