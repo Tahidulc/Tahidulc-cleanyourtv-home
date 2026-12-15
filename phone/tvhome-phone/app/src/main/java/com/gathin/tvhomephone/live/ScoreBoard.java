@@ -1140,6 +1140,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         yellowsWaiting.clear();
         held.clear();
         varHeld.clear();
+        reds.clear();
         stories.gone();
         comingUp.gone();
         PhoneKits.stop(src.kitRoot());
@@ -1183,6 +1184,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         yellowsWaiting.clear();
         held.clear();
         varHeld.clear();
+        reds.clear();
         h.removeCallbacks(read);
         if (running) h.post(read);
     }
@@ -1485,6 +1487,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                     }
                     held.release(g.id, picture);
                     varHeld.release(g.id, picture);
+                    // each side's red cards beside its name, as far as the picture has shown them (RedCards)
+                    int[] sentOff = reds.now(g.id, picture, now, g.reds);
+                    l.homeReds = sentOff[0];
+                    l.awayReds = sentOff[1];
                 }
                 // Full time on the screen: shown a little under a minute (its alert, its stats), then away.
                 String id = g.id == null ? "" : g.id;
@@ -2087,6 +2093,11 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     private int labHomeTeamId;
     /** What a read says at once (a penalty's card, VAR's check and decision), held until the picture reaches its read. */
     private final com.gathin.broadcast.AsSeen.Held held = new com.gathin.broadcast.AsSeen.Held(), varHeld = new com.gathin.broadcast.AsSeen.Held();
+    /**
+     * Each side's red cards on the board as the picture has shown them (RedCards): the summary's reads held for it, and the
+     * board's game's red card alerts as they are shown (their own wait for the stream).
+     */
+    private final com.gathin.broadcast.RedCards.Tally reds = new com.gathin.broadcast.RedCards.Tally();
 
     /**
      * Pure: where the picture is for AsSeen: the board's game as it shows it (before kick-off, in play, half time, full
@@ -2666,6 +2677,11 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 }
                 com.gathin.broadcast.AsSeen.Stamp st = stamp(g, System.currentTimeMillis(), upTo, fg[0], fg[1]);
                 if (recoloured) Espn.wornOn(g);   // the kits they wear in this game, from the next look on
+                // the red cards in this read (second yellows too, less any VAR took back), on the board once the picture
+                // reaches its latest red card's minute
+                if (got != null && id.equals(lastId)) {
+                    reds.read(id, stamp(g, st.at, com.gathin.broadcast.RedCards.latest(got.events), -1, -1), got.events);
+                }
                 // A penalty given (its card out until the kick) and VAR's checks and decisions: once the picture reaches this read.
                 if (pen != null) held.add(id, st, () -> penaltyRead(g, (String) pen[0], (Drop[]) pen[1]));
                 if (read != null) fotmobRead(g, read, st);
@@ -3559,6 +3575,9 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     }
 
     @Override public void onShown(Events.Alert a) {
+        // the board's own game's red card, shown now after its wait for the stream: its card beside the name from now on
+        // (whether or not the alert drops out of the board)
+        if (a != null && "red".equals(a.kind) && a.game != null && a.game.id != null && a.game.id.equals(lastId)) reds.alerted(a.game.id, a.key);
         if (!running || a == null || !shows(c, group(a.kind))) return;
         // Over a film or another app, the alert pops up instead (Popups); only the live player's board drops it.
         if (!(src instanceof ScoreOverlay) && com.gathin.tvhomephone.sports.Popups.wants(c, a)

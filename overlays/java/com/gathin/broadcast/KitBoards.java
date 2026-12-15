@@ -464,8 +464,9 @@ public final class KitBoards {
         edge(cv, outer, 0x1FFFFFFF, u);
         // the crests in the middle of their wings
         float hw = (left + sl / 2f + x1) / 2f, aw2 = (x2 + right - sl / 2f) / 2f, cs = u * 0.74f;
-        crest(cv, d.homeCrest, d.home, kit(d, true), hw, u / 2f, cs, u);
-        crest(cv, d.awayCrest, d.away, kit(d, false), aw2, u / 2f, cs, u);
+        // a side's red cards between its crest and the panel, the crest giving way for them (RedCards)
+        reddened(cv, d, 1, left + sl * 0.7f, x1 - sl * 0.7f, hw, u / 2f, cs, u, false);
+        reddened(cv, d, 2, x2 + sl * 0.7f, right - sl * 0.7f, aw2, u / 2f, cs, u, false);
         if (d.figuresAway) return;
         float size = u * 0.56f;
         if (sc != null) {
@@ -552,7 +553,9 @@ public final class KitBoards {
         if (sky) size = skyScore(d, size, x[4] - x[3] - rowH * 0.24f);
         // each row's name: its full name where the card has the room, else its short name, else its code
         float nameRoom = x[3] - x[2] - u * 0.2f;
-        names(k, d, rowH * 0.42f, nameRoom, true);
+        // the room the red cards take beside a name (RedCards) taken from it first, so a shorter name is chosen for them
+        float redCap = c.capOf(rowH * 0.42f, CompBug.outfit());
+        names(k, d, rowH * 0.42f, nameRoom - redRoom(d, redCap), true);
         for (int side = 1; side <= 2; side++) {
             float t = hh + rowH * (side - 1), b = t + rowH, cy = (t + b) / 2f;
             if (sky) {
@@ -568,7 +571,7 @@ public final class KitBoards {
             kitStrip(cv, kit(d, homeSide), left, t, left + strip, b);
             float box = rowH * (sky ? SKY_CREST : 0.64f);
             crestIn(cv, homeSide ? d.homeCrest : d.awayCrest, x[1], cy - box / 2f, box);
-            c.lwords(cv, homeSide ? names.home : names.away, x[2], cy, rowH * 0.42f, nameRoom, ink, CompBug.outfit(), -1,
+            c.lname(cv, d, side, 1, homeSide ? names.home : names.away, x[2], cy, rowH * 0.42f, nameRoom, ink, CompBug.outfit(), -1,
                     CompBug.W800, 0.04f);
             if (sky) skyWell(cv, x[3], t + rowH * 0.14f, x[4], b - rowH * 0.14f, u);
             else cell(cv, x[3], t + rowH * 0.14f, x[4], b - rowH * 0.14f, u);
@@ -682,9 +685,10 @@ public final class KitBoards {
         crestIn(cv, d.awayCrest, x[5] - u * 0.2f - box, cy - box / 2f, box);
         float codeW = x[3] - x[2] - u * (0.2f + 0.72f + 0.18f + 0.22f + 0.14f) - cellW;
         // both clubs' full names where the bar has the room, else both short names, else both codes
-        names(k, d, u * 0.42f, codeW, false);
-        c.lwords(cv, names.home, x[2] + u * 1.1f, cy, u * 0.42f, codeW, ink, CompBug.outfit(), -1, CompBug.W800, 0.04f);
-        c.lwords(cv, names.away, x[5] - u * 1.1f, cy, u * 0.42f, codeW, ink, CompBug.outfit(), 1, CompBug.W800, 0.04f);
+        names(k, d, u * 0.42f, codeW - redRoom(d, c.capOf(u * 0.42f, CompBug.outfit())), false);
+        // each name's red cards on its side towards its score cell (RedCards)
+        c.lname(cv, d, 1, 1, names.home, x[2] + u * 1.1f, cy, u * 0.42f, codeW, ink, CompBug.outfit(), -1, CompBug.W800, 0.04f);
+        c.lname(cv, d, 2, -1, names.away, x[5] - u * 1.1f, cy, u * 0.42f, codeW, ink, CompBug.outfit(), 1, CompBug.W800, 0.04f);
         float hl = x[3] - u * 0.14f - cellW, ar = x[4] + u * 0.14f;
         if (sky) {
             skyWell(cv, hl, u * 0.13f, hl + cellW, u * 0.87f, u);
@@ -769,8 +773,9 @@ public final class KitBoards {
         // the crests in the middle of what shows of their wings
         // large: about 68 % of the capsule's height, centred in what shows of the wing
         float cs = u * 0.68f;
-        capCrest(cv, d.homeCrest, hk, (left + u * 0.1f + x1 - b) / 2f, u / 2f, cs, u);
-        capCrest(cv, d.awayCrest, ak, (x2 + b + right - u * 0.1f) / 2f, u / 2f, cs, u);
+        // a side's red cards between its crest and the centre, the crest giving way for them (RedCards)
+        reddened(cv, d, 1, left + u * 0.16f, x1 - b - u * 0.04f, (left + u * 0.1f + x1 - b) / 2f, u / 2f, cs, u, true);
+        reddened(cv, d, 2, x2 + b + u * 0.04f, right - u * 0.16f, (x2 + b + right - u * 0.1f) / 2f, u / 2f, cs, u, true);
         // the score: two tabular figures with the competition's emblem between them (no dash), crisp and opaque in white,
         // as high as the figures; a touch above the middle (the pill stands under it)
         float sy = u * 0.44f;
@@ -1120,6 +1125,37 @@ public final class KitBoards {
         line.setStrokeWidth(w);
         r.inset(w / 2f, w / 2f);
         cv.drawRoundRect(r, rad, rad, line);
+    }
+
+    /** The room either side's red cards take beside its name (the more of the two; 0 with none), capitals cap high. */
+    static float redRoom(CompBug.Data d, float cap) {
+        int n = Math.max(d.homeReds, d.awayReds);
+        return n <= 0 ? 0f : RedCards.cardW(cap) * 0.5f + RedCards.groupW(n, cap);
+    }
+
+    /**
+     * A side's crest (V2's, else the capsule's) at cx with its red cards between it and the score: the crest made room
+     * for in l..rr (moved out, smaller where it must), the cards from a row's lettering's size (u: V2's row, or the
+     * capsule's height, CAP_ROWS rows), their middles on cy.
+     */
+    private void reddened(Canvas cv, CompBug.Data d, int side, float l, float rr, float cx, float cy, float size, float u, boolean capsule) {
+        boolean home = side == 1;
+        Bitmap b = home ? d.homeCrest : d.awayCrest;
+        TilesBoard.Kit kt = kit(d, home);
+        float unit = capsule ? u / CAP_ROWS : u;
+        float cap = CompBug.redsOf(d, side) > 0 ? c.capOf(unit * 0.36f, CompBug.outfit()) : 0f;
+        float[] room = CompBug.crestRoom(d, side, home ? 1 : -1, l, rr, cap);
+        if (room != null) {
+            cx = (room[0] + room[1]) / 2f;
+            size = Math.min(size, room[1] - room[0]);
+        }
+        if (capsule) capCrest(cv, b, kt, cx, cy, size, u);
+        else if (room != null && (b == null || b.isRecycled())) {
+            // no crest: the club's code in the room the cards leave it
+            c.lwords(cv, home ? d.home : d.away, cx, cy, u * 0.36f, room[1] - room[0], TilesBoard.codeInk(kt).ink, CompBug.outfit(), 0,
+                    CompBug.W800, 0.04f);
+        } else crest(cv, b, home ? d.home : d.away, kt, cx, cy, size, u);
+        if (room != null) c.redCards(cv, d, side, room[2], cy, cap * room[3], TilesBoard.codeInk(kt).ink);
     }
 
     /** A crest fitted in a square box (nothing where there is none: the code stands beside it). */

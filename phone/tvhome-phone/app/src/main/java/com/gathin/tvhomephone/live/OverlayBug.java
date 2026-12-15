@@ -60,6 +60,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         boolean preOn;
         String pre = "";
         long preFrom;
+        /** Each side's players sent off so far as the picture has shown them (RedCards): a red card beside its name each. */
+        int homeReds, awayReds;
 
         @Override public boolean equals(Object o) {
             if (!(o instanceof Look)) return false;
@@ -69,7 +71,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
                     && clock.equals(l.clock) && added.equals(l.added) && tag.equals(l.tag) && homeColour == l.homeColour
                     && awayColour == l.awayColour && label.equals(l.label) && cornerA.equals(l.cornerA)
                     && cornerB.equals(l.cornerB) && codes.equals(l.codes) && colours.equals(l.colours)
-                    && homeBody == l.homeBody && homeAlt == l.homeAlt && awayBody == l.awayBody && awayAlt == l.awayAlt;
+                    && homeBody == l.homeBody && homeAlt == l.homeAlt && awayBody == l.awayBody && awayAlt == l.awayAlt
+                    && homeReds == l.homeReds && awayReds == l.awayReds;
         }
 
         @Override public int hashCode() {
@@ -507,6 +510,10 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         // The band's new score glows and pops; the Lab's sets and a rolling board move the figure in instead.
         d.glow = goalSet == com.gathin.broadcast.BoardFx.GOAL_BAND && !rollsNow() ? flash : 0f;
         d.glowSide = flashSide;
+        d.homeReds = look.f1 ? 0 : look.homeReds;
+        d.awayReds = look.f1 ? 0 : look.awayReds;
+        d.homeRedIn = redIn(true);
+        d.awayRedIn = redIn(false);
         d.move = moveKind;
         d.moveAt = moveAt;
         d.before = CompBug.scores(scoreFrom);
@@ -671,6 +678,9 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         long wall = System.currentTimeMillis();
         if ("HT".equals(l.clock) && !"HT".equals(look.clock) && !look.clock.isEmpty()) htAt = wall;
         if ("FT".equals(l.clock) && !"FT".equals(look.clock) && !look.clock.isEmpty()) ftAt = wall;
+        // A red card more for a side: its newest card drops in beside the name (RedCards.IN_MS).
+        if (l.homeReds > look.homeReds) homeRedAt = wall;
+        if (l.awayReds > look.awayReds) awayRedAt = wall;
         look = l;
         // A board of a width set (over the channel's own, or as the family sized it): grown by the tab beside it while
         // there is one, its own part as it was.
@@ -1784,6 +1794,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         if ((goalOn && goalFrozen < 0) || (weathering && weatherFrozen < 0 && !part) || ((turning || rippling || scanning || stamping) && !part)) {
             postInvalidateOnAnimation();
         }
+        // A red card dropping in beside a name.
+        if (!part && animFrozen < 0 && (redIn(true) < 1f || redIn(false) < 1f)) postInvalidateOnAnimation();
         // The 3D kits: every frame while they turn in, else when the sway next shows another frame.
         if (style == Style.KITS && !look.f1 && !part && animFrozen < 0) kitsNext(now);
         // Added time is red and still now: nothing on it moves, so nothing more to draw for it.
@@ -1961,7 +1973,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
             cx += h;
         }
         // the clubs' full names where the row has the room for them, else their short names, else their codes
-        ownNames(h * 0.46f, codeW - h * 0.5f, false, k);
+        ownNames(h * 0.46f, codeW - h * 0.5f - redRoom(h * 0.46f * k), false, k);
         cx = side(cv, cx, y, h, strip, crests ? crestW : 0, codeW, k, true);
         // The score on its own block.
         scoreBlock(cv, cx, y, score, h);
@@ -2037,6 +2049,12 @@ final class OverlayBug extends View implements BurnGuard.Dims {
             if (ci.scrim != 0 && code != null && !code.isEmpty()) {
                 float size = h * 0.46f * k, sw = measure(code, size) + size * 0.59f, sh = size * 1.3f;
                 float mx = home ? cx + strip + crestW + codeW / 2 : cx + codeW / 2, my = y + h / 2;
+                // where the name stands beside its red cards
+                float[] pl = namePlace(code, mx, size, codeW - h * 0.25f * k, home);
+                if (pl != null) {
+                    sw = pl[1] + size * 0.59f;
+                    mx = pl[0] + pl[1] / 2f;
+                }
                 fill.setColor(ci.scrim);
                 r.set(mx - sw / 2, my - sh / 2, mx + sw / 2, my + sh / 2);
                 cv.drawRoundRect(r, sh * 0.3f, sh * 0.3f, fill);
@@ -2045,9 +2063,9 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         if (home) {
             if (p.strips) kitBlock(cv, kit, cx, y, cx + strip, y + h);
             if (crestW > 0 && crest != null) drawCrest(cv, home, crest, cx + strip + crestW * 0.14f, y + (h - crestW * 0.72f) / 2, crestW * 0.72f);
-            words(cv, code, cx + strip + crestW + codeW / 2, y, h, h * 0.46f * k, ink);
+            teamWords(cv, code, cx + strip + crestW + codeW / 2, y, h, h * 0.46f * k, ink, codeW - h * 0.25f * k, true);
         } else {
-            words(cv, code, cx + codeW / 2, y, h, h * 0.46f * k, ink);
+            teamWords(cv, code, cx + codeW / 2, y, h, h * 0.46f * k, ink, codeW - h * 0.25f * k, false);
             if (crestW > 0 && crest != null) drawCrest(cv, home, crest, cx + codeW + crestW * 0.14f, y + (h - crestW * 0.72f) / 2, crestW * 0.72f);
             if (p.strips) kitBlock(cv, kit, cx + codeW + crestW, y, cx + width, y + h);
         }
@@ -2097,7 +2115,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         if (!crests) need -= 2 * crestW;
         float k = need > w + 1.5f ? Math.max(0.05f, w / need) : 1f;
         float extra = Math.max(0, w - need * k);
-        ownNames(h * 0.46f, codeW * k + extra / 2 - h * 0.5f, false, k);
+        ownNames(h * 0.46f, codeW * k + extra / 2 - h * 0.5f - redRoom(h * 0.46f * k), false, k);
         float cx = side(cv, 0, 0, h, strip * k, crests ? crestW : 0, codeW * k + extra / 2, k, true);
         scoreBlock(cv, cx, 0, score * k, h);
         score(cv, score(), scoreFrom, cx + score * k / 2, 0, h, h * 0.56f * k * scoreZoom, p.scoreInk);
@@ -2175,7 +2193,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
             // A squarer place: the clubs and score over the clock.
             float top = h * 0.55f;
             float k1 = Math.min(1f, w * 0.9f / Math.max(1f, measure(m[0], top * 0.62f)));
-            words(cv, m[0], w / 2f, h * 0.04f, top, top * 0.62f * k1, look.f1 ? F1_RED : p.ink);
+            minimalLine(cv, m[0], w / 2f, h * 0.04f, top, top * 0.62f * k1, look.f1 ? F1_RED : p.ink);
             String under = (m[1] + (m[2].isEmpty() ? "" : "  " + m[2])).trim();
             float bh = h - top;
             float k2 = Math.min(1f, w * 0.9f / Math.max(1f, measure(under, bh * 0.62f)));
@@ -2189,7 +2207,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         float natural = minimalWidth(h), k = natural > w + 1.5f ? Math.max(0.05f, w / natural) : 1f;
         float x = (w - natural * k) / 2 + h * 0.45f * k;
         float a = measure(m[0], h * 0.48f * k);
-        words(cv, m[0], x + a / 2, 0, h, h * 0.48f * k, look.f1 ? F1_RED : p.ink);
+        minimalLine(cv, m[0], x + a / 2, 0, h, h * 0.48f * k, look.f1 ? F1_RED : p.ink);
         x += a + h * 0.7f * k;
         float b = measure(m[1], h * 0.44f * k);
         // In added time a red pill beats behind its clock.
@@ -2267,8 +2285,17 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         }
         Bitmap crest = home ? homeCrest : awayCrest;
         float size = Math.min(w, h) * 0.7f;
-        if (crest != null) drawCrest(cv, home, crest, x + (w - size) / 2, y + h * 0.1f, size);
-        else words(cv, home ? look.home : look.away, x + w / 2, y - h * 0.04f, h, h * 0.42f, litInk(colour, flashSide == (home ? 1 : 2)));
+        int ink = litInk(colour, flashSide == (home ? 1 : 2));
+        // its red cards beside the crest on the score's side, the crest giving way for them (RedCards)
+        float cap = capOf(h * 0.42f);
+        float[] room = crest != null ? crestRoom(home, x + w * 0.06f, x + w * 0.94f, cap) : null;
+        if (crest != null && room != null) {
+            float s2 = Math.min(size, room[1] - room[0]);
+            drawCrest(cv, home, crest, (room[0] + room[1] - s2) / 2f, y + h * 0.1f + (size - s2) / 2f, s2);
+            com.gathin.broadcast.RedCards.draw(cv, room[2], y + h * 0.1f + size / 2f, cap * room[3], home ? look.homeReds : look.awayReds,
+                    redIn(home), ink);
+        } else if (crest != null) drawCrest(cv, home, crest, x + (w - size) / 2, y + h * 0.1f, size);
+        else teamWords(cv, home ? look.home : look.away, x + w / 2, y - h * 0.04f, h, h * 0.42f, ink, w - h * 0.1f, home);
         kitBlock(cv, kit, x + w * 0.2f, y + h * 0.86f, x + w * 0.8f, y + h * 0.93f);
     }
 
@@ -2330,7 +2357,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         float rw = strip + crest + codeW + goalsW;
         String[] g = goals();
         // each row's name: its full name where the rows have the room, else its short name, else its code
-        ownNames(r * 0.5f, codeW - r * 0.44f, true, k);
+        ownNames(r * 0.5f, codeW - r * 0.44f - redRoom(r * 0.5f * k), true, k);
         stackedRow(cv, cx, 0, rw, r, strip, crest, goalsW, true, g[0], k);
         stackedRow(cv, cx, r, rw, h - r, strip, crest, goalsW, false, g[1], k);
         fill.setColor(0x26FFFFFF);
@@ -2354,8 +2381,9 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         kitBlock(cv, kit, x, y, x + strip, y + r);
         Bitmap crest = home ? homeCrest : awayCrest;
         if (crestW > 0 && crest != null) drawCrest(cv, home, crest, x + strip + crestW * 0.12f, y + (r - crestW * 0.76f) / 2, crestW * 0.76f);
-        wordsFrom(cv, home ? ownNames.home : ownNames.away, x + strip + crestW + r * 0.22f, y, r, r * 0.5f * k, litInk(colour, scored));
-        float gx = x + w - goalsW;
+        float gx = x + w - goalsW, nx = x + strip + crestW + r * 0.22f;
+        // its red cards after the name, before the goals (RedCards)
+        teamWordsFrom(cv, home ? ownNames.home : ownNames.away, nx, y, r, r * 0.5f * k, litInk(colour, scored), gx - nx - r * 0.12f, home);
         boolean face = htFaceNow();
         fill.setColor(face ? FACE_GROUND : p.score0 != 0 ? p.score0 : p.ground);
         cv.drawRect(gx, y, x + w, y + r, fill);
@@ -2613,9 +2641,16 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         kitBlock(cv, kit, sx, 0, sx + strip, h);
         Bitmap crest = home ? homeCrest : awayCrest;
         float size = Math.min(panel * 0.8f, h * 0.76f);
-        if (crest != null) drawCrest(cv, home, crest, px + (panel - size) / 2f, (h - size) / 2f, size);
-        else words(cv, home ? look.home : look.away, px + panel / 2f, 0, h, Math.min(h * 0.42f, panel * 0.3f),
-                lit ? ink(blend(CARD_TOP, colour, 200 * flash / 255f)) : NAVY);
+        int ink = lit ? ink(blend(CARD_TOP, colour, 200 * flash / 255f)) : NAVY;
+        // its red cards beside the crest towards the score, the crest giving way for them (RedCards)
+        float cap = capOf(Math.min(h * 0.42f, panel * 0.3f) * 1.15f);
+        float[] room = crest != null ? crestRoom(home, px + panel * 0.05f, px + panel * 0.95f, cap) : null;
+        if (crest != null && room != null) {
+            float s2 = Math.min(size, room[1] - room[0]);
+            drawCrest(cv, home, crest, (room[0] + room[1] - s2) / 2f, (h - s2) / 2f, s2);
+            com.gathin.broadcast.RedCards.draw(cv, room[2], h / 2f, cap * room[3], home ? look.homeReds : look.awayReds, redIn(home), ink);
+        } else if (crest != null) drawCrest(cv, home, crest, px + (panel - size) / 2f, (h - size) / 2f, size);
+        else teamWords(cv, home ? look.home : look.away, px + panel / 2f, 0, h, Math.min(h * 0.42f, panel * 0.3f), ink, panel * 0.9f, home);
     }
 
     /** Pure: how far the slants have drifted along their period t ms in, 0 to 1 (a period every DRIFT_MS, round again). */
@@ -2827,6 +2862,114 @@ final class OverlayBug extends View implements BurnGuard.Dims {
 
     private final android.graphics.Rect capBox = new android.graphics.Rect();
 
+    // ---- the red cards beside a club's name (RedCards) ------------------------------------------------------------------
+
+    /** When each side's newest red card came on the board (0: none yet): it drops in over RedCards.IN_MS. */
+    private long homeRedAt, awayRedAt;
+
+    /** How far a side's newest red card has come in (1 there; previews always there). */
+    private float redIn(boolean home) {
+        if (animFrozen >= 0) return 1f;
+        return com.gathin.broadcast.RedCards.in(home ? homeRedAt : awayRedAt, System.currentTimeMillis());
+    }
+
+    /** The capitals' height at size, as words() draws them. */
+    private float capOf(float size) {
+        text.setTextSize(size);
+        text.getTextBounds("H", 0, 1, capBox);
+        return -capBox.top;
+    }
+
+    /** The room the red cards take beside a name at size (the side with more; 0 with none): the names chosen to fit the rest. */
+    private float redRoom(float size) {
+        int n = look.f1 ? 0 : Math.max(look.homeReds, look.awayReds);
+        if (n <= 0) return 0f;
+        float cap = capOf(size);
+        return com.gathin.broadcast.RedCards.cardW(cap) * 0.5f + com.gathin.broadcast.RedCards.groupW(n, cap);
+    }
+
+    /**
+     * Where a side's name centred on cx in room stands with its red cards beside it towards the score (home's to the
+     * right, away's to the left): {its left, its width, the cards' left, their scale}; null when the side has none.
+     */
+    private float[] namePlace(String s, float cx, float size, float room, boolean home) {
+        int n = look.f1 ? 0 : home ? look.homeReds : look.awayReds;
+        if (n <= 0 || s == null || s.isEmpty()) return null;
+        return com.gathin.broadcast.RedCards.place(measure(s, size), cx, room, 0, home ? 1 : -1, n, capOf(size));
+    }
+
+    /**
+     * A crest's box (l..rr) with room in it for a side's red cards towards the score: {the crest's left, its right, the
+     * cards' left, their scale}; null when the side has none.
+     */
+    private float[] crestRoom(boolean home, float l, float rr, float cap) {
+        int n = look.f1 ? 0 : home ? look.homeReds : look.awayReds;
+        if (n <= 0 || rr <= l) return null;
+        int toward = home ? 1 : -1;
+        float[] pl = com.gathin.broadcast.RedCards.place(rr - l, home ? l : rr, rr - l, home ? -1 : 1, toward, n, cap);
+        return new float[]{pl[0], pl[0] + pl[1], pl[2], pl[3]};
+    }
+
+    /** The capitals' middle of words drawn in the middle of (y, h) at size. */
+    private float capMiddle(float y, float h, float size) {
+        text.setTextSize(size);
+        Paint.FontMetrics fm = text.getFontMetrics();
+        return y + h / 2 - (fm.ascent + fm.descent) / 2 - capOf(size) / 2f;
+    }
+
+    /** A club's name centred on cx in room, as words() draws it, its red cards beside it towards the score (the name gives way). */
+    private void teamWords(Canvas cv, String s, float cx, float y, float h, float size, int colour, float room, boolean home) {
+        float[] pl = namePlace(s, cx, size, room, home);
+        if (pl == null) {
+            words(cv, s, cx, y, h, size, colour);
+            return;
+        }
+        float tw = measure(s, size), cap = capOf(size);
+        wordsFrom(cv, s, pl[0], y, h, pl[1] < tw ? size * pl[1] / tw : size, colour);
+        com.gathin.broadcast.RedCards.draw(cv, pl[2], capMiddle(y, h, size), cap * pl[3], home ? look.homeReds : look.awayReds, redIn(home), colour);
+    }
+
+    /** A club's name from x in room, as wordsFrom() draws it, its red cards after it (the name gives way). */
+    private void teamWordsFrom(Canvas cv, String s, float x, float y, float h, float size, int colour, float room, boolean home) {
+        int n = look.f1 ? 0 : home ? look.homeReds : look.awayReds;
+        if (n <= 0 || s == null || s.isEmpty()) {
+            wordsFrom(cv, s, x, y, h, size, colour);
+            return;
+        }
+        float tw = measure(s, size), cap = capOf(size);
+        float[] pl = com.gathin.broadcast.RedCards.place(tw, x, room, -1, 1, n, cap);
+        wordsFrom(cv, s, pl[0], y, h, pl[1] < tw ? size * pl[1] / tw : size, colour);
+        com.gathin.broadcast.RedCards.draw(cv, pl[2], capMiddle(y, h, size), cap * pl[3], n, redIn(home), colour);
+    }
+
+    /**
+     * Minimal's line ("ARS  2–1  CHE") about cx, its red cards between each name and the score; the words set a little
+     * smaller so the line is as wide as it was (the board's width never changes for them).
+     */
+    private void minimalLine(Canvas cv, String line, float cx, float y, float h, float size, int colour) {
+        int hn = look.f1 ? 0 : look.homeReds, an = look.f1 ? 0 : look.awayReds;
+        if (hn <= 0 && an <= 0) {
+            words(cv, line, cx, y, h, size, colour);
+            return;
+        }
+        float cap = capOf(size), cw = com.gathin.broadcast.RedCards.cardW(cap);
+        float hr = hn > 0 ? cw * 0.5f + com.gathin.broadcast.RedCards.groupW(hn, cap) : 0f;
+        float ar = an > 0 ? cw * 0.5f + com.gathin.broadcast.RedCards.groupW(an, cap) : 0f;
+        float full = measure(line, size), k = Math.max(0.3f, Math.min(1f, (full - hr - ar) / Math.max(1f, full))), ts = size * k;
+        String sc = score(), gap = "  ";
+        float hw = measure(look.home, ts), gw = measure(gap, ts), sw = measure(sc, ts), aw = measure(look.away, ts);
+        float x = cx - (hw + hr + gw + sw + gw + ar + aw) / 2f, mid = capMiddle(y, h, size);
+        wordsFrom(cv, look.home, x, y, h, ts, colour);
+        x += hw;
+        if (hn > 0) com.gathin.broadcast.RedCards.draw(cv, x + cw * 0.5f, mid, cap, hn, redIn(true), colour);
+        x += hr + gw;
+        wordsFrom(cv, sc, x, y, h, ts, colour);
+        x += sw + gw;
+        if (an > 0) com.gathin.broadcast.RedCards.draw(cv, x, mid, cap, an, redIn(false), colour);
+        x += ar;
+        wordsFrom(cv, look.away, x, y, h, ts, colour);
+    }
+
     /** Words centred on cx, in the middle of (y, h). */
     private void words(Canvas cv, String s, float cx, float y, float h, float size, int colour) {
         if (s == null || s.isEmpty()) return;
@@ -2987,7 +3130,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         fill.setColor(KIT_CODE);
         cv.drawRect(x, 0, x + code, h, fill);
         if (litHome) { fill.setColor(look.homeColour); fill.setAlpha(Math.round(110 * flash)); cv.drawRect(x, 0, x + code, h, fill); fill.setAlpha(255); }
-        words(cv, look.home, x + code / 2, 0, h, h * 0.5f * k, KIT_INK);
+        teamWords(cv, look.home, x + code / 2, 0, h, h * 0.5f * k, KIT_INK, code - h * 0.2f * k, true);
         x += code;
         // the score: GOAL on gold while it goes in, then the new score popping up as the others' does
         boolean gold = gt >= HIT_MS && gt < BAND_OUT + BAND_MS;
@@ -3004,7 +3147,7 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         fill.setColor(KIT_CODE);
         cv.drawRect(x, 0, x + code, h, fill);
         if (litAway) { fill.setColor(look.awayColour); fill.setAlpha(Math.round(110 * flash)); cv.drawRect(x, 0, x + code, h, fill); fill.setAlpha(255); }
-        words(cv, look.away, x + code / 2, 0, h, h * 0.5f * k, KIT_INK);
+        teamWords(cv, look.away, x + code / 2, 0, h, h * 0.5f * k, KIT_INK, code - h * 0.2f * k, false);
         x += code;
         float awayAt = x;
         fill.setShader(cellShade);
