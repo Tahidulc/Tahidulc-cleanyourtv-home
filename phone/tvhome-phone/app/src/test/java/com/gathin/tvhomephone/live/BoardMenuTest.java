@@ -389,10 +389,23 @@ public class BoardMenuTest {
                 "The scoreboard and logo here", act.getString(R.string.live81_try_title), act.getString(R.string.live4_float_start),
                 "Other apps' picture behind by"};
         for (String w : want) assertTrue("in the scoreboard's menu: " + w, words.contains(w));
-        // Each section to jump to along its top.
-        for (String s : new String[]{"Scoreboard", "Look", "Timing", "Pop-ups and alerts", "Sounds", "Place and size", "This channel"}) {
-            assertTrue("a pill for " + s, words.contains(s));
+        // Each section to jump to along its top, grouped as Homefield TV's menu: quick controls first, then its groups.
+        int last = -1;
+        for (String s : new String[]{"Quick controls", "Notifications", "Sound", "Before kick-off", "During the match", "After the match",
+                "Timing", "Logo details", "More"}) {
+            int at = words.indexOf(s);
+            assertTrue("a pill for " + s, at >= 0);
+            assertTrue("in order: " + s, at > last);
+            last = at;
         }
+        // The rest folded away under More, each opened with a tap.
+        for (String s : new String[]{"Over matches and up by hand", "The channel's own scoreboard", "Ad breaks", "Place and size",
+                "This channel", "Over other apps"}) {
+            assertTrue("under More: " + s, words.contains(s));
+        }
+        assertTrue(words.contains("Board size"));
+        assertTrue(words.contains("Move board"));
+        assertTrue(words.contains("Logo cover"));
         // Rows saying where they hold.
         assertTrue(words.contains("Every channel"));
         assertTrue(words.contains("Just on Northbridge Sport"));
@@ -426,6 +439,12 @@ public class BoardMenuTest {
                 "Move and resize", "Size", "Height", "Width", "Keep the scoreboard and logo still", act.getString(R.string.live5_burn),
                 "Reset to the standard place", "The scoreboard and logo here", "The logo alone, now"};
         for (String w : want) assertTrue("in the logo's menu: " + w, words.contains(w));
+        int last = -1;
+        for (String s : new String[]{"Quick controls", "Logo details", "More"}) {
+            int at = words.indexOf(s);
+            assertTrue("a pill for " + s, at > last);
+            last = at;
+        }
         // Its looks drawn to pick from (Off is the switch's), "as every channel" first.
         assertNotNull(viewNamed(o.menu().panel, LogoCover.Look.SIGNATURE.label));
         assertTrue(words.contains("Every channel's"));

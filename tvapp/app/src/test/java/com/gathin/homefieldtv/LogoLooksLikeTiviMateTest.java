@@ -132,8 +132,7 @@ public class LogoLooksLikeTiviMateTest {
     }
 
     private static void downTo(TvActivity a, BoardLayer b, int line) {
-        for (int i = 0; i < BoardMenu.LINES && b.menu.open && b.menu.at < line; i++) press(a, KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals(line, b.menu.at);
+        MenuWalk.to(b.menu, line, code -> press(a, code));
     }
 
     @Test public void everyLauncherLookIsAChoiceInItsOrderAndKept() {
@@ -285,7 +284,10 @@ public class LogoLooksLikeTiviMateTest {
             press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
             assertFalse(LogoExtras.on(app, BoardMenu.extraOf(line)));
         }
-        // Kept after the menu closes and the channel comes on again.
+        // Kept after the menu closes (Back from Logo details to the home page, Back again closes it).
+        press(a, KeyEvent.KEYCODE_BACK);
+        assertTrue(b.menuOpen());
+        assertEquals(BoardMenu.HOME, b.menu.page);
         press(a, KeyEvent.KEYCODE_BACK);
         assertFalse(b.menuOpen());
         assertEquals("LED", BoardPrefs.logoLook(app));

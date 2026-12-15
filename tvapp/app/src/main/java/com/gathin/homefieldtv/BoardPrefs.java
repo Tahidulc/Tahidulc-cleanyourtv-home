@@ -569,6 +569,15 @@ final class BoardPrefs {
         prefs(c).edit().putBoolean(com.gathin.broadcast.ComingUp.KEY, on).apply();
     }
 
+    /** The logo cover only while a match is on (the menu's "Only in matches" card): off unless on. */
+    static boolean logoOnlyMatches(Context c) {
+        return prefs(c).getBoolean("logo_only_matches", false);
+    }
+
+    static void setLogoOnlyMatches(Context c, boolean on) {
+        prefs(c).edit().putBoolean("logo_only_matches", on).apply();
+    }
+
     /** The classic line-ups before kick-off: on unless off. */
     static boolean lineupsOn(Context c) {
         return prefs(c).getBoolean("lineups", true);

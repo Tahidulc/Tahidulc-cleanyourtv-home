@@ -10,6 +10,7 @@ import android.graphics.RectF;
 import android.graphics.Shader;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.TextPaint;
 import android.view.KeyEvent;
 import android.view.View;
@@ -22,30 +23,25 @@ import java.util.Locale;
  * scoreboard pop up settings menu comes up ..., and then I can turn the scoreboard and logo on and off just like it is on
  * tivimate". OK held while a channel plays full screen with nothing over the picture opens it (LiveScreen.okLong, then
  * BoardLayer.okLong), on every channel, over a match or not; what it sets with no match on the channel is kept for the
- * next one. It is the only place for the scoreboard's and the logo's settings (Settings has no page for them now), the
- * family's logo cover too (Homefield's badge over the channel's own logo, CoverHere): under "Logo's cover", "Line up logo
- * cover" (the arrows move it, OK sizes it, OK keeps it) and, where this channel has one, "Remove logo cover".
+ * next one. It is the only place for the scoreboard's and the logo's settings (Settings has no page for them now).
  *
- * <p>Its look, the launcher's: one panel at the bottom centre, its foot 8 % of the screen's height above the bottom, a
- * dark blue gradient (top left 0xFF141B3A to bottom right 0xFF0A0E22), corners of 28, a 1 px line of white at a quarter
- * (0x40FFFFFF, the launcher's), 22 inside. At its top "Scoreboard and logo · Up and Down, Left and Right, OK · Back to
- * close" and what is kept for the channel on, then the match on it ("No match on this channel now", "Reading the match",
- * "Reading the scores", or the two clubs: BoardLayer.menuLine). Down its left the lines, "Label:  ‹  Value  ›" (menuLines),
- * 21 px Inter semibold: the remote's on white at 20 % with a 3 px white ring, the rest white at 80 %. At its right, 470
- * wide, the logo's cover as it will look, drawn by the cover itself on a pitch's green (a stand-in for the picture), its
- * look's name under it, and small either side under that the board's looks before and after it (the cover is drawn in
- * the board's look: what Left and Right on "Scoreboard look" would bring). On "Logo's look" and "Picture tag on the logo"
- * (the family's "the option to pick what logo I want to use like tivimate": the channel's own logo as it came, then the
- * launcher's looks over TiviMate, drawn by the same CoverLooks, with the picture tag as the launcher's Scoreboard card
- * sets it) the small ones are the logo's looks before and after the one chosen.
+ * <p>Its layout, the one the family chose ("B. Home page with quick controls"): a dark frosted panel in the middle,
+ * "Scoreboard and logo" and the match and channel under it, then the quick controls, two rows of four cards the remote
+ * starts on (Scoreboard, Board style, Board size, Move board; Logo cover, Logo look, Logo size, Only in matches), then
+ * eight tiles, each a short page of its own at the right of the screen (Notifications, Sound, Before kick-off, During
+ * the match, After the match, Timing, Logo details, More). Every line of the flat menu before (M_SIZE to M_COMING_UP)
+ * is in exactly one place (QUICK, PAGES), each doing what it did (BoardLayer's menuHost, unchanged).
  *
- * <p>Its top stays below TOP of the screen's height, where the launcher's menu reaches, so the board and the cover stay in
- * sight as they are switched: the lines that don't fit slide into sight as the remote goes, a small chevron where they go
- * on. The remote is its own while it is up (BoardLayer.takesKeys): Up and Down go along the lines (stopping at the ends,
- * as the launcher's), Left and Right change the one the remote is on, OK does it (a switch or a choice steps on, as Right),
- * Back closes it. It closes itself after MENU_MS without a key, each key starting the wait again, and goes away at once
- * when anything comes over the picture or the screen changes (BoardLayer's gate and stop). The channel keys, the numbers
- * and the volume go on to the live screen.
+ * <p>The remote: Up, Down, Left and Right go across the cards and tiles; Left and Right on a card that is a choice
+ * (Board style, Board size, Logo look, Logo size) change it, as the lines did; OK on a switch turns it over, OK on a tile
+ * opens its page, OK on Board size or Logo size opens a small editor of the size, height and width under the card. On a
+ * page Up and Down go along its rows, Left and Right change the one the remote is on, OK does it; Back goes back to the
+ * home page with that tile on, Back there closes the menu. The focus glides from one to the next (GLIDE_MS). On Board
+ * style, My scoreboards, Logo look, Whitebrook Road style and This channel's logo, what Left and Right choose is drawn
+ * (MenuPreviews). It closes itself after MENU_MS without a key, and goes away at once when anything comes over the
+ * picture or the screen changes (BoardLayer's gate and stop). The channel keys, the numbers and the volume go on to the
+ * live screen. It is drawn only when something changes (a key, the glide, a preview's slide) and draws without making
+ * anything: its words are cut to fit as they change.
  */
 final class BoardMenu extends View {
     /** What the menu asks of the scoreboard over the player (BoardLayer). */
@@ -58,24 +54,12 @@ final class BoardMenu extends View {
 
         /** OK on a line: true when it did something of its own; false, it steps on as Right does. */
         boolean ok(int line);
-
-        /** The logo's cover drawn at (0, 0), w x h, in the board's look `look` away from the one now (0: as it is now). */
-        void cover(Canvas c, float w, float h, int look);
-
-        /** The logo's cover drawn at (0, 0), w x h, in the logo's look `step` away from the one chosen, the board as it is. */
-        void logoCover(Canvas c, float w, float h, int step);
-
-        /** The cover's width over its height on this channel, as its place has it. */
-        float coverAspect();
     }
 
     /** It closes itself after this long without a key (the launcher's MENU_MS). */
     static final long MENU_MS = 15_000L;
-    /**
-     * Its top is never higher than this share of the screen's height (where the launcher's sixteen lines reach): the
-     * board top left and the cover top right, in their standard places in any look, stay in sight.
-     */
-    static final float TOP = 0.14f;
+    /** The focus's glide from one card or row to the next, as the Coming up panels'. */
+    static final long GLIDE_MS = 180L;
 
     /** What the menu's lines say: each switch and choice as it stands. */
     static final class MenuState {
@@ -88,6 +72,8 @@ final class BoardMenu extends View {
         boolean spotlight = true, bans = true, aggregate = true;
         /** Coming up's pop-ups (ComingUp), before and after a match. */
         boolean comingUp = true;
+        /** The logo's cover only while a match is on (BoardPrefs.logoOnlyMatches). */
+        boolean logoMatches;
         String statName = com.gathin.broadcast.SideStats.GROUPS[0][1];
         /** Back to the standard places on every channel (else this channel's); the match on the channel live now. */
         boolean every, live;
@@ -137,12 +123,9 @@ final class BoardMenu extends View {
         String myTeam = "Off";
     }
 
-    /** The lines, in order: the two switches the family uses on TiviMate first, then the rest as the launcher orders them. */
     /**
-     * The logo's lines, every choice the launcher gives its logo over TiviMate (its Scoreboard card and its hold-OK menu):
-     * the look (every one of them, the channel's own logo first as Homefield TV's came), this channel's own, the style of
-     * the 54, the Sports wordmark's words, a sports or general channel, the picture tag, the background, the competition's
-     * logo beside it, LIVE along its foot, and Event's four extras.
+     * Every setting the menu has, by id (the flat list's order before, kept so each keeps its id): sizes and places, the
+     * two switches, the logo's cover and its looks, the board's look, and the rest; M_LOGO_MATCHES the newest.
      */
     static final int M_SIZE = 0, M_HEIGHT = 1, M_WIDTH = 2, M_MOVE = 3, M_LOGO_SIZE = 4, M_LOGO_HEIGHT = 5, M_LOGO_WIDTH = 6,
             M_MOVE_LOGO = 7, M_RESET_SIZE = 8, M_HAND = 9,
@@ -159,38 +142,135 @@ final class BoardMenu extends View {
             M_REPLAY = 55, M_LIVE_TABLE = 56, M_FT_CARD = 57,
             M_TICKER = 58, M_UPNEXT = 59, M_MYTEAM = 60,
             // Coming up: the games on the family's channels, in the build-up and after the match (ComingUp)
-            M_COMING_UP = 61;
-    static final int LINES = 62;
+            M_COMING_UP = 61,
+            // the logo's cover only while a match is on
+            M_LOGO_MATCHES = 62;
+    static final int LINES = 63;
 
-    /** The family's logo cover (Homefield's badge over the channel's own logo, CoverHere): line it up, take it off. */
-    static final String COVER_LINE_UP = "Line up logo cover  ·  OK: Homefield's badge over this channel's logo",
-            COVER_LINE_UP_AGAIN = "Line up logo cover  ·  OK: line it up again over this channel's logo",
-            COVER_REMOVE = "Remove logo cover  ·  OK: this channel's own logo again";
+    // ---- where each setting is ------------------------------------------------------------------------------------------
+
+    /** The home page (no page open), and the pages: the eight tiles' and the two size editors under their cards. */
+    static final int HOME = -1, P_NOTIFY = 0, P_SOUND = 1, P_BEFORE = 2, P_DURING = 3, P_AFTER = 4, P_TIMING = 5, P_LOGO = 6,
+            P_MORE = 7, P_BOARD_SIZE = 8, P_LOGO_SIZE = 9;
+    static final int TILES = 8, COLS = 4;
+    /** A tile on the home page, as `at` names it: TILE + its page. */
+    static final int TILE = 1000;
+    /** The quick controls, two rows of four, in order. */
+    static final int[] QUICK = {M_BOARD, M_LOOK, M_SIZE, M_MOVE, M_LOGO, M_LOGO_LOOK, M_LOGO_SIZE, M_LOGO_MATCHES};
+    static final String[] TILE_NAMES = {"Notifications", "Sound", "Before kick-off", "During the match", "After the match",
+            "Timing", "Logo details", "More"};
+    static final String[] TILE_WORDS = {"Pop-ups, where, size, VAR", "Goal sound, swishes", "Countdown, line-ups, predictions",
+            "Stats, spotlight, ticker, bans", "Full time, summary, table", "In step with your picture",
+            "Words, tag, background, extras", "Choose a game, my team, reset"};
+    /** Each page's rows, in order (the two editors' first row is their card's own line). */
+    static final int[][] PAGES = {
+            {M_NOTIFY, M_NOTIFY_AT, M_NOTIFY_SIZE, M_VAR, M_POPUPS, M_GOAL, M_ALERTS, M_COMING_UP},
+            {M_SOUND, M_SWISH},
+            {M_PREKICK, M_LINEUPS, M_PREDICT, M_ASK},
+            {M_STATS, M_STAT_PICK, M_SPOT, M_BANS, M_AGG, M_REPLAY, M_TICKER, M_UPNEXT, M_LIVE_TABLE, M_MATCH},
+            {M_FULLTIME, M_FT_CARD},
+            {M_TIMING, M_USUAL, M_NOW},
+            {M_COVER_LINE_UP, M_COVER_REMOVE, M_MOVE_LOGO, M_LOGO_HERE, M_LOGO_STYLE, M_LOGO_WHAT, M_LOGO_CHANNEL, M_LOGO_TAG,
+                    M_LOGO_GROUND, M_LOGO_COMP, M_LOGO_LIVE, M_LOGO_NEXT, M_LOGO_PRAYER, M_LOGO_CLOCK, M_LOGO_MARKS},
+            {M_HAND, M_MYTEAM, M_MINE, M_NEW, M_TRY, M_RESET_SIZE, M_RESET},
+            {M_SIZE, M_HEIGHT, M_WIDTH},
+            {M_LOGO_SIZE, M_LOGO_HEIGHT, M_LOGO_WIDTH}};
+
+    /** Pure: where a setting is, in words ("Quick controls", "Board size editor", "Notifications"); "" for none. */
+    static String where(int line) {
+        for (int q : QUICK) if (q == line) return "Quick controls";
+        for (int p = 0; p < PAGES.length; p++) {
+            for (int i = p >= TILES ? 1 : 0; i < PAGES[p].length; i++) {
+                if (PAGES[p][i] == line) return p == P_BOARD_SIZE ? "Board size editor" : p == P_LOGO_SIZE ? "Logo size editor" : TILE_NAMES[p];
+            }
+        }
+        return "";
+    }
+
+    /** Pure: how many places a setting is in (each is in one: the editors' first rows are their cards). */
+    static int places(int line) {
+        int n = 0;
+        for (int q : QUICK) if (q == line) n++;
+        for (int p = 0; p < PAGES.length; p++) for (int i = p >= TILES ? 1 : 0; i < PAGES[p].length; i++) if (PAGES[p][i] == line) n++;
+        return n;
+    }
+
+    /** Pure: the page a setting is found on first (HOME for a quick control). */
+    static int pageOf(int at) {
+        if (at >= TILE) return HOME;
+        for (int q : QUICK) if (q == at) return HOME;
+        for (int p = 0; p < PAGES.length; p++) for (int line : PAGES[p]) if (line == at) return p;
+        return HOME;
+    }
+
+    /** Pure: whether `at` is on page (a tile or a quick control on the home page). */
+    static boolean onPage(int page, int at) {
+        if (page == HOME) return at >= TILE && at < TILE + TILES || pageOf(at) == HOME;
+        if (page < 0 || page >= PAGES.length) return false;
+        for (int line : PAGES[page]) if (line == at) return true;
+        return false;
+    }
+
+    /** Pure: the home page's place of `at` (0 to 7 the quick controls, 8 to 15 the tiles), -1 for none. */
+    static int homeIndex(int at) {
+        if (at >= TILE && at < TILE + TILES) return QUICK.length + at - TILE;
+        for (int i = 0; i < QUICK.length; i++) if (QUICK[i] == at) return i;
+        return -1;
+    }
+
+    /** Pure: what is at a place on the home page. */
+    static int homeAt(int index) {
+        return index < QUICK.length ? QUICK[index] : TILE + index - QUICK.length;
+    }
+
+    /** Pure: whether Left and Right change a quick control (a choice) rather than go to the card beside it. */
+    static boolean stepsOnHome(int line) {
+        return line == M_LOOK || line == M_SIZE || line == M_LOGO_LOOK || line == M_LOGO_SIZE;
+    }
+
+    /** Pure: an arrow on the home page from `at`, stopping at the edges of the grid. */
+    static int gridMove(int at, int code) {
+        int i = Math.max(0, homeIndex(at)), n = QUICK.length + TILES, col = i % COLS;
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_UP: i = i - COLS >= 0 ? i - COLS : i; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: i = i + COLS < n ? i + COLS : i; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: i = col > 0 ? i - 1 : i; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: i = col < COLS - 1 && i + 1 < n ? i + 1 : i; break;
+            default: break;
+        }
+        return homeAt(i);
+    }
 
     /** Whether a line is in the menu as things stand: Remove logo cover only where this channel has one. */
     static boolean shown(MenuState m, int line) {
         return line != M_COVER_REMOVE || m.coverHere;
     }
 
-    /** Pure: the line Up (-1) or Down (1) goes to from line, past the lines not shown, stopping at the ends. */
-    static int nextShown(MenuState m, int line, int step) {
-        int i = line;
-        while (true) {
-            int n = i + step;
-            if (n < 0 || n >= LINES) return shown(m, i) ? i : line;
-            i = n;
-            if (shown(m, i)) return i;
-        }
+    /** Pure: the row Up (-1) or Down (1) goes to on a page, past rows not shown, stopping at the ends. */
+    static int rowMove(MenuState m, int page, int at, int step) {
+        int[] rows = PAGES[page];
+        int i = 0;
+        for (int k = 0; k < rows.length; k++) if (rows[k] == at) i = k;
+        for (int k = i + step; k >= 0 && k < rows.length; k += step) if (shown(m, rows[k])) return rows[k];
+        return shown(m, rows[i]) ? rows[i] : firstRow(m, page);
+    }
+
+    /** Pure: a page's first row shown. */
+    static int firstRow(MenuState m, int page) {
+        for (int line : PAGES[page]) if (shown(m, line)) return line;
+        return PAGES[page][0];
+    }
+
+    /** Pure: where Back from a page leaves the remote on the home page: its tile, or an editor's card. */
+    static int backTo(int page) {
+        if (page == P_BOARD_SIZE) return M_SIZE;
+        if (page == P_LOGO_SIZE) return M_LOGO_SIZE;
+        return TILE + page;
     }
 
     /** Whether a line sizes or places the scoreboard or the logo (the board or cover on the screen shows it live as it steps). */
     static boolean sizeLine(int line) {
         return line >= M_SIZE && line <= M_HAND;
-    }
-
-    /** Whether a line is about the logo's look (the previews under the cover show its looks either side then). */
-    static boolean logoLine(int line) {
-        return line >= M_LOGO_LOOK && line <= M_LOGO_MARKS;
     }
 
     /** Event's extra a line switches (LogoExtras), or null for a line that is none of them. */
@@ -204,15 +284,248 @@ final class BoardMenu extends View {
         }
     }
 
-    /** The last line: Try scoreboards, the test screen (TryBoardsScreen). */
+    // ---- what each says --------------------------------------------------------------------------------------------------
+
+    /** The family's logo cover (Homefield's badge over the channel's own logo, CoverHere): line it up, take it off. */
+    static final String COVER_LINE_UP = "Line up logo cover  ·  OK: Homefield's badge over this channel's logo",
+            COVER_LINE_UP_AGAIN = "Line up logo cover  ·  OK: line it up again over this channel's logo",
+            COVER_REMOVE = "Remove logo cover  ·  OK: this channel's own logo again";
+
+    /** Try scoreboards, the test screen (TryBoardsScreen). */
     static final String TRY_LINE = "Try scoreboards  ·  OK: every look, size and competition, kept only if you save";
 
     /** The match centre over the picture (MatchCentre): stats, line-ups, table, other scores, the timeline, in step. */
     static final String MATCH_LINE = "Match centre  ·  OK: stats, line-ups, table and timeline, in step with your picture";
 
-    static final String HEAD = "Scoreboard and logo  ·  Up and Down, Left and Right, OK  ·  Back to close";
+    static final String HEAD = "Scoreboard and logo";
 
-    /** Pure: the menu's lines, as the switches stand. */
+    /** A row's kind: a switch (drawn as one), a choice (Left and Right), something OK does. */
+    static final int SWITCH = 0, CHOICE = 1, ACTION = 2;
+
+    /** Pure: the kind of a line. */
+    static int kind(int line) {
+        switch (line) {
+            case M_BOARD: case M_LOGO: case M_LOGO_COMP: case M_LOGO_LIVE: case M_LOGO_NEXT: case M_LOGO_PRAYER: case M_LOGO_CLOCK:
+            case M_LOGO_MARKS: case M_LINEUPS: case M_ASK: case M_ALERTS: case M_VAR: case M_SWISH: case M_FULLTIME: case M_STATS:
+            case M_SPOT: case M_BANS: case M_AGG: case M_PREDICT: case M_REPLAY: case M_LIVE_TABLE: case M_FT_CARD: case M_TICKER:
+            case M_UPNEXT: case M_COMING_UP: case M_LOGO_MATCHES:
+                return SWITCH;
+            case M_MOVE: case M_MOVE_LOGO: case M_COVER_LINE_UP: case M_COVER_REMOVE: case M_NEW: case M_NOW: case M_TRY: case M_MATCH:
+                return ACTION;
+            default:
+                return CHOICE;
+        }
+    }
+
+    /** Pure: a switch's state. */
+    static boolean switchOn(MenuState m, int line) {
+        switch (line) {
+            case M_BOARD: return m.boardShown;
+            case M_LOGO: return m.logoOn;
+            case M_LOGO_COMP: return m.logoComp;
+            case M_LOGO_LIVE: return m.logoLive;
+            case M_LOGO_NEXT: return m.next;
+            case M_LOGO_PRAYER: return m.prayer;
+            case M_LOGO_CLOCK: return m.clock;
+            case M_LOGO_MARKS: return m.marks;
+            case M_LINEUPS: return m.lineups;
+            case M_ASK: return m.ask;
+            case M_ALERTS: return m.alerts;
+            case M_VAR: return m.var;
+            case M_SWISH: return m.swish;
+            case M_FULLTIME: return m.fullTime;
+            case M_STATS: return m.stats;
+            case M_SPOT: return m.spotlight;
+            case M_BANS: return m.bans;
+            case M_AGG: return m.aggregate;
+            case M_PREDICT: return m.predict;
+            case M_REPLAY: return m.replay;
+            case M_LIVE_TABLE: return m.liveTable;
+            case M_FT_CARD: return m.ftCard;
+            case M_TICKER: return m.ticker;
+            case M_UPNEXT: return m.upNext;
+            case M_COMING_UP: return m.comingUp;
+            case M_LOGO_MATCHES: return m.logoMatches;
+            default: return false;
+        }
+    }
+
+    /** Pure: a line's name, on its card or its row. */
+    static String title(MenuState m, int line) {
+        switch (line) {
+            case M_SIZE: return "Board size";
+            case M_HEIGHT: case M_LOGO_HEIGHT: return "Height";
+            case M_WIDTH: case M_LOGO_WIDTH: return "Width";
+            case M_MOVE: return "Move board";
+            case M_LOGO_SIZE: return "Logo size";
+            case M_MOVE_LOGO: return "Move the logo cover";
+            case M_RESET_SIZE: return "Reset size";
+            case M_HAND: return "Choose a game";
+            case M_BOARD: return "Scoreboard";
+            case M_LOGO: return "Logo cover";
+            case M_COVER_LINE_UP: return m.coverHere ? "Line up logo cover again" : "Line up logo cover";
+            case M_COVER_REMOVE: return "Remove logo cover";
+            case M_LOGO_LOOK: return "Logo look";
+            case M_LOGO_HERE: return "This channel's logo";
+            case M_LOGO_STYLE: return "Whitebrook Road style";
+            case M_LOGO_WHAT: return "On the logo";
+            case M_LOGO_CHANNEL: return "Channel";
+            case M_LOGO_TAG: return "Picture tag";
+            case M_LOGO_GROUND: return "Background";
+            case M_LOGO_COMP: return "Competition logo";
+            case M_LOGO_LIVE: return "LIVE on the logo";
+            case M_LOGO_NEXT: return "Up next on the logo";
+            case M_LOGO_PRAYER: return "Prayer time on the logo";
+            case M_LOGO_CLOCK: return "Clock and weather on the logo";
+            case M_LOGO_MARKS: return "Picture and sound marks";
+            case M_LOOK: return "Board style";
+            case M_LINEUPS: return "Line-ups on screen";
+            case M_PREKICK: return "Before kick-off";
+            case M_MINE: return "My scoreboards";
+            case M_NEW: return "New scoreboard";
+            case M_TIMING: return "Timing on this channel";
+            case M_USUAL: return "A channel not lined up yet";
+            case M_NOW: return "It's just happened";
+            case M_ASK: return "Ask at each kick-off";
+            case M_ALERTS: return "Alerts beside the board";
+            case M_NOTIFY: return "Notifications";
+            case M_NOTIFY_AT: return "Pop-up position";
+            case M_NOTIFY_SIZE: return "Pop-up size";
+            case M_VAR: return "VAR explained";
+            case M_POPUPS: return "Kick-off and goal pop-ups";
+            case M_GOAL: return "Goal animation";
+            case M_SOUND: return "Goal sound";
+            case M_SWISH: return "Swishes";
+            case M_FULLTIME: return "Full-time table and stats";
+            case M_STATS: return "Stats beside the scoreboard";
+            case M_STAT_PICK: return "Stats to show";
+            case M_SPOT: return "Player spotlight";
+            case M_BANS: return "Cards and bans";
+            case M_AGG: return "Aggregate bar";
+            case M_RESET: return "Back to the standard places";
+            case M_TRY: return "Try scoreboards";
+            case M_MATCH: return "Match centre";
+            case M_PREDICT: return "Family predictions";
+            case M_REPLAY: return "Goal replay card";
+            case M_LIVE_TABLE: return "Live table";
+            case M_FT_CARD: return "Full-time summary";
+            case M_TICKER: return "Score ticker";
+            case M_UPNEXT: return "Up next";
+            case M_MYTEAM: return "My team";
+            case M_COMING_UP: return "Coming up pop-ups";
+            case M_LOGO_MATCHES: return "Only in matches";
+            default: return "";
+        }
+    }
+
+    /** Pure: a choice's value as it stands ("" for a switch or an action). */
+    static String value(MenuState m, int line) {
+        switch (line) {
+            case M_SIZE: return m.boardSize + "%";
+            case M_HEIGHT: return m.boardHeight + "%";
+            case M_WIDTH: return m.boardWidth + "%";
+            case M_LOGO_SIZE: return m.logoSize + "%";
+            case M_LOGO_HEIGHT: return m.logoHeight + "%";
+            case M_LOGO_WIDTH: return m.logoWidth + "%";
+            case M_RESET_SIZE: case M_RESET: return m.every ? "Every channel" : "This channel";
+            case M_HAND: return m.hand;
+            case M_LOGO_LOOK: return m.logoLook;
+            case M_LOGO_HERE: return m.logoHere;
+            case M_LOGO_STYLE: return m.logoStyle;
+            case M_LOGO_WHAT: return m.logoWhat;
+            case M_LOGO_CHANNEL: return m.logoNameOnly ? "General" : "Sports";
+            case M_LOGO_TAG: return m.logoTag;
+            case M_LOGO_GROUND: return m.logoGround;
+            case M_LOOK: return m.look;
+            case M_PREKICK: return com.gathin.broadcast.PreKick.words(m.preKick);
+            case M_MINE: return m.mine.isEmpty() ? "None" : m.mine;
+            case M_TIMING: return m.timing;
+            case M_USUAL: return m.usual;
+            case M_NOTIFY: return m.notify;
+            case M_NOTIFY_AT: return m.notifyAt;
+            case M_NOTIFY_SIZE: return m.notifySize;
+            case M_POPUPS: return m.popups;
+            case M_GOAL: return m.goalLook;
+            case M_SOUND: return m.sound;
+            case M_STAT_PICK: return m.statName + ": " + onOff(m.statOn);
+            case M_MYTEAM: return m.myTeam;
+            default: return kind(line) == SWITCH ? onOff(switchOn(m, line)) : "";
+        }
+    }
+
+    /** Pure: a quick control's value on its card (Board size with its width beside it, Move board with OK's key). */
+    static String cardValue(MenuState m, int line) {
+        if (line == M_SIZE) return m.boardSize + "%  ·  W " + m.boardWidth + "%";
+        if (line == M_MOVE) return "OK  Arrows";
+        return value(m, line);
+    }
+
+    /** Pure: the grey line under a row's name ("" for none). */
+    static String desc(MenuState m, int line) {
+        switch (line) {
+            case M_SIZE: return "The whole board, as you step it";
+            case M_HEIGHT: case M_WIDTH: return "The scoreboard's own";
+            case M_LOGO_SIZE: return "The whole cover, as you step it";
+            case M_LOGO_HEIGHT: case M_LOGO_WIDTH: return "The logo cover's own";
+            case M_MOVE: case M_MOVE_LOGO: return "OK: move it with the arrows";
+            case M_RESET_SIZE: return "OK: the sizes back, the places kept";
+            case M_HAND: return "OK: every game today, on any channel";
+            case M_BOARD: return "The board over the match";
+            case M_LOGO: return "Homefield's badge over the channel's logo";
+            case M_COVER_LINE_UP: return m.coverHere ? "OK: line it up again over this channel's logo" : "OK: Homefield's badge over this channel's logo";
+            case M_COVER_REMOVE: return "OK: this channel's own logo again";
+            case M_LOGO_LOOK: return "The channel's own logo, or one of the looks";
+            case M_LOGO_HERE: return "Just on this channel";
+            case M_LOGO_STYLE: return "Whitebrook Road's styles";
+            case M_LOGO_WHAT: return "Whitebrook Road Sports' words";
+            case M_LOGO_CHANNEL: return m.logoNameOnly ? "Whitebrook Road, the name alone" : "Whitebrook Road Sports";
+            case M_LOGO_TAG: return "HD, UHD or 4K on the logo";
+            case M_LOGO_GROUND: return "Behind the looks drawn whole";
+            case M_LOGO_COMP: return "Beside the logo";
+            case M_LOGO_LIVE: return "Along its foot";
+            case M_LOGO_NEXT: case M_LOGO_PRAYER: case M_LOGO_CLOCK: case M_LOGO_MARKS: return "On Event's logo";
+            case M_LOOK: return "Left and Right, the board changes as you go";
+            case M_LINEUPS: return "OK: show them now";
+            case M_PREKICK: return "The countdown, and facts under the board";
+            case M_MINE: return "OK: the editor, Generate, Ask AI";
+            case M_NEW: return "OK: a new one in the editor";
+            case M_TIMING: return "Left sooner, Right later";
+            case M_USUAL: return "How far behind live it is taken to be";
+            case M_NOW: return "OK: as a goal, a card or the kick-off shows";
+            case M_ASK: return "Line the timing up as each match kicks off";
+            case M_ALERTS: return "Goals and cards slide out beside it";
+            case M_NOTIFY: return "Every kind, in the board's look";
+            case M_NOTIFY_AT: return (m.notifyTop ? "Board at the top" : "Board at the bottom")
+                    + (m.notifyScreen ? "" : "  ·  only with Pop up on screen: choosing one turns it on");
+            case M_NOTIFY_SIZE: return m.notifyScreen ? "Against the board's own" : "Only with Pop up on screen";
+            case M_VAR: return "A check, then its decision";
+            case M_POPUPS: return "At each kick-off and after goals";
+            case M_GOAL: return "On the board, for the goals to come";
+            case M_SOUND: return "It plays as it is chosen";
+            case M_SWISH: return "As things slide out, and on a new score";
+            case M_FULLTIME: return "When the game ends";
+            case M_STATS: return "A few times a game, in step with your picture";
+            case M_STAT_PICK: return "Left and Right choose, OK turns it on or off";
+            case M_SPOT: return "A player in focus, about every 20 minutes";
+            case M_BANS: return "One yellow from a ban, a side's yellows";
+            case M_AGG: return "A two-legged tie's score";
+            case M_RESET: return "OK: put them back";
+            case M_TRY: return "OK: every look, size and competition, kept only if you save";
+            case M_MATCH: return "OK: stats, line-ups, table and timeline, in step";
+            case M_PREDICT: return "OK: predict the score before kick-off";
+            case M_REPLAY: return "How a goal happened, half a minute after it";
+            case M_LIVE_TABLE: return "Once a game, late on or after a big goal";
+            case M_FT_CARD: return "The score, scorers, man of the match, the table";
+            case M_TICKER: return "Other games today along the bottom";
+            case M_UPNEXT: return "The next game, near the end";
+            case M_MYTEAM: return "The board in its colours when it plays";
+            case M_COMING_UP: return "Games on your channels, before and after a match";
+            case M_LOGO_MATCHES: return "The logo cover only while a match is on";
+            default: return "";
+        }
+    }
+
+    /** Pure: the menu's lines in words, one per setting, as the switches stand (what each says, all in one line). */
     static String[] menuLines(MenuState m) {
         return new String[]{
                 "Scoreboard size:  ‹  " + m.boardSize + "%  ›  ·  the whole board, as you step it",
@@ -277,16 +590,23 @@ final class BoardMenu extends View {
                 "Score ticker:  ‹  " + onOff(m.ticker) + "  ›  ·  other games today along the bottom",
                 "Up next:  ‹  " + onOff(m.upNext) + "  ›  ·  the next game, near the end",
                 "My team:  ‹  " + m.myTeam + "  ›  ·  the board in its colours when it plays",
-                "Coming up pop-ups:  ‹  " + onOff(m.comingUp) + "  ›  ·  games on your channels, before and after a match"};
+                "Coming up pop-ups:  ‹  " + onOff(m.comingUp) + "  ›  ·  games on your channels, before and after a match",
+                "Logo cover only in matches:  ‹  " + onOff(m.logoMatches) + "  ›"};
     }
 
     private static String onOff(boolean on) {
         return on ? "On" : "Off";
     }
 
-    /** The header's second line: what is kept for the channel on ("" with none). */
+    /** What is kept for the channel on ("" with none). */
     static String keptFor(String channel) {
         return channel == null || channel.isEmpty() ? "" : "The places, sizes and timing are kept for " + channel;
+    }
+
+    /** Pure: the line under the title: the match (or that there is none) and the channel. */
+    static String subtitle(MenuState m) {
+        if (m.channel.isEmpty()) return m.note;
+        return m.note.isEmpty() ? m.channel : m.note + "  ·  " + m.channel;
     }
 
     /** "A channel not lined up yet": how far behind it is taken to be, the choices Left and Right step through. */
@@ -304,57 +624,44 @@ final class BoardMenu extends View {
         return USUAL[Math.max(0, Math.min(USUAL.length - 1, at + step))];
     }
 
-    /** Pure: the first of count lines in sight with the remote on line at, shown of them at once. */
+    /** Pure: the first of count rows in sight with the remote on row at, shown of them at once. */
     static int menuFirst(int at, int count, int shown) {
         return Math.max(0, Math.min(at - shown / 2, count - shown));
     }
 
+    // ---- the menu ----------------------------------------------------------------------------------------------------------
+
     private final Host host;
+    /** The previews of what Left and Right choose (null: none, in tests that make the menu alone). */
+    final MenuPreviews previews;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable away = this::close;
     boolean open;
-    /** The line the remote is on. */
-    int at;
+    /** What the remote is on: a setting's line (M_*), or a tile on the home page (TILE + its page). */
+    int at = M_BOARD;
+    /** The page open (HOME for none). */
+    int page = HOME;
+    /** The last step Left or Right made (the previews slide that way). */
+    private int lastDir;
     private MenuState state = new MenuState();
-    private String[] lines = menuLines(state);
-    /** The lines shown, in order (Remove logo cover only where there is one), worked out with the lines. */
-    private int[] order = order(state);
 
-    /** Pure: the lines shown as things stand, in order. */
-    static int[] order(MenuState m) {
-        int n = 0;
-        for (int i = 0; i < LINES; i++) if (shown(m, i)) n++;
-        int[] out = new int[n];
-        n = 0;
-        for (int i = 0; i < LINES; i++) if (shown(m, i)) out[n++] = i;
-        return out;
-    }
-
-    private final TextPaint headP = Dark.text(19, Type.REGULAR, 0xB3FFFFFF), noteP = Dark.text(17, Type.REGULAR, 0x99FFFFFF),
-            rowP = Dark.text(21, Type.SEMIBOLD, 0xFFFFFFFF), labelP = Dark.text(15, Type.REGULAR, 0x99FFFFFF),
-            captionP = Dark.text(19, Type.SEMIBOLD, 0xFFFFFFFF), wayP = Dark.text(14, Type.REGULAR, 0x80FFFFFF),
-            nameP = Dark.text(15, Type.SEMIBOLD, 0x99FFFFFF);
-    private final Paint panel = new Paint(Paint.ANTI_ALIAS_FLAG), edge = Dark.line(0x40FFFFFF, 1f), hi = Dark.fill(0x33FFFFFF),
-            ring = new Paint(Paint.ANTI_ALIAS_FLAG), pitch = new Paint(Paint.ANTI_ALIAS_FLAG), hint = Dark.line(0x80FFFFFF, 2f);
-    private final RectF r = new RectF(), row = new RectF(), stage = new RectF(), line = new RectF();
-    /** The panel's gradient and the stand-in pictures' (made again only when where they are drawn changes). */
-    private LinearGradient panelShade, pitchShade;
-    private final RectF panelFor = new RectF();
-    private float pitchTop = -1, pitchH = -1;
-
-    BoardMenu(Context c, Host host) {
+    BoardMenu(Context c, Host host, MenuPreviews.Painter painter) {
         super(c);
         this.host = host;
-        labelP.setLetterSpacing(0.12f);
+        previews = painter == null ? null : new MenuPreviews(this, painter);
         ring.setStyle(Paint.Style.STROKE);
-        ring.setColor(0xFFFFFFFF);
+        ring.setColor(YELLOW);
+        knob.setColor(0xFFFFFFFF);
         setVisibility(GONE);
     }
 
-    /** Up, the remote on its first line; the wait to close starts. */
+    /** Up, the remote on its first quick control; the wait to close starts. */
     void show() {
         open = true;
-        at = 0;
+        page = HOME;
+        at = QUICK[0];
+        lastDir = 0;
+        snap = true;
         setVisibility(VISIBLE);
         refresh();
         poke();
@@ -364,17 +671,27 @@ final class BoardMenu extends View {
         h.removeCallbacks(away);
         if (!open) return;
         open = false;
+        page = HOME;
+        if (previews != null) previews.drop();
         setVisibility(GONE);
     }
 
-    /** The lines worked out again (a switch changed, or the match found). */
+    /** The page as `at` says (a test, or the host, may set `at` to any setting: its page opens). */
+    private void sync() {
+        if (!onPage(page, at)) {
+            page = pageOf(at);
+            snap = true;
+        }
+        if (page != HOME && !shown(state, at)) at = rowMove(state, page, at, -1);
+    }
+
+    /** The values worked out again (a switch changed, or the match found), and what is drawn with them. */
     void refresh() {
         if (!open) return;
         state = host.state();
-        lines = menuLines(state);
-        order = order(state);
-        // The line the remote was on gone (its cover just removed): the one before it.
-        if (!shown(state, at)) at = nextShown(state, at, -1);
+        sync();
+        prepare();
+        if (previews != null) previews.want(page == HOME || page < TILES ? MenuPreviews.kindOf(at) : MenuPreviews.NONE, lastDir);
         invalidate();
     }
 
@@ -384,185 +701,428 @@ final class BoardMenu extends View {
         h.postDelayed(away, MENU_MS);
     }
 
-    /** Up and Down along, Left and Right to change; false for the rest (the live screen's own). */
+    /** The arrows; false for the rest (the live screen's own). */
     boolean key(int code) {
+        boolean arrow = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN
+                || code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT;
+        // Channel up and down, the numbers, the volume: the live screen's own.
+        if (!arrow) return false;
         poke();
-        switch (code) {
-            case KeyEvent.KEYCODE_DPAD_UP:
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-                at = nextShown(state, Math.max(0, Math.min(LINES - 1, at)), code == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : -1);
-                invalidate();
-                return true;
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-            case KeyEvent.KEYCODE_DPAD_RIGHT:
-                host.step(at, code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
-                refresh();
-                return true;
-            default:
-                // Channel up and down, the numbers, the volume: the live screen's own.
-                return false;
+        sync();
+        boolean side = code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT;
+        int dir = code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : -1;
+        if (page == HOME) {
+            if (side && stepsOnHome(at)) {
+                lastDir = dir;
+                host.step(at, dir);
+            } else {
+                at = gridMove(at, code);
+                lastDir = 0;
+            }
+        } else if (side) {
+            lastDir = dir;
+            host.step(at, dir);
+        } else {
+            at = rowMove(state, page, at, dir);
+            lastDir = 0;
         }
+        refresh();
+        return true;
     }
 
-    /** OK on the line the remote is on: what it does, else a step on (as Right). */
+    /** OK: a tile's page or a size's editor opened, else what the line does (a switch turned over, a choice stepped on). */
     void ok() {
         poke();
-        int line = at;
-        if (!host.ok(line)) host.step(line, 1);
+        sync();
+        lastDir = 0;
+        if (page == HOME && at >= TILE) {
+            page = at - TILE;
+            at = firstRow(state, page);
+            snap = true;
+        } else if (page == HOME && (at == M_SIZE || at == M_LOGO_SIZE)) {
+            page = at == M_SIZE ? P_BOARD_SIZE : P_LOGO_SIZE;
+            snap = true;
+        } else if (page == P_BOARD_SIZE || page == P_LOGO_SIZE) {
+            at = backTo(page);
+            page = HOME;
+            snap = true;
+        } else {
+            int line = at;
+            if (!host.ok(line)) {
+                lastDir = 1;
+                host.step(line, 1);
+            }
+        }
         refresh();
     }
 
-    // ---- drawn (design pixels, Ui.f) --------------------------------------------------------------------------------
-
-    /** A line's height as a TextView draws it (its font's padding in). */
-    private static float lineH(TextPaint p) {
-        Paint.FontMetrics fm = p.getFontMetrics();
-        return fm.bottom - fm.top;
+    /** Back: from a page to the home page (its tile on), from the home page closed. */
+    boolean back() {
+        if (!open) return false;
+        sync();
+        if (page == HOME) {
+            close();
+            return true;
+        }
+        poke();
+        at = backTo(page);
+        page = HOME;
+        snap = true;
+        lastDir = 0;
+        refresh();
+        return true;
     }
 
-    /** From one line to the next. */
-    private static float lineStep(TextPaint p) {
-        Paint.FontMetrics fm = p.getFontMetrics();
-        return fm.descent - fm.ascent;
+    // ---- drawn (design pixels, Ui.f) ---------------------------------------------------------------------------------------
+
+    private static final int YELLOW = 0xFFF5C518, FOCUS = 0xFFF3F4F6, CARD = 0xF0222730, INK = 0xFFFFFFFF, INK_DARK = 0xFF11131A,
+            GREY = 0xFFAEB4BE, GREY_DARK = 0xFF50555E, SWITCH_ON = 0xFF34C759, SWITCH_OFF = 0xFF5A606B;
+
+    private final TextPaint titleP = Dark.text(38, Type.SEMIBOLD, INK), subP = Dark.text(21, Type.REGULAR, 0xCCFFFFFF),
+            labelP = Dark.text(19, Type.REGULAR, GREY), valueP = Dark.text(25, Type.SEMIBOLD, INK),
+            tileP = Dark.text(26, Type.SEMIBOLD, INK), tileWordsP = Dark.text(18, Type.REGULAR, GREY),
+            headP = Dark.text(32, Type.SEMIBOLD, INK), rowP = Dark.text(25, Type.MEDIUM, INK), descP = Dark.text(17, Type.REGULAR, GREY),
+            choiceP = Dark.text(23, Type.MEDIUM, INK);
+    private final Paint panel = new Paint(Paint.ANTI_ALIAS_FLAG), edge = Dark.line(0x8CFFFFFF, 1.5f), card = Dark.fill(CARD),
+            focus = Dark.fill(FOCUS), ring = new Paint(Paint.ANTI_ALIAS_FLAG), track = new Paint(Paint.ANTI_ALIAS_FLAG),
+            knob = new Paint(Paint.ANTI_ALIAS_FLAG), shade = Dark.fill(0x73000000), chev = Dark.line(GREY, 3f),
+            chevDark = Dark.line(GREY_DARK, 3f), hint = Dark.line(0x80FFFFFF, 2f), solid = Dark.fill(0xFF131A18);
+    /** The panel's gradient (made again only when the panel moves). */
+    LinearGradient panelShade;
+    private final RectF panelFor = new RectF(), box = new RectF(), sub = new RectF(), pop = new RectF(), r = new RectF(),
+            strip = new RectF();
+    /** The home page's cards and tiles (16), and the page's rows in sight, where they are and what they say, cut to fit. */
+    private static final int MAX_ROWS = 16;
+    private final RectF[] cells = rects(QUICK.length + TILES), rows = rects(MAX_ROWS), editRows = rects(3);
+    private final String[] cellTitle = new String[QUICK.length + TILES], cellValue = new String[QUICK.length + TILES],
+            rowTitle = new String[MAX_ROWS], rowDesc = new String[MAX_ROWS], rowValue = new String[MAX_ROWS],
+            editTitle = new String[3], editValue = new String[3];
+    private final int[] rowLine = new int[MAX_ROWS];
+    private int rowCount, rowFirst, rowTotal;
+    private String head = "", subLine = "", pageHead = "";
+    /** The focus: where it glides from and to, and where it is now; jumped to at once on a new page. */
+    private final RectF from = new RectF(), to = new RectF(), now = new RectF();
+    private long glideAt;
+    private boolean snap = true;
+    private float lastW = -1, lastH = -1;
+
+    private static RectF[] rects(int n) {
+        RectF[] out = new RectF[n];
+        for (int i = 0; i < n; i++) out[i] = new RectF();
+        return out;
     }
 
-    /** The preview's height: its label, the cover's stage, its name, and the looks either side under it. */
-    private float previewH() {
-        return lineH(labelP) + Ui.f(10) + Ui.f(200) + Ui.f(6) + lineH(captionP) + Ui.f(14) + lineH(wayP) + Ui.f(4) + Ui.f(96)
-                + Ui.f(6) + lineH(nameP);
+    @Override protected void onSizeChanged(int w, int hh, int ow, int oh) {
+        super.onSizeChanged(w, hh, ow, oh);
+        if (open) {
+            snap = true;
+            prepare();
+        }
+    }
+
+    /** Where everything goes and its words, cut to fit (on each change, never while drawing). */
+    private void prepare() {
+        float w = getWidth(), hh = getHeight();
+        if (w <= 0 || hh <= 0) {
+            w = 1920f * Ui.f(1);
+            hh = 1080f * Ui.f(1);
+        }
+        lastW = w;
+        lastH = hh;
+        MenuState m = state;
+        boolean home = page == HOME || page >= TILES;
+        // The home page: in the middle, below the board's standard place.
+        float pw = Math.min(w - Ui.f(32), Ui.f(1296)), pad = Ui.f(40), gap = Ui.f(18);
+        float top = Math.max(Ui.f(12), hh * 0.105f);
+        float cardH = Ui.f(112), tileH = Ui.f(150), titleH = Ui.f(112);
+        float ph = pad + titleH + 2 * cardH + gap + Ui.f(34) + 2 * tileH + gap + pad;
+        ph = Math.min(ph, hh - top - Ui.f(12));
+        box.set((w - pw) / 2f, top, (w + pw) / 2f, top + ph);
+        float cw = (pw - 2 * pad - (COLS - 1) * gap) / COLS;
+        head = HEAD;
+        subLine = Ui.fit(subtitle(m), subP, pw - 2 * pad);
+        for (int i = 0; i < QUICK.length + TILES; i++) {
+            int row = i / COLS, col = i % COLS;
+            float x = box.left + pad + col * (cw + gap);
+            float y = row < 2 ? box.top + pad + titleH + row * (cardH + gap)
+                    : box.top + pad + titleH + 2 * cardH + gap + Ui.f(34) + (row - 2) * (tileH + gap);
+            cells[i].set(x, y, x + cw, y + (row < 2 ? cardH : tileH));
+            if (i < QUICK.length) {
+                int line = QUICK[i];
+                cellTitle[i] = Ui.fit(title(m, line), labelP, cw - Ui.f(40));
+                float room = cw - Ui.f(40) - (kind(line) == SWITCH ? Ui.f(76) : 0f) - (line == at && stepsOnHome(line) ? Ui.f(44) : 0f);
+                cellValue[i] = Ui.fit(cardValue(m, line), valueP, room);
+            } else {
+                int t = i - QUICK.length;
+                cellTitle[i] = Ui.fit(TILE_NAMES[t], tileP, cw - Ui.f(64));
+                cellValue[i] = Ui.fit(TILE_WORDS[t], tileWordsP, cw - Ui.f(36));
+            }
+        }
+        // The previews on the home page: over the tiles.
+        strip.set(cells[QUICK.length].left, cells[QUICK.length].top, cells[QUICK.length + COLS - 1].right,
+                cells[QUICK.length + TILES - 1].bottom);
+        if (page >= TILES) {
+            // A size's editor: under its card, inside the panel.
+            RectF c = cells[homeIndex(backTo(page))];
+            float ew = Math.max(c.width() * 1.35f, Ui.f(400)), rh = Ui.f(70), eh = Ui.f(24) + 3 * rh;
+            float ex = Math.min(c.left, box.right - pad - ew);
+            pop.set(ex, c.bottom + Ui.f(10), ex + ew, c.bottom + Ui.f(10) + eh);
+            for (int i = 0; i < 3; i++) {
+                int line = PAGES[page][i];
+                editRows[i].set(pop.left + Ui.f(12), pop.top + Ui.f(12) + i * rh, pop.right - Ui.f(12), pop.top + Ui.f(12) + (i + 1) * rh);
+                editTitle[i] = Ui.fit(i == 0 ? "Size" : title(m, line), rowP, ew * 0.45f);
+                editValue[i] = value(m, line);
+            }
+        }
+        if (!home) {
+            // A tile's page: at the right of the screen, as tall as it, the picture left in sight.
+            float sw = Math.min(Ui.f(720), w * 0.4f), sp = Ui.f(24);
+            sub.set(w - sw - Ui.f(24), Ui.f(24), w - Ui.f(24), hh - Ui.f(24));
+            pageHead = Ui.fit("‹  " + TILE_NAMES[page], headP, sw - 2 * sp);
+            int[] all = PAGES[page];
+            int total = 0, pos = 0;
+            for (int line : all) {
+                if (!shown(m, line)) continue;
+                if (line == at) pos = total;
+                total++;
+            }
+            float rh = Ui.f(84), rowsTop = sub.top + Ui.f(104), room = sub.bottom - Ui.f(28) - rowsTop;
+            int fit = Math.max(1, Math.min(MAX_ROWS, (int) (room / rh)));
+            rowTotal = total;
+            rowCount = Math.min(fit, total);
+            rowFirst = menuFirst(pos, total, rowCount);
+            int k = 0, n = 0;
+            for (int line : all) {
+                if (!shown(m, line)) continue;
+                if (k++ < rowFirst || n >= rowCount) continue;
+                float y = rowsTop + n * rh;
+                rows[n].set(sub.left + Ui.f(16), y, sub.right - Ui.f(16), y + rh - Ui.f(6));
+                rowLine[n] = line;
+                int kd = kind(line);
+                boolean on = line == at;
+                float right = kd == SWITCH ? Ui.f(96) : kd == ACTION ? Ui.f(72) : Math.min(Ui.f(300), sw * 0.42f);
+                String v = kd == CHOICE ? (on ? "‹  " + value(m, line) + "  ›" : value(m, line)) : "";
+                rowValue[n] = kd == CHOICE ? Ui.fit(v, choiceP, right - Ui.f(8)) : "";
+                float textW = rows[n].width() - Ui.f(40) - (kd == CHOICE ? Math.min(right, choiceP.measureText(rowValue[n]) + Ui.f(16)) : right);
+                rowTitle[n] = Ui.fit(title(m, line), rowP, textW);
+                rowDesc[n] = Ui.fit(desc(m, line), descP, textW);
+                n++;
+            }
+        }
+        // Where the focus goes.
+        RectF target = page == HOME ? cells[Math.max(0, homeIndex(at))] : page >= TILES ? editRows[Math.max(0, indexIn(PAGES[page], at))]
+                : rowFor(at);
+        if (target != null) glideTo(target);
+    }
+
+    private static int indexIn(int[] a, int v) {
+        for (int i = 0; i < a.length; i++) if (a[i] == v) return i;
+        return -1;
+    }
+
+    private RectF rowFor(int line) {
+        for (int i = 0; i < rowCount; i++) if (rowLine[i] == line) return rows[i];
+        return null;
+    }
+
+    private void glideTo(RectF target) {
+        if (snap || now.isEmpty()) {
+            now.set(target);
+            from.set(target);
+            to.set(target);
+            glideAt = 0;
+            snap = false;
+            return;
+        }
+        if (to.equals(target)) return;
+        from.set(now);
+        to.set(target);
+        glideAt = SystemClock.uptimeMillis();
+    }
+
+    /** Pure: the glide's share done (eased out) t ms in. */
+    static float glide(long t) {
+        float p = Math.min(1f, Math.max(0f, t / (float) GLIDE_MS));
+        return 1f - (1f - p) * (1f - p) * (1f - p);
     }
 
     @Override protected void onDraw(Canvas c) {
-        if (!open || lines == null) return;
-        float w = getWidth(), hh = getHeight(), pad = Ui.f(22);
-        String kept = keptFor(state.channel);
-        String[] heads = kept.isEmpty() ? new String[]{HEAD} : new String[]{HEAD, kept};
-        float headH = lineH(headP) + (heads.length - 1) * lineStep(headP), headW = 0;
-        for (String s : heads) headW = Math.max(headW, headP.measureText(s) + Ui.f(20));
-        boolean noted = !state.note.isEmpty();
-        float noteH = noted ? lineH(noteP) + Ui.f(10) : 0f, noteW = noted ? noteP.measureText(state.note) + Ui.f(20) : 0f;
-        float rowH = lineH(rowP) + Ui.f(16), rowStep = rowH + Ui.f(3), pvW = Ui.f(470), gap = Ui.f(18);
-        float rowsW = 0;
-        for (int i : order) rowsW = Math.max(rowsW, rowP.measureText(lines[i]) + Ui.f(56));
-        // Never wider than the screen (a bigger text size): the lines cut to fit.
-        rowsW = Math.min(rowsW, w - Ui.f(48) - 2 * pad - gap - pvW);
-        // Its top no higher than the launcher's menu reaches (TOP of the height), so the board and the cover in their
-        // standard places stay in sight as they are switched: as many lines as fit, the rest along as the remote goes.
-        float bottom = hh - hh * 0.08f, ceiling = hh * TOP, room = bottom - ceiling - 2 * pad - headH - Ui.f(12) - noteH;
-        int count = order.length, pos = 0;
-        for (int i = 0; i < count; i++) if (order[i] <= at) pos = i;
-        int shown = Math.max(1, Math.min(count, (int) (room / rowStep)));
-        int first = menuFirst(pos, count, shown);
-        float bodyH = Math.max(shown * rowStep, previewH()), bodyW = rowsW + gap + pvW;
-        float boxW = Math.min(w - Ui.f(24), Math.max(bodyW, Math.max(headW, noteW)) + 2 * pad);
-        float boxH = 2 * pad + headH + Ui.f(12) + noteH + bodyH;
-        float left = (w - boxW) / 2f, top = Math.max(Ui.f(12), bottom - boxH);
-        r.set(left, top, left + boxW, top + boxH);
-        if (panelShade == null || !panelFor.equals(r)) {
-            panelShade = new LinearGradient(r.left, r.top, r.right, r.bottom, 0xFF141B3A, 0xFF0A0E22, Shader.TileMode.CLAMP);
-            panelFor.set(r);
-            panel.setShader(panelShade);
+        if (!open) return;
+        if (getWidth() != lastW || getHeight() != lastH) prepare();
+        boolean moving = false;
+        if (glideAt > 0) {
+            float e = glide(SystemClock.uptimeMillis() - glideAt);
+            now.set(from.left + (to.left - from.left) * e, from.top + (to.top - from.top) * e,
+                    from.right + (to.right - from.right) * e, from.bottom + (to.bottom - from.bottom) * e);
+            if (e >= 1f) glideAt = 0;
+            else moving = true;
         }
-        c.drawRoundRect(r, Ui.f(28), Ui.f(28), panel);
-        float e = edge.getStrokeWidth() / 2f;
-        line.set(r.left + e, r.top + e, r.right - e, r.bottom - e);
-        c.drawRoundRect(line, Ui.f(28), Ui.f(28), edge);
-
-        float x = r.left + pad, y = r.top + pad;
-        float base = y - headP.getFontMetrics().top;
-        for (String s : heads) {
-            OkKey.text(c, Ui.fit(s, headP, boxW - 2 * pad - Ui.f(20)), x + Ui.f(10), base, headP);
-            base += lineStep(headP);
-        }
-        y += headH + Ui.f(12);
-        if (noted) {
-            OkKey.text(c, Ui.fit(state.note, noteP, boxW - 2 * pad - Ui.f(20)), x + Ui.f(10), y - noteP.getFontMetrics().top, noteP);
-            y += noteH;
-        }
-
-        // The lines down the left.
-        float ringW = Math.max(2f, Math.round(Ui.f(3)));
-        ring.setStrokeWidth(ringW);
-        for (int i = first; i < first + shown; i++) {
-            float rt = y + (i - first) * rowStep + Ui.f(3);
-            row.set(x, rt, x + rowsW, rt + rowH);
-            int lineAt = order[i];
-            boolean on = lineAt == at;
-            if (on) {
-                c.drawRoundRect(row, Ui.f(16), Ui.f(16), hi);
-                row.inset(ringW / 2f, ringW / 2f);
-                c.drawRoundRect(row, Ui.f(16), Ui.f(16), ring);
+        if (page == HOME || page >= TILES) {
+            drawHome(c);
+            if (page >= TILES) drawEditor(c);
+            else if (previews != null && previews.showing()) {
+                // Opaque, so the tiles under it don't show through the boards.
+                c.drawRoundRect(strip, Ui.f(18), Ui.f(18), solid);
+                r.set(strip.left + Ui.f(16), strip.top + Ui.f(16), strip.right - Ui.f(16), strip.bottom - Ui.f(12));
+                moving |= previews.draw(c, r);
             }
-            rowP.setColor(on ? 0xFFFFFFFF : 0xCCFFFFFF);
-            OkKey.text(c, Ui.fit(lines[lineAt], rowP, rowsW - Ui.f(56)), x + Ui.f(20), rt + Ui.f(8) - rowP.getFontMetrics().top, rowP);
+        } else {
+            drawPage(c);
+            if (previews != null && previews.showing()) {
+                float sw = Math.min(Ui.f(640), sub.left - Ui.f(48)), sh = Ui.f(150);
+                float cy = Math.max(sh / 2f + Ui.f(24), Math.min(getHeight() - sh / 2f - Ui.f(24), now.centerY()));
+                strip.set(sub.left - Ui.f(20) - sw, cy - sh / 2f, sub.left - Ui.f(20), cy + sh / 2f);
+                plain(c, strip, Ui.f(22));
+                r.set(strip.left + Ui.f(16), strip.top + Ui.f(14), strip.right - Ui.f(16), strip.bottom - Ui.f(10));
+                moving |= previews.draw(c, r);
+            }
         }
-        // More lines above or below: a small chevron where they go on.
-        if (first > 0) Ui.chevron(c, x + rowsW / 2f, y - Ui.f(5), Ui.f(12), Ui.UP, hint);
-        if (first + shown < count) Ui.chevron(c, x + rowsW / 2f, y + shown * rowStep + Ui.f(6), Ui.f(12), Ui.DOWN, hint);
-
-        // The logo's cover as it will look, at the right.
-        preview(c, x + rowsW + gap, y, pvW);
+        if (moving) postInvalidateOnAnimation();
     }
 
-    /** The cover now, on its stand-in picture, its name, and the board's looks either side of it under that. */
-    private void preview(Canvas c, float px, float py, float pw) {
-        float cx = px + pw / 2f;
-        centred(c, "THE LOGO ON THIS CHANNEL", labelP, cx, py, pw);
-        float st = py + lineH(labelP) + Ui.f(10);
-        stage.set(px, st, px + pw, st + Ui.f(200));
-        pitch(c, stage, Ui.f(14));
-        // On the logo's own lines, its looks either side under it (what Left and Right on "Logo's look" would bring);
-        // elsewhere the board's, the cover drawn in each board look's colours.
-        boolean logo = logoLine(at);
-        if (state.logoOn) coverIn(c, stage, Ui.f(340), Ui.f(130), 0, false);
-        String name = !state.logoOn ? "Off: the channel's own logo shows"
-                : (logo ? state.logoLook : state.lookNow) + "  ·  " + state.logoSize + "%";
-        float y = stage.bottom + Ui.f(6);
-        centred(c, name, captionP, cx, y, pw);
-        y += lineH(captionP) + Ui.f(14);
-        float colW = (pw - Ui.f(12)) / 2f;
-        small(c, px, y, colW, "‹  before", logo ? state.logoBefore : state.lookBefore, -1, logo);
-        small(c, px + colW + Ui.f(12), y, colW, "next  ›", logo ? state.logoAfter : state.lookAfter, 1, logo);
-    }
-
-    private void small(Canvas c, float x, float y, float cw, String way, String name, int look, boolean logo) {
-        float cx = x + cw / 2f;
-        centred(c, way, wayP, cx, y, cw);
-        float st = y + lineH(wayP) + Ui.f(4);
-        stage.set(x, st, x + cw, st + Ui.f(96));
-        pitch(c, stage, Ui.f(14));
-        coverIn(c, stage, Ui.f(170), Ui.f(66), look, logo);
-        centred(c, name, nameP, cx, stage.bottom + Ui.f(6), cw);
-    }
-
-    /** A stand-in picture for the cover to sit on: a pitch's green, lighter in its middle, round corners. */
-    private void pitch(Canvas c, RectF s, float round) {
-        if (pitchShade == null || pitchTop != s.top || pitchH != s.height()) {
-            pitchShade = new LinearGradient(0, s.top, 0, s.bottom, PITCH, null, Shader.TileMode.CLAMP);
-            pitchTop = s.top;
-            pitchH = s.height();
-            pitch.setShader(pitchShade);
+    /** The frosted panel: dark, a touch see-through, rounded, a thin light edge. */
+    private void drawPanel(Canvas c, RectF p, float round) {
+        if (panelShade == null || !panelFor.equals(p)) {
+            panelShade = new LinearGradient(p.left, p.top, p.right, p.bottom, 0xF2172420, 0xF20E1614, Shader.TileMode.CLAMP);
+            panelFor.set(p);
         }
-        c.drawRoundRect(s, round, round, pitch);
+        panel.setShader(panelShade);
+        c.drawRoundRect(p, round, round, panel);
+        float e = edge.getStrokeWidth() / 2f;
+        r.set(p.left + e, p.top + e, p.right - e, p.bottom - e);
+        c.drawRoundRect(r, round, round, edge);
     }
 
-    /** The launcher's stand-in for the picture: a pitch's green, top to bottom. */
-    private static final int[] PITCH = {0xFF2F7A35, 0xFF4C9A4A, 0xFF2A6A2F};
-
-    /** The cover at its own shape, as big as fits maxW x maxH, in the middle of s: look steps of the board's, or the logo's. */
-    private void coverIn(Canvas c, RectF s, float maxW, float maxH, int look, boolean logo) {
-        float aspect = Math.max(0.2f, host.coverAspect());
-        float cw = Math.min(maxW, maxH * aspect), ch = cw / aspect;
-        int saved = c.save();
-        c.translate(s.centerX() - cw / 2f, s.centerY() - ch / 2f);
-        if (logo) host.logoCover(c, cw, ch, look);
-        else host.cover(c, cw, ch, look);
-        c.restoreToCount(saved);
+    /** A smaller panel over the big one (the editor, the previews beside a page): one solid colour, the same edge. */
+    private void plain(Canvas c, RectF p, float round) {
+        c.drawRoundRect(p, round, round, solid);
+        float e = edge.getStrokeWidth() / 2f;
+        r.set(p.left + e, p.top + e, p.right - e, p.bottom - e);
+        c.drawRoundRect(r, round, round, edge);
     }
 
-    /** One line of words in the middle of a width, its top at top. */
-    private static void centred(Canvas c, String s, TextPaint p, float cx, float top, float width) {
-        String t = Ui.fit(s, p, width);
-        OkKey.text(c, t, cx - p.measureText(t) / 2f, top - p.getFontMetrics().top, p);
+    private void drawHome(Canvas c) {
+        drawPanel(c, box, Ui.f(28));
+        float pad = Ui.f(40);
+        float base = box.top + pad - titleP.ascent();
+        c.drawText(head, box.left + pad, base, titleP);
+        OkKey.text(c, subLine, box.left + pad, base + titleP.descent() + Ui.f(14) - subP.ascent(), subP);
+        int focused = page == HOME ? homeIndex(at) : -1;
+        // The focus under the one it is on (gliding), then the cards and tiles over it.
+        for (int i = 0; i < QUICK.length + TILES; i++) {
+            if (i != focused) c.drawRoundRect(cells[i], Ui.f(16), Ui.f(16), card);
+        }
+        if (focused >= 0) focusAt(c, now, Ui.f(16));
+        for (int i = 0; i < QUICK.length; i++) drawCard(c, i, i == focused);
+        for (int i = QUICK.length; i < QUICK.length + TILES; i++) drawTile(c, i, i == focused);
+    }
+
+    private void focusAt(Canvas c, RectF f, float round) {
+        c.drawRoundRect(f, round, round, focus);
+        float rw = Math.max(2f, Math.round(Ui.f(3)));
+        ring.setStrokeWidth(rw);
+        r.set(f.left + rw / 2f, f.top + rw / 2f, f.right - rw / 2f, f.bottom - rw / 2f);
+        c.drawRoundRect(r, round, round, ring);
+    }
+
+    private void drawCard(Canvas c, int i, boolean on) {
+        RectF b = cells[i];
+        int line = QUICK[i];
+        float x = b.left + Ui.f(20);
+        labelP.setColor(on ? GREY_DARK : GREY);
+        c.drawText(cellTitle[i], x, b.top + Ui.f(20) - labelP.ascent(), labelP);
+        float vy = b.bottom - Ui.f(22) - valueP.descent();
+        valueP.setColor(on ? INK_DARK : INK);
+        if (kind(line) == SWITCH) {
+            float sh = Ui.f(32), sw = Ui.f(58), cy = vy + (valueP.ascent() + valueP.descent()) / 2f;
+            drawSwitch(c, x, cy - sh / 2f, sw, sh, switchOn(state, line));
+            x += sw + Ui.f(14);
+        }
+        if (on && stepsOnHome(line)) {
+            c.drawText("‹", x, vy, valueP);
+            x += valueP.measureText("‹  ");
+            OkKey.text(c, cellValue[i], x, vy, valueP);
+            c.drawText("›", x + valueP.measureText(cellValue[i]) + valueP.measureText("  "), vy, valueP);
+        } else {
+            OkKey.text(c, cellValue[i], x, vy, valueP);
+        }
+    }
+
+    private void drawTile(Canvas c, int i, boolean on) {
+        RectF b = cells[i];
+        float x = b.left + Ui.f(20), base = b.top + Ui.f(30) - tileP.ascent();
+        tileP.setColor(on ? INK_DARK : INK);
+        c.drawText(cellTitle[i], x, base, tileP);
+        Ui.chevron(c, b.right - Ui.f(26), base - tileP.getTextSize() * 0.34f, Ui.f(11), Ui.RIGHT, on ? chevDark : chev);
+        tileWordsP.setColor(on ? GREY_DARK : GREY);
+        c.drawText(cellValue[i], x, base + Ui.f(28) - tileWordsP.ascent(), tileWordsP);
+    }
+
+    private void drawSwitch(Canvas c, float x, float y, float w, float hh, boolean on) {
+        track.setColor(on ? SWITCH_ON : SWITCH_OFF);
+        r.set(x, y, x + w, y + hh);
+        c.drawRoundRect(r, hh / 2f, hh / 2f, track);
+        float k = hh / 2f - Ui.f(3);
+        c.drawCircle(on ? x + w - hh / 2f : x + hh / 2f, y + hh / 2f, k, knob);
+    }
+
+    private void drawEditor(Canvas c) {
+        c.drawRoundRect(box, Ui.f(28), Ui.f(28), shade);
+        plain(c, pop, Ui.f(18));
+        int at2 = indexIn(PAGES[page], at);
+        focusAt(c, now, Ui.f(14));
+        for (int i = 0; i < 3; i++) {
+            RectF b = editRows[i];
+            boolean on = i == at2;
+            rowP.setColor(on ? INK_DARK : INK);
+            choiceP.setColor(on ? INK_DARK : INK);
+            float base = b.centerY() - (rowP.ascent() + rowP.descent()) / 2f;
+            c.drawText(editTitle[i], b.left + Ui.f(18), base, rowP);
+            String v = editValue[i];
+            float vw = choiceP.measureText(v), right = b.right - Ui.f(18);
+            if (on) {
+                float aw = choiceP.measureText("›");
+                c.drawText("›", right - aw, base, choiceP);
+                c.drawText(v, right - aw - Ui.f(14) - vw, base, choiceP);
+                c.drawText("‹", right - aw - Ui.f(28) - vw - choiceP.measureText("‹"), base, choiceP);
+            } else {
+                c.drawText(v, right - vw, base, choiceP);
+            }
+        }
+    }
+
+    private void drawPage(Canvas c) {
+        drawPanel(c, sub, Ui.f(26));
+        float sp = Ui.f(24);
+        c.drawText(pageHead, sub.left + sp, sub.top + Ui.f(30) - headP.ascent(), headP);
+        int focused = -1;
+        for (int i = 0; i < rowCount; i++) if (rowLine[i] == at) focused = i;
+        if (focused >= 0) focusAt(c, now, Ui.f(16));
+        for (int i = 0; i < rowCount; i++) {
+            RectF b = rows[i];
+            int line = rowLine[i], kd = kind(line);
+            boolean on = i == focused;
+            rowP.setColor(on ? INK_DARK : INK);
+            descP.setColor(on ? GREY_DARK : GREY);
+            boolean words = !rowDesc[i].isEmpty();
+            float x = b.left + Ui.f(20);
+            float tBase = words ? b.top + Ui.f(12) - rowP.ascent() : b.centerY() - (rowP.ascent() + rowP.descent()) / 2f;
+            c.drawText(rowTitle[i], x, tBase, rowP);
+            if (words) OkKey.text(c, rowDesc[i], x, tBase + rowP.descent() + Ui.f(4) - descP.ascent(), descP);
+            float right = b.right - Ui.f(20), cy = b.centerY();
+            if (kd == SWITCH) {
+                drawSwitch(c, right - Ui.f(58), cy - Ui.f(16), Ui.f(58), Ui.f(32), switchOn(state, line));
+            } else if (kd == ACTION) {
+                float d = Ui.f(40);
+                OkKey.draw(c, right - d / 2f, cy, d, on ? INK_DARK : 0xFF2C323C, on ? 0 : OkKey.RING, 0xFFFFFFFF);
+            } else {
+                choiceP.setColor(on ? INK_DARK : 0xE6FFFFFF);
+                c.drawText(rowValue[i], right - choiceP.measureText(rowValue[i]),
+                        cy - (choiceP.ascent() + choiceP.descent()) / 2f, choiceP);
+            }
+        }
+        // More rows above or below: a small chevron where they go on.
+        if (rowFirst > 0) Ui.chevron(c, sub.centerX(), rows[0].top - Ui.f(10), Ui.f(12), Ui.UP, hint);
+        if (rowFirst + rowCount < rowTotal) Ui.chevron(c, sub.centerX(), rows[rowCount - 1].bottom + Ui.f(12), Ui.f(12), Ui.DOWN, hint);
     }
 }
