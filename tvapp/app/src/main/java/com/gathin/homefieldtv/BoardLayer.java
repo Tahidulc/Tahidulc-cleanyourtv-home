@@ -255,6 +255,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private final Rect boardRect = new Rect(), logoRect = new Rect();
     /** Before kick-off: the countdown on the board and the facts' strip under it. */
     private final BoardPreKick preKick;
+    /** Player in focus, cards and bans, a tie's aggregate (BoardExtras: MatchExtras). */
+    private final BoardExtras matchExtras;
     /** Moving with the arrows: 0 not, 1 the board, 2 the logo's cover. */
     private int moving;
     private final Paint dimPaint = new Paint();
@@ -277,6 +279,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // Before kick-off: the strip of match facts under the board, behind it (BoardPreKick)
         preKick = new BoardPreKick(tv);
         addView(preKick.strip, new LayoutParams(1, 1));
+        // Player in focus, cards and bans, the aggregate bar (BoardExtras): by the board, or where the pop-ups go
+        matchExtras = new BoardExtras(tv, this::extrasFace);
+        for (View v : matchExtras.x.views()) addView(v, new LayoutParams(1, 1));
         bug = new BoardBug(tv);
         bug.setVisibility(INVISIBLE);
         addView(bug, new LayoutParams(1, 1));
@@ -734,6 +739,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         statsRun.gone();
         lastSummary = null;
         preKick.reset();
+        matchExtras.reset();
     }
 
     private static String full(String a, String b) {
@@ -857,6 +863,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (g == null || fm == null) return;
         long at = fm.at > 0 ? fm.at : seen;
         time.fotmob(at, g.id, fm.status);
+        matchExtras.fotmob(g, fm, stamp(g, at, -1));
         boolean flag = fm.varPending;
         String id = g.id;
         if (flag || varOut.isOut(id)) pending.add(id, stamp(g, at, -1), () -> varOut.flag(id, flag));
@@ -878,6 +885,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (game != null && (!s.homeLineup.isEmpty() || !s.awayLineup.isEmpty())) prefetchFaces(game.id, espnHome, espnAway, game.homeName, game.awayName);
         homeShape = s.homeFormation == null ? "" : s.homeFormation;
         awayShape = s.awayFormation == null ? "" : s.awayFormation;
+        // The match extras: this read, once the picture has reached it (its latest moment passed on the board's clock).
+        if (g0 != null) matchExtras.summarised(getContext(), g0, s, new com.gathin.broadcast.AsSeen.Stamp(seen, phaseOf(g0), periodOf(g0),
+                com.gathin.broadcast.AsSeen.latestMinute(s.events, 0), -1, -1));
         // The first summary after a long time away is caught up with too (its events not said again).
         boolean first = firstSummary || summaryCatchUp;
         firstSummary = false;
@@ -1340,6 +1350,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // Up by hand with no game: the logo's cover alone, over the channel.
         if (g == null && playing && BoardPrefs.handOn(c) && BoardPrefs.NO_GAME.equals(BoardPrefs.handGame(c))) {
             wantBase = false;
+            matchExtras.x.tick(null);
             if (moving == 0) {
                 boardUp(false, "up by hand with no game");
                 logoUp(BoardPrefs.logoOn(c));
@@ -1348,6 +1359,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         if (g == null || !playing) {
             wantBase = false;
+            matchExtras.x.tick(null);
             if (moving == 0) {
                 boardUp(false, g == null ? "no game on this channel" : "the channel is not playing (state " + tv.live.state() + ")");
                 logoUp(false);
@@ -1403,6 +1415,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             // the same for every look; no panel stands out here, so the tab keeps them).
             l.added = com.gathin.broadcast.AddedTime.boardAdded(BoardClock.addedWords(l.clock, r.detail, addedNow()), false);
             l.stoppage = BoardClock.inAddedTime(l.clock, r.detail);
+            // In extra time the kit boards' clock goes amber and says which half (TwoLegs), as the picture's clock has it.
+            l.et = com.gathin.broadcast.TwoLegs.etWords(BoardClock.periodOf(l.clock, r.detail), com.gathin.broadcast.Spotlight.minute(l.clock), true);
             if (!l.added.isEmpty()) addedOut(BoardClock.periodOf(l.clock, r.detail), l.added);
         }
         String preMode = BoardPrefs.preKick(c);
@@ -1455,6 +1469,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         preKick.place(bug, boardRect, boardH, getWidth(), getHeight(), up && !bug.closing() && moving == 0 && !popupOn && !handing,
                 preMode, now);
+        // Player in focus, cards and bans, the aggregate bar: only while nothing of the board's own is out (BoardExtras)
+        matchExtras.game(c, g, bug);
+        matchExtras.tick(c, now, picture, l, r, g, bug, boardRect, boardH, getWidth(), getHeight(), up && bug.getVisibility() == VISIBLE,
+                extrasBusy(popupOn, handing), BoardPrefs.notifyPlace(c, boardAtTop()), lastSummary);
         // Away for a moment only (the board's own reasons want it): looked after until it is back (keepBoard).
         boolean goalAway = goalOn && !goalPop.handingBack();
         if (wantBase && moving == 0 && (awayForPopup || lineupsOn || strapOver || goalAway) && momentAwayAt < 0) momentAwayAt = SystemClock.uptimeMillis();
@@ -1477,6 +1495,28 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         statsTick(now);
         extrasTick(now);
         guard(now);
+    }
+
+    /** Whether anything of the board's own is out or moving: the match extras wait (and what of theirs is out goes). */
+    private boolean extrasBusy(boolean popupOn, boolean handing) {
+        return popupOn || handing || popupShowing() || dropping || drop.isOut() || !drops.isEmpty() || statsRun.view.isOut()
+                || moving != 0 || bug.closing() || menu.open || editor.open || centreOpen() || preKick.strip.getVisibility() == VISIBLE;
+    }
+
+    /** A player's photo for the match extras (off the main thread, handed back on it); none in the JVM tests. */
+    private void extrasFace(String name, String club, String id, java.util.function.Consumer<android.graphics.Bitmap> got) {
+        if ((name == null || name.isEmpty()) && (id == null || id.isEmpty()) || noNetwork()) return;
+        android.content.Context c = getContext().getApplicationContext();
+        Exec.io(() -> {
+            android.graphics.Bitmap b = null;
+            try {
+                b = faceSource.get(c, name, club, id);
+            } catch (RuntimeException ignored) {
+                // the silhouette then
+            }
+            android.graphics.Bitmap photo = b;
+            if (photo != null) Exec.main(() -> got.accept(photo));
+        });
     }
 
     /** What the cover was last drawn with (logoKey). */
@@ -4303,6 +4343,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.notifyAt = com.gathin.broadcast.PopUps.placeWords(BoardPrefs.notifyPlace(c, m.notifyTop));
             m.notifySize = com.gathin.broadcast.PopUps.sizeWords(BoardPrefs.notifySize(c));
             m.var = BoardPrefs.varExplainedOn(c);
+            m.spotlight = BoardPrefs.spotlightOn(c);
+            m.bans = BoardPrefs.bansOn(c);
+            m.aggregate = BoardPrefs.aggregateOn(c);
             m.popups = BoardPrefs.popupWords(BoardPrefs.popupStyle(c));
             m.sound = Sfx.goalName(BoardPrefs.goalSound(c));
             m.goalLook = com.gathin.broadcast.GoalLooks.name(BoardPrefs.goalLook(c));
@@ -4397,6 +4440,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     BoardPrefs.setNotifySize(c, com.gathin.broadcast.PopUps.step(com.gathin.broadcast.PopUps.SIZES, BoardPrefs.notifySize(c), step));
                     break;
                 case BoardMenu.M_VAR: BoardPrefs.setVarExplainedOn(c, !BoardPrefs.varExplainedOn(c)); break;
+                case BoardMenu.M_SPOT: BoardPrefs.setSpotlightOn(c, !BoardPrefs.spotlightOn(c)); break;
+                case BoardMenu.M_BANS: BoardPrefs.setBansOn(c, !BoardPrefs.bansOn(c)); break;
+                case BoardMenu.M_AGG: BoardPrefs.setAggregateOn(c, !BoardPrefs.aggregateOn(c)); break;
                 case BoardMenu.M_POPUPS: BoardPrefs.setPopupStyle(c, BoardPrefs.nextPopup(BoardPrefs.popupStyle(c), step)); break;
                 case BoardMenu.M_GOAL:
                     // the goal's animation on the board (GoalLooks; no 3D shirt here), for the goals to come
@@ -4586,6 +4632,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             if (secs >= 0) l.clock = BoardClock.clockWords(secs);
             l.added = com.gathin.broadcast.AddedTime.boardAdded(BoardClock.addedWords(l.clock, r.detail, announced), false);
             l.stoppage = BoardClock.inAddedTime(l.clock, r.detail);
+            l.et = com.gathin.broadcast.TwoLegs.etWords(BoardClock.periodOf(l.clock, r.detail), com.gathin.broadcast.Spotlight.minute(l.clock), true);
         }
         bug.set(l);
         layoutAll();

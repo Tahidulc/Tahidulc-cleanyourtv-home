@@ -229,6 +229,9 @@ final class ScoreOverlay implements ScoreBoard.Source {
         root.addView(board.pop, root.indexOfChild(board.view) + 1);
         // and the stats popping up where the notifications do (never both out at once)
         root.addView(board.statsPop, root.indexOfChild(board.pop) + 1);
+        // Player in focus, cards and bans, the aggregate bar (BoardExtras): with the pop-ups, by the board or where they go
+        int extrasAt = root.indexOfChild(board.statsPop) + 1;
+        for (View v : board.extras.x.views()) root.addView(v, extrasAt++);
         // The plates over what grows out of the channel's own scoreboard: just under the board, so what slides out of
         // it is always over them.
         plates = new BugPlates(a);

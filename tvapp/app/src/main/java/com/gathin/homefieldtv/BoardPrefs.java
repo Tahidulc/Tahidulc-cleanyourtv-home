@@ -458,6 +458,31 @@ final class BoardPrefs {
         prefs(c).edit().putBoolean("var", on).apply();
     }
 
+    /** Player in focus (Spotlight), cards and bans (Bans), the aggregate bar (TwoLegs): each on unless switched off. */
+    static boolean spotlightOn(Context c) {
+        return prefs(c).getBoolean(com.gathin.broadcast.Spotlight.KEY, true);
+    }
+
+    static void setSpotlightOn(Context c, boolean on) {
+        prefs(c).edit().putBoolean(com.gathin.broadcast.Spotlight.KEY, on).apply();
+    }
+
+    static boolean bansOn(Context c) {
+        return prefs(c).getBoolean(com.gathin.broadcast.Bans.KEY, true);
+    }
+
+    static void setBansOn(Context c, boolean on) {
+        prefs(c).edit().putBoolean(com.gathin.broadcast.Bans.KEY, on).apply();
+    }
+
+    static boolean aggregateOn(Context c) {
+        return prefs(c).getBoolean(com.gathin.broadcast.TwoLegs.KEY, true);
+    }
+
+    static void setAggregateOn(Context c, boolean on) {
+        prefs(c).edit().putBoolean(com.gathin.broadcast.TwoLegs.KEY, on).apply();
+    }
+
     /**
      * The kick-off pop-up's style (and the restart's after a goal, and the second half's): "strap" (in my scoreboard's look,
      * whichever look the board is in, folding into it where it is: a new install's), "classic" (crests, trophy and teams),

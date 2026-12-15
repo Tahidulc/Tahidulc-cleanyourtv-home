@@ -187,6 +187,9 @@ public final class BoardTime {
         public Whistle.Status status;
         public boolean varPending;
         public long at;
+        /** The players' figures and a tie's first leg from the same read (Spotlight, TwoLegs). */
+        public java.util.Map<String, com.gathin.broadcast.Spotlight.Stats> players;
+        public com.gathin.broadcast.TwoLegs.Tie tie;
     }
 
     /**
@@ -206,6 +209,8 @@ public final class BoardTime {
         r.status = m.status;
         r.varPending = m.varPending;
         r.at = m.readAt;
+        r.players = m.players;
+        r.tie = m.tie;
         return r;
     }
 }

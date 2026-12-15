@@ -241,6 +241,9 @@ public class HoldOkMenuTest {
                 "Full-time table and stats:  ‹  On  ›",
                 "Stats beside the scoreboard:  ‹  On  ›  ·  a few times a game, in step with your picture",
                 "Stats to show:  ‹  Possession, shots and corners: On  ›  ·  Left and Right choose, OK turns it on or off",
+                "Player spotlight:  ‹  On  ›  ·  a player in focus, about every 20 minutes",
+                "Cards and bans:  ‹  On  ›  ·  one yellow from a ban, a side's yellows",
+                "Aggregate bar:  ‹  On  ›  ·  a two-legged tie's score",
                 "Back to the standard places:  ‹  Every channel  ›  ·  OK: put them back",
                 "Try scoreboards  ·  OK: every look, size and competition, kept only if you save",
                 "Match centre  ·  OK: stats, line-ups, table and timeline, in step with your picture"}, BoardMenu.menuLines(m));

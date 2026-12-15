@@ -104,6 +104,11 @@ public final class CompBug {
         public Bitmap logo, logoLight;
         /** In a half's added time: the clock red and staying red. */
         public boolean stoppage;
+        /**
+         * In extra time, which half ("ET 1ST HALF", "ET 2ND HALF": TwoLegs.etWords; "" otherwise): the clock amber with dark
+         * ink on the boards that have a clock's ground, its words beside the clock where there is room.
+         */
+        public String et = "";
         /** The new score's glow after a goal (1 down to 0) and the side that scored (1 home, 2 away). */
         public float glow;
         public int glowSide;
@@ -2425,11 +2430,17 @@ public final class CompBug {
         words(cv, code, (l + rr) / 2f, (t + b) / 2f, size, rr - l - (b - t) * 0.3f, kitInk(kit), tf, 0);
     }
 
-    /** The clock in its box (ground 0: none), red and staying red in added time. */
+    /** Pure: extra time on the clock (its words set, not in added time's red nor before kick-off). */
+    public static boolean extraTime(Data d) {
+        return d != null && d.et != null && !d.et.isEmpty() && !d.stoppage && !d.preOn;
+    }
+
+    /** The clock in its box (ground 0: none), red and staying red in added time, amber in extra time. */
     private void clock(Canvas cv, Data d, float l, float t, float rr, float b, int ground, int ink, float size, Typeface tf) {
-        int g = d.stoppage ? RED : ground;
+        boolean et = extraTime(d);
+        int g = d.stoppage ? RED : et && ground != 0 ? TwoLegs.AMBER : ground;
         if (g != 0) rect(cv, l, t, rr, b, g);
-        words(cv, d.clock, (l + rr) / 2f, (t + b) / 2f, size, (rr - l) * 0.88f, d.stoppage ? INK : ink, tf, 0);
+        words(cv, d.clock, (l + rr) / 2f, (t + b) / 2f, size, (rr - l) * 0.88f, d.stoppage ? INK : et && ground != 0 ? TwoLegs.AMBER_INK : ink, tf, 0);
     }
 
     /** Both scores side by side between l and rr (or the score as it is, before kick-off). */

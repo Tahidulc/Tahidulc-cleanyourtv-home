@@ -255,6 +255,8 @@ public final class Espn {
         public double[] chances;
         /** A penalty shootout's kicks so far, each side's in order: {taker, "1" scored or "0" not}. */
         public final List<String[]> homePens = new ArrayList<>(), awayPens = new ArrayList<>();
+        /** A two-legged tie as the header gives it (TwoLegs: its leg and series); null when it says none. */
+        public com.gathin.broadcast.TwoLegs.Tie tie;
         /** The commentary's lines about VAR and those round them ({text, minute, sequence}, oldest first): VAR explained's. */
         public final List<String[]> varLines = new ArrayList<>();
         /** The commentary's lines about penalties, and its latest line, {text, minute, sequence}, oldest first (Penalty). */
@@ -267,7 +269,9 @@ public final class Espn {
 
     /** Indexes into a line-up's rows. */
     public static final int P_NUMBER = 0, P_NAME = 1, P_POSITION = 2, P_STARTER = 3, P_PLACE = 4, P_SHORT = 5, P_ON = 6,
-            P_OFF = 7, P_GOALS = 8, P_CARDS = 9, P_OWN = 10, P_ID = 11, P_RATING = 12;
+            P_OFF = 7, P_GOALS = 8, P_CARDS = 9, P_OWN = 10, P_ID = 11, P_RATING = 12,
+    /** His shots in the game (ESPN's totalShots; "" not given): Spotlight. */
+            P_SHOTS = 13;
 
     /** The game coloured by the kits named for it (Worn), else its clubs' colours with the away side's second on a clash. */
     public static void wornOn(Game g) {
@@ -316,6 +320,13 @@ public final class Espn {
             String homeId = "";
             JSONObject header = root.optJSONObject("header");
             JSONArray comps = header == null ? null : header.optJSONArray("competitions");
+            if (comps != null && comps.length() > 0) {
+                try {
+                    s.tie = com.gathin.broadcast.TwoLegs.espn(comps.optJSONObject(0));
+                } catch (RuntimeException ignored) {
+                    // no tie then
+                }
+            }
             JSONArray competitors = comps != null && comps.length() > 0 ? comps.getJSONObject(0).optJSONArray("competitors") : null;
             int homeScore = 0, awayScore = 0;
             for (int i = 0; competitors != null && i < competitors.length(); i++) {
@@ -599,6 +610,19 @@ public final class Espn {
      * One player's season in each competition and his last games (ESPN's athlete overview: its "statistics" and
      * "gameLog"), kept a while; null when ESPN has none. Read off the main thread.
      */
+    /**
+     * A club's ESPN roster for a competition (its squad, each player's season there: Bans reads the yellow cards), kept
+     * half an hour; null when not read.
+     */
+    public static JSONObject roster(String slug, String teamId) {
+        if (slug == null || teamId == null || !teamId.matches("[0-9]{1,8}") || !slug.matches("[a-z0-9._]{1,40}")) return null;
+        try {
+            return new JSONObject(cached(SITE + slug + "/teams/" + teamId + "/roster", 30 * 60_000L));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     public static JSONObject athleteOverview(String slug, String athleteId) {
         if (slug == null || athleteId == null || !athleteId.matches("[0-9]{1,12}") || !slug.matches("[a-z0-9._]{1,40}")) return null;
         try {
@@ -743,10 +767,11 @@ public final class Espn {
         if (cameOn && on.isEmpty()) on = "?";
         if (wentOff && off.isEmpty()) off = "?";
         String place = pl.optString("formationPlace", "");
+        java.util.Map<String, Integer> fig = stats(pl);
         return new String[]{pl.optString("jersey", ""), name, pos == null ? "" : pos.optString("abbreviation", ""),
                 starter ? "1" : "0", starter ? place : "", last, on, off, String.valueOf(goals), cards, String.valueOf(own),
-                a == null ? "" : a.optString("id", ""), Ratings.of(stats(pl), pos == null ? "" : pos.optString("abbreviation", ""),
-                scored, letIn, progress)};
+                a == null ? "" : a.optString("id", ""), Ratings.of(fig, pos == null ? "" : pos.optString("abbreviation", ""),
+                scored, letIn, progress), fig.containsKey("totalShots") ? String.valueOf(fig.get("totalShots")) : ""};
     }
 
     /** A player's figures in the game (ESPN's "stats": goals, shots, saves…) by name; empty when not given. */
