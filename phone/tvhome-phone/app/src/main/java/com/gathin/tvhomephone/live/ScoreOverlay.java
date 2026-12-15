@@ -238,6 +238,8 @@ final class ScoreOverlay implements ScoreBoard.Source {
         root.addView(board.pop, root.indexOfChild(board.view) + 1);
         // and the stats popping up where the notifications do (never both out at once)
         root.addView(board.statsPop, root.indexOfChild(board.pop) + 1);
+        // the match card before kick-off, at half time and at full time (MatchCard), over them over the picture
+        root.addView(board.cardView, root.indexOfChild(board.statsPop) + 1, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START));
         // the story cards (a goal's "How it happened", the live table, the full-time summary) over them, one at a time
         root.addView(board.stories.view, root.indexOfChild(board.statsPop) + 1, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START));
         // Coming up's panels (before and after the match) over all of it, the whole picture

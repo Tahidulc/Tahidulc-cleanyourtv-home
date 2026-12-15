@@ -178,6 +178,8 @@ public class PopOutAnywhereTest {
 
     @Test public void onScreenItIsTheBoardsOwnStripInItsLookNotTheLowerThird() {
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         for (BoardBug.Style st : BoardBug.Style.values()) {
             BoardLayer l = layer(st, true);
             for (BoardDrop.Drop d : kinds(l)) {
@@ -217,6 +219,8 @@ public class PopOutAnywhereTest {
         int awayOnBoard = near(draw(l.drop), AWAY);
         // Popped up on screen: the other game's layout, both crests and the score, its scorer and minute after.
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         for (BoardDrop.Drop d : new BoardDrop.Drop[]{l.goalDrop(1, "J. Smith", "23'"), l.momentDrop("FULL TIME", "2–1")}) {
             out(l, d);
             Bitmap b = draw(l.drop);
@@ -234,6 +238,8 @@ public class PopOutAnywhereTest {
         assertEquals("1.5×", PopUps.sizeWords(PopUps.SIZE_HALF));
         assertEquals("2×", PopUps.sizeWords(PopUps.SIZE_TWICE));
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         float[] units = new float[3];
         int[] heights = new int[3];
         String[] sizes = {PopUps.SIZE_BOARD, PopUps.SIZE_HALF, PopUps.SIZE_TWICE};
@@ -273,6 +279,8 @@ public class PopOutAnywhereTest {
         assertFalse(PopUps.unfoldsFromRight(PopUps.UNDER, true, 120, 500, SW));
         // On the screen: each place, its edge, and half way out it shows from that edge only.
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         for (boolean top : new boolean[]{true, false}) {
             for (String place : PopUps.places(top)) {
                 BoardPrefs.setNotifyPlace(app, top, place);
@@ -297,6 +305,8 @@ public class PopOutAnywhereTest {
 
     @Test public void itUnfoldsAsTheBoardsPopOutsSlideWithTheSwishInAndOutAndFadesOnTheLighterTiers() {
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         BoardPrefs.setSwishOn(app, true);
         BoardLayer l = layer(BoardBug.Style.TEAM_CAPSULE, true);
         tv.get().setContentView(l);
@@ -336,6 +346,8 @@ public class PopOutAnywhereTest {
 
     @Test public void varsExplanationGrowsDownUnderTheDecisionAllOfItForAsLongAsItTakesToRead() {
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         for (String size : PopUps.SIZES) {
             BoardPrefs.setNotifySize(app, size);
             BoardLayer l = layer(BoardBug.Style.SKY_STACK, true);
@@ -378,6 +390,8 @@ public class PopOutAnywhereTest {
 
     @Test public void theExplanationGrowsInItsTimeAndTheDecisionStaysForIt() {
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         BoardLayer l = layer(BoardBug.Style.TEAM_CAPSULE, true);
         tv.get().setContentView(l);
         idle(100);
@@ -415,6 +429,8 @@ public class PopOutAnywhereTest {
 
     @Test public void drawnWithLittleMadeEachFrame() {
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         BoardLayer l = layer(BoardBug.Style.TEAM_CAPSULE, true);
         Bitmap b = Bitmap.createBitmap(SW, 400, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);

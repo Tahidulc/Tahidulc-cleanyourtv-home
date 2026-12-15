@@ -370,7 +370,9 @@ final class PlayerIntro {
             fullTimeSeen.accept(g);
             fullTimeDue(g);
         }
-        if (kind != null && popupOn(a)) popup(g, kind, momentScore(kind, g), null, null);
+        // (full time's left to the match card when it is on: the card, then the full-time stats, say it)
+        if (kind != null && popupOn(a) && !com.gathin.broadcast.MatchCard.takesPopup(kind, ScoreBoard.on(a) && ScoreBoard.matchCardOn(a)))
+            popup(g, kind, momentScore(kind, g), null, null);
         if ("pre".equals(now) && g.kickoff > 0 && lineupsOn(a) && Moments.lineupsDue(lineupsStyle(a), g.kickoff - screenNow)) lineups(g);
         if ("pre".equals(now) && g.kickoff > 0 && matchOn(a) && Moments.matchWarm(g.kickoff - screenNow)) warmMatch(g);
         if ("pre".equals(now) && g.kickoff > 0 && introOn(a) && Moments.introDue(g.kickoff - screenNow)
