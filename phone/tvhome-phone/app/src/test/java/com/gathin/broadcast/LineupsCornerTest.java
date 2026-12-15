@@ -69,7 +69,7 @@ public class LineupsCornerTest {
     @Test public void aBoardInThatCornerHasItJustAboveTheBoard() {
         int bl = 96, bw = 400, bh = 90, bt = 1080 - 54 - bh, w = 616, h = 204;
         int[] at = LineupsCorner.at(1920, 1080, bl, bt, bw, bh, w, h);
-        int g = PopUps.gap(h, 1080);
+        int g = LineupsCorner.gap(1080);
         assertEquals(96, at[0]);
         assertEquals(bt - g, at[1] + h);
         assertFalse(PopUps.overlaps(at[0], at[1], w, h, bl - g, bt - g, bw + 2 * g, bh + 2 * g));
@@ -78,11 +78,18 @@ public class LineupsCornerTest {
         assertEquals(900 - g, at[1] + h);
     }
 
+    @Test public void theGapAboveTheBoardIsTightForTheCoverToo() {
+        int bl = 96, bw = 400, bh = 90, bt = 1080 - 54 - bh, w = 469, h = 540;
+        int[] at = LineupsCorner.at(1920, 1080, bl, bt, bw, bh, w, h);
+        int gap = bt - (at[1] + h);
+        assertTrue("gap " + gap, gap > 0 && gap <= 14);
+    }
+
     @Test public void withNoRoomAboveTheBoardItGoesRightOfIt() {
         // a tall board in the corner: no room over it inside the safe area
         int bl = 96, bw = 400, bh = 700, bt = 1080 - 54 - bh, w = 469, h = 540;
         int[] at = LineupsCorner.at(1920, 1080, bl, bt, bw, bh, w, h);
-        int g = PopUps.gap(h, 1080);
+        int g = LineupsCorner.gap(1080);
         assertEquals(bl + bw + g, at[0]);
         assertEquals(1080 - 54, at[1] + h);
         assertFalse(PopUps.overlaps(at[0], at[1], w, h, bl - g, bt - g, bw + 2 * g, bh + 2 * g));

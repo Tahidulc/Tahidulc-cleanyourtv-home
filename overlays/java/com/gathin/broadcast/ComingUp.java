@@ -164,7 +164,7 @@ public final class ComingUp {
 
     /** Pure: the pop-up's hint at the top. */
     public static String hint(boolean tv) {
-        return tv ? "◀ ▶  choose   ·   [OK]  set a reminder   ·   BACK  close" : "Swipe to choose  ·  tap to set a reminder";
+        return tv ? "◀ ▶  choose   ·   [OK]  set a reminder   ·   [BACK]  close" : "Swipe to choose  ·  tap to set a reminder";
     }
 
     /** Pure: the reminder card's line about the start: "Starting in 5 min", "Starting now". */

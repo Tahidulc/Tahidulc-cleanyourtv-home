@@ -112,6 +112,16 @@ public class ComingUpTest {
         assertArrayEquals(new String[]{"◀ ▶  choose   ·   ", "  set a reminder"}, OkKey.parts("◀ ▶  choose   ·   [OK]  set a reminder"));
     }
 
+    @Test public void theBackKeyIsDrawnWhereTheHintSaysBack() {
+        java.util.List<Boolean> keys = new java.util.ArrayList<>();
+        String[] parts = OkKey.cut("◀ ▶  choose   ·   [OK]  set a reminder   ·   [BACK]  close", keys);
+        assertArrayEquals(new String[]{"◀ ▶  choose   ·   ", "  set a reminder   ·   ", "  close"}, parts);
+        assertEquals(java.util.Arrays.asList(false, true), keys);
+        String hint = ComingUp.hint(true);
+        org.junit.Assert.assertTrue(hint, hint.contains(OkKey.BACK + "  close"));
+        org.junit.Assert.assertFalse(hint, hint.replace(OkKey.BACK, "").contains("BACK"));
+    }
+
     // ---- when it comes ----------------------------------------------------------------------------------------------
 
     @Test public void inTheBuildUpOnceAndAfterFullTimeOnce() {

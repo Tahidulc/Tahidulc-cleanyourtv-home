@@ -266,7 +266,7 @@ public class ScreenPopUpsTest {
                 int mx = Math.round(W * PopUps.SAFE), my = Math.round(H * PopUps.SAFE);
                 assertEquals(what, mx, r.left);
                 // the corner's foot over a board at the top; just above one at the bottom left
-                assertEquals(what, boardTop == BOARD_TOP ? H - my : board.top - PopUps.gap(r.height(), H), r.bottom);
+                assertEquals(what, boardTop == BOARD_TOP ? H - my : board.top - com.gathin.broadcast.LineupsCorner.gap(H), r.bottom);
                 assertFalse(what + " over the board " + r + " " + board, Rect.intersects(r, board));
                 assertTrue(what + " " + r, r.left >= 0 && r.right <= W && r.top >= 0 && r.bottom <= H);
                 // up for every page, then gone

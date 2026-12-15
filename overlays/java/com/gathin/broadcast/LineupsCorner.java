@@ -35,8 +35,14 @@ public final class LineupsCorner {
      * (a board filling most of a small screen), under it at the safe area's left, else above or right of it out to the
      * screen's edge, else the screen's own bottom-left corner.
      */
+    /** Pure: the space kept between them and the board: tight, the same small gap whatever their size (about 13 px at
+     *  1080p), so the cover sits just above the board rather than floating well clear of it. */
+    public static int gap(int sh) {
+        return Math.max(4, Math.round(sh * 0.012f));
+    }
+
     public static int[] at(int sw, int sh, int bl, int bt, int bw, int bh, int w, int h) {
-        int mx = Math.round(sw * PopUps.SAFE), my = Math.round(sh * PopUps.SAFE), g = PopUps.gap(h, sh);
+        int mx = Math.round(sw * PopUps.SAFE), my = Math.round(sh * PopUps.SAFE), g = gap(sh);
         int x = mx, y = sh - my - h;
         if (bw <= 0 || bh <= 0 || !PopUps.overlaps(x, y, w, h, bl - g, bt - g, bw + 2 * g, bh + 2 * g)) return new int[]{x, y};
         int above = bt - g - h, right = bl + bw + g;

@@ -542,9 +542,9 @@ public class ScreenPopUpsTest {
                 // the corner: its foot on the safe area's, or just above a board at the foot
                 assertEquals(what, mx, r.left);
                 boolean inCorner = com.gathin.broadcast.PopUps.overlaps(mx, SH - my - r.height(), r.width(), r.height(),
-                        board.left - com.gathin.broadcast.PopUps.gap(r.height(), SH), board.top - com.gathin.broadcast.PopUps.gap(r.height(), SH),
-                        board.width() + 2 * com.gathin.broadcast.PopUps.gap(r.height(), SH), board.height() + 2 * com.gathin.broadcast.PopUps.gap(r.height(), SH));
-                assertEquals(what, inCorner ? board.top - com.gathin.broadcast.PopUps.gap(r.height(), SH) : SH - my, r.bottom);
+                        board.left - com.gathin.broadcast.LineupsCorner.gap(SH), board.top - com.gathin.broadcast.LineupsCorner.gap(SH),
+                        board.width() + 2 * com.gathin.broadcast.LineupsCorner.gap(SH), board.height() + 2 * com.gathin.broadcast.LineupsCorner.gap(SH));
+                assertEquals(what, inCorner ? board.top - com.gathin.broadcast.LineupsCorner.gap(SH) : SH - my, r.bottom);
                 long shows = com.gathin.broadcast.LineupsCard.showFor(com.gathin.broadcast.LineupsCard.from(d, null, 0L));
                 assertTrue(what, shows > 60_000L);
                 idle(shows - 2_000);

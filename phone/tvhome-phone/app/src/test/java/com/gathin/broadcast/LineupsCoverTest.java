@@ -133,7 +133,7 @@ public class LineupsCoverTest {
                 int bl = left ? mx : sw - mx - bw, bt = top ? my : sh - my - bh;
                 String what = sw + " board " + (top ? "top" : "bottom") + (left ? "-left" : "-right");
                 int[] at = LineupsIntro.place(sw, sh, bl, bt, bw, bh, LineupsIntro.scaleFor(sw));
-                int g = PopUps.gap(at[3], sh);
+                int g = LineupsCorner.gap(sh);
                 assertTrue(what, at[0] >= mx && at[1] >= my && at[0] + at[2] <= sw - mx && at[1] + at[3] <= sh - my);
                 assertFalse(what, PopUps.overlaps(at[0], at[1], at[2], at[3], bl - g, bt - g, bw + 2 * g, bh + 2 * g));
                 assertEquals(what, mx, at[0]);

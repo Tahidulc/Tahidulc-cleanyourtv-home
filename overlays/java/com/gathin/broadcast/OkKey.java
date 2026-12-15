@@ -138,9 +138,34 @@ public final class OkKey extends Drawable {
         return out.toArray(new String[0]);
     }
 
+    /** Where a line's words put the remote's Back key (drawn as the key with its curved arrow). */
+    public static final String BACK = "[BACK]";
+
+    /**
+     * Pure: the line cut at its keys: words, then a key, words, a key, ... ending with words. keys[i] says which key
+     * follows words[i]: true for Back, false for OK. "[OK] set  ·  [BACK] close" is {"", " set  ·  ", " close"}
+     * with keys {false, true}.
+     */
+    static String[] cut(String text, java.util.List<Boolean> keys) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (text == null) text = "";
+        int from = 0;
+        while (true) {
+            int ok = text.indexOf(TOKEN, from), back = text.indexOf(BACK, from);
+            if (ok < 0 && back < 0) break;
+            boolean isBack = ok < 0 || (back >= 0 && back < ok);
+            int at = isBack ? back : ok;
+            out.add(text.substring(from, at));
+            keys.add(isBack);
+            from = at + (isBack ? BACK.length() : TOKEN.length());
+        }
+        out.add(text.substring(from));
+        return out.toArray(new String[0]);
+    }
+
     /** How wide a line is with its keys drawn in (gap: the room either side of each key). */
     public static float width(String text, Paint p, float gap) {
-        String[] parts = parts(text);
+        String[] parts = cut(text, new java.util.ArrayList<>());
         float w = 0f, key = size(p);
         for (int i = 0; i < parts.length; i++) {
             w += p.measureText(parts[i].trim());
@@ -149,12 +174,58 @@ public final class OkKey extends Drawable {
         return w;
     }
 
+    private static final Paint ARROW = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private static final android.graphics.Path BEND = new android.graphics.Path();
+
+    /**
+     * The remote's Back key, d across, its middle at cx, cy: the same disc and ring as the OK key, and in it the curved
+     * arrow printed on the remote's Back button (a line from the right that bends up and over, ending in a head
+     * pointing left). Main thread.
+     */
+    public static void drawBack(Canvas c, float cx, float cy, float d, int fill, int ring, int ink) {
+        float r = d / 2f;
+        P.setShader(null);
+        P.setStyle(Paint.Style.FILL);
+        P.setColor(fill);
+        c.drawCircle(cx, cy, r, P);
+        if (ring != 0) {
+            P.setStyle(Paint.Style.STROKE);
+            P.setStrokeWidth(Math.max(1f, d * 0.07f));
+            P.setColor(ring);
+            c.drawCircle(cx, cy, r - d * 0.07f / 2f, P);
+            P.setStyle(Paint.Style.FILL);
+        }
+        float w = Math.max(1f, d * 0.085f);
+        ARROW.setStyle(Paint.Style.STROKE);
+        ARROW.setStrokeWidth(w);
+        ARROW.setStrokeCap(Paint.Cap.ROUND);
+        ARROW.setStrokeJoin(Paint.Join.ROUND);
+        ARROW.setColor(ink);
+        // the bend: from low right, up the right side and over the top to the left
+        float a = d * 0.17f;                                   // the bend's radius
+        float bx = cx + d * 0.03f, by = cy - d * 0.02f;        // the bend's middle
+        BEND.reset();
+        BEND.moveTo(bx + a, cy + d * 0.2f);
+        BEND.lineTo(bx + a, by);
+        BEND.arcTo(new android.graphics.RectF(bx - a, by - a, bx + a, by + a), 0f, -90f, false);
+        BEND.lineTo(cx - d * 0.2f, by - a);
+        c.drawPath(BEND, ARROW);
+        // its head, pointing left
+        float hx = cx - d * 0.22f, hy = by - a, h = d * 0.11f;
+        BEND.reset();
+        BEND.moveTo(hx + h, hy - h);
+        BEND.lineTo(hx, hy);
+        BEND.lineTo(hx + h, hy + h);
+        c.drawPath(BEND, ARROW);
+    }
+
     /**
      * A line of words in p with each "[OK]" drawn as the key, starting at x (its baseline at y); the key's colours fill,
      * ring and ink. Returns where it ended.
      */
     public static float line(Canvas c, String text, float x, float y, Paint p, float gap, int fill, int ring, int ink) {
-        String[] parts = parts(text);
+        java.util.List<Boolean> keys = new java.util.ArrayList<>();
+        String[] parts = cut(text, keys);
         float key = size(p);
         Paint.FontMetrics fm = p.getFontMetrics();
         float mid = y + (fm.ascent + fm.descent) / 2f;
@@ -166,7 +237,8 @@ public final class OkKey extends Drawable {
             }
             if (i < parts.length - 1) {
                 if (!s.isEmpty()) x += gap;
-                draw(c, x + key / 2f, mid, key, fill, ring, ink);
+                if (keys.get(i)) drawBack(c, x + key / 2f, mid, key, fill, ring, ink);
+                else draw(c, x + key / 2f, mid, key, fill, ring, ink);
                 x += key;
                 if (!parts[i + 1].trim().isEmpty()) x += gap;
             }

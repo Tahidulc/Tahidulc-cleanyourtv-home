@@ -69,7 +69,7 @@ public class LineupsIntroTest {
                 // the bottom-left corner over a board at the top; just above one in that corner
                 assertEquals(what, mx, at[0]);
                 if (top) assertEquals(what, sh - my, at[1] + at[3]);
-                else assertEquals(what, bt - PopUps.gap(at[3], sh), at[1] + at[3]);
+                else assertEquals(what, bt - LineupsCorner.gap(sh), at[1] + at[3]);
             }
         }
         // at 1080 lines its own 0.85 of the mock-up would be 646 high, more than half the screen: 540 high, in proportion
