@@ -63,6 +63,8 @@ final class BoardBug extends View {
         boolean preOn;
         String pre = "";
         long preFrom;
+        /** Each side's players sent off so far as the picture has shown them (RedCards): a red card beside its name each. */
+        int homeReds, awayReds;
 
         @Override public boolean equals(Object o) {
             if (!(o instanceof Look)) return false;
@@ -71,7 +73,8 @@ final class BoardBug extends View {
                     && added.equals(l.added) && tag.equals(l.tag) && homeColour == l.homeColour && awayColour == l.awayColour
                     && homeOwn == l.homeOwn && awayOwn == l.awayOwn && stoppage == l.stoppage
                     && homeBody == l.homeBody && homeAlt == l.homeAlt && awayBody == l.awayBody && awayAlt == l.awayAlt
-                    && preOn == l.preOn && pre.equals(l.pre) && preFrom == l.preFrom && et.equals(l.et);
+                    && preOn == l.preOn && pre.equals(l.pre) && preFrom == l.preFrom && et.equals(l.et)
+                    && homeReds == l.homeReds && awayReds == l.awayReds;
         }
 
         @Override public int hashCode() {
@@ -574,6 +577,10 @@ final class BoardBug extends View {
         d.prePulse = look.preFrom > 0 ? com.gathin.broadcast.PreKick.pulse(System.currentTimeMillis() - look.preFrom) : 1f;
         d.glow = flash;
         d.glowSide = flashSide;
+        d.homeReds = look.homeReds;
+        d.awayReds = look.awayReds;
+        d.homeRedIn = redIn(true);
+        d.awayRedIn = redIn(false);
         float[] mv = moveNow();
         d.move = Math.round(mv[0]);
         d.moveAt = mv[1];
@@ -745,6 +752,9 @@ final class BoardBug extends View {
         // Half time and full time as they come: the board turns over, FULL TIME is stamped on it.
         if ("HT".equals(l.clock) && !"HT".equals(look.clock) && !look.clock.isEmpty()) htAt = System.currentTimeMillis();
         if ("FT".equals(l.clock) && !"FT".equals(look.clock) && !look.clock.isEmpty()) ftAt = System.currentTimeMillis();
+        // A red card more for a side: its newest card drops in beside the name (RedCards.IN_MS).
+        if (l.homeReds > look.homeReds) homeRedAt = System.currentTimeMillis();
+        if (l.awayReds > look.awayReds) awayRedAt = System.currentTimeMillis();
         look = l;
         setContentDescription(l.home + " " + l.score + " " + l.away + (l.clock.isEmpty() ? "" : ", " + l.clock + " " + l.added));
         invalidate();
@@ -1777,6 +1787,8 @@ final class BoardBug extends View {
         }
         // Added time is red and still: nothing moves on it then, so nothing to draw again but the goal's sweep.
         if (goalOn && goalFrozen < 0) postInvalidateOnAnimation();
+        // A red card dropping in beside a name.
+        if (!part && animFrozen < 0 && (redIn(true) < 1f || redIn(false) < 1f)) postInvalidateOnAnimation();
         // The 3D kits: every frame while they turn in, else when the sway next shows another frame.
         if (style == Style.KITS && !part && animFrozen < 0) kitsNext(now);
     }
@@ -1949,7 +1961,7 @@ final class BoardBug extends View {
         float crest = withCrests ? crestW : 0;
         float teamsL = cx;
         // the clubs' full names where the row has the room for them, else their short names, else their codes
-        ownNames(h * 0.46f, codeW - h * 0.5f, false, k);
+        ownNames(h * 0.46f, codeW - h * 0.5f - redRoom(h * 0.46f * k), false, k);
         cx = side(cv, cx, y, h, strip, crest, codeW, k, true);
         scoreBlock(cv, cx, y, score, h);
         scoreWords(cv, score(), scoreWas, cx + score / 2, y, h, h * 0.56f * k * scoreZoom, p.scoreInk);
@@ -2010,6 +2022,12 @@ final class BoardBug extends View {
             if (ci.scrim != 0 && code != null && !code.isEmpty()) {
                 float size = h * 0.46f * k, sw = measure(code, size) + size * 0.59f, sh = size * 1.3f;
                 float mx = home ? cx + strip + crestW + codeW / 2 : cx + codeW / 2, my = y + h / 2;
+                // where the name stands beside its red cards
+                float[] pl = namePlace(code, mx, size, codeW - h * 0.25f * k, home);
+                if (pl != null) {
+                    sw = pl[1] + size * 0.59f;
+                    mx = pl[0] + pl[1] / 2f;
+                }
                 fill.setColor(ci.scrim);
                 r.set(mx - sw / 2, my - sh / 2, mx + sw / 2, my + sh / 2);
                 cv.drawRoundRect(r, sh * 0.3f, sh * 0.3f, fill);
@@ -2018,9 +2036,9 @@ final class BoardBug extends View {
         if (home) {
             if (p.strips) kitBlock(cv, kit, cx, y, cx + strip, y + h);
             if (crestW > 0 && crest != null) drawImage(cv, crest, cx + strip + crestW * 0.14f, y + (h - crestW * 0.72f) / 2, crestW * 0.72f);
-            words(cv, code, cx + strip + crestW + codeW / 2, y, h, h * 0.46f * k, ink);
+            teamWords(cv, code, cx + strip + crestW + codeW / 2, y, h, h * 0.46f * k, ink, codeW - h * 0.25f * k, true);
         } else {
-            words(cv, code, cx + codeW / 2, y, h, h * 0.46f * k, ink);
+            teamWords(cv, code, cx + codeW / 2, y, h, h * 0.46f * k, ink, codeW - h * 0.25f * k, false);
             if (crestW > 0 && crest != null) drawImage(cv, crest, cx + codeW + crestW * 0.14f, y + (h - crestW * 0.72f) / 2, crestW * 0.72f);
             if (p.strips) kitBlock(cv, kit, cx + codeW + crestW, y, cx + width, y + h);
         }
@@ -2160,7 +2178,7 @@ final class BoardBug extends View {
         fill.setColor(KIT_CODE);
         cv.drawRect(x, 0, x + code, h, fill);
         if (litHome) { fill.setColor(look.homeColour); fill.setAlpha(Math.round(110 * flash)); cv.drawRect(x, 0, x + code, h, fill); fill.setAlpha(255); }
-        words(cv, look.home, x + code / 2, 0, h, h * 0.5f * k, KIT_INK);
+        teamWords(cv, look.home, x + code / 2, 0, h, h * 0.5f * k, KIT_INK, code - h * 0.2f * k, true);
         x += code;
         // the score: GOAL on gold while it goes in, then the new score popping up as the others' does
         boolean gold = gt >= HIT_MS && gt < BAND_OUT + BAND_MS;
@@ -2177,7 +2195,7 @@ final class BoardBug extends View {
         fill.setColor(KIT_CODE);
         cv.drawRect(x, 0, x + code, h, fill);
         if (litAway) { fill.setColor(look.awayColour); fill.setAlpha(Math.round(110 * flash)); cv.drawRect(x, 0, x + code, h, fill); fill.setAlpha(255); }
-        words(cv, look.away, x + code / 2, 0, h, h * 0.5f * k, KIT_INK);
+        teamWords(cv, look.away, x + code / 2, 0, h, h * 0.5f * k, KIT_INK, code - h * 0.2f * k, false);
         x += code;
         float awayAt = x;
         fill.setShader(cellShade);
@@ -2286,7 +2304,7 @@ final class BoardBug extends View {
         if (!withCrests) need -= 2 * crestW;
         float k = need > w + 1.5f ? w / need : 1f;
         float extra = Math.max(0, w - need * k);
-        ownNames(h * 0.46f, codeW * k + extra / 2 - h * 0.5f, false, k);
+        ownNames(h * 0.46f, codeW * k + extra / 2 - h * 0.5f - redRoom(h * 0.46f * k), false, k);
         float cx = side(cv, 0, 0, h, strip * k, withCrests ? crestW : 0, codeW * k + extra / 2, k, true);
         scoreBlock(cv, cx, 0, score * k, h);
         scoreWords(cv, score(), scoreWas, cx + score * k / 2, 0, h, h * 0.56f * k * scoreZoom, p.scoreInk);
@@ -2356,8 +2374,16 @@ final class BoardBug extends View {
         }
         Bitmap crest = home ? homeCrest : awayCrest;
         float size = Math.min(w, h) * 0.7f;
-        if (crest != null) drawImage(cv, crest, x + (w - size) / 2, y + h * 0.1f, size);
-        else words(cv, home ? look.home : look.away, x + w / 2, y - h * 0.04f, h, h * 0.42f, litInk(colour, lit));
+        // its red cards beside the crest on the score's side, the crest giving way for them (RedCards)
+        float cap = capOf(h * 0.42f);
+        float[] room = crest != null ? crestRoom(home, x + w * 0.06f, x + w * 0.94f, cap) : null;
+        if (crest != null && room != null) {
+            float s2 = Math.min(size, room[1] - room[0]);
+            drawImage(cv, crest, (room[0] + room[1] - s2) / 2f, y + h * 0.1f + (size - s2) / 2f, s2);
+            com.gathin.broadcast.RedCards.draw(cv, room[2], y + h * 0.1f + size / 2f, cap * room[3], home ? look.homeReds : look.awayReds, redIn(home),
+                    litInk(colour, lit));
+        } else if (crest != null) drawImage(cv, crest, x + (w - size) / 2, y + h * 0.1f, size);
+        else teamWords(cv, home ? look.home : look.away, x + w / 2, y - h * 0.04f, h, h * 0.42f, litInk(colour, lit), w - h * 0.1f, home);
         kitBlock(cv, kit, x + w * 0.2f, y + h * 0.86f, x + w * 0.8f, y + h * 0.93f);
     }
 
@@ -2394,7 +2420,7 @@ final class BoardBug extends View {
         float codeW = code(Math.round(r));
         float need = strip + crest + codeW + goalsW, k = need > w + 1.5f ? w / need : 1f;
         String[] g = goals();
-        ownNames(r * 0.5f, w - strip - crest - goalsW - r * 0.44f, true, k);
+        ownNames(r * 0.5f, w - strip - crest - goalsW - r * 0.44f - redRoom(r * 0.5f * k), true, k);
         stackedRow(cv, 0, 0, w, r, strip * k, crest * k, goalsW * k, true, g[0], k);
         stackedRow(cv, 0, r, w, r, strip * k, crest * k, goalsW * k, false, g[1], k);
         // each club's row its own part, its letters at the left
@@ -2437,7 +2463,7 @@ final class BoardBug extends View {
         float rw = strip + crest + codeW + goalsW;
         String[] g = goals();
         // each row's name: its full name where the rows have the room, else its short name, else its code
-        ownNames(r * 0.5f, codeW - r * 0.44f, true, k);
+        ownNames(r * 0.5f, codeW - r * 0.44f - redRoom(r * 0.5f * k), true, k);
         stackedRow(cv, cx, 0, rw, r, strip, crest, goalsW, true, g[0], k);
         stackedRow(cv, cx, r, rw, h - r, strip, crest, goalsW, false, g[1], k);
         part(1, cx, 0, cx + rw, r, false);
@@ -2463,8 +2489,9 @@ final class BoardBug extends View {
         kitBlock(cv, kit, x, y, x + strip, y + r);
         Bitmap crest = home ? homeCrest : awayCrest;
         if (crestW > 0 && crest != null) drawImage(cv, crest, x + strip + crestW * 0.12f, y + (r - crestW * 0.76f) / 2, crestW * 0.76f);
-        wordsFrom(cv, home ? ownNames.home : ownNames.away, x + strip + crestW + r * 0.22f, y, r, r * 0.5f * k, litInk(colour, scored));
-        float gx = x + w - goalsW;
+        float gx = x + w - goalsW, nx = x + strip + crestW + r * 0.22f;
+        // its red cards after the name, before the goals (RedCards)
+        teamWordsFrom(cv, home ? ownNames.home : ownNames.away, nx, y, r, r * 0.5f * k, litInk(colour, scored), gx - nx - r * 0.12f, home);
         fill.setColor(p.score0 != 0 ? p.score0 : p.ground);
         cv.drawRect(gx, y, x + w, y + r, fill);
         if (look.stoppage) slants(cv, gx, y, x + w - gx, Math.round(r), stoppageT());
@@ -2638,8 +2665,16 @@ final class BoardBug extends View {
             kitBlock(cv, kit, x, top - line, x + half, top);
             Bitmap crest = home ? homeCrest : awayCrest;
             float size = Math.min(top * 0.74f, half * 0.78f);
-            if (crest != null) drawImage(cv, crest, x + (half - size) / 2f, (top - line - size) / 2f, size);
-            else words(cv, home ? look.home : look.away, x + half / 2f, 0, top - line, Math.min(top * 0.4f, half * 0.28f), NAVY);
+            // its red cards beside the crest towards the middle, the crest giving way for them (RedCards)
+            float cap = capOf(Math.min(top * 0.4f, half * 0.28f));
+            float[] room = crest != null ? crestRoom(home, x + half * 0.05f, x + half * 0.95f, cap) : null;
+            if (crest != null && room != null) {
+                float s2 = Math.min(size, room[1] - room[0]);
+                drawImage(cv, crest, (room[0] + room[1] - s2) / 2f, (top - line - s2) / 2f, s2);
+                com.gathin.broadcast.RedCards.draw(cv, room[2], (top - line) / 2f, cap * room[3], home ? look.homeReds : look.awayReds, redIn(home), NAVY);
+            } else if (crest != null) drawImage(cv, crest, x + (half - size) / 2f, (top - line - size) / 2f, size);
+            else teamWords(cv, home ? look.home : look.away, x + half / 2f, 0, top - line, Math.min(top * 0.4f, half * 0.28f), NAVY,
+                    half * 0.9f, home);
         }
         float rh = h - top;
         scoreBlock(cv, 0, top, w, rh);
@@ -2667,9 +2702,16 @@ final class BoardBug extends View {
         kitBlock(cv, kit, sx, 0, sx + strip, h);
         Bitmap crest = home ? homeCrest : awayCrest;
         float size = Math.min(panel * 0.8f, h * 0.76f);
-        if (crest != null) drawImage(cv, crest, px + (panel - size) / 2f, (h - size) / 2f, size);
-        else words(cv, home ? look.home : look.away, px + panel / 2f, 0, h, Math.min(h * 0.42f, panel * 0.3f),
-                lit ? ink(blend(CARD_TOP, colour, 200 * flash / 255f)) : NAVY);
+        int ink = lit ? ink(blend(CARD_TOP, colour, 200 * flash / 255f)) : NAVY;
+        // its red cards beside the crest towards the score, the crest giving way for them (RedCards)
+        float cap = capOf(Math.min(h * 0.42f, panel * 0.3f) * 1.15f);
+        float[] room = crest != null ? crestRoom(home, px + panel * 0.05f, px + panel * 0.95f, cap) : null;
+        if (crest != null && room != null) {
+            float s2 = Math.min(size, room[1] - room[0]);
+            drawImage(cv, crest, (room[0] + room[1] - s2) / 2f, (h - s2) / 2f, s2);
+            com.gathin.broadcast.RedCards.draw(cv, room[2], h / 2f, cap * room[3], home ? look.homeReds : look.awayReds, redIn(home), ink);
+        } else if (crest != null) drawImage(cv, crest, px + (panel - size) / 2f, (h - size) / 2f, size);
+        else teamWords(cv, home ? look.home : look.away, px + panel / 2f, 0, h, Math.min(h * 0.42f, panel * 0.3f), ink, panel * 0.9f, home);
     }
 
     /** Pure: how far the slants have drifted t ms in, as a share of their spacing (0 to 1, round again). */
@@ -2846,7 +2888,7 @@ final class BoardBug extends View {
             // A squarer place: the clubs and score over the clock.
             float top = h * 0.55f;
             float k1 = Math.min(1f, w * 0.9f / Math.max(1f, measure(m[0], top * 0.62f)));
-            words(cv, m[0], w / 2f, h * 0.04f, top, top * 0.62f * k1, p.ink);
+            minimalLine(cv, m[0], w / 2f, h * 0.04f, top, top * 0.62f * k1, p.ink);
             String under = (m[1] + (m[2].isEmpty() ? "" : "  " + m[2])).trim();
             float bh = h - top;
             float k2 = Math.min(1f, w * 0.9f / Math.max(1f, measure(under, bh * 0.62f)));
@@ -2859,7 +2901,7 @@ final class BoardBug extends View {
         float natural = minimalWidth(h), k = natural > w + 1.5f ? w / natural : 1f;
         float x = (w - natural * k) / 2 + h * 0.45f * k;
         float a = measure(m[0], h * 0.48f * k);
-        words(cv, m[0], x + a / 2, 0, h, h * 0.48f * k, p.ink);
+        minimalLine(cv, m[0], x + a / 2, 0, h, h * 0.48f * k, p.ink);
         x += a + h * 0.7f * k;
         float b = measure(m[1], h * 0.44f * k);
         // In added time a red pill beats behind its clock.
@@ -2934,6 +2976,114 @@ final class BoardBug extends View {
     }
 
     /** Words centred on cx, in the middle of (y, h). */
+    // ---- the red cards beside a club's name (RedCards) ------------------------------------------------------------------
+
+    /** When each side's newest red card came on the board (0: none yet): it drops in over RedCards.IN_MS. */
+    private long homeRedAt, awayRedAt;
+
+    /** How far a side's newest red card has come in (1 there; previews always there). */
+    private float redIn(boolean home) {
+        if (animFrozen >= 0) return 1f;
+        return com.gathin.broadcast.RedCards.in(home ? homeRedAt : awayRedAt, System.currentTimeMillis());
+    }
+
+    /** The capitals' height at size, as words() draws them. */
+    private float capOf(float size) {
+        text.setTextSize(size);
+        text.getTextBounds("H", 0, 1, textBounds);
+        return -textBounds.top;
+    }
+
+    /** The room the red cards take beside a name at size (the side with more; 0 with none): the names chosen to fit the rest. */
+    private float redRoom(float size) {
+        int n = Math.max(look.homeReds, look.awayReds);
+        if (n <= 0) return 0f;
+        float cap = capOf(size);
+        return com.gathin.broadcast.RedCards.cardW(cap) * 0.5f + com.gathin.broadcast.RedCards.groupW(n, cap);
+    }
+
+    /**
+     * Where a side's name centred on cx in room stands with its red cards beside it towards the score (home's to the
+     * right, away's to the left): {its left, its width, the cards' left, their scale}; null when the side has none.
+     */
+    private float[] namePlace(String s, float cx, float size, float room, boolean home) {
+        int n = home ? look.homeReds : look.awayReds;
+        if (n <= 0 || s == null || s.isEmpty()) return null;
+        return com.gathin.broadcast.RedCards.place(measure(s, size), cx, room, 0, home ? 1 : -1, n, capOf(size));
+    }
+
+    /**
+     * A crest's box (l..rr) with room in it for a side's red cards towards the score: {the crest's left, its right, the
+     * cards' left, their scale}; null when the side has none.
+     */
+    private float[] crestRoom(boolean home, float l, float rr, float cap) {
+        int n = home ? look.homeReds : look.awayReds;
+        if (n <= 0 || rr <= l) return null;
+        int toward = home ? 1 : -1;
+        float[] pl = com.gathin.broadcast.RedCards.place(rr - l, home ? l : rr, rr - l, home ? -1 : 1, toward, n, cap);
+        return new float[]{pl[0], pl[0] + pl[1], pl[2], pl[3]};
+    }
+
+    /** The capitals' middle of words drawn in the middle of (y, h) at size. */
+    private float capMiddle(float y, float h, float size) {
+        text.setTextSize(size);
+        Paint.FontMetrics fm = text.getFontMetrics();
+        return y + h / 2 - (fm.ascent + fm.descent) / 2 - capOf(size) / 2f;
+    }
+
+    /** A club's name centred on cx in room, as words() draws it, its red cards beside it towards the score (the name gives way). */
+    private void teamWords(Canvas cv, String s, float cx, float y, float h, float size, int colour, float room, boolean home) {
+        float[] pl = namePlace(s, cx, size, room, home);
+        if (pl == null) {
+            words(cv, s, cx, y, h, size, colour);
+            return;
+        }
+        float tw = measure(s, size), cap = capOf(size);
+        wordsFrom(cv, s, pl[0], y, h, pl[1] < tw ? size * pl[1] / tw : size, colour);
+        com.gathin.broadcast.RedCards.draw(cv, pl[2], capMiddle(y, h, size), cap * pl[3], home ? look.homeReds : look.awayReds, redIn(home), colour);
+    }
+
+    /** A club's name from x in room, as wordsFrom() draws it, its red cards after it (the name gives way). */
+    private void teamWordsFrom(Canvas cv, String s, float x, float y, float h, float size, int colour, float room, boolean home) {
+        int n = home ? look.homeReds : look.awayReds;
+        if (n <= 0 || s == null || s.isEmpty()) {
+            wordsFrom(cv, s, x, y, h, size, colour);
+            return;
+        }
+        float tw = measure(s, size), cap = capOf(size);
+        float[] pl = com.gathin.broadcast.RedCards.place(tw, x, room, -1, 1, n, cap);
+        wordsFrom(cv, s, pl[0], y, h, pl[1] < tw ? size * pl[1] / tw : size, colour);
+        com.gathin.broadcast.RedCards.draw(cv, pl[2], capMiddle(y, h, size), cap * pl[3], n, redIn(home), colour);
+    }
+
+    /**
+     * Minimal's line ("ARS  2–1  CHE") about cx, its red cards between each name and the score; the words set a little
+     * smaller so the line is as wide as it was (the board's width never changes for them).
+     */
+    private void minimalLine(Canvas cv, String line, float cx, float y, float h, float size, int colour) {
+        int hn = look.homeReds, an = look.awayReds;
+        if (hn <= 0 && an <= 0) {
+            words(cv, line, cx, y, h, size, colour);
+            return;
+        }
+        float cap = capOf(size), cw = com.gathin.broadcast.RedCards.cardW(cap);
+        float hr = hn > 0 ? cw * 0.5f + com.gathin.broadcast.RedCards.groupW(hn, cap) : 0f;
+        float ar = an > 0 ? cw * 0.5f + com.gathin.broadcast.RedCards.groupW(an, cap) : 0f;
+        float full = measure(line, size), k = Math.max(0.3f, Math.min(1f, (full - hr - ar) / Math.max(1f, full))), ts = size * k;
+        String sc = score(), gap = "  ";
+        float hw = measure(look.home, ts), gw = measure(gap, ts), sw = measure(sc, ts), aw = measure(look.away, ts);
+        float x = cx - (hw + hr + gw + sw + gw + ar + aw) / 2f, mid = capMiddle(y, h, size);
+        wordsFrom(cv, look.home, x, y, h, ts, colour);
+        x += hw;
+        if (hn > 0) com.gathin.broadcast.RedCards.draw(cv, x + cw * 0.5f, mid, cap, hn, redIn(true), colour);
+        x += hr + gw;
+        wordsFrom(cv, sc, x, y, h, ts, colour);
+        x += sw + gw;
+        if (an > 0) com.gathin.broadcast.RedCards.draw(cv, x, mid, cap, an, redIn(false), colour);
+        x += ar;
+        wordsFrom(cv, look.away, x, y, h, ts, colour);
+    }
+
     private void words(Canvas cv, String s, float cx, float y, float h, float size, int colour) {
         if (s == null || s.isEmpty()) return;
         text.setTextSize(size);

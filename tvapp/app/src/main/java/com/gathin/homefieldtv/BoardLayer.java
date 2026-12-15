@@ -224,6 +224,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
      * minutes added as read, a few minutes of them, the same way; where the picture is now (each look at the board).
      */
     private final com.gathin.broadcast.AsSeen.Held pending = new com.gathin.broadcast.AsSeen.Held();
+    /** Each side's red cards as the picture has shown them (RedCards): the summary's reads, held as the red card's pop-up is. */
+    private final com.gathin.broadcast.RedCards.Tally reds = new com.gathin.broadcast.RedCards.Tally();
     private final com.gathin.broadcast.AsSeen.Reads<int[]> addedReads = new com.gathin.broadcast.AsSeen.Reads<>();
     private com.gathin.broadcast.AsSeen.Picture picture = new com.gathin.broadcast.AsSeen.Picture();
     private final ArrayDeque<BoardDrop.Drop> drops = new ArrayDeque<>();
@@ -775,6 +777,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         eventKeys.clear();
         varKeys.clear();
         pending.clear();
+        reds.clear();
         addedReads.clear();
         drops.clear();
         queuedAt.clear();
@@ -937,6 +940,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         addedReads.add(new com.gathin.broadcast.AsSeen.Stamp(seen, phaseOf(g0), periodOf(g0), -1, -1, -1), announced.clone());
         lastEvents = new ArrayList<>(s.events);
         lastSummary = s;
+        // The red cards in this read (second yellows too, less any VAR took back): on the board as their pop-up comes, at
+        // the same stamp (its latest red card's minute), never before.
+        if (g0 != null) reds.read(g0.id, stamp(g0, seen, com.gathin.broadcast.RedCards.latest(s.events)), s.events);
         if (!s.stats.isEmpty()) lastStats = new ArrayList<>(s.stats);
         if (!s.homeLineup.isEmpty()) espnHome = new ArrayList<>(s.homeLineup);
         if (!s.awayLineup.isEmpty()) espnAway = new ArrayList<>(s.awayLineup);
@@ -1471,6 +1477,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             picture.scoresHome = latest.home;
             picture.scoresAway = latest.away;
         }
+        // Each side's red cards beside its name, as far as the picture has shown them (RedCards).
+        int[] sentOff = reds.now(g.id, picture, now, null);
+        l.homeReds = sentOff[0];
+        l.awayReds = sentOff[1];
         if (l.live && r != null) {
             // The minutes added as the scores had them when the picture was where it is now, in the board's tab (AddedTime:
             // the same for every look; no panel stands out here, so the tab keeps them).

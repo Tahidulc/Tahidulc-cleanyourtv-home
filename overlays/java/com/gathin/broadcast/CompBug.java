@@ -150,6 +150,12 @@ public final class CompBug {
         public boolean preOn;
         public String pre = "";
         public float prePulse = 1f;
+        /**
+         * Each side's players sent off so far as the picture has shown them (RedCards: a card beside its name or crest, one
+         * a red card), and how far each side's newest card has come in (0 to 1, 1 there).
+         */
+        public int homeReds, awayReds;
+        public float homeRedIn = 1f, awayRedIn = 1f;
     }
 
     /** How a goal's new score comes in (Data.move). */
@@ -807,7 +813,7 @@ public final class CompBug {
         fill.setShader(new LinearGradient(x[4], 0, x[8], 0, new int[]{0xFF141B8C, 0xFF2A31C0, 0xFF141B8C}, null, Shader.TileMode.CLAMP));
         cv.drawRect(x[4], 0, x[8], u, fill);
         fill.setShader(null);
-        words(cv, d.home, (x[4] + x[5]) / 2f, u / 2f, u * 0.661f, x[5] - x[4] - u * 0.3f, INK, mont5, 0);
+        name(cv, d, 1, 1, (x[4] + x[5]) / 2f, u / 2f, u * 0.661f, x[5] - x[4] - u * 0.3f, INK, mont5, 0);
         chevron(cv, x[5], u, 1, 0x40FFFFFF);
         chevron(cv, x[7], u, -1, 0x40FFFFFF);
         if (sc != null) {
@@ -816,7 +822,7 @@ public final class CompBug {
         } else {
             words(cv, d.score, (x[5] + x[7]) / 2f, u / 2f, u * 0.566f, x[7] - x[5], INK, mont5, 0);
         }
-        words(cv, d.away, (x[7] + x[8]) / 2f, u / 2f, u * 0.661f, x[8] - x[7] - u * 0.3f, INK, mont5, 0);
+        name(cv, d, 2, -1, (x[7] + x[8]) / 2f, u / 2f, u * 0.661f, x[8] - x[7] - u * 0.3f, INK, mont5, 0);
         kitRect(cv, kitOf(d, false), x[9], 0, x[10], u);
     }
 
@@ -833,8 +839,8 @@ public final class CompBug {
         block(cv, x[7], 0, right, u, 0xF2262626, rad, false, true);
         rect(cv, x[2] + rad * 0.3f, u * 0.925f, x[3], u, d.stoppage ? RED : accent);
         clock(cv, d, x[2], 0, x[3], u * 0.93f, 0, INK, u * 0.672f, mont7);
-        words(cv, d.home, (x[3] + x[4]) / 2f, u / 2f, u * 0.672f, x[4] - x[3] - u * 0.3f, INK, mont7, 0);
-        words(cv, d.away, (x[7] + right) / 2f, u / 2f, u * 0.672f, right - x[7] - u * 0.3f, INK, mont7, 0);
+        name(cv, d, 1, 1, (x[3] + x[4]) / 2f, u / 2f, u * 0.672f, x[4] - x[3] - u * 0.3f, INK, mont7, 0);
+        name(cv, d, 2, -1, (x[7] + right) / 2f, u / 2f, u * 0.672f, right - x[7] - u * 0.3f, INK, mont7, 0);
         float edge = u * 0.12f;
         vgrad(cv, x[4], 0, x[5], u, 0xFFF7F7F7, 0xFFE4E4E4);
         vgrad(cv, x[6], 0, x[7], u, 0xFFF7F7F7, 0xFFE4E4E4);
@@ -858,7 +864,7 @@ public final class CompBug {
         para(cv, x[2], bt, x[3], bb, s, 0xFF15348A, 0xFF0A1E59);
         para(cv, x[4], bt, x[5], bb, s, 0xFF15348A, 0xFF0A1E59);
         clock(cv, d, x[1], bt, x[2] + s * 0.5f, bb, 0, 0xFF0B2A6C, u * 0.642f, mont6);
-        words(cv, d.home, (x[2] + x[3] + s) / 2f, cy, u * 0.642f, x[3] - x[2] - u * 0.3f, INK, mont6, 0);
+        name(cv, d, 1, 1, (x[2] + x[3] + s) / 2f, cy, u * 0.642f, x[3] - x[2] - u * 0.3f, INK, mont6, 0);
         float mid = (x[3] + x[4] + s) / 2f;
         if (sc != null) {
             float half = tw(sc[0] + "-", u * 0.642f, mont6) * 0.5f + u * 0.06f;
@@ -868,7 +874,7 @@ public final class CompBug {
         } else {
             words(cv, d.score, mid, cy, u * 0.535f, x[4] - x[3], 0xFF0B2A6C, mont6, 0);
         }
-        words(cv, d.away, (x[4] + x[5] + s) / 2f, cy, u * 0.642f, x[5] - x[4] - u * 0.3f, INK, mont6, 0);
+        name(cv, d, 2, -1, (x[4] + x[5] + s) / 2f, cy, u * 0.642f, x[5] - x[4] - u * 0.3f, INK, mont6, 0);
         Bitmap mark = emblem(onLight(d, 0xFF15348A), E_COLOUR_MARK);
         outlined(cv, mark, x[0], 0, x[1] + u * 0.05f, h, u * 0.04f, u * 0.055f);
     }
@@ -877,10 +883,10 @@ public final class CompBug {
     private void spfl(Canvas cv, Data d, float[] x, float u, String[] sc) {
         rect(cv, x[0], 0, x[1], u, 0xF2ECEDEE);
         logoIn(cv, onLight(d, 0xFF1A1F1C), x[0], 0, x[1], u, u * 0.1f, null);
-        team(cv, d.home, x[1], 0, x[2], u, kitOf(d, true), u * 0.62f, inter6);
+        team(cv, d, 1, x[1], 0, x[2], u, kitOf(d, true), u * 0.62f, inter6);
         rect(cv, x[2], 0, x[3], u, 0xEB1A1F1C);
         score(cv, d, sc, x[2], x[3], 0, u, u * 0.62f, INK, inter6);
-        team(cv, d.away, x[3], 0, x[4], u, kitOf(d, false), u * 0.62f, inter6);
+        team(cv, d, 2, x[3], 0, x[4], u, kitOf(d, false), u * 0.62f, inter6);
         rect(cv, x[4], 0, x[5], u, 0xEB151917);
         clock(cv, d, x[4], 0, x[5], u, 0, INK, u * 0.713f, inter6);
     }
@@ -890,8 +896,8 @@ public final class CompBug {
         TilesBoard.Kit hk = kitOf(d, true), ak = kitOf(d, false);
         int hc = solid(hk.body), ac = solid(ak.body);
         kitRect(cv, hk, x[0], 0, x[1], u);
-        kitShade(cv, hk, d.home, (x[0] + x[1]) / 2f, u / 2f, u * 0.732f, x[1] - x[0] - u * 0.4f, rubik6, 0);
-        words(cv, d.home, (x[0] + x[1]) / 2f, u / 2f, u * 0.732f, x[1] - x[0] - u * 0.4f, kitInk(hk), rubik6, 0);
+        nameShade(cv, hk, d, 1, 1, (x[0] + x[1]) / 2f, u / 2f, u * 0.732f, x[1] - x[0] - u * 0.4f, rubik6, 0);
+        name(cv, d, 1, 1, (x[0] + x[1]) / 2f, u / 2f, u * 0.732f, x[1] - x[0] - u * 0.4f, kitInk(hk), rubik6, 0);
         rect(cv, x[1], 0, x[2], u, 0xFFFFFFFF);
         float mid = (x[1] + x[2]) / 2f;
         if (sc != null) {
@@ -903,8 +909,8 @@ public final class CompBug {
             words(cv, d.score, mid, u / 2f, u * 0.61f, x[2] - x[1], 0xFF141B5E, rubik6, 0);
         }
         kitRect(cv, ak, x[2], 0, x[3], u);
-        kitShade(cv, ak, d.away, (x[2] + x[3]) / 2f, u / 2f, u * 0.732f, x[3] - x[2] - u * 0.4f, rubik6, 0);
-        words(cv, d.away, (x[2] + x[3]) / 2f, u / 2f, u * 0.732f, x[3] - x[2] - u * 0.4f, kitInk(ak), rubik6, 0);
+        nameShade(cv, ak, d, 2, -1, (x[2] + x[3]) / 2f, u / 2f, u * 0.732f, x[3] - x[2] - u * 0.4f, rubik6, 0);
+        name(cv, d, 2, -1, (x[2] + x[3]) / 2f, u / 2f, u * 0.732f, x[3] - x[2] - u * 0.4f, kitInk(ak), rubik6, 0);
         rect(cv, x[3], 0, x[4], u, 0xFFFFFFFF);
         clock(cv, d, x[3], 0, x[4], u, 0, 0xFF161616, u * 0.683f, rubik6);
     }
@@ -923,7 +929,7 @@ public final class CompBug {
         vgrad(cv, x[2], 0, x[6], u, 0xFFF8F8F8, 0xFFD9DADC);
         vgrad(cv, x[6], 0, x[7], u, ac, darker(ac, 0.1f));
         kitOver(cv, ak, x[6], 0, x[7], u, 0.05f);
-        words(cv, d.home, (x[2] + x[3]) / 2f, u / 2f, u * 0.725f, x[3] - x[2] - u * 0.3f, 0xFF141414, inter5, 0);
+        name(cv, d, 1, 1, (x[2] + x[3]) / 2f, u / 2f, u * 0.725f, x[3] - x[2] - u * 0.3f, 0xFF141414, inter5, 0);
         if (sc != null) {
             scoreOne(cv, d, sc[0], 1, (x[3] + x[4]) / 2f, u / 2f, u * 0.75f, 0xFF141414, inter5);
             scoreOne(cv, d, sc[1], 2, (x[4] + x[5]) / 2f, u / 2f, u * 0.75f, 0xFF141414, inter5);
@@ -931,7 +937,7 @@ public final class CompBug {
             words(cv, d.score, x[4], u / 2f, u * 0.6f, x[5] - x[3], 0xFF141414, inter5, 0);
         }
         rect(cv, x[4] - u * 0.012f, u * 0.1f, x[4] + u * 0.012f, u * 0.9f, 0xFFA2A4A8);
-        words(cv, d.away, (x[5] + x[6]) / 2f, u / 2f, u * 0.725f, x[6] - x[5] - u * 0.3f, 0xFF141414, inter5, 0);
+        name(cv, d, 2, -1, (x[5] + x[6]) / 2f, u / 2f, u * 0.725f, x[6] - x[5] - u * 0.3f, 0xFF141414, inter5, 0);
     }
 
     /**
@@ -954,8 +960,8 @@ public final class CompBug {
             crest(cv, d.homeCrest, x[0] + u * 0.06f, top + u * 0.06f, u * 0.88f);
             hx += u;
         }
-        kitShade(cv, hk, d.home, (hx + x[1]) / 2f, cy, u * 0.775f, x[1] - hx - u * 0.2f, mont6, 0);
-        words(cv, d.home, (hx + x[1]) / 2f, cy, u * 0.775f, x[1] - hx - u * 0.2f, kitInk(hk), mont6, 0);
+        nameShade(cv, hk, d, 1, 1, (hx + x[1]) / 2f, cy, u * 0.775f, x[1] - hx - u * 0.2f, mont6, 0);
+        name(cv, d, 1, 1, (hx + x[1]) / 2f, cy, u * 0.775f, x[1] - hx - u * 0.2f, kitInk(hk), mont6, 0);
         float mid = (x[1] + x[2]) / 2f;
         vgrad(cv, x[1], top, mid, h, darker(hc, 0.2f), darker(hc, 0.3f));
         vgrad(cv, mid, top, x[2], h, darker(ac, 0.32f), darker(ac, 0.42f));
@@ -973,8 +979,8 @@ public final class CompBug {
             crest(cv, d.awayCrest, x[3] - u * 0.94f, top + u * 0.06f, u * 0.88f);
             ae -= u;
         }
-        kitShade(cv, ak, d.away, (x[2] + ae) / 2f, cy, u * 0.775f, ae - x[2] - u * 0.2f, mont6, 0);
-        words(cv, d.away, (x[2] + ae) / 2f, cy, u * 0.775f, ae - x[2] - u * 0.2f, kitInk(ak), mont6, 0);
+        nameShade(cv, ak, d, 2, -1, (x[2] + ae) / 2f, cy, u * 0.775f, ae - x[2] - u * 0.2f, mont6, 0);
+        name(cv, d, 2, -1, (x[2] + ae) / 2f, cy, u * 0.775f, ae - x[2] - u * 0.2f, kitInk(ak), mont6, 0);
         vgrad(cv, x[3], top, x[4], h, 0xFFF3F3F3, 0xFFDCDCDC);
         clock(cv, d, x[3], top, x[4], h, 0, 0xFF1E1E1E, u * 0.725f, mont5);
     }
@@ -1009,8 +1015,8 @@ public final class CompBug {
         chevronBand(cv, x[1] + u * 0.27f, bt, bb, tip, u * 0.08f, 1, 0xB3DCE5EF, 0x80AFC0D4);
         chevronBand(cv, x[6] - u * 0.1f, bt, bb, tip, u * 0.13f, -1, 0xFFF6F8FA, 0xFFAFB9C6);
         chevronBand(cv, x[6] - u * 0.27f, bt, bb, tip, u * 0.08f, -1, 0xB3DCE5EF, 0x80AFC0D4);
-        words(cv, d.home, (x[0] + x[1]) / 2f, cy, u * 0.88f, x[1] - x[0] - u * 0.35f, INK, mont8, 0);
-        words(cv, d.away, (x[6] + right) / 2f, cy, u * 0.88f, right - x[6] - u * 0.35f, INK, mont8, 0);
+        name(cv, d, 1, 1, (x[0] + x[1]) / 2f, cy, u * 0.88f, x[1] - x[0] - u * 0.35f, INK, mont8, 0);
+        name(cv, d, 2, -1, (x[6] + right) / 2f, cy, u * 0.88f, right - x[6] - u * 0.35f, INK, mont8, 0);
         // The clock's tab under the middle.
         r.set(x[2] - u * 0.1f, bb - u * 0.02f, x[5] + u * 0.1f, bb + u * 0.82f);
         fill.setColor(d.stoppage ? RED : 0xFF37003C);
@@ -1036,11 +1042,11 @@ public final class CompBug {
         float bt = u * FA_TOP, bb = bt + u, cy = (bt + bb) / 2f, mid = (x[3] + x[4]) / 2f;
         kitRect(cv, kitOf(d, true), x[0], bt, x[1], bb);
         vgrad(cv, x[1], bt, x[2], bb, 0xFFF0F0F0, 0xFFD8D8D8);
-        words(cv, d.home, (x[1] + x[2]) / 2f, cy, u * 0.744f, x[2] - x[1] - u * 0.3f, 0xFF3A3D41, mont7, 0);
+        name(cv, d, 1, 1, (x[1] + x[2]) / 2f, cy, u * 0.744f, x[2] - x[1] - u * 0.3f, 0xFF3A3D41, mont7, 0);
         vgrad(cv, x[2], bt, x[3], bb, 0xFF383B3E, 0xFF25282A);
         vgrad(cv, x[4], bt, x[5], bb, 0xFF383B3E, 0xFF25282A);
         vgrad(cv, x[5], bt, x[6], bb, 0xFFF0F0F0, 0xFFD8D8D8);
-        words(cv, d.away, (x[5] + x[6]) / 2f, cy, u * 0.744f, x[6] - x[5] - u * 0.3f, 0xFF3A3D41, mont7, 0);
+        name(cv, d, 2, -1, (x[5] + x[6]) / 2f, cy, u * 0.744f, x[6] - x[5] - u * 0.3f, 0xFF3A3D41, mont7, 0);
         kitRect(cv, kitOf(d, false), x[6], bt, x[7], bb);
         if (sc != null) {
             scoreOne(cv, d, sc[0], 1, (x[2] + x[3]) / 2f, cy, u * 0.768f, INK, mont7);
@@ -1079,7 +1085,7 @@ public final class CompBug {
         int hc = solid(hk.body), ac = solid(ak.body);
         hgrad(cv, x[0], 0, x[1], u, (darker(hc, 0.55f) & 0xFFFFFF) | 0x8C000000, hc);
         kitRect(cv, hk, x[1] - u * 0.28f, 0, x[1], u);
-        words(cv, d.home, (x[0] + x[1] - u * 0.28f) / 2f, u / 2f, u * 0.762f, x[1] - x[0] - u * 0.8f, INK, inter6, 0);
+        name(cv, d, 1, 1, (x[0] + x[1] - u * 0.28f) / 2f, u / 2f, u * 0.762f, x[1] - x[0] - u * 0.8f, INK, inter6, 0);
         vgrad(cv, x[1], 0, x[2], u, 0xFFE3E3E3, 0xFFC9C9C9);
         vgrad(cv, x[2], 0, x[3], u, 0xFFD4D4D4, 0xFFBBBBBB);
         if (sc != null) {
@@ -1090,7 +1096,7 @@ public final class CompBug {
         }
         kitRect(cv, ak, x[3], 0, x[4], u);
         hgrad(cv, x[4], 0, x[5], u, ac, (darker(ac, 0.55f) & 0xFFFFFF) | 0x8C000000);
-        words(cv, d.away, (x[4] + x[5]) / 2f, u / 2f, u * 0.762f, x[5] - x[4] - u * 0.6f, INK, inter6, 0);
+        name(cv, d, 2, -1, (x[4] + x[5]) / 2f, u / 2f, u * 0.762f, x[5] - x[4] - u * 0.6f, INK, inter6, 0);
         vgrad(cv, x[6], 0, x[7], u, 0xFFF7F7F7, 0xFFDEDEDE);
         clock(cv, d, x[6], 0, x[7], u, 0, 0xFF121212, u * 0.762f, inter6);
     }
@@ -1121,8 +1127,8 @@ public final class CompBug {
                 tx = l + u * 0.98f;
             }
             int ink = kit.pattern == TilesBoard.Pattern.PLAIN ? inkHi(colour) : kitInk(kit);
-            if (kit.pattern != TilesBoard.Pattern.PLAIN) kitShade(cv, kit, side == 0 ? d.home : d.away, tx, cy, u * 0.717f, rr - tx - u * 1.1f, mont5, -1);
-            words(cv, side == 0 ? d.home : d.away, tx, cy, u * 0.717f, rr - tx - u * 1.1f, ink, mont5, -1);
+            if (kit.pattern != TilesBoard.Pattern.PLAIN) nameShade(cv, kit, d, side + 1, 1, tx, cy, u * 0.717f, rr - tx - u * 1.1f, mont5, -1);
+            name(cv, d, side + 1, 1, tx, cy, u * 0.717f, rr - tx - u * 1.1f, ink, mont5, -1);
             if (sc != null) scoreOne(cv, d, sc[side], side + 1, rr - u * 0.5f, cy, u * 0.768f, ink, mont6);
         }
         if (sc == null) words(cv, d.score, x[4], cy, u * 0.563f, u * 1.5f, INK, mont6, 0);
@@ -1137,8 +1143,8 @@ public final class CompBug {
         rect(cv, x[0], u, x[1], h, 0xFFF4F4F4);
         clock(cv, d, x[0], u, x[1], h, 0, 0xFF111111, u * 0.577f, bcond8);
         rect(cv, x[1], 0, x[2], h, 0xFF0E0F1F);
-        words(cv, d.home, (x[1] + x[2]) / 2f, u / 2f, u * 0.521f, x[2] - x[1] - u * 0.15f, INK, bcond8, 0);
-        words(cv, d.away, (x[1] + x[2]) / 2f, u * 1.5f, u * 0.521f, x[2] - x[1] - u * 0.15f, INK, bcond8, 0);
+        name(cv, d, 1, 1, (x[1] + x[2]) / 2f, u / 2f, u * 0.521f, x[2] - x[1] - u * 0.15f, INK, bcond8, 0);
+        name(cv, d, 2, 1, (x[1] + x[2]) / 2f, u * 1.5f, u * 0.521f, x[2] - x[1] - u * 0.15f, INK, bcond8, 0);
         kitRect(cv, kitOf(d, true), x[2], 0, x[3], u);
         kitRect(cv, kitOf(d, false), x[2], u, x[3], h);
         rect(cv, x[3], 0, x[4], h, 0xFFEFEFEF);
@@ -1158,8 +1164,8 @@ public final class CompBug {
         words(cv, title(d, "LIGA PORTUGAL"), (x[0] + x[1]) / 2f, (low + h) / 2f, (h - low) * 0.5f, x[1] - x[0] - u * 0.14f, INK, mont8, 0);
         vgrad(cv, x[1], 0, x[2], low, 0xFF0D2E73, 0xFF08225A);
         rect(cv, x[1] + u * 0.12f, rh - u * 0.01f, x[2] - u * 0.12f, rh + u * 0.01f, 0xFF3F5DA6);
-        words(cv, d.home, (x[1] + x[2]) / 2f, rh / 2f, u * 0.34f, x[2] - x[1] - u * 0.2f, INK, mont8, 0);
-        words(cv, d.away, (x[1] + x[2]) / 2f, rh * 1.5f, u * 0.34f, x[2] - x[1] - u * 0.2f, INK, mont8, 0);
+        name(cv, d, 1, 1, (x[1] + x[2]) / 2f, rh / 2f, u * 0.34f, x[2] - x[1] - u * 0.2f, INK, mont8, 0);
+        name(cv, d, 2, 1, (x[1] + x[2]) / 2f, rh * 1.5f, u * 0.34f, x[2] - x[1] - u * 0.2f, INK, mont8, 0);
         rect(cv, x[1], low, x[2], h, 0xFFFFFFFF);
         clock(cv, d, x[1], low, x[2], h, 0, 0xFF0D2E73, (h - low) * 0.72f, mont8);
         rect(cv, x[2], 0, x[3], low, 0xFFFFFFFF);
@@ -1188,10 +1194,10 @@ public final class CompBug {
         kitRect(cv, ak, x[2], 0, x[3], h);
         rect(cv, x[1], h - u * 0.06f, x[2], h, darker(hc, 0.3f));
         rect(cv, x[2], h - u * 0.06f, x[3], h, darker(ac, 0.25f));
-        kitShade(cv, hk, d.home, (x[1] + x[2]) / 2f, split / 2f, split * 0.66f, x[2] - x[1] - u * 0.2f, bsemi7, 0);
-        kitShade(cv, ak, d.away, (x[2] + x[3]) / 2f, split / 2f, split * 0.66f, x[3] - x[2] - u * 0.2f, bsemi7, 0);
-        words(cv, d.home, (x[1] + x[2]) / 2f, split / 2f, split * 0.66f, x[2] - x[1] - u * 0.2f, (kitInk(hk) & 0xFFFFFF) | 0xE6000000, bsemi7, 0);
-        words(cv, d.away, (x[2] + x[3]) / 2f, split / 2f, split * 0.66f, x[3] - x[2] - u * 0.2f, (kitInk(ak) & 0xFFFFFF) | 0xE6000000, bsemi7, 0);
+        nameShade(cv, hk, d, 1, 1, (x[1] + x[2]) / 2f, split / 2f, split * 0.66f, x[2] - x[1] - u * 0.2f, bsemi7, 0);
+        nameShade(cv, ak, d, 2, -1, (x[2] + x[3]) / 2f, split / 2f, split * 0.66f, x[3] - x[2] - u * 0.2f, bsemi7, 0);
+        name(cv, d, 1, 1, (x[1] + x[2]) / 2f, split / 2f, split * 0.66f, x[2] - x[1] - u * 0.2f, (kitInk(hk) & 0xFFFFFF) | 0xE6000000, bsemi7, 0);
+        name(cv, d, 2, -1, (x[2] + x[3]) / 2f, split / 2f, split * 0.66f, x[3] - x[2] - u * 0.2f, (kitInk(ak) & 0xFFFFFF) | 0xE6000000, bsemi7, 0);
         float cy = split + (h - split) / 2f - u * 0.03f, size = (h - split) * 0.95f;
         if (sc != null) {
             kitShade(cv, hk, sc[0], (x[1] + x[2]) / 2f, cy, size, x[2] - x[1], bsemi7, 0);
@@ -1212,8 +1218,8 @@ public final class CompBug {
         clock(cv, d, x[0], low, x[1], h, 0, 0xFF111111, (h - low) * 0.72f, mont7);
         rect(cv, x[1], 0, x[2], low, 0xF2222428);
         rect(cv, x[1] + u * 0.15f, rh - u * 0.008f, x[2] - u * 0.1f, rh + u * 0.008f, 0xFF3D4046);
-        words(cv, d.home, x[1] + u * 0.22f, rh / 2f, u * 0.46f, x[2] - x[1] - u, INK, mont7, -1);
-        words(cv, d.away, x[1] + u * 0.22f, rh * 1.5f, u * 0.46f, x[2] - x[1] - u, INK, mont7, -1);
+        name(cv, d, 1, 1, x[1] + u * 0.22f, rh / 2f, u * 0.46f, x[2] - x[1] - u, INK, mont7, -1);
+        name(cv, d, 2, 1, x[1] + u * 0.22f, rh * 1.5f, u * 0.46f, x[2] - x[1] - u, INK, mont7, -1);
         float sx = x[2] - u * 0.38f;
         if (sc != null) {
             scoreOne(cv, d, sc[0], 1, sx, rh / 2f, u * 0.48f, INK, mont7);
@@ -1239,7 +1245,12 @@ public final class CompBug {
             vgrad(cv, nl, t, x[2], b, 0xFF5E636A, 0xFF2B2E33);
             rect(cv, nl, t, x[2], t + u * 0.02f, 0x59FFFFFF);
             String name = i == 0 ? shortName(d.homeName, d.home) : shortName(d.awayName, d.away);
-            smallCaps(cv, name, x[1] + u * 0.1f, cy, u * 0.45f, x[2] - x[1] - u * 0.2f, INK, bsemi7);
+            // the side's red cards after its name, before its score (the name gives way for them)
+            int n = redsOf(d, i + 1);
+            float room = x[2] - x[1] - u * 0.2f, cap = capOf(u * 0.45f, bsemi7);
+            float give = n > 0 ? Math.min(room * 0.7f, RedCards.cardW(cap) * 0.5f + RedCards.groupW(n, cap)) : 0f;
+            float end = smallCaps(cv, name, x[1] + u * 0.1f, cy, u * 0.45f, room - give, INK, bsemi7);
+            if (n > 0) redCards(cv, d, i + 1, end + RedCards.cardW(cap) * 0.5f, cy, cap, INK);
             rect(cv, x[2] + u * 0.04f, t, x[3], b, 0xFF2B2E33);
             vgrad(cv, x[2] + u * 0.07f, t + u * 0.03f, x[3] - u * 0.03f, b - u * 0.03f, 0xFFFFFFFF, 0xFFE2E4E8);
             if (sc != null) scoreOne(cv, d, sc[i], i + 1, (x[2] + x[3]) / 2f + u * 0.02f, cy, u * 0.475f, 0xFF111111, bsemi7);
@@ -1295,7 +1306,11 @@ public final class CompBug {
         cv.drawPath(path, fill);
         fill.setShader(null);
         int ink = y2012 ? 0xFF16245C : INK;
-        words(cv, shortName(d.homeName, d.home), (x[1] + x[2]) / 2f, cy, u * 0.775f, x[2] - x[1] - u * 0.3f, ink, bsemi7, 0);
+        // with its red cards, 2012's home name keeps clear of the swoop at its start
+        float swoop = y2012 && d.homeReds > 0 ? u * 0.3f : 0f;
+        reds(d, 1, 1);
+        words(cv, shortName(d.homeName, d.home), (x[1] + x[2] + swoop) / 2f, cy, u * 0.775f, x[2] - x[1] - u * 0.3f - swoop, ink, bsemi7, 0);
+        reds(d, 2, -1);
         words(cv, shortName(d.awayName, d.away), (x[5] + x[6]) / 2f, cy, u * 0.775f, x[6] - x[5] - u * 0.3f, ink, bsemi7, 0);
         slashes(cv, x[2] + u * 0.08f, bt, bb, hk, y2012);
         slashes(cv, x[4] + u * 0.04f, bt, bb, ak, y2012);
@@ -1386,7 +1401,7 @@ public final class CompBug {
         kitRect(cv, kitOf(d, true), x[0], bt, x[0] + edge, bb);
         rect(cv, x[0] + edge, bt, x[1], bb, 0xFFFFFFFF);
         rect(cv, x[1], bt, x[2], bb, 0xFF38003C);
-        words(cv, d.home, (x[1] + x[2]) / 2f, cy, u * 0.78f, x[2] - x[1] - u * 0.3f, INK, rubik6, 0);
+        name(cv, d, 1, 1, (x[1] + x[2]) / 2f, cy, u * 0.78f, x[2] - x[1] - u * 0.3f, INK, rubik6, 0);
         rect(cv, x[2], bt, x[3], bb, 0xFF00FF85);
         float mid = (x[2] + x[3]) / 2f;
         if (sc != null) {
@@ -1398,7 +1413,7 @@ public final class CompBug {
             words(cv, d.score, mid, cy, u * 0.63f, x[3] - x[2], 0xFF136B36, rubik6, 0);
         }
         rect(cv, x[3], bt, x[4], bb, 0xFF38003C);
-        words(cv, d.away, (x[3] + x[4]) / 2f, cy, u * 0.78f, x[4] - x[3] - u * 0.3f, INK, rubik6, 0);
+        name(cv, d, 2, -1, (x[3] + x[4]) / 2f, cy, u * 0.78f, x[4] - x[3] - u * 0.3f, INK, rubik6, 0);
         rect(cv, x[4], bt, right - edge, bb, 0xFFFFFFFF);
         kitRect(cv, kitOf(d, false), right - edge, bt, right, bb);
         retroMark(cv, d, x[2], 0, x[3], bt + u * 0.04f, retroPurple);
@@ -1422,7 +1437,7 @@ public final class CompBug {
         rect(cv, x[1], 0, x[2], u, LAB_DARK);
         for (int side = 0; side < 2; side++) {
             float l = side == 0 ? x[0] : x[2], rr = side == 0 ? x[1] : x[3], cw = rr - l;
-            lwords(cv, side == 0 ? d.home : d.away, (l + rr) / 2f, u * 0.48f, u * 0.44f, cw - u * 0.3f, FLOOD_INK, outfit, 0, W800, 0.04f);
+            lname(cv, d, side + 1, side == 0 ? 1 : -1, (l + rr) / 2f, u * 0.48f, u * 0.44f, cw - u * 0.3f, FLOOD_INK, outfit, 0, W800, 0.04f);
             kitRect(cv, kitOf(d, side == 0), l + cw * 0.18f, u - u * 0.085f, rr - cw * 0.18f, u);
         }
         digits(cv, d, sc, x[1], x[2], u / 2f, u * 0.44f, INK, outfit, W800, 0.04f, "–", 0.7f);
@@ -1482,14 +1497,14 @@ public final class CompBug {
         block(cv, x[2], 0, x[3], u, d.stoppage ? RED : LAB_DARK, rad, false, true);
         int hi = kitInk(hk), ai = kitInk(ak);
         float hn = x[1] - u * 0.7f - num / 2f, an = x[1] + u * 0.4f + num / 2f;
-        kitShade(cv, hk, d.home, x[0] + u * 0.5f, cy, u * 0.42f, hn - num / 2f - x[0] - u * 0.7f, outfit, -1);
-        kitShade(cv, ak, d.away, x[2] - u * 0.5f, cy, u * 0.42f, x[2] - u * 0.7f - (an + num / 2f), outfit, 1);
+        nameShade(cv, hk, d, 1, 1, x[0] + u * 0.5f, cy, u * 0.42f, hn - num / 2f - x[0] - u * 0.7f, outfit, -1);
+        nameShade(cv, ak, d, 2, -1, x[2] - u * 0.5f, cy, u * 0.42f, x[2] - u * 0.7f - (an + num / 2f), outfit, 1);
         if (sc != null) {
             kitShade(cv, hk, sc[0], hn, cy, u * 0.55f, num * 2f, outfit, 0);
             kitShade(cv, ak, sc[1], an, cy, u * 0.55f, num * 2f, outfit, 0);
         }
-        lwords(cv, d.home, x[0] + u * 0.5f, cy, u * 0.42f, hn - num / 2f - x[0] - u * 0.7f, hi, outfit, -1, W800, 0.04f);
-        lwords(cv, d.away, x[2] - u * 0.5f, cy, u * 0.42f, x[2] - u * 0.7f - (an + num / 2f), ai, outfit, 1, W800, 0.04f);
+        lname(cv, d, 1, 1, x[0] + u * 0.5f, cy, u * 0.42f, hn - num / 2f - x[0] - u * 0.7f, hi, outfit, -1, W800, 0.04f);
+        lname(cv, d, 2, -1, x[2] - u * 0.5f, cy, u * 0.42f, x[2] - u * 0.7f - (an + num / 2f), ai, outfit, 1, W800, 0.04f);
         if (sc != null) {
             wght = W800;
             scoreOne(cv, d, sc[0], 1, hn, cy, u * 0.55f, hi, outfit);
@@ -1530,10 +1545,10 @@ public final class CompBug {
             float s = u * 0.56f;
             mark(cv, (x[0] + x[1]) / 2f - s / 2f, cy - s / 2f, s, INK, 0xFF8C3FB0);
         }
-        lwords(cv, d.home, (x[1] + x[2]) / 2f, cy, u * 0.5f, x[2] - x[1] - u * 0.3f, INK, outfit, 0, W760, 0.06f);
+        lname(cv, d, 1, 1, (x[1] + x[2]) / 2f, cy, u * 0.5f, x[2] - x[1] - u * 0.3f, INK, outfit, 0, W760, 0.06f);
         rect(cv, x[2], 0, x[3], u, 0xFFFFFFFF);
         digits(cv, d, sc, x[2], x[3], cy, u * 0.5f, LAB_DARK, outfit, W800, 0.06f, "–", 1f);
-        lwords(cv, d.away, (x[3] + x[4]) / 2f, cy, u * 0.5f, x[4] - x[3] - u * 0.3f, INK, outfit, 0, W760, 0.06f);
+        lname(cv, d, 2, -1, (x[3] + x[4]) / 2f, cy, u * 0.5f, x[4] - x[3] - u * 0.3f, INK, outfit, 0, W760, 0.06f);
         if (d.stoppage) block(cv, x[4], 0, right, u, RED, rad, false, true);
         lwords(cv, minuteMark(d.clock), (x[4] + right) / 2f, cy, u * 0.46f, right - x[4] - u * 0.3f, d.stoppage ? INK : 0xFFCFD5E4,
                 mono, 0, W760, 0f);
@@ -1563,9 +1578,9 @@ public final class CompBug {
                 kitOverPath(cv, kit, 0f);
             }
             if (side == 0) {
-                lwords(cv, d.home, l + u * 0.35f, cy, u * 0.4f, dcx - disc / 2f - l - u * 0.5f, INK, outfit, -1, W760, 0.04f);
+                lname(cv, d, 1, 1, l + u * 0.35f, cy, u * 0.4f, dcx - disc / 2f - l - u * 0.5f, INK, outfit, -1, W760, 0.04f);
             } else {
-                lwords(cv, d.away, rr - u * 0.35f, cy, u * 0.4f, rr - u * 0.5f - (dcx + disc / 2f), INK, outfit, 1, W760, 0.04f);
+                lname(cv, d, 2, -1, rr - u * 0.35f, cy, u * 0.4f, rr - u * 0.5f - (dcx + disc / 2f), INK, outfit, 1, W760, 0.04f);
             }
             if (sc != null) {
                 wght = W800;
@@ -1595,14 +1610,14 @@ public final class CompBug {
         cv.drawRoundRect(r, rad - edge, rad - edge, fill);
         if (d.stoppage) rect(cv, x[3] + gap / 4f, edge * 2f, right - edge * 2f, u - edge * 2f, 0xFF3A0B06);
         text.setShadowLayer(u * 0.14f, 0, 0, 0xE6FFB21E);
-        lwords(cv, d.home, (x[0] + pad + x[1] - gap / 2f) / 2f, cy, u * 0.44f, 0, AMBER, mono, 0, W760, 0.12f);
+        lname(cv, d, 1, 1, (x[0] + pad + x[1] - gap / 2f) / 2f, cy, u * 0.44f, d.homeReds > 0 ? x[1] - gap / 2f - x[0] - pad : 0, AMBER, mono, 0, W760, 0.12f);
         // Half time on a ground's screen: the figures lit amber blocks, dark in them.
         faceGround = AMBER;
         faceInk = 0xFF050505;
         digits(cv, d, sc, x[1] + gap / 2f, x[2] - gap / 2f, cy, u * 0.62f, AMBER, mono, W760, 0.12f, "-", 1f);
         faceGround = 0;
         faceInk = 0;
-        lwords(cv, d.away, (x[2] + gap / 2f + x[3] - gap / 2f) / 2f, cy, u * 0.44f, 0, AMBER, mono, 0, W760, 0.12f);
+        lname(cv, d, 2, -1, (x[2] + gap / 2f + x[3] - gap / 2f) / 2f, cy, u * 0.44f, d.awayReds > 0 ? x[3] - x[2] - gap : 0, AMBER, mono, 0, W760, 0.12f);
         text.setShadowLayer(u * 0.14f, 0, 0, 0xE6FF5A3C);
         lwords(cv, minuteMark(d.clock), (x[3] + gap / 2f + right - pad) / 2f, cy, u * 0.44f, right - x[3] - pad, LED_RED, mono, 0, W760, 0.12f);
         text.clearShadowLayer();
@@ -1765,8 +1780,8 @@ public final class CompBug {
         }
         TilesBoard.Kit hk = kitOf(d, true), ak = kitOf(d, false);
         float lit = d.glowSide == 1 ? Math.max(0f, Math.min(1f, d.glow)) : 0f, lit2 = d.glowSide == 2 ? Math.max(0f, Math.min(1f, d.glow)) : 0f;
-        tile(cv, lLeft, 0, u, ph.tiles * (1f + 0.05f * lit), hk, d.homeCrest, d.home);
-        tile(cv, rLeft, 0, u, ph.tiles * (1f + 0.05f * lit2), ak, d.awayCrest, d.away);
+        tile(cv, lLeft, 0, u, ph.tiles * (1f + 0.05f * lit), hk, d.homeCrest, d.home, d, 1);
+        tile(cv, rLeft, 0, u, ph.tiles * (1f + 0.05f * lit2), ak, d.awayCrest, d.away, d, 2);
         cv.restoreToCount(saved);
     }
 
@@ -2096,8 +2111,11 @@ public final class CompBug {
         cv.drawRoundRect(r, h * 0.3f, h * 0.3f, fill);
     }
 
-    /** One tile at (left, top), size across, scaled about its middle: shadow, the kit, a gloss, its crest (else its code). */
-    private void tile(Canvas cv, float left, float top, float s, float scale, TilesBoard.Kit kit, Bitmap crest, String code) {
+    /**
+     * One tile at (left, top), size across, scaled about its middle: shadow, the kit, a gloss, its crest (else its code); a
+     * side's (1 home, 2 away) red cards in it on the side towards the panel, the crest giving way for them.
+     */
+    private void tile(Canvas cv, float left, float top, float s, float scale, TilesBoard.Kit kit, Bitmap crest, String code, Data d, int side) {
         if (scale <= 0.01f) return;
         float rad = s * TilesBoard.RADIUS, cx = left + s / 2f, cy = top + s / 2f;
         cv.save();
@@ -2114,15 +2132,21 @@ public final class CompBug {
         pattern(cv, kit, left, top, s);
         cv.restore();
         float pad = s * 0.14f;
-        if (crest != null && !crest.isRecycled() && fit(crest, left, top, left + s, top + s, pad, 0.5f)) {
+        int toward = side == 1 ? 1 : -1;
+        float cap = redsOf(d, side) > 0 ? capOf(s * 0.34f, outfit) : 0f;
+        float[] room = crestRoom(d, side, toward, left + pad * 0.6f, left + s - pad * 0.6f, cap);
+        float cl = room == null ? left : room[0] - pad * 0.4f, cr = room == null ? left + s : room[1] + pad * 0.4f;
+        if (crest != null && !crest.isRecycled() && fit(crest, cl, top, cr, top + s, pad, 0.5f)) {
             // bare: the crest alone, no disc; where it would not stand out from the kit, a soft glow round its own shape
             int glow = TilesBoard.crestGlow(kit, toneOf(crest));
             if (glow != 0) glowAround(cv, crest, r, s * 0.022f, glow == TilesBoard.GLOW_LIGHT ? glowLight : glowDark);
             cv.drawBitmap(crest, null, r, img);
+            if (room != null) redCards(cv, d, side, room[2], cy, cap * room[3], TilesBoard.codeInk(kit).ink);
         } else {
             wght = W800;
             TextInk.Pick ci = TilesBoard.codeInk(kit);
             shade(cv, ci.scrim, cx, cy, Math.min(s * 0.84f, tw(code, s * 0.34f, outfit) + s * 0.2f), s * 0.44f, 1f);
+            reds(d, side, toward);
             words(cv, code, cx, cy, s * 0.34f, s * 0.8f, ci.ink, outfit, 0);
             wght = W760;
         }
@@ -2422,12 +2446,13 @@ public final class CompBug {
     }
 
     /** A club's block in its kit (its body lit from its top, its pattern over it), its code on it in the kit's ink. */
-    private void team(Canvas cv, String code, float l, float t, float rr, float b, TilesBoard.Kit kit, float size, Typeface tf) {
+    private void team(Canvas cv, Data d, int side, float l, float t, float rr, float b, TilesBoard.Kit kit, float size, Typeface tf) {
         int colour = solid(kit.body);
         vgrad(cv, l, t, rr, b, lighter(colour, 0.1f), darker(colour, 0.12f));
         kitOver(cv, kit, l, t, rr, b, 0f);
-        kitShade(cv, kit, code, (l + rr) / 2f, (t + b) / 2f, size, rr - l - (b - t) * 0.3f, tf, 0);
-        words(cv, code, (l + rr) / 2f, (t + b) / 2f, size, rr - l - (b - t) * 0.3f, kitInk(kit), tf, 0);
+        int toward = side == 1 ? 1 : -1;
+        nameShade(cv, kit, d, side, toward, (l + rr) / 2f, (t + b) / 2f, size, rr - l - (b - t) * 0.3f, tf, 0);
+        name(cv, d, side, toward, (l + rr) / 2f, (t + b) / 2f, size, rr - l - (b - t) * 0.3f, kitInk(kit), tf, 0);
     }
 
     /** Pure: extra time on the clock (its words set, not in added time's red nor before kick-off). */
@@ -2612,11 +2637,28 @@ public final class CompBug {
      * their capitals' middle on cy.
      */
     private void words(Canvas cv, String s, float x, float cy, float size, float maxW, int colour, Typeface tf, int align) {
+        // a club's name with its red cards beside it (reds(): this call's alone)
+        Data rd = redData;
+        int side = redSide, toward = redToward;
+        redSide = 0;
+        redData = null;
         if (s == null || s.isEmpty() || size <= 1f) return;
         text.setTypeface(face(tf));
         text.setTextSize(size);
         text.setLetterSpacing(spacing);
         float tw = text.measureText(s);
+        int n = redsOf(rd, side);
+        if (n > 0) {
+            text.getTextBounds("H8", 0, 2, bounds);
+            float cap = -bounds.top;
+            float[] pl = RedCards.place(tw, x, maxW, align, toward, n, cap);
+            if (pl[1] < tw) text.setTextSize(size * pl[1] / tw);
+            text.getTextBounds("H8", 0, 2, bounds);
+            text.setColor(colour);
+            cv.drawText(s, pl[0], cy + (-bounds.top) / 2f, text);
+            RedCards.draw(cv, pl[2], cy, cap * pl[3], n, side == 1 ? rd.homeRedIn : rd.awayRedIn, colour);
+            return;
+        }
         if (maxW > 1f && tw > maxW) {
             text.setTextSize(size * maxW / tw);
             tw = maxW;
@@ -2628,9 +2670,92 @@ public final class CompBug {
         cv.drawText(s, left, base, text);
     }
 
-    /** Words in small capitals (each word's first letter full height, the rest smaller), from x: the 2004 board's names. */
-    private void smallCaps(Canvas cv, String s, float x, float cy, float size, float maxW, int colour, Typeface tf) {
-        if (s == null || s.isEmpty()) return;
+    // ---- the red cards beside a club's name ----------------------------------------------------------------------------
+
+    /** The club whose name the next words() draws (1 home, 2 away; 0 none) and the way its red cards go (1 right, -1 left). */
+    private Data redData;
+    private int redSide, redToward;
+
+    /** The next name words() draws is side's (1 home, 2 away), its red cards (RedCards) beside it toward 1 right or -1 left. */
+    void reds(Data d, int side, int toward) {
+        redData = d;
+        redSide = side;
+        redToward = toward;
+    }
+
+    /** A side's red cards (1 home, 2 away) as the data has them; 0 for none. */
+    static int redsOf(Data d, int side) {
+        return d == null ? 0 : side == 1 ? d.homeReds : side == 2 ? d.awayReds : 0;
+    }
+
+    /** A club's name (side 1 home, 2 away) as words() draws it, its red cards beside it on the toward side (1 right, -1 left). */
+    private void name(Canvas cv, Data d, int side, int toward, float x, float cy, float size, float maxW, int colour, Typeface tf, int align) {
+        reds(d, side, toward);
+        words(cv, side == 1 ? d.home : d.away, x, cy, size, maxW, colour, tf, align);
+    }
+
+    /** A club's name as lwords() draws it (a Lab look's weight and spacing), its red cards beside it. */
+    void lname(Canvas cv, Data d, int side, int toward, float x, float cy, float size, float maxW, int colour, Typeface tf, int align,
+            String weight, float em) {
+        lname(cv, d, side, toward, side == 1 ? d.home : d.away, x, cy, size, maxW, colour, tf, align, weight, em);
+    }
+
+    /** The same for the words s given as the side's name (its short or full name: TeamNames). */
+    void lname(Canvas cv, Data d, int side, int toward, String s, float x, float cy, float size, float maxW, int colour, Typeface tf,
+            int align, String weight, float em) {
+        wght = weight;
+        spacing = em;
+        reds(d, side, toward);
+        words(cv, s, x, cy, size, maxW, colour, tf, align);
+        wght = W760;
+        spacing = 0f;
+    }
+
+    /** kitShade() under a club's name drawn by name(): where the name stands once its red cards are beside it. */
+    private void nameShade(Canvas cv, TilesBoard.Kit kit, Data d, int side, int toward, float x, float cy, float size, float room, Typeface tf,
+            int align) {
+        String s = side == 1 ? d.home : d.away;
+        int n = redsOf(d, side);
+        if (n <= 0 || s == null || s.isEmpty()) {
+            kitShade(cv, kit, s, x, cy, size, room, tf, align);
+            return;
+        }
+        float[] pl = RedCards.place(tw(s, size, tf), x, room, align, toward, n, capOf(size, tf));
+        // the name alone from its own left, as wide as it is drawn
+        kitShade(cv, kit, s, pl[0], cy, size * Math.min(1f, pl[1] / Math.max(1f, tw(s, size, tf))), pl[1] + 1f, tf, -1);
+    }
+
+    /** The capitals' height of tf at size, as words() measures them. */
+    float capOf(float size, Typeface tf) {
+        text.setTypeface(face(tf));
+        text.setTextSize(size);
+        text.setLetterSpacing(spacing);
+        text.getTextBounds("H8", 0, 2, bounds);
+        return -bounds.top;
+    }
+
+    /**
+     * A crest's box (l..rr) with room made in it for a side's red cards on the toward side (1 right, -1 left), capitals
+     * cap high: {the crest's left, its right, the cards' left, their scale}; the crest gives way (keeping its middle third
+     * at least), never the cards. Null when the side has none.
+     */
+    static float[] crestRoom(Data d, int side, int toward, float l, float rr, float cap) {
+        int n = redsOf(d, side);
+        if (n <= 0 || rr <= l) return null;
+        float[] pl = RedCards.place(rr - l, toward >= 0 ? l : rr, rr - l, toward >= 0 ? -1 : 1, toward, n, cap);
+        return new float[]{pl[0], pl[0] + pl[1], pl[2], pl[3]};
+    }
+
+    /** The red cards of a side (1 home, 2 away) drawn from left, their middles on cy, capitals cap high (scaled). */
+    void redCards(Canvas cv, Data d, int side, float left, float cy, float cap, int ink) {
+        int n = redsOf(d, side);
+        if (n > 0) RedCards.draw(cv, left, cy, cap, n, side == 1 ? d.homeRedIn : d.awayRedIn, ink);
+    }
+
+    /**
+     * Words in small capitals (each word's first letter full height, the rest smaller), from x: the 2004 board's names. */
+    private float smallCaps(Canvas cv, String s, float x, float cy, float size, float maxW, int colour, Typeface tf) {
+        if (s == null || s.isEmpty()) return x;
         String up = s.toUpperCase(Locale.ROOT);
         float small = size * 0.8f, w = 0;
         boolean start = true;
@@ -2654,6 +2779,7 @@ public final class CompBug {
             at += text.measureText(one);
             start = !Character.isLetter(ch);
         }
+        return at;
     }
 
     // ---- the logos' emblems -----------------------------------------------------------------------------------------
