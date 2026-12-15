@@ -2560,6 +2560,11 @@ final class ScoreOverlay implements ScoreBoard.Source {
         return true;
     }
 
+    /** The logo's menu in place of the scoreboard's (the scoreboard menu's Logo details). */
+    void openLogoMenu() {
+        openMenu(OverlayMenu.LOGO);
+    }
+
     /** Never in the small window, nor while Move and resize is open. */
     private void openMenu(int which) {
         if (inPip || editing || a.isFinishing()) return;

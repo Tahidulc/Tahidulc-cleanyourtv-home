@@ -468,15 +468,17 @@ public class TilesAlertsTest {
         assertEquals(TilesBoard.watchedColour(CompBug.forGame("esp.1", "LaLiga"), "LaLiga") & 0xFFFFFF, ground & 0xFFFFFF);
     }
 
-    /** The scoreboard and logo menu open over a Tiles board with its size lines on top (written when PREVIEW_OUT names a folder). */
-    @Test public void theMenuOpenWithTheSizeLinesOnTop() throws Exception {
+    /** The scoreboard and logo menu open over a Tiles board, its home page and quick controls (written when PREVIEW_OUT names a folder). */
+    @Test public void theMenuOpensOnItsHomePage() throws Exception {
         BoardLayer l = layer(BoardBug.Style.TILES);
         long now = System.currentTimeMillis();
         l.preview(game(), Collections.singletonList(new BoardClock.Reading(now - 3_000L, 1, 0, Game.LIVE, false, 67 * 60, "68'")), now, 0, null, true, false);
         l.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
         l.layout(0, 0, 1920, 1080);
         assertTrue(l.menu.open);
-        assertEquals(BoardMenu.M_SIZE, l.menu.at);
+        // the remote on the first quick control, Scoreboard
+        assertEquals(BoardMenu.M_BOARD, l.menu.at);
+        assertEquals(BoardMenu.HOME, l.menu.page);
         String dir = System.getProperty("preview.out", "");
         if (dir.isEmpty()) return;
         Bitmap b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);

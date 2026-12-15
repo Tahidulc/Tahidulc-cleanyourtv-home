@@ -173,10 +173,9 @@ public class HoldOkMenuTest {
         assertTrue(b.coverUp());
     }
 
-    /** Down along the menu to a line. */
+    /** The remote walked to a setting, with the keys a person presses (MenuWalk). */
     private static void downTo(TvActivity a, BoardLayer b, int line) {
-        while (BoardMenu.seqPos(b.menu.at) < BoardMenu.seqPos(line)) press(a, KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals(line, b.menu.at);
+        MenuWalk.to(b.menu, line, code -> press(a, code));
     }
 
     // ---- the pure parts ------------------------------------------------------------------------------------------------
@@ -257,7 +256,7 @@ public class HoldOkMenuTest {
                 "Up next:  ‹  On  ›  ·  the next game, near the end",
                 "My team:  ‹  Off  ›  ·  the board in its colours when it plays",
                 "Coming up pop-ups:  ‹  On  ›  ·  games on your channels, before and after a match",
-                "Logo cover only during matches:  ‹  Off  ›  ·  the channel's own logo between them"}, BoardMenu.menuLines(m));
+                "Logo cover only in matches:  ‹  Off  ›"}, BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));
         assertEquals("Live, no delay", BoardMenu.usualWords(0));
@@ -311,7 +310,9 @@ public class HoldOkMenuTest {
         assertTrue(b.menuOpen());
         assertTrue(b.takesKeys());
         assertEquals(LiveScreen.NONE, mode(live));
-        assertEquals(0, b.menu.at);
+        // The home page, the remote on the first quick control: Scoreboard.
+        assertEquals(BoardMenu.HOME, b.menu.page);
+        assertEquals(BoardMenu.M_BOARD, b.menu.at);
         BoardMenu.MenuState m = b.menuState();
         assertTrue(m.note, m.note.startsWith("No match on this channel now"));
         assertEquals(ChannelEditsName.of(ch.get(2)), m.channel);
@@ -320,21 +321,21 @@ public class HoldOkMenuTest {
         assertTrue(b.menuOpen());
         assertEquals(LiveScreen.NONE, mode(live));
 
-        // The size lines are first (the menu opens on them); the two switches work on any channel, kept for the next match.
-        assertTrue(BoardMenu.sizeLine(b.menu.at));
-        downTo(a, b, BoardMenu.M_BOARD);
-        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        // The two switches work on any channel with OK, kept for the next match.
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(BoardPrefs.on(app));
-        assertEquals("Scoreboard:  ‹  Off  ›", BoardMenu.menuLines(b.menuState())[BoardMenu.M_BOARD]);
-        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals("Off", BoardMenu.value(b.menuState(), BoardMenu.M_BOARD));
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(BoardPrefs.on(app));
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals(BoardMenu.M_LOGO, b.menu.at);
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(BoardPrefs.logoOn(app));
         assertEquals("Logo's cover:  ‹  Off  ›", BoardMenu.menuLines(b.menuState())[BoardMenu.M_LOGO]);
-        // Up stops at the first line, as the launcher's.
-        for (int i = 0; i < BoardMenu.LINES; i++) press(a, KeyEvent.KEYCODE_DPAD_UP);
-        assertEquals(0, b.menu.at);
+        // Up and Left stop at the grid's edges.
+        for (int i = 0; i < 6; i++) press(a, KeyEvent.KEYCODE_DPAD_UP);
+        press(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertEquals(BoardMenu.M_BOARD, b.menu.at);
 
         // Back closes it; the picture plain again.
         press(a, KeyEvent.KEYCODE_BACK);
@@ -365,11 +366,12 @@ public class HoldOkMenuTest {
         assertFalse(b.menuState().coverHere);
         assertFalse(BoardMenu.shown(b.menuState(), BoardMenu.M_COVER_REMOVE));
         downTo(a, b, BoardMenu.M_COVER_LINE_UP);
+        assertEquals(BoardMenu.P_LOGO, b.menu.page);
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals(BoardMenu.M_COVER_MATCHES, b.menu.at);
-        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals(BoardMenu.M_LOGO_LOOK, b.menu.at);
+        assertEquals(BoardMenu.M_MOVE_LOGO, b.menu.at);
         press(a, KeyEvent.KEYCODE_DPAD_UP);
+        assertEquals(BoardMenu.M_COVER_LINE_UP, b.menu.at);
+        // Up stops at a page's first row.
         press(a, KeyEvent.KEYCODE_DPAD_UP);
         assertEquals(BoardMenu.M_COVER_LINE_UP, b.menu.at);
         // OK: the menu away, the cover being lined up with the remote; OK sizes it, OK keeps it.
@@ -387,6 +389,7 @@ public class HoldOkMenuTest {
         assertTrue(b.menuOpen());
         assertTrue(b.menuState().coverHere);
         assertEquals(BoardMenu.COVER_LINE_UP_AGAIN, BoardMenu.menuLines(b.menuState())[BoardMenu.M_COVER_LINE_UP]);
+        assertEquals("Line up logo cover again", BoardMenu.title(b.menuState(), BoardMenu.M_COVER_LINE_UP));
         downTo(a, b, BoardMenu.M_COVER_REMOVE);
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(b.menuOpen());
@@ -394,60 +397,201 @@ public class HoldOkMenuTest {
         assertFalse(cover.aligning());
     }
 
-    @Test public void theMenusLinesSkipRemoveWithNoCover() {
+    @Test public void theLogoPageSkipsRemoveWithNoCover() {
         BoardMenu.MenuState m = new BoardMenu.MenuState();
-        // Only during matches sits with the cover's lines (its id after the last), Remove skipped with no cover.
-        assertEquals(BoardMenu.M_COVER_MATCHES, BoardMenu.nextShown(m, BoardMenu.M_COVER_LINE_UP, 1));
-        assertEquals(BoardMenu.M_LOGO_LOOK, BoardMenu.nextShown(m, BoardMenu.M_COVER_MATCHES, 1));
-        assertEquals(BoardMenu.M_COVER_LINE_UP, BoardMenu.nextShown(m, BoardMenu.M_COVER_MATCHES, -1));
-        assertEquals(BoardMenu.M_COVER_MATCHES, BoardMenu.nextShown(m, BoardMenu.M_LOGO_LOOK, -1));
-        assertEquals(BoardMenu.LINES - 1, BoardMenu.order(m).length);
-        assertEquals(0, BoardMenu.nextShown(m, 0, -1));
-        assertEquals(BoardMenu.M_COMING_UP, BoardMenu.nextShown(m, BoardMenu.M_COMING_UP, 1));
+        int p = BoardMenu.P_LOGO;
+        assertEquals(BoardMenu.M_MOVE_LOGO, BoardMenu.rowMove(m, p, BoardMenu.M_COVER_LINE_UP, 1));
+        assertEquals(BoardMenu.M_COVER_LINE_UP, BoardMenu.rowMove(m, p, BoardMenu.M_MOVE_LOGO, -1));
+        assertEquals(BoardMenu.M_COVER_LINE_UP, BoardMenu.rowMove(m, p, BoardMenu.M_COVER_LINE_UP, -1));
+        assertEquals(BoardMenu.M_LOGO_MARKS, BoardMenu.rowMove(m, p, BoardMenu.M_LOGO_MARKS, 1));
+        assertFalse(BoardMenu.shown(m, BoardMenu.M_COVER_REMOVE));
         m.coverHere = true;
-        assertEquals(BoardMenu.M_COVER_REMOVE, BoardMenu.nextShown(m, BoardMenu.M_COVER_LINE_UP, 1));
-        assertEquals(BoardMenu.M_COVER_MATCHES, BoardMenu.nextShown(m, BoardMenu.M_COVER_REMOVE, 1));
-        assertEquals(BoardMenu.LINES, BoardMenu.order(m).length);
-        // Every line once in the order shown.
-        assertEquals(BoardMenu.LINES, BoardMenu.SEQ.length);
-        assertEquals(62, BoardMenu.M_COVER_MATCHES);
-        assertEquals(BoardMenu.M_COVER_REMOVE + 1, BoardMenu.seqPos(BoardMenu.M_COVER_MATCHES));
-        java.util.Set<Integer> all = new java.util.HashSet<>();
-        for (int i : BoardMenu.SEQ) all.add(i);
-        assertEquals(BoardMenu.LINES, all.size());
-        assertEquals("Logo cover only during matches:  ‹  Off  ›  ·  the channel's own logo between them",
-                BoardMenu.menuLines(m)[BoardMenu.M_COVER_MATCHES]);
-        m.coverMatches = true;
-        assertTrue(BoardMenu.menuLines(m)[BoardMenu.M_COVER_MATCHES].contains("‹  On  ›"));
+        assertEquals(BoardMenu.M_COVER_REMOVE, BoardMenu.rowMove(m, p, BoardMenu.M_COVER_LINE_UP, 1));
     }
 
-    @Test public void onlyDuringMatchesIsSwitchedFromTheMenuAndKept() {
+    // ---- the home page, its eight pages, every setting in one place -----------------------------------------------------
+
+    @Test public void everySettingIsInExactlyOnePlace() {
+        // every one of the flat menu's 62 lines (and Only in matches), in one place each
+        for (int line = 0; line < BoardMenu.LINES; line++) {
+            assertEquals("line " + line + ": " + BoardMenu.menuLines(new BoardMenu.MenuState())[line], 1, BoardMenu.places(line));
+            assertFalse(BoardMenu.where(line).isEmpty());
+            assertFalse("a name for " + line, BoardMenu.title(new BoardMenu.MenuState(), line).isEmpty());
+            int page = BoardMenu.pageOf(line);
+            assertTrue(BoardMenu.onPage(page, line));
+        }
+        assertEquals(62, BoardMenu.M_COVER_MATCHES);
+        // and nothing else: the quick controls and the pages' rows are all settings
+        int n = BoardMenu.QUICK.length;
+        for (int p = 0; p < BoardMenu.TILES; p++) n += BoardMenu.PAGES[p].length;
+        n += BoardMenu.PAGES[BoardMenu.P_BOARD_SIZE].length - 1 + BoardMenu.PAGES[BoardMenu.P_LOGO_SIZE].length - 1;
+        assertEquals(BoardMenu.LINES, n);
+        // where the family looks for them
+        assertEquals("Quick controls", BoardMenu.where(BoardMenu.M_BOARD));
+        assertEquals("Board size editor", BoardMenu.where(BoardMenu.M_WIDTH));
+        assertEquals("Logo size editor", BoardMenu.where(BoardMenu.M_LOGO_HEIGHT));
+        assertEquals("Notifications", BoardMenu.where(BoardMenu.M_COMING_UP));
+        assertEquals("Sound", BoardMenu.where(BoardMenu.M_SWISH));
+        assertEquals("Before kick-off", BoardMenu.where(BoardMenu.M_PREDICT));
+        assertEquals("During the match", BoardMenu.where(BoardMenu.M_MATCH));
+        assertEquals("After the match", BoardMenu.where(BoardMenu.M_FT_CARD));
+        assertEquals("Timing", BoardMenu.where(BoardMenu.M_NOW));
+        assertEquals("Logo details", BoardMenu.where(BoardMenu.M_MOVE_LOGO));
+        assertEquals("More", BoardMenu.where(BoardMenu.M_TRY));
+    }
+
+    @Test public void theGridGoesAcrossTheCardsAndTilesStoppingAtItsEdges() {
+        assertEquals(BoardMenu.M_LOOK, BoardMenu.gridMove(BoardMenu.M_BOARD, KeyEvent.KEYCODE_DPAD_RIGHT));
+        assertEquals(BoardMenu.M_BOARD, BoardMenu.gridMove(BoardMenu.M_BOARD, KeyEvent.KEYCODE_DPAD_LEFT));
+        assertEquals(BoardMenu.M_BOARD, BoardMenu.gridMove(BoardMenu.M_BOARD, KeyEvent.KEYCODE_DPAD_UP));
+        assertEquals(BoardMenu.M_LOGO, BoardMenu.gridMove(BoardMenu.M_BOARD, KeyEvent.KEYCODE_DPAD_DOWN));
+        assertEquals(BoardMenu.M_MOVE, BoardMenu.gridMove(BoardMenu.M_MOVE, KeyEvent.KEYCODE_DPAD_RIGHT));
+        assertEquals(BoardMenu.TILE + BoardMenu.P_NOTIFY, BoardMenu.gridMove(BoardMenu.M_LOGO, KeyEvent.KEYCODE_DPAD_DOWN));
+        assertEquals(BoardMenu.TILE + BoardMenu.P_DURING, BoardMenu.gridMove(BoardMenu.M_COVER_MATCHES, KeyEvent.KEYCODE_DPAD_DOWN));
+        assertEquals(BoardMenu.TILE + BoardMenu.P_AFTER, BoardMenu.gridMove(BoardMenu.TILE + BoardMenu.P_NOTIFY, KeyEvent.KEYCODE_DPAD_DOWN));
+        assertEquals(BoardMenu.TILE + BoardMenu.P_MORE, BoardMenu.gridMove(BoardMenu.TILE + BoardMenu.P_MORE, KeyEvent.KEYCODE_DPAD_DOWN));
+        assertEquals(BoardMenu.TILE + BoardMenu.P_MORE, BoardMenu.gridMove(BoardMenu.TILE + BoardMenu.P_MORE, KeyEvent.KEYCODE_DPAD_RIGHT));
+        assertEquals(BoardMenu.M_LOGO_SIZE, BoardMenu.gridMove(BoardMenu.TILE + BoardMenu.P_BEFORE, KeyEvent.KEYCODE_DPAD_UP));
+        // the choices step with Left and Right; the switches, Move board and the tiles go across
+        assertTrue(BoardMenu.stepsOnHome(BoardMenu.M_LOOK) && BoardMenu.stepsOnHome(BoardMenu.M_SIZE)
+                && BoardMenu.stepsOnHome(BoardMenu.M_LOGO_LOOK) && BoardMenu.stepsOnHome(BoardMenu.M_LOGO_SIZE));
+        assertFalse(BoardMenu.stepsOnHome(BoardMenu.M_BOARD) || BoardMenu.stepsOnHome(BoardMenu.M_MOVE)
+                || BoardMenu.stepsOnHome(BoardMenu.M_COVER_MATCHES) || BoardMenu.stepsOnHome(BoardMenu.TILE));
+        // Back: a page to its tile, an editor to its card
+        assertEquals(BoardMenu.TILE + BoardMenu.P_TIMING, BoardMenu.backTo(BoardMenu.P_TIMING));
+        assertEquals(BoardMenu.M_SIZE, BoardMenu.backTo(BoardMenu.P_BOARD_SIZE));
+        assertEquals(BoardMenu.M_LOGO_SIZE, BoardMenu.backTo(BoardMenu.P_LOGO_SIZE));
+        // what the rows say
+        BoardMenu.MenuState m = new BoardMenu.MenuState();
+        m.boardWidth = 130;
+        assertEquals("100%  ·  W 130%", BoardMenu.cardValue(m, BoardMenu.M_SIZE));
+        assertEquals(BoardMenu.SWITCH, BoardMenu.kind(BoardMenu.M_TICKER));
+        assertEquals(BoardMenu.ACTION, BoardMenu.kind(BoardMenu.M_TRY));
+        assertEquals(BoardMenu.CHOICE, BoardMenu.kind(BoardMenu.M_SOUND));
+        assertEquals("Off", BoardMenu.value(m, BoardMenu.M_TICKER));
+        assertEquals("Other games today along the bottom", BoardMenu.desc(m, BoardMenu.M_TICKER));
+        assertEquals(1f, BoardMenu.glide(BoardMenu.GLIDE_MS), 1e-6f);
+        assertEquals(0f, BoardMenu.glide(0), 1e-6f);
+    }
+
+    @Test public void tilesOpenTheirPagesAndBackGoesHomeThenCloses() {
         TvActivity a = tv.get();
         LiveScreen live = plainPlayback(2);
         BoardLayer b = board(live);
-        assertFalse(com.gathin.broadcast.CoverSpots.matchesOnly(a));
         hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
-        assertTrue(b.menuOpen());
-        assertFalse(b.menuState().coverMatches);
-        downTo(a, b, BoardMenu.M_COVER_MATCHES);
+        // Down twice: the first tile, Notifications; Right along the tiles to During the match.
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals(BoardMenu.TILE + BoardMenu.P_NOTIFY, b.menu.at);
+        for (int i = 0; i < 3; i++) press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals(BoardMenu.TILE + BoardMenu.P_DURING, b.menu.at);
+        // OK opens it on its first row; Down along it, Left and Right change the row.
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(BoardMenu.P_DURING, b.menu.page);
+        assertEquals(BoardMenu.M_STATS, b.menu.at);
+        for (int i = 0; i < 6; i++) press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals(BoardMenu.M_TICKER, b.menu.at);
+        boolean ticker = b.menuState().ticker;
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertTrue(com.gathin.broadcast.CoverSpots.matchesOnly(a));
-        assertTrue(b.menuState().coverMatches);
-        press(a, KeyEvent.KEYCODE_DPAD_LEFT);
-        assertFalse(com.gathin.broadcast.CoverSpots.matchesOnly(a));
-        // No match on this channel: none on the picture for the cover.
-        assertFalse(b.matchOnPicture());
+        assertEquals(!ticker, b.menuState().ticker);
+        // OK on a switch row turns it over too.
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(ticker, b.menuState().ticker);
+        // Back: the home page, that tile on; Back again closes the menu.
+        press(a, KeyEvent.KEYCODE_BACK);
+        assertTrue(b.menuOpen());
+        assertEquals(BoardMenu.HOME, b.menu.page);
+        assertEquals(BoardMenu.TILE + BoardMenu.P_DURING, b.menu.at);
+        press(a, KeyEvent.KEYCODE_BACK);
+        assertFalse(b.menuOpen());
+        assertEquals(LiveScreen.NONE, mode(live));
+        // Each tile opens its own page.
+        hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        for (int p = 0; p < BoardMenu.TILES; p++) {
+            downTo(a, b, BoardMenu.TILE + p);
+            press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+            assertEquals(p, b.menu.page);
+            assertEquals(BoardMenu.firstRow(b.menuState(), p), b.menu.at);
+            press(a, KeyEvent.KEYCODE_BACK);
+            assertEquals(BoardMenu.TILE + p, b.menu.at);
+        }
     }
 
-    @Test public void aMatchIsOnFromKickOffToFullTimeAsThePictureHasIt() {
-        long t = 1_000L;
-        assertFalse(BoardLayer.matchOn(null));
-        assertFalse(BoardLayer.matchOn(new BoardClock.Reading(t, 0, 0, Game.PRE, false, 0, "")));
-        assertTrue(BoardLayer.matchOn(new BoardClock.Reading(t, 0, 0, Game.LIVE, false, 60, "1'")));
-        assertTrue("half time", BoardLayer.matchOn(new BoardClock.Reading(t, 1, 0, Game.LIVE, true, 45 * 60, "HT")));
-        assertTrue("extra time", BoardLayer.matchOn(new BoardClock.Reading(t, 1, 1, Game.LIVE, false, 105 * 60, "105'")));
-        assertTrue("penalties", BoardLayer.matchOn(new BoardClock.Reading(t, 1, 1, Game.LIVE, false, 120 * 60, "Pens")));
-        assertFalse("full time", BoardLayer.matchOn(new BoardClock.Reading(t, 2, 1, Game.POST, false, 90 * 60, "FT")));
+    @Test public void theQuickControlsChangeTheSamePrefsAsTheLinesDid() {
+        TvActivity a = tv.get();
+        LiveScreen live = plainPlayback(3);
+        BoardLayer b = board(live);
+        overAMatch(b, 3);
+        String key = ch.get(3).key;
+        hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        // Scoreboard and Logo cover: OK turns them over.
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(BoardPrefs.on(app));
+        assertEquals(View.INVISIBLE, b.bug.getVisibility());
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(BoardPrefs.on(app));
+        // Board style: Right is the next look, the board in it at once.
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals(BoardMenu.M_LOOK, b.menu.at);
+        BoardBug.Style look = BoardPrefs.style(app);
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertNotEquals(look, BoardPrefs.style(app));
+        assertEquals(BoardMenu.M_LOOK, b.menu.at);
+        press(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertEquals(look, BoardPrefs.style(app));
+        // Board size: Left and Right step the whole board; OK opens its editor (size, height, width) under it.
+        downTo(a, b, BoardMenu.M_SIZE);
+        float bh = BoardPrefs.place(app, key).bh;
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue(BoardPrefs.place(app, key).bh > bh);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(BoardMenu.P_BOARD_SIZE, b.menu.page);
+        assertEquals(BoardMenu.M_SIZE, b.menu.at);
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals(BoardMenu.M_WIDTH, b.menu.at);
+        float ww = BoardPrefs.place(app, key).ww;
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue(BoardPrefs.place(app, key).ww > ww);
+        // Back: the card again; OK in the editor too.
+        press(a, KeyEvent.KEYCODE_BACK);
+        assertEquals(BoardMenu.HOME, b.menu.page);
+        assertEquals(BoardMenu.M_SIZE, b.menu.at);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertEquals(BoardMenu.HOME, b.menu.page);
+        assertEquals(BoardMenu.M_SIZE, b.menu.at);
+        // Logo size, its height in its editor.
+        downTo(a, b, BoardMenu.M_LOGO_HEIGHT);
+        float lh = BoardPrefs.place(app, key).lh;
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue(BoardPrefs.place(app, key).lh > lh);
+        press(a, KeyEvent.KEYCODE_BACK);
+        // Logo look: the next look.
+        downTo(a, b, BoardMenu.M_LOGO_LOOK);
+        String logoLook = BoardPrefs.logoLook(app);
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals(BoardPrefs.nextLogoLook(logoLook, 1), BoardPrefs.logoLook(app));
+        // Only in matches: OK, the logo cover's own setting.
+        downTo(a, b, BoardMenu.M_COVER_MATCHES);
+        assertFalse(com.gathin.broadcast.CoverSpots.matchesOnly(app));
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(com.gathin.broadcast.CoverSpots.matchesOnly(app));
+        assertTrue(b.menuState().coverMatches);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(com.gathin.broadcast.CoverSpots.matchesOnly(app));
+        // Logo cover off with OK.
+        downTo(a, b, BoardMenu.M_LOGO);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(BoardPrefs.logoOn(app));
+        assertFalse(b.coverUp());
+        // Move board: OK, the arrows move it.
+        downTo(a, b, BoardMenu.M_MOVE);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(b.menuOpen());
+        assertTrue(b.takesKeys());
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(b.takesKeys());
     }
 
     @Test public void overAMatchScoreboardAndLogoOffAndOn() {
@@ -458,10 +602,11 @@ public class HoldOkMenuTest {
         hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(b.menuOpen());
         assertEquals("Northfield v Riverside", b.menuState().note);
+        assertEquals("Northfield v Riverside  ·  " + ChannelEditsName.of(ch.get(3)), BoardMenu.subtitle(b.menuState()));
         downTo(a, b, BoardMenu.M_BOARD);
 
-        // Scoreboard: Right, off: the board away at once and staying away, the cover still there.
-        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        // Scoreboard: OK, off: the board away at once and staying away, the cover still there.
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(BoardPrefs.on(app));
         assertEquals(View.INVISIBLE, b.bug.getVisibility());
         assertTrue(b.coverUp());
@@ -472,18 +617,18 @@ public class HoldOkMenuTest {
         b.drop(b.momentDrop("HALF TIME", "1–0"));
         idle();
         assertFalse(b.drop.isOut());
-        // Right again: back.
-        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        // OK again: back.
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(BoardPrefs.on(app));
         assertEquals(View.VISIBLE, b.bug.getVisibility());
 
         // Logo's cover: off, the cover goes (the board stays); on again.
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
-        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(BoardPrefs.logoOn(app));
         assertFalse(b.coverUp());
         assertEquals(View.VISIBLE, b.bug.getVisibility());
-        press(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(BoardPrefs.logoOn(app));
         assertTrue(b.coverUp());
 
@@ -501,7 +646,7 @@ public class HoldOkMenuTest {
         assertTrue(b.coverUp());
         hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
         downTo(a, b, BoardMenu.M_BOARD);
-        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(View.VISIBLE, b.bug.getVisibility());
     }
 
@@ -647,14 +792,14 @@ public class HoldOkMenuTest {
         assertTrue(b.menuOpen());
         // Scoreboard and Logo cover (and so Logo cover only: one off, the other on).
         downTo(a, b, BoardMenu.M_BOARD);
-        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(BoardPrefs.on(app));
-        press(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(BoardPrefs.on(app));
         downTo(a, b, BoardMenu.M_LOGO);
-        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(BoardPrefs.logoOn(app));
-        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(BoardPrefs.logoOn(app));
         // Look.
         BoardBug.Style look = BoardPrefs.style(app);
@@ -665,15 +810,15 @@ public class HoldOkMenuTest {
         assertEquals(look, BoardPrefs.style(app));
         // Sizing: the board and the cover bigger, kept for the channel.
         float bh = BoardPrefs.place(app, key).bh, lw = BoardPrefs.place(app, key).lw;
-        b.menu.at = BoardMenu.M_SIZE;
+        downTo(a, b, BoardMenu.M_SIZE);
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertTrue(BoardPrefs.place(app, key).bh > bh);
-        b.menu.at = BoardMenu.M_LOGO_SIZE;
+        downTo(a, b, BoardMenu.M_LOGO_SIZE);
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertTrue(BoardPrefs.place(app, key).lw > lw);
         // Moving: OK, the arrows move the cover, OK keeps it there.
         float lx = BoardPrefs.place(app, key).lx;
-        b.menu.at = BoardMenu.M_MOVE_LOGO;
+        downTo(a, b, BoardMenu.M_MOVE_LOGO);
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(b.menuOpen());
         assertTrue(b.takesKeys());
@@ -684,7 +829,7 @@ public class HoldOkMenuTest {
         // And the board itself.
         hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
         float by = BoardPrefs.place(app, key).by;
-        b.menu.at = BoardMenu.M_MOVE;
+        downTo(a, b, BoardMenu.M_MOVE);
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
@@ -752,13 +897,13 @@ public class HoldOkMenuTest {
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(BoardPrefs.Place.standard().bh, BoardPrefs.place(app, key).bh, 1e-6f);
         assertEquals(BoardPrefs.Place.standard().lx, BoardPrefs.place(app, key).lx, 1e-6f);
-        // The last line is the last: Down stays there.
-        int last = BoardMenu.SEQ[BoardMenu.LINES - 1];
-        downTo(a, b, last);
+        // A page's last row is its last: Down stays there.
+        int[] more = BoardMenu.PAGES[BoardMenu.P_MORE];
+        downTo(a, b, more[more.length - 1]);
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals(last, b.menu.at);
+        assertEquals(more[more.length - 1], b.menu.at);
         // New scoreboard: the editor over the match.
-        b.menu.at = BoardMenu.M_NEW;
+        downTo(a, b, BoardMenu.M_NEW);
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertFalse(b.menuOpen());
         assertTrue(b.editor.open);

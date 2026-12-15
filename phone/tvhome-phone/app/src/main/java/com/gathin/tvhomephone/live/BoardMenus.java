@@ -24,14 +24,15 @@ import java.util.List;
  * the player's options, Move and resize's panel, the tennis board's own little menu and Settings' "Scoreboard while you
  * watch". Each change is made at once, on the board or the logo over the picture.
  *
- * <p>The scoreboard's: the match centre first (the tap's job before), the tennis or boxing board's Bell now, Next match
- * and Hide; then Scoreboard (on, the board itself, over matches, up by hand), Look (its looks drawn, My scoreboards, the
- * editor, Ask AI's key), Timing (how far behind, "It's just happened", the alerts held), Pop-ups and alerts, Goal
- * animation (GoalLooks: as today, each club's own...), Sounds (the goal sound among them),
- * The channel's own scoreboard, Ad breaks, Place and size, This channel, Tennis, boxing and UFC, Over other apps. The
- * logo's: Logo cover (on, its look drawn, the Whitebrook Road styles, the wordmark, see-through), On the logo (picture
- * tag, LIVE, the competition, Up next, prayer time, the clock, the marks, out in the ad breaks), The channel's own logo,
- * Place and size, This channel.
+ * <p>Grouped as Homefield TV's hold-OK menu (BoardMenu): quick controls first, then the same groups. The scoreboard's:
+ * the match centre first (the tap's job before), the tennis or boxing board's Bell now, Next match and Hide; then Quick
+ * controls (the board on, the board itself, the logo cover, its looks drawn, its size, Move board), Notifications,
+ * Sound, Before kick-off, During the match, After the match, Timing, Logo details (the logo's own menu) and More, its
+ * rows folded away until tapped (over matches and up by hand, My scoreboards with the editor and Ask AI's key, the
+ * channel's own scoreboard, ad breaks, place and size, this channel, tennis, boxing and UFC, over other apps). The
+ * logo's: Quick controls (on, lined up, its look drawn), Logo details (the Whitebrook Road styles, the wordmark,
+ * see-through, the picture tag, LIVE, the competition, Up next, prayer time, the clock, the marks, out in the ad
+ * breaks) and More (the channel's own logo, place and size, this channel).
  */
 final class BoardMenus {
     private BoardMenus() {}
@@ -90,10 +91,153 @@ final class BoardMenus {
             });
         }
 
-        LinearLayout s = m.section("Scoreboard", null);
-        m.toggle(s, "Scoreboard on the picture", EVERY, o.on(), o::set);
-        m.toggle(s, "Show the board itself", every("off, its clock and score carry on unseen and the logo stays"),
+        // Quick controls first (as Homefield TV's hold-OK menu): the board and the logo on and off, the board's look, its
+        // size, and Move and resize.
+        LinearLayout q = m.section("Quick controls", null);
+        m.toggle(q, "Scoreboard on the picture", EVERY, o.on(), o::set);
+        m.toggle(q, "Show the board itself", every("off, its clock and score carry on unseen and the logo stays"),
                 ScoreBoard.boardShown(c), o::setBoardShown);
+        m.toggle(q, "Logo cover", here, o.lookNow() != LogoCover.Look.OFF, on -> {
+            o.setLogoOn(on);
+            m.refresh();
+        });
+        // The built-in looks, then My scoreboards (in More): picking one of either lets the other go.
+        Runnable[] refillMine = new Runnable[1];
+        List<View> looks = boardLooks(c, o, m, q, () -> {
+            if (refillMine[0] != null) refillMine[0].run();
+        });
+        m.stepper(q, "Board size", here, o::boardSizeWords, "Scoreboard smaller", "Scoreboard bigger", new int[]{-1, 1}, o::boardSize);
+        m.action(q, R.drawable.live_ic_drag, "Move board", "Drag the scoreboard and the logo on the picture", () -> {
+            m.close();
+            o.adjust();
+        });
+
+        // Then the same eight groups as the TV's tiles.
+        LinearLayout p = m.section("Notifications", EVERY);
+        m.toggle(p, "Goals and football alerts", "Dropping from the board", ScoreBoard.shows(c, ScoreBoard.FOOTBALL),
+                on -> ScoreBoard.setShows(c, ScoreBoard.FOOTBALL, on));
+        m.toggle(p, "F1 and other sport alerts", null, ScoreBoard.shows(c, ScoreBoard.SPORT), on -> ScoreBoard.setShows(c, ScoreBoard.SPORT, on));
+        m.toggle(p, "Breaking news alerts", null, ScoreBoard.shows(c, ScoreBoard.NEWS), on -> ScoreBoard.setShows(c, ScoreBoard.NEWS, on));
+        // Notifications out of the board, or up on the screen as cards in the board's look (PopUps), and where they go
+        // for a board at the top and at the bottom (each its own choice; the board's place picks which).
+        String[] modes = com.gathin.broadcast.PopUps.MODES, modeWords = new String[modes.length];
+        for (int i = 0; i < modes.length; i++) modeWords[i] = com.gathin.broadcast.PopUps.modeWords(modes[i]);
+        m.choice(p, "Notifications", "Every kind, in the board's look", modes, modeWords, ScoreBoard.notifyMode(c),
+                v -> ScoreBoard.setNotifyMode(c, v));
+        for (boolean top : new boolean[]{true, false}) {
+            String[] places = com.gathin.broadcast.PopUps.places(top), placeWords = new String[places.length];
+            for (int i = 0; i < places.length; i++) placeWords[i] = com.gathin.broadcast.PopUps.placeWords(places[i]);
+            m.choice(p, top ? "Pop-ups, board at the top" : "Pop-ups, board at the bottom", "Only with Pop up on screen: choosing one turns it on",
+                    places, placeWords, ScoreBoard.notifyPlace(c, top), v -> {
+                        ScoreBoard.setNotifyPlace(c, top, v);
+                        ScoreBoard.setNotifyMode(c, com.gathin.broadcast.PopUps.SCREEN);
+                    });
+        }
+        // how big they are against the board's own strip (the board's size, 1.5x, 2x)
+        String[] sizes = com.gathin.broadcast.PopUps.SIZES, sizeWords = new String[sizes.length];
+        for (int i = 0; i < sizes.length; i++) sizeWords[i] = com.gathin.broadcast.PopUps.sizeWords(sizes[i]);
+        m.choice(p, "Pop-up size", "Only with Pop up on screen: against the board's own", sizes, sizeWords, ScoreBoard.notifySize(c),
+                v -> ScoreBoard.setNotifySize(c, v));
+        m.toggle(p, "VAR explained", "A check, then its decision with WHY", ScoreBoard.varExplained(c), on -> ScoreBoard.setVarExplained(c, on));
+        // the strap, the classic, the fifteen pop-up looks (PopLooks, the same on Homefield TV) and off
+        String[] popStyles = com.gathin.broadcast.PopLooks.styles(), popWords = new String[popStyles.length];
+        for (int i = 0; i < popStyles.length; i++) popWords[i] = popupWords(c, popStyles[i]);
+        m.choice(p, "Kick-off pop-up", "At each kick-off, after goals and for the second half", popStyles, popWords,
+                PlayerIntro.popupStyle(c), st -> PlayerIntro.setPopupStyle(c, st));
+        // The goal's animation on the board (GoalLooks): as today unless another is chosen.
+        String[] goalLooks = com.gathin.broadcast.GoalLooks.offered(true), goalNames = new String[goalLooks.length];
+        for (int i = 0; i < goalLooks.length; i++) goalNames[i] = com.gathin.broadcast.GoalLooks.name(goalLooks[i]);
+        m.choice(p, "Goal animation", "Club animations: each club of the five big leagues its own, any other team the generic",
+                goalLooks, goalNames, ScoreBoard.goalLook(c), k -> ScoreBoard.setGoalLook(c, k));
+        m.toggle(p, "Coming up pop-ups", "Games on your channels, before and after a match", BoardComingUp.on(c),
+                on -> BoardComingUp.setOn(c, on));
+        m.toggle(p, "Sponsor strap under alerts", "Stride, the family's own made-up sponsor", ScoreBoard.sponsored(c), on -> ScoreBoard.setSponsored(c, on));
+
+        LinearLayout sd = m.section("Sound", EVERY);
+        m.choice(sd, "Goal sound", "Tap one to hear it", com.gathin.broadcast.Sfx.GOALS, com.gathin.broadcast.Sfx.GOAL_NAMES,
+                PlayerIntro.goalSound(c), k -> PlayerIntro.setGoalSound(c, k));
+        m.toggle(sd, "A swish as things slide out", "The scorer, the stats, an alert: out and back in", PlayerIntro.swishOn(c),
+                on -> PlayerIntro.setSwishOn(c, on));
+        m.toggle(sd, "A swish on a new score", "Every look", PlayerIntro.scoreSwishOn(c), on -> PlayerIntro.setScoreSwishOn(c, on));
+
+        LinearLayout before = m.section("Before kick-off", EVERY);
+        String[] preWords = new String[com.gathin.broadcast.PreKick.MODES.length];
+        for (int i = 0; i < preWords.length; i++) preWords[i] = com.gathin.broadcast.PreKick.words(com.gathin.broadcast.PreKick.MODES[i]);
+        m.choice(before, "Before kick-off", "A countdown on the board, and facts about the match under it", com.gathin.broadcast.PreKick.MODES,
+                preWords, PreKickBoard.mode(c), v -> PreKickBoard.setMode(c, v));
+        m.choice(before, "Line-ups over the picture", "Before kick-off; Back closes them", new String[]{"classic", "stadium", "studio", "off"},
+                new String[]{c.getString(R.string.live35_style_beam), c.getString(R.string.live35_style_stadium),
+                        c.getString(R.string.live_style_studio), c.getString(R.string.live35_style_off)},
+                PlayerIntro.lineupsStyle(c), st -> PlayerIntro.setLineupsStyle(c, st));
+        m.toggle(before, "Line-ups beside the board", "Before kick-off", ScoreBoard.lineupsOn(c), on -> ScoreBoard.setLineupsOn(c, on));
+        m.toggle(before, "Family predictions", "Picks before kick-off, the leaderboard at full time", com.gathin.tvhomephone.sports.Predictions.on(c),
+                on -> com.gathin.tvhomephone.sports.Predictions.setOn(c, on));
+        m.toggle(before, "Referee at kick-off", null, ScoreBoard.referee(c), on -> ScoreBoard.setReferee(c, on));
+
+        LinearLayout during = m.section("During the match", EVERY);
+        m.toggle(during, c.getString(R.string.lab_stats_side), c.getString(R.string.lab_stats_side_line), ScoreBoard.statsSideOn(c),
+                on -> ScoreBoard.setStatsSideOn(c, on));
+        LinearLayout stats = m.more(during, c.getString(R.string.lab_stats_title), "Each stat the board slides out beside it");
+        for (int i = 0; i < BoardLab.KEYS.length; i++) {
+            String k = BoardLab.KEYS[i];
+            m.toggle(stats, c.getString(BoardLab.NAMES[i]), null, ScoreBoard.statOn(c, k), on -> ScoreBoard.setStatOn(c, k, on));
+        }
+        m.toggle(during, "Player spotlight", "A player in focus, about every 20 minutes", ScoreBoard.spotlightOn(c), on -> ScoreBoard.setSpotlightOn(c, on));
+        m.toggle(during, "Cards and bans", "One yellow from a ban, a side's yellows", ScoreBoard.bansOn(c), on -> ScoreBoard.setBansOn(c, on));
+        m.toggle(during, "Aggregate bar", "A two-legged tie's score under the board", ScoreBoard.aggregateOn(c), on -> ScoreBoard.setAggregateOn(c, on));
+        m.toggle(during, "Goal replay card", "How it happened: the shot on the pitch, its xG and the assist", BoardStories.on(c, com.gathin.broadcast.Stories.KEY_REPLAY),
+                on -> BoardStories.setOn(c, com.gathin.broadcast.Stories.KEY_REPLAY, on));
+        extrasRows(c, o, m, during);
+        m.toggle(during, "Live table", "The table as it stands, once a game, late on or after a big goal", BoardStories.on(c, com.gathin.broadcast.Stories.KEY_TABLE),
+                on -> BoardStories.setOn(c, com.gathin.broadcast.Stories.KEY_TABLE, on));
+        m.toggle(during, "Penalty card", "Who won it, the likely taker and the keeper", ScoreBoard.penaltyCard(c), on -> ScoreBoard.setPenaltyCard(c, on));
+        m.toggle(during, "Substitutions", "Who comes on", ScoreBoard.subsOn(c), on -> ScoreBoard.setSubsOn(c, on));
+        m.toggle(during, "Penalty shootout tracker", null, ScoreBoard.pensOn(c), on -> ScoreBoard.setPensOn(c, on));
+        m.toggle(during, "Milestones", "A goal's place in the season, a yellow that means a ban", ScoreBoard.milestonesOn(c),
+                on -> ScoreBoard.setMilestonesOn(c, on));
+        m.toggle(during, "The scorer's shirt in 3D", "Out of the board on a goal", PhoneKits.goalShirtOn(c), on -> PhoneKits.setGoalShirtOn(c, on));
+        m.toggle(during, "Minutes added stay out", "Until the half is over", ScoreBoard.addedStays(c), on -> ScoreBoard.setAddedStays(c, on));
+        m.toggle(during, "FotMob stats and pictures", "Expected goals, big chances, ratings", ScoreBoard.fotmobOn(c), on -> ScoreBoard.setFotmobOn(c, on));
+
+        LinearLayout after = m.section("After the match", EVERY);
+        m.toggle(after, "Full-time table and stats", "Rise from the bottom of the picture when the game ends", PlayerIntro.fullTimeOn(c),
+                on -> PlayerIntro.setFullTimeOn(c, on));
+        m.toggle(after, "Full-time summary", "The score, scorers, man of the match and the table now", BoardStories.on(c, com.gathin.broadcast.Stories.KEY_FT),
+                on -> BoardStories.setOn(c, com.gathin.broadcast.Stories.KEY_FT, on));
+        m.toggle(after, "Shot map at half and full time", null, ScoreBoard.shotMap(c), on -> ScoreBoard.setShotMap(c, on));
+
+        // Timing: as the stream shows the game.
+        String key = o.channelKey();
+        if (key != null) {
+            LinearLayout t = m.section("Timing", "Its clock and score, and this game's alerts, as your stream shows them. "
+                    + "Tap “It's just happened” as you see a goal, a card or the kick-off.");
+            TextView[] said = new TextView[1];
+            TextView behind = m.stepper(t, "Behind the live scores", here, () -> LiveAlerts.delay(c, key) + " s", "Sooner by", "Later by",
+                    new int[]{-5, -1, 1, 5}, secs -> {
+                        o.later(secs);
+                        if (said[0] != null) said[0].setText(o.timingWords());
+                    });
+            m.big(t, c.getString(R.string.live3_just_happened), () -> {
+                int d = LiveAlerts.justHappened(c);
+                if (d < 0) android.widget.Toast.makeText(c, R.string.live3_just_happened_none, android.widget.Toast.LENGTH_LONG).show();
+                o.delayChanged();
+                behind.setText(LiveAlerts.delay(c, key) + " s");
+                if (said[0] != null) said[0].setText(o.timingWords());
+            });
+            said[0] = m.note(t, o.timingWords());
+            m.toggle(t, "Hold this game's alerts", every("until your stream shows them"), LiveAlerts.holding(c), on -> LiveAlerts.setHolding(c, on));
+        }
+
+        // Logo details: the logo's own menu (its looks, the styles, what is on it).
+        LinearLayout ld = m.section("Logo details", null);
+        m.action(ld, R.drawable.live_ic_edit, "The logo's settings", "Its look, the Whitebrook Road styles, the tag, LIVE, the extras", () -> {
+            m.close();
+            o.openLogoMenu();
+        });
+
+        // More: the rest, each folded away until tapped.
+        LinearLayout more = m.section("More", null);
+        LinearLayout s = m.more(more, "Over matches and up by hand", "Choose a game, Over matches, what the board is doing");
         m.choice(s, "Over matches", every("Automatic finds the match on the channel itself"),
                 new String[]{OverMatches.AUTO, OverMatches.ASK, OverMatches.OFF},
                 new String[]{c.getString(R.string.live36_over_auto), c.getString(R.string.live36_over_ask), c.getString(R.string.live36_over_off)},
@@ -104,12 +248,7 @@ final class BoardMenus {
         hand(c, o, m, s);
         m.note(s, o.statusWords(c));
 
-        LinearLayout look = m.section("Look", null);
-        // The built-in looks, then My scoreboards beside them: picking one of either lets the other go.
-        Runnable[] refillMine = new Runnable[1];
-        List<View> looks = boardLooks(c, o, m, look, () -> {
-            if (refillMine[0] != null) refillMine[0].run();
-        });
+        LinearLayout look = m.more(more, c.getString(R.string.live_my_boards), "Every phone and TV, the editor, Try scoreboards, Ask AI");
         LinearLayout tiles = MyBoardsRow.tiles(a, g, () -> live(o), () -> {
             for (View x : looks) x.setSelected(false);
             o.restyle();
@@ -138,118 +277,7 @@ final class BoardMenus {
         ai.setPadding(Ui.dp(c, 16), 0, Ui.dp(c, 12), Ui.dp(c, 8));
         MyBoardsRow.aiSettings(a, ai);
 
-        // Timing: as the stream shows the game.
-        String key = o.channelKey();
-        if (key != null) {
-            LinearLayout t = m.section("Timing", "Its clock and score, and this game's alerts, as your stream shows them. "
-                    + "Tap “It's just happened” as you see a goal, a card or the kick-off.");
-            TextView[] said = new TextView[1];
-            TextView behind = m.stepper(t, "Behind the live scores", here, () -> LiveAlerts.delay(c, key) + " s", "Sooner by", "Later by",
-                    new int[]{-5, -1, 1, 5}, secs -> {
-                        o.later(secs);
-                        if (said[0] != null) said[0].setText(o.timingWords());
-                    });
-            m.big(t, c.getString(R.string.live3_just_happened), () -> {
-                int d = LiveAlerts.justHappened(c);
-                if (d < 0) android.widget.Toast.makeText(c, R.string.live3_just_happened_none, android.widget.Toast.LENGTH_LONG).show();
-                o.delayChanged();
-                behind.setText(LiveAlerts.delay(c, key) + " s");
-                if (said[0] != null) said[0].setText(o.timingWords());
-            });
-            said[0] = m.note(t, o.timingWords());
-            m.toggle(t, "Hold this game's alerts", every("until your stream shows them"), LiveAlerts.holding(c), on -> LiveAlerts.setHolding(c, on));
-        }
-
-        LinearLayout p = m.section("Pop-ups and alerts", EVERY);
-        m.toggle(p, "Goals and football alerts", "Dropping from the board", ScoreBoard.shows(c, ScoreBoard.FOOTBALL),
-                on -> ScoreBoard.setShows(c, ScoreBoard.FOOTBALL, on));
-        m.toggle(p, "F1 and other sport alerts", null, ScoreBoard.shows(c, ScoreBoard.SPORT), on -> ScoreBoard.setShows(c, ScoreBoard.SPORT, on));
-        m.toggle(p, "Breaking news alerts", null, ScoreBoard.shows(c, ScoreBoard.NEWS), on -> ScoreBoard.setShows(c, ScoreBoard.NEWS, on));
-        // Notifications out of the board, or up on the screen as cards in the board's look (PopUps), and where they go
-        // for a board at the top and at the bottom (each its own choice; the board's place picks which).
-        String[] modes = com.gathin.broadcast.PopUps.MODES, modeWords = new String[modes.length];
-        for (int i = 0; i < modes.length; i++) modeWords[i] = com.gathin.broadcast.PopUps.modeWords(modes[i]);
-        m.choice(p, "Notifications", "Every kind, in the board's look", modes, modeWords, ScoreBoard.notifyMode(c),
-                v -> ScoreBoard.setNotifyMode(c, v));
-        for (boolean top : new boolean[]{true, false}) {
-            String[] places = com.gathin.broadcast.PopUps.places(top), placeWords = new String[places.length];
-            for (int i = 0; i < places.length; i++) placeWords[i] = com.gathin.broadcast.PopUps.placeWords(places[i]);
-            m.choice(p, top ? "Pop-ups, board at the top" : "Pop-ups, board at the bottom", "Only with Pop up on screen: choosing one turns it on",
-                    places, placeWords, ScoreBoard.notifyPlace(c, top), v -> {
-                        ScoreBoard.setNotifyPlace(c, top, v);
-                        ScoreBoard.setNotifyMode(c, com.gathin.broadcast.PopUps.SCREEN);
-                    });
-        }
-        // how big they are against the board's own strip (the board's size, 1.5x, 2x)
-        String[] sizes = com.gathin.broadcast.PopUps.SIZES, sizeWords = new String[sizes.length];
-        for (int i = 0; i < sizes.length; i++) sizeWords[i] = com.gathin.broadcast.PopUps.sizeWords(sizes[i]);
-        m.choice(p, "Pop-up size", "Only with Pop up on screen: against the board's own", sizes, sizeWords, ScoreBoard.notifySize(c),
-                v -> ScoreBoard.setNotifySize(c, v));
-        // the strap, the classic, the fifteen pop-up looks (PopLooks, the same on Homefield TV) and off
-        String[] popStyles = com.gathin.broadcast.PopLooks.styles(), popWords = new String[popStyles.length];
-        for (int i = 0; i < popStyles.length; i++) popWords[i] = popupWords(c, popStyles[i]);
-        m.choice(p, "Kick-off pop-up", "At each kick-off, after goals and for the second half", popStyles, popWords,
-                PlayerIntro.popupStyle(c), st -> PlayerIntro.setPopupStyle(c, st));
-        m.choice(p, "Line-ups over the picture", "Before kick-off; Back closes them", new String[]{"classic", "stadium", "studio", "off"},
-                new String[]{c.getString(R.string.live35_style_beam), c.getString(R.string.live35_style_stadium),
-                        c.getString(R.string.live_style_studio), c.getString(R.string.live35_style_off)},
-                PlayerIntro.lineupsStyle(c), st -> PlayerIntro.setLineupsStyle(c, st));
-        m.toggle(p, "Line-ups beside the board", "Before kick-off", ScoreBoard.lineupsOn(c), on -> ScoreBoard.setLineupsOn(c, on));
-        String[] preWords = new String[com.gathin.broadcast.PreKick.MODES.length];
-        for (int i = 0; i < preWords.length; i++) preWords[i] = com.gathin.broadcast.PreKick.words(com.gathin.broadcast.PreKick.MODES[i]);
-        m.choice(p, "Before kick-off", "A countdown on the board, and facts about the match under it", com.gathin.broadcast.PreKick.MODES,
-                preWords, PreKickBoard.mode(c), v -> PreKickBoard.setMode(c, v));
-        extrasRows(c, o, m, p);
-        m.toggle(p, "Full-time table and stats", "Rise from the bottom of the picture when the game ends", PlayerIntro.fullTimeOn(c),
-                on -> PlayerIntro.setFullTimeOn(c, on));
-        m.toggle(p, "Family predictions", "Picks before kick-off, the leaderboard at full time", com.gathin.tvhomephone.sports.Predictions.on(c),
-                on -> com.gathin.tvhomephone.sports.Predictions.setOn(c, on));
-        m.toggle(p, "Goal replay card", "How it happened: the shot on the pitch, its xG and the assist", BoardStories.on(c, com.gathin.broadcast.Stories.KEY_REPLAY),
-                on -> BoardStories.setOn(c, com.gathin.broadcast.Stories.KEY_REPLAY, on));
-        m.toggle(p, "Live table", "The table as it stands, once a game, late on or after a big goal", BoardStories.on(c, com.gathin.broadcast.Stories.KEY_TABLE),
-                on -> BoardStories.setOn(c, com.gathin.broadcast.Stories.KEY_TABLE, on));
-        m.toggle(p, "Full-time summary", "The score, scorers, man of the match and the table now", BoardStories.on(c, com.gathin.broadcast.Stories.KEY_FT),
-                on -> BoardStories.setOn(c, com.gathin.broadcast.Stories.KEY_FT, on));
-        m.toggle(p, "Coming up pop-ups", "Games on your channels, before and after a match", BoardComingUp.on(c),
-                on -> BoardComingUp.setOn(c, on));
-        m.toggle(p, "VAR explained", "A check, then its decision with WHY", ScoreBoard.varExplained(c), on -> ScoreBoard.setVarExplained(c, on));
-        m.toggle(p, "Player spotlight", "A player in focus, about every 20 minutes", ScoreBoard.spotlightOn(c), on -> ScoreBoard.setSpotlightOn(c, on));
-        m.toggle(p, "Cards and bans", "One yellow from a ban, a side's yellows", ScoreBoard.bansOn(c), on -> ScoreBoard.setBansOn(c, on));
-        m.toggle(p, "Aggregate bar", "A two-legged tie's score under the board", ScoreBoard.aggregateOn(c), on -> ScoreBoard.setAggregateOn(c, on));
-        m.toggle(p, "Penalty card", "Who won it, the likely taker and the keeper", ScoreBoard.penaltyCard(c), on -> ScoreBoard.setPenaltyCard(c, on));
-        m.toggle(p, "Referee at kick-off", null, ScoreBoard.referee(c), on -> ScoreBoard.setReferee(c, on));
-        m.toggle(p, "Substitutions", "Who comes on", ScoreBoard.subsOn(c), on -> ScoreBoard.setSubsOn(c, on));
-        m.toggle(p, "Penalty shootout tracker", null, ScoreBoard.pensOn(c), on -> ScoreBoard.setPensOn(c, on));
-        m.toggle(p, "Milestones", "A goal's place in the season, a yellow that means a ban", ScoreBoard.milestonesOn(c),
-                on -> ScoreBoard.setMilestonesOn(c, on));
-        m.toggle(p, "Shot map at half and full time", null, ScoreBoard.shotMap(c), on -> ScoreBoard.setShotMap(c, on));
-        m.toggle(p, "The scorer's shirt in 3D", "Out of the board on a goal", PhoneKits.goalShirtOn(c), on -> PhoneKits.setGoalShirtOn(c, on));
-        m.toggle(p, "Minutes added stay out", "Until the half is over", ScoreBoard.addedStays(c), on -> ScoreBoard.setAddedStays(c, on));
-        m.toggle(p, "Sponsor strap under alerts", "Stride, the family's own made-up sponsor", ScoreBoard.sponsored(c), on -> ScoreBoard.setSponsored(c, on));
-        m.toggle(p, "FotMob stats and pictures", "Expected goals, big chances, ratings", ScoreBoard.fotmobOn(c), on -> ScoreBoard.setFotmobOn(c, on));
-        m.toggle(p, c.getString(R.string.lab_stats_side), c.getString(R.string.lab_stats_side_line), ScoreBoard.statsSideOn(c),
-                on -> ScoreBoard.setStatsSideOn(c, on));
-        LinearLayout stats = m.more(p, c.getString(R.string.lab_stats_title), "Each stat the board slides out beside it");
-        for (int i = 0; i < BoardLab.KEYS.length; i++) {
-            String k = BoardLab.KEYS[i];
-            m.toggle(stats, c.getString(BoardLab.NAMES[i]), null, ScoreBoard.statOn(c, k), on -> ScoreBoard.setStatOn(c, k, on));
-        }
-
-        // The goal's animation on the board (GoalLooks): as today unless another is chosen.
-        LinearLayout ga = m.section("Goal animation", EVERY);
-        String[] goalLooks = com.gathin.broadcast.GoalLooks.offered(true), goalNames = new String[goalLooks.length];
-        for (int i = 0; i < goalLooks.length; i++) goalNames[i] = com.gathin.broadcast.GoalLooks.name(goalLooks[i]);
-        m.choice(ga, "Goal animation", "Club animations: each club of the five big leagues its own, any other team the generic",
-                goalLooks, goalNames, ScoreBoard.goalLook(c), k -> ScoreBoard.setGoalLook(c, k));
-
-        LinearLayout sd = m.section("Sounds", EVERY);
-        m.toggle(sd, "A swish as things slide out", "The scorer, the stats, an alert: out and back in", PlayerIntro.swishOn(c),
-                on -> PlayerIntro.setSwishOn(c, on));
-        m.toggle(sd, "A swish on a new score", "Every look", PlayerIntro.scoreSwishOn(c), on -> PlayerIntro.setScoreSwishOn(c, on));
-        m.choice(sd, "Goal sound", "Tap one to hear it", com.gathin.broadcast.Sfx.GOALS, com.gathin.broadcast.Sfx.GOAL_NAMES,
-                PlayerIntro.goalSound(c), k -> PlayerIntro.setGoalSound(c, k));
-
-        LinearLayout own = m.section("The channel's own scoreboard", EVERY);
+        LinearLayout own = m.more(more, "The channel's own scoreboard", EVERY);
         m.toggle(own, "Cover it", "Your board over theirs, at its size", ScoreBoard.cover(c), on -> {
             ScoreBoard.setCover(c, on);
             o.restyle();
@@ -262,7 +290,7 @@ final class BoardMenus {
             o.restyle();
         });
 
-        LinearLayout ads = m.section("Ad breaks", null);
+        LinearLayout ads = m.more(more, "Ad breaks", null);
         m.toggle(ads, c.getString(R.string.live58_ad_break), every("the widgets, the line-ups and the half-time quiz over the adverts"),
                 ScoreBoard.adBreak(c), on -> ScoreBoard.setAdBreak(c, on));
         m.action(ads, R.drawable.live_ic_play, "Show it now", null, () -> {
@@ -274,11 +302,11 @@ final class BoardMenus {
             o.tryAdBreak(true);
         });
 
-        place(c, o, m, true, here);
-        channel(c, o, m, false);
+        place(c, o, m, more, true, here);
+        channel(c, o, m, more, false);
 
         // Tennis, boxing and UFC: their board in the look chosen, tried here for a few seconds.
-        LinearLayout sp = m.section(c.getString(R.string.live81_try_title), "Up when the channel's guide says one is on, in the look above");
+        LinearLayout sp = m.more(more, c.getString(R.string.live81_try_title), "Up when the channel's guide says one is on, in the look above");
         FrameLayout stage = new FrameLayout(c);
         stage.setBackground(OverlayMenu.stage(c));
         stage.setVisibility(View.GONE);
@@ -303,7 +331,7 @@ final class BoardMenus {
         tryBox.addView(stage, sl);
         m.custom(sp, tryBox);
 
-        LinearLayout oa = m.section("Over other apps", null);
+        LinearLayout oa = m.more(more, "Over other apps", null);
         m.toggle(oa, c.getString(R.string.live4_float_start), EVERY, FloatService.on(c), on -> {
             if (on != FloatService.on(c)) FloatService.toggle(a);
         });
@@ -379,8 +407,8 @@ final class BoardMenus {
     }
 
     /** Place and size: Move and resize, the steppers, kept still, the burn-in guard, and back to the standard place. */
-    private static void place(Context c, ScoreOverlay o, OverlayMenu m, boolean board, String here) {
-        LinearLayout pl = m.section("Place and size", null);
+    private static void place(Context c, ScoreOverlay o, OverlayMenu m, LinearLayout in, boolean board, String here) {
+        LinearLayout pl = m.more(in, "Place and size", "Move and resize, the size, height and width, still, reset");
         m.action(pl, R.drawable.live_ic_drag, "Move and resize", "Drag the scoreboard and the logo on the picture", () -> {
             m.close();
             o.adjust();
@@ -406,11 +434,11 @@ final class BoardMenus {
     }
 
     /** This channel's own: as the rest, always up, or never (the board and the logo together); the logo alone, now. */
-    private static void channel(Context c, ScoreOverlay o, OverlayMenu m, boolean logo) {
+    private static void channel(Context c, ScoreOverlay o, OverlayMenu m, LinearLayout in, boolean logo) {
         String key = o.channelKey();
         if (key == null) return;
         String name = o.channelName();
-        LinearLayout ch = m.section("This channel", name == null || name.isEmpty() ? null : name);
+        LinearLayout ch = m.more(in, "This channel", name == null || name.isEmpty() ? null : name);
         String[][] choices = {{ChannelOverlays.SAME, c.getString(R.string.live49_channel_same)},
                 {ChannelOverlays.ALWAYS, c.getString(R.string.live49_channel_always)}, {ChannelOverlays.NEVER, c.getString(R.string.live49_channel_never)}};
         String[] keys = new String[3], words = new String[3];
@@ -453,7 +481,8 @@ final class BoardMenus {
         String here = here(o);
         boolean known = o.channelKey() != null;
 
-        LinearLayout cv = m.section("Logo cover", "Homefield's mark over the channel's own logo");
+        // Quick controls first, as on Homefield TV's menu: the cover on and off, lined up, its look.
+        LinearLayout cv = m.section("Quick controls", "Homefield's mark over the channel's own logo");
         m.toggle(cv, "Cover the channel's logo", here, o.lookNow() != LogoCover.Look.OFF, on -> {
             o.setLogoOn(on);
             m.refresh();
@@ -505,6 +534,8 @@ final class BoardMenus {
                 m.refresh();
             });
         }
+        // Logo details: the styles, the wordmark, what is on the logo.
+        LinearLayout det = m.section("Logo details", null);
         // The Whitebrook Road styles, each drawn: tap one (its look becomes the styles' if it wasn't one of its own).
         List<OverlayMenu.Pic> styles = new ArrayList<>();
         int styleNow = o.styleHere();
@@ -521,21 +552,21 @@ final class BoardMenus {
                 if (!l.own() || l.event()) o.setLookFromOptions(LogoCover.Look.STYLES);
             }));
         }
-        m.pictures(cv, c.getString(R.string.live28_styles), here + " · the Whitebrook Road styles look", styles);
+        m.pictures(det, c.getString(R.string.live28_styles), here + " · the Whitebrook Road styles look", styles);
         String[] whats = SportsMark.WHATS, words = new String[whats.length];
         for (int i = 0; i < whats.length; i++) words[i] = SportsMark.label(whats[i]);
-        m.choice(cv, "On the Sports wordmark", EVERY, whats, words, ScoreBoard.logoWhat(c), w -> {
+        m.choice(det, "On the Sports wordmark", EVERY, whats, words, ScoreBoard.logoWhat(c), w -> {
             ScoreBoard.setLogoWhat(c, w);
             o.restyle();
         });
-        m.toggle(cv, "A general channel: no SPORTS", here + " · Whitebrook Road with the channel's own name", o.nameOnlyHere(),
+        m.toggle(det, "A general channel: no SPORTS", here + " · Whitebrook Road with the channel's own name", o.nameOnlyHere(),
                 on -> o.setHere("name_only", on ? "1" : "0"));
-        m.toggle(cv, "See-through", here + " · the channel's own logo hidden under it", o.seeThroughHere(),
+        m.toggle(det, "See-through", here + " · the channel's own logo hidden under it", o.seeThroughHere(),
                 on -> o.setHere("see_through", on ? "1" : "0"));
         String seeing = o.seeThroughStatus();
-        if (seeing != null) m.note(cv, seeing);
+        if (seeing != null) m.note(det, seeing);
 
-        LinearLayout on = m.section("On the logo", null);
+        LinearLayout on = det;
         ChannelMark.Tag[] tags = ChannelMark.Tag.values();
         String[] tk = new String[tags.length], tw = new String[tags.length];
         for (int i = 0; i < tags.length; i++) {
@@ -556,16 +587,17 @@ final class BoardMenus {
                 x -> LogoExtras.setOn(c, "marks", x));
         m.toggle(on, "Out in the ad breaks", every("and back in after"), ScoreBoard.logoAway(c), x -> ScoreBoard.setLogoAway(c, x));
 
+        LinearLayout more = m.section("More", null);
         if (o.channel() != null) {
-            LinearLayout pick = m.section("The channel's own logo", null);
+            LinearLayout pick = m.more(more, "The channel's own logo", null);
             m.action(pick, R.drawable.live_ic_edit, "Pick or make its logo", "From the logo packs, or one of your own", () -> {
                 m.close();
                 LogoPicker.open(a, o.channel());
             });
         }
 
-        place(c, o, m, false, here);
-        channel(c, o, m, true);
+        place(c, o, m, more, false, here);
+        channel(c, o, m, more, true);
     }
 
     /**

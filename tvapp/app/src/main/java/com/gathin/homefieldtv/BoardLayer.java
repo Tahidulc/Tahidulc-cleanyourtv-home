@@ -132,12 +132,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private final Card card;
     /** The scoreboard and logo menu (OK held in plain playback). */
     final BoardMenu menu;
-    /** The menu's picture of the cover, and a board in the looks either side of the one now (for their strips' colours). */
-    private final CoverArt menuArt;
-    private final com.gathin.broadcast.CoverLooks.Parts menuParts = new com.gathin.broadcast.CoverLooks.Parts();
     /** Event's extras beside the cover (LogoExtras: Up next to the left of its name's box, the prayer pill under it). */
     private final com.gathin.broadcast.LogoExtras.Extras extras;
-    private BoardBug looks;
     /** The menu's Back to the standard places: on every channel (else this one's). */
     private boolean resetEvery;
     /** The scoreboard editor over the match (My scoreboards), down the right; the board shows the board being edited. */
@@ -320,8 +316,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // The score ticker, the Up next card and my team's marks (BoardTicker), under the board's cards
         ticker = new BoardTicker(extrasHost);
         ticker.addTo(this, indexOfChild(card));
-        menuArt = new CoverArt(tv);
-        menu = new BoardMenu(tv, menuHost);
+        menu = new BoardMenu(tv, menuHost, menuPainter);
         addView(menu, new LayoutParams(-1, -1));
         addView(picks.panel, new LayoutParams(-1, -1));
         editor = new BoardEditor(tv, new BoardEditor.Host() {
@@ -4180,10 +4175,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             picks.panel.close();
             return true;
         }
-        if (menu.open) {
-            menu.close();
-            return true;
-        }
+        // A page of the menu back to its home page; the home page closes it.
+        if (menu.open) return menu.back();
         if (centreOpen()) {
             closeCentre(true);
             return true;
@@ -4983,36 +4976,186 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             }
         }
 
-        @Override public void cover(Canvas cv, float w, float hh, int look) {
-            BoardBug.StripLook strip;
-            if (look == 0) {
-                strip = bug.stripLook();
-            } else {
-                // The board in the look either side of the one chosen, for its colours (never drawn itself).
-                if (looks == null) looks = new BoardBug(getContext());
-                looks.custom(null);
-                looks.style(lookAt(look));
+    };
+
+    // ---- the menu's previews (MenuPreviews): the board and the cover in what Left and Right choose ---------------------------
+
+    /** What a board preview needs, taken on the main thread: the three looks (or saved boards) and the match as it shows. */
+    private static final class BoardSnap {
+        final BoardBug.Style[] styles = new BoardBug.Style[3];
+        final com.gathin.broadcast.BoardSpec[] specs = new com.gathin.broadcast.BoardSpec[3];
+        BoardBug.Look look;
+        String gameId, slug, comp, home, away, homeFull, homeShort, awayFull, awayShort, homeId, awayId, goalLook;
+        boolean crests;
+        Bitmap homeCrest, awayCrest, compPic, compLight;
+    }
+
+    /** What a cover preview needs: the three looks (or styles), what the cover shows besides, the board's colours, its shape. */
+    private static final class LogoSnap {
+        final String[] looks = new String[3];
+        final int[] styles = new int[3];
+        final com.gathin.broadcast.CoverLooks.Parts parts = new com.gathin.broadcast.CoverLooks.Parts();
+        BoardBug.StripLook strip;
+        Channel ch;
+        boolean live;
+        float aspect, edge;
+    }
+
+    /** The board and the cover the previews are drawn with: made on the main thread, then used only on the worker's. */
+    private BoardBug previewBug;
+    private CoverArt previewArt;
+
+    /** A made-up match for a board's preview with none on the channel. */
+    private static BoardBug.Look sampleLook() {
+        BoardBug.Look l = new BoardBug.Look();
+        l.home = "HOM";
+        l.away = "AWY";
+        l.score = "1–0";
+        l.clock = "67'";
+        l.live = true;
+        l.homeColour = 0xFF1E5BB8;
+        l.awayColour = 0xFFC8102E;
+        return l;
+    }
+
+    private final MenuPreviews.Painter menuPainter = new MenuPreviews.Painter() {
+        @Override public Object snapshot(int kind, String[] names) {
+            Context c = getContext();
+            if (kind == MenuPreviews.BOARD || kind == MenuPreviews.MINE) {
+                if (previewBug == null) previewBug = new BoardBug(c);
+                BoardSnap s = new BoardSnap();
+                if (kind == MenuPreviews.BOARD) {
+                    for (int i = 0; i < 3; i++) {
+                        s.styles[i] = lookAt(i - 1);
+                        names[i] = s.styles[i].label;
+                    }
+                } else {
+                    java.util.List<com.gathin.broadcast.MyBoards.Saved> all = MyBoardStore.all(c);
+                    String id = BoardPrefs.customId(c);
+                    int at = -1;
+                    for (int k = 0; k < all.size(); k++) if (all.get(k).id.equals(id)) at = k;
+                    for (int i = 0; i < 3; i++) {
+                        // as stepMine steps: none (the look as chosen), then each saved board, round again
+                        int n = all.isEmpty() ? -1 : Math.floorMod(at + 1 + i - 1, all.size() + 1) - 1;
+                        s.specs[i] = n < 0 ? null : all.get(n).spec;
+                        s.styles[i] = BoardPrefs.style(c);
+                        names[i] = n < 0 ? "None (" + s.styles[i].label + ")" : all.get(n).name;
+                    }
+                }
                 Game g = game;
-                looks.competition(g == null ? null : g.slug, g == null ? null : boardComp(g));
-                strip = looks.stripLook();
+                BoardBug.Look l = bug.look();
+                s.look = g == null || l == null || l.home.isEmpty() ? sampleLook() : l;
+                if (g != null) {
+                    s.gameId = g.id;
+                    s.slug = g.slug;
+                    s.comp = boardComp(g);
+                    s.home = full(g.homeFull, g.homeName);
+                    s.away = full(g.awayFull, g.awayName);
+                    s.homeFull = g.homeFull;
+                    s.homeShort = g.homeName;
+                    s.awayFull = g.awayFull;
+                    s.awayShort = g.awayName;
+                    s.homeId = g.homeId;
+                    s.awayId = g.awayId;
+                    s.crests = g.homeLogo != null || g.awayLogo != null;
+                    s.homeCrest = crestHome;
+                    s.awayCrest = crestAway;
+                    s.compPic = compPic;
+                    s.compLight = bug.competitionLight();
+                }
+                s.goalLook = BoardPrefs.goalLook(c);
+                return s;
             }
-            logoParts(menuParts);
-            String here = BoardPrefs.logoLookHere(getContext(), chKey);
-            menuArt.draw(cv, w, hh, BoardPrefs.LEAVE.equals(here) ? BoardPrefs.logoLook(getContext()) : here, strip, ch,
-                    Math.max(2f, Ui.f(2)), game != null && logo.live, false, menu::invalidate, menuParts);
-        }
-
-        @Override public void logoCover(Canvas cv, float w, float hh, int step) {
-            String look = BoardPrefs.nextLogoLook(BoardPrefs.logoLook(getContext()), step);
-            logoParts(menuParts);
-            menuArt.draw(cv, w, hh, look, bug.stripLook(), ch, Math.max(2f, Ui.f(2)), game != null && logo.live, false,
-                    menu::invalidate, menuParts);
-        }
-
-        @Override public float coverAspect() {
+            if (previewArt == null) previewArt = new CoverArt(c);
+            LogoSnap s = new LogoSnap();
+            logoParts(s.parts);
+            String general = BoardPrefs.logoLook(c), here = BoardPrefs.logoLookHere(c, chKey);
+            int style = BoardPrefs.logoStyle(c);
+            for (int i = 0; i < 3; i++) {
+                int step = i - 1;
+                s.styles[i] = style;
+                if (kind == MenuPreviews.LOGO) {
+                    s.looks[i] = BoardPrefs.nextLogoLook(general, step);
+                    names[i] = BoardPrefs.logoLookWords(s.looks[i]);
+                } else if (kind == MenuPreviews.STYLE) {
+                    // the styles drawn in their own look, whatever the look chosen
+                    s.looks[i] = com.gathin.broadcast.CoverLooks.Look.STYLES.name();
+                    s.styles[i] = BoardPrefs.nextStyle(style, step);
+                    names[i] = com.gathin.broadcast.BrandStyles.name(s.styles[i]);
+                } else {
+                    if (chKey.isEmpty()) return null;
+                    String own = BoardPrefs.nextChannelLogo(BoardPrefs.channelLogo(c, chKey), step);
+                    s.looks[i] = own == null ? general : own;
+                    names[i] = BoardPrefs.channelLogoWords(own, general);
+                }
+            }
+            if (BoardPrefs.LEAVE.equals(here) && kind == MenuPreviews.LOGO) {
+                // this channel keeps its own logo: the looks still drawn, as they would be on the rest
+                s.looks[1] = general;
+            }
+            s.strip = bug.stripLook();
+            s.ch = ch;
+            s.live = game != null && logo.live;
             BoardPrefs.Place p = place();
             int sw = getWidth() > 0 ? getWidth() : 1920, sh = getHeight() > 0 ? getHeight() : 1080;
-            return p.lw * sw / Math.max(1f, p.lh * sh);
+            s.aspect = Math.max(0.2f, p.lw * sw / Math.max(1f, p.lh * sh));
+            s.edge = Math.max(2f, Ui.f(2));
+            return s;
+        }
+
+        @Override public void paint(Canvas cv, int w, int hh, int kind, int step, Object snap) {
+            if (snap instanceof BoardSnap) {
+                BoardSnap s = (BoardSnap) snap;
+                BoardBug b = previewBug;
+                int i = step + 1;
+                if (s.specs[i] != null) b.custom(s.specs[i]);
+                else {
+                    b.custom(null);
+                    b.style(s.styles[i]);
+                }
+                if (s.gameId != null) {
+                    b.game(s.gameId);
+                    b.competition(s.slug, s.comp);
+                    b.names(s.home, s.away);
+                    b.clubNames(s.homeFull, s.homeShort, s.awayFull, s.awayShort);
+                    b.teams(s.homeId, s.awayId);
+                    b.crests(s.crests);
+                    b.images(s.homeCrest, s.awayCrest, s.compPic);
+                    if (s.compLight != null) b.competitionLight(s.compLight);
+                } else {
+                    b.competition(null, null);
+                    b.names("Home", "Away");
+                    b.crests(false);
+                    b.images(null, null, null);
+                }
+                b.goalLook(s.goalLook);
+                b.set(s.look);
+                b.shownAt(1f);
+                // as big as fits, at its own shape (as placeOf sizes it over the picture)
+                float tall = b.tall();
+                int bh = Math.max(8, Math.round(hh * 0.9f));
+                int bw = b.natural(Math.round(bh / Math.max(1f, tall) * tall));
+                if (bw > w * 0.96f) {
+                    bh = Math.max(8, Math.round(bh * w * 0.96f / bw));
+                    bw = b.natural(bh);
+                }
+                bw = Math.min(bw, w);
+                b.layout(0, 0, bw, bh);
+                int saved = cv.save();
+                cv.translate((w - bw) / 2f, (hh - bh) / 2f);
+                b.draw(cv);
+                cv.restoreToCount(saved);
+                return;
+            }
+            LogoSnap s = (LogoSnap) snap;
+            int i = step + 1;
+            if (BoardPrefs.LEAVE.equals(s.looks[i])) return;
+            float cw = Math.min(w * 0.94f, hh * 0.92f * s.aspect), ch2 = cw / s.aspect;
+            s.parts.style = s.styles[i];
+            int saved = cv.save();
+            cv.translate((w - cw) / 2f, (hh - ch2) / 2f);
+            previewArt.draw(cv, cw, ch2, s.looks[i], s.strip, s.ch, s.edge, s.live, false, menu.previews::again, s.parts);
+            cv.restoreToCount(saved);
         }
     };
 
