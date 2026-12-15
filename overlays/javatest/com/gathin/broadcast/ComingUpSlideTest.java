@@ -94,10 +94,11 @@ public class ComingUpSlideTest {
     }
 
     @Test public void theRowSlidesToKeepTheFocusInSight() {
-        // Four across, eight panels: moving right past the fourth slides the row by one panel's step.
-        int first = ComingUp.first(4, 8, ComingUp.ACROSS, 0);
+        // Three across in the TV's corner, eight panels: moving right past the third slides the row by one panel's step.
+        assertEquals(3, ComingUp.ACROSS);
+        int first = ComingUp.first(3, 8, ComingUp.ACROSS, 0);
         assertEquals(1, first);
-        float step = 432f;
+        float step = (ComingUpArt.W + 2 * ComingUpArt.RING + ComingUp.GAP) * ComingUp.POP_SCALE;
         ComingUp.Slide row = new ComingUp.Slide(0f);
         row.to(first * step, 0L);
         assertEquals(0f, row.at(0L), E);

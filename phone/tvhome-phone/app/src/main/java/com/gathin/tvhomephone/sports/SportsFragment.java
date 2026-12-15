@@ -217,8 +217,6 @@ public class SportsFragment extends Fragment implements SportsScreen.Host {
             } catch (RuntimeException e) {
                 return;
             }
-            // Every card's players' photos looked for now, on their own thread (each shown the moment it is in).
-            com.gathin.broadcast.ComingUpPhotos.prefetch(app, got);
             App.main.post(() -> {
                 if (my != gen || !isAdded() || screen == null) return;
                 screen.upNext(got);

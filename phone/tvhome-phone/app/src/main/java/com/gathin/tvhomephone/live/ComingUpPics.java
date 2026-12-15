@@ -14,7 +14,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Coming up's pictures on the phone (its players, its channels' logos, its competitions'): Glide's (the app's own cache),
+ * Coming up's pictures on the phone (the clubs' crests, its channels' logos, its competitions'): Glide's (the app's own cache),
  * decoded at the size drawn, kept a little while; a picture not in yet is null, and changed runs once it is (its panel
  * drawn again). Main thread.
  */

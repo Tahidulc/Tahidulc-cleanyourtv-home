@@ -6,8 +6,8 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 /**
- * Coming up's player photos fill their half of the picture (ComingUpArt.fillRect): as tall as the picture, standing on
- * its foot, never narrower than the half, centred across it.
+ * A cut-out fills its box (ComingUpArt.fillRect, the line-ups' cover's players): as tall as the box, standing on its
+ * foot, never narrower than the box, centred across it.
  */
 public class ComingUpFillTest {
     private static final float E = 1e-3f;

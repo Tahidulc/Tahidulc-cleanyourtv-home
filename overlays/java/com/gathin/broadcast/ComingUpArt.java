@@ -16,12 +16,13 @@ import java.time.ZoneId;
  * How Coming up looks (ComingUp: what it says), the same on Homefield TV and the phone, drawn at any scale.
  *
  * <pre>
- *   panel (TV, 380 x 600 at 1080 high, rounded 16, light #F0F2F6)
+ *   panel (380 x 600 design px, rounded 16, light #F0F2F6; the TV's pop-up draws it at ComingUp.POP_SCALE)
  *     header     the day ("Tonight", "Tomorrow", "Sunday") in bold navy; the competition's logo and name under it
  *     picture    100 to 330: the Sky Ribbon blue falling down it (KitBoards.SKY_TOP to SKY_FOOT) with soft faint
- *                diagonal bands, as the Sky header's; one player of each side, home at the left and away at the right
- *                overlapping a little (no photo: a silhouette in the side's colour); a race or tournament's own mark
- *                instead (a car, a flag) when there are no two sides; LIVE in red at its top left while it is on
+ *                diagonal bands, as the Sky header's; the two clubs' crests large on it, home in the left half and away
+ *                in the right, each on a soft light (no crest: a shield in the side's colour with its initials); a sport
+ *                of people (tennis, a fight, a race) its competition's logo in the middle, else its own mark (a car, a
+ *                flag, a trophy); never a player's photo; LIVE in red at its top left while it is on
  *     match      "Home  v" / "Away" in bold navy (a race's name in two lines); the time ("5pm", "6.30pm") or LIVE · 67'
  *     channel    the family's own playlist's logo for the channel, else a dark rounded tag with its name
  *     button     "[OK] Set a reminder" (navy when the remote is on the panel), "✓ Reminder set" in green, "[OK] Watch now"
@@ -29,7 +30,8 @@ import java.time.ZoneId;
  *     focus      a white ring round it, 12 out
  *   card (the phone's Sports, w x 330 dp): dark glass, the same picture on top with the competition and the day on it,
  *     the match in white, the time and the channel, a "Tap to set a reminder" button
- *   header (the pop-up's top line): COMING UP, the hint with the OK key, the homefield sports lockup at the right
+ *   header (the pop-up's top line): COMING UP, the hint with the OK key, the homefield sports lockup at the right; the
+ *              TV's corner pop-up's (cornerHeader) in two lines over its row: COMING UP and the lockup, the hint under them
  *   reminder (760 x 170): the lockup, "Starting in 5 min:  Home v Away", the channel, competition · time, [OK] Watch now
  * </pre>
  *
@@ -257,8 +259,8 @@ public final class ComingUpArt {
     }
 
     /**
-     * The picture between left, top and right, bottom: the Sky blue down it, its soft bands, the two sides' players (or a
-     * race's mark), LIVE at its top left; rounded at its top corners when card (the phone's).
+     * The picture between left, top and right, bottom: the Sky blue down it, its soft bands, the two sides' crests (or the
+     * competition's logo, a race's mark), LIVE at its top left; rounded at its top corners when card (the phone's).
      */
     private void art(Canvas c, ComingUp.Panel d, float left, float top, float right, float bottom, float k, Pics pics, boolean card) {
         float aw = right - left, ah = bottom - top;
@@ -285,24 +287,22 @@ public final class ComingUpArt {
         // A soft light along the top.
         sky.setShader(new LinearGradient(0, top, 0, top + ah * 0.5f, 0x1AFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
         c.drawRect(left, top, right, top + ah * 0.5f, sky);
-        float pw = aw * 0.5f, ph = ah * 1.13f;
-        artTop = top;
-        artBottom = bottom;
-        if (d.solo()) {
-            // A race's two leading drivers when their photos are in, else its own mark.
-            Bitmap a = pic(pics, d.homePhoto, pw * k, ph * k), b = pic(pics, d.awayPhoto, pw * k, ph * k);
-            if (a == null && b == null) {
-                mark(c, d.sport, left + aw / 2f, top + ah * 0.54f, ah * 0.62f);
-            } else if (a == null || b == null) {
-                fill(c, a != null ? a : b, left + aw * 0.24f, top, right - aw * 0.24f, bottom);
-            } else {
-                fill(c, a, left, top, left + aw * HALF, bottom);
-                fill(c, b, right - aw * HALF, top, right, bottom);
-            }
+        if (ComingUp.teams(d.sport) || !d.solo() && (!empty(d.homeCrest) || !empty(d.awayCrest))) {
+            // The two clubs' crests, large: home in the left half, away in the right.
+            // The phone's card has its chips along the picture's top: its crests a little smaller and lower.
+            float cs = Math.min(ah * (card ? 0.54f : CREST), aw * 0.4f), cy = top + ah * (card ? 0.6f : 0.5f);
+            crest(c, d.homeCrest, d.home, d.homeKit, 0xFFF0F0F0, left + aw * 0.27f, cy, cs, k, pics);
+            crest(c, d.awayCrest, d.away, d.awayKit, 0xFFC81E28, right - aw * 0.27f, cy, cs, k, pics);
         } else {
-            // Each side's player: home at the left, away at the right over it a little.
-            player(c, d.homePhoto, d.homeCrest, d.homeKit, 0xFFF0F0F0, left + aw * 0.026f, top + ah * 0.043f, pw, ph, k, pics, false);
-            player(c, d.awayPhoto, d.awayCrest, d.awayKit, 0xFFC81E28, right - aw * 0.026f - pw, top + ah * 0.096f, pw, ph, k, pics, true);
+            // A sport of people (tennis, a fight, a race): its competition's logo in the middle, else its own mark.
+            float cs = ah * (card ? 0.54f : CREST), cy = top + ah * (card ? 0.6f : 0.5f);
+            Bitmap logo = pic(pics, d.compLogo, cs * k, cs * k);
+            if (logo != null) {
+                glow(c, left + aw / 2f, cy, cs);
+                fitInto(c, logo, left + aw / 2f - cs / 2f, cy - cs / 2f, cs, cs);
+            } else {
+                mark(c, d.sport, left + aw / 2f, top + ah * 0.54f, ah * 0.62f);
+            }
         }
         c.restore();
         if (d.live) {
@@ -319,75 +319,77 @@ public final class ComingUpArt {
         }
     }
 
-    /** A player: his photo fitted to the box's width, standing on its foot; else a silhouette in his side's colour. */
-    private void player(Canvas c, String photo, String crest, int kit, int fallback, float x, float y, float w, float h, float k, Pics pics, boolean flip) {
-        Bitmap b = pic(pics, photo, w * k, h * k);
-        float aw = w / 0.5f;
-        float l = flip ? x + w + aw * 0.026f - aw * HALF : x - aw * 0.026f, rr = l + aw * HALF;
-        if (b != null) {
-            // The photo fills its own half of the picture, head to the picture's foot, nothing cut off at the sides.
-            fill(c, b, l, artTop, rr, artBottom);
-            return;
-        }
-        // No photo of anyone: the side's crest, whole, in the middle of its half.
-        float ch = (artBottom - artTop) * 0.62f;
-        Bitmap logo = pic(pics, crest, ch * k, ch * k);
+    /** A crest's height (and most width) in the picture, as a share of the picture's height. */
+    static final float CREST = 0.64f;
+
+    private static boolean empty(String s) {
+        return s == null || s.isEmpty();
+    }
+
+    /** A soft light behind a crest, so a dark one stands out on the blue. */
+    private void glow(Canvas c, float cx, float cy, float s) {
+        sky.setShader(new android.graphics.RadialGradient(cx, cy, s * 0.72f, new int[]{0x40FFFFFF, 0x14FFFFFF, 0x00FFFFFF},
+                new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
+        c.drawCircle(cx, cy, s * 0.72f, sky);
+        sky.setShader(null);
+    }
+
+    /**
+     * A side's crest, whole, s across at most, its middle at cx, cy; while it has none (or it isn't in yet), a shield in
+     * the side's colour with its initials.
+     */
+    private void crest(Canvas c, String url, String name, int kit, int fallback, float cx, float cy, float s, float k, Pics pics) {
+        glow(c, cx, cy, s);
+        Bitmap logo = pic(pics, url, s * k, s * k);
         if (logo != null) {
-            fitInto(c, logo, (l + rr) / 2f - ch / 2f, (artTop + artBottom) / 2f - ch / 2f, ch, ch);
+            fitInto(c, logo, cx - s / 2f, cy - s / 2f, s, s);
             return;
         }
         int shirt = kit != 0 ? kit | 0xFF000000 : fallback;
-        int trim = light(shirt) ? 0xFF1E2850 : 0xFFFFFFFF;
-        p.setShader(null);
-        // the shirt
-        p.setColor(shirt);
-        r.set(x, y + h * 0.42f, x + w, y + h + h * 0.3f);
-        c.drawRoundRect(r, w * 0.3f, w * 0.3f, p);
-        // the neck, the head (a lighter tint of the shirt: no face of anyone's)
-        int head = mix(shirt, 0xFFFFFFFF, 0.62f);
-        p.setColor(mix(head, 0xFF000000, 0.12f));
-        c.drawRect(x + w * 0.4f, y + h * 0.3f, x + w * 0.6f, y + h * 0.46f, p);
-        p.setColor(head);
-        c.drawOval(x + w * 0.27f, y + h * 0.04f, x + w * 0.73f, y + h * 0.38f, p);
-        // the collar's V and the badge
-        p.setColor(trim);
+        int ink = light(shirt) ? NAVY : 0xFFFFFFFF;
+        float w = s * 0.74f, h = s * 0.86f, l = cx - w / 2f, t = cy - h / 2f;
         path.reset();
-        path.moveTo(x + w * 0.36f, y + h * 0.425f);
-        path.lineTo(x + w * 0.64f, y + h * 0.425f);
-        path.lineTo(x + w * 0.5f, y + h * 0.52f);
+        path.moveTo(l, t + h * 0.08f);
+        path.quadTo(cx, t - h * 0.04f, l + w, t + h * 0.08f);
+        path.lineTo(l + w, t + h * 0.5f);
+        path.cubicTo(l + w, t + h * 0.78f, cx + w * 0.2f, t + h * 0.92f, cx, t + h);
+        path.cubicTo(cx - w * 0.2f, t + h * 0.92f, l, t + h * 0.78f, l, t + h * 0.5f);
         path.close();
+        p.setShader(null);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(shirt);
         c.drawPath(path, p);
-        float bx = flip ? x + w * 0.31f : x + w * 0.69f;
-        c.drawCircle(bx, y + h * 0.65f, w * 0.05f, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(s * 0.035f);
+        p.setColor(light(shirt) ? 0x661E2850 : 0xCCFFFFFF);
+        c.drawPath(path, p);
+        p.setStyle(Paint.Style.FILL);
+        type(bold, s * 0.24f, ink);
+        String in = initials(name);
+        c.drawText(in, cx - p.measureText(in) / 2f, mid(cy - h * 0.04f), p);
     }
 
-    /** Each side's share of the picture's width (the two overlap a little in the middle). */
-    static final float HALF = 0.53f;
-    private float artTop, artBottom;
+    /** Pure: a side's initials for its shield: "Harbour Town" "HT", "Riverside" "RIV", "" for none. */
+    static String initials(String name) {
+        String n = name == null ? "" : name.trim();
+        if (n.isEmpty()) return "";
+        String[] words = n.split("\\s+");
+        if (words.length == 1) return n.substring(0, Math.min(3, n.length())).toUpperCase(java.util.Locale.UK);
+        StringBuilder b = new StringBuilder();
+        for (String w : words) if (!w.isEmpty() && b.length() < 3 && Character.isLetterOrDigit(w.charAt(0))) b.append(w.charAt(0));
+        return b.toString().toUpperCase(java.util.Locale.UK);
+    }
 
     /**
      * Pure: where a photo of bw by bh goes to fill the box l, t, r, b: as tall as the box (a cut-out stands on its foot,
-     * its head near the top), wider if it would leave the box's sides bare, but never so much that the head is cut; centred across, its foot on the box's foot.
-     * Returns {left, top, right, bottom}.
+     * its head near the top), wider if it would leave the box's sides bare, but never so much that the head is cut; centred
+     * across, its foot on the box's foot (the line-ups' cover's players). Returns {left, top, right, bottom}.
      */
     static float[] fillRect(float bw, float bh, float l, float t, float r, float b) {
         float w = r - l, h = b - t;
         float s = Math.max(h * 0.98f / bh, Math.min(w * 0.9f / bw, h * 1.25f / bh));
         float dw = bw * s, dh = bh * s, cx = (l + r) / 2f;
         return new float[]{cx - dw / 2f, b - dh, cx + dw / 2f, b};
-    }
-
-    /** A photo filling the box l, t, r, b (fillRect), clipped to it. */
-    private void fill(Canvas c, Bitmap bm, float l, float t, float r, float b) {
-        float[] f = fillRect(bm.getWidth(), bm.getHeight(), l, t, r, b);
-        c.save();
-        c.clipRect(l, t, r, b);
-        this.r.set(f[0], f[1], f[2], f[3]);
-        p.setShader(null);
-        p.setAlpha(255);
-        p.setFilterBitmap(true);
-        c.drawBitmap(bm, null, this.r, p);
-        c.restore();
     }
 
     /** A race's or a tournament's own mark in white over the blue, s across, its middle at cx, cy. */
@@ -558,6 +560,26 @@ public final class ComingUpArt {
         // Kept clear of the lockup on a narrow screen.
         hx = Math.min(hx, right - lw - 24f * k - hw);
         if (hx > left + 260f * k) OkKey.line(c, hint, hx, mid(cy), p, 8f * k, 0xFFFFFFFF, 0, NAVY);
+    }
+
+    /** The corner pop-up's heading's height (design px at its k). */
+    public static final float CORNER_HEAD = 66f;
+
+    /**
+     * The TV's corner pop-up's heading over its row, left to right, its top at top, k px a design px: COMING UP at the left
+     * and the homefield sports lockup at the right, the hint (its OK the key) under them when it fits.
+     */
+    public void cornerHeader(Canvas c, float left, float right, float top, float k, boolean tv) {
+        float cy = top + 20f * k;
+        type(bold, 30f * k, 0xFFFFFFFF);
+        p.setFakeBoldText(true);
+        c.drawText("COMING UP", left, mid(cy), p);
+        float tw = p.measureText("COMING UP");
+        p.setFakeBoldText(false);
+        if (right - left > tw + 260f * k) lockup(c, right, cy, 20f * k, true);
+        type(medium, 18f * k, 0xFFE1E6F0);
+        String hint = ComingUp.hint(tv);
+        if (OkKey.width(hint, p, 7f * k) <= right - left) OkKey.line(c, hint, left, mid(top + 52f * k), p, 7f * k, 0xFFFFFFFF, 0, NAVY);
     }
 
     // ---- the reminder's card ----------------------------------------------------------------------------------------

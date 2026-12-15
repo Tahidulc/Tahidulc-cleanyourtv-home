@@ -132,37 +132,32 @@ public class ComingUpTvTest {
         assertNull("over", ComingUpTv.f1(w, now));
     }
 
-    @Test public void eachPanelSaysWhoseRealPhotoToLookFor() {
+    @Test public void eachPanelShowsTheCrestsNeverAPlayersPhoto() {
         long now = System.currentTimeMillis();
-        // Football: each club's ESPN roster (its best-known player's photo), never the match picture.
+        // Football: each club's crest.
         SportsData.Item it = item("8", now + HOUR, Game.PRE);
-        it.game.homeId = "901";
-        it.game.awayId = "902";
+        it.game.homeLogo = it.homeLogo = "http://crests.example/harbour.png";
+        it.game.awayLogo = it.awayLogo = "http://crests.example/riverside.png";
         ComingUp.Panel p = ComingUpTv.panel(it, row("Northgate Sports 1", ""));
-        assertEquals("soccer/eng.1", p.espnLeague);
-        assertEquals("901", p.homeTeam);
-        assertEquals("902", p.awayTeam);
-        assertEquals("", p.homePhoto);
-        // A tennis match: each player's own photo, ESPN id and name.
+        assertEquals("http://crests.example/harbour.png", p.homeCrest);
+        assertEquals("http://crests.example/riverside.png", p.awayCrest);
+        // A tennis match: no crests, never its players' photos (the hub's item has them as its logos).
         com.gathin.broadcast.SportBoard b = new com.gathin.broadcast.SportBoard();
         b.a.name = "Ada Server";
         b.a.photoUrl = "http://photos.example/ada.png";
-        b.a.athleteId = "77";
         b.b.name = "Bea Volley";
-        b.b.athleteId = "78";
         SportsData.Item t = new SportsData.Item();
         t.kind = SportsData.TENNIS;
         t.key = "tennis:1";
         t.board = b;
         t.home = "Server";
         t.away = "Volley";
+        t.homeLogo = b.a.photoUrl;
         t.start = now + HOUR;
         ComingUp.Panel tp = ComingUpTv.panel(t, row("Northgate Sports 2", ""));
-        assertEquals("http://photos.example/ada.png", tp.homePhoto);
-        assertEquals("Ada Server", tp.homeWho);
-        assertEquals("77", tp.homeAthlete);
-        assertEquals("Bea Volley", tp.awayWho);
-        // The NBA: each team's roster by its code (from its logo).
+        assertEquals("", tp.homeCrest);
+        assertEquals("", tp.awayCrest);
+        // The NBA: each team's logo.
         SportsData.Item n = new SportsData.Item();
         n.kind = SportsData.NBA;
         n.key = "nba:1";
@@ -170,20 +165,8 @@ public class ComingUpTvTest {
         n.match.homeLogo = "https://a.espncdn.com/i/teamlogos/nba/500/gul.png";
         n.match.awayLogo = "https://a.espncdn.com/i/teamlogos/nba/500/owl.png";
         ComingUp.Panel np = ComingUpTv.panel(n, row("Northgate Sports 3", ""));
-        assertEquals("basketball/nba", np.espnLeague);
-        assertEquals("gul", np.homeTeam);
-        assertEquals("owl", np.awayTeam);
-        // A race: its two leading drivers (formula1.com's photo, then ESPN's headshot).
-        ComingUp.Panel race = new ComingUp.Panel();
-        F1.Standing lead = new F1.Standing(), second = new F1.Standing();
-        lead.name = "Lead Driver";
-        lead.headshot = "https://a.espncdn.com/i/headshots/rpm/players/full/1.png";
-        second.name = "Second Driver";
-        ComingUpTv.drivers(race, Arrays.asList(lead, second, new F1.Standing()));
-        assertEquals("Lead Driver", race.homeWho);
-        assertEquals("Second Driver", race.awayWho);
-        assertTrue(race.homeOwn.contains("https://a.espncdn.com/i/headshots/rpm/players/full/1.png"));
-        assertEquals(race.homeOwn.get(race.homeOwn.size() - 1), lead.headshot);
+        assertEquals(n.match.homeLogo, np.homeCrest);
+        assertEquals(n.match.awayLogo, np.awayCrest);
     }
 
     @Test public void theRowAndThePopUpShareTheReminder() {
