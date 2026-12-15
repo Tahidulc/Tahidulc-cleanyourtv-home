@@ -74,7 +74,7 @@ public class PopUpsSyncTest {
             assertEquals("scoreboard", s[1]);
             assertEquals("s", s[3]);
         }
-        assertEquals(4, found);
+        assertEquals(5, found);
     }
 
     /** The pop-ups' size (the board's, 1.5x, 2x) goes and comes back as the places do; nothing until one is chosen. */
@@ -99,5 +99,22 @@ public class PopUpsSyncTest {
         board().edit().clear().commit();
         TvSettingsList.write(c, Arrays.asList(item("board.popup", "look_glossy", "s")));
         assertEquals("look_glossy", board().getString(com.gathin.broadcast.PopLooks.KEY_PICK, null));
+    }
+
+    /** The pop-ups' look and the match card's switch go and come back as the other board settings do. */
+    @Test public void theLookAndTheMatchCardAreSynced() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        board().edit().clear().commit();
+        assertFalse(TvSettingsList.read(c).containsKey(PopUps.SYNC_LOOK));
+        assertFalse(TvSettingsList.read(c).containsKey(com.gathin.broadcast.MatchCard.SYNC));
+        board().edit().putString(PopUps.KEY_LOOK, PopUps.LOOK_BOARD).putBoolean(com.gathin.broadcast.MatchCard.KEY, false).commit();
+        assertEquals(PopUps.LOOK_BOARD, TvSettingsList.read(c).get(PopUps.SYNC_LOOK).optString("v"));
+        assertFalse(TvSettingsList.read(c).get(com.gathin.broadcast.MatchCard.SYNC).optBoolean("v", true));
+        board().edit().clear().commit();
+        TvSettingsList.write(c, Arrays.asList(item(PopUps.SYNC_LOOK, PopUps.LOOK_BROADCAST, "s"), item(com.gathin.broadcast.MatchCard.SYNC, false, "b")));
+        assertEquals(PopUps.LOOK_BROADCAST, board().getString(PopUps.KEY_LOOK, null));
+        assertFalse(board().getBoolean(com.gathin.broadcast.MatchCard.KEY, true));
+        assertEquals("board.notify.look", PopUps.SYNC_LOOK);
+        assertEquals("board.matchcard", com.gathin.broadcast.MatchCard.SYNC);
     }
 }

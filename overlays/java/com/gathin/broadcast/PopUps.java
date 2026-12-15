@@ -58,6 +58,30 @@ public final class PopUps {
     /** How far it slides as it comes in, a share of its own height (about 26 px for a 1080p pop-up). */
     public static final float SLIDE = 0.55f;
 
+    /**
+     * The look of a pop-up on screen (synced as board.notify.look): Broadcast (BroadcastPop: the competition's colours, the
+     * frosted tile opening into its panel; the default) or the board's own strip in its look, as before (Match my
+     * scoreboard). The line-ups keep their own design either way.
+     */
+    public static final String LOOK_BROADCAST = "broadcast", LOOK_BOARD = "board";
+    public static final String[] LOOKS = {LOOK_BROADCAST, LOOK_BOARD};
+    public static final String SYNC_LOOK = "board.notify.look", KEY_LOOK = "notify_look";
+
+    /** Pure: the look as kept (anything else, or nothing: Broadcast). */
+    public static String look(String kept) {
+        return LOOK_BOARD.equals(kept) ? LOOK_BOARD : LOOK_BROADCAST;
+    }
+
+    /** Pure: whether the pop-ups on screen are drawn in the broadcast look. */
+    public static boolean broadcast(String kept) {
+        return LOOK_BROADCAST.equals(look(kept));
+    }
+
+    /** Pure: a look in words. */
+    public static String lookWords(String kept) {
+        return LOOK_BOARD.equals(look(kept)) ? "Match my scoreboard" : "Broadcast";
+    }
+
     /** Pure: the setting as kept (anything else, or nothing: out of the board, as before). */
     public static String mode(String kept) {
         return SCREEN.equals(kept) ? SCREEN : OUT;

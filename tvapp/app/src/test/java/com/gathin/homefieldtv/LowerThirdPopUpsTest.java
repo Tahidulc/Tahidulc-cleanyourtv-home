@@ -162,6 +162,8 @@ public class LowerThirdPopUpsTest {
 
     @Test public void everyKindInEveryLookPopsUpAsTheBoardsStripWhereTheFamilyPutIt() {
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         for (BoardBug.Style st : BoardBug.Style.values()) {
             BoardLayer l = layer(st, true);
             for (BoardDrop.Drop d : kinds(l)) {
@@ -190,6 +192,8 @@ public class LowerThirdPopUpsTest {
         assertFalse(l.drop.detached());
         assertNull(l.drop.lowerThirdNow());
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         out(l, lineups());
         assertTrue(l.drop.detached());
         assertNull("the line-ups: their own smaller bar", l.drop.lowerThirdNow());
@@ -226,6 +230,8 @@ public class LowerThirdPopUpsTest {
 
     @Test public void oneAtATimeTheRestWaitingAndTheBoardUpAllTheWhileAndAfter() {
         BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        BoardPrefs.setNotifyLook(app, PopUps.LOOK_BOARD);
         BoardLayer l = layer(BoardBug.Style.SKY_STACK, true);
         tv.get().setContentView(l);
         idle(100);

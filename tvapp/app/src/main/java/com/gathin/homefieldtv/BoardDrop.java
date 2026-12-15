@@ -87,6 +87,11 @@ final class BoardDrop extends BoardSide {
          * and the score): the score it says between both crests, as another game's does (null: as it is).
          */
         String alone;
+        /**
+         * A panel of its own in the broadcast look (BroadcastPop: the stats, the match card's stats after it), popping up
+         * on screen whatever it says; null: an alert as above.
+         */
+        com.gathin.broadcast.BroadcastPop.Spec panel;
     }
 
     /** A tag's marks: a star (a goal's milestone), a little yellow card (a ban near). */
@@ -335,6 +340,16 @@ final class BoardDrop extends BoardSide {
         }
         onFolding();
         ltTake(d, true);
+        if (bpTake(d)) {
+            // the broadcast pop-up out now becomes this one at once (a VAR check into its decision), with the swish
+            drop = d;
+            shownDrop = d;
+            shownAt = android.os.SystemClock.uptimeMillis();
+            page = 0;
+            swish();
+            invalidate();
+            return;
+        }
         prevDrop = drop;
         prevPage = page;
         drop = d;
@@ -368,6 +383,7 @@ final class BoardDrop extends BoardSide {
     void show(Drop d) {
         onFolding();
         ltTake(d, false);
+        bpTake(d);
         prevDrop = null;
         drop = d;
         shownDrop = d;
@@ -380,6 +396,7 @@ final class BoardDrop extends BoardSide {
         grow = 0f;
         slideOut();
         postDelayed(startRun, SLIDE_MS + RUN_WAIT_MS);
+        if (bp != null) return;
         if (lt == null && pages(d) > 1) postDelayed(nextPage, SLIDE_MS + pageFor(0));
         // VAR's decision on its own first, then its explanation growing down under it
         if (explained(d)) postDelayed(growRun, SLIDE_MS + STEP_MS);
@@ -419,6 +436,7 @@ final class BoardDrop extends BoardSide {
     /** How long it stays out: at least least, long enough for a long line to run to its end, each eleven its page. */
     long showFor(long least) {
         if (drop == null) return least;
+        if (bp != null) return Math.max(least, com.gathin.broadcast.BroadcastPop.IN_MS + bp.hold);
         if (lt != null) return Math.max(least, LowerThird.showFor(lt) - LowerThird.OUT_MS);
         // VAR's decision explained under it: the decision, then its explanation for as long as its words take to read
         if (explained(drop)) {
@@ -435,6 +453,7 @@ final class BoardDrop extends BoardSide {
     void showNow(Drop d, int pg, float along, float howFar) {
         onFolding();
         ltTake(d, false);
+        bpTake(d);
         removeCallbacks(ltNext);
         drop = d;
         chipColour = d.colour == PLAIN ? look.block : d.colour;
@@ -459,6 +478,8 @@ final class BoardDrop extends BoardSide {
     @Override protected void onGone() {
         drop = null;
         prevDrop = null;
+        if (bp != null) bp.recycle();
+        bp = null;
         lt = null;
         ltPrev = null;
         removeCallbacks(cardSound);
@@ -472,7 +493,7 @@ final class BoardDrop extends BoardSide {
 
     /** How far page p's line has to run to show its end, in pixels (0: it fits). */
     private float runMax(int p) {
-        if (drop == null || drop.subs != null || givenW <= 0 || lt != null) return 0;
+        if (drop == null || drop.subs != null || givenW <= 0 || lt != null || bp != null) return 0;
         float room = givenW - ends(look, unit, givenH, tuck, true);
         float[] m = lay(null, part(p), 0, givenH, 0, 255, room, 0);
         return Math.max(0, m[1] + m[2] - room);
@@ -599,12 +620,71 @@ final class BoardDrop extends BoardSide {
         if (page < lt.pageCount() - 1) postDelayed(ltNext, LowerThird.turnMs(lt, page) + LowerThird.pageMs(lt, page));
     }
 
+    // ---- the broadcast pop-ups (Pop up on screen, Pop-up look: Broadcast) ------------------------------------------------
+
+    /** The broadcast pop-up out now (null: none) and the next, drawn ready for its alert. */
+    private com.gathin.broadcast.BroadcastPop.Frames bp, bpReady;
+    private Drop bpFor;
+
+    /** Pure: whether an alert pops up in the broadcast look: a panel of its own, or any alert but the line-ups (their own bar). */
+    static boolean broadcastable(Drop d) {
+        return d != null && (d.panel != null || !d.lineups);
+    }
+
+    /**
+     * d drawn ready in the broadcast look for a screen sw by sh at the Pop-up size's factor (BroadcastPop.sizeFactor),
+     * everything made now so show() and turnTo() only move it: its size {w, h}; null when it has none (the line-ups, no
+     * notes for an alert).
+     */
+    int[] broadcast(Drop d, int sw, int sh, float factor) {
+        if (bpReady != null && bpReady != bp) bpReady.recycle();
+        bpReady = null;
+        bpFor = null;
+        if (!broadcastable(d)) return null;
+        com.gathin.broadcast.BroadcastPop.Spec s = d.panel;
+        if (s == null) {
+            LowerThird.Note n = notes == null ? null : notes.note(d);
+            if (n == null) return null;
+            s = com.gathin.broadcast.BroadcastPop.of(n);
+        }
+        com.gathin.broadcast.BroadcastPop.Frames f = com.gathin.broadcast.BroadcastPop.render(getContext(), s, sw, sh, factor);
+        if (f == null || !f.usable()) return null;
+        bpReady = f;
+        bpFor = d;
+        return new int[]{f.width, f.height};
+    }
+
+    /** The broadcast pop-up out now (null: none). */
+    com.gathin.broadcast.BroadcastPop.Frames broadcastNow() {
+        return isOut() ? bp : null;
+    }
+
+    /** Takes d's broadcast pop-up drawn ready (a pop-up on screen only), letting the one out go: whether it has one. */
+    private boolean bpTake(Drop d) {
+        com.gathin.broadcast.BroadcastPop.Frames f = detached && bpFor == d ? bpReady : null;
+        bpReady = null;
+        bpFor = null;
+        if (bp != null && bp != f) bp.recycle();
+        bp = f;
+        return bp != null;
+    }
+
+    @Override protected long timelineMs(boolean coming) {
+        if (bp == null || !detached) return 0L;
+        return coming ? com.gathin.broadcast.BroadcastPop.IN_MS : com.gathin.broadcast.BroadcastPop.OUT_MS;
+    }
+
     @Override protected int slideHeight() {
         // the lower third slides as far as its strip's height would (about 24 px at 1080p), as the mock-ups do
         return lt != null && detached ? Math.round(LowerThird.STRIP_H * lt.k) : super.slideHeight();
     }
 
     @Override protected void onDraw(Canvas cv) {
+        if (bp != null && detached) {
+            // its own timeline: out runs evenly 0 to 1 coming in (IN_MS) and back going (OUT_MS); fading, all of it
+            if (out > 0f) com.gathin.broadcast.BroadcastPop.draw(cv, bp, plainFade() ? 1f : out);
+            return;
+        }
         if (lt == null || !detached) {
             super.onDraw(cv);
             return;

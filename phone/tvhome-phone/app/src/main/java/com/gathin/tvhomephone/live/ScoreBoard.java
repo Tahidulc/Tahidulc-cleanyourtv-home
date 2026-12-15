@@ -403,6 +403,24 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         prefs(c).edit().putString(com.gathin.broadcast.PopUps.KEY_SIZE, com.gathin.broadcast.PopUps.size(size)).apply();
     }
 
+    /** The look of a pop-up on screen (PopUps.LOOKS: the broadcast pop-ups unless the board's own style is chosen), synced as board.notify.look. */
+    static String notifyLook(Context c) {
+        return com.gathin.broadcast.PopUps.look(prefs(c).getString(com.gathin.broadcast.PopUps.KEY_LOOK, null));
+    }
+
+    static void setNotifyLook(Context c, String look) {
+        prefs(c).edit().putString(com.gathin.broadcast.PopUps.KEY_LOOK, com.gathin.broadcast.PopUps.look(look)).apply();
+    }
+
+    /** The match card before kick-off, at half time and at full time, then the stats (MatchCard; synced as board.matchcard): on unless off. */
+    static boolean matchCardOn(Context c) {
+        return prefs(c).getBoolean(com.gathin.broadcast.MatchCard.KEY, true);
+    }
+
+    static void setMatchCardOn(Context c, boolean on) {
+        prefs(c).edit().putBoolean(com.gathin.broadcast.MatchCard.KEY, on).apply();
+    }
+
     /**
      * Stride's "Sponsored by" strap under the alerts (the family's made-up sponsor): off unless switched on (taken off at
      * the family's ask in 4.98, under a new key so it is off whatever the old one held).
@@ -515,6 +533,14 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      * in the player's layout beside pop (the host adds it just over the board's view). Not added: beside the board always.
      */
     final BoardStats statsPop;
+    /** The match card's view (MatchCard), on the host's root over the picture; the card due, drawn ready off the main thread. */
+    final com.gathin.broadcast.MatchCardView cardView;
+    private String cardDue, cardGame;
+    private int[] cardScore;
+    private long cardAt;
+    private boolean cardMaking;
+    private com.gathin.broadcast.MatchCard.Frames cardFrames;
+    private final java.util.Set<String> cardsShown = new java.util.HashSet<>();
     /** The story cards over the picture (BoardStories), added to the root by the host after the stats' pop-up. */
     final BoardStories stories;
     /** Coming up: the games on the family's channels, in the match's build-up and after it (BoardComingUp), on the host's root. */
@@ -626,6 +652,11 @@ public final class ScoreBoard implements LiveAlerts.Listener {
          * and the score): the score it says between both crests, as another game's does (null: as it is).
          */
         String alone;
+        /**
+         * A panel of its own in the broadcast look (BroadcastPop: the stats, the match card's stats after it), popping up
+         * on screen whatever it says; null: an alert as above.
+         */
+        com.gathin.broadcast.BroadcastPop.Spec panel;
     }
 
     private final Runnable tick = new Runnable() {
@@ -687,6 +718,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             if (now != null && now.alert != null) src.alertTapped(now.alert);
         });
         statsPop = new BoardStats(ctx);
+        cardView = new com.gathin.broadcast.MatchCardView(ctx);
         statsPop.setLayoutParams(new FrameLayout.LayoutParams(Math.round(260 * d), Math.round(30 * d), android.view.Gravity.TOP | android.view.Gravity.START));
         cur = strip;
         // VAR explained's WHY, folding down under a decision beside the board.
@@ -911,7 +943,13 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         @Override public com.gathin.broadcast.LowerThird.Note note(Drop d) {
             Game g = d.alert != null && d.alert.game != null ? d.alert.game : screen.game(System.currentTimeMillis());
             boolean rows = g != null && g.id != null && g.id.equals(ltFor);
-            return com.gathin.broadcast.LowerThird.note(alertOf(d, rows ? ltHomeRows : null, rows ? ltAwayRows : null), lowerThirdMatch(g));
+            com.gathin.broadcast.LowerThird.Alert a = alertOf(d, rows ? ltHomeRows : null, rows ? ltAwayRows : null);
+            // the board's own game's competition, for the broadcast look's colours
+            if (a.compSlug.isEmpty() && a.compName.isEmpty() && g != null) {
+                a.compSlug = g.slug == null ? "" : g.slug;
+                a.compName = compName(g);
+            }
+            return com.gathin.broadcast.LowerThird.note(a, lowerThirdMatch(g));
         }
 
         @Override public com.gathin.broadcast.LowerThird.Skin skin() {
@@ -1135,6 +1173,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         dropping = false;
         stats.gone();
         statsPop.gone();
+        cardGone();
         lineupsGone();
         under.gone();
         yellowsWaiting.clear();
@@ -1593,6 +1632,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         underNow(mode == FOOTBALL_MODE ? shown : null, l, now);
         preKickNow(shown, preMode, now);
         if (mode == FOOTBALL_MODE && shown != null) lineupsDue(shown, now - screen.behind());
+        if (mode == FOOTBALL_MODE && shown != null) cardsNow(shown, now - screen.behind(), now);
         extrasNow(mode == FOOTBALL_MODE ? shown : null, l, now);
     }
 
@@ -2520,6 +2560,11 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     /** These stats out beside the board now, in its look (or, with the notifications on screen, where they pop up). */
     private void showStats(List<String[]> pick) {
         if (changed != null) changed.run();
+        // Pop-ups on screen in the broadcast look: the stats as its panels, in line with the pop-ups
+        if (statsOnScreen() && broadcastPops()) {
+            statsPanels(pick);
+            return;
+        }
         BoardStats v = stats;
         if (statsOnScreen()) {
             v = statsPop;
@@ -3619,6 +3664,12 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             enrich(d, g, who == null ? null : who[1], who == null ? null : "home".equals(who[3]) ? g.homeName : g.awayName);
             return;
         }
+        // Half time and full time with the match card on: the card, then its stats, say them (the board's own alert left out).
+        if (d.own && g != null && ("ht".equals(a.kind) || "ft".equals(a.kind)) && cardWanted()) {
+            matchCard("ht".equals(a.kind) ? com.gathin.broadcast.MatchCard.HT : com.gathin.broadcast.MatchCard.FT, g,
+                    new int[]{g.homeScore, g.awayScore}, System.currentTimeMillis());
+            return;
+        }
         if (d.own) {
             d.homeCrest = bug.homeCrest;
             d.awayCrest = bug.awayCrest;
@@ -3836,6 +3887,178 @@ public final class ScoreBoard implements LiveAlerts.Listener {
 
     /** The board's own games whose line-ups have come up, and whose photos have been fetched ahead. */
     private final java.util.Set<String> lineupsShown = new java.util.HashSet<>(), lineupsFetched = new java.util.HashSet<>();
+
+    // ---- the match card (MatchCard): before kick-off, at half time, at full time, then its stats ------------------------
+
+    /** The card is wanted now: the board on and up, its switch on, a place on the picture for it. */
+    private boolean cardWanted() {
+        return on(c) && matchCardOn(c) && bug.getVisibility() == View.VISIBLE && cardView.getParent() != null && frameW > 0 && frameH > 0;
+    }
+
+    /** Whether the broadcast panels can pop up on the picture now (the host has a place for them). */
+    private boolean panelsFit() {
+        return pop.getParent() != null && frameW > 0 && frameH > 0;
+    }
+
+    /** Whether the pop-ups on screen are drawn in the broadcast look (Pop-up look). */
+    boolean broadcastPops() {
+        return popsOnScreen() && com.gathin.broadcast.PopUps.broadcast(notifyLook(c));
+    }
+
+    /** The competition's name for a game (as the lower third has another game's). */
+    private static String compName(Game g) {
+        return g.leagueName != null && !g.leagueName.isEmpty() ? g.leagueName : g.league == null ? "" : g.league;
+    }
+
+    private static String name(String full, String code) {
+        return full != null && !full.isEmpty() ? full : code == null ? "" : code;
+    }
+
+    /** Each tick: the card before kick-off when due, and the card drawn ready up once the picture is quiet, then its stats. */
+    private void cardsNow(Game g, long screenNow, long now) {
+        if (g == null || g.id == null) return;
+        if (g.state == Game.PRE && g.kickoff > 0 && cardWanted() && com.gathin.broadcast.MatchCard.preDue(g.kickoff - screenNow)) {
+            matchCard(com.gathin.broadcast.MatchCard.PRE, g, null, now);
+        }
+        if (cardDue == null || cardMaking || cardView.busy()) return;
+        if (!g.id.equals(cardGame) || !cardWanted() || now - cardAt > 90_000L) {
+            cardGone();
+            return;
+        }
+        if (dropping || cur.isOut() || lineupsUp() || introBusy.getAsBoolean() || stories.busy() || replayAway) return;
+        if (statsUp()) {
+            foldStats(null);
+            return;
+        }
+        String card = cardDue;
+        int[] score = cardScore;
+        com.gathin.broadcast.MatchCard.Frames f = cardFrames;
+        cardFrames = null;
+        cardDue = null;
+        if (f == null || !f.usable()) {
+            cardStats(card, g, score);
+            return;
+        }
+        FrameLayout.LayoutParams l = (FrameLayout.LayoutParams) cardView.getLayoutParams();
+        if (l != null && (l.width != frameW || l.height != frameH || l.leftMargin != frameX || l.topMargin != frameY)) {
+            l.width = frameW;
+            l.height = frameH;
+            l.leftMargin = frameX;
+            l.topMargin = frameY;
+            cardView.setLayoutParams(l);
+        }
+        cardView.play(f, com.gathin.tvhomephone.glass.Motion.reduced(c), this::cardSwish, () -> cardStats(card, g, score));
+    }
+
+    /** The card due for g at this moment (once each), drawn ready off the main thread. */
+    private void matchCard(String card, Game g, int[] score, long now) {
+        if (g == null || g.id == null || !cardsShown.add(g.id + "|" + card)) return;
+        cardGone();
+        cardDue = card;
+        cardGame = g.id;
+        cardScore = score;
+        cardAt = now;
+        cardMaking = true;
+        com.gathin.broadcast.MatchCard.Card mc = new com.gathin.broadcast.MatchCard.Card();
+        mc.home = name(g.homeName, g.home);
+        mc.away = name(g.awayName, g.away);
+        mc.slug = g.slug == null ? "" : g.slug;
+        mc.comp = compName(g);
+        com.gathin.broadcast.TilesBoard.Kit hk = bug.lineupsKit(true), ak = bug.lineupsKit(false);
+        mc.homeKit = hk != null ? 0xFF000000 | hk.body : OverlayBug.colour(g.homeColor, g.homeAlt);
+        mc.awayKit = ak != null ? 0xFF000000 | ak.body : OverlayBug.colour(g.awayColor, g.awayAlt);
+        mc.homeCrest = bug.homeCrest;
+        mc.awayCrest = bug.awayCrest;
+        mc.logo = bug.comp;
+        int w = frameW, hh = frameH;
+        String id = g.id;
+        App.io.execute(() -> {
+            com.gathin.broadcast.MatchCard.Frames f = null;
+            try {
+                f = com.gathin.broadcast.MatchCard.render(c, mc, w, hh);
+            } catch (RuntimeException | OutOfMemoryError ignored) {
+                // none, then: its stats alone
+            }
+            com.gathin.broadcast.MatchCard.Frames got = f;
+            App.main.post(() -> {
+                if (!id.equals(cardGame) || !card.equals(cardDue)) {
+                    if (got != null) got.recycle();
+                    return;
+                }
+                cardMaking = false;
+                cardFrames = got;
+            });
+        });
+    }
+
+    private void cardSwish() {
+        if (!PlayerIntro.swishOn(c)) return;
+        com.gathin.broadcast.Sfx.play(c, com.gathin.broadcast.Sfx.SWISH, 0f, com.gathin.broadcast.PopUps.gain(com.gathin.broadcast.Sfx.level));
+    }
+
+    /** Straight after the card: its stats as a broadcast panel (the score in its header), first in line. */
+    private void cardStats(String card, Game g, int[] score) {
+        if (g == null || !running) return;
+        List<String[]> rows = com.gathin.broadcast.MatchCard.PRE.equals(card)
+                ? com.gathin.broadcast.MatchCard.factRows(preKick.factsFor(g.id), 5) : new ArrayList<>();
+        if (rows.isEmpty()) rows = com.gathin.broadcast.BroadcastPop.statRows(statsFor(com.gathin.broadcast.MatchCard.FT.equals(card) ? "ft" : "ht", statsNow()), 5);
+        if (rows.isEmpty() && score != null) rows.add(new String[]{String.valueOf(score[0]), "Goals", String.valueOf(score[1])});
+        if (rows.isEmpty()) rows.add(new String[]{"", g.venue != null && !g.venue.isEmpty() ? g.venue : compName(g), ""});
+        String head = com.gathin.broadcast.MatchCard.header(card, score == null ? -1 : score[0], score == null ? -1 : score[1]);
+        com.gathin.broadcast.BroadcastPop.Spec s = com.gathin.broadcast.BroadcastPop.panel(head, name(g.homeName, g.home) + " v " + name(g.awayName, g.away),
+                rows, bug.homeCrest, bug.awayCrest, g.slug == null ? "" : g.slug, compName(g));
+        s.hold = com.gathin.broadcast.BroadcastPop.PANEL_HOLD_MS;
+        panelDrop(s, g, true);
+    }
+
+    /** A broadcast panel (the stats, the card's stats) queued as a pop-up on screen, first in line or last. */
+    private void panelDrop(com.gathin.broadcast.BroadcastPop.Spec s, Game g, boolean first) {
+        if (small || !panelsFit()) return;
+        Drop d = new Drop();
+        d.panel = s;
+        d.chip = "STATS";
+        d.title = s.title;
+        d.own = true;
+        d.gameId = g == null ? null : g.id;
+        if (first) {
+            drops.addFirst(d);
+            while (drops.size() > 4) drops.removeLast();
+        } else {
+            drops.addLast(d);
+            while (drops.size() > 4) drops.removeFirst();
+        }
+        if (!dropping) next();
+    }
+
+    /** The stats as broadcast panels on screen, in line with the pop-ups (their figures together, who is on top its pitch). */
+    private void statsPanels(List<String[]> pick) {
+        Game g = screen.game(System.currentTimeMillis());
+        if (g == null) return;
+        String sub = name(g.homeName, g.home) + " v " + name(g.awayName, g.away), slug = g.slug == null ? "" : g.slug;
+        for (Object[] o : com.gathin.broadcast.BroadcastPop.fromStats(pick)) {
+            com.gathin.broadcast.BroadcastPop.Spec s;
+            if ("areas".equals(o[0])) {
+                String t = (String) o[1];
+                s = com.gathin.broadcast.BroadcastPop.areas(t == null || t.isEmpty() ? "Who's on top" : t, sub, (int[]) o[3],
+                        bug.homeCrest, bug.awayCrest, slug, compName(g));
+            } else {
+                @SuppressWarnings("unchecked") List<String[]> rows = (List<String[]>) o[1];
+                s = com.gathin.broadcast.BroadcastPop.panel("Match stats", sub, com.gathin.broadcast.BroadcastPop.statRows(rows, 5),
+                        bug.homeCrest, bug.awayCrest, slug, compName(g));
+            }
+            panelDrop(s, g, false);
+        }
+    }
+
+    /** The card let go (switched off, the board stopped): its view stopped, its pictures freed. */
+    private void cardGone() {
+        cardDue = null;
+        cardGame = null;
+        cardMaking = false;
+        if (cardFrames != null) cardFrames.recycle();
+        cardFrames = null;
+        cardView.stop();
+    }
 
     /**
      * The board's own game's line-ups, as the launcher's: once, in the last fifteen minutes before kick-off on the
@@ -4390,7 +4613,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         boolean var = first != null && (first.varCheck || first.why != null);
         // And while the classic pop-up is up, or a goal's restart pop-up is still to come: that first, then this.
         // The line-ups wait for Coming up's panel too: both go in the bottom-left corner, one at a time.
-        if (replayAway || !var && (play.holding(System.currentTimeMillis()) || introBusy.getAsBoolean() || stories.busy())
+        if (replayAway || !var && (play.holding(System.currentTimeMillis()) || introBusy.getAsBoolean() || stories.busy() || cardView.busy())
                 || first != null && first.lineups && comingUp.busy()) {
             h.postDelayed(nextDrop, 1000);
             return;
@@ -4440,7 +4663,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         // Notifications up on the screen (PopUps): a card of its own in the board's look, where the family put it for a
         // board where this one is; else out of the board as always.
         BoardDrop was = cur;
-        cur = popsOnScreen() ? pop : strip;
+        cur = popsOnScreen() || d.panel != null && panelsFit() ? pop : strip;
         if (was != cur && was.isOut()) was.gone();
         boolean popUp = cur == pop;
         // A pop-up on screen drawn at its size (its words and shapes sized from it, not a picture scaled up), once, as set.
@@ -4455,6 +4678,12 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         if (popUp) {
             cur.place(bug.stripLook(), unit() * TEXT * k, 0, false, popHead);
             cur.detach(true, true, com.gathin.tvhomephone.glass.Motion.reduced(c));
+            // The broadcast look (Pop-up look, the default; a panel always): drawn whole now, only moved as it comes and goes.
+            if (d.panel != null || com.gathin.broadcast.PopUps.broadcast(notifyLook(c)) && d.turns == null && BoardDrop.broadcastable(d)) {
+                cur.place(bug.stripLook(), unit() * TEXT, 0, false, 0);
+                cur.panel(0);
+                lt = pop.broadcast(d, frameW, frameH, com.gathin.broadcast.BroadcastPop.sizeFactor(notifySize(c)));
+            }
         } else {
             strip.detach(false, true, false);
             // On its own (no board up): where the board would be, round at both ends.

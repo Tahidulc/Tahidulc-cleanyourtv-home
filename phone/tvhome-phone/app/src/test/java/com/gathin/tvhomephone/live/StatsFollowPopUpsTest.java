@@ -124,6 +124,8 @@ public class StatsFollowPopUpsTest {
     @Test public void withPopUpsOnScreenTheyComeOutAboveABoardAtTheBottom() {
         Context c = app();
         ScoreBoard.setNotifyMode(c, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        ScoreBoard.setNotifyLook(c, PopUps.LOOK_BOARD);
         ScoreBoard.setNotifyPlace(c, false, PopUps.ABOVE);
         FrameLayout root = new FrameLayout(c);
         int boardTop = H - 54 - 30;
@@ -175,6 +177,8 @@ public class StatsFollowPopUpsTest {
         b.stop();
         // and with no place for pop-ups (the host added none): beside the board too
         ScoreBoard.setNotifyMode(c, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        ScoreBoard.setNotifyLook(c, PopUps.LOOK_BOARD);
         FrameLayout r = new FrameLayout(c);
         ScoreBoard s = board(c, r, H - 84);
         r.removeView(s.statsPop);
@@ -186,6 +190,8 @@ public class StatsFollowPopUpsTest {
     @Test public void aNotificationFoldsThemAwayFirstNeverBothOut() {
         Context c = app();
         ScoreBoard.setNotifyMode(c, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        ScoreBoard.setNotifyLook(c, PopUps.LOOK_BOARD);
         ScoreBoard.setNotifyPlace(c, false, PopUps.ABOVE);
         FrameLayout root = new FrameLayout(c);
         ScoreBoard b = board(c, root, H - 84);

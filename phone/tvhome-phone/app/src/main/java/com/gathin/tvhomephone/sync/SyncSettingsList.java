@@ -60,6 +60,10 @@ final class SyncSettingsList {
             {com.gathin.broadcast.PopUps.SYNC_BOTTOM, "score_overlay", com.gathin.broadcast.PopUps.KEY_BOTTOM, "s"},
             // and how big a pop-up on screen is (the board's size, 1.5x, 2x)
             {com.gathin.broadcast.PopUps.SYNC_SIZE, "score_overlay", com.gathin.broadcast.PopUps.KEY_SIZE, "s"},
+            // and their look on screen (the broadcast pop-ups, the default, or the board's own style)
+            {com.gathin.broadcast.PopUps.SYNC_LOOK, "score_overlay", com.gathin.broadcast.PopUps.KEY_LOOK, "s"},
+            // The match card before kick-off, at half time and at full time (MatchCard), on unless off.
+            {com.gathin.broadcast.MatchCard.SYNC, "score_overlay", com.gathin.broadcast.MatchCard.KEY, "b"},
             // The moments' pop-up style picked (the strap, classic, a pop-up look or off; Homefield TV the same): PopLooks.
             {com.gathin.broadcast.PopLooks.SYNC, "classic_intro", com.gathin.broadcast.PopLooks.KEY_PICK, "s"},
             // The stats' quick line after a card or a substitution (SideStats.AFTER; Homefield TV the same), on unless off.

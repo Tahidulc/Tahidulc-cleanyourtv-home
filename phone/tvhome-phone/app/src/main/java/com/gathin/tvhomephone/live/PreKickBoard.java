@@ -146,6 +146,11 @@ final class PreKickBoard {
     }
 
     /** The facts made from a read (main thread): for game id, and whether its line-ups are in. */
+    /** The facts kept for this game (empty: none yet, or another game's), for the match card's panel before kick-off. */
+    List<PreFacts.Fact> factsFor(String id) {
+        return id != null && id.equals(factsFor) ? new ArrayList<>(facts) : new ArrayList<>();
+    }
+
     void facts(String id, List<PreFacts.Fact> list, boolean lineups) {
         if (list == null) return;
         factsFor = id == null ? "" : id;

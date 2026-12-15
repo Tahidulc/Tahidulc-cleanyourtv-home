@@ -168,6 +168,8 @@ public class PopOutAnywhereTest {
         Context c = app();
         assertEquals(PopUps.SIZE_HALF, ScoreBoard.notifySize(c));
         ScoreBoard.setNotifyMode(c, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        ScoreBoard.setNotifyLook(c, PopUps.LOOK_BOARD);
         int[] heights = new int[3];
         float[] units = new float[3];
         String[] sizes = {PopUps.SIZE_BOARD, PopUps.SIZE_HALF, PopUps.SIZE_TWICE};
@@ -217,6 +219,8 @@ public class PopOutAnywhereTest {
     @Test public void itUnfoldsFromItsEdgeWithTheSwishInAndOut() {
         Context c = app();
         ScoreBoard.setNotifyMode(c, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        ScoreBoard.setNotifyLook(c, PopUps.LOOK_BOARD);
         PlayerIntro.setSwishOn(c, true);
         for (String place : new String[]{PopUps.LOWER_THIRD, PopUps.BOTTOM_RIGHT, PopUps.BOTTOM_LEFT}) {
             ScoreBoard.setNotifyPlace(c, true, place);
@@ -248,6 +252,8 @@ public class PopOutAnywhereTest {
     @Test public void varsExplanationGrowsUnderTheDecisionAllOfIt() {
         Context c = app();
         ScoreBoard.setNotifyMode(c, PopUps.SCREEN);
+        // the board's own strip on screen (Pop-up look: Match my scoreboard), not the broadcast pop-ups
+        ScoreBoard.setNotifyLook(c, PopUps.LOOK_BOARD);
         for (String size : PopUps.SIZES) {
             ScoreBoard.setNotifySize(c, size);
             FrameLayout root = new FrameLayout(c);
