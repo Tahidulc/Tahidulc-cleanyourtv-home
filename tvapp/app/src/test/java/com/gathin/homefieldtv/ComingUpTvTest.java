@@ -276,4 +276,21 @@ public class ComingUpTvTest {
         assertTrue(v.closing());
         assertFalse("nothing to show: not up", new ComingUpView(app, ComingUpView.POPUP, true).show(new ArrayList<>()));
     }
+
+    @Test public void theChannelIsTheOneSurestToShowTheGameEvenWhenItIsTheOneBeingWatched() {
+        Matching.Row listed = row("Sports Two HD", ""), watched = row("Sports One HD", ""), foreign = row("AR: Sports Event 1", "");
+        listed.score = 3;
+        listed.best = true;
+        listed.english = 2;
+        watched.score = 7;
+        watched.now = true;
+        watched.best = false;
+        watched.english = 2;
+        foreign.score = 9;
+        foreign.english = 0;
+        List<Matching.Row> rows = new ArrayList<>(java.util.Arrays.asList(listed, foreign, watched));
+        assertEquals("the game is in the guide of the channel being watched: that one, not the one only listed",
+                "Sports One HD", ComingUpTv.channelFor(rows).name);
+        assertNull(ComingUpTv.channelFor(new ArrayList<>()));
+    }
 }

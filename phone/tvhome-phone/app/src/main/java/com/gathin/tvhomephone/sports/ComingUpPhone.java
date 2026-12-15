@@ -112,6 +112,8 @@ public final class ComingUpPhone {
         p.away = g.awayName == null ? "" : g.awayName;
         p.homeKit = hex(g.homeColor);
         p.awayKit = hex(g.awayColor);
+        p.homeCrest = g.homeLogo == null ? "" : g.homeLogo;
+        p.awayCrest = g.awayLogo == null ? "" : g.awayLogo;
         // Each club's best-known player's photo (ComingUpPhotos: its ESPN roster, then the line-ups' sources).
         if (g.slug != null && !g.slug.isEmpty()) p.espnLeague = "soccer/" + g.slug;
         p.homeTeam = g.homeId == null ? "" : g.homeId;
@@ -193,6 +195,8 @@ public final class ComingUpPhone {
         // Each team's star's photo (ComingUpPhotos: its ESPN roster's headshot).
         p.espnLeague = ComingUp.NBA.equals(sport) ? "basketball/nba" : "football/nfl";
         p.homeTeam = ComingUpPhotos.teamFromLogo(m.homeLogo);
+        p.homeCrest = m.homeLogo == null ? "" : m.homeLogo;
+        p.awayCrest = m.awayLogo == null ? "" : m.awayLogo;
         p.awayTeam = ComingUpPhotos.teamFromLogo(m.awayLogo);
         p.channel = m.channel == null ? "" : m.channel;
         return p;

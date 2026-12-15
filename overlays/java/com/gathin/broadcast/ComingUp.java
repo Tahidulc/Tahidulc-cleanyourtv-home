@@ -75,6 +75,8 @@ public final class ComingUp {
          */
         public int homeKit, awayKit;
         public String homePhoto = "", awayPhoto = "";
+        /** Each side's crest or logo, shown in place of a player when no photo of one is found ("": the kit's silhouette). */
+        public String homeCrest = "", awayCrest = "";
         /**
          * What each side's photo is looked for by (ComingUpPhotos): the league's ESPN path ("soccer/eng.1",
          * "basketball/nba", "football/nfl") and each side's team there (its id or short code), whose best-known player is

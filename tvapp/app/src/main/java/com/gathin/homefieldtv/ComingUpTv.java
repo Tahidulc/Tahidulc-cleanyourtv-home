@@ -88,7 +88,7 @@ final class ComingUpTv {
         for (SportsData.Item it : candidates(all, now, LOOK_AT)) {
             long when = it.live ? now : Math.max(now, it.start + 60_000L);
             List<Matching.Row> r = Matching.rows(c, it.game, playing, when);
-            ComingUp.Panel p = panel(it, KickOffs.best(r));
+            ComingUp.Panel p = panel(it, channelFor(r));
             if (p.channel.isEmpty()) continue;
             rows.put(p.key, r);
             found.add(p);
@@ -122,6 +122,25 @@ final class ComingUpTv {
         return out.size() > most ? new ArrayList<>(out.subList(0, most)) : out;
     }
 
+    /**
+     * Pure: the channel a game is surest to be on, from Sports' matches: the one named for the game or with it in its guide
+     * before one only listed for the broadcaster, an English channel first (as the hub ranks them), 4K before HD, the one playing now
+     * counted like any other (the game coming up is often on the channel being watched). Null when there are none.
+     */
+    static Matching.Row channelFor(java.util.List<Matching.Row> rows) {
+        if (rows == null) return null;
+        Matching.Row best = null;
+        for (Matching.Row r : rows) {
+            if (r == null || r.ch == null) continue;
+            if (best == null || sure(r) > sure(best)) best = r;
+        }
+        return best;
+    }
+
+    private static int sure(Matching.Row r) {
+        return r.english * 10000 + r.score * 10 + (r.uhd ? 2 : 0) + (r.now ? 1 : 0);
+    }
+
     /** Pure: a hub item as a panel on the channel found for it (best: null, none: its channel left "" and it isn't shown). */
     static ComingUp.Panel panel(SportsData.Item it, Matching.Row best) {
         ComingUp.Panel p = new ComingUp.Panel();
@@ -142,6 +161,8 @@ final class ComingUpTv {
         if (it.game != null) {
             p.homeKit = BoardLayer.hex(it.game.homeColor);
             p.awayKit = BoardLayer.hex(it.game.awayColor);
+            p.homeCrest = it.game.homeLogo == null ? "" : it.game.homeLogo;
+            p.awayCrest = it.game.awayLogo == null ? "" : it.game.awayLogo;
         }
         who(p, it);
         if (best != null && best.ch != null) {
@@ -238,7 +259,7 @@ final class ComingUpTv {
             ReminderAlarm.schedule(c);
             return false;
         }
-        Matching.Row b = KickOffs.best(rowsOf(p.key));
+        Matching.Row b = channelFor(rowsOf(p.key));
         SportsData.Item it = p.tag instanceof SportsData.Item ? (SportsData.Item) p.tag : null;
         String match = it != null && it.game != null ? it.game.json().toString() : "";
         String logo = b != null && !b.logo.isEmpty() ? b.logo : p.channelLogo;
@@ -296,7 +317,7 @@ final class ComingUpTv {
      */
     static boolean press(TvActivity tv, ComingUp.Panel p) {
         if (p.live) {
-            Matching.Row b = KickOffs.best(rowsOf(p.key));
+            Matching.Row b = channelFor(rowsOf(p.key));
             if (b != null && b.ch != null) tv.watch(b.ch);
             return false;
         }

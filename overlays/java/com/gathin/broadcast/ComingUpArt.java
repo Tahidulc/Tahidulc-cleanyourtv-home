@@ -286,21 +286,23 @@ public final class ComingUpArt {
         sky.setShader(new LinearGradient(0, top, 0, top + ah * 0.5f, 0x1AFFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
         c.drawRect(left, top, right, top + ah * 0.5f, sky);
         float pw = aw * 0.5f, ph = ah * 1.13f;
+        artTop = top;
+        artBottom = bottom;
         if (d.solo()) {
             // A race's two leading drivers when their photos are in, else its own mark.
             Bitmap a = pic(pics, d.homePhoto, pw * k, ph * k), b = pic(pics, d.awayPhoto, pw * k, ph * k);
             if (a == null && b == null) {
                 mark(c, d.sport, left + aw / 2f, top + ah * 0.54f, ah * 0.62f);
             } else if (a == null || b == null) {
-                photo(c, a != null ? a : b, left + (aw - pw) / 2f, top + ah * 0.043f, pw, ph);
+                fill(c, a != null ? a : b, left + aw * 0.24f, top, right - aw * 0.24f, bottom);
             } else {
-                photo(c, a, left + aw * 0.026f, top + ah * 0.043f, pw, ph);
-                photo(c, b, right - aw * 0.026f - pw, top + ah * 0.096f, pw, ph);
+                fill(c, a, left, top, left + aw * HALF, bottom);
+                fill(c, b, right - aw * HALF, top, right, bottom);
             }
         } else {
             // Each side's player: home at the left, away at the right over it a little.
-            player(c, d.homePhoto, d.homeKit, 0xFFF0F0F0, left + aw * 0.026f, top + ah * 0.043f, pw, ph, k, pics, false);
-            player(c, d.awayPhoto, d.awayKit, 0xFFC81E28, right - aw * 0.026f - pw, top + ah * 0.096f, pw, ph, k, pics, true);
+            player(c, d.homePhoto, d.homeCrest, d.homeKit, 0xFFF0F0F0, left + aw * 0.026f, top + ah * 0.043f, pw, ph, k, pics, false);
+            player(c, d.awayPhoto, d.awayCrest, d.awayKit, 0xFFC81E28, right - aw * 0.026f - pw, top + ah * 0.096f, pw, ph, k, pics, true);
         }
         c.restore();
         if (d.live) {
@@ -318,10 +320,20 @@ public final class ComingUpArt {
     }
 
     /** A player: his photo fitted to the box's width, standing on its foot; else a silhouette in his side's colour. */
-    private void player(Canvas c, String photo, int kit, int fallback, float x, float y, float w, float h, float k, Pics pics, boolean flip) {
+    private void player(Canvas c, String photo, String crest, int kit, int fallback, float x, float y, float w, float h, float k, Pics pics, boolean flip) {
         Bitmap b = pic(pics, photo, w * k, h * k);
+        float aw = w / 0.5f;
+        float l = flip ? x + w + aw * 0.026f - aw * HALF : x - aw * 0.026f, rr = l + aw * HALF;
         if (b != null) {
-            photo(c, b, x, y, w, h);
+            // The photo fills its own half of the picture, head to the picture's foot, nothing cut off at the sides.
+            fill(c, b, l, artTop, rr, artBottom);
+            return;
+        }
+        // No photo of anyone: the side's crest, whole, in the middle of its half.
+        float ch = (artBottom - artTop) * 0.62f;
+        Bitmap logo = pic(pics, crest, ch * k, ch * k);
+        if (logo != null) {
+            fitInto(c, logo, (l + rr) / 2f - ch / 2f, (artTop + artBottom) / 2f - ch / 2f, ch, ch);
             return;
         }
         int shirt = kit != 0 ? kit | 0xFF000000 : fallback;
@@ -349,14 +361,33 @@ public final class ComingUpArt {
         c.drawCircle(bx, y + h * 0.65f, w * 0.05f, p);
     }
 
-    /** A photo fitted to the box's width, standing on its foot (cut at the picture's bottom). */
-    private void photo(Canvas c, Bitmap b, float x, float y, float w, float h) {
-        float s = Math.max(w / b.getWidth(), h * 0.78f / b.getHeight());
-        float bw = b.getWidth() * s, bh = b.getHeight() * s;
-        r.set(x + (w - bw) / 2f, y + h - bh, x + (w + bw) / 2f, y + h);
+    /** Each side's share of the picture's width (the two overlap a little in the middle). */
+    static final float HALF = 0.53f;
+    private float artTop, artBottom;
+
+    /**
+     * Pure: where a photo of bw by bh goes to fill the box l, t, r, b: as tall as the box (a cut-out stands on its foot,
+     * its head near the top), wider if it would leave the box's sides bare, but never so much that the head is cut; centred across, its foot on the box's foot.
+     * Returns {left, top, right, bottom}.
+     */
+    static float[] fillRect(float bw, float bh, float l, float t, float r, float b) {
+        float w = r - l, h = b - t;
+        float s = Math.max(h * 0.98f / bh, Math.min(w * 0.9f / bw, h * 1.25f / bh));
+        float dw = bw * s, dh = bh * s, cx = (l + r) / 2f;
+        return new float[]{cx - dw / 2f, b - dh, cx + dw / 2f, b};
+    }
+
+    /** A photo filling the box l, t, r, b (fillRect), clipped to it. */
+    private void fill(Canvas c, Bitmap bm, float l, float t, float r, float b) {
+        float[] f = fillRect(bm.getWidth(), bm.getHeight(), l, t, r, b);
+        c.save();
+        c.clipRect(l, t, r, b);
+        this.r.set(f[0], f[1], f[2], f[3]);
         p.setShader(null);
         p.setAlpha(255);
-        c.drawBitmap(b, null, r, p);
+        p.setFilterBitmap(true);
+        c.drawBitmap(bm, null, this.r, p);
+        c.restore();
     }
 
     /** A race's or a tournament's own mark in white over the blue, s across, its middle at cx, cy. */
