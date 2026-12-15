@@ -223,9 +223,23 @@ final class BoardMenu extends View {
         return index < QUICK.length ? QUICK[index] : TILE + index - QUICK.length;
     }
 
-    /** Pure: whether Left and Right change a quick control (a choice) rather than go to the card beside it. */
+    /** Pure: whether a quick control is a choice (stepped while choosing; its size opens its editor). */
     static boolean stepsOnHome(int line) {
         return line == M_LOOK || line == M_SIZE || line == M_LOGO_LOOK || line == M_LOGO_SIZE;
+    }
+
+    /** Pure: whether OK on a quick control starts (or stops) choosing it with Left and Right. */
+    static boolean choosesOnOk(int line) {
+        return line == M_LOOK || line == M_LOGO_LOOK;
+    }
+
+    /**
+     * Pure: whether Left and Right change the quick control the remote is on. Only while choosing (OK pressed on Board
+     * style or Logo's look); otherwise the arrows always go to the card beside it, so the remote moves freely on the home
+     * page.
+     */
+    static boolean sideSteps(int at, boolean choosing) {
+        return choosing && choosesOnOk(at);
     }
 
     /** Pure: an arrow on the home page from `at`, stopping at the edges of the grid. */
@@ -643,6 +657,8 @@ final class BoardMenu extends View {
     int page = HOME;
     /** The last step Left or Right made (the previews slide that way). */
     private int lastDir;
+    /** Choosing a style or look: OK on Board style or Logo's look, Left and Right step it, OK or Back stops. */
+    boolean choosing;
     private MenuState state = new MenuState();
 
     BoardMenu(Context c, Host host, MenuPreviews.Painter painter) {
@@ -661,6 +677,7 @@ final class BoardMenu extends View {
         page = HOME;
         at = QUICK[0];
         lastDir = 0;
+        choosing = false;
         snap = true;
         setVisibility(VISIBLE);
         refresh();
@@ -712,11 +729,12 @@ final class BoardMenu extends View {
         boolean side = code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT;
         int dir = code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_DPAD_DOWN ? 1 : -1;
         if (page == HOME) {
-            if (side && stepsOnHome(at)) {
+            if (side && sideSteps(at, choosing)) {
                 lastDir = dir;
                 host.step(at, dir);
             } else {
                 at = gridMove(at, code);
+                choosing = false;
                 lastDir = 0;
             }
         } else if (side) {
@@ -739,6 +757,8 @@ final class BoardMenu extends View {
             page = at - TILE;
             at = firstRow(state, page);
             snap = true;
+        } else if (page == HOME && choosesOnOk(at)) {
+            choosing = !choosing;
         } else if (page == HOME && (at == M_SIZE || at == M_LOGO_SIZE)) {
             page = at == M_SIZE ? P_BOARD_SIZE : P_LOGO_SIZE;
             snap = true;
@@ -760,6 +780,13 @@ final class BoardMenu extends View {
     boolean back() {
         if (!open) return false;
         sync();
+        if (page == HOME && choosing) {
+            poke();
+            choosing = false;
+            lastDir = 0;
+            refresh();
+            return true;
+        }
         if (page == HOME) {
             close();
             return true;
@@ -850,7 +877,7 @@ final class BoardMenu extends View {
             if (i < QUICK.length) {
                 int line = QUICK[i];
                 cellTitle[i] = Ui.fit(title(m, line), labelP, cw - Ui.f(40));
-                float room = cw - Ui.f(40) - (kind(line) == SWITCH ? Ui.f(76) : 0f) - (line == at && stepsOnHome(line) ? Ui.f(44) : 0f);
+                float room = cw - Ui.f(40) - (kind(line) == SWITCH ? Ui.f(76) : 0f) - (line == at && sideSteps(line, choosing) ? Ui.f(44) : 0f);
                 cellValue[i] = Ui.fit(cardValue(m, line), valueP, room);
             } else {
                 int t = i - QUICK.length;
@@ -1038,7 +1065,7 @@ final class BoardMenu extends View {
             drawSwitch(c, x, cy - sh / 2f, sw, sh, switchOn(state, line));
             x += sw + Ui.f(14);
         }
-        if (on && stepsOnHome(line)) {
+        if (on && sideSteps(line, choosing)) {
             c.drawText("‹", x, vy, valueP);
             x += valueP.measureText("‹  ");
             OkKey.text(c, cellValue[i], x, vy, valueP);

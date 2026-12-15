@@ -50,13 +50,14 @@ public final class HomefieldBadge {
     static final int SHADOW = 0x59000000;
     static final float SHADOW_BLUR = 0.6f, SHADOW_CORE = 0.24f;
 
-    // The layout, as shares of the box (width w, height h), measured from the mock-up.
-    static final float ROW_T = 0.080f, ROW_B = 0.384f, IN_L = 0.031f, IN_R = 0.969f;
+    // The layout, as shares of the box (width w, height h): the mock-up's, drawn as tight to the box as it goes (a hair
+    // of margin all round), so no empty space is left inside the cover.
+    static final float ROW_T = 0.012f, ROW_B = 0.359f, IN_L = 0.008f, IN_R = 0.992f;
     /** The gap after the mark and the quality box's width, as shares of the row's height. */
     static final float GAP = 0.12f, TAG_W = 2.06f;
-    static final float LINE_Y = 0.522f, LINE_SIZE = 0.232f, LINE_DX = 0.027f;
-    static final float BRACKET_TOP = 0.3125f, BRACKET_Y = 0.696f, STROKE = 0.018f, BRACKET_IN = 0.018f;
-    static final float LIVE_Y = 0.875f, LIVE_SIZE = 0.16f, LIVE_TRACK = 0.67f;
+    static final float LINE_Y = 0.517f, LINE_SIZE = 0.265f, LINE_DX = 0.027f;
+    static final float BRACKET_TOP = 0.277f, BRACKET_Y = 0.715f, STROKE = 0.0205f, BRACKET_IN = 0.018f;
+    static final float LIVE_Y = 0.919f, LIVE_SIZE = 0.183f, LIVE_TRACK = 0.67f;
     /**
      * The ground, in pixels of a 1080p picture (times unit()): solid MARGIN past the box (what still hides the logo's own
      * soft edge), its shape drawn EDGE past the box and blurred by BLUR (a radius), so it fades out over the next few

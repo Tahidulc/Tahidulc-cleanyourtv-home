@@ -117,6 +117,7 @@ public class MenuPreviewsTest {
         assertEquals(BoardMenu.M_LOOK, l.menu.at);
         assertTrue(p.showing());
         assertEquals(MenuPreviews.BOARD, p.shownKind());
+        l.menu.ok();
         BoardBug.Style was = BoardPrefs.style(app);
         assertEquals(was.label, p.name(0));
         Bitmap mid = p.bitmap(0);
@@ -154,6 +155,7 @@ public class MenuPreviewsTest {
         key(l, KeyEvent.KEYCODE_DPAD_DOWN);
         key(l, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals(BoardMenu.M_LOGO_LOOK, l.menu.at);
+        l.menu.ok();
         assertEquals(MenuPreviews.LOGO, p.shownKind());
         String look = BoardPrefs.logoLook(app);
         assertEquals(BoardPrefs.logoLookWords(look), p.name(0));

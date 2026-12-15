@@ -457,6 +457,12 @@ public class HoldOkMenuTest {
                 && BoardMenu.stepsOnHome(BoardMenu.M_LOGO_LOOK) && BoardMenu.stepsOnHome(BoardMenu.M_LOGO_SIZE));
         assertFalse(BoardMenu.stepsOnHome(BoardMenu.M_BOARD) || BoardMenu.stepsOnHome(BoardMenu.M_MOVE)
                 || BoardMenu.stepsOnHome(BoardMenu.M_COVER_MATCHES) || BoardMenu.stepsOnHome(BoardMenu.TILE));
+        // the arrows always go across (free hand); Left and Right step a style or look only after OK on it
+        assertFalse(BoardMenu.sideSteps(BoardMenu.M_LOOK, false) || BoardMenu.sideSteps(BoardMenu.M_LOGO_LOOK, false)
+                || BoardMenu.sideSteps(BoardMenu.M_SIZE, true) || BoardMenu.sideSteps(BoardMenu.M_BOARD, true));
+        assertTrue(BoardMenu.sideSteps(BoardMenu.M_LOOK, true) && BoardMenu.sideSteps(BoardMenu.M_LOGO_LOOK, true));
+        assertEquals(BoardMenu.M_SIZE, BoardMenu.gridMove(BoardMenu.M_LOOK, KeyEvent.KEYCODE_DPAD_RIGHT));
+        assertEquals(BoardMenu.M_LOGO, BoardMenu.gridMove(BoardMenu.M_LOGO_LOOK, KeyEvent.KEYCODE_DPAD_LEFT));
         // Back: a page to its tile, an editor to its card
         assertEquals(BoardMenu.TILE + BoardMenu.P_TIMING, BoardMenu.backTo(BoardMenu.P_TIMING));
         assertEquals(BoardMenu.M_SIZE, BoardMenu.backTo(BoardMenu.P_BOARD_SIZE));
@@ -530,23 +536,25 @@ public class HoldOkMenuTest {
         assertEquals(View.INVISIBLE, b.bug.getVisibility());
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertTrue(BoardPrefs.on(app));
-        // Board style: Right is the next look, the board in it at once.
+        // Board style: OK to choose, then Right is the next look, the board in it at once; OK again to stop.
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals(BoardMenu.M_LOOK, b.menu.at);
         BoardBug.Style look = BoardPrefs.style(app);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertNotEquals(look, BoardPrefs.style(app));
         assertEquals(BoardMenu.M_LOOK, b.menu.at);
         press(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(look, BoardPrefs.style(app));
-        // Board size: Left and Right step the whole board; OK opens its editor (size, height, width) under it.
+        // Board size: Right goes across (free hand); OK opens its editor (size, height, width), Right there steps it.
         downTo(a, b, BoardMenu.M_SIZE);
         float bh = BoardPrefs.place(app, key).bh;
-        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
-        assertTrue(BoardPrefs.place(app, key).bh > bh);
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(BoardMenu.P_BOARD_SIZE, b.menu.page);
         assertEquals(BoardMenu.M_SIZE, b.menu.at);
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue(BoardPrefs.place(app, key).bh > bh);
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals(BoardMenu.M_WIDTH, b.menu.at);
@@ -570,8 +578,10 @@ public class HoldOkMenuTest {
         // Logo look: the next look.
         downTo(a, b, BoardMenu.M_LOGO_LOOK);
         String logoLook = BoardPrefs.logoLook(app);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals(BoardPrefs.nextLogoLook(logoLook, 1), BoardPrefs.logoLook(app));
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         // Only in matches: OK, the logo cover's own setting.
         downTo(a, b, BoardMenu.M_COVER_MATCHES);
         assertFalse(com.gathin.broadcast.CoverSpots.matchesOnly(app));
@@ -804,18 +814,24 @@ public class HoldOkMenuTest {
         // Look.
         BoardBug.Style look = BoardPrefs.style(app);
         downTo(a, b, BoardMenu.M_LOOK);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertNotEquals(look, BoardPrefs.style(app));
         press(a, KeyEvent.KEYCODE_DPAD_LEFT);
         assertEquals(look, BoardPrefs.style(app));
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         // Sizing: the board and the cover bigger, kept for the channel.
         float bh = BoardPrefs.place(app, key).bh, lw = BoardPrefs.place(app, key).lw;
         downTo(a, b, BoardMenu.M_SIZE);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertTrue(BoardPrefs.place(app, key).bh > bh);
+        press(a, KeyEvent.KEYCODE_BACK);
         downTo(a, b, BoardMenu.M_LOGO_SIZE);
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertTrue(BoardPrefs.place(app, key).lw > lw);
+        press(a, KeyEvent.KEYCODE_BACK);
         // Moving: OK, the arrows move the cover, OK keeps it there.
         float lx = BoardPrefs.place(app, key).lx;
         downTo(a, b, BoardMenu.M_MOVE_LOGO);

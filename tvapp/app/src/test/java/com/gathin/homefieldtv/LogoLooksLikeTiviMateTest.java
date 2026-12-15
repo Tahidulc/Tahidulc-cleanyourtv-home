@@ -232,6 +232,7 @@ public class LogoLooksLikeTiviMateTest {
         // Logo's look: Right through every one of the launcher's, round to the channel's own again; each kept.
         downTo(a, b, BoardMenu.M_LOGO_LOOK);
         assertTrue(BoardMenu.menuLines(b.menuState())[BoardMenu.M_LOGO_LOOK].contains("The channel's own logo"));
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         for (CoverLooks.Look l : CoverLooks.Look.values()) {
             press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
             assertEquals(l.name(), BoardPrefs.logoLook(app));

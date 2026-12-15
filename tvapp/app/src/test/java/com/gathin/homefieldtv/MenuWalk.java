@@ -62,8 +62,6 @@ final class MenuWalk {
             int i = q.poll();
             if (i == goal) break;
             for (int k : keys) {
-                boolean side = k == KeyEvent.KEYCODE_DPAD_LEFT || k == KeyEvent.KEYCODE_DPAD_RIGHT;
-                if (side && BoardMenu.stepsOnHome(BoardMenu.homeAt(i))) continue;
                 int j = BoardMenu.homeIndex(BoardMenu.gridMove(BoardMenu.homeAt(i), k));
                 if (prev[j] != -2) continue;
                 prev[j] = i;
