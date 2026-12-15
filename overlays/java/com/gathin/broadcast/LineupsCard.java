@@ -56,6 +56,13 @@ public final class LineupsCard extends FrameLayout {
         public boolean watch;
         /** A player with no photo: a silhouette in his kit with his number (Homefield TV, the phone); else his crest and initials. */
         public boolean silhouettes;
+        /** His number on a box in the kit his side wears today (Homefield TV, the phone); else plain over the page. */
+        public boolean kitNumbers;
+        /**
+         * The players' poster (LineupsIntro) came just before: its crests and kick-off were said there, so the fixture
+         * page is left out (kept when there would be no other page).
+         */
+        public boolean afterCover;
     }
 
     public static final class Team {
@@ -232,11 +239,16 @@ public final class LineupsCard extends FrameLayout {
         plan();
     }
 
-    /** The pages: the fixture, each eleven a line a page (the keeper and defence first), then both on one pitch. */
+    /**
+     * The pages: the fixture (not after the players' poster: fixture), each eleven a line a page (the keeper and defence
+     * first), then both on one pitch.
+     */
     private void plan() {
         Context c = getContext();
-        swaps.add(() -> { band.removeAllViews(); league(c, true); stage.addView(first(c), full()); });
-        times.add(FIRST_MS);
+        if (fixture(d)) {
+            swaps.add(() -> { band.removeAllViews(); league(c, true); stage.addView(first(c), full()); });
+            times.add(FIRST_MS);
+        }
         for (Team t : new Team[]{d.home, d.away}) {
             if (t == null || t.players.isEmpty()) continue;
             List<String> captions = new ArrayList<>();
@@ -259,6 +271,17 @@ public final class LineupsCard extends FrameLayout {
         return "GOALKEEPER".equals(caption) ? KEEPER_MS : lines > 3 ? PLAYERS_MS - 1_500L : PLAYERS_MS;
     }
 
+    /**
+     * Pure: whether the card opens on the fixture page (both crests, the ground, "Starts in 15 mins"): not when the players'
+     * poster has just said it (afterCover), unless there would be no other page; always otherwise (line-ups opened later,
+     * from the LINE-UPS IN tab, with no poster first).
+     */
+    public static boolean fixture(Data d) {
+        if (!d.afterCover) return true;
+        for (Team t : new Team[]{d.home, d.away}) if (t != null && !t.players.isEmpty()) return false;
+        return true;
+    }
+
     private static boolean bothElevens(Data d) {
         return d.home != null && d.away != null && !d.home.players.isEmpty() && !d.away.players.isEmpty();
     }
@@ -266,7 +289,7 @@ public final class LineupsCard extends FrameLayout {
     /** Pure: every page's time, in order (as the card plans them). */
     public static List<Long> times(Data d) {
         List<Long> out = new ArrayList<>();
-        out.add(FIRST_MS);
+        if (fixture(d)) out.add(FIRST_MS);
         for (Team t : new Team[]{d.home, d.away}) {
             if (t == null || t.players.isEmpty()) continue;
             List<String> captions = new ArrayList<>();
@@ -591,7 +614,25 @@ public final class LineupsCard extends FrameLayout {
         LinearLayout top = new LinearLayout(c);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.addView(text(c, p.number, 24, look.paperInk, Typeface.create("sans-serif-black", Typeface.NORMAL)));
+        TextView number = text(c, p.number, 24, look.paperInk, Typeface.create("sans-serif-black", Typeface.NORMAL));
+        if (d.kitNumbers && t.kit != 0 && p.number != null && !p.number.isEmpty()) {
+            // on a box in the kit his side wears today (its away kit when it is in it), in the ink that reads on it
+            int kit = 0xFF000000 | t.kit;
+            android.graphics.drawable.GradientDrawable box = new android.graphics.drawable.GradientDrawable();
+            box.setColor(kit);
+            box.setCornerRadius(px(5));
+            if (BoardColours.contrast(kit, 0xFF000000 | look.paper) < 1.6) box.setStroke(Math.max(1, px(1.5f)), BoardColours.withAlpha(look.paperInk, 0x59));
+            number.setBackground(box);
+            number.setTextColor(TextInk.pick(kit).ink);
+            number.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(19));
+            number.setGravity(Gravity.CENTER);
+            number.setMinWidth(px(30));
+            number.setPadding(px(5), 0, px(5), 0);
+            number.setIncludeFontPadding(false);
+            top.addView(number, new LinearLayout.LayoutParams(-2, px(25)));
+        } else {
+            top.addView(number);
+        }
         if (p.flag != null) {
             ImageView flag = new ImageView(c);
             flag.setImageBitmap(sharp(p.flag));
@@ -1283,8 +1324,12 @@ public final class LineupsCard extends FrameLayout {
      * the chest, upright as a photo tile is, so the faces stand at the same size; 138 by 160.
      */
     public static Bitmap silhouette(int kit, String number) {
-        int w = LineupPhotos.TILE_W, h = LineupPhotos.TILE_H;
-        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        return silhouette(kit, number, LineupPhotos.TILE_W, LineupPhotos.TILE_H);
+    }
+
+    /** The same silhouette drawn w by h (the cover's, as large as it stands there: never a small one blown up). */
+    public static Bitmap silhouette(int kit, String number, int w, int h) {
+        Bitmap b = Bitmap.createBitmap(Math.max(1, w), Math.max(1, h), Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         int body = kit != 0 ? 0xFF000000 | kit : 0xFF2A3452;
@@ -1402,6 +1447,7 @@ public final class LineupsCard extends FrameLayout {
         d.venue = venue;
         d.leagueLogo = b.compIcon;
         d.silhouettes = true;
+        d.kitNumbers = true;
         return d;
     }
 
@@ -1411,7 +1457,7 @@ public final class LineupsCard extends FrameLayout {
         t.name = s.name == null ? "" : s.name;
         t.formation = s.formation == null ? "" : s.formation;
         t.crest = s.crest;
-        t.kit = s.kit == null ? 0 : 0xFF000000 | s.kit.body;
+        t.kit = LineupsBar.wornColour(s, 0);
         for (List<LineupsBar.Player> line : s.lines) {
             // The bar's lines run right to left as the side plays: the card reads each left to right.
             for (int i = line.size() - 1; i >= 0; i--) t.players.add(player(line.get(i)));

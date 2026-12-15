@@ -863,6 +863,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         boolean live = g0.state == Game.LIVE && (BoardPrefs.on(getContext()) || BoardPrefs.logoOn(getContext()));
         // Near the end, FotMob's status read sooner and the summary more often (its full time, the minutes added).
         boolean ending = live && time.nearEnd(System.currentTimeMillis());
+        Context app = getContext().getApplicationContext();
         Exec.io(() -> {
             Espn.Summary s = null;
             try {
@@ -871,6 +872,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 // read again next time
             }
             Espn.Summary got = s;
+            // the kits ESPN's line-ups name for the game (Worn: an away side in its away kit), noted and kept
+            boolean recoloured = Espn.wornRead(app, g0.id, got);
             long seen = System.currentTimeMillis();
             // FotMob's status while the game is on (its own times give each half's length to the second: the whistle) and
             // its flag on a VAR check; its once-a-minute read, shared with the game's page.
@@ -888,6 +891,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 nextSummary = System.currentTimeMillis() + (ending ? com.gathin.broadcast.MatchEnd.FAST_SUMMARY_MS
                         : g0.state == Game.LIVE ? SUMMARY_MS : 120_000L);
                 if (game == null || !game.id.equals(g0.id)) return;
+                // the board, its pop-ups and the line-ups in the kits worn, from the next look on
+                if (recoloured) Espn.wornOn(game);
                 if (fotmob != null) fotmobRead(fotmob, seen);
                 if (got == null) return;
                 summarised(got, seen);
@@ -2178,8 +2183,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         boolean right = com.gathin.broadcast.PopUps.unfoldsFromRight(place, top, at[0], at[2], sw);
         float pan = right ? 0.4f : -0.4f;
         introSwish(pan);
+        // the card straight after, without the fixture page the poster has just said
         intro.play(right, () -> introGone(intro, () -> {
-            if (lineupsRoom()) showBar(d, venue, kickoffAt);
+            if (lineupsRoom()) showBar(d, venue, kickoffAt, true);
         }));
         h.postDelayed(() -> introSwish(pan), com.gathin.broadcast.LineupsIntro.SHOW_MS - com.gathin.broadcast.PopUps.UNFOLD_MS);
         // its fold ends it; this, whatever has happened to it
@@ -2232,8 +2238,14 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     void showBar(com.gathin.broadcast.LineupsBar.Data d, String venue, long kickoffAt) {
+        showBar(d, venue, kickoffAt, false);
+    }
+
+    /** afterCover: the players' poster has just been up (the fixture page left out: LineupsCard.fixture). */
+    void showBar(com.gathin.broadcast.LineupsBar.Data d, String venue, long kickoffAt, boolean afterCover) {
         int sw = getWidth(), sh = getHeight();
         com.gathin.broadcast.LineupsCard.Data data = com.gathin.broadcast.LineupsCard.from(d, venue, kickoffAt);
+        data.afterCover = afterCover;
         long shows = com.gathin.broadcast.LineupsCard.showFor(data);
         if (sw <= 0 || sh <= 0 || shows <= 0) return;
         barAway(false);

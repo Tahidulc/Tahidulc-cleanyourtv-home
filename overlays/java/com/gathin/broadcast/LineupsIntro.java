@@ -23,7 +23,9 @@ import java.util.Locale;
 /**
  * The poster before the line-ups (the approved mock-up "B, countdown, line-ups next"), the same in Homefield TV and the
  * phone: a portrait panel (660 x 760 design pixels, rounded 22) on a blue gradient with a soft glow; a player of each side
- * as a large cut-out at its edge (home left, away right), clipped to the panel, a silhouette in his kit without a photo; a
+ * filling his half from near the top to the foot (home left, away right; box, fillBox: Coming up's fill, his head never
+ * cut), over a wash in the kit his side wears today with his number on a box in it; his side's crest without a photo, a
+ * silhouette in the kit without either; a
  * white stadium-shaped pill down the middle with a soft shadow holding the competition's logo, the home crest, a navy "V",
  * the away crest, "KICK-OFF IN" and the countdown to kick-off on the picture's clock (the larger of the two), then
  * Homefield's mark with "sports" in white on a red box beside it; "LINE-UPS NEXT" on a red pill at its foot. No
@@ -96,21 +98,67 @@ public final class LineupsIntro extends View {
 
     /**
      * Pure: where it goes, {x, y, w, h}, on a screen sw x sh with the board at (bl, bt) bw x bh: at the pop-ups' place the
-     * family chose (kept; PopUps.at, for where the board is), inside the safe area and clear of the board, scaled down
-     * from its own size (k) a step at a time until it fits there.
+     * family chose (kept; PopUps.at, for where the board is, as the board's own pop-ups and stats go), inside the safe
+     * area and clear of the board (its gap round it too), scaled down from its own size (k) a step at a time until it fits
+     * there. Where it fits nowhere: its smallest, kept on the screen, on the far side of the board from it.
      */
     public static int[] place(String kept, int sw, int sh, int bl, int bt, int bw, int bh, float k) {
-        int mx = Math.round(sw * PopUps.SAFE), my = Math.round(sh * PopUps.SAFE);
-        int[] last = null;
+        int my = Math.round(sh * PopUps.SAFE);
+        int w = 1, h = 1;
         for (float s = k; s > k * 0.3f; s *= 0.92f) {
-            int w = Math.max(1, Math.round(W * s)), h = Math.max(1, Math.round(H * s));
+            w = Math.max(1, Math.round(W * s));
+            h = Math.max(1, Math.round(H * s));
             int[] at = PopUps.at(kept, sw, sh, bl, bt, bw, bh, w, h);
-            last = new int[]{at[0], at[1], w, h};
-            boolean inside = at[0] >= mx && at[1] >= my && at[0] + w <= sw - mx && at[1] + h <= sh - my;
-            boolean over = at[0] < bl + bw && at[0] + w > bl && at[1] < bt + bh && at[1] + h > bt;
-            if (inside && !over) return last;
+            if (fits(at[0], at[1], w, h, sw, sh, bl, bt, bw, bh)) return new int[]{at[0], at[1], w, h};
         }
-        return last;
+        // nowhere at its place: its smallest, across the screen from the board (under one at the top, over one at the foot)
+        int g = PopUps.gap(h, sh);
+        int x = Math.max(0, Math.min(sw - w, PopUps.at(kept, sw, sh, bl, bt, bw, bh, w, h)[0]));
+        int y = PopUps.boardAtTop(bt, bh, sh) ? Math.max(bt + bh + g, my) : Math.min(bt - g - h, sh - my - h);
+        return new int[]{x, Math.max(0, Math.min(sh - h, y)), w, h};
+    }
+
+    /** Pure: whether a poster w x h at (x, y) is inside the safe area and clear of the board and its gap. */
+    static boolean fits(int x, int y, int w, int h, int sw, int sh, int bl, int bt, int bw, int bh) {
+        int mx = Math.round(sw * PopUps.SAFE), my = Math.round(sh * PopUps.SAFE), g = PopUps.gap(h, sh);
+        boolean inside = x >= mx && y >= my && x + w <= sw - mx && y + h <= sh - my;
+        return inside && !PopUps.overlaps(x, y, w, h, bl - g, bt - g, bw + 2 * g, bh + 2 * g);
+    }
+
+    /** How far down a player's photo begins (design pixels: near the top), and how far his half reaches under the pill. */
+    static final float PLAYER_TOP = 34, PLAYER_UNDER = 24;
+
+    /**
+     * Pure: a side's box in a panel w x h, {left, top, right, bottom}: its half from the panel's edge to a little under the
+     * white pill, from near the top to the foot.
+     */
+    public static float[] box(boolean home, float w, float h) {
+        float s = w / W, in = (W / 2f - PILL_W / 2f + PLAYER_UNDER) * s;
+        return home ? new float[]{0, PLAYER_TOP * s, in, h} : new float[]{w - in, PLAYER_TOP * s, w, h};
+    }
+
+    /**
+     * Pure: where a photo bw x bh goes to fill the box l, t, r, b, {left, top, right, bottom}: Coming up's fill
+     * (ComingUpArt.fillRect: as tall as the box, standing on its foot, wider where the sides would be bare), then never
+     * above the box's top (his head is never cut: the foot goes on below it instead), and never narrower than the box
+     * (grown from his head down). Drawn clipped to the box: nothing outside it, no bare side, top or foot.
+     */
+    public static float[] fillBox(float bw, float bh, float l, float t, float r, float b) {
+        float[] f = ComingUpArt.fillRect(bw, bh, l, t, r, b);
+        float dw = f[2] - f[0], dh = f[3] - f[1], cx = (l + r) / 2f;
+        if (f[1] < t) {
+            f[1] = t;
+            f[3] = t + dh;
+        }
+        if (dw < r - l) {
+            float grow = (r - l) / dw;
+            dw *= grow;
+            dh *= grow;
+            f[0] = cx - dw / 2f;
+            f[2] = cx + dw / 2f;
+            f[3] = f[1] + dh;
+        }
+        return f;
     }
 
     /**
@@ -139,8 +187,9 @@ public final class LineupsIntro extends View {
         d.awayPhoto = a == null ? null : a.photo;
         d.homeNumber = h == null ? "" : h.number;
         d.awayNumber = a == null ? "" : a.number;
-        d.homeKit = b.home == null || b.home.kit == null ? 0xFFC8102E : 0xFF000000 | b.home.kit.body;
-        d.awayKit = b.away == null || b.away.kit == null ? 0xFF1B3F8F : 0xFF000000 | b.away.kit.body;
+        // the kit each side wears today (its away one when the game's data says so, or the clash rule)
+        d.homeKit = LineupsBar.wornColour(b.home, 0xFFC8102E);
+        d.awayKit = LineupsBar.wornColour(b.away, 0xFF1B3F8F);
         d.kickoffAt = kickoffAt;
         return d;
     }
@@ -237,9 +286,9 @@ public final class LineupsIntro extends View {
         c.drawOval(0.15f * w, 0.05f * h, 0.85f * w, 0.6f * h, p);
         p.setMaskFilter(null);
         p.setColor(0xFFFFFFFF);
-        // a player of each side at its edge
-        player(c, p, d.homePhoto, d.homeKit, d.homeNumber, 100 * s, h, 150 * s, 420 * s);
-        player(c, p, d.awayPhoto, d.awayKit, d.awayNumber, w - 100 * s, h, 150 * s, 420 * s);
+        // a player of each side filling his half, in the kit his side wears today
+        player(c, p, d.homePhoto, d.homeCrest, d.homeKit, d.homeNumber, box(true, w, h), s, true);
+        player(c, p, d.awayPhoto, d.awayCrest, d.awayKit, d.awayNumber, box(false, w, h), s, false);
         // the white pill and its shadow
         float cw = PILL_W * s, ch = PILL_H * s, cx = (w - cw) / 2f, cy = PILL_Y * s, r = cw / 2f - 10 * s;
         p.setColor(0x6E000028);
@@ -292,17 +341,78 @@ public final class LineupsIntro extends View {
     }
 
     /**
-     * A side's player about cx, standing on the panel's foot (bottom) and no higher than top: his cut-out whole and large,
-     * else a silhouette in his kit; at most wide across.
+     * A side's player in his box {l, t, r, b} (box): a wash of his side's kit rising from the foot behind him; his photo
+     * filling the box (fillBox), clipped to it, with his number on a box in the kit at the panel's edge; without a photo
+     * his side's crest whole in the open part of his half (beside the pill), the number box with it; without either a
+     * silhouette in the kit (its number on its chest) filling the box as a photo would. s: the design's scale.
      */
-    private static void player(Canvas c, Paint p, Bitmap photo, int kit, String number, float cx, float bottom, float top, float wide) {
-        Bitmap b = photo != null && !photo.isRecycled() ? photo : LineupsCard.silhouette(kit, number);
-        if (b == null) return;
-        float s = Math.min(wide / b.getWidth(), (bottom - top) / b.getHeight());
-        float bw = b.getWidth() * s, bh = b.getHeight() * s;
-        RectF dst = new RectF(cx - bw / 2f, bottom - bh, cx + bw / 2f, bottom);
-        c.drawBitmap(b, null, dst, p);
-        if (b != photo) b.recycle();
+    private static void player(Canvas c, Paint p, Bitmap photo, Bitmap crest, int kit, String number, float[] box, float s, boolean home) {
+        float l = box[0], t = box[1], r = box[2], b = box[3];
+        int body = 0xFF000000 | kit;
+        c.save();
+        c.clipRect(l, t, r, b);
+        p.setShader(new LinearGradient(0, t + (b - t) * 0.3f, 0, b, BoardColours.withAlpha(body, 0), BoardColours.withAlpha(body, 0xA6),
+                Shader.TileMode.CLAMP));
+        c.drawRect(l, t, r, b, p);
+        p.setShader(null);
+        p.setColor(0xFFFFFFFF);
+        boolean hasPhoto = usable(photo);
+        if (hasPhoto) {
+            draw(c, p, photo, fillBox(photo.getWidth(), photo.getHeight(), l, t, r, b));
+        } else if (usable(crest)) {
+            float open = (W / 2f - PILL_W / 2f) * s, side = Math.min(open * 0.78f, (b - t) * 0.4f);
+            float cx = home ? l + open / 2f : r - open / 2f;
+            fit(c, p, crest, cx, t + (b - t) * 0.44f, side, false);
+        } else {
+            // drawn at the size it stands at, filling the box as a photo would
+            float[] f = fillBox(LineupPhotos.TILE_W, LineupPhotos.TILE_H, l, t, r, b);
+            Bitmap sil = null;
+            try {
+                sil = LineupsCard.silhouette(kit, number, Math.round(f[2] - f[0]), Math.round(f[3] - f[1]));
+            } catch (OutOfMemoryError ignored) {
+                // the panel's blue and the wash then
+            }
+            if (sil != null) {
+                draw(c, p, sil, f);
+                sil.recycle();
+            }
+            c.restore();
+            return;
+        }
+        c.restore();
+        numberBox(c, p, number, body, home ? l + 18 * s : r - 18 * s, b - 22 * s, s, home);
+    }
+
+    /** His number on a box in the kit at the panel's foot (its edge at x, its foot at y), in the ink that reads on it. */
+    private static void numberBox(Canvas c, Paint p, String number, int body, float x, float y, float s, boolean fromLeft) {
+        if (number == null || number.trim().isEmpty()) return;
+        Paint t = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
+        t.setTypeface(Typeface.create("sans-serif-black", Typeface.NORMAL));
+        t.setTextSize(30 * s);
+        t.setTextAlign(Paint.Align.CENTER);
+        float bw = Math.max(52 * s, t.measureText(number.trim()) + 22 * s), bh = 46 * s;
+        float l = fromLeft ? x : x - bw;
+        RectF r = new RectF(l, y - bh, l + bw, y);
+        p.setColor(body);
+        c.drawRoundRect(r, 9 * s, 9 * s, p);
+        // a white or navy edge where the kit is near the panel's blue
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(1f, 2.5f * s));
+        p.setColor(BoardColours.luminance(body) > 0.45 ? 0x5914286E : 0xB3FFFFFF);
+        c.drawRoundRect(r, 9 * s, 9 * s, p);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFFFFFFF);
+        t.setColor(TextInk.pick(body).ink);
+        Paint.FontMetrics fm = t.getFontMetrics();
+        c.drawText(number.trim(), r.centerX(), r.centerY() - (fm.ascent + fm.descent) / 2f, t);
+    }
+
+    private static boolean usable(Bitmap b) {
+        return b != null && !b.isRecycled() && b.getWidth() > 0 && b.getHeight() > 0;
+    }
+
+    private static void draw(Canvas c, Paint p, Bitmap b, float[] f) {
+        c.drawBitmap(b, null, new RectF(f[0], f[1], f[2], f[3]), p);
     }
 
     /** A picture fitted in a square side wide about (cx, cy). */
