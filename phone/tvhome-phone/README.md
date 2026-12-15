@@ -1026,4 +1026,6 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 
 **Predictions and match cards (5.95).** Family predictions screen; goal replay card, live table and full-time summary; player spotlight, cards and bans, aggregate bar; logo cover lined up from the channel logo menu; the sound never switches path mid-stream.
 
+**Line-ups and coming up (5.96).** Line-ups as the TV launcher shows them, only with the scoreboard on; a poster intro; Coming up pop-ups and a swipeable Sports row for every sport (tap to set a reminder or watch); score ticker, up next and your team's colours.
+
 **The playlist's own categories.** Watch's Movies is every film category your IPTV playlist gives (Xtream's get_vod_categories, an M3U's group-title) in the provider's order and with its names, TV shows its series categories, and Discover Continue watching, My list and a mix of the two; Home's films and TV rows are the first of each. With several playlists, each category is named for its playlist. A category for adults (XXX, Adult, 18+) or one hidden from Live TV's groups never shows. TMDB only gives a title's pictures and words, found by its name and year as it is opened; a title plays from its playlist and from your TorBox, both listed under Play, and TorBox is looked in only for the title opened.
