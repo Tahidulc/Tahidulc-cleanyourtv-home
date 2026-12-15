@@ -1661,7 +1661,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             com.gathin.broadcast.LineupsBar.Data d = OtherLineups.data(full(g.homeName, g.home), homeShape, espnHome, null, null,
                     full(g.awayName, g.away), awayShape, espnAway, null, null, "", null);
             lineupsFetched.add(g.id);
-            com.gathin.broadcast.LineupSources.prefetch(c, g.id, com.gathin.broadcast.LineupSources.jobs(d, g.slug), com.gathin.broadcast.LineupSources.DISK);
+            com.gathin.broadcast.LineupSources.prefetch(c, g.id, com.gathin.broadcast.LineupSources.jobs(d, g.slug, g.homeId, g.awayId), com.gathin.broadcast.LineupSources.DISK);
         }
     }
 
@@ -2128,7 +2128,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         Context app = getContext().getApplicationContext();
         Exec.io(() -> {
             try {
-                com.gathin.broadcast.LineupSources.fill(app, com.gathin.broadcast.LineupSources.jobs(d, g.slug), com.gathin.broadcast.LineupSources.DISK);
+                com.gathin.broadcast.LineupSources.fill(app, com.gathin.broadcast.LineupSources.jobs(d, g.slug, g.homeId, g.awayId), com.gathin.broadcast.LineupSources.DISK);
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // without what has not come
             }

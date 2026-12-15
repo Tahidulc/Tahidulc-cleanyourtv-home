@@ -108,6 +108,13 @@ public final class PlPhotos {
 
     /** Pure: the list's club id for a club's name ("Manchester United": "Man Utd"), or -1 when none matches. */
     static int teamId(JSONArray teams, String club) {
+        // A Premier League club by any of its names ("C Palace", "Nottm Forest", "Man Utd"): PlClubs knows it.
+        if (PlClubs.byName(club) != null) {
+            for (int i = 0; teams != null && i < teams.length(); i++) {
+                JSONObject t = teams.optJSONObject(i);
+                if (t != null && PlClubs.same(t.optString("name"), club)) return t.optInt("id", -1);
+            }
+        }
         String c = fold(club), alias = CLUBS.get(c);
         int partial = -1;
         for (int i = 0; teams != null && i < teams.length(); i++) {
