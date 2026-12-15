@@ -157,6 +157,8 @@ final class MoreSettings implements SettingsScreen.Pages {
                 out.add(pick("tiles", "Live TV's channel tiles", Look.TILES_NAMES[Look.logos ? 1 : 0]));
                 out.add(tog("logocovers", "Logo covers", "Homefield's badge over a channel's logo, where you lined one up "
                         + "(hold OK: the scoreboard menu)", com.gathin.broadcast.CoverSpots.on(tv)));
+                out.add(tog("logocovermatches", "Logo covers only during matches", "Only while a live match is on the channel, "
+                        + "the channel's own logo between them", com.gathin.broadcast.CoverSpots.matchesOnly(tv)));
                 break;
             case "theme": return ThemeSettings.rows();
             case "playback": playback(out); break;
@@ -450,6 +452,9 @@ final class MoreSettings implements SettingsScreen.Pages {
         switch (key) {
             case "boot": General.setOnBoot(tv, !General.onBoot(tv)); break;
             case "logocovers": com.gathin.broadcast.CoverSpots.setOn(tv, !com.gathin.broadcast.CoverSpots.on(tv)); break;
+            case "logocovermatches":
+                com.gathin.broadcast.CoverSpots.setMatchesOnly(tv, !com.gathin.broadcast.CoverSpots.matchesOnly(tv));
+                break;
             case "numbers": Look.setNumbers(tv, !Look.numbers); break;
             case "progress": Look.setProgress(tv, !Look.progress); break;
             case "cleardialogue":

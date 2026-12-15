@@ -4,6 +4,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -17,10 +18,13 @@ import android.graphics.Typeface;
  * scales with it.
  *
  * <pre>
- *   patch       tight: the box and MARGIN past it (2 px on a 1080p picture, scaled: unit()) solid, 98 %, then a soft
- *               edge FEATHER wide fading into the picture, nearly square corners, in the picture's own colours (each
- *               column blending from the video just above the box to just below it: patch()), or a neutral dark at
- *               85 % when the picture could not be read (neutral())
+ *   ground      no box: the box and MARGIN past it (2 px on a 1080p picture, scaled: unit()) solid, then a soft edge
+ *               fading into the picture a few pixels further (REACH past the box, all told), filled from the picture
+ *               in a thin ring just round that (CoverFill: GW x GH cells, drawn smooth), so it reads as the picture
+ *               going on with no logo in it; frosted glass instead when the picture can't be read (glass(): its tint
+ *               the last good reading's, else neutral, a light sheen down it and a faint light rim)
+ *   shadow      a very soft dark shape (35 %) behind the letters only: the top row, line two and LIVE, so white
+ *               letters read on a bright picture; made once for each size of the box, never per frame
  *   top row     the top 31 %: Homefield's mark (the amber rounded square with its house, as Dark.mark draws it) at the
  *               left, square, the row's height; just after it a thin white outline round the rest of the row, with
  *               "homefield" in it (Inter SemiBold, white) as large as fits; flush at its right, the same height, the
@@ -32,16 +36,19 @@ import android.graphics.Typeface;
  *   LIVE        letter-spaced, small, white 80 %, under the bracket
  * </pre>
  *
- * Nothing is made while drawing: the paints, the path and the patch's tiny picture (two rows of COLS colours, drawn
- * smooth across the box) are kept, the sizes worked out again only when the box or the words change.
+ * Nothing is made while drawing: the paints, the path and the ground's tiny picture (CoverFill's cells, drawn smooth
+ * across the box) are kept; the sizes and the letters' shadow are worked out again only when the box or the words change.
  */
 public final class HomefieldBadge {
     /** Homefield's amber (Cine.AMBER) and the mark's ink (Cine.AMBER_INK). */
     public static final int AMBER = 0xFFFFB547, INK = 0xFF1E1606;
-    /** The patch's columns, each from the picture just above the box to just below it. */
-    public static final int COLS = 8;
-    /** The patch's colour when the picture can't be read, and how solid each patch is. */
-    static final int NEUTRAL = 0xFF14151B, NEUTRAL_ALPHA = 217, MATCHED_ALPHA = 250;
+    /** The frosted glass's tint when the picture was never read (a cool mid slate: the white letters read on it). */
+    public static final int NEUTRAL = 0xFF464B57;
+    /** The glass: its sheen (white, from the top, fading by half way down) and its rim, at full glass. */
+    static final int SHEEN = 0x30FFFFFF, RIM = 0x38FFFFFF;
+    /** The letters' shadow: how dark (35 %); its softness and its core's half height, as shares of each word's size. */
+    static final int SHADOW = 0x59000000;
+    static final float SHADOW_BLUR = 0.6f, SHADOW_CORE = 0.24f;
 
     // The layout, as shares of the box (width w, height h), measured from the mock-up.
     static final float ROW_T = 0.080f, ROW_B = 0.384f, IN_L = 0.031f, IN_R = 0.969f;
@@ -51,7 +58,7 @@ public final class HomefieldBadge {
     static final float BRACKET_TOP = 0.3125f, BRACKET_Y = 0.696f, STROKE = 0.018f, BRACKET_IN = 0.018f;
     static final float LIVE_Y = 0.875f, LIVE_SIZE = 0.16f, LIVE_TRACK = 0.67f;
     /**
-     * The patch, in pixels of a 1080p picture (times unit()): solid MARGIN past the box (what still hides the logo's own
+     * The ground, in pixels of a 1080p picture (times unit()): solid MARGIN past the box (what still hides the logo's own
      * soft edge), its shape drawn EDGE past the box and blurred by BLUR (a radius), so it fades out over the next few
      * pixels into the picture (REACH past the box, all told); its corners CORNER round.
      */
@@ -63,25 +70,33 @@ public final class HomefieldBadge {
             BRACKET = 0xA6F0F0F0, LIVE = 0xCCF5F5F5, MARK_ALPHA = 235;
 
     private final Typeface semibold, medium, regular;
-    private final Paint patch = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG),
+    private final Paint ground = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG),
+            sheen = new Paint(Paint.ANTI_ALIAS_FLAG), rim = new Paint(Paint.ANTI_ALIAS_FLAG),
+            shade = new Paint(Paint.FILTER_BITMAP_FLAG),
             fill = new Paint(Paint.ANTI_ALIAS_FLAG),
             text = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG),
             line = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
-    private final RectF r = new RectF(), laidOut = new RectF();
+    private final RectF r = new RectF(), laidOut = new RectF(), shadowBox = new RectF();
     private final Matrix matrix = new Matrix();
     private final Paint.FontMetrics fm = new Paint.FontMetrics();
-    private final Bitmap tiny = Bitmap.createBitmap(COLS, 2, Bitmap.Config.ARGB_8888);
-    private final int[] px = new int[COLS * 2];
+    /** The ground's cells (CoverFill.GW x GH), drawn smooth over the box and REACH round it. */
+    private final Bitmap cells = Bitmap.createBitmap(CoverFill.GW, CoverFill.GH, Bitmap.Config.ARGB_8888);
+    private final int[] px = new int[CoverFill.GW * CoverFill.GH];
     private BlurMaskFilter blur;
-    private float blurFor = -1f;
+    private float blurFor = -1f, glass = 1f;
     private boolean neutral = true;
+    /** The letters' shadow (alpha only, half the screen's size: it is soft), made when the box or the words change. */
+    private Bitmap shadow;
+    private String shadowFor = "";
+    private LinearGradient sheenFor;
+    private float sheenTop = Float.NaN, sheenBottom = Float.NaN;
 
     private String tag = "", second = "";
     private boolean wordsChanged = true;
     // Worked out by layout() for laidOut.
     private float s, markX, markY, lightL, tagL, rowR, wordSize, tagSize, lineSize, liveSize, laidUnit = -1f;
-    /** Screen pixels to a 1080p picture's: the patch's margin and soft edge scale with the picture. */
+    /** Screen pixels to a 1080p picture's: the ground's margin and soft edge scale with the picture. */
     private float unit = 1f;
 
     /** The faces: SemiBold for "homefield", Medium (or SemiBold) for the quality, Regular for the rest. */
@@ -89,7 +104,9 @@ public final class HomefieldBadge {
         this.semibold = semibold != null ? semibold : Typeface.DEFAULT_BOLD;
         this.medium = medium != null ? medium : this.semibold;
         this.regular = regular != null ? regular : Typeface.DEFAULT;
-        patch.setShader(new BitmapShader(tiny, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        ground.setShader(new BitmapShader(cells, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP));
+        rim.setStyle(Paint.Style.STROKE);
+        shade.setColor(SHADOW);
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeCap(Paint.Cap.SQUARE);
         line.setStrokeJoin(Paint.Join.MITER);
@@ -113,33 +130,46 @@ public final class HomefieldBadge {
         return second;
     }
 
-    /** The picture's scale: its height on the screen over 1080 (the patch's margin and edge are a 1080p picture's pixels). */
+    /** The picture's scale: its height on the screen over 1080 (the ground's margin and edge are a 1080p picture's pixels). */
     public void unit(float u) {
         unit = u > 0.05f ? u : 1f;
     }
 
-    /** The patch in the picture's colours: COLS colours just above the box, then COLS just below (alpha ignored). */
-    public void patch(int[] colours) {
-        patch(colours, colours, 1f);
-    }
-
-    /** The patch part way (t, 0 to 1) from one set of colours to another (the fade between two readings). */
-    public void patch(int[] from, int[] to, float t) {
-        float k = t < 0f ? 0f : t > 1f ? 1f : t;
-        for (int i = 0; i < COLS * 2; i++) px[i] = mix(from[i], to[i], k);
-        tiny.setPixels(px, 0, COLS, 0, 0, COLS, 2);
+    /** The ground from the picture round the logo: CoverFill.GW x GH solid colours (CoverFill.fill), glass none. */
+    public void fill(int[] grid) {
+        cells.setPixels(grid, 0, CoverFill.GW, 0, 0, CoverFill.GW, CoverFill.GH);
         neutral = false;
     }
 
-    /** The neutral dark patch (the picture couldn't be read). */
+    /** How much of the frosted glass shows over the ground, 0 (the picture's fill) to 1 (glass: the fill one tint). */
+    public void glass(float amount) {
+        glass = amount < 0f ? 0f : amount > 1f ? 1f : amount;
+    }
+
+    public float glassAmount() {
+        return glass;
+    }
+
+    /** The neutral frosted glass (the picture not read yet, or never). */
     public void neutral() {
-        for (int i = 0; i < COLS * 2; i++) px[i] = NEUTRAL;
-        tiny.setPixels(px, 0, COLS, 0, 0, COLS, 2);
+        java.util.Arrays.fill(px, NEUTRAL);
+        cells.setPixels(px, 0, CoverFill.GW, 0, 0, CoverFill.GW, CoverFill.GH);
+        glass = 1f;
         neutral = true;
     }
 
     public boolean isNeutral() {
         return neutral;
+    }
+
+    /** Pure: the frosted glass's tint from the picture's average round the logo: a little lighter, a little greyer. */
+    public static int frosted(int average) {
+        int r = (average >> 16) & 0xFF, g = (average >> 8) & 0xFF, b = average & 0xFF;
+        int grey = (r * 30 + g * 59 + b * 11) / 100;
+        r = Math.round((r * 0.75f + grey * 0.25f) * 0.86f + 255 * 0.14f);
+        g = Math.round((g * 0.75f + grey * 0.25f) * 0.86f + 255 * 0.14f);
+        b = Math.round((b * 0.75f + grey * 0.25f) * 0.86f + 255 * 0.14f);
+        return 0xFF000000 | Math.min(255, r) << 16 | Math.min(255, g) << 8 | Math.min(255, b);
     }
 
     /** Pure: a colour t of the way from a to b, solid. */
@@ -150,13 +180,13 @@ public final class HomefieldBadge {
         return 0xFF000000 | r << 16 | g << 8 | bl;
     }
 
-    /** The patch's whole extent for a box (the box and REACH round it, at unit), into out: all the cover touches on the screen. */
+    /** The ground's whole extent for a box (the box and REACH round it, at unit), into out: all the cover touches on the screen. */
     public static void extent(RectF box, float unit, RectF out) {
         float p = REACH * unit;
         out.set(box.left - p, box.top - p, box.right + p, box.bottom + p);
     }
 
-    /** The patch's shape as drawn before its soft edge (the box and EDGE round it). */
+    /** The ground's shape as drawn before its soft edge (the box and EDGE round it). */
     private void shape(RectF box, RectF out) {
         float p = EDGE * unit;
         out.set(box.left - p, box.top - p, box.right + p, box.bottom + p);
@@ -170,15 +200,28 @@ public final class HomefieldBadge {
                 box.bottom + box.height(), Math.round(alpha * 255)) : -1;
         float w = box.width(), h = box.height();
 
-        // The patch: the picture's colours, smooth across, solid just past the box and soft at its edge.
+        // The ground: the picture's own round the logo filled in, smooth, solid just past the box and soft at its edge.
         shape(box, r);
-        matrix.setScale(r.width() / COLS, r.height() / 2f);
-        matrix.postTranslate(r.left, r.top);
-        patch.getShader().setLocalMatrix(matrix);
-        patch.setAlpha(neutral ? NEUTRAL_ALPHA : MATCHED_ALPHA);
-        patch.setMaskFilter(blur);
+        float reach = REACH * unit;
+        matrix.setScale((w + 2f * reach) / CoverFill.GW, (h + 2f * reach) / CoverFill.GH);
+        matrix.postTranslate(box.left - reach, box.top - reach);
+        ground.getShader().setLocalMatrix(matrix);
+        ground.setMaskFilter(blur);
         float rad = CORNER * unit;
-        c.drawRoundRect(r, rad, rad, patch);
+        c.drawRoundRect(r, rad, rad, ground);
+        // Frosted glass over it as far as it shows: a light sheen down from the top, a faint light rim.
+        if (glass > 0.004f) {
+            sheen.setAlpha(Math.round(255 * glass));
+            sheen.setMaskFilter(blur);
+            c.drawRoundRect(r, rad, rad, sheen);
+            rim.setStrokeWidth(Math.max(1f, unit));
+            rim.setColor(RIM);
+            rim.setAlpha(Math.round((RIM >>> 24) * glass));
+            float in = rim.getStrokeWidth() / 2f + MARGIN * unit;
+            c.drawRect(r.left + in, r.top + in, r.right - in, r.bottom - in, rim);
+        }
+        // The letters' soft shadow.
+        if (shadow != null) c.drawBitmap(shadow, null, shadowBox, shade);
 
         // The bracket, under the mark: down the left from the mark, along under line two, up the right to the row.
         float bl = markX + h * BRACKET_IN, by = box.top + BRACKET_Y * h, rowB = box.top + ROW_B * h;
@@ -236,6 +279,72 @@ public final class HomefieldBadge {
             blurFor = bw;
             blur = new BlurMaskFilter(bw, BlurMaskFilter.Blur.NORMAL);
         }
+        float st = box.top - EDGE * unit, sb = box.top + h * 0.5f;
+        if (sheenFor == null || st != sheenTop || sb != sheenBottom) {
+            sheenTop = st;
+            sheenBottom = sb;
+            sheenFor = new LinearGradient(0f, st, 0f, sb, SHEEN, SHEEN & 0x00FFFFFF, Shader.TileMode.CLAMP);
+            sheen.setShader(sheenFor);
+        }
+        shadow(box);
+    }
+
+    /**
+     * The letters' shadow for the box as laid out: a soft dark smudge behind each word ("homefield", the quality, line
+     * two, LIVE: not the mark, the ground or the lines), a low core blurred well past it so it has no edge to see, in an
+     * alpha-only bitmap at half the screen's size, kept while its size is.
+     */
+    private void shadow(RectF box) {
+        float w = box.width(), h = box.height(), pad = SHADOW_BLUR * Math.max(wordSize, lineSize) * 2.5f;
+        shadowBox.set(box.left - pad, box.top - pad, box.right + pad, box.bottom + pad);
+        // Moved only (lined up with the arrows, the picture moved): the same shadow, where the box is now.
+        String key = w + "x" + h + '|' + tag + '|' + second;
+        if (shadow != null && key.equals(shadowFor)) return;
+        shadowFor = key;
+        int bw = Math.max(1, Math.round(shadowBox.width() / 2f)), bh = Math.max(1, Math.round(shadowBox.height() / 2f));
+        if (bw * bh > 1 << 20) {
+            shadow = null;
+            return;
+        }
+        if (shadow == null || shadow.getWidth() != bw || shadow.getHeight() != bh) {
+            shadow = Bitmap.createBitmap(bw, bh, Bitmap.Config.ALPHA_8);
+        } else {
+            shadow.eraseColor(0);
+        }
+        Canvas sc = new Canvas(shadow);
+        float k = bw / shadowBox.width();
+        sc.scale(k, bh / shadowBox.height());
+        sc.translate(-shadowBox.left, -shadowBox.top);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFF000000);
+        float rowY = markY + s / 2f;
+        smudge(sc, p, "homefield", semibold, wordSize, wordSize, 0f, (lightL + tagL) / 2f, rowY, k);
+        if (!tag.isEmpty()) smudge(sc, p, tag, medium, tagSize, wordSize, 0f, (tagL + rowR) / 2f, rowY, k);
+        if (!second.isEmpty()) smudge(sc, p, second, regular, lineSize, lineSize, 0f, box.left + w / 2f + LINE_DX * w, box.top + LINE_Y * h, k);
+        smudge(sc, p, "LIVE", regular, liveSize, Math.max(liveSize, lineSize), LIVE_TRACK, box.left + w / 2f, box.top + LIVE_Y * h, k);
+        text.setLetterSpacing(0f);
+    }
+
+    /**
+     * One word's smudge: a low rounded core its width, blurred by SHADOW_BLUR of soft (its size, or a larger word's for
+     * a small one, so LIVE's is as soft as the rest); k the bitmap's scale.
+     */
+    private void smudge(Canvas sc, Paint p, String words, Typeface face, float size, float soft, float track, float cx, float cy, float k) {
+        text.setTypeface(face);
+        text.setTextSize(size);
+        text.setLetterSpacing(track);
+        float half = text.measureText(words) / 2f - size * 0.1f, low = size * SHADOW_CORE;
+        if (half <= 0f) return;
+        p.setMaskFilter(new BlurMaskFilter(Math.max(0.5f, SHADOW_BLUR * soft * k), BlurMaskFilter.Blur.NORMAL));
+        sc.drawRoundRect(cx - half, cy - low, cx + half, cy + low, low, low, p);
+    }
+
+    /** Tests: how dark the letters' shadow is at a point on the screen (0 to 255, before its 35 %), as last laid out. */
+    int shadowAt(float x, float y) {
+        if (shadow == null || !shadowBox.contains(x, y)) return 0;
+        int px = Math.min(shadow.getWidth() - 1, (int) ((x - shadowBox.left) / shadowBox.width() * shadow.getWidth()));
+        int py = Math.min(shadow.getHeight() - 1, (int) ((y - shadowBox.top) / shadowBox.height() * shadow.getHeight()));
+        return shadow.getPixel(px, py) >>> 24;
     }
 
     /** A size no larger than most, at which the words are no wider than room. */

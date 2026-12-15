@@ -78,9 +78,10 @@ public class LogoCoverTest {
         Canvas c = new Canvas(bmp);
         HomefieldBadge b = new HomefieldBadge(Type.face(Type.SEMIBOLD), Type.face(Type.MEDIUM), Type.face(Type.REGULAR));
         b.words("UK: Harbour Arena Prime UHD");
-        int[] cols = new int[HomefieldBadge.COLS * 2];
-        java.util.Arrays.fill(cols, 0xFF6A4040);
-        b.patch(cols);
+        int[] cells = new int[com.gathin.broadcast.CoverFill.GW * com.gathin.broadcast.CoverFill.GH];
+        java.util.Arrays.fill(cells, 0xFF6A4040);
+        b.fill(cells);
+        b.glass(0f);
         RectF box = onScreen(PlayerPrefs.FIT, 1920, 1080);
         // Warmed up first (the faces' caches, the JIT), as a TV is a moment into playing.
         for (int i = 0; i < 300; i++) b.draw(c, box, 1f);

@@ -2082,7 +2082,8 @@ public class PlayerActivity extends AppCompatActivity {
         captionView.setPadding(0, 0, 0, Ui.dp(this, 30));
         root.addView(captionView, new FrameLayout.LayoutParams(-1, -1));
         // The logo cover: over the picture and its gestures (it takes a touch only while being lined up).
-        cover = PlayerCover.view(this, () -> cur, pb, video);
+        cover = PlayerCover.view(this, () -> cur, pb, video,
+                () -> extras != null && extras.overlay() != null && extras.overlay().matchOnPicture());
         root.addView(cover, new FrameLayout.LayoutParams(-1, -1));
 
         ring = new LoadingRing(this);

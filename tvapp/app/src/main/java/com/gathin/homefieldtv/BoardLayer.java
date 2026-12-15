@@ -1388,6 +1388,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private void show(long now, boolean playing) {
         Context c = getContext();
         Game g = game;
+        // Not until this channel's game is read below as the picture has it.
+        matchOnPicture = false;
         // Only over plain full-screen playback: covered, all of it away at once (BoardGate); the game is still followed.
         boolean clear = gate(now);
         // The menu's two switches, as the launcher's over TiviMate: Scoreboard off (boardShown), the cover alone (as its
@@ -1417,6 +1419,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // (BoardTime: Whistle, as the launcher's board), never before the half's end; and the clock while the half runs.
         BoardTime.Shown at = time.at(g.id, now, waitMs());
         BoardClock.Reading r = at.r;
+        matchOnPicture = matchOn(r);
         if (r != null && r.halftime) {
             if (htSince < 0) htSince = now;
         } else {
@@ -4062,6 +4065,21 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         return menu.open;
     }
 
+    /** A live match on the channel watched, as its picture has reached it (the logo cover's "only during matches"). */
+    private boolean matchOnPicture;
+
+    boolean matchOnPicture() {
+        return matchOnPicture;
+    }
+
+    /**
+     * Pure: whether the reading the picture has reached (BoardTime, the channel's delay honoured) is a match being played:
+     * from the kick-off on the picture to its full time, half time, extra time and penalties too; none before or after.
+     */
+    static boolean matchOn(BoardClock.Reading r) {
+        return r != null && (r.state == Game.LIVE || r.halftime && r.state != Game.POST);
+    }
+
     /** What the menu's lines say now (its values as they stand). */
     BoardMenu.MenuState menuState() {
         return menuHost.state();
@@ -4721,6 +4739,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.liveTable = BoardPrefs.storyOn(c, com.gathin.broadcast.Stories.KEY_TABLE);
             m.ftCard = BoardPrefs.storyOn(c, com.gathin.broadcast.Stories.KEY_FT);
             m.comingUp = BoardPrefs.comingUpOn(c);
+            m.coverMatches = com.gathin.broadcast.CoverSpots.matchesOnly(c);
             m.stats = BoardPrefs.statsOn(c);
             String[] group = com.gathin.broadcast.SideStats.GROUPS[Math.floorMod(statPick, com.gathin.broadcast.SideStats.GROUPS.length)];
             m.statName = group[1];
@@ -4803,6 +4822,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     BoardPrefs.setStoryOn(c, key, !BoardPrefs.storyOn(c, key));
                     break;
                 }
+                case BoardMenu.M_COVER_MATCHES:
+                    com.gathin.broadcast.CoverSpots.setMatchesOnly(c, !com.gathin.broadcast.CoverSpots.matchesOnly(c));
+                    break;
                 case BoardMenu.M_COMING_UP:
                     BoardPrefs.setComingUpOn(c, !BoardPrefs.comingUpOn(c));
                     if (!BoardPrefs.comingUpOn(c)) comingUp.gone();

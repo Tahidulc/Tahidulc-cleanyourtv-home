@@ -11,4 +11,7 @@
     <string name="logo_cover_done">Done</string>
     <string name="logo_cover_cancel">Cancel</string>
     <string name="logo_covers_setting">Logo covers (Homefield\'s badge over a channel\'s logo, where you lined one up)</string>
+    <string name="logo_cover_matches">Only during matches</string>
+    <string name="logo_cover_matches_sub">The channel\'s own logo between them</string>
+    <string name="logo_covers_matches_setting">Logo covers only during matches (the channel\'s own logo between them)</string>
 </resources>

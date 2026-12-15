@@ -280,7 +280,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         dialog.setHost(this);
         root.addView(board, new FrameLayout.LayoutParams(-1, -1));
         // Just over the board (which stays the first view): the channel's own cover, lined up, over the board's.
-        cover = CoverHere.view(tv, this, () -> mode == BROWSE);
+        cover = CoverHere.view(tv, this, () -> mode == BROWSE, board::menuOpen, board::matchOnPicture);
         root.addView(cover, new FrameLayout.LayoutParams(-1, -1));
         // Lined up and taken off from the scoreboard menu (OK held: "Line up logo cover", "Remove logo cover").
         board.badgeCover = new BoardLayer.BadgeCover() {

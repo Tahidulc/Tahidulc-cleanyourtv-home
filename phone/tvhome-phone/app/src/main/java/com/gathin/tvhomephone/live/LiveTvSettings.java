@@ -469,6 +469,8 @@ public final class LiveTvSettings {
         col.addView(toggle(c, c.getString(R.string.live3_hold), LiveAlerts.holding(c), on -> LiveAlerts.setHolding(c, on)));
         col.addView(toggle(c, c.getString(R.string.logo_covers_setting), com.gathin.broadcast.CoverSpots.on(c),
                 on -> com.gathin.broadcast.CoverSpots.setOn(c, on)));
+        col.addView(toggle(c, c.getString(R.string.logo_covers_matches_setting), com.gathin.broadcast.CoverSpots.matchesOnly(c),
+                on -> com.gathin.broadcast.CoverSpots.setMatchesOnly(c, on)));
         if (NightSound.available()) col.addView(toggle(c, c.getString(R.string.live3_night), NightSound.on(c), on -> NightSound.set(c, on)));
         // Surround sound: passed through only to a sound system by default; decoded and mixed to two here otherwise, the
         // commentary's centre channel in both speakers (Clear dialogue lifts it).

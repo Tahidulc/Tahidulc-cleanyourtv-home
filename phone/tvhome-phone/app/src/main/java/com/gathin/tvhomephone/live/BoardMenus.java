@@ -472,6 +472,9 @@ final class BoardMenus {
                     o.removeBadgeCover();
                 });
             }
+            // Only while a live match is on the channel (synced with Homefield TV and the family's other devices).
+            m.toggle(cv, c.getString(R.string.logo_cover_matches), c.getString(R.string.logo_cover_matches_sub),
+                    com.gathin.broadcast.CoverSpots.matchesOnly(c), on -> com.gathin.broadcast.CoverSpots.setMatchesOnly(c, on));
         }
         if (o.lookNow() != LogoCover.Look.OFF && !o.coverShowing()) {
             m.note(cv, "Not seen on the picture yet: it comes over the channel's logo once that is found, or put it where you want it in Move and resize.");

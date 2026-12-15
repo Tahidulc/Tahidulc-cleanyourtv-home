@@ -50,6 +50,8 @@ final class SyncSettingsList {
             {com.gathin.broadcast.Stories.SYNC_FT, "score_overlay", com.gathin.broadcast.Stories.KEY_FT, "b"},
             // Coming up's pop-ups before and after a match (ComingUp), on unless switched off.
             {com.gathin.broadcast.ComingUp.SYNC, "score_overlay", com.gathin.broadcast.ComingUp.KEY, "b"},
+            // The logo covers only during matches (CoverSpots; the covers' places stay each device's own), off unless on.
+            {com.gathin.broadcast.CoverSpots.SYNC_MATCHES, com.gathin.broadcast.CoverSpots.FILE, com.gathin.broadcast.CoverSpots.MATCHES, "b"},
             {"board.fotmob", "score_overlay", "fotmob", "b"},
             {"board.seethrough", "score_overlay", "see_through", "b"},
             // Notifications: out of the board or up on the screen, and where (a board at the top, at the bottom): PopUps.

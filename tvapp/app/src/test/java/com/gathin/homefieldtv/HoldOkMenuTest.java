@@ -175,7 +175,7 @@ public class HoldOkMenuTest {
 
     /** Down along the menu to a line. */
     private static void downTo(TvActivity a, BoardLayer b, int line) {
-        while (b.menu.at < line) press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        while (BoardMenu.seqPos(b.menu.at) < BoardMenu.seqPos(line)) press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals(line, b.menu.at);
     }
 
@@ -256,7 +256,8 @@ public class HoldOkMenuTest {
                 "Score ticker:  ‹  Off  ›  ·  other games today along the bottom",
                 "Up next:  ‹  On  ›  ·  the next game, near the end",
                 "My team:  ‹  Off  ›  ·  the board in its colours when it plays",
-                "Coming up pop-ups:  ‹  On  ›  ·  games on your channels, before and after a match"}, BoardMenu.menuLines(m));
+                "Coming up pop-ups:  ‹  On  ›  ·  games on your channels, before and after a match",
+                "Logo cover only during matches:  ‹  Off  ›  ·  the channel's own logo between them"}, BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));
         assertEquals("Live, no delay", BoardMenu.usualWords(0));
@@ -365,7 +366,10 @@ public class HoldOkMenuTest {
         assertFalse(BoardMenu.shown(b.menuState(), BoardMenu.M_COVER_REMOVE));
         downTo(a, b, BoardMenu.M_COVER_LINE_UP);
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertEquals(BoardMenu.M_COVER_MATCHES, b.menu.at);
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals(BoardMenu.M_LOGO_LOOK, b.menu.at);
+        press(a, KeyEvent.KEYCODE_DPAD_UP);
         press(a, KeyEvent.KEYCODE_DPAD_UP);
         assertEquals(BoardMenu.M_COVER_LINE_UP, b.menu.at);
         // OK: the menu away, the cover being lined up with the remote; OK sizes it, OK keeps it.
@@ -392,14 +396,58 @@ public class HoldOkMenuTest {
 
     @Test public void theMenusLinesSkipRemoveWithNoCover() {
         BoardMenu.MenuState m = new BoardMenu.MenuState();
-        assertEquals(BoardMenu.M_LOGO_LOOK, BoardMenu.nextShown(m, BoardMenu.M_COVER_LINE_UP, 1));
-        assertEquals(BoardMenu.M_COVER_LINE_UP, BoardMenu.nextShown(m, BoardMenu.M_LOGO_LOOK, -1));
+        // Only during matches sits with the cover's lines (its id after the last), Remove skipped with no cover.
+        assertEquals(BoardMenu.M_COVER_MATCHES, BoardMenu.nextShown(m, BoardMenu.M_COVER_LINE_UP, 1));
+        assertEquals(BoardMenu.M_LOGO_LOOK, BoardMenu.nextShown(m, BoardMenu.M_COVER_MATCHES, 1));
+        assertEquals(BoardMenu.M_COVER_LINE_UP, BoardMenu.nextShown(m, BoardMenu.M_COVER_MATCHES, -1));
+        assertEquals(BoardMenu.M_COVER_MATCHES, BoardMenu.nextShown(m, BoardMenu.M_LOGO_LOOK, -1));
         assertEquals(BoardMenu.LINES - 1, BoardMenu.order(m).length);
         assertEquals(0, BoardMenu.nextShown(m, 0, -1));
-        assertEquals(BoardMenu.LINES - 1, BoardMenu.nextShown(m, BoardMenu.LINES - 1, 1));
+        assertEquals(BoardMenu.M_COMING_UP, BoardMenu.nextShown(m, BoardMenu.M_COMING_UP, 1));
         m.coverHere = true;
         assertEquals(BoardMenu.M_COVER_REMOVE, BoardMenu.nextShown(m, BoardMenu.M_COVER_LINE_UP, 1));
+        assertEquals(BoardMenu.M_COVER_MATCHES, BoardMenu.nextShown(m, BoardMenu.M_COVER_REMOVE, 1));
         assertEquals(BoardMenu.LINES, BoardMenu.order(m).length);
+        // Every line once in the order shown.
+        assertEquals(BoardMenu.LINES, BoardMenu.SEQ.length);
+        assertEquals(62, BoardMenu.M_COVER_MATCHES);
+        assertEquals(BoardMenu.M_COVER_REMOVE + 1, BoardMenu.seqPos(BoardMenu.M_COVER_MATCHES));
+        java.util.Set<Integer> all = new java.util.HashSet<>();
+        for (int i : BoardMenu.SEQ) all.add(i);
+        assertEquals(BoardMenu.LINES, all.size());
+        assertEquals("Logo cover only during matches:  ‹  Off  ›  ·  the channel's own logo between them",
+                BoardMenu.menuLines(m)[BoardMenu.M_COVER_MATCHES]);
+        m.coverMatches = true;
+        assertTrue(BoardMenu.menuLines(m)[BoardMenu.M_COVER_MATCHES].contains("‹  On  ›"));
+    }
+
+    @Test public void onlyDuringMatchesIsSwitchedFromTheMenuAndKept() {
+        TvActivity a = tv.get();
+        LiveScreen live = plainPlayback(2);
+        BoardLayer b = board(live);
+        assertFalse(com.gathin.broadcast.CoverSpots.matchesOnly(a));
+        hold(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(b.menuOpen());
+        assertFalse(b.menuState().coverMatches);
+        downTo(a, b, BoardMenu.M_COVER_MATCHES);
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertTrue(com.gathin.broadcast.CoverSpots.matchesOnly(a));
+        assertTrue(b.menuState().coverMatches);
+        press(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertFalse(com.gathin.broadcast.CoverSpots.matchesOnly(a));
+        // No match on this channel: none on the picture for the cover.
+        assertFalse(b.matchOnPicture());
+    }
+
+    @Test public void aMatchIsOnFromKickOffToFullTimeAsThePictureHasIt() {
+        long t = 1_000L;
+        assertFalse(BoardLayer.matchOn(null));
+        assertFalse(BoardLayer.matchOn(new BoardClock.Reading(t, 0, 0, Game.PRE, false, 0, "")));
+        assertTrue(BoardLayer.matchOn(new BoardClock.Reading(t, 0, 0, Game.LIVE, false, 60, "1'")));
+        assertTrue("half time", BoardLayer.matchOn(new BoardClock.Reading(t, 1, 0, Game.LIVE, true, 45 * 60, "HT")));
+        assertTrue("extra time", BoardLayer.matchOn(new BoardClock.Reading(t, 1, 1, Game.LIVE, false, 105 * 60, "105'")));
+        assertTrue("penalties", BoardLayer.matchOn(new BoardClock.Reading(t, 1, 1, Game.LIVE, false, 120 * 60, "Pens")));
+        assertFalse("full time", BoardLayer.matchOn(new BoardClock.Reading(t, 2, 1, Game.POST, false, 90 * 60, "FT")));
     }
 
     @Test public void overAMatchScoreboardAndLogoOffAndOn() {
@@ -705,9 +753,10 @@ public class HoldOkMenuTest {
         assertEquals(BoardPrefs.Place.standard().bh, BoardPrefs.place(app, key).bh, 1e-6f);
         assertEquals(BoardPrefs.Place.standard().lx, BoardPrefs.place(app, key).lx, 1e-6f);
         // The last line is the last: Down stays there.
-        downTo(a, b, BoardMenu.LINES - 1);
+        int last = BoardMenu.SEQ[BoardMenu.LINES - 1];
+        downTo(a, b, last);
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
-        assertEquals(BoardMenu.LINES - 1, b.menu.at);
+        assertEquals(last, b.menu.at);
         // New scoreboard: the editor over the match.
         b.menu.at = BoardMenu.M_NEW;
         press(a, KeyEvent.KEYCODE_DPAD_CENTER);
