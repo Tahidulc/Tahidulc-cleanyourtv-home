@@ -35,92 +35,17 @@ final class PlayerPhotos {
         return b == null ? null : face(b);
     }
 
-    /** A player's cut-out, whole (head and shoulders in the club's shirt), and his nationality as TheSportsDB has it. */
-    static final class Cutout {
-        /** The cut-out's address ("" when there is none); null when the lookup failed and may be tried again. */
-        String url;
-        String nation = "";
-    }
-
     /** The cut-out's picture, fetched (and kept); null without one. */
-    static Bitmap photo(Context ctx, Cutout c) {
+    static Bitmap photo(Context ctx, com.gathin.broadcast.LineupSources.Cutout c) {
         return c == null || c.url == null || c.url.isEmpty() ? null : ScoresTicker.cachedLogo(ctx, c.url, 350);
     }
 
-    /**
-     * Where the whole cut-out is (its 350-pixel version) and the player's nationality, for the line-up card; looked up
-     * once a name and kept ("" for none); a null url when the lookup failed. Off the main thread.
-     */
-    static Cutout cutout(Context ctx, String fullName, String team) {
-        Cutout out = new Cutout();
-        if (fullName == null || fullName.isEmpty()) return out;
-        // "4": a miss is now asked again by the player's full name, so the old misses are asked again.
-        SharedPreferences cache = ctx.getSharedPreferences("player_cutouts4", Context.MODE_PRIVATE);
-        String kept = cache.getString(fullName, null);
-        if (kept == null) {
-            // A cut-out found before (the earlier store) is kept as it is: only its misses are asked again.
-            String earlier = ctx.getSharedPreferences("player_cutouts3", Context.MODE_PRIVATE).getString(fullName, null);
-            if (earlier != null && !earlier.startsWith("\t") && !earlier.isEmpty()) {
-                kept = earlier;
-                cache.edit().putString(fullName, kept).apply();
-            }
-        }
-        if (kept == null) {
-            String[] found = lookUpWhole(fullName, team);
-            // Refused for the name as written ("Diego Gómez" once came back "not found", a refusal its servers then
-            // kept for that address): the same name without accents is another address, and finds him just the same.
-            String ascii = java.text.Normalizer.normalize(fullName, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
-            if (found == null && !ascii.equals(fullName)) found = lookUpWhole(ascii, team);
-            // No cut-out under the name he plays by ("Pedri" finds Pedrinho first: the free key returns only the top
-            // match or two): asked again by his full name from his Wikipedia article ("Pedro González López").
-            if (found != null && found[0].isEmpty()) {
-                String full = registeredName(ctx, fullName);
-                if (full != null) {
-                    String[] again = lookUpWhole(full, team);
-                    if (again != null && !again[0].isEmpty()) found = again;
-                }
-            }
-            if (found == null) return out;   // the lookup failed: try again another time
-            kept = found[0] + "\t" + found[1];
-            cache.edit().putString(fullName, kept).apply();
-        }
-        String[] parts = kept.split("\t", -1);
-        out.url = parts[0];
-        out.nation = parts.length > 1 ? parts[1] : "";
-        return out;
-    }
+    /** The line-ups' pictures as the launcher keeps them (its disk cache, ScoresTicker.cachedLogo). */
+    static final com.gathin.broadcast.LineupSources.Loader LOAD = ScoresTicker::cachedLogo;
 
-    /** {cut-out url ("" for none), nationality} for the best match (same club first); null on failure. */
-    private static String[] lookUpWhole(String name, String team) {
-        if (cooling()) return null;
-        try {
-            JSONObject root = new JSONObject(get("https://www.thesportsdb.com/api/v1/json/123/searchplayers.php?p="
-                    + URLEncoder.encode(name, "UTF-8")));
-            JSONArray players = root.optJSONArray("player");
-            String[] best = {"", ""};
-            for (int i = 0; players != null && i < players.length(); i++) {
-                JSONObject p = players.getJSONObject(i);
-                if (!"Soccer".equalsIgnoreCase(p.optString("strSport"))) continue;
-                String img = p.optString("strCutout", "");
-                if ("null".equals(img)) img = "";
-                boolean sameClub = sameClub(p.optString("strTeam", ""), team);
-                // Only him: the same club, or the same name ("Ben White" also finds Benjamin Whiteman).
-                if (!sameClub && !sameName(name, p.optString("strPlayer", ""))) continue;
-                String nation = p.optString("strNationality", "");
-                if ("null".equals(nation)) nation = "";
-                if (best[0].isEmpty() || sameClub) best = new String[]{img.isEmpty() ? "" : img + "/medium", nation};
-                if (sameClub) break;
-            }
-            return best;
-        } catch (Exception e) {
-            android.util.Log.w("Photos", "lookup failed for " + name + ": " + e);
-            // TheSportsDB answers "not found" (or "too many") for a while once a TV has asked a lot: left alone for
-            // ten minutes, the photos come from elsewhere meanwhile (the league's, Wikipedia's).
-            if (e instanceof java.io.FileNotFoundException || String.valueOf(e.getMessage()).contains("429")) {
-                coolUntil = System.currentTimeMillis() + 10 * 60_000L;
-            }
-            return null;
-        }
+    /** TheSportsDB's cut-out and nationality (LineupSources.cutout). Off the main thread. */
+    static com.gathin.broadcast.LineupSources.Cutout cutout(Context ctx, String fullName, String team) {
+        return com.gathin.broadcast.LineupSources.cutout(ctx, fullName, team);
     }
 
     /** The cut-out's small version for the best match (same club first), "" when there is none, null on failure. */
@@ -203,30 +128,9 @@ final class PlayerPhotos {
         return url.isEmpty() ? null : ScoresTicker.cachedLogo(ctx, url, 350);
     }
 
-    // ---- his nationality from ESPN, when TheSportsDB has none --------------------------------------------------
-
-    /**
-     * {nationality, ESPN's flag picture} for an ESPN player (its athlete record), looked up once and kept ("" for
-     * none); null when ESPN cannot be asked. Off the main thread.
-     */
+    /** {nationality, ESPN's flag picture} for an ESPN player (LineupSources.espnNation). Off the main thread. */
     static String[] espnNation(Context ctx, String slug, String athleteId) {
-        if (athleteId == null || athleteId.isEmpty()) return null;
-        SharedPreferences cache = ctx.getSharedPreferences("espn_nations", Context.MODE_PRIVATE);
-        String kept = cache.getString(athleteId, null);
-        if (kept == null) {
-            try {
-                JSONObject a = new JSONObject(get("https://sports.core.api.espn.com/v2/sports/soccer/leagues/"
-                        + (slug == null || slug.isEmpty() ? "eng.1" : slug) + "/athletes/" + athleteId + "?lang=en&region=gb"));
-                String nation = a.optString("citizenship", "");
-                JSONObject flag = a.optJSONObject("flag");
-                kept = nation + "\t" + (flag == null ? "" : flag.optString("href", ""));
-                cache.edit().putString(athleteId, kept).apply();
-            } catch (Exception e) {
-                return null;
-            }
-        }
-        String[] parts = kept.split("\t", -1);
-        return new String[]{parts[0], parts.length > 1 ? parts[1] : ""};
+        return com.gathin.broadcast.LineupSources.espnNation(ctx, slug, athleteId);
     }
 
     // ---- when TheSportsDB has no cut-out: Wikipedia's photo of him ----------------------------------------------
@@ -338,39 +242,9 @@ final class PlayerPhotos {
         return Bitmap.createBitmap(src, left, top, Math.round(side), Math.round(side));
     }
 
-    /**
-     * A player's full name, from the first words of his English Wikipedia article ("Pedro González López (born …),
-     * known as Pedri"): only the name, to ask TheSportsDB again. Kept once found ("" for none); null on failure.
-     */
+    /** A player's full name from his Wikipedia article (LineupSources.registeredName). */
     static String registeredName(Context ctx, String name) {
-        SharedPreferences cache = ctx.getSharedPreferences("player_fullnames", Context.MODE_PRIVATE);
-        String kept = cache.getString(name, null);
-        if (kept != null) return kept.isEmpty() ? null : kept;
-        String found = "";
-        try {
-            String title = name.trim().replace(' ', '_');
-            for (String t : new String[]{title + "_(footballer)", title}) {
-                JSONObject page;
-                try {
-                    page = new JSONObject(getWiki("https://en.wikipedia.org/api/rest_v1/page/summary/"
-                            + URLEncoder.encode(t, "UTF-8").replace("+", "_")));
-                } catch (java.io.FileNotFoundException missing) {
-                    continue;
-                }
-                String about = (page.optString("description", "") + " " + page.optString("extract", "")).toLowerCase(java.util.Locale.ROOT);
-                if (!about.contains("footballer") && !about.contains("football player")) continue;
-                java.util.regex.Matcher m = java.util.regex.Pattern.compile("^([^(,;]{3,60}?)(?:\\s*[(,]|\\s+(?:is|was)\\s+an?\\s)").matcher(page.optString("extract", ""));
-                if (m.find()) {
-                    String n = m.group(1).trim();
-                    if (n.contains(" ") && !n.equalsIgnoreCase(name)) found = n;
-                }
-                break;
-            }
-        } catch (Exception e) {
-            return null;
-        }
-        cache.edit().putString(name, found).apply();
-        return found.isEmpty() ? null : found;
+        return com.gathin.broadcast.LineupSources.registeredName(ctx, name);
     }
 
     /** Whether Android's face finder sees a face in the picture. */
@@ -388,36 +262,19 @@ final class PlayerPhotos {
         }
     }
 
-    /** The same player's name: the same surname, and the same first name or its first letter (accents aside). */
+    /** The same player's name (LineupSources.sameName). */
     static boolean sameName(String a, String b) {
-        String[] x = plain(a).split(" "), y = plain(b).split(" ");
-        if (x.length == 0 || y.length == 0 || x[0].isEmpty() || y[0].isEmpty()) return false;
-        if (!x[x.length - 1].equals(y[y.length - 1])) return false;
-        if (x.length == 1 || y.length == 1) return true;
-        return x[0].equals(y[0]) || x[0].charAt(0) == y[0].charAt(0) && (x[0].length() <= 2 || y[0].length() <= 2
-                || x[0].startsWith(y[0]) || y[0].startsWith(x[0]));
+        return com.gathin.broadcast.LineupSources.sameName(a, b);
     }
 
-    /**
-     * One club named two ways: TheSportsDB's "Brighton and Hove Albion" for ESPN's "Brighton & Hove Albion", with or
-     * without "FC" or "AFC".
-     */
+    /** A name in plain lower-case letters (LineupSources.plain). */
+    static String plain(String s) {
+        return com.gathin.broadcast.LineupSources.plain(s);
+    }
+
+    /** One club named two ways (LineupSources.sameClub). */
     static boolean sameClub(String theirs, String ours) {
-        if (theirs == null || ours == null || theirs.isEmpty() || ours.isEmpty()) return false;
-        String a = club(theirs), b = club(ours);
-        return !a.isEmpty() && !b.isEmpty() && (a.contains(b) || b.contains(a));
-    }
-
-    private static String club(String s) {
-        return (" " + plain(s.replace("&", " and ")) + " ").replaceAll(" (a?fc|cf|sc) ", " ").trim();
-    }
-
-    private static String plain(String s) {
-        // Letters that do not come apart into a plain one and a mark: Groß is Gross, Højlund Hojlund.
-        String t = (s == null ? "" : s).replace("ß", "ss").replace("ø", "o").replace("Ø", "O").replace("æ", "ae")
-                .replace("Æ", "Ae").replace("œ", "oe").replace("ł", "l").replace("Ł", "L").replace("đ", "d").replace("Đ", "D").replace("ı", "i");
-        String n = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
-        return n.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z ]", " ").replaceAll("\\s+", " ").trim();
+        return com.gathin.broadcast.LineupSources.sameClub(theirs, ours);
     }
 
     /** A cut-out shows the upper body: the top-middle square is the face. */
@@ -428,40 +285,13 @@ final class PlayerPhotos {
         return Bitmap.createBitmap(b, Math.max(0, x), 0, Math.min(side, w), Math.min(side, h));
     }
 
-    private static volatile long coolUntil;
-
-    /** Whether TheSportsDB is being left alone after refusing (see lookUpWhole). */
+    /** Whether TheSportsDB is being left alone after refusing (LineupSources.cooling). */
     static boolean cooling() {
-        return System.currentTimeMillis() < coolUntil;
+        return com.gathin.broadcast.LineupSources.cooling();
     }
 
-    /** When the last TheSportsDB lookup went out: its free key answers about thirty a minute, so they go 2.1 s apart. */
-    private static long lastLookup;
-
-    private static void pace(String url) {
-        if (!url.contains("thesportsdb.com/api/")) return;
-        synchronized (PlayerPhotos.class) {
-            long wait = lastLookup + 2_100L - System.currentTimeMillis();
-            if (wait > 0) {
-                try { Thread.sleep(wait); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-            }
-            lastLookup = System.currentTimeMillis();
-        }
-    }
-
+    /** Paced with the line-ups' lookups (LineupSources.get: one TheSportsDB lookup at a time, 2.1 s apart). */
     private static String get(String url) throws Exception {
-        pace(url);
-        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-        conn.setConnectTimeout(6000);
-        conn.setReadTimeout(8000);
-        try (InputStream in = conn.getInputStream()) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0 && out.size() < 512 * 1024) out.write(buf, 0, n);
-            return out.toString("UTF-8");
-        } finally {
-            conn.disconnect();
-        }
+        return com.gathin.broadcast.LineupSources.get(url);
     }
 }

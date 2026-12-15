@@ -324,7 +324,7 @@ public final class PreStrip extends View {
     private float tabW(float u) {
         if (!tab) return 0f;
         caps.setTextSize(capsSize(u));
-        float key = caps.measureText(openWord) + u * 0.36f;
+        float key = "OK".equals(openWord) ? u * 0.62f : caps.measureText(openWord) + u * 0.36f;
         return u * 0.4f + u * 0.24f + u * 0.24f + caps.measureText("LINE-UPS IN") + u * 0.26f + key + (facts.isEmpty() && !hasLead() ? 0 : u * 0.1f);
     }
 
@@ -417,12 +417,17 @@ public final class PreStrip extends View {
             float base = cy - (fm.ascent + fm.descent) / 2f;
             c.drawText("LINE-UPS IN", x, base, caps);
             x += caps.measureText("LINE-UPS IN") + u * 0.26f;
-            float kw = caps.measureText(openWord) + u * 0.36f;
-            r.set(x, cy - u * 0.27f, x + kw, cy + u * 0.27f);
-            fill.setColor(look.ink);
-            c.drawRoundRect(r, u * 0.1f, u * 0.1f, fill);
-            caps.setColor(0xFF000000 | look.ground);
-            c.drawText(openWord, x + u * 0.18f, base, caps);
+            if ("OK".equals(openWord)) {
+                // the remote's OK key, drawn (OkKey)
+                OkKey.draw(c, caps, x + u * 0.31f, cy, u * 0.62f, look.ink, 0xFF000000 | look.ground);
+            } else {
+                float kw = caps.measureText(openWord) + u * 0.36f;
+                r.set(x, cy - u * 0.27f, x + kw, cy + u * 0.27f);
+                fill.setColor(look.ink);
+                c.drawRoundRect(r, u * 0.1f, u * 0.1f, fill);
+                caps.setColor(0xFF000000 | look.ground);
+                c.drawText(openWord, x + u * 0.18f, base, caps);
+            }
             if (!lite) postInvalidateDelayed(BREATH_FRAME_MS, (int) tabStart, 0, w, h);
         }
     }

@@ -229,54 +229,106 @@ public class ScreenPopUpsTest {
 
     // ---- the line-ups ------------------------------------------------------------------------------------------------------
 
-    @Test public void theLineUpsPopUpIsTheBarWhereTheFamilyPutItUpForAllItsPages() {
+    /**
+     * The line-ups are the TV launcher's card (LineupsCard), beside the board as the launcher's is beside its own (on its
+     * right, its top level with the board's; else under it), sized from the picture's width, wherever the family put the
+     * pop-ups, never over the board, up for all its pages and then gone.
+     */
+    @Test public void theLineUpsAreTheLaunchersCardBesideTheBoardUpForAllItsPages() {
         Context c = app();
-        ScoreBoard.setNotifyMode(c, PopUps.SCREEN);
-        for (int boardTop : new int[]{BOARD_TOP, H - BOARD_TOP - 60}) {
-            boolean top = boardTop < H / 2;
-            for (String place : PopUps.places(top)) {
-                ScoreBoard.setNotifyPlace(c, top, place);
+        for (String mode : new String[]{PopUps.SCREEN, PopUps.OUT}) {
+            ScoreBoard.setNotifyMode(c, mode);
+            for (int boardTop : new int[]{BOARD_TOP, H - BOARD_TOP - 60}) {
                 FrameLayout root = new FrameLayout(c);
                 ScoreBoard b = board(c, root, boardTop);
                 b.bug.setVisibility(View.VISIBLE);
                 b.bug.set(look());
                 root.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
                 root.layout(0, 0, W, H);
-                String what = (top ? "top " : "bottom ") + place;
+                String what = mode + " board at " + boardTop;
                 com.gathin.broadcast.LineupsBar.Data d = com.gathin.broadcast.LineupsBarTest.data();
                 b.testLineupsPop(d);
                 View up = b.lineupsPopUp();
                 assertNotNull(what, up);
-                assertEquals(what, "LineupsBar", up.getClass().getSimpleName());
+                assertEquals(what, "LineupsCard", up.getClass().getSimpleName());
                 assertSame(what, root, up.getParent());
                 root.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
                 root.layout(0, 0, W, H);
-                // in the board's look, its size; inside the picture, clear of the board, toward where the family put the pop-ups (LineupsBar.at)
-                int[] size = com.gathin.broadcast.LineupsBar.size(W, H, b.bug.lineupsTheme());
+                int[] size = com.gathin.broadcast.LineupsCard.size(com.gathin.broadcast.LineupsCard.scaleFor(W));
                 Rect r = new Rect(up.getLeft(), up.getTop(), up.getRight(), up.getBottom());
                 assertEquals(what, size[0], r.width());
                 assertEquals(what, size[1], r.height());
-                assertTrue(what + " " + r, r.left >= 0 && r.right <= W && r.top >= 0 && r.bottom <= H);
-                int[] at = com.gathin.broadcast.LineupsBar.at(place, W, H, BOARD_X, boardTop, b.bug.getWidth(), b.bug.getHeight(), r.width(), r.height());
+                Rect board = new Rect(BOARD_X, boardTop, BOARD_X + b.bug.getWidth(), boardTop + b.bug.getHeight());
+                int[] at = com.gathin.broadcast.LineupsCard.beside(board.left, board.top, board.right, board.bottom, W, H, r.width(), r.height());
                 assertEquals(what, at[0], r.left);
                 assertEquals(what, at[1], r.top);
-                // inside the safe area, off the board; a bar along the screen, not a panel over it (at the foot under a board at the top)
-                Rect board = new Rect(BOARD_X, boardTop, BOARD_X + b.bug.getWidth(), boardTop + b.bug.getHeight());
                 assertFalse(what + " over the board " + r + " " + board, Rect.intersects(r, board));
-                int mx = Math.round(W * PopUps.SAFE), my = Math.round(H * PopUps.SAFE);
-                assertTrue(what + " " + r, r.left >= mx && r.right <= W - mx && r.top >= my && r.bottom <= H - my);
-                assertTrue(what + " " + r, r.height() < H / 4 && r.width() > W / 2);
-                if (top && PopUps.LOWER_THIRD.equals(place)) assertTrue(what + " " + r, r.top > H / 2);
-                // up for every page (longer than a pop-up's six seconds), then gone
-                long shows = com.gathin.broadcast.LineupsBar.showFor(d);
-                assertTrue(what, shows > PopUps.hold(0));
-                idle(shows - 1_000);
+                assertTrue(what + " " + r, r.left >= 0 && r.right <= W && r.top >= 0 && r.bottom <= H);
+                // up for every page, then gone
+                long shows = com.gathin.broadcast.LineupsCard.showFor(com.gathin.broadcast.LineupsCard.from(d, null, 0L));
+                assertTrue(what, shows > 60_000L);
+                idle(shows - 2_000);
                 assertSame(what, up, b.lineupsPopUp());
-                idle(1_200);
+                idle(3_000);
                 assertEquals(what, null, b.lineupsPopUp());
-                assertEquals(what, -1, root.indexOfChild(up));
                 b.stop();
             }
         }
+    }
+
+    /**
+     * Before kick-off the line-ups' poster (LineupsIntro) comes first where the family put the pop-ups, clear of the board
+     * and inside the safe area, as on the TV; it folds away after LineupsIntro.SHOW_MS and the card comes straight after.
+     */
+    @Test public void theLineUpsPosterComesFirstWhereThePopUpsGoThenTheCard() {
+        Context c = app();
+        ScoreBoard.setNotifyMode(c, PopUps.SCREEN);
+        for (String place : new String[]{PopUps.LOWER_THIRD, PopUps.BOTTOM_RIGHT, PopUps.CORNER, PopUps.UNDER}) {
+            ScoreBoard.setNotifyPlace(c, true, place);
+            FrameLayout root = new FrameLayout(c);
+            ScoreBoard b = board(c, root, BOARD_TOP);
+            b.bug.setVisibility(View.VISIBLE);
+            b.bug.set(look());
+            root.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
+            root.layout(0, 0, W, H);
+            b.testLineupsIntro(com.gathin.broadcast.LineupsBarTest.data(), System.currentTimeMillis() + 15 * 60_000L);
+            View intro = b.lineupsIntroUp();
+            assertNotNull(place, intro);
+            assertEquals(place, null, b.lineupsPopUp());
+            root.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
+            root.layout(0, 0, W, H);
+            Rect r = new Rect(intro.getLeft(), intro.getTop(), intro.getRight(), intro.getBottom());
+            Rect board = new Rect(BOARD_X, BOARD_TOP, BOARD_X + b.bug.getWidth(), BOARD_TOP + b.bug.getHeight());
+            assertFalse(place + " over the board " + r + " " + board, Rect.intersects(r, board));
+            int mx = Math.round(W * PopUps.SAFE), my = Math.round(H * PopUps.SAFE);
+            assertTrue(place + " " + r, r.left >= mx && r.right <= W - mx && r.top >= my && r.bottom <= H - my);
+            idle(com.gathin.broadcast.LineupsIntro.SHOW_MS - 1_000L);
+            assertSame(place, intro, b.lineupsIntroUp());
+            idle(1_500L);
+            assertEquals(place, null, b.lineupsIntroUp());
+            assertNotNull(place, b.lineupsPopUp());
+            b.stop();
+        }
+    }
+
+    /** The line-ups take the chosen board style's colours (its pop-outs'), and change as the style does. */
+    @Test public void theLineUpsTakeTheBoardStylesColoursAndChangeWithIt() {
+        Context c = app();
+        FrameLayout root = new FrameLayout(c);
+        ScoreBoard b = board(c, root, BOARD_TOP);
+        java.util.Set<Integer> bands = new java.util.HashSet<>();
+        for (OverlayBug.Style st : new OverlayBug.Style[]{OverlayBug.Style.CLASSIC, OverlayBug.Style.LIGHT, OverlayBug.Style.CLUB,
+                OverlayBug.Style.CARD}) {
+            b.bug.style(st);
+            OverlayBug.StripLook s = b.bug.stripLook();
+            com.gathin.broadcast.LineupsCard.Look l = b.bug.lineupsLook();
+            assertEquals(st.name(), com.gathin.broadcast.LineupsCard.Look.of(s.ground, s.ink, s.dim, s.block, s.light, s.round), l);
+            assertEquals(st.name(), com.gathin.broadcast.BoardColours.over(s.ground, com.gathin.broadcast.BoardColours.NIGHT), l.band);
+            assertTrue(st.name(), com.gathin.broadcast.BoardColours.contrast(l.ink, l.band) >= 4.5);
+            assertTrue(st.name(), com.gathin.broadcast.BoardColours.contrast(l.paperInk, l.paper) >= 4.5);
+            bands.add(l.band);
+        }
+        assertTrue("the styles' line-ups differ: " + bands, bands.size() >= 3);
+        b.stop();
     }
 }

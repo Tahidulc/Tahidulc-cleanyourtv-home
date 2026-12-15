@@ -626,6 +626,15 @@ final class BoardBug extends View {
         return com.gathin.broadcast.LineupsBar.theme(style.name(), watched, compSlug, compName);
     }
 
+    /**
+     * The line-ups card's colours (LineupsCard.Look.of) in this board's chosen style: its pop-outs' ground, words and
+     * block (stripLook), for every style, the competitions' looks and the family's own boards.
+     */
+    com.gathin.broadcast.LineupsCard.Look lineupsLook() {
+        StripLook s = stripLook();
+        return com.gathin.broadcast.LineupsCard.Look.of(s.ground, s.ink, s.dim, s.block, s.light, s.round);
+    }
+
     /** The line-ups of another game (its competition's ESPN slug) in this board's look, in that competition's colours. */
     com.gathin.broadcast.LineupsBar.Theme lineupsTheme(String slug) {
         return com.gathin.broadcast.LineupsBar.theme(style.name(), CompBug.forGame(slug, ""), slug, "");

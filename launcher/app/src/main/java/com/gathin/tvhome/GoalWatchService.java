@@ -58,7 +58,7 @@ public class GoalWatchService extends Service {
     private static final long DELAY_MS = 60_000L;
     private static final long SHOW_MS = 8_000L;
     private static final long NEWS_MS = 5 * 60_000L;
-    private static final long REMIND_MS = 15 * 60_000L;
+    private static final long REMIND_MS = com.gathin.broadcast.LineupsDue.REMIND_MS;
     /** The tennis feeds are large (all of a week's draws), so they are read less often than the others. */
     private static final long TENNIS_MS = 10 * 60_000L;
     private static final String BOXING_FEED = "https://feeds.bbci.co.uk/sport/boxing/rss.xml|BOXING";
@@ -389,12 +389,7 @@ public class GoalWatchService extends Service {
      */
     android.graphics.Bitmap playerPhoto(String who, String team, int kit) {
         if (who == null || who.isEmpty()) return null;
-        PlayerPhotos.Cutout cut = premierLeague(who, team);
-        if (cut == null) cut = PlayerPhotos.cutout(this, who, team);
-        if (cut.url == null || cut.url.isEmpty()) {
-            PlayerPhotos.Cutout older = olderPremierLeague(who, team);
-            if (older != null) cut = older;
-        }
+        com.gathin.broadcast.LineupSources.Cutout cut = com.gathin.broadcast.LineupSources.find(this, who, team, 0L, PlayerPhotos.LOAD);
         android.graphics.Bitmap b = PlayerPhotos.photo(this, cut);
         // No cut-out: his picture at FotMob, when the game read there has him in its line-ups.
         if (b == null && BoardCover.fotmobOn(this)) {
@@ -611,27 +606,6 @@ public class GoalWatchService extends Service {
     /** test_fixture's elevens, by its made-up game id, taken by enqueueReminder in place of reading them. */
     private final Map<String, ScoresTicker.Side[]> testLineups = new java.util.concurrent.ConcurrentHashMap<>();
 
-    /**
-     * A Premier League player's own photo from the league (no nationality: ESPN's gives his flag), this season's, once
-     * it has loaded (a player just signed may have none yet); null otherwise.
-     */
-    private PlayerPhotos.Cutout premierLeague(String fullName, String club) {
-        return loaded(PremierLeague.photo(this, fullName, club));
-    }
-
-    /** Last season's photo from the league, for a player with none this season and none at TheSportsDB; or null. */
-    private PlayerPhotos.Cutout olderPremierLeague(String fullName, String club) {
-        return loaded(PremierLeague.older(PremierLeague.photo(this, fullName, club)));
-    }
-
-    private PlayerPhotos.Cutout loaded(String url) {
-        if (url == null) return null;
-        PlayerPhotos.Cutout cut = new PlayerPhotos.Cutout();
-        cut.url = url;
-        cut.nation = "";
-        return PlayerPhotos.photo(this, cut) != null ? cut : null;
-    }
-
     /** Games whose line-ups' photos are fetched (or being fetched), and when a game without line-ups is asked again. */
     private final Set<String> photosFetched = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final Map<String, Long> lineupsAskAgain = new java.util.concurrent.ConcurrentHashMap<>();
@@ -654,24 +628,15 @@ public class GoalWatchService extends Service {
                     photosFetched.remove(g.id);
                     return;
                 }
+                // The shared sources' order and pace (LineupSources.prefetchNow: Homefield TV and the phone run the same).
+                List<com.gathin.broadcast.LineupSources.Job> jobs = new ArrayList<>();
                 for (ScoresTicker.Side side : sides) {
                     for (String[] p : side.players) {
                         String full = p.length > 4 && p[4] != null ? p[4] : p[0];
-                        PlayerPhotos.Cutout pl = premierLeague(full, side.name);
-                        if (pl != null) { PlayerPhotos.photo(this, pl); continue; }
-                        PlayerPhotos.Cutout cut = PlayerPhotos.cutout(this, full, side.name);
-                        // Refused once (TheSportsDB's limit, not a long refusal): a minute's rest, then once more.
-                        if (cut.url == null && !PlayerPhotos.cooling()) {
-                            try { Thread.sleep(60_000L); } catch (InterruptedException e) { return; }
-                            cut = PlayerPhotos.cutout(this, full, side.name);
-                        }
-                        if (cut.url != null && !cut.url.isEmpty()) {
-                            PlayerPhotos.photo(this, cut);   // the picture itself into the cache too
-                        } else {
-                            olderPremierLeague(full, side.name);
-                        }
+                        jobs.add(com.gathin.broadcast.LineupSources.job(full, side.name, p[1], g.slug, p.length > 5 ? p[5] : null));
                     }
                 }
+                com.gathin.broadcast.LineupSources.prefetchNow(this, jobs, PlayerPhotos.LOAD);
             });
         }
     }
@@ -2322,7 +2287,6 @@ public class GoalWatchService extends Service {
             "uefa.euroq|EUROQ", "fifa.world|WORLD CUP", "uefa.euro|EURO", "esp.super_cup|SUPERCOPA"};
     /** Barcelona, Real Madrid and England (ESPN's ids): every game of theirs has its line-ups. */
     private static final Set<String> LINEUP_TEAMS = new HashSet<>(Arrays.asList("83", "86", "448"));
-    private static final Set<String> LINEUP_CUPS = new HashSet<>(Arrays.asList("PL", "FA CUP", "EFL CUP"));
     private volatile Set<String> englishClubs = new HashSet<>();
 
     /**
@@ -2330,10 +2294,8 @@ public class GoalWatchService extends Service {
      * game of Real Madrid, Barcelona and England, and the Champions League games an English club plays in.
      */
     private boolean lineupGame(ScoresTicker.Game g) {
-        if (LINEUP_CUPS.contains(g.league)) return true;
-        if (LINEUP_TEAMS.contains(g.homeId) || LINEUP_TEAMS.contains(g.awayId)) return true;
-        if ("UCL".equals(g.league)) return englishClubs.contains(g.homeId) || englishClubs.contains(g.awayId);
-        return false;
+        // The one rule for all three apps (overlays' LineupsDue: Homefield TV and the phone use it too).
+        return com.gathin.broadcast.LineupsDue.game(g.league, g.slug, g.homeId, g.awayId, englishClubs);
     }
 
     // ---- F1 ----------------------------------------------------------------------------------------
@@ -3191,32 +3153,15 @@ public class GoalWatchService extends Service {
                 pl.position = p.length > 3 && p[3] != null ? p[3] : "";
                 t.players.add(pl);
                 lookups.add(() -> {
-                    // The Premier League's own photo first (this season's, in this season's kit); else TheSportsDB's,
-                    // mostly already fetched when the line-ups came out (prefetchLineups), a refused lookup asked once more.
-                    PlayerPhotos.Cutout cut = premierLeague(full, t.name);
-                    if (cut == null) cut = PlayerPhotos.cutout(this, full, t.name);
-                    if (cut.url == null && !PlayerPhotos.cooling()) {
-                        try { Thread.sleep(2_000); } catch (InterruptedException e) { return; }
-                        cut = PlayerPhotos.cutout(this, full, t.name);
-                    }
-                    if (cut.url == null || cut.url.isEmpty()) {
-                        PlayerPhotos.Cutout older = olderPremierLeague(full, t.name);
-                        if (older != null) cut = older;
-                    }
-                    PlayerPhotos.Cutout found = cut;
+                    // The shared sources, in their order (LineupSources.find: the Premier League's own photo first, this
+                    // season's; else TheSportsDB's, mostly already fetched when the line-ups came out (prefetchLineups), a
+                    // refused lookup asked once more; else the league's last season's), the picture else ESPN's headshot,
+                    // and the flag: as Homefield TV's and the phone's line-ups get theirs.
+                    com.gathin.broadcast.LineupSources.Cutout found = com.gathin.broadcast.LineupSources.find(this, full, t.name,
+                            com.gathin.broadcast.LineupSources.RETRY_MS, PlayerPhotos.LOAD);
                     pool.execute(() -> {
-                        pl.photo = PlayerPhotos.photo(this, found);
-                        if (pl.photo == null && p[1] != null) pl.photo = ScoresTicker.cachedLogo(this, p[1], 300);
-                        String flag = LineupCard.flagUrl(found.nation);
-                        // No nationality in TheSportsDB (or one its flags don't cover): ESPN's, so every player has a flag.
-                        if (flag == null) {
-                            String[] espn = PlayerPhotos.espnNation(this, g.slug, p.length > 5 ? p[5] : null);
-                            if (espn != null) {
-                                flag = LineupCard.flagUrl(espn[0]);
-                                if (flag == null && !espn[1].isEmpty()) flag = espn[1];
-                            }
-                        }
-                        if (flag != null) pl.flag = ScoresTicker.cachedLogo(this, flag, 80);
+                        pl.photo = com.gathin.broadcast.LineupSources.picture(this, found, p[1], PlayerPhotos.LOAD);
+                        pl.flag = com.gathin.broadcast.LineupSources.flag(this, found, g.slug, p.length > 5 ? p[5] : null, PlayerPhotos.LOAD);
                     });
                 });
             }
@@ -3225,13 +3170,7 @@ public class GoalWatchService extends Service {
         long until = System.currentTimeMillis() + 60_000L;
         for (java.util.concurrent.Callable<Void> job : jobs) pool.submit(job);
         // Home and away in turn, so one side's slow lookups cannot leave the other with no photos at all.
-        List<Runnable> turns = new ArrayList<>();
-        int half = lookups.size() / 2;
-        for (int i = 0; i < half || half + i < lookups.size(); i++) {
-            if (i < half) turns.add(lookups.get(i));
-            if (half + i < lookups.size()) turns.add(lookups.get(half + i));
-        }
-        for (Runnable lookup : turns) {
+        for (Runnable lookup : com.gathin.broadcast.LineupSources.turns(lookups)) {
             if (System.currentTimeMillis() > until) break;
             lookup.run();
         }
