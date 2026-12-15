@@ -129,6 +129,8 @@ public final class Watcher {
     static final long STALE_MS = 25 * 60_000L;
 
     private static void handle(Context c, Game g, List<Game> league, long now, boolean live) {
+        // The Premier League's clubs, for the Champions League games with line-ups (LineupsDue, as the launcher's).
+        com.gathin.broadcast.LineupsDue.seen(g.slug, g.league, g.homeId, g.awayId);
         Game prev = snapshot(c, g.id);
         long readAt = prefs(c).getLong("t:" + g.id, 0);
         List<Events.Alert> alerts = Events.diff(prev, g);

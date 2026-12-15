@@ -566,6 +566,15 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         return com.gathin.broadcast.LowerThird.skin(style.name(), watched, compSlug, compName);
     }
 
+    /**
+     * The line-ups card's colours (LineupsCard.Look.of) in this board's chosen style: its pop-outs' ground, words and
+     * block (stripLook), for every style, the competitions' looks and the family's own boards.
+     */
+    com.gathin.broadcast.LineupsCard.Look lineupsLook() {
+        StripLook s = stripLook();
+        return com.gathin.broadcast.LineupsCard.Look.of(s.ground, s.ink, s.dim, s.block, s.light, s.round);
+    }
+
     /** The kit a side wears for the line-ups' bar: the board's own (Tiles'). */
     com.gathin.broadcast.TilesBoard.Kit lineupsKit(boolean home) {
         return kitOf(home);

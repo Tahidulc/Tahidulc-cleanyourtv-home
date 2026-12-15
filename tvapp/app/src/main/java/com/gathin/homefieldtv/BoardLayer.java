@@ -613,6 +613,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             try {
                 List<Game> all = SportsData.football(5 * 60_000L);
                 handGames = pickable(all);
+                // The Premier League's clubs, for the Champions League games with line-ups (LineupsDue, as the launcher's).
+                for (Game x : all) com.gathin.broadcast.LineupsDue.seen(x.slug, x.league, x.homeId, x.awayId);
                 todayGames = all;
                 if (byHand && BoardPrefs.NO_GAME.equals(handGame)) g = null;
                 else if (byHand && !handGame.isEmpty()) {
@@ -1560,8 +1562,21 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 }
             }
         }
-        if (pop && "pre".equals(ph) && g.kickoff > 0 && BoardPrefs.lineupsOn(c) && Moments.lineupsDue(g.kickoff - screenNow)) {
+        // The line-ups as the launcher's: once, in the last fifteen minutes before kick-off on the picture, for the games
+        // it gives them to (LineupsDue), only with the board up.
+        if (pop && "pre".equals(ph) && g.kickoff > 0 && BoardPrefs.lineupsOn(c) && com.gathin.broadcast.LineupsDue.due(g.kickoff - screenNow)
+                && com.gathin.broadcast.LineupsDue.game(g.league, g.slug, g.homeId, g.awayId)) {
             lineups(false);
+        }
+        // Their photos fetched ahead as the launcher's are, once the line-ups are out (from about eighty minutes before
+        // kick-off), a lookup at a time (LineupSources.prefetch), so they are all there when the line-ups come.
+        if ("pre".equals(ph) && g.kickoff > 0 && !lineupsFetched.contains(g.id) && BoardPrefs.lineupsOn(c) && BoardPrefs.on(c) && !noNetwork()
+                && com.gathin.broadcast.LineupSources.prefetchDue(g.kickoff - System.currentTimeMillis())
+                && com.gathin.broadcast.LineupsDue.game(g.league, g.slug, g.homeId, g.awayId) && starters(espnHome) >= 11 && starters(espnAway) >= 11) {
+            com.gathin.broadcast.LineupsBar.Data d = OtherLineups.data(full(g.homeName, g.home), homeShape, espnHome, null, null,
+                    full(g.awayName, g.away), awayShape, espnAway, null, null, "", null);
+            lineupsFetched.add(g.id);
+            com.gathin.broadcast.LineupSources.prefetch(c, g.id, com.gathin.broadcast.LineupSources.jobs(d, g.slug), com.gathin.broadcast.LineupSources.DISK);
         }
     }
 
@@ -1792,7 +1807,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     private boolean popupShowing() {
-        return popup != null && !popup.isOver() || popupMaking || lineupsMaking || lineupsBar != null || goalOn() || goalMaking;
+        return popup != null && !popup.isOver() || popupMaking || lineupsMaking || lineupsOut() || goalOn() || goalMaking;
     }
 
     /**
@@ -1980,84 +1995,129 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         return new int[]{bx, by, bw, bh};
     }
 
-    /** The classic line-ups (FotMob's elevens), once, from seven minutes before kick-off on the picture; or now, asked. */
+    /**
+     * The line-ups as the launcher shows them (LineupsCard), once, when due (moments: LineupsDue), or now, asked (the
+     * menu, the facts' LINE-UPS IN tab): ESPN's elevens beside the board in its style's colours, the photos fetched since
+     * the line-ups came (LineupPhotos) on them, a silhouette in the kit where one has not come. Only with the scoreboard
+     * switched on and up: off, the launcher's own notifications have them (no claim: AlertRoute).
+     */
     void lineups(boolean asked) {
         Game g = game;
-        // Not over a covered picture: asked for again each second while they are due.
+        // Not over a covered picture: asked for again each minute while they are due.
         if (g == null || !asked && !clear()) return;
         String key = g.id + "|lineups";
         long now = System.currentTimeMillis();
         if (!asked && (shown.contains(key) || now - lineupsTried < Moments.RETRY_MS)) return;
-        if (popupShowing()) return;
-        if (lineupsBar(g, key, asked, now)) return;
+        if (popupShowing() || lineupsOut() || !asked && drop.isOut() && !drop.showingLineups()) return;
+        lineupsTried = now;
+        if (!lineupsRoom()) {
+            if (asked && !BoardPrefs.on(getContext())) card.note("The line-ups come with the scoreboard", "The scoreboard is off: switch it on to see them");
+            return;
+        }
+        if (starters(espnHome) < 11 || starters(espnAway) < 11) {
+            if (asked) card.note("No line-ups yet", "The line-ups come about an hour before kick-off.");
+            return;
+        }
+        com.gathin.broadcast.LineupsBar.Data d = OtherLineups.data(full(g.homeName, g.home), homeShape, espnHome, bug.lineupsKit(true),
+                bug.lineupsPicture(true), full(g.awayName, g.away), awayShape, espnAway, bug.lineupsKit(false), bug.lineupsPicture(false),
+                g.kickoff > 0 ? hhmm(g.kickoff) : "", bug.lineupsPicture(null));
+        shown.add(key);
+        if (noNetwork()) {
+            showLineups(d, g.venue, g.kickoff, true);
+            return;
+        }
+        // Every player's photo and flag first, from the launcher's own sources in its order (LineupSources.fill: a minute
+        // at most, mostly kept since they were fetched ahead), then up, as the launcher's card comes up.
         lineupsMaking = true;
         lineupsMakingAt = SystemClock.uptimeMillis();
-        lineupsTried = now;
-        BroadcastData.Match m = match(g);
-        File cache = getContext().getCacheDir();
+        Context app = getContext().getApplicationContext();
         Exec.io(() -> {
-            JSONObject cfg = null;
             try {
-                cfg = BroadcastData.lineups(m, FotMob.detailsFor(g), cache);
-            } catch (Exception | OutOfMemoryError ignored) {
-                // asked again in a minute
+                com.gathin.broadcast.LineupSources.fill(app, com.gathin.broadcast.LineupSources.jobs(d, g.slug), com.gathin.broadcast.LineupSources.DISK);
+            } catch (RuntimeException | OutOfMemoryError ignored) {
+                // without what has not come
             }
-            JSONObject got = cfg;
             Exec.main(() -> {
                 lineupsMaking = false;
-                if (!started || game == null || !game.id.equals(g.id)) return;
-                // The scoreboard switched off meanwhile: only asked for (the menu's OK) do they come.
-                boolean boardOn = BoardPrefs.on(getContext());
-                if (!asked && !boardOn) return;
-                if (got == null) {
-                    // FotMob has none yet: ESPN's elevens beside the board, once (or now, asked); none with it off.
-                    BoardDrop.Drop d = lineupsDrop();
-                    if (d != null && !boardOn) {
-                        card.note("The line-ups go beside the scoreboard", "The scoreboard is off: switch it on to see them");
-                        return;
-                    }
-                    if (d != null && (asked || !shown.contains(key))) {
-                        shown.add(key);
-                        drop(d);
-                    } else if (asked) {
-                        card.note("No line-ups yet", "The line-ups come about an hour before kick-off.");
-                    }
-                    return;
-                }
-                if (popup != null) return;
-                shown.add(key);
-                showPopup(BroadcastView.page(getContext(), "lineups", got, this::popupGone), "lineups");
+                if (!started || game == null || !game.id.equals(g.id) || lineupsOut() || popup != null || !lineupsRoom()) return;
+                showLineups(d, g.venue, g.kickoff, true);
             });
         });
     }
 
-    /** The line-ups' bar up on the screen now (notifications popping up there), or null. */
-    private com.gathin.broadcast.LineupsBar lineupsBar;
+    /** The line-ups card up now, or null; the poster before it (LineupsIntro), or null. */
+    private com.gathin.broadcast.LineupsCard lineupsBar;
+    private com.gathin.broadcast.LineupsIntro lineupsIntro;
 
-    /**
-     * Notifications up on the screen: the line-ups as one lower-third bar in the board's look (LineupsBar) from ESPN's
-     * elevens, where the family put the pop-ups, straight away: the photos fetched since the line-ups came (LineupPhotos)
-     * on it, the crest where one has not come, swapped in as it does; false (the classic line-ups instead) without both
-     * elevens, or with the board off.
-     */
-    private boolean lineupsBar(Game g, String key, boolean asked, long now) {
-        if (!popsOnScreen() || !BoardPrefs.on(getContext()) || starters(espnHome) < 11 || starters(espnAway) < 11) return false;
-        lineupsTried = now;
-        if (!asked && shown.contains(key)) return true;
-        if (popup != null || lineupsBar != null || drop.isOut() && !drop.showingLineups()) return true;
-        com.gathin.broadcast.LineupsBar.Data d = OtherLineups.data(full(g.homeName, g.home), homeShape, espnHome, bug.lineupsKit(true),
-                bug.lineupsPicture(true), full(g.awayName, g.away), awayShape, espnAway, bug.lineupsKit(false), bug.lineupsPicture(false),
-                g.kickoff > 0 ? hhmm(g.kickoff) : "", bug.lineupsPicture(null));
-        d.fotmob = OtherLineups.fotmob(g.id, g.homeName, g.awayName, g.kickoff);
-        shown.add(key);
-        showBar(d);
-        return true;
+    /** Whether the line-ups (their poster or their card) are out. */
+    private boolean lineupsOut() {
+        return lineupsBar != null || lineupsIntro != null;
     }
 
-    /** The line-ups' players' photos: those kept now, the rest as they come, the bar redrawn for each (never waited for). */
-    private void barPhotos(com.gathin.broadcast.LineupsBar.Data d, com.gathin.broadcast.LineupsBar bar) {
-        if (noNetwork()) return;
-        com.gathin.broadcast.LineupPhotos.fill(getContext(), d, lineupSource(), Exec.inline ? Runnable::run : null, bar::photoIn);
+    /**
+     * The line-ups with their poster first (LineupsIntro: the two sides, the countdown to kick-off on the picture's clock
+     * (own: the watched game's, behind the broadcast by the picture's delay; else real time), LINE-UPS NEXT) where the
+     * family put the pop-ups for the board where it is, clear of it; the card straight after it. After kick-off, or with
+     * no kick-off, the card alone.
+     */
+    void showLineups(com.gathin.broadcast.LineupsBar.Data d, String venue, long kickoffAt, boolean own) {
+        int sw = getWidth(), sh = getHeight();
+        com.gathin.broadcast.LineupsIntro.Clock clock = own ? () -> System.currentTimeMillis() - waitMs() : System::currentTimeMillis;
+        if (sw <= 0 || sh <= 0 || kickoffAt <= clock.now()) {
+            showBar(d, venue, kickoffAt);
+            return;
+        }
+        barAway(false);
+        boolean top = boardAtTop();
+        String place = BoardPrefs.notifyPlace(getContext(), top);
+        int[] at = com.gathin.broadcast.LineupsIntro.place(place, sw, sh, boardRect.left, boardRect.top, boardRect.width(), boardRect.height(),
+                com.gathin.broadcast.LineupsIntro.scaleFor(sw));
+        com.gathin.broadcast.LineupsIntro intro = new com.gathin.broadcast.LineupsIntro(getContext(),
+                com.gathin.broadcast.LineupsIntro.from(d, kickoffAt), lineupsFaces(getContext()), clock);
+        LayoutParams lp = new LayoutParams(at[2], at[3]);
+        lp.leftMargin = at[0];
+        lp.topMargin = at[1];
+        addView(intro, indexOfChild(card), lp);
+        lineupsIntro = intro;
+        drop.fold(null);
+        boolean right = com.gathin.broadcast.PopUps.unfoldsFromRight(place, top, at[0], at[2], sw);
+        float pan = right ? 0.4f : -0.4f;
+        introSwish(pan);
+        intro.play(right, () -> introGone(intro, () -> {
+            if (lineupsRoom()) showBar(d, venue, kickoffAt);
+        }));
+        h.postDelayed(() -> introSwish(pan), com.gathin.broadcast.LineupsIntro.SHOW_MS - com.gathin.broadcast.PopUps.UNFOLD_MS);
+        // its fold ends it; this, whatever has happened to it
+        h.postDelayed(() -> introGone(intro, null), com.gathin.broadcast.LineupsIntro.SHOW_MS + 1_000L);
+    }
+
+    private void introSwish(float pan) {
+        if (lineupsIntro != null && BoardPrefs.swishOn(getContext())) Sfx.play(getContext(), Sfx.SWISH, pan, popupGain(Sfx.level));
+    }
+
+    private void introGone(com.gathin.broadcast.LineupsIntro intro, Runnable then) {
+        if (intro != lineupsIntro) return;
+        lineupsIntro = null;
+        intro.stop();
+        removeView(intro);
+        if (then != null) then.run();
+    }
+
+    /** The line-ups' poster up now (tests), or null. */
+    View lineupsIntroUp() {
+        return lineupsIntro;
+    }
+    /** The games whose line-ups' photos have been fetched ahead (LineupSources.prefetch). */
+    private final java.util.Set<String> lineupsFetched = new java.util.HashSet<>();
+
+    /**
+     * Whether the line-ups may come up now: the scoreboard switched on and up over the picture, its line-ups switch on,
+     * and the family's kick-off and line-ups switch in the launcher's Notifications (LineupsDue.shows).
+     */
+    boolean lineupsRoom() {
+        Context c = getContext();
+        return com.gathin.broadcast.LineupsDue.shows(BoardPrefs.on(c), up && boardThere() && !bug.closing(), BoardPrefs.lineupsOn(c),
+                AlertSwitches.allowed("kickoff"));
     }
 
     /** Where the line-ups' photos come from: the network's whole order, or a test's faceSource. */
@@ -2068,22 +2128,24 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     /**
-     * The line-ups on the screen, inside its safe area clear of the board, toward where the family put the pop-ups
-     * (LineupsBar.at), in another game's own competition's colours for its line-ups, up for all its pages
-     * (LineupsBar.showFor: longer than a pop-up's PopUps.hold), building in and out by itself
-     * (fading only with lighter motion). Tests call it with line-ups made already.
+     * The line-ups card (the launcher's line-ups over apps, LineupsCard) beside the board, in line with it (on its right,
+     * else its left, else under it, as the launcher's beside its board), in the board's style's colours, its pages
+     * turning by themselves (LineupsCard.showFor), in and out as the launcher's. Tests call it with line-ups made already.
      */
     void showBar(com.gathin.broadcast.LineupsBar.Data d) {
+        showBar(d, null, 0L);
+    }
+
+    void showBar(com.gathin.broadcast.LineupsBar.Data d, String venue, long kickoffAt) {
         int sw = getWidth(), sh = getHeight();
-        long shows = com.gathin.broadcast.LineupsBar.showFor(d);
+        com.gathin.broadcast.LineupsCard.Data data = com.gathin.broadcast.LineupsCard.from(d, venue, kickoffAt);
+        long shows = com.gathin.broadcast.LineupsCard.showFor(data);
         if (sw <= 0 || sh <= 0 || shows <= 0) return;
         barAway(false);
-        com.gathin.broadcast.LineupsBar.Theme t = d.compSlug.isEmpty() ? bug.lineupsTheme() : bug.lineupsTheme(d.compSlug);
-        int[] size = com.gathin.broadcast.LineupsBar.size(sw, sh, t);
-        boolean top = boardAtTop();
-        int[] at = com.gathin.broadcast.LineupsBar.at(BoardPrefs.notifyPlace(getContext(), top), sw, sh, boardRect.left, boardRect.top,
-                boardRect.width(), boardRect.height(), size[0], size[1]);
-        com.gathin.broadcast.LineupsBar bar = new com.gathin.broadcast.LineupsBar(getContext());
+        float k = com.gathin.broadcast.LineupsCard.scaleFor(sw);
+        int[] size = com.gathin.broadcast.LineupsCard.size(k);
+        int[] at = com.gathin.broadcast.LineupsCard.beside(boardRect.left, boardRect.top, boardRect.right, boardRect.bottom, sw, sh, size[0], size[1]);
+        com.gathin.broadcast.LineupsCard bar = new com.gathin.broadcast.LineupsCard(getContext(), data, bug.lineupsLook(), lineupsFaces(getContext()), k);
         LayoutParams lp = new LayoutParams(size[0], size[1]);
         lp.leftMargin = at[0];
         lp.topMargin = at[1];
@@ -2091,30 +2153,43 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         addView(bar, indexOfChild(card), lp);
         lineupsBar = bar;
         drop.fold(null);
-        bar.show(d, t, Motion.light(), () -> barGone(bar));
-        barPhotos(d, bar);
-        // its own timeline ends it once drawn; this, whatever it has drawn
-        h.postDelayed(() -> barGone(bar), shows);
+        bar.play(at[0] < boardRect.left, false, null, () -> barAway(true));
+        // its own pages end it; this, whatever has happened to them
+        h.postDelayed(() -> barGone(bar), shows + com.gathin.broadcast.LineupsCard.OUT_MS);
     }
 
-    private void barGone(com.gathin.broadcast.LineupsBar bar) {
+    /** The app's own Inter for the line-ups. */
+    static com.gathin.broadcast.LineupsCard.Faces lineupsFaces(Context c) {
+        android.graphics.Typeface semi = null, display = null, regular = null;
+        try {
+            semi = c.getResources().getFont(R.font.inter_semibold);
+            display = c.getResources().getFont(R.font.inter_display_semibold);
+            regular = c.getResources().getFont(R.font.inter_regular);
+        } catch (RuntimeException ignored) {
+            // the shared assets' Inter then
+        }
+        return com.gathin.broadcast.LineupsCard.Faces.of(c, semi, display, regular);
+    }
+
+    private void barGone(com.gathin.broadcast.LineupsCard bar) {
         if (bar != lineupsBar) return;
         lineupsBar = null;
         pageGone();
-        bar.gone();
+        bar.stop();
         removeView(bar);
     }
 
-    /** The line-ups' bar away: built out where it is (out: Back), or at once. */
+    /** The line-ups away: out as the launcher's (out: Back, or their end), or at once. */
     private void barAway(boolean out) {
-        com.gathin.broadcast.LineupsBar bar = lineupsBar;
+        // the poster goes at once, and no card after it
+        if (lineupsIntro != null) introGone(lineupsIntro, null);
+        com.gathin.broadcast.LineupsCard bar = lineupsBar;
         if (bar == null) return;
         if (!out || !bar.isAttachedToWindow()) {
             barGone(bar);
             return;
         }
-        bar.close();
-        h.postDelayed(() -> barGone(bar), com.gathin.broadcast.LineupsBar.OUT_MS);
+        bar.leave(() -> barGone(bar));
     }
 
     /** The line-ups' bar up now (tests), or null. */
@@ -2522,7 +2597,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         d.checked = true;
         // another game's: its crests and its competition's logo asked for now, in memory by the time it pops up
         if (!d.own) elsewhere(null, d.gameId);
-        if (d.lineups && !d.own && popsOnScreen()) {
+        if (d.lineups && !d.own) {
             otherLineups(d);
             return;
         }
@@ -2535,11 +2610,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
      * not both elevens, or the bar can't come up now.
      */
     private void otherLineups(BoardDrop.Drop d) {
-        if (!BoardPrefs.on(getContext())) return;
-        if (noNetwork() || d.gameId == null) {
-            drop(d);
-            return;
-        }
+        // Only with the scoreboard on and up (the launcher hands them over only then: AlertRoute).
+        if (!lineupsRoom() || noNetwork() || d.gameId == null) return;
         String slug = OtherLineups.slugFor(handGames, d.gameId), id = d.gameId, title = d.title;
         int hc = d.homeColour, ac = d.awayColour;
         android.graphics.Bitmap hCrest = d.homeCrest, aCrest = d.awayCrest;
@@ -2547,20 +2619,34 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             com.gathin.broadcast.LineupsBar.Data got = null;
             try {
                 got = OtherLineups.forGame(slug, id, title, hc, ac, hCrest, aCrest);
+                // its players' photos and flags from the launcher's own sources, in its order (LineupSources.fill)
+                if (got != null) com.gathin.broadcast.LineupSources.fill(getContext().getApplicationContext(),
+                        com.gathin.broadcast.LineupSources.jobs(got, slug), com.gathin.broadcast.LineupSources.DISK);
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // beside the board then
             }
             com.gathin.broadcast.LineupsBar.Data data = got;
             Exec.main(() -> {
                 if (!started) return;
-                if (data == null || popup != null || lineupsBar != null || !popsOnScreen() || !BoardPrefs.on(getContext())) {
-                    drop(d);
-                    return;
-                }
-                if (!shown.add(id + "|lineups")) return;
-                showBar(data);
+                if (data != null) otherLineupsUp(data, id, 0);
             });
         });
+    }
+
+    /**
+     * Another game's line-ups up as soon as nothing else is out (a pop-up, the line-ups of another, an alert beside the
+     * board), a second and a half at a time for a minute at most; only with the board on and up.
+     */
+    private void otherLineupsUp(com.gathin.broadcast.LineupsBar.Data data, String id, int tries) {
+        if (!started || !lineupsRoom() || shown.contains(id + "|lineups")) return;
+        if (popupShowing() || lineupsOut() || dropping || drop.isOut()) {
+            if (tries < 40) h.postDelayed(() -> otherLineupsUp(data, id, tries + 1), 1_500L);
+            return;
+        }
+        shown.add(id + "|lineups");
+        Game other = null;
+        for (Game x : handGames) if (id.equals(x.id)) other = x;
+        showLineups(data, other == null ? null : other.venue, other == null ? 0L : other.kickoff, false);
     }
 
     // ---- what slides out beside it ---------------------------------------------------------------------------------------
@@ -2647,7 +2733,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // screen instead (claimed from the launcher, it shows here or nowhere).
         boolean boardless = !up && !covered && !(game != null && wantBase) && BoardPrefs.on(getContext());
         // The board away a moment (its own pop-up), or a goal's pop-up still to come: the alert waits for it.
-        if (covered || !up && !boardless || bug.closing() || popup != null && !popup.isOver() || goalOn() || pageBack != null || !var && restartWaiting()) {
+        if (covered || !up && !boardless || bug.closing() || popup != null && !popup.isOver() || goalOn() || pageBack != null || !var && restartWaiting()
+                || lineupsOut()) {
             h.postDelayed(nextDropRun, 1_500L);
             return;
         }
@@ -2969,7 +3056,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
         @Override
         public boolean sideBusy() {
-            return dropping || drop.isOut() || !drops.isEmpty() || lineupsBar != null;
+            return dropping || drop.isOut() || !drops.isEmpty() || lineupsOut();
         }
 
         @Override
@@ -3146,7 +3233,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** Something of the board's moments up now, or on its way: a pop-up or page, one being made (for a while), the goal's due. */
     private boolean pageUp(long t) {
-        return popup != null && !popup.isOver() || ftView != null || lineupsBar != null || restartDue() || goalOn() || pageBack != null
+        return popup != null && !popup.isOver() || ftView != null || lineupsOut() || restartDue() || goalOn() || pageBack != null
                 || popupMaking && t - popupMakingAt < BoardKeep.MAKING_MS || lineupsMaking && t - lineupsMakingAt < BoardKeep.MAKING_MS
                 || goalMaking && t - goalMakingAt < BoardKeep.MAKING_MS;
     }
@@ -3855,7 +3942,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             hideDrop();
             return true;
         }
-        if (lineupsBar != null) {
+        if (lineupsOut()) {
             barAway(true);
             return true;
         }

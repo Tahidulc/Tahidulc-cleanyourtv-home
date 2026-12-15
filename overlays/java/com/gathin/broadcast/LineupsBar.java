@@ -64,6 +64,9 @@ public final class LineupsBar extends View {
         public int line = MID;
         public volatile boolean captain;
         public volatile Bitmap photo;
+        /** His flag, and whether his photo is a whole cut-out (the launcher's sources: LineupSources), not a tile. */
+        public volatile Bitmap flag;
+        public volatile boolean cutout;
     }
 
     public static final class Team {

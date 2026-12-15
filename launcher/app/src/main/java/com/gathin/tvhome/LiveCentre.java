@@ -1880,14 +1880,14 @@ final class LiveCentre {
         Bitmap b = null;
         boolean asked = true;
         try {
-            String pl = PremierLeague.photo(app, who, club);
+            String pl = com.gathin.broadcast.LineupSources.premierLeaguePhoto(app, who, club);
             if (pl != null) b = cutout(pl);
             if (b == null) {
-                PlayerPhotos.Cutout cut = PlayerPhotos.cutout(app, who, club);
+                com.gathin.broadcast.LineupSources.Cutout cut = PlayerPhotos.cutout(app, who, club);
                 asked = cut.url != null;
                 b = PlayerPhotos.photo(app, cut);
             }
-            if (b == null && pl != null) b = cutout(PremierLeague.older(pl));
+            if (b == null && pl != null) b = cutout(com.gathin.broadcast.LineupSources.olderPhoto(pl));
         } catch (RuntimeException e) {
             asked = false;
         }
@@ -1913,7 +1913,7 @@ final class LiveCentre {
 
     private static Bitmap cutout(String url) {
         if (url == null) return null;
-        PlayerPhotos.Cutout c = new PlayerPhotos.Cutout();
+        com.gathin.broadcast.LineupSources.Cutout c = new com.gathin.broadcast.LineupSources.Cutout();
         c.url = url;
         return PlayerPhotos.photo(app, c);
     }

@@ -502,49 +502,129 @@ public class ScreenPopUpsTest {
         return out;
     }
 
-    @Test public void theLineUpsPopUpIsTheBarInTheBoardsLookWhereTheFamilyPutItUpForAllItsPages() {
-        BoardPrefs.setNotifyMode(app, PopUps.SCREEN);
+    private static com.gathin.broadcast.LineupsBar.Data lineupsData(BoardLayer l) {
+        com.gathin.broadcast.LineupsBar.Data d = new com.gathin.broadcast.LineupsBar.Data();
+        d.home = com.gathin.broadcast.LineupsBar.team("Whitebrook", "4-3-3", eleven("Whit"), l.bug.lineupsKit(true), null);
+        d.away = com.gathin.broadcast.LineupsBar.team("Riverside", "4-3-3", eleven("Riv"), l.bug.lineupsKit(false), null);
+        d.kickoff = "15:00";
+        return d;
+    }
+
+    /**
+     * The line-ups are the launcher's card (LineupsCard) beside the board as the launcher's is beside its own (on its
+     * right, its top level with the board's; else its left; else under it), its size from the screen's width, never over
+     * the board, inside the screen, in the board's style's colours, up for all its pages and then gone.
+     */
+    @Test public void theLineUpsAreTheLaunchersCardBesideTheBoardUpForAllItsPages() {
         for (BoardBug.Style st : new BoardBug.Style[]{BoardBug.Style.CLASSIC, BoardBug.Style.SKY_RIBBON}) {
             for (boolean top : new boolean[]{true, false}) {
-                for (String place : PopUps.places(top)) {
-                    BoardPrefs.setNotifyPlace(app, top, place);
-                    BoardLayer l = layer(st, top);
-                    String what = st + (top ? " top " : " bottom ") + place;
-                    com.gathin.broadcast.LineupsBar.Data d = new com.gathin.broadcast.LineupsBar.Data();
-                    d.home = com.gathin.broadcast.LineupsBar.team("Whitebrook", "4-3-3", eleven("Whit"), l.bug.lineupsKit(true), null);
-                    d.away = com.gathin.broadcast.LineupsBar.team("Riverside", "4-3-3", eleven("Riv"), l.bug.lineupsKit(false), null);
-                    d.kickoff = "15:00";
-                    l.showBar(d);
-                    View up = l.lineupsBarUp();
-                    assertNotNull(what, up);
-                    l.measure(View.MeasureSpec.makeMeasureSpec(SW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(SH, View.MeasureSpec.EXACTLY));
-                    l.layout(0, 0, SW, SH);
-                    com.gathin.broadcast.LineupsBar.Theme t = l.bug.lineupsTheme();
-                    assertEquals(what, st == BoardBug.Style.SKY_RIBBON, t.shape == com.gathin.broadcast.LineupsBar.Theme.RIBBON);
-                    int[] size = com.gathin.broadcast.LineupsBar.size(SW, SH, t);
-                    Rect r = new Rect(up.getLeft(), up.getTop(), up.getRight(), up.getBottom()), board = l.boardBox();
-                    assertEquals(what, size[0], r.width());
-                    assertEquals(what, size[1], r.height());
-                    // across the middle, inside the safe area, toward where the family put the pop-ups (LineupsBar.at)
-                    int[] at = com.gathin.broadcast.LineupsBar.at(place, SW, SH, board.left, board.top, board.width(), board.height(), r.width(), r.height());
-                    assertEquals(what, at[0], r.left);
-                    assertEquals(what, at[1], r.top);
-                    assertFalse(what + " over the board " + r + " " + board, Rect.intersects(r, board));
-                    int mx = Math.round(SW * PopUps.SAFE), my = Math.round(SH * PopUps.SAFE);
-                    assertTrue(what + " " + r, r.left >= mx && r.right <= SW - mx && r.top >= my && r.bottom <= SH - my);
-                    // a bar along the screen, not a panel over it: low, most of the width; at the foot under a board at the top
-                    assertTrue(what + " " + r, r.height() < SH / 4 && r.width() > SW / 2);
-                    if (top && PopUps.LOWER_THIRD.equals(place)) assertTrue(what + " " + r, r.top > SH / 2);
-                    long shows = com.gathin.broadcast.LineupsBar.showFor(d);
-                    assertTrue(what, shows > PopUps.HOLD_MS);
-                    idle(shows - 1_000);
-                    assertSame(what, up, l.lineupsBarUp());
-                    idle(1_200);
-                    assertEquals(what, null, l.lineupsBarUp());
-                    assertEquals(what, -1, l.indexOfChild(up));
-                }
+                BoardLayer l = layer(st, top);
+                String what = st + (top ? " top" : " bottom");
+                com.gathin.broadcast.LineupsBar.Data d = lineupsData(l);
+                l.showBar(d);
+                View up = l.lineupsBarUp();
+                assertNotNull(what, up);
+                assertTrue(what, up instanceof com.gathin.broadcast.LineupsCard);
+                assertEquals(what, l.bug.lineupsLook(), ((com.gathin.broadcast.LineupsCard) up).look());
+                l.measure(View.MeasureSpec.makeMeasureSpec(SW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(SH, View.MeasureSpec.EXACTLY));
+                l.layout(0, 0, SW, SH);
+                int[] size = com.gathin.broadcast.LineupsCard.size(com.gathin.broadcast.LineupsCard.scaleFor(SW));
+                Rect r = new Rect(up.getLeft(), up.getTop(), up.getRight(), up.getBottom()), board = l.boardBox();
+                assertEquals(what, size[0], r.width());
+                assertEquals(what, size[1], r.height());
+                int[] at = com.gathin.broadcast.LineupsCard.beside(board.left, board.top, board.right, board.bottom, SW, SH, r.width(), r.height());
+                assertEquals(what, at[0], r.left);
+                assertEquals(what, at[1], r.top);
+                assertFalse(what + " over the board " + r + " " + board, Rect.intersects(r, board));
+                assertTrue(what + " " + r, r.left >= 0 && r.right <= SW && r.top >= 0 && r.bottom <= SH);
+                long shows = com.gathin.broadcast.LineupsCard.showFor(com.gathin.broadcast.LineupsCard.from(d, null, 0L));
+                assertTrue(what, shows > 60_000L);
+                idle(shows - 2_000);
+                assertSame(what, up, l.lineupsBarUp());
+                idle(3_000);
+                assertEquals(what, null, l.lineupsBarUp());
+                assertEquals(what, -1, l.indexOfChild(up));
             }
         }
+    }
+
+    /** The line-ups take the chosen board style's colours (its pop-outs'), readable, and change as the style does. */
+    @Test public void theLineUpsTakeTheBoardStylesColoursAndChangeWithIt() {
+        BoardLayer l = layer(BoardBug.Style.CLASSIC, true);
+        java.util.Set<Integer> bands = new java.util.HashSet<>();
+        com.gathin.broadcast.LineupsCard.Look before = null;
+        for (BoardBug.Style st : new BoardBug.Style[]{BoardBug.Style.CLASSIC, BoardBug.Style.SKY_RIBBON, BoardBug.Style.TILES_V2,
+                BoardBug.Style.CARD}) {
+            l.bug.style(st);
+            BoardBug.StripLook s = l.bug.stripLook();
+            com.gathin.broadcast.LineupsCard.Look lk = l.bug.lineupsLook();
+            assertEquals(st.name(), com.gathin.broadcast.LineupsCard.Look.of(s.ground, s.ink, s.dim, s.block, s.light, s.round), lk);
+            assertTrue(st.name(), com.gathin.broadcast.BoardColours.contrast(lk.ink, lk.band) >= 4.5);
+            assertTrue(st.name(), com.gathin.broadcast.BoardColours.contrast(lk.paperInk, lk.paper) >= 4.5);
+            // the card shown now wears it
+            l.showBar(lineupsData(l));
+            assertEquals(st.name(), lk, ((com.gathin.broadcast.LineupsCard) l.lineupsBarUp()).look());
+            l.showBar(lineupsData(l));
+            if (before != null) assertFalse(st.name() + " differs from the style before", before.equals(lk));
+            before = lk;
+            bands.add(lk.band);
+        }
+        assertTrue("the styles' line-ups differ: " + bands, bands.size() >= 3);
+    }
+
+    /**
+     * Before kick-off the line-ups' poster comes first (LineupsIntro), where the family put the pop-ups for the board where
+     * it is (every place, the board at the top and the bottom), inside the safe area and clear of the board; it folds away
+     * after LineupsIntro.SHOW_MS and the line-ups' card comes straight after it.
+     */
+    @Test public void theLineUpsPosterComesFirstWhereThePopUpsGoThenTheCard() {
+        for (boolean top : new boolean[]{true, false}) {
+            for (String place : com.gathin.broadcast.PopUps.places(top)) {
+                BoardLayer l = layer(BoardBug.Style.SKY_STACK, top);
+                String what = place + (top ? " top" : " bottom");
+                BoardPrefs.setNotifyPlace(app, top, place);
+                l.showLineups(lineupsData(l), null, System.currentTimeMillis() + 15 * 60_000L, false);
+                View intro = l.lineupsIntroUp();
+                assertNotNull(what, intro);
+                assertEquals(what, null, l.lineupsBarUp());
+                l.measure(View.MeasureSpec.makeMeasureSpec(SW, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(SH, View.MeasureSpec.EXACTLY));
+                l.layout(0, 0, SW, SH);
+                Rect r = new Rect(intro.getLeft(), intro.getTop(), intro.getRight(), intro.getBottom()), board = l.boardBox();
+                int[] at = com.gathin.broadcast.LineupsIntro.place(place, SW, SH, board.left, board.top, board.width(), board.height(),
+                        com.gathin.broadcast.LineupsIntro.scaleFor(SW));
+                assertEquals(what, new Rect(at[0], at[1], at[0] + at[2], at[1] + at[3]), r);
+                assertFalse(what + " over the board " + r + " " + board, Rect.intersects(r, board));
+                int mx = Math.round(SW * com.gathin.broadcast.PopUps.SAFE), my = Math.round(SH * com.gathin.broadcast.PopUps.SAFE);
+                assertTrue(what + " " + r, r.left >= mx && r.right <= SW - mx && r.top >= my && r.bottom <= SH - my);
+                idle(com.gathin.broadcast.LineupsIntro.SHOW_MS - 1_000L);
+                assertSame(what, intro, l.lineupsIntroUp());
+                idle(1_500L);
+                assertEquals(what, null, l.lineupsIntroUp());
+                assertTrue(what, l.lineupsBarUp() instanceof com.gathin.broadcast.LineupsCard);
+            }
+        }
+        // after kick-off: the card alone
+        BoardLayer l = layer(BoardBug.Style.CLASSIC, true);
+        l.showLineups(lineupsData(l), null, System.currentTimeMillis() - 60_000L, false);
+        assertEquals(null, l.lineupsIntroUp());
+        assertNotNull(l.lineupsBarUp());
+    }
+
+    /**
+     * Only with the scoreboard on: switched off, the line-ups (asked for, due, or another game's handed over) never come up
+     * in Homefield TV; the launcher's own notifications have them then (it claims none: AlertRoute).
+     */
+    @Test public void noLineUpsWithTheScoreboardOff() {
+        BoardLayer l = layer(BoardBug.Style.CLASSIC, true);
+        BoardPrefs.setOn(app, false);
+        assertFalse(l.lineupsRoom());
+        l.lineups(true);
+        idle(2_000);
+        assertEquals(null, l.lineupsBarUp());
+        assertEquals(null, l.lineupsIntroUp());
+        BoardPrefs.setOn(app, true);
+        BoardPrefs.setLineupsOn(app, false);
+        assertFalse(l.lineupsRoom());
     }
 
     /** A stand-in for the picture: a pitch's green, its stripes and lines. */

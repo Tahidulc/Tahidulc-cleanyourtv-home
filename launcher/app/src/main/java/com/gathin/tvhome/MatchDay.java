@@ -545,7 +545,7 @@ final class MatchDay {
 
     private Bitmap cutout(String player, String club, int tall) {
         try {
-            PlayerPhotos.Cutout cut = PlayerPhotos.cutout(c, player, club);
+            com.gathin.broadcast.LineupSources.Cutout cut = PlayerPhotos.cutout(c, player, club);
             if (cut == null || cut.url == null || cut.url.isEmpty()) return null;
             // The full-size original (the loader drops TheSportsDB's "/medium"), as tall as the picture.
             return ScoresTicker.cachedLogo(c, cut.url, tall / 2);
