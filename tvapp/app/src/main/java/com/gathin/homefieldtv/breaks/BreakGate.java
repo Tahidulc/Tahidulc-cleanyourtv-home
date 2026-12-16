@@ -2,7 +2,7 @@ package com.gathin.homefieldtv.breaks;
 
 /**
  * Pure: at most one intro an ad break, and at least four minutes between intros (BreakIntros). A break is the run of
- * signals from its first (a cue, the channel's logo gone, a black and silent picture) while the programme isn't back:
+ * signals from its first (a cue, or the picture's proof of one: BreakProof) while the programme isn't back:
  * a later signal within JOIN_MS of the last, with no sign of the programme since (its logo back, a cue in), is the same
  * break, and has had its chance. All times are the wall clock's (ms) at the picture's moment.
  */

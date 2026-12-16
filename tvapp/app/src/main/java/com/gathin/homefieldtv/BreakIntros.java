@@ -26,6 +26,7 @@ import com.gathin.broadcast.CoverSpot;
 import com.gathin.broadcast.CoverSpots;
 import com.gathin.homefieldtv.breaks.BlackWatch;
 import com.gathin.homefieldtv.breaks.BreakGate;
+import com.gathin.homefieldtv.breaks.BreakProof;
 import com.gathin.homefieldtv.breaks.BreakWindows;
 import com.gathin.homefieldtv.breaks.HlsCues;
 import com.gathin.homefieldtv.breaks.IntroFiles;
@@ -36,6 +37,7 @@ import com.gathin.homefieldtv.breaks.Scte35;
 import com.gathin.homefieldtv.breaks.SpliceCues;
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Exec;
+import com.gathin.homefieldtv.engine.Guide;
 import com.gathin.homefieldtv.engine.Library;
 import com.gathin.homefieldtv.sports.Game;
 import com.gathin.homefieldtv.sports.InStep;
@@ -68,10 +70,15 @@ import java.util.function.BooleanSupplier;
  *   <li>The channel's own cues, the one way to know before the break: in an HLS stream's playlist (HlsCues: CUE-OUT,
  *       SCTE-35 date ranges and tags), and in an MPEG-TS stream's SCTE-35 track (splice_insert, Scte35). With warning
  *       enough the intro is timed to end as the break starts; with less it starts at once.</li>
- *   <li>Only while a window is open: the picture itself (PictureWatch, twice a second, tiny copies): the channel's logo
- *       gone from its spot for 2.5 s, on a channel whose spot is lined up (the logo cover's: LogoWatch); or the picture
- *       black and the sound silent (BlackWatch, QuietMeter). These come as the break starts, so the intro plays over its
- *       first seconds.</li>
+ *   <li>Only while a window is open: the picture itself (PictureWatch, twice a second, tiny copies), and only with proof
+ *       (BreakProof), as one sign alone can be a full-screen graphic, a replay, a programme's titles or a fade in it. On
+ *       a channel whose logo is watched (its spot lined up, the logo cover's, and the logo seen there: LogoWatch): the
+ *       hand-over (the picture black and the sound silent for 300 ms: BlackWatch, QuietMeter) with the logo still gone
+ *       2 s after the picture comes back (the logo there as it comes back: a fade, nothing); the logo gone 2.5 s with a
+ *       hand-over in the 3 s before it went; the logo gone 10 s with none. With no logo to watch, black and silent for
+ *       1 s (black for 1.5 s where the sound's level can't be read). None in a programme's first two minutes by the
+ *       guide (opening titles run without the logo). These come as the break starts, so the intro plays over its first
+ *       seconds.</li>
  *   <li>By hand: Play intro now.</li>
  * </ol>
  * An intro waits while something else is over the picture (a panel, a menu, the fixture poster, the match card, the
@@ -96,8 +103,8 @@ final class BreakIntros {
     static final long SOON_MS = 60_000L, FILES_MS = 60_000L, SPOT_MS = 5_000L;
     /** Held back: looked at again this soon (and with each of the board's seconds). */
     static final long HELD_MS = 250L;
-    /** The sound is decoded ahead of the picture: a quiet run this far before a black one counts, and needs this long. */
-    static final long SOUND_AHEAD_MS = 800L, QUIET_MIN_MS = 250L;
+    /** The sound is decoded ahead of the picture: a quiet run this far before a black one counts (BreakProof.quietMs long). */
+    static final long SOUND_AHEAD_MS = 800L;
 
     private final TvActivity tv;
     private final BoardLayer board;
@@ -108,12 +115,12 @@ final class BreakIntros {
 
     private final BreakWindows windows = new BreakWindows();
     private final BreakGate gate = new BreakGate();
-    private final LogoWatch logo = new LogoWatch();
-    private final BlackWatch black = new BlackWatch();
+    /** What the picture's signs prove (each sign and its verdict in the log). */
+    private final BreakProof proof = new BreakProof(words -> note("picture: " + words));
     private final QuietMeter quiet = new QuietMeter();
     private final PictureWatch watch;
 
-    private boolean started, ticking, logoSeen;
+    private boolean started, ticking;
     private String chKey = "";
     private BreakWindows.Open open;
     private IntroOverlay overlay;
@@ -138,9 +145,10 @@ final class BreakIntros {
     private long soonAt = Long.MIN_VALUE / 4;
     private boolean looking;
 
-    /** The channel's logo spot (LogoWatch.region) as last read, and when. */
+    /** The channel's logo spot (LogoWatch.region) as last read, and when; whether the log has it since the watch began. */
     private float[] region;
     private long regionAt = Long.MIN_VALUE / 4;
+    private boolean spotTold;
     private final int[] px = new int[2];
 
     /** The playlist's cues dealt with, by id: AHEAD (an in still to come), DONE. */
@@ -327,7 +335,15 @@ final class BreakIntros {
                 : !plain.getAsBoolean() ? "something is over the picture" : null;
         if (idle == null) startWatch();
         else stopWatch(idle);
+        if (watch.running() && c != null) programme(c.key, pictureNow);
         if (pending != null) consider(now);
+    }
+
+    /** The guide's programme on the picture now, for BreakProof: none of the picture's breaks in its first two minutes. */
+    private void programme(String key, long pictureNow) {
+        Guide.Schedule s = Library.get(tv).schedule(key);
+        int i = s == null ? -1 : s.at(pictureNow);
+        proof.programme(i >= 0 ? s.start[i] : -1, pictureNow, SystemClock.uptimeMillis());
     }
 
     private void quietDown(String why) {
@@ -343,8 +359,7 @@ final class BreakIntros {
         stopWatch("another channel");
         windows.reset();
         gate.reset();
-        logo.reset();
-        black.reset();
+        proof.reset();
         quiet.reset();
         soon = null;
         soonAt = Long.MIN_VALUE / 4;
@@ -353,7 +368,6 @@ final class BreakIntros {
         regionAt = Long.MIN_VALUE / 4;
         cues.clear();
         lastPlaylist = null;
-        logoSeen = false;
     }
 
     /** Whether anything is to be listened for: the switch on and an intro in the folder. */
@@ -480,14 +494,14 @@ final class BreakIntros {
 
     private void startWatch() {
         if (watch.running()) return;
-        logo.reset();
-        black.reset();
+        proof.reset();
         quiet.reset();
-        logoSeen = false;
         regionAt = Long.MIN_VALUE / 4;
+        spotTold = false;
         LiveTv.TAP.meter(quiet);
         watch.start();
-        note("watching the picture for the break: the channel's logo (where its spot is lined up), a black and silent picture");
+        note("watching the picture for the break: the channel's logo (where its spot is lined up) and a black, silent"
+                + " hand-over, a break only with proof (no logo after the hand-over, or the logo gone 10 s)");
     }
 
     private void stopWatch(String why) {
@@ -518,12 +532,15 @@ final class BreakIntros {
                 Channel ch = tv.live.channel();
                 CoverSpot s = ch == null ? null : CoverSpots.get(tv, CoverHere.id(tv, ch));
                 float[] r = s == null ? null : LogoWatch.region(s.left, s.top, s.width, s.height);
-                if ((r == null) != (region == null)) {
+                if ((r == null) != (region == null) || !spotTold) {
+                    spotTold = true;
                     note(r != null ? "the channel's logo watched in its spot (the logo cover's)"
-                            : "no logo spot lined up on this channel (or none that fits): its logo isn't watched");
+                            : "no logo spot lined up on this channel (or none that fits): its logo isn't watched, so the"
+                            + " picture black and silent must last " + BreakProof.BARE_SILENT_MS / 1000 + " s");
                 }
                 region = r;
             }
+            proof.spot(region != null);
             return region;
         }
     };
@@ -532,30 +549,26 @@ final class BreakIntros {
         @Override public void whole(boolean isBlack, long at) {
             int sound = BlackWatch.SOUND_UNKNOWN;
             if (isBlack) {
-                long since = black.blackSince() >= 0 ? black.blackSince() : at;
-                sound = quiet.around(since - SOUND_AHEAD_MS, at, QUIET_MIN_MS, SystemClock.uptimeMillis());
+                long since = proof.blackSince() >= 0 ? proof.blackSince() : at;
+                sound = quiet.around(since - SOUND_AHEAD_MS, at, proof.quietMs(), SystemClock.uptimeMillis());
             }
-            if (black.feed(isBlack, at, sound)) {
-                long ms = at - black.blackSince();
-                signal("black " + at, sound == BlackWatch.SOUND_QUIET ? "the picture black and the sound silent for " + ms + " ms"
-                        : "the picture black for " + ms + " ms (no sound level to read)", System.currentTimeMillis());
-            }
+            proved(proof.whole(isBlack, sound, at), at);
         }
 
         @Override public void logo(float[] measures, long at) {
-            int event = logo.feed(LogoWatch.judge(measures), at);
-            if (!logoSeen && logo.seen()) {
-                logoSeen = true;
-                note("the channel's logo seen in its spot");
-            }
-            if (event == LogoWatch.GONE) signal("logo " + at, "the channel's logo gone for " + LogoWatch.GONE_MS / 1000f + " s", System.currentTimeMillis());
-            else if (event == LogoWatch.BACK) back("the channel's logo back");
+            proved(proof.logo(LogoWatch.judge(measures), at), at);
         }
 
         @Override public void unread(String why) {
             note("the picture can't be copied (" + why + "): only the channel's cues can tell of a break");
         }
     };
+
+    /** What BreakProof made of a copy at (its clock): a break signalled, the programme back, or nothing. */
+    private void proved(int what, long at) {
+        if (what == BreakProof.BREAK) signal("picture " + at, proof.words(), System.currentTimeMillis());
+        else if (what == BreakProof.BACK) back(proof.words());
+    }
 
     // ---- the channel's cues -----------------------------------------------------------------------------------------------
 
