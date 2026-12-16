@@ -210,6 +210,22 @@
             android:noHistory="true"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
 
+        <!-- A Tapo camera's live view over RTSP (TapoLiveActivity), and its setup form (TapoSetupActivity, a secure
+             window: the password never shows in a screenshot). Both closed by Back, released when left. -->
+        <activity
+            android:name=".TapoLiveActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+        <activity
+            android:name=".TapoSetupActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:windowSoftInputMode="adjustPan|stateHidden"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+
         <!-- Ambient mode over Home, after the theme's "ambient_minutes" without a key (AmbientScene). -->
         <activity
             android:name=".AmbientActivity"

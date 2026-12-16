@@ -1058,7 +1058,9 @@ final class HomeV2 {
                 .setPackage("com.google.android.apps.tv.dreamx").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         // The smart home panel: the cameras (Tuya Smart's live view), every light (Tuya's when the TV has a Tuya project, else by Google
         // Assistant), the brightness, the car and a delivery on its way.
-        if (smartHome.resolveActivity(a.getPackageManager()) != null || installed(CameraAlert.TUYA) || TuyaCloud.configured(a)) {
+        List<TapoCameras.Cam> tapo = TapoCameras.all(a);
+        if (smartHome.resolveActivity(a.getPackageManager()) != null || installed(CameraAlert.TUYA) || TuyaCloud.configured(a)
+                || !tapo.isEmpty()) {
             smartPanel = new SmartPanel(this);
             items.add(new ControlCentre.Item("Lights & home", R.drawable.ic_bulb, () -> "Lights, cameras, the car", null, () -> smartPanel.show()));
         }
@@ -1127,9 +1129,13 @@ final class HomeV2 {
         items.add(new ControlCentre.Item("Check for updates", R.drawable.ic_update, () -> Updater.words(a), () -> Updater.waiting(a),
                 () -> Updater.check(a, true)));
         // The cameras at the top, when the TV has them: the first one named in the theme, OK opening the smart home panel.
+        // A Tapo camera, when it is the first: its live view straight away (TapoCameras.first).
         List<String> cams = CameraAlert.cameras(a);
-        String cam = smartPanel == null || !installed(CameraAlert.TUYA) ? null : cams.isEmpty() ? "Cameras" : cams.get(0);
-        controlCentre = new ControlCentre(this, items, cam, cam == null ? null : () -> smartPanel.show(), () -> DoorbellAlert.open(a));
+        TapoCameras.Cam firstTapo = TapoCameras.first(tapo, cams, installed(CameraAlert.TUYA));
+        String cam = firstTapo != null ? firstTapo.name
+                : smartPanel == null || !installed(CameraAlert.TUYA) ? null : cams.isEmpty() ? "Cameras" : cams.get(0);
+        Runnable openCam = firstTapo != null ? () -> TapoCameras.open(a, firstTapo.name) : cam == null ? null : () -> smartPanel.show();
+        controlCentre = new ControlCentre(this, items, cam, openCam, () -> DoorbellAlert.open(a));
         if (corners) {
             // Option B: a round button with the controls icon only (the network's name is in the Control Centre).
             ccButton = new ImageView(a);

@@ -4,7 +4,8 @@ plugins {
 
 android {
     namespace 'com.gathin.tvhome'
-    compileSdk 34
+    // 35: Media3 1.5.0 (the Tapo live view) is built against it, as HomefieldTV is; the TVs still get targetSdk 34.
+    compileSdk 35
 
     defaultConfig {
         // Opt-in identity for firmware with a package-name HOME allowlist; see docs/devices/xiaomi-mitv-aetp0-dofus.md.
@@ -44,6 +45,16 @@ android {
         disable 'AppCompatCustomView', 'UseAppTint'
     }
 
+    testOptions {
+        // The Tapo screens' previews (TapoPreviewTest, Robolectric) need the app's fonts and drawables.
+        unitTests.includeAndroidResources = true
+        unitTests.all {
+            systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2/'
+            // The previews run only when PREVIEW_OUT names a folder for them.
+            systemProperty 'preview.out', System.getenv('PREVIEW_OUT') ?: ''
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -75,8 +86,13 @@ dependencies {
     implementation 'androidx.dynamicanimation:dynamicanimation:1.0.0'
     // The channel's own scoreboard read off the screen (ChannelSight): Google's text reader, offline, on the TV itself.
     implementation 'com.google.mlkit:text-recognition:16.0.1'
+    // A Tapo camera's live view (TapoLive): its own RTSP stream on the home network, played by Media3 (HomefieldTV's version).
+    implementation 'androidx.media3:media3-exoplayer:1.5.0'
+    implementation 'androidx.media3:media3-exoplayer-rtsp:1.5.0'
     // Test only (never in the APK): plain JVM tests for the module card validators, src/test.
     testImplementation 'junit:junit:4.13.2'
     // Test only: org.json as on the TV, for the overlays' tests (the SDK's own is a stub on the JVM).
     testImplementation 'org.json:json:20240303'
+    // Test only: the Tapo screens drawn at 1920 x 1080 for a look without a TV (TapoPreviewTest), as HomefieldTV does.
+    testImplementation 'org.robolectric:robolectric:4.14.1'
 }
