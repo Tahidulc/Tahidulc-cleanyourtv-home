@@ -144,9 +144,41 @@ public final class Channels {
     /** Every name to look for in the playlist, best first: the British channel, ESPN's, the competition's. */
     public static List<String> names(Game g) {
         List<String> out = own(g);
-        String[] r = g.slug == null ? null : RIGHTS.get(g.slug);
-        if (r != null) for (String n : r) if (!out.contains(n)) out.add(n);
+        for (String n : rights(g)) if (!out.contains(n)) out.add(n);
         return out;
+    }
+
+    /** The competition's main British broadcasters, by name (none for a competition not listed). */
+    public static List<String> rights(Game g) {
+        List<String> out = new ArrayList<>();
+        String[] r = g == null || g.slug == null ? null : RIGHTS.get(g.slug);
+        if (r != null) java.util.Collections.addAll(out, r);
+        return out;
+    }
+
+    /** Whether Sky's guide was read for g's day (ukAll() then says, for sure, the British channels it is on, if any). */
+    public static synchronized boolean ukKnown(Game g) {
+        return g != null && FOUND.containsKey(g.id);
+    }
+
+    /** Pure: whether a channel's name ("UK: Sports One HD") is one of names ("Sports One"), as ChannelLogos keys them. */
+    public static boolean among(String name, List<String> names) {
+        String k = ChannelLogos.key(name);
+        if (k.isEmpty() || names == null) return false;
+        for (String n : names) if (k.equals(ChannelLogos.key(n))) return true;
+        return false;
+    }
+
+    /**
+     * Pure: whether a broadcaster's name is a British channel: one of the football channels Sky's guide covers, or a
+     * competition's British broadcaster (a playlist's "UK: ... HD" read as the name without its tag and quality).
+     */
+    public static boolean british(String name) {
+        String k = ChannelLogos.key(name);
+        if (k.isEmpty()) return false;
+        for (String[] ch : FOOTBALL) if (k.equals(ChannelLogos.key(ch[1]))) return true;
+        for (String[] r : RIGHTS.values()) for (String n : r) if (k.equals(ChannelLogos.key(n))) return true;
+        return false;
     }
 
     /** The game's own channels: the British one Sky's guide shows it on, then ESPN's for it. Off the main thread. */
@@ -177,6 +209,11 @@ public final class Channels {
     private static List<Object[]> schedule(String date) {
         Long at = READ_AT.get(date);
         if (at != null && System.currentTimeMillis() - at < FRESH_MS) return DAYS.get(date);
+        // Not read a moment ago: not asked again so soon (Coming up asks for each game in turn).
+        Long failed = FAILED_AT.get(date);
+        if (failed != null && System.currentTimeMillis() - failed < RETRY_MS) {
+            return DAYS.containsKey(date) ? DAYS.get(date) : new ArrayList<>();
+        }
         List<Object[]> out = new ArrayList<>();
         StringBuilder ids = new StringBuilder();
         for (String[] ch : FOOTBALL) {
@@ -196,11 +233,17 @@ public final class Channels {
             }
             DAYS.put(date, out);
             READ_AT.put(date, System.currentTimeMillis());
+            FAILED_AT.remove(date);
         } catch (Exception ignored) {
+            FAILED_AT.put(date, System.currentTimeMillis());
             if (DAYS.containsKey(date)) return DAYS.get(date);
         }
         return out;
     }
+
+    /** When a day's guide couldn't be read, so it isn't asked for again before RETRY_MS. */
+    private static final Map<String, Long> FAILED_AT = new HashMap<>();
+    private static final long RETRY_MS = 2 * 60_000L;
 
     static boolean same(String sky, String espn) {
         for (String[] alias : ALIASES) if (sky.equals(alias[0]) || sky.startsWith(alias[0] + " ")) sky = alias[1];

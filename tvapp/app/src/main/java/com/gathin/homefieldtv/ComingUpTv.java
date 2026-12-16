@@ -4,6 +4,7 @@ import android.content.Context;
 import android.widget.Toast;
 
 import com.gathin.broadcast.ComingUp;
+import com.gathin.broadcast.ComingUpPhotos;
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Reminders;
 import com.gathin.homefieldtv.sports.F1;
@@ -69,6 +70,12 @@ final class ComingUpTv {
      */
     static List<ComingUp.Panel> load(Context c, Channel playing) {
         long now = System.currentTimeMillis();
+        boolean poster = ComingUp.poster(BoardPrefs.comingUpLook(c));
+        if (poster != ComingUpPhotos.isOn()) {
+            // The look changed (here or from the phone): the panels read again, a poster's drivers and photos with them.
+            ComingUpPhotos.setOn(poster);
+            forget();
+        }
         List<ComingUp.Panel> had = kept(now);
         if (!had.isEmpty()) return had;
         List<SportsData.Item> all = new ArrayList<>(TodayFeed.last());
@@ -91,6 +98,20 @@ final class ComingUpTv {
             found.add(p);
         }
         List<ComingUp.Panel> out = ComingUp.pick(found, null, now, ComingUp.MAX);
+        if (poster) {
+            // The posters: a Grand Prix's two drivers (the championship's top two), and each side's photo as kept, the
+            // ones missing or a day old looked for again in the background (ComingUpPhotos).
+            for (ComingUp.Panel p : out) {
+                if (SportsData.F1.equals(p.sport)) {
+                    try {
+                        drivers(p, F1.drivers());
+                    } catch (RuntimeException ignored) {
+                        // the race on its own
+                    }
+                }
+            }
+            ComingUpPhotos.apply(c, out);
+        }
         keep(out, rows, now);
         return out;
     }
@@ -109,22 +130,27 @@ final class ComingUpTv {
     }
 
     /**
-     * Pure: the channel a game is surest to be on, from Sports' matches: the one named for the game or with it in its guide
-     * before one only listed for the broadcaster, an English channel first (as the hub ranks them), 4K before HD, the one playing now
-     * counted like any other (the game coming up is often on the channel being watched). Null when there are none.
+     * Pure: the channel a game is surest to be on, from Sports' matches: a British channel first, then one that doesn't
+     * say where it is from, then another country's (a game no British channel shows is shown on the channel abroad that
+     * has it: Matching.Row.country); never a British channel Sky's guide says hasn't got it (Matching.Row.shows). Among
+     * those, the one named for the game or with it in its guide before one only listed for the broadcaster, an English
+     * channel first (as the hub ranks them), 4K before HD, the one playing now counted like any other (the game coming up
+     * is often on the channel being watched). Null when there are none.
      */
     static Matching.Row channelFor(java.util.List<Matching.Row> rows) {
         if (rows == null) return null;
         Matching.Row best = null;
         for (Matching.Row r : rows) {
-            if (r == null || r.ch == null) continue;
+            if (r == null || r.ch == null || !r.shows) continue;
             if (best == null || sure(r) > sure(best)) best = r;
         }
         return best;
     }
 
-    private static int sure(Matching.Row r) {
-        return r.english * 10000 + r.score * 10 + (r.uhd ? 2 : 0) + (r.now ? 1 : 0);
+    /** Pure: how good a channel is for the panel (channelFor): Britain first, then how sure, English, 4K, playing now. */
+    static long sure(Matching.Row r) {
+        int where = r.country >= 2 ? 2 : r.country == 1 ? 1 : 0;
+        return where * 1_000_000L + r.english * 10_000L + r.score * 10L + (r.uhd ? 2 : 0) + (r.now ? 1 : 0);
     }
 
     /** Pure: a hub item as a panel on the channel found for it (best: null, none: its channel left "" and it isn't shown). */
@@ -147,6 +173,12 @@ final class ComingUpTv {
         if (it.game != null) {
             p.homeKit = BoardLayer.hex(it.game.homeColor);
             p.awayKit = BoardLayer.hex(it.game.awayColor);
+            if (SportsData.FOOTBALL.equals(it.kind)) {
+                // The clubs as ESPN knows them, and the competition: the poster's players and their photos (ComingUpPhotos).
+                p.compSlug = it.game.slug == null ? "" : it.game.slug;
+                p.homeTeam = it.game.homeId == null ? "" : it.game.homeId;
+                p.awayTeam = it.game.awayId == null ? "" : it.game.awayId;
+            }
         }
         crests(p, it);
         if (best != null && best.ch != null) {
@@ -180,6 +212,38 @@ final class ComingUpTv {
         g.state = it.live ? Game.LIVE : Game.PRE;
         it.game = g;
         return it;
+    }
+
+    /**
+     * Pure: a Grand Prix poster's two drivers, the championship's top two (standings, in order): each one's name, his
+     * photos best first (formula1.com's for the season, else ESPN's headshot), his team's logo for the block and its
+     * colour. Nothing when there aren't two.
+     */
+    static void drivers(ComingUp.Panel p, List<F1.Standing> standings) {
+        if (p == null || standings == null || standings.size() < 2) return;
+        for (int i = 0; i < 2; i++) {
+            F1.Standing st = standings.get(i);
+            if (st == null || st.name == null || st.name.isEmpty()) return;
+        }
+        for (int i = 0; i < 2; i++) {
+            F1.Standing st = standings.get(i);
+            List<String> own = i == 0 ? p.homeOwn : p.awayOwn;
+            own.clear();
+            String photo = F1.photo(st, 1000);
+            if (photo != null) own.add(photo);
+            if (st.headshot != null && !st.headshot.isEmpty()) own.add(st.headshot);
+            String logo = F1.logo(st.teamId, st.season, 400);
+            int kit = F1.colour(st.teamId);
+            if (i == 0) {
+                p.homeWho = st.name;
+                p.homeCrest = logo == null ? "" : logo;
+                p.homeKit = kit;
+            } else {
+                p.awayWho = st.name;
+                p.awayCrest = logo == null ? "" : logo;
+                p.awayKit = kit;
+            }
+        }
     }
 
     // ---- the crests ------------------------------------------------------------------------------------------------

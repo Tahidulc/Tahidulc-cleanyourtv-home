@@ -5141,6 +5141,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.liveTable = BoardPrefs.storyOn(c, com.gathin.broadcast.Stories.KEY_TABLE);
             m.ftCard = BoardPrefs.storyOn(c, com.gathin.broadcast.Stories.KEY_FT);
             m.comingUp = BoardPrefs.comingUpOn(c);
+            m.comingUpLook = BoardPrefs.comingUpLook(c);
             m.coverMatches = com.gathin.broadcast.CoverSpots.matchesOnly(c);
             m.stats = BoardPrefs.statsOn(c);
             String[] group = com.gathin.broadcast.SideStats.GROUPS[Math.floorMod(statPick, com.gathin.broadcast.SideStats.GROUPS.length)];
@@ -5235,6 +5236,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 case BoardMenu.M_COMING_UP:
                     BoardPrefs.setComingUpOn(c, !BoardPrefs.comingUpOn(c));
                     if (!BoardPrefs.comingUpOn(c)) comingUp.gone();
+                    break;
+                case BoardMenu.M_COMING_UP_LOOK:
+                    BoardPrefs.setComingUpLook(c, com.gathin.broadcast.ComingUp.stepLook(BoardPrefs.comingUpLook(c), step));
+                    comingUp.look(BoardPrefs.comingUpLook(c));
                     break;
                 case BoardMenu.M_STATS:
                     BoardPrefs.setStatsOn(c, !BoardPrefs.statsOn(c));

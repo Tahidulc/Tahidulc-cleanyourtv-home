@@ -18,6 +18,12 @@ public final class SportsStartup {
 
     public static void start(Context c) {
         Notifier.channels(c);
+        // The Coming up posters' photos (ComingUpPhotos): never looked for or made ready while a stream starts (nor in
+        // the app's first seconds), kept sharp enough for Sports' widest card here, and only with the poster look.
+        com.gathin.broadcast.ComingUpPhotos.setGate(com.gathin.tvhomephone.live.StreamGate::starting);
+        com.gathin.broadcast.ComingUpPhotos.setScale(com.gathin.broadcast.ComingUpView.CARD_MOST_DP
+                * c.getResources().getDisplayMetrics().density / com.gathin.broadcast.ComingUpArt.W);
+        com.gathin.broadcast.ComingUpPhotos.setOn(com.gathin.broadcast.ComingUp.poster(ComingUpPhone.look(c)));
         Constraints net = new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
         WorkManager w = WorkManager.getInstance(c);
         w.enqueueUniquePeriodicWork("sports-check", ExistingPeriodicWorkPolicy.KEEP,

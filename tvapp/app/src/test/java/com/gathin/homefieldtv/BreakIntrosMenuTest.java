@@ -54,10 +54,11 @@ public class BreakIntrosMenuTest {
         assertEquals("Before kick-off", BoardMenu.where(BoardMenu.M_INTRO_NOW));
         assertEquals(BoardMenu.SWITCH, BoardMenu.kind(BoardMenu.M_INTROS));
         assertEquals(BoardMenu.ACTION, BoardMenu.kind(BoardMenu.M_INTRO_NOW));
-        // after the pop-up sound, the last two of the menu's lines
+        // after the pop-up sound, then Coming up's look, the menu's last line
         assertEquals(BoardMenu.M_POP_SOUND + 1, BoardMenu.M_INTROS);
         assertEquals(BoardMenu.M_INTROS + 1, BoardMenu.M_INTRO_NOW);
-        assertEquals(BoardMenu.M_INTRO_NOW + 1, BoardMenu.LINES);
+        assertEquals(BoardMenu.M_INTRO_NOW + 1, BoardMenu.M_COMING_UP_LOOK);
+        assertEquals(BoardMenu.M_COMING_UP_LOOK + 1, BoardMenu.LINES);
     }
 
     @Test public void theirWordsAndWithNoVideosYet() {

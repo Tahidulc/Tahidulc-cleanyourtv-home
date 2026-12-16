@@ -155,6 +155,11 @@ final class BoardMenus {
                 goalLooks, goalNames, ScoreBoard.goalLook(c), k -> ScoreBoard.setGoalLook(c, k));
         m.toggle(p, "Coming up pop-ups", "Games on your channels, before and after a match", BoardComingUp.on(c),
                 on -> BoardComingUp.setOn(c, on));
+        // Coming up's look in Sports (and on the TVs): today's compact panels with the crests, or the posters
+        String[] upLooks = com.gathin.broadcast.ComingUp.LOOKS, upWords = new String[upLooks.length];
+        for (int i = 0; i < upLooks.length; i++) upWords[i] = com.gathin.broadcast.ComingUp.lookWords(upLooks[i]);
+        m.choice(p, "Coming up look", "Compact panels with the crests, or posters with the players", upLooks, upWords,
+                com.gathin.tvhomephone.sports.ComingUpPhone.look(c), v -> com.gathin.tvhomephone.sports.ComingUpPhone.setLook(c, v));
         m.toggle(p, "Sponsor strap under alerts", "Stride, the family's own made-up sponsor", ScoreBoard.sponsored(c), on -> ScoreBoard.setSponsored(c, on));
 
         LinearLayout sd = m.section("Sound", EVERY);

@@ -214,6 +214,7 @@ public class SportsFragment extends Fragment implements SportsScreen.Host {
             List<com.gathin.broadcast.ComingUp.Panel> got;
             try {
                 got = ComingUpPhone.from(kept, ComingUpPhone.mine(app), System.currentTimeMillis());
+                ComingUpPhone.photos(app, got);
             } catch (RuntimeException e) {
                 return;
             }

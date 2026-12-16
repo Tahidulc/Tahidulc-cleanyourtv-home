@@ -276,4 +276,92 @@ public class ComingUpTvTest {
                 "Sports One HD", ComingUpTv.channelFor(rows).name);
         assertNull(ComingUpTv.channelFor(new ArrayList<>()));
     }
+
+    @Test public void aBritishChannelFirstElseTheOneAbroadThatShowsIt() {
+        Matching.Row uk = row("UK: Sports One HD", ""), abroad = row("US: Sports Net", ""), unsaid = row("Event 03: Harbour Town v Riverside", ""),
+                other = row("AR: Sports 1", "");
+        uk.country = 2;
+        uk.english = 2;
+        uk.score = 3;
+        abroad.country = 0;
+        abroad.english = 2;
+        abroad.score = 9;
+        unsaid.country = 1;
+        unsaid.english = 1;
+        unsaid.score = 5;
+        other.country = 0;
+        other.english = 0;
+        other.score = 12;
+        assertEquals("a British channel, though one abroad is surer of it", "UK: Sports One HD",
+                ComingUpTv.channelFor(Arrays.asList(abroad, unsaid, other, uk)).name);
+        assertEquals("one that doesn't say where it's from before one abroad", "Event 03: Harbour Town v Riverside",
+                ComingUpTv.channelFor(Arrays.asList(abroad, other, unsaid)).name);
+        assertEquals("abroad: in English first", "US: Sports Net", ComingUpTv.channelFor(Arrays.asList(other, abroad)).name);
+        // A game no British channel shows (Sky's guide has it on none): its British broadcaster passed over, the channel
+        // abroad that shows it chosen; nothing at all when only the British one is there.
+        uk.shows = false;
+        assertEquals("US: Sports Net", ComingUpTv.channelFor(Arrays.asList(uk, abroad)).name);
+        assertNull(ComingUpTv.channelFor(Collections.singletonList(uk)));
+        // its reminder and Watch go to the same channel as the panel shows
+        Map<String, List<Matching.Row>> rows = new HashMap<>();
+        SportsData.Item it = item("21", System.currentTimeMillis() + 3 * HOUR, Game.PRE);
+        ComingUp.Panel p = ComingUpTv.panel(it, ComingUpTv.channelFor(Arrays.asList(uk, abroad)));
+        assertEquals("US: Sports Net", p.channel);
+        rows.put(p.key, Arrays.asList(uk, abroad));
+        ComingUpTv.keep(Collections.singletonList(p), rows, System.currentTimeMillis());
+        assertTrue(ComingUpTv.toggle(app, p));
+        assertEquals("US: Sports Net", Reminders.list(app, 0L).get(0).channel);
+    }
+
+    @Test public void aFootballPanelKnowsItsClubsForThePostersPhotos() {
+        SportsData.Item it = item("31", System.currentTimeMillis() + 3 * HOUR, Game.PRE);
+        it.game.homeId = "359";
+        it.game.awayId = "360";
+        ComingUp.Panel p = ComingUpTv.panel(it, row("UK: Sports One HD", "http://provider.invalid/logo.png"));
+        assertEquals("eng.1", p.compSlug);
+        assertEquals("359", p.homeTeam);
+        assertEquals("360", p.awayTeam);
+        assertEquals("the playlist's own logo for its channel", "http://provider.invalid/logo.png", p.channelLogo);
+    }
+
+    @Test public void aGrandPrixPosterHasTheTopTwoDrivers() {
+        ComingUp.Panel p = ComingUpTv.panel(ComingUpTv.f1(weekend(), System.currentTimeMillis()), row("Sports One HD", ""));
+        F1.Standing first = driver("Alex Carter", "Carter", "mclaren"), second = driver("Sam Moreno", "Moreno", "red_bull");
+        second.headshot = "https://a.espncdn.com/i/headshots/rpm/players/full/1.png";
+        ComingUpTv.drivers(p, Arrays.asList(first, second, driver("Third Man", "Man", "ferrari")));
+        assertEquals("Alex Carter", p.homeWho);
+        assertEquals("Sam Moreno", p.awayWho);
+        assertEquals(F1.colour("mclaren"), p.homeKit);
+        assertTrue(p.homeCrest.contains("w_400"));
+        assertTrue(p.homeOwn.get(0).endsWith("right.webp"));
+        assertEquals(second.headshot, p.awayOwn.get(p.awayOwn.size() - 1));
+        ComingUp.Panel q = ComingUpTv.panel(ComingUpTv.f1(weekend(), System.currentTimeMillis()), row("Sports One HD", ""));
+        ComingUpTv.drivers(q, Collections.singletonList(first));
+        assertEquals("not two: the race on its own", "", q.homeWho);
+    }
+
+    @Test public void theLookIsCompactUntilChosen() {
+        assertEquals(ComingUp.COMPACT, BoardPrefs.comingUpLook(app));
+        BoardPrefs.setComingUpLook(app, ComingUp.POSTER);
+        assertEquals(ComingUp.POSTER, BoardPrefs.comingUpLook(app));
+        BoardPrefs.setComingUpLook(app, ComingUp.COMPACT);
+        assertEquals(ComingUp.COMPACT, BoardPrefs.comingUpLook(app));
+    }
+
+    private static F1.Weekend weekend() {
+        F1.Weekend w = new F1.Weekend();
+        w.name = "Harbour Grand Prix";
+        w.race = System.currentTimeMillis() + 2 * 24 * HOUR;
+        return w;
+    }
+
+    private static F1.Standing driver(String name, String family, String team) {
+        F1.Standing st = new F1.Standing();
+        st.name = name;
+        st.family = family;
+        st.given = name.substring(0, name.indexOf(' '));
+        st.teamId = team;
+        st.season = 2026;
+        return st;
+    }
 }

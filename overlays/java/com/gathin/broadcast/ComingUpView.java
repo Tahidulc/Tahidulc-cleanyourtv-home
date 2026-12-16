@@ -40,6 +40,10 @@ import java.util.Map;
  * <p>As a row (ROW, the phone's Sports): the phone's own cards (ComingUpArt.card), about three quarters of the screen
  * wide, sliding the same way, a tap setting a reminder or watching. Each panel is drawn onto a bitmap once a state (and
  * again when its pictures, the clubs' crests and the logos, come); nothing is made while it moves.
+ *
+ * <p>In the poster look (setLook: ComingUp.POSTER) the panels are ComingUpPoster's, the same size and in the same places;
+ * the phone's row has poster cards a little over half the screen wide (as tall as a poster is), a tap on one the same.
+ * A panel is drawn again when a side's photo comes (ComingUpPhotos tells it), never while it moves.
  */
 public final class ComingUpView extends View {
     /** What it asks of the app. */
@@ -55,12 +59,18 @@ public final class ComingUpView extends View {
     }
 
     public static final int POPUP = 0, ROW = 1;
+    /** A poster card's width in a row (dp): a little over half the screen, between these. */
+    public static final float CARD_LEAST_DP = 190f, CARD_MOST_DP = 250f;
     /** The TV corner's heading at this share of its full size (a 1080-high screen's px). */
     static final float HEAD_SCALE = 0.8f;
 
     private final int mode;
     private final boolean tv;
     private final ComingUpArt art;
+    /** The poster look's drawing (made the first time it is needed), and whether it is the look. */
+    private ComingUpPoster poster;
+    private boolean posterLook;
+    private final ComingUpPhotos.Listener photos = this::invalidate;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Paint bmp = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG), dim = new Paint(Paint.DITHER_FLAG);
     private final Map<Integer, Bitmap> drawn = new HashMap<>();
@@ -104,6 +114,21 @@ public final class ComingUpView extends View {
     /** Where the pictures (the crests, the logos) come from: the app's own cache, decoded at the size shown. */
     public void setPics(ComingUpArt.Pics pics) {
         this.pics = pics;
+    }
+
+    /** The look (ComingUp.COMPACT or POSTER, each app's "Coming up look"): the panels drawn anew in it. */
+    public void setLook(String look) {
+        boolean p = ComingUp.poster(look);
+        if (p == posterLook) return;
+        posterLook = p;
+        forget();
+        if (mode == ROW) requestLayout();
+        invalidate();
+    }
+
+    /** Whether it shows the poster look. */
+    public boolean posterLook() {
+        return posterLook;
     }
 
     /** The swish as it comes and goes (the board's swishes' switch). */
@@ -328,6 +353,11 @@ public final class ComingUpView extends View {
         return mode == ROW ? cardW * dp : (ComingUpArt.W + 2 * ComingUpArt.RING) * k();
     }
 
+    /** The phone's poster card's px a design px (its width cardW dp). */
+    private float cardK() {
+        return cardW * dp / ComingUpPoster.W;
+    }
+
     private float gap() {
         return mode == ROW ? 12f * dp : ComingUp.GAP * k();
     }
@@ -349,6 +379,12 @@ public final class ComingUpView extends View {
     @Override protected void onMeasure(int ws, int hs) {
         if (mode == ROW) {
             int w = MeasureSpec.getSize(ws);
+            if (posterLook) {
+                // a poster a little over half the screen wide, as tall as a poster is (the next one peeking in)
+                cardW = Math.max(CARD_LEAST_DP, Math.min(CARD_MOST_DP, w / dp * 0.56f));
+                setMeasuredDimension(w, Math.round(cardW * ComingUpPoster.H / ComingUpPoster.W * dp));
+                return;
+            }
             cardW = Math.max(220f, Math.min(380f, w / dp * 0.76f));
             setMeasuredDimension(w, Math.round(ComingUpArt.CARD_H * dp));
             return;
@@ -379,7 +415,9 @@ public final class ComingUpView extends View {
     private Bitmap bitmap(int i, boolean focused) {
         ComingUp.Panel p = panels.get(i);
         boolean set = host != null && host.isSet(p);
-        String state = focused + "|" + set + "|" + getWidth() + "x" + getHeight();
+        float pk = mode == ROW ? cardK() : k(), pad = mode == ROW ? 0f : ComingUpArt.RING * pk;
+        String state = focused + "|" + set + "|" + getWidth() + "x" + getHeight() + "|" + posterLook
+                + (posterLook ? "|" + ComingUpPhotos.state(p, pk, pad) : "");
         Bitmap b = drawn.get(i);
         if (b != null && state.equals(drawnFor.get(i)) && !b.isRecycled()) return b;
         if (b != null) b.recycle();
@@ -390,7 +428,12 @@ public final class ComingUpView extends View {
             return got;
         };
         long now = System.currentTimeMillis();
-        b = mode == ROW ? art.card(p, cardW, dp, set, now, noted) : art.panel(p, k(), focused, set, tv, now, noted, !tv);
+        if (posterLook) {
+            if (poster == null) poster = new ComingUpPoster(getContext(), ZoneId.systemDefault());
+            b = mode == ROW ? poster.card(p, pk, set, now, noted) : poster.panel(p, pk, focused, set, tv, now, noted, !tv);
+        } else {
+            b = mode == ROW ? art.card(p, cardW, dp, set, now, noted) : art.panel(p, k(), focused, set, tv, now, noted, !tv);
+        }
         drawn.put(i, b);
         drawnFor.put(i, state);
         if (miss[0]) missing.add(i);
@@ -609,8 +652,14 @@ public final class ComingUpView extends View {
         return super.performClick();
     }
 
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        ComingUpPhotos.addListener(photos);
+    }
+
     @Override protected void onDetachedFromWindow() {
         h.removeCallbacks(check);
+        ComingUpPhotos.removeListener(photos);
         super.onDetachedFromWindow();
     }
 }

@@ -29,6 +29,38 @@ public final class ComingUp {
     /** Its switch, on unless off (each app's scoreboard settings), and the name every device syncs it by. */
     public static final String KEY = "coming_up", SYNC = "board.comingup";
 
+    // ---- its look ---------------------------------------------------------------------------------------------------
+
+    /**
+     * How its panels look ("Coming up look", each app's scoreboard settings, synced from the phone): COMPACT, the light
+     * panels with the two crests (the default, as it always was), or POSTER, ComingUpPoster's: two players' faces either
+     * side of a centre column (the competition, the two crests on their kit colours, the day, the time, the channel).
+     */
+    public static final String COMPACT = "compact", POSTER = "poster";
+    public static final String[] LOOKS = {COMPACT, POSTER};
+    /** Its preference key (each app's scoreboard file) and the sync's setting name (SYNC.md). */
+    public static final String LOOK_KEY = "coming_up_look", LOOK_SYNC = "board.comingup_look";
+
+    /** Pure: a look as saved (anything else: the default, COMPACT). */
+    public static String look(String v) {
+        return POSTER.equals(v) ? POSTER : COMPACT;
+    }
+
+    /** Pure: whether a look as saved is the poster's. */
+    public static boolean poster(String v) {
+        return POSTER.equals(look(v));
+    }
+
+    /** Pure: a look in the menus' words. */
+    public static String lookWords(String v) {
+        return poster(v) ? "Poster" : "Compact";
+    }
+
+    /** Pure: the look a step away (either way: there are two). */
+    public static String stepLook(String v, int step) {
+        return step % 2 == 0 ? look(v) : poster(v) ? COMPACT : POSTER;
+    }
+
     /** A game's state, as both apps' Game has it. */
     public static final int LIVE = 0, PRE = 1, POST = 2;
 
@@ -85,13 +117,32 @@ public final class ComingUp {
         /**
          * Each side's crest or logo (a club's, a team's), the picture's two halves: home at the left, away at the right. ""
          * for none (its shield). A sport of people rather than teams (tennis, fights, a race) has none: its competition's
-         * logo stands in the middle instead, else its own mark. Never a player's photo.
+         * logo stands in the middle instead, else its own mark. The compact look never shows a player's photo; the poster
+         * look shows one each side where one is found (homePhoto), else this crest in that half. A race's in the poster
+         * look: each driver's team's logo.
          */
         public String homeCrest = "", awayCrest = "";
         /** The channel it is on, as the family's playlist names it, and its logo there ("": none, its name on a tag). */
         public String channel = "", channelLogo = "";
         /** What the app made it from (its item, its game), never drawn. */
         public Object tag;
+
+        /**
+         * The poster look's lookups (ComingUpPhotos): the competition's ESPN slug ("eng.1": its colour, and the league its
+         * news is read in) and each side's ESPN team id (a football club: its best-known players' photos are looked for).
+         */
+        public String compSlug = "", homeTeam = "", awayTeam = "";
+        /**
+         * A side that is one person's (a race's two leading drivers in the poster look): his name and his own photos to
+         * try, the best first (the app's usual ones for him); "" and none for a club's side.
+         */
+        public String homeWho = "", awayWho = "";
+        public final List<String> homeOwn = new ArrayList<>(), awayOwn = new ArrayList<>();
+        /**
+         * Each side's photo as found (ComingUpPhotos.Found, put on the panel on the main thread), null while there is
+         * none: its crest stands in its half instead.
+         */
+        public Object homePhoto, awayPhoto;
 
         /** A race's, a tournament's: no two sides. */
         public boolean solo() {
@@ -147,6 +198,13 @@ public final class ComingUp {
         int h = at.getHour() % 12, m = at.getMinute();
         String hh = String.valueOf(h == 0 ? 12 : h), ap = at.getHour() < 12 ? "am" : "pm";
         return m == 0 ? hh + ap : hh + "." + (m < 10 ? "0" : "") + m + ap;
+    }
+
+    /** Pure: the start's time on a 24-hour clock, as the poster look shows it: "16:30", "09:05". */
+    public static String clock(long start, ZoneId zone) {
+        ZonedDateTime at = Instant.ofEpochMilli(start).atZone(zone);
+        int h = at.getHour(), m = at.getMinute();
+        return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
     }
 
     /** Pure: the panel's line under its title: the start's time, or "LIVE · 67'" on now. */

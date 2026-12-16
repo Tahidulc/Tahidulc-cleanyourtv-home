@@ -172,6 +172,36 @@ public class ComingUpTest {
         assertTrue(back.over(1L));
     }
 
+    @Test public void theLookIsCompactUnlessPosterIsChosen() {
+        // today's corner panels stay the default: nothing saved, or anything not known, is the compact look
+        assertEquals(ComingUp.COMPACT, ComingUp.look(null));
+        assertEquals(ComingUp.COMPACT, ComingUp.look(""));
+        assertEquals(ComingUp.COMPACT, ComingUp.look("posters"));
+        assertEquals(ComingUp.POSTER, ComingUp.look("poster"));
+        assertFalse(ComingUp.poster(null));
+        assertTrue(ComingUp.poster(ComingUp.POSTER));
+        assertEquals("Compact", ComingUp.lookWords(null));
+        assertEquals("Poster", ComingUp.lookWords(ComingUp.POSTER));
+        assertArrayEquals(new String[]{"compact", "poster"}, ComingUp.LOOKS);
+        // the same key and sync name on both apps (SYNC.md: board.comingup_look)
+        assertEquals("coming_up_look", ComingUp.LOOK_KEY);
+        assertEquals("board.comingup_look", ComingUp.LOOK_SYNC);
+    }
+
+    @Test public void leftAndRightStepTheLook() {
+        assertEquals(ComingUp.POSTER, ComingUp.stepLook(ComingUp.COMPACT, 1));
+        assertEquals(ComingUp.COMPACT, ComingUp.stepLook(ComingUp.POSTER, 1));
+        assertEquals(ComingUp.POSTER, ComingUp.stepLook(ComingUp.COMPACT, -1));
+        assertEquals(ComingUp.COMPACT, ComingUp.stepLook(ComingUp.POSTER, -1));
+        assertEquals(ComingUp.POSTER, ComingUp.stepLook(ComingUp.POSTER, 2));
+        assertEquals(ComingUp.POSTER, ComingUp.stepLook(null, 1));
+    }
+
+    @Test public void thePostersBigTimeIsTheClock() {
+        assertEquals("16:30", ComingUp.clock(at(2026, 12, 20, 16, 30), UK));
+        assertEquals("05:00", ComingUp.clock(at(2027, 3, 7, 5, 0), UK));
+    }
+
     @Test public void theFocusedPanelStaysInSight() {
         assertEquals(0, ComingUp.first(2, 3, 4, 0));
         assertEquals(0, ComingUp.first(3, 8, 4, 0));

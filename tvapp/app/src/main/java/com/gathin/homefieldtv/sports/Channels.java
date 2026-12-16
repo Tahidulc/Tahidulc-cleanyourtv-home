@@ -160,16 +160,32 @@ public final class Channels {
     /** Every name to look for in the playlist, best first: the British channel, ESPN's, the competition's. */
     public static List<String> names(Game g) {
         List<String> out = own(g);
-        String[] r = g.slug == null ? null : RIGHTS.get(g.slug);
-        if (r != null) for (String n : r) if (!out.contains(n)) out.add(n);
+        for (String n : rights(g)) if (!out.contains(n)) out.add(n);
         return out;
+    }
+
+    /** The competition's main British broadcasters, by name (none for a competition not listed). */
+    public static List<String> rights(Game g) {
+        List<String> out = new ArrayList<>();
+        String[] r = g == null || g.slug == null ? null : RIGHTS.get(g.slug);
+        if (r != null) for (String n : r) out.add(n);
+        return out;
+    }
+
+    /** Whether Sky's guide was read for g's day (ukAll() then says, for sure, the British channels it is on, if any). */
+    public static synchronized boolean ukKnown(Game g) {
+        return g != null && FOUND.containsKey(g.id);
     }
 
     /** The game's own channels: the British one Sky's guide shows it on, then ESPN's for it. Off the main thread. */
     public static List<String> own(Game g) {
+        return own(g, ukAll(g));
+    }
+
+    /** As above, with the British channels Sky's guide has it on already read (onSky: ukAll()). */
+    static List<String> own(Game g, List<String> onSky) {
         List<String> out = new ArrayList<>();
-        String uk = uk(g);
-        if (uk != null) out.add(uk);
+        if (onSky != null && !onSky.isEmpty()) out.add(onSky.get(0));
         for (String b : g.broadcasts) if (!out.contains(b)) out.add(b);
         return out;
     }
