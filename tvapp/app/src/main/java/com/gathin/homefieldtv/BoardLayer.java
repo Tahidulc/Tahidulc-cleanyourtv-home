@@ -441,7 +441,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         boolean clear = clear();
         if (!clear && !covered) {
             covered = true;
-            noteHide(intros != null && intros.covering() ? "covered: a break intro plays over the picture"
+            noteHide(intros != null && intros.covering() ? "covered: a break intro or the break's programme plays over the picture"
                     : "covered: a panel, a number or a question over the picture, or it is not full screen or live");
             setVisibility(INVISIBLE);
             menu.close();
@@ -4456,6 +4456,15 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     /**
+     * The board's game's summary as last read (null: none yet): a break's stats at half and full time are made from it
+     * (BreakPrep), nothing read again for them. Only for the game on the board now.
+     */
+    @androidx.annotation.Nullable
+    Espn.Summary lastSummary() {
+        return game == null ? null : lastSummary;
+    }
+
+    /**
      * What on the board holds a break intro back now, in words ("" for nothing): it waits for the menu, the editor, the
      * match centre or the predictions to close, the board to be put down, and the fixture poster, the match card, the
      * line-ups, the full-time graphics or a story card to finish.
@@ -5139,6 +5148,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.intros = BoardPrefs.breakIntrosOn(c);
             m.introVideos = intros != null && intros.hasVideos();
             m.lookAhead = BoardPrefs.lookAheadOn(c);
+            m.broadcast = BoardPrefs.broadcastOn(c);
+            m.breakClips = BoardPrefs.breakClipsOn(c);
+            m.breakStats = BoardPrefs.breakStatsOn(c);
             m.var = BoardPrefs.varExplainedOn(c);
             m.spotlight = BoardPrefs.spotlightOn(c);
             m.bans = BoardPrefs.bansOn(c);
@@ -5286,7 +5298,20 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     break;
                 case BoardMenu.M_INTROS:
                     BoardPrefs.setBreakIntrosOn(c, !BoardPrefs.breakIntrosOn(c));
-                    if (!BoardPrefs.breakIntrosOn(c) && intros != null) intros.off();
+                    if (!BoardPrefs.breaksWanted(c) && intros != null) intros.off();
+                    break;
+                case BoardMenu.M_BROADCAST:
+                    // off: nothing in the breaks from now (anything waiting or playing goes), nothing read ahead
+                    BoardPrefs.setBroadcastOn(c, !BoardPrefs.broadcastOn(c));
+                    if (!BoardPrefs.broadcastOn(c) && intros != null) intros.broadcastOff();
+                    break;
+                case BoardMenu.M_BREAK_CLIPS:
+                    BoardPrefs.setBreakClipsOn(c, !BoardPrefs.breakClipsOn(c));
+                    if (!BoardPrefs.breaksWanted(c) && intros != null) intros.off();
+                    break;
+                case BoardMenu.M_BREAK_STATS:
+                    BoardPrefs.setBreakStatsOn(c, !BoardPrefs.breakStatsOn(c));
+                    if (!BoardPrefs.breaksWanted(c) && intros != null) intros.off();
                     break;
                 case BoardMenu.M_LOOK_AHEAD:
                     // off: the reading stops at once, and the channel plays as it would from its next start

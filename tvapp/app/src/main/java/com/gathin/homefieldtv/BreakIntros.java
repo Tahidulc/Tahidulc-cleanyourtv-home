@@ -96,6 +96,13 @@ import java.util.function.BooleanSupplier;
  * </ol>
  * An intro waits while something else is over the picture (a panel, a menu, the fixture poster, the match card, the
  * line-ups), until a minute after its break began; it plays in IntroOverlay, the live player playing on underneath.
+ *
+ * <p>After the intro (or from the break itself, with no intro for the competition or Break intros off), the break's
+ * programme fills the break (BreakProgramme: a sting, short official highlights in YouTube's own player, the stats drawn
+ * here, more of each while the break goes on, and the hand-back as the programme returns), with what BreakPrep gathered
+ * ahead. It ends as the programme is seen back (the look-ahead's return, timed to it; the channel's cues; the picture's own
+ * watch, begun again inside the break; its window closing), on Back or any key, or with another channel. All of it only
+ * with Broadcast mode on (BoardPrefs.broadcastOn): off, the channel plays as it is.
  */
 @OptIn(markerClass = UnstableApi.class)
 final class BreakIntros {
@@ -120,6 +127,8 @@ final class BreakIntros {
     static final long SOUND_AHEAD_MS = 800L;
     /** A break the look-ahead saw end too soon: the picture's own proof let go from this before it until this after. */
     static final long VETO_BEFORE_MS = 3_000L, VETO_AFTER_MS = 1_000L;
+    /** The highlights' player made and its first clip cued this long into the intro (after its first frame, well before its end). */
+    static final long ARM_MS = 1_500L;
 
     private final TvActivity tv;
     private final BoardLayer board;
@@ -147,6 +156,9 @@ final class BreakIntros {
     private BreakWindows.Open open;
     private IntroOverlay overlay;
     private String overlayKey = "";
+    /** The break's programme after the intro (or alone): null with none. What it plays was gathered ahead (prep). */
+    private BreakProgramme prog;
+    private final BreakPrep prep;
     private Pending pending;
     private String heldWhy = "";
 
@@ -182,16 +194,17 @@ final class BreakIntros {
     };
     private HlsMediaPlaylist lastPlaylist;
 
-    /** A break signalled, its intro waiting for its moment (and for the picture to be clear). */
+    /** A break signalled, its intro (or its programme alone) waiting for its moment (and for the picture to be clear). */
     private static final class Pending {
         final String id, what;
-        final File file;
+        /** The intro (null: the programme alone). */
+        @Nullable final File file;
         /** When the break starts on the picture (wall clock, ms); when the intro starts; when it is too late. */
         long spliceAt, startAt, deadline;
         /** A break seen ahead: where it begins on the player's clock (timed again from it each second); else MIN_VALUE. */
         long display = Long.MIN_VALUE;
 
-        Pending(String id, String what, File file) {
+        Pending(String id, String what, @Nullable File file) {
             this.id = id;
             this.what = what;
             this.file = file;
@@ -213,6 +226,7 @@ final class BreakIntros {
         this.covered = covered;
         this.watch = new PictureWatch(source, sink);
         this.ahead = new AheadWatch(tv, board, aheadHost);
+        this.prep = new BreakPrep(tv, board);
         tv.live.lookAhead(ahead);
     }
 
@@ -230,7 +244,7 @@ final class BreakIntros {
     void stop() {
         if (!started) return;
         started = false;
-        if (overlay != null) overlay.cancel("the live screen went");
+        endAll("the live screen went");
         drop("the live screen went");
         stopWatch("the live screen went");
         ahead.stop("the live screen went");
@@ -238,26 +252,33 @@ final class BreakIntros {
         h.removeCallbacksAndMessages(null);
     }
 
-    /** An intro on the screen (the keys end it). */
+    /** An intro or the break's programme on the screen (the keys end it). */
     boolean active() {
-        return overlay != null && overlay.active();
+        return overlay != null && overlay.active() || prog != null && prog.active();
     }
 
-    /** An intro over the picture now: the scoreboard, its pop-ups and the logo cover away. */
+    /** An intro or the break's programme over the picture now: the scoreboard, its pop-ups and the logo cover away. */
     boolean covering() {
-        return overlay != null && overlay.covering();
+        return overlay != null && overlay.covering() || prog != null && prog.covering();
     }
 
-    /** Back: an intro on the screen ends at once (true), else nothing. */
+    /** Back: an intro or the break's programme on the screen ends at once, back to the channel (true), else nothing. */
     boolean back() {
         if (!active()) return false;
-        overlay.cancel("Back pressed");
+        endAll("Back pressed");
         return true;
     }
 
-    /** A key pressed (any but the volume's): an intro on the screen ends at once. */
+    /** A key pressed (any but the volume's): an intro or the break's programme on the screen ends at once. */
     void key(String what) {
-        if (active()) overlay.cancel(what + " pressed");
+        if (active()) endAll(what + " pressed");
+    }
+
+    /** The programme first (the intro's end mustn't hand on to it), then the intro: both gone at once. */
+    private void endAll(String why) {
+        h.removeCallbacks(arm);
+        if (prog != null) prog.cancel(why);
+        if (overlay != null) overlay.cancel(why);
     }
 
     /** Whether the folder holds any intro (the menu's words), listed again if it was a while ago. */
@@ -266,11 +287,26 @@ final class BreakIntros {
         return anyIntro;
     }
 
-    /** Break intros switched off: nothing waits, nothing watches. */
+    /** Break intros, highlights and stats in breaks all switched off: nothing plays, waits or watches. */
     void off() {
+        endAll("everything in breaks switched off");
         drop("break intros switched off");
         stopWatch("break intros switched off");
         ahead.stop("break intros switched off");
+        open = null;
+    }
+
+    /**
+     * Broadcast mode switched off: whatever plays in a break goes at once (the channel as it is), nothing waits, watches or
+     * reads ahead (a stream started behind plays on until it starts again).
+     */
+    void broadcastOff() {
+        String why = "Broadcast mode switched off";
+        endAll(why);
+        drop(why);
+        stopWatch(why);
+        ahead.stop(why);
+        ahead.off();
         open = null;
     }
 
@@ -357,20 +393,30 @@ final class BreakIntros {
         Channel c = tv.live.channel();
         String key = c == null ? "" : c.key;
         if (!key.equals(chKey)) channelChanged(key);
-        if (overlay != null) {
-            // another channel, another player, something over the picture: the intro goes at once
-            if (!overlayKey.equals(key)) overlay.cancel("another channel");
-            else if (overlay.over() != null && tv.live.player() != overlay.over()) overlay.cancel("the live player changed");
-            else if (!plain.getAsBoolean()) overlay.cancel("something came over the picture");
-            return;
+        if (overlay != null || prog != null) {
+            // another channel, another player, something over the picture, Broadcast mode off: the intro and the
+            // programme go at once
+            ExoPlayer over = overlay != null ? overlay.over() : prog.over();
+            String gone = !overlayKey.equals(key) ? "another channel"
+                    : over != null && tv.live.player() != over ? "the live player changed"
+                    : !plain.getAsBoolean() ? "something came over the picture"
+                    : !BoardPrefs.broadcastOn(tv) ? "Broadcast mode switched off" : null;
+            if (gone != null) {
+                endAll(gone);
+                return;
+            }
+            // the intro plays (the programme waiting for it): nothing more until it ends
+            if (overlay != null) return;
         }
         relist(false);
-        if (!BoardPrefs.breakIntrosOn(tv)) {
-            quietDown("break intros switched off");
-            return;
-        }
-        if (!anyIntro) {
-            quietDown("no intro videos on this TV");
+        boolean introsOn = BoardPrefs.introsWanted(tv), progOn = BoardPrefs.programmeWanted(tv);
+        String none = !BoardPrefs.broadcastOn(tv) ? "Broadcast mode switched off"
+                : progOn || introsOn && anyIntro ? null
+                : introsOn ? "no intro videos on this TV (and no highlights or stats in breaks)"
+                : "break intros, highlights and stats in breaks switched off";
+        if (none != null) {
+            if (prog != null) endAll(none);
+            quietDown(none);
             return;
         }
         long pictureNow = now - InStep.delay(tv, chKey) * 1000L;
@@ -385,15 +431,22 @@ final class BreakIntros {
                     : o.key == null ? ", a competition with no intro of its own" : ", its intro " + o.key));
         }
         open = o;
-        IntroFiles.Choice f = o.open() && o.key != null ? choice(o.key) : null;
-        String idle = !o.open() ? "outside the windows" : o.key == null ? "no intro for this competition"
-                : f == null || f.file == null ? (f == null ? "no intro" : f.words)
+        // what a break's programme will have, gathered ahead (the window's match, else the board's: the first half's)
+        prep.step(now, o, o.open() && o.gameId != null ? gameOf(o) : board.boardGame(), tv.live.state() == LiveTv.PLAYING,
+                prog != null);
+        if (prog != null && !o.open()) prog.backNow("its window closed (" + o.why + ")");
+        IntroFiles.Choice f = o.open() && o.key != null && introsOn ? choice(o.key) : null;
+        boolean introHere = f != null && f.file != null;
+        boolean progHere = progOn && o.open() && o.gameId != null;
+        String idle = !o.open() ? "outside the windows"
+                : !introHere && !progHere ? (!introsOn ? "break intros switched off" : o.key == null
+                ? "no intro for this competition" : f == null ? "no intro" : f.words)
                 : tv.live.state() != LiveTv.PLAYING ? "the channel isn't playing"
                 : !plain.getAsBoolean() ? "something is over the picture" : null;
         if (idle == null) startWatch();
         else stopWatch(idle);
         if (watch.running() && c != null) programme(c.key, pictureNow);
-        boolean windowOpen = o.open() && f != null && f.file != null;
+        boolean windowOpen = o.open() && (introHere || progHere);
         ahead.step(windowOpen, windowOpen ? spot() : null);
         if (pending != null && pending.display != Long.MIN_VALUE) retime(now);
         if (pending != null) consider(now);
@@ -426,7 +479,7 @@ final class BreakIntros {
 
     private void channelChanged(String key) {
         chKey = key;
-        if (overlay != null) overlay.cancel("another channel");
+        endAll("another channel");
         drop("another channel");
         stopWatch("another channel");
         windows.reset();
@@ -444,9 +497,20 @@ final class BreakIntros {
         vetoFrom = vetoTo = Long.MIN_VALUE;
     }
 
-    /** Whether anything is to be listened for: the switch on and an intro in the folder. */
+    /** Whether anything is to be listened for: Broadcast mode on, and an intro in the folder or the programme wanted. */
     private boolean wanted() {
-        return anyIntro && BoardPrefs.breakIntrosOn(tv);
+        return anyIntro && BoardPrefs.introsWanted(tv) || BoardPrefs.programmeWanted(tv);
+    }
+
+    /** The window's match: the board's, the build-up's found on the guide, or one of today's (null: none known). */
+    @Nullable
+    private Game gameOf(BreakWindows.Open o) {
+        if (o == null || o.gameId == null) return null;
+        Game b = board.boardGame();
+        if (b != null && o.gameId.equals(b.id)) return b;
+        if (soon != null && o.gameId.equals(soon.id)) return soon;
+        for (Game g : board.gamesToday()) if (g != null && o.gameId.equals(g.id)) return g;
+        return null;
     }
 
     // ---- the folder and the videos ----------------------------------------------------------------------------------------
@@ -571,6 +635,11 @@ final class BreakIntros {
         if (watch.running()) return;
         proof.reset();
         quiet.reset();
+        if (prog != null && prog.active()) {
+            // begun again after the intro, inside the break: what it looks for now is the programme's return
+            proof.inBreak();
+            note("the break's programme is on: the picture watched for the programme's return");
+        }
         regionAt = Long.MIN_VALUE / 4;
         spotTold = false;
         LiveTv.TAP.meter(quiet);
@@ -675,7 +744,7 @@ final class BreakIntros {
         }
 
         @Override public boolean introsThere() {
-            return listedAt == Long.MIN_VALUE / 4 || anyIntro;
+            return BoardPrefs.introsWanted(tv) && (listedAt == Long.MIN_VALUE / 4 || anyIntro) || BoardPrefs.programmeWanted(tv);
         }
 
         @Override public void note(String words) {
@@ -690,9 +759,11 @@ final class BreakIntros {
         long now = System.currentTimeMillis(), wall = ahead.wallAt(at);
         if (wall == Long.MIN_VALUE) return;
         BreakWindows.Open o = open;
-        IntroFiles.Choice f = o != null && o.open() && o.key != null ? choice(o.key) : null;
-        long len = f == null || f.file == null ? INTRO_MS : length(f.file);
-        if (LookAhead.introAt(wall, now, len, LEAD_MS, SPARE_MS) < 0) {
+        IntroFiles.Choice f = o != null && o.open() && o.key != null && BoardPrefs.introsWanted(tv) ? choice(o.key) : null;
+        boolean alone = (f == null || f.file == null) && BoardPrefs.programmeWanted(tv);
+        // the programme alone: its own dip to black timed to the break
+        long len = alone ? 0L : f == null || f.file == null ? INTRO_MS : length(f.file);
+        if (LookAhead.introAt(wall, now, len, alone ? BreakProgramme.DIP_MS : LEAD_MS, SPARE_MS) < 0) {
             note("look-ahead: " + words + ", showing in " + secs(Math.max(0, wall - now)) + " s: too soon for the whole"
                     + " intro, so the picture's own watch takes it as it shows");
             return;
@@ -713,6 +784,8 @@ final class BreakIntros {
         note("look-ahead: " + words + (wall == Long.MIN_VALUE ? "" : ", showing in " + secs(Math.max(0, wall - now)) + " s")
                 + (tooShort ? ", " + secs(at - breakAheadAt) + " s after the break began: too soon for an ad break" : ""));
         if (wall != Long.MIN_VALUE && backTo != null) backTo.back(wall);
+        // the break's programme hands back just as it shows
+        if (wall != Long.MIN_VALUE && prog != null && prog.active()) prog.backAt(wall);
         if (tooShort) {
             long from = ahead.wallAt(breakAheadAt);
             vetoFrom = (from == Long.MIN_VALUE ? now : from) - VETO_BEFORE_MS;
@@ -794,6 +867,8 @@ final class BreakIntros {
         if (was != null && was == DONE) return;
         if (c.ahead()) {
             cues.put(c.id, AHEAD);
+            // the break's programme hands back as the cue reaches the screen
+            if (prog != null && prog.active()) prog.backAt(now + c.untilUs / 1000L);
             return;
         }
         cues.put(c.id, DONE);
@@ -829,6 +904,7 @@ final class BreakIntros {
             return;
         }
         String in = what + " (in): the programme back";
+        if (ms > 500L && prog != null && prog.active()) prog.backAt(now + ms);
         if (ms <= 500L) back(in);
         else h.postDelayed(() -> back(in), ms);
     }
@@ -869,13 +945,25 @@ final class BreakIntros {
             note("  nothing: outside the windows (" + (o == null ? "not read yet" : o.why) + ")");
             return;
         }
-        if (o.key == null) {
-            note("  nothing: the match's competition has no intro of its own");
+        if (prog != null && prog.active()) {
+            // a hand-over between two ads inside the break: the break's programme already fills it
+            note("  nothing: the break's programme is on");
             return;
         }
-        IntroFiles.Choice f = choice(o.key);
-        if (f.file == null) {
-            note("  nothing: " + f.words);
+        boolean progOk = BoardPrefs.programmeWanted(tv) && o.gameId != null;
+        File file = null;
+        String fileWords;
+        if (!BoardPrefs.introsWanted(tv)) {
+            fileWords = "break intros switched off";
+        } else if (o.key == null) {
+            fileWords = "the match's competition has no intro of its own";
+        } else {
+            IntroFiles.Choice f = choice(o.key);
+            file = f.file;
+            fileWords = f.words;
+        }
+        if (file == null && !progOk) {
+            note("  nothing: " + fileWords);
             return;
         }
         if (pending != null && now <= pending.deadline) {
@@ -889,22 +977,26 @@ final class BreakIntros {
             return;
         }
         if (pending != null) drop("its break went by");
-        Pending p = new Pending(id, what, f.file);
+        Pending p = new Pending(id, what, file);
         p.display = display;
         time(p, spliceAt, now);
         pending = p;
         heldWhy = "";
-        note("  the " + BreakWindows.name(o.which) + "'s intro, " + f.words + (p.startAt > now
-                ? ": in " + secs(p.startAt - now) + " s, to end as the break starts" : ": now"));
+        note("  the " + BreakWindows.name(o.which) + "'s " + (file != null ? "intro, " + fileWords
+                : "programme alone (" + fileWords + ")") + (p.startAt > now
+                ? ": in " + secs(p.startAt - now) + " s, to " + (file != null ? "end" : "be black") + " as the break starts"
+                : ": now"));
         h.removeCallbacks(due);
         h.postDelayed(due, Math.max(0, p.startAt - now));
     }
 
     /** When the intro starts: so it ends as the break starts, with warning enough; else at once. */
     private void time(Pending p, long spliceAt, long now) {
-        long len = length(p.file);
+        // the programme alone: only its own dip to black before the break
+        long len = p.file == null ? 0L : length(p.file);
+        long lead = p.file == null ? BreakProgramme.DIP_MS : LEAD_MS;
         p.spliceAt = spliceAt;
-        p.startAt = spliceAt - now >= len + LEAD_MS + SPARE_MS ? spliceAt - len - LEAD_MS : now;
+        p.startAt = spliceAt - now >= len + lead + SPARE_MS ? spliceAt - len - lead : now;
         p.deadline = Math.max(spliceAt, now) + LATE_MS;
     }
 
@@ -914,6 +1006,8 @@ final class BreakIntros {
         note("signal: " + what);
         gate.back();
         if (pending != null && pending.spliceAt <= System.currentTimeMillis()) drop("the programme came back first");
+        // the match always wins: the break's programme ends now
+        if (prog != null && prog.active()) prog.backNow(what);
     }
 
     /** The intro waiting: started when its moment has come and nothing holds it back, let go when too late. */
@@ -944,20 +1038,22 @@ final class BreakIntros {
             h.postDelayed(due, HELD_MS);
             return;
         }
-        IntroFiles.Choice f = o.key == null ? null : choice(o.key);
-        if (f == null || f.file == null) {
+        IntroFiles.Choice f = p.file == null || o.key == null || !BoardPrefs.introsWanted(tv) ? null : choice(o.key);
+        File file = f == null ? null : f.file;
+        if (file == null && !(BoardPrefs.programmeWanted(tv) && o.gameId != null)) {
             drop("no intro video for the competition now");
             return;
         }
         pending = null;
         heldWhy = "";
         h.removeCallbacks(due);
-        play(f.file, o.key, p.what + ", in the " + BreakWindows.name(o.which));
+        playBreak(file, o, p.what + ", in the " + BreakWindows.name(o.which), p.spliceAt, p.id);
     }
 
     /** What holds an intro back now, or null for nothing. */
     private String held() {
         if (overlay != null) return "an intro is playing";
+        if (prog != null) return "the break's programme is on";
         if (tv.live.state() != LiveTv.PLAYING) return "the channel isn't playing";
         if (!plain.getAsBoolean()) return "something is over the picture (a panel, a menu, a question or another screen)";
         String b = board.introHeld();
@@ -972,6 +1068,7 @@ final class BreakIntros {
         h.removeCallbacks(due);
     }
 
+    /** By hand (Play intro now): the intro alone, its reveal as it always was. */
     private void play(File f, String key, String why) {
         gate.played(System.currentTimeMillis());
         stopWatch("an intro plays");
@@ -981,6 +1078,81 @@ final class BreakIntros {
         overlay = o;
         o.start();
     }
+
+    /**
+     * A break: its intro (f; null for none), then its programme with what was gathered for the window's match (none when
+     * nothing was, or Highlights and Stats in breaks are off): made now, under the intro, its first clip cued while the
+     * intro plays, taking over at the intro's end; with no intro, on its own at once. breakAt: when the break begins on
+     * the screen; id: what signalled it (a cue's break will be told its end).
+     */
+    private void playBreak(@Nullable File f, BreakWindows.Open o, String why, long breakAt, String id) {
+        long now = System.currentTimeMillis();
+        gate.played(now);
+        overlayKey = chKey;
+        Game g = BoardPrefs.programmeWanted(tv) ? gameOf(o) : null;
+        BreakPrep.Ready r = g == null ? null : prep.ready(o.which, g, now);
+        if (BoardPrefs.programmeWanted(tv)) {
+            note(r == null ? "the break's programme: nothing gathered for " + (g == null ? "the window's match" : "game " + g.id)
+                    : r.any() ? "the break's programme: " + r.pages.size() + " stats pages, " + r.clips.size() + " highlights"
+                    + (r.music != null ? ", music" : "") + (r.missing.isEmpty() ? "" : " (left out: " + String.join("; ", r.missing) + ")")
+                    : "the break's programme: nothing to play" + (r.missing.isEmpty() ? "" : " (" + String.join("; ", r.missing) + ")"));
+        }
+        if (r != null && !r.any()) r = null;
+        if (f == null && r == null) return;
+        if (r != null) {
+            ExoPlayer live = tv.live.player();
+            String budget = live == null ? "no live player" : IntroOverlay.budget(live.getVideoFormat());
+            boolean clips = BoardPrefs.breakClipsOn(tv) && !r.clips.isEmpty();
+            if (clips && budget != null) note("the break's programme: no highlights (two pictures at once: " + budget + "), the stats only");
+            // whether anything will see the programme come back: the look-ahead, the channel's logo, the channel's cues
+            boolean blind = !ahead.reading() && !proof.watched() && !id.startsWith("hls ") && !id.startsWith("splice ");
+            prog = new BreakProgramme(tv, root, r, o.which, breakAt, blind, clips && budget == null, progHost);
+        }
+        if (f != null) {
+            stopWatch("an intro plays");
+            note("playing " + f.getName() + " (" + o.key + "): " + why);
+            IntroOverlay ov = new IntroOverlay(tv, root, f, overlayHost);
+            overlay = ov;
+            ov.start();
+            if (prog != null && prog.waiting()) h.postDelayed(arm, ARM_MS);
+        } else {
+            note("the break's programme, no intro: " + why);
+            prog.startFresh();
+        }
+    }
+
+    private final Runnable arm = () -> {
+        if (prog != null && prog.waiting()) prog.arm();
+    };
+
+    private final BreakProgramme.Host progHost = new BreakProgramme.Host() {
+        @Override public ExoPlayer live() {
+            return tv.live.player();
+        }
+
+        @Override public boolean passedThrough() {
+            return tv.live.soundPassedThrough();
+        }
+
+        @Override public void covering(boolean on) {
+            h.post(covered);
+        }
+
+        @Override public void done(String why) {
+            note("the break's programme ended: " + why);
+            if (prog != null && !prog.active()) prog = null;
+            h.removeCallbacks(arm);
+            h.post(covered);
+        }
+
+        @Override public void played(String videoId) {
+            prep.played(videoId);
+        }
+
+        @Override public void note(String words) {
+            BreakIntros.this.note("programme: " + words);
+        }
+    };
 
     private final IntroOverlay.Host overlayHost = new IntroOverlay.Host() {
         @Override public ExoPlayer live() {
@@ -999,7 +1171,25 @@ final class BreakIntros {
         @Override public void done(boolean played, String why) {
             note(played ? "the intro played: " + why : "the intro ended: " + why);
             if (overlay != null && !overlay.active()) overlay = null;
+            // the intro couldn't play to its end (Back, a key and the rest end the programme first): the programme alone;
+            // played to its end without handing on (the live player changed under it): none
+            if (!played && prog != null && prog.waiting()) {
+                h.post(() -> {
+                    if (prog != null && prog.waiting() && overlay == null) prog.startFresh();
+                });
+            } else if (played && prog != null && prog.waiting()) {
+                prog.cancel("the intro ended over another live player");
+            }
             h.post(covered);
+        }
+
+        @Override public boolean follows() {
+            return prog != null && prog.waiting();
+        }
+
+        @Override public void handOn(float liveVolume, boolean audioOff) {
+            h.removeCallbacks(arm);
+            if (prog != null && prog.waiting()) prog.handOn(liveVolume, audioOff);
         }
 
         @Override public void note(String words) {

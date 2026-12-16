@@ -50,7 +50,10 @@ final class AheadWatch implements AheadReader.Host, SegmentTee.Sink {
         /** The programme back after one, seen ahead (the player's clock, ms). */
         void backAhead(long at, String words);
 
-        /** Whether an intro could play at all: videos in the folder (true until it has been listed). */
+        /**
+         * Whether a break could get anything at all: an intro (Break intros on, videos in the folder, true until it has been
+         * listed), or its programme (Highlights or Stats in breaks on).
+         */
         boolean introsThere();
 
         void note(String words);
@@ -93,7 +96,8 @@ final class AheadWatch implements AheadReader.Host, SegmentTee.Sink {
 
     /**
      * A live stream about to start on channel c (hls: its HLS form): the plan for it, or null for none (the stream as it
-     * always was). On when the switch and Break intros are, and the channel shows a match around now, as known now or
+     * always was). On when Broadcast mode and the switch are, something could fill a break (an intro, its highlights or
+     * stats: Host.introsThere), and the channel shows a match around now, as known now or
      * found (off the main thread) before the stream's window comes. Quick: a look, never a wait.
      */
     @Nullable AheadSource.Plan plan(@Nullable Channel c, boolean hls) {
@@ -104,7 +108,7 @@ final class AheadWatch implements AheadReader.Host, SegmentTee.Sink {
         proof.reset();
         lastStart = lastEnd = Long.MIN_VALUE;
         if (c == null) return null;
-        if (!hls || !BoardPrefs.lookAheadOn(tv) || !BoardPrefs.breakIntrosOn(tv) || !host.introsThere()) {
+        if (!hls || !BoardPrefs.broadcastOn(tv) || !BoardPrefs.lookAheadOn(tv) || !host.introsThere()) {
             InStep.ahead(c.key, 0);
             return null;
         }

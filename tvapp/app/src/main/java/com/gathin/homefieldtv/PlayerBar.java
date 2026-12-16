@@ -66,8 +66,9 @@ import java.util.Locale;
  *   Display            Normal, Full, Zoom, Zoom - 2.35:1, Reduced, 4:3, 16:9, 2.35:1 (this channel's); Apply to all
  *                      (Display mode)
  *   Sleep timer        Off, 15, 30, 45, 60, 90, 120, 180, 240 min
- *   Channel            Watch from the start, Lock this channel (with a PIN set), Change picture (Channel options);
- *                      the logo cover is lined up from the scoreboard menu (OK held: BoardMenu), not here
+ *   Channel            Watch from the start, Lock this channel (with a PIN set), Change picture, Broadcast mode (the
+ *                      ad breaks filled: on and off here, the menu staying), Scoreboard & logo settings (the scoreboard
+ *                      menu, OK held: BoardMenu, where the logo cover is lined up) (Channel options)
  * </pre>
  * OK on a choice makes it and closes it all; the offset's buttons stay. Back closes it all. The screen does the rest
  * (Host.act). The names and values are made as the pills open and after a change, never while drawing.
@@ -75,7 +76,7 @@ import java.util.Locale;
 final class PlayerBar extends FrameLayout implements PickerCard.Host {
     static final int SEARCH = 0, CHANNELS = 1, HISTORY = 2, MOVIES = 3, SHOWS = 4, RECORDINGS = 5, MY_LIST = 6, VIDEO = 7,
             AUDIO = 8, OFFSET = 9, CAPTIONS = 10, DISPLAY = 11, SLEEP = 12, FAVOURITE = 13, GUIDE = 14, OPTIONS = 15,
-            SETTINGS = 16, EXIT = 17, START_OVER = 18, LOCK = 19, PICTURE = 20;
+            SETTINGS = 16, EXIT = 17, START_OVER = 18, LOCK = 19, PICTURE = 20, BROADCAST = 21, BOARD_MENU = 22;
     /** The pills in order, row one then row two (ROW each). */
     static final int[] ORDER = {GUIDE, SEARCH, CHANNELS, HISTORY, MOVIES, SHOWS, RECORDINGS, MY_LIST, SETTINGS,
             VIDEO, AUDIO, OFFSET, CAPTIONS, DISPLAY, SLEEP, FAVOURITE, OPTIONS, EXIT};
@@ -478,7 +479,8 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
                 if (ch != null && nowOn(ch) >= 0) {
                     rows.add(RowList.Row.item(PICTURE, "Change picture", "The programme on now: every picture found for it"));
                 }
-                if (rows.isEmpty()) rows.add(RowList.Row.note("Nothing to set for this channel"));
+                rows.add(broadcastRow(c));
+                rows.add(RowList.Row.item(BOARD_MENU, BOARD_MENU_TITLE, BOARD_MENU_WORDS));
                 break;
             }
         }
@@ -547,6 +549,25 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
                     host.act(START_OVER);
                     return;
                 }
+                if (Integer.valueOf(BROADCAST).equals(tag)) {
+                    // on and off here, the menu staying (as the offset's buttons do)
+                    BoardPrefs.setBroadcastOn(c, !BoardPrefs.broadcastOn(c));
+                    host.act(BROADCAST);
+                    RowList.Row b = broadcastRow(c);
+                    for (RowList.Row r : picker.list().rows()) {
+                        if (!Integer.valueOf(BROADCAST).equals(r.tag)) continue;
+                        r.toggle = b.toggle;
+                        r.value = b.value;
+                    }
+                    picker.list().refresh();
+                    relabel();
+                    return;
+                }
+                if (Integer.valueOf(BOARD_MENU).equals(tag)) {
+                    closeAll();
+                    host.act(BOARD_MENU);
+                    return;
+                }
                 if (Integer.valueOf(LOCK).equals(tag) && ch != null) lock(ch);
                 if (Integer.valueOf(PICTURE).equals(tag) && ch != null) {
                     closeAll();
@@ -558,6 +579,17 @@ final class PlayerBar extends FrameLayout implements PickerCard.Host {
                 break;
         }
         closeAll();
+    }
+
+    /** Channel options' last two rows: Broadcast mode's switch, the scoreboard menu's way in. */
+    static final String BROADCAST_TITLE = "Broadcast mode", BOARD_MENU_TITLE = "Scoreboard & logo settings",
+            BOARD_MENU_WORDS = "The scoreboard and channel logo menu (or hold OK)";
+
+    /** Pure but for the setting: Broadcast mode's row as it stands. */
+    static RowList.Row broadcastRow(android.content.Context c) {
+        boolean on = BoardPrefs.broadcastOn(c);
+        return RowList.Row.toggle(BROADCAST, BROADCAST_TITLE, on ? "The ad breaks filled: the intro, highlights, the stats"
+                : "Off: the channel plays live as normal in its breaks", on);
     }
 
     @Override public boolean edge(PickerCard card, int dir) {

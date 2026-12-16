@@ -637,12 +637,64 @@ final class BoardPrefs {
         prefs(c).edit().putBoolean("lineups", on).apply();
     }
 
+    /** Broadcast mode's key in the scoreboard's preferences, and its name in the family's sync (SYNC.md, TvSettingsList). */
+    static final String BROADCAST = "broadcast", BROADCAST_SYNC = "board.broadcast";
+
+    /**
+     * Broadcast mode: the ad breaks around a match filled as a broadcast would (BreakIntros, BreakProgramme): the
+     * competition's intro, a few highlights, the stats, and the look-ahead that times them. On unless off; off, the channel
+     * plays live as normal, nothing in its breaks and nothing read ahead. Its finer switches (Break intros, Look ahead for
+     * breaks, Highlights in breaks, Stats in breaks) count only with it on. Shared with the phones (board.broadcast); the
+     * finer switches are this TV's own.
+     */
+    static boolean broadcastOn(Context c) {
+        return prefs(c).getBoolean(BROADCAST, true);
+    }
+
+    static void setBroadcastOn(Context c, boolean on) {
+        prefs(c).edit().putBoolean(BROADCAST, on).apply();
+    }
+
+    /** Highlights in breaks (BreakProgramme: official clips in YouTube's own player): on unless off, with Broadcast mode. */
+    static boolean breakClipsOn(Context c) {
+        return prefs(c).getBoolean("break_clips", true);
+    }
+
+    static void setBreakClipsOn(Context c, boolean on) {
+        prefs(c).edit().putBoolean("break_clips", on).apply();
+    }
+
+    /** Stats in breaks (BreakProgramme: the match's facts drawn as pages): on unless off, with Broadcast mode. */
+    static boolean breakStatsOn(Context c) {
+        return prefs(c).getBoolean("break_stats", true);
+    }
+
+    static void setBreakStatsOn(Context c, boolean on) {
+        prefs(c).edit().putBoolean("break_stats", on).apply();
+    }
+
+    /** Whether a break gets anything: Broadcast mode on and one of intros, highlights or stats with it. */
+    static boolean breaksWanted(Context c) {
+        return broadcastOn(c) && (breakIntrosOn(c) || breakClipsOn(c) || breakStatsOn(c));
+    }
+
+    /** Whether a break gets its programme after the intro (Broadcast mode on, highlights or stats with it). */
+    static boolean programmeWanted(Context c) {
+        return broadcastOn(c) && (breakClipsOn(c) || breakStatsOn(c));
+    }
+
     /**
      * Break intros (BreakIntros): the competition's title sequence as the channel goes to an ad break in the build-up, at
-     * half time and at full time; on unless off. This TV's own (its videos are), not shared with the phones.
+     * half time and at full time; on unless off, and only with Broadcast mode on (introsWanted). This TV's own (its videos
+     * are), not shared with the phones.
      */
     static boolean breakIntrosOn(Context c) {
         return prefs(c).getBoolean("break_intros", true);
+    }
+
+    /** Break intros on with Broadcast mode. */
+    static boolean introsWanted(Context c) {
+        return broadcastOn(c) && breakIntrosOn(c);
     }
 
     static void setBreakIntrosOn(Context c, boolean on) {
@@ -651,8 +703,9 @@ final class BoardPrefs {
 
     /**
      * Look ahead for breaks (BreakIntros' look-ahead, AheadWatch): on a channel showing a match around now the picture
-     * plays a little further behind live and is read before it is shown, so an intro ends as the break starts. On unless
-     * off; off, the break intros are as they were (the break seen as it shows).
+     * plays a little further behind live and is read before it is shown, so an intro ends as the break starts and the
+     * break's programme hands back as the match returns. On unless off, and only with Broadcast mode on; off, the breaks
+     * are seen as they show.
      */
     static boolean lookAheadOn(Context c) {
         return prefs(c).getBoolean("look_ahead", true);

@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config;
 /**
  * Break intros in the scoreboard menu: the switch (on unless off, this TV's own), Play intro now and Look ahead for
  * breaks (on unless off), on the Before kick-off page after Card reveal, their words saying so when the TV has no intro
- * videos yet, or Break intros are off.
+ * videos yet, or Broadcast mode is off.
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
@@ -59,12 +59,16 @@ public class BreakIntrosMenuTest {
         assertEquals(BoardMenu.ACTION, BoardMenu.kind(BoardMenu.M_INTRO_NOW));
         assertEquals(BoardMenu.SWITCH, BoardMenu.kind(BoardMenu.M_LOOK_AHEAD));
         assertEquals(1, BoardMenu.places(BoardMenu.M_LOOK_AHEAD));
-        // after the pop-up sound: the intros, the look-ahead, then Coming up's look, the menu's last line
+        // after the pop-up sound: the intros, the look-ahead, Coming up's look, then Broadcast mode with its highlights and
+        // stats, the menu's last lines
         assertEquals(BoardMenu.M_POP_SOUND + 1, BoardMenu.M_INTROS);
         assertEquals(BoardMenu.M_INTROS + 1, BoardMenu.M_INTRO_NOW);
         assertEquals(BoardMenu.M_INTRO_NOW + 1, BoardMenu.M_LOOK_AHEAD);
         assertEquals(BoardMenu.M_LOOK_AHEAD + 1, BoardMenu.M_COMING_UP_LOOK);
-        assertEquals(BoardMenu.M_COMING_UP_LOOK + 1, BoardMenu.LINES);
+        assertEquals(BoardMenu.M_COMING_UP_LOOK + 1, BoardMenu.M_BROADCAST);
+        assertEquals(BoardMenu.M_BROADCAST + 1, BoardMenu.M_BREAK_CLIPS);
+        assertEquals(BoardMenu.M_BREAK_CLIPS + 1, BoardMenu.M_BREAK_STATS);
+        assertEquals(BoardMenu.M_BREAK_STATS + 1, BoardMenu.LINES);
     }
 
     @Test public void lookAheadForBreaksIsOnUnlessSwitchedOff() {
@@ -89,10 +93,14 @@ public class BreakIntrosMenuTest {
                 + " the break starts", BoardMenu.menuLines(m)[BoardMenu.M_LOOK_AHEAD]);
         m.lookAhead = false;
         assertEquals("Off", BoardMenu.value(m, BoardMenu.M_LOOK_AHEAD));
-        // with Break intros off it does nothing, and says so
+        // with Break intros off it still times the break's programme
         m.intros = false;
-        assertEquals("Only with Break intros on", BoardMenu.desc(m, BoardMenu.M_LOOK_AHEAD));
-        assertEquals("Look ahead for breaks:  ‹  Off  ›  ·  only with Break intros on",
+        assertEquals("Reads the picture a little before it shows, so an intro ends as the break starts",
+                BoardMenu.desc(m, BoardMenu.M_LOOK_AHEAD));
+        // with Broadcast mode off it does nothing, and says so
+        m.broadcast = false;
+        assertEquals("Only with Broadcast mode on", BoardMenu.desc(m, BoardMenu.M_LOOK_AHEAD));
+        assertEquals("Look ahead for breaks:  ‹  Off  ›  ·  only with Broadcast mode on",
                 BoardMenu.menuLines(m)[BoardMenu.M_LOOK_AHEAD]);
     }
 
