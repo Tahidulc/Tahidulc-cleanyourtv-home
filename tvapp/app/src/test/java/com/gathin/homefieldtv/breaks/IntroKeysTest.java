@@ -32,11 +32,12 @@ public class IntroKeysTest {
         assertEquals("facup", IntroKeys.of("", "English FA Cup"));
     }
 
-    @Test public void competitionsWithNoIntroOfTheirOwnBorrowOne() {
-        assertEquals(IntroKeys.FALLBACK, IntroKeys.of("eng.2", "English League Championship"));
-        assertEquals(IntroKeys.FALLBACK, IntroKeys.of("eng.league_cup", "English Carabao Cup"));
-        assertEquals(IntroKeys.FALLBACK, IntroKeys.of("fra.1", "French Ligue 1"));
-        assertEquals(IntroKeys.FALLBACK, IntroKeys.of("sco.1", "Scottish Premiership"));
+    @Test public void competitionsWithNoIntroOfTheirOwn() {
+        assertNull(IntroKeys.of("eng.2", "English League Championship"));
+        assertNull(IntroKeys.of("eng.league_cup", "English Carabao Cup"));
+        assertNull(IntroKeys.of("fra.1", "French Ligue 1"));
+        assertNull(IntroKeys.of("sco.1", "Scottish Premiership"));
+        assertNull(IntroKeys.of("", "AFC Champions League"));
         assertNull(IntroKeys.of(null, null));
         assertNull(IntroKeys.of((CompBug.Kind) null));
     }
