@@ -1,6 +1,7 @@
 package com.gathin.broadcast;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
@@ -73,13 +74,16 @@ public class ComingUpPosterRowTest {
         TimeZone.setDefault(was);
     }
 
-    @Test public void posterCardsAreALittleOverHalfTheScreenWideAndATapPressesOne() {
+    @Test public void posterCardsAreALittleOverHalfTheScreenWideAndATapPressesOne() throws Exception {
         Context c = RuntimeEnvironment.getApplication();
         float dp = c.getResources().getDisplayMetrics().density;
         List<ComingUp.Panel> pressed = new ArrayList<>();
-        ComingUpView v = row(c, madeUp(), ComingUp.POSTER, new HashSet<>(), null, pressed);
         int w = Math.round(411 * dp);
         float card = Math.max(ComingUpView.CARD_LEAST_DP, Math.min(ComingUpView.CARD_MOST_DP, 411 * 0.56f));
+        List<ComingUp.Panel> games = madeUp();
+        for (ComingUp.Panel p : games) photos(c, p, true, true);
+        ComingUpPhotos.warm(games, games.size(), card * dp / ComingUpPoster.W, 0f);
+        ComingUpView v = row(c, games, ComingUp.POSTER, new HashSet<>(), null, pressed);
         assertEquals("as tall as a poster card", Math.round(card * ComingUpPoster.H / ComingUpPoster.W * dp), v.getMeasuredHeight());
         assertTrue("a little over half the screen", card * dp > w * 0.5f && card * dp < w * 0.62f);
         // A tap in the first card's middle presses it.
@@ -91,6 +95,90 @@ public class ComingUpPosterRowTest {
         v.setLook(ComingUp.COMPACT);
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         assertEquals(Math.round(ComingUpArt.CARD_H * dp), v.getMeasuredHeight());
+    }
+
+    @Test public void aGameWithoutBothPlayersPhotosIsLeftOffThePosters() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        float dp = c.getResources().getDisplayMetrics().density;
+        float k = Math.max(ComingUpView.CARD_LEAST_DP, Math.min(ComingUpView.CARD_MOST_DP, 411 * 0.56f)) * dp / ComingUpPoster.W;
+        List<ComingUp.Panel> games = madeUp();
+        photos(c, games.get(0), true, true);
+        photos(c, games.get(1), true, false);
+        photos(c, games.get(2), true, true);
+        ComingUpPhotos.warm(games, games.size(), k, 0f);
+        assertTrue(ComingUpPhotos.ready(games.get(0), k, 0f));
+        assertFalse("one side without his photo: no crest in his place", ComingUpPhotos.ready(games.get(1), k, 0f));
+        assertEquals(2, ComingUpPhotos.withPhotos(games).size());
+        // A race (no clubs): as ever.
+        ComingUp.Panel race = new ComingUp.Panel();
+        race.sport = ComingUp.F1;
+        assertTrue(ComingUpPhotos.ready(race, k, 0f));
+        // The phone's row: only the games ready; the compact look (crests by design) all of them.
+        int[] told = {-1};
+        ComingUpView v = row(c, games, ComingUp.POSTER, new HashSet<>(), null, new ArrayList<>());
+        assertEquals(java.util.Arrays.asList("football:0", "football:2"), keys(v.panels()));
+        v.setLook(ComingUp.COMPACT);
+        assertEquals(3, v.panels().size());
+        v.setLook(ComingUp.POSTER);
+        assertEquals(2, v.panels().size());
+        // The missing photo comes and its half is made: the game comes in (the host told how many it shows).
+        v.setHost(new ComingUpView.Host() {
+            @Override public boolean isSet(ComingUp.Panel p) {
+                return false;
+            }
+
+            @Override public void press(ComingUp.Panel p) {
+            }
+
+            @Override public void closed() {
+            }
+
+            @Override public void shown(int n) {
+                told[0] = n;
+            }
+        });
+        photos(c, games.get(1), false, true);
+        ComingUpPhotos.warm(games, games.size(), k, 0f);
+        v.setLook(ComingUp.COMPACT);
+        v.setLook(ComingUp.POSTER);
+        shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(3, v.panels().size());
+        assertEquals(3, told[0]);
+        // Nothing ready: the pop-up doesn't come.
+        ComingUp.Panel none = madeUp().get(0);
+        ComingUpView pop = new ComingUpView(c, ComingUpView.POPUP, false);
+        pop.setSound(false);
+        pop.setLook(ComingUp.POSTER);
+        assertFalse(pop.show(java.util.Collections.singletonList(none)));
+        assertFalse(pop.isOut());
+    }
+
+    private static List<String> keys(List<ComingUp.Panel> list) {
+        List<String> out = new ArrayList<>();
+        for (ComingUp.Panel p : list) out.add(p.key);
+        return out;
+    }
+
+    /** Made-up match photos (one colour each, his eyes in their middle) put on a panel's sides as asked. */
+    private static void photos(Context c, ComingUp.Panel p, boolean home, boolean away) throws Exception {
+        File dir = new File(c.getCacheDir(), "row-test");
+        assertTrue(dir.isDirectory() || dir.mkdirs());
+        for (int s = 0; s < 2; s++) {
+            if (s == 0 ? !home : !away) continue;
+            String name = p.key.replace(':', '-') + (s == 0 ? "-home" : "-away");
+            File raw = new File(dir, name + "-raw.png");
+            Bitmap b = Bitmap.createBitmap(1200, 1800, Bitmap.Config.ARGB_8888);
+            b.eraseColor(s == 0 ? 0xFF00C000 : 0xFFC000C0);
+            try (FileOutputStream o = new FileOutputStream(raw)) {
+                b.compress(Bitmap.CompressFormat.PNG, 100, o);
+            }
+            b.recycle();
+            ComingUpPhotos.Found f = ComingUpPhotos.prepareFile(raw, new File(dir, name + ".jpg"), "https://example.invalid/" + name + ".jpg",
+                    true, "Made Up", ComingUpPhotos.MATCH, 0L, 1.6f, 600f, 500f, 120f);
+            assertNotNull(f);
+            if (s == 0) p.homePhoto = f;
+            else p.awayPhoto = f;
+        }
     }
 
     // ---- previews ----------------------------------------------------------------------------------------------------
@@ -113,11 +201,12 @@ public class ComingUpPosterRowTest {
         Pics pics = new Pics(root);
         int w = Math.round(411 * dp);
         for (String look : new String[]{ComingUp.COMPACT, ComingUp.POSTER}) {
-            ComingUpView v = row(c, games, look, set, pics, new ArrayList<>());
             if (ComingUp.poster(look)) {
+                // made ready first: the row shows a game only with its photos ready
                 float card = Math.max(ComingUpView.CARD_LEAST_DP, Math.min(ComingUpView.CARD_MOST_DP, w / dp * 0.56f));
                 ComingUpPhotos.warm(games, games.size(), card * dp / ComingUpPoster.W, 0f);
             }
+            ComingUpView v = row(c, games, look, set, pics, new ArrayList<>());
             int vh = v.getMeasuredHeight(), head = Math.round(56 * dp), foot = Math.round(24 * dp);
             Bitmap b = Bitmap.createBitmap(w, head + vh + foot, Bitmap.Config.ARGB_8888);
             Canvas cv = new Canvas(b);

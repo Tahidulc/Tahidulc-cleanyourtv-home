@@ -163,11 +163,25 @@ public class ComingUpShotsTest {
                 ComingUpShots.newsUrl("eng.1", "359"));
         assertEquals("", ComingUpShots.newsUrl("eng.1", "Arsenal"));
         assertEquals("", ComingUpShots.newsUrl("../x", "359"));
-        // a Premier League club's European night: its Premier League news too
-        assertEquals(Arrays.asList("https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/news?team=359&limit=50",
-                "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/news?team=359&limit=50"),
+        assertEquals("https://site.api.espn.com/apis/site/v2/sports/soccer/uefa.champions/news?limit=50",
+                ComingUpShots.leagueNewsUrl("uefa.champions"));
+        assertEquals("", ComingUpShots.leagueNewsUrl("../x"));
+        // a Premier League club's European night: its own news first (and its Premier League news), then every club's
+        // news in that competition, the Premier League's, Europe's and the two cups', each once
+        String site = "https://site.api.espn.com/apis/site/v2/sports/soccer/";
+        assertEquals(Arrays.asList(site + "uefa.champions/news?team=359&limit=50", site + "eng.1/news?team=359&limit=50",
+                site + "uefa.champions/news?limit=50", site + "eng.1/news?limit=50", site + "uefa.europa/news?limit=50",
+                site + "uefa.europa.conf/news?limit=50", site + "eng.league_cup/news?limit=50", site + "eng.fa/news?limit=50"),
                 ComingUpShots.feeds("uefa.champions", "359"));
-        assertEquals(1, ComingUpShots.feeds("eng.1", "359").size());
+        List<String> league = ComingUpShots.feeds("eng.1", "359");
+        assertEquals(site + "eng.1/news?team=359&limit=50", league.get(0));
+        assertEquals(7, league.size());
+        assertEquals(league.size(), new java.util.HashSet<>(league).size());
+        // a club from elsewhere: its news and its competition's
+        assertEquals(Arrays.asList(site + "esp.1/news?team=83&limit=50", site + "esp.1/news?limit=50"),
+                ComingUpShots.feeds("esp.1", "83"));
+        assertTrue("no club: nothing", ComingUpShots.feeds("eng.1", "").isEmpty());
+        assertEquals("ESPN gives fifty at most", 50, ComingUpShots.NEWS_MAX);
     }
 
     @Test public void aFaceIsNeverEnlargedPastTheLimit() {

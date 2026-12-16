@@ -25,10 +25,11 @@ import java.util.Locale;
  *   panel (380 x 600 design px, rounded 16, as ComingUpArt's; its focus ring RING out of it)
  *     ground    a deep purple-navy tinted toward the competition's colour, darker lower down; a soft light high behind
  *               each face; faint thin chevrons pointing in
- *     players   a photo each side (ComingUpPhotos: this season's match photo of a club's best-known player, else his
- *               official photo; a race's two leading drivers), his eyes on the eye line (EYE_HOME / EYE_AWAY, EYE_Y,
- *               ComingUpShots.EYE_GAP apart), clipped at the thin centre line and fading into the ground lower down; none,
- *               or one that would be enlarged more than ComingUpShots.MAX_UP: the side's crest in its half
+ *     players   a photo each side (ComingUpPhotos: this season's match photo of one of a club's players, only that;
+ *               a race's two leading drivers), his eyes on the eye line (EYE_HOME / EYE_AWAY, EYE_Y,
+ *               ComingUpShots.EYE_GAP apart), clipped at the thin centre line and fading into the ground lower down; a
+ *               football game is only put on a poster with both (ComingUpPhotos.ready); elsewhere none, or one that would
+ *               be enlarged more than ComingUpShots.MAX_UP: the side's crest in its half
  *     column    under the faces, COL_W wide: the competition's icon in white on its colour; each side's crest on a block
  *               of its kit's colour with diagonal stripes (on a disc of the other tone where the crest is mostly that
  *               colour itself, so it isn't lost); the day, the time (big, 24-hour) and the channel: its logo alone
@@ -442,7 +443,10 @@ public final class ComingUpPoster {
     private void mark(Canvas c, ComingUp.Panel d, float cx, float cy, float maxW, float maxH, float k, ComingUpArt.Pics pics) {
         float want = Math.max(96f, Math.max(maxW, maxH) * 1.4f * k);
         Bitmap logo = pic(pics, d.compLogo, want, want);
-        CompIcons.Icon ic = logo == null ? null : CompIcons.icon(logo, d.compSlug, d.comp);
+        // the Premier League's lion solid from its logo for light grounds (the dark one has it only outlined), as the
+        // scoreboards draw it
+        Bitmap light = CompIcons.wantsLight(d.compSlug, d.comp) ? pic(pics, CompIcons.lightUrl(d.compLogo), want, want) : null;
+        CompIcons.Icon ic = logo == null && light == null ? null : CompIcons.icon(logo, light, d.compSlug, d.comp);
         if (ic != null && ic.bitmap != null && !ic.bitmap.isRecycled()) {
             fitInto(c, ic.white ? ic.solidWhite() : ic.bitmap, cx - maxW / 2f, cy - maxH / 2f, maxW, maxH);
             return;

@@ -96,7 +96,12 @@ final class SportsScreen extends Screen implements DialogCard.Host {
     int pill = TODAY;
     /** The games the section shows (Live, Today, Tomorrow, Yesterday); today's every game; the other days' as read. */
     private List<SportsData.Item> items = new ArrayList<>(), today = new ArrayList<>();
-    /** Coming up on your channels (ComingUpTv: the games on the family's channels), the panel the remote is on. */
+    /**
+     * Coming up on your channels (ComingUpTv: the games on the family's channels): those read, those shown of them (the
+     * poster look: a football game only once both its players' match photos are ready, ComingUpPhotos.ready), the panel
+     * the remote is on.
+     */
+    private List<ComingUp.Panel> comingAll = new ArrayList<>();
     List<ComingUp.Panel> coming = new ArrayList<>();
     int comingFocus;
     private boolean comingAsking;
@@ -140,9 +145,30 @@ final class SportsScreen extends Screen implements DialogCard.Host {
 
     /** For previews and tests: Coming up's panels as if read. */
     void previewComing(List<ComingUp.Panel> list) {
-        coming = new ArrayList<>(list);
+        comingAll = new ArrayList<>(list);
+        coming = comingShownOf(comingAll);
         comingFocus = 0;
         if (hub != null) hub.laidOut();
+    }
+
+    /** The panels of list the row shows now: in the poster look the ones ready at the row's size (their halves asked for). */
+    private List<ComingUp.Panel> comingShownOf(List<ComingUp.Panel> list) {
+        if (!ComingUp.poster(BoardPrefs.comingUpLook(tv))) return new ArrayList<>(list);
+        float k = Ui.f(1f) * COMING_K;
+        return com.gathin.broadcast.ComingUpPhotos.ready(list, k, com.gathin.broadcast.ComingUpArt.RING * k);
+    }
+
+    /** The row's panels shown again from those read (a photo came, or went): the remote kept on its game; true when changed. */
+    boolean comingAgain() {
+        List<ComingUp.Panel> next = comingShownOf(comingAll);
+        if (next.equals(coming)) return false;
+        String was = comingFocus < coming.size() ? coming.get(comingFocus).key : "";
+        coming = next;
+        comingFocus = Math.max(0, Math.min(comingFocus, coming.size() - 1));
+        for (int i = 0; i < coming.size(); i++) if (coming.get(i).key.equals(was)) comingFocus = i;
+        if (zone == COMING && !comingShown()) zone = LIST;
+        if (hub != null) hub.laidOut();
+        return true;
     }
 
     /** Whether the page shows Coming up's row: on Live and Today, with games on the family's channels. */
@@ -172,7 +198,8 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             Exec.main(() -> {
                 comingAsking = false;
                 String was = comingFocus < coming.size() ? coming.get(comingFocus).key : "";
-                coming = new ArrayList<>(list);
+                comingAll = new ArrayList<>(list);
+                coming = comingShownOf(comingAll);
                 comingFocus = 0;
                 for (int i = 0; i < coming.size(); i++) if (coming.get(i).key.equals(was)) comingFocus = i;
                 if (zone == COMING && !comingShown()) zone = LIST;
@@ -1081,7 +1108,9 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         /** The poster look's drawing ("Coming up look": Poster), made the first time it is needed. */
         private com.gathin.broadcast.ComingUpPoster comingPoster;
         /** A side's photo found or made ready (ComingUpPhotos): the row looks again, drawing again the panels it changes. */
-        private final com.gathin.broadcast.ComingUpPhotos.Listener comingPhotos = this::invalidate;
+        private final com.gathin.broadcast.ComingUpPhotos.Listener comingPhotos = () -> {
+            if (!comingAgain()) invalidate();
+        };
         /** Each panel drawn (by its place in the row), and what for (focused, its reminder): drawn again when that changes. */
         private final Map<Integer, Bitmap> comingDrawn = new HashMap<>();
         private final Map<Integer, String> comingFor = new HashMap<>();
@@ -1165,7 +1194,13 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 String want = focused + "|" + set + "|" + p.live + "|" + poster
                         + (poster ? "|" + com.gathin.broadcast.ComingUpPhotos.state(p, k, com.gathin.broadcast.ComingUpArt.RING * k) : "");
                 Bitmap b = comingDrawn.get(i);
-                if (b == null || !want.equals(comingFor.get(i))) {
+                boolean redraw = b == null || !want.equals(comingFor.get(i));
+                if (redraw && poster && !com.gathin.broadcast.ComingUpPhotos.ready(p, k, com.gathin.broadcast.ComingUpArt.RING * k)) {
+                    // a player's half being made again: the poster as drawn kept till it is (never a crest in his place)
+                    if (b == null) continue;
+                    redraw = false;
+                }
+                if (redraw) {
                     if (b != null) b.recycle();
                     com.gathin.broadcast.ComingUpArt.Pics pics = (url, w, hh) -> Exec.inline ? null : Pics.get(url, w, hh, Pics.FIT, comingPics);
                     b = poster ? comingPoster.panel(p, k, focused, set, true, now, pics, false)

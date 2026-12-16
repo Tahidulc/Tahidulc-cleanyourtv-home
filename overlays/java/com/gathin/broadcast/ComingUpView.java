@@ -43,7 +43,9 @@ import java.util.Map;
  *
  * <p>In the poster look (setLook: ComingUp.POSTER) the panels are ComingUpPoster's, the same size and in the same places;
  * the phone's row has poster cards a little over half the screen wide (as tall as a poster is), a tap on one the same.
- * A panel is drawn again when a side's photo comes (ComingUpPhotos tells it), never while it moves.
+ * A panel is drawn again when a side's photo comes (ComingUpPhotos tells it), never while it moves. A football game is
+ * shown there only once both its players' match photos are ready (ComingUpPhotos.ready), never with a crest in a player's
+ * place: the pop-up leaves the others out (none left: it doesn't come), the row takes each in as its photos come.
  */
 public final class ComingUpView extends View {
     /** What it asks of the app. */
@@ -56,6 +58,11 @@ public final class ComingUpView extends View {
 
         /** It has gone (Back, its time, a game watched). */
         void closed();
+
+        /** The row's panels shown changed (the poster look takes a game in once its photos are ready): n now. */
+        default void shown(int n) {
+            // nothing to do
+        }
     }
 
     public static final int POPUP = 0, ROW = 1;
@@ -70,13 +77,14 @@ public final class ComingUpView extends View {
     /** The poster look's drawing (made the first time it is needed), and whether it is the look. */
     private ComingUpPoster poster;
     private boolean posterLook;
-    private final ComingUpPhotos.Listener photos = this::invalidate;
+    private final ComingUpPhotos.Listener photos = this::photosCame;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Paint bmp = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG), dim = new Paint(Paint.DITHER_FLAG);
     private final Map<Integer, Bitmap> drawn = new HashMap<>();
     private final Map<Integer, String> drawnFor = new HashMap<>();
     private final java.util.Set<Integer> missing = new java.util.HashSet<>();
-    private List<ComingUp.Panel> panels = new ArrayList<>();
+    /** The panels given, and those shown of them (the poster look: the ones ready, ComingUpPhotos.ready). */
+    private List<ComingUp.Panel> given = new ArrayList<>(), panels = new ArrayList<>();
     private Host host;
     private ComingUpArt.Pics pics;
     private ComingUp.Run run;
@@ -95,6 +103,8 @@ public final class ComingUpView extends View {
     private final Runnable check = this::check;
     /** The phone card's width (dp) and the px a dp; a TV panel's px a design px. */
     private float cardW = 300f, dp;
+    /** Whether the row has been measured (cardW its own; before then: from the screen's width). */
+    private boolean measuredCard;
 
     public ComingUpView(Context c, int mode, boolean tv) {
         super(c);
@@ -122,7 +132,10 @@ public final class ComingUpView extends View {
         if (p == posterLook) return;
         posterLook = p;
         forget();
-        if (mode == ROW) requestLayout();
+        if (mode == ROW) {
+            refilter();
+            requestLayout();
+        }
         invalidate();
     }
 
@@ -151,7 +164,8 @@ public final class ComingUpView extends View {
 
     /** The panels shown (the row's, or the pop-up's before show()). */
     public void setPanels(List<ComingUp.Panel> list) {
-        panels = list == null ? new ArrayList<>() : new ArrayList<>(list);
+        given = list == null ? new ArrayList<>() : new ArrayList<>(list);
+        panels = shown(given);
         forget();
         if (run != null) run = new ComingUp.Run(panels.size(), SystemClock.uptimeMillis());
         first = 0;
@@ -164,6 +178,43 @@ public final class ComingUpView extends View {
 
     public List<ComingUp.Panel> panels() {
         return new ArrayList<>(panels);
+    }
+
+    /** Pure of the network: the panels of list that are shown now (the poster look: ready, their halves asked for). */
+    private List<ComingUp.Panel> shown(List<ComingUp.Panel> list) {
+        if (!posterLook) return new ArrayList<>(list);
+        float pk = panelK();
+        return ComingUpPhotos.ready(list, pk, mode == ROW ? 0f : ComingUpArt.RING * pk);
+    }
+
+    /** A side's photo found or its half made: the row takes in the games now ready (or lets go of one no longer); drawn again. */
+    private void photosCame() {
+        if (mode == ROW && posterLook) refilter();
+        invalidate();
+    }
+
+    /** The row's panels shown again from those given, where they changed: the card in sight kept in sight. */
+    private void refilter() {
+        List<ComingUp.Panel> next = shown(given);
+        if (next.equals(panels)) return;
+        float step = slotW() + gap();
+        int at = step > 0f ? Math.round(offset / step) : 0;
+        ComingUp.Panel was = at >= 0 && at < panels.size() ? panels.get(at) : null;
+        panels = next;
+        forget();
+        int keep = was == null ? -1 : panels.indexOf(was);
+        offset = Math.max(0, Math.min(panels.size() - 1, keep >= 0 ? keep : at)) * step;
+        scroll.jump(offset);
+        if (run != null) {
+            run = new ComingUp.Run(panels.size(), SystemClock.uptimeMillis());
+            run.focus = Math.max(0, Math.round(offset / Math.max(1f, step)));
+        }
+        ringAt.jump(run == null ? 0f : run.focus);
+        // told after (it may be in the middle of measuring: the host shows or hides the row)
+        int n = panels.size();
+        if (host != null) h.post(() -> {
+            if (host != null) host.shown(n);
+        });
     }
 
     /** A panel's state changed (a reminder set or taken off): drawn again. */
@@ -200,7 +251,7 @@ public final class ComingUpView extends View {
 
     /** Up now with these (nothing to show: nothing happens; false). */
     public boolean show(List<ComingUp.Panel> list) {
-        if (list == null || list.isEmpty()) return false;
+        if (list == null || list.isEmpty() || shown(list).isEmpty()) return false;
         setPanels(list);
         long now = SystemClock.uptimeMillis();
         run = new ComingUp.Run(panels.size(), now);
@@ -345,8 +396,16 @@ public final class ComingUpView extends View {
      * of it).
      */
     private float k() {
-        if (tv) return getHeight() / 1080f * ComingUp.POP_SCALE;
-        return Math.min(getHeight() * 0.62f / (ComingUpArt.H + 2 * ComingUpArt.RING), getWidth() * 0.6f / (ComingUpArt.W + 2 * ComingUpArt.RING));
+        // not laid out yet (the pop-up before it comes): the screen's size
+        float w = getWidth() > 0 ? getWidth() : getResources().getDisplayMetrics().widthPixels;
+        float hh = getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
+        if (tv) return hh / 1080f * ComingUp.POP_SCALE;
+        return Math.min(hh * 0.62f / (ComingUpArt.H + 2 * ComingUpArt.RING), w * 0.6f / (ComingUpArt.W + 2 * ComingUpArt.RING));
+    }
+
+    /** A panel's px a design px as drawn (the row's card's, else the pop-up's): what a host makes its photos ready at. */
+    public float panelK() {
+        return mode == ROW ? cardK() : k();
     }
 
     private float slotW() {
@@ -355,7 +414,13 @@ public final class ComingUpView extends View {
 
     /** The phone's poster card's px a design px (its width cardW dp). */
     private float cardK() {
+        if (!measuredCard) cardW = cardWide(getResources().getDisplayMetrics().widthPixels);
         return cardW * dp / ComingUpPoster.W;
+    }
+
+    /** A poster card's width (dp) in a row w px wide: a little over half of it, between CARD_LEAST_DP and CARD_MOST_DP. */
+    private float cardWide(int w) {
+        return Math.max(CARD_LEAST_DP, Math.min(CARD_MOST_DP, w / dp * 0.56f));
     }
 
     private float gap() {
@@ -381,7 +446,12 @@ public final class ComingUpView extends View {
             int w = MeasureSpec.getSize(ws);
             if (posterLook) {
                 // a poster a little over half the screen wide, as tall as a poster is (the next one peeking in)
-                cardW = Math.max(CARD_LEAST_DP, Math.min(CARD_MOST_DP, w / dp * 0.56f));
+                float was = cardW;
+                cardW = cardWide(w);
+                boolean first = !measuredCard;
+                measuredCard = true;
+                // the cards' size known (or changed): the games ready at it
+                if (first || was != cardW) refilter();
                 setMeasuredDimension(w, Math.round(cardW * ComingUpPoster.H / ComingUpPoster.W * dp));
                 return;
             }
@@ -420,6 +490,10 @@ public final class ComingUpView extends View {
                 + (posterLook ? "|" + ComingUpPhotos.state(p, pk, pad) : "");
         Bitmap b = drawn.get(i);
         if (b != null && state.equals(drawnFor.get(i)) && !b.isRecycled()) return b;
+        if (posterLook && !ComingUpPhotos.ready(p, pk, pad)) {
+            // a player's half being made again (a new size): the poster as drawn kept till it is, else nothing yet
+            return b != null && !b.isRecycled() ? b : null;
+        }
         if (b != null) b.recycle();
         boolean[] miss = {false};
         ComingUpArt.Pics noted = pics == null ? null : (url, w, hh) -> {
@@ -530,6 +604,7 @@ public final class ComingUpView extends View {
             float a = Math.min(e, fade);
             if (a <= 0f) continue;
             Bitmap b = bitmap(i, tv && i == focus && !going);
+            if (b == null) continue;
             bmp.setAlpha(Math.round(255 * a));
             float dy = going ? (1f - fade) * rise * 0.5f : (1f - e) * rise;
             float lift = glide ? 1f + ComingUp.LIFT * ComingUp.lit(i, ring) : 1f;

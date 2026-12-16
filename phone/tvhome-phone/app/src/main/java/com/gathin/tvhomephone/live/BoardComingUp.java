@@ -3,6 +3,8 @@ package com.gathin.tvhomephone.live;
 import android.content.Context;
 
 import com.gathin.broadcast.ComingUp;
+import com.gathin.broadcast.ComingUpArt;
+import com.gathin.broadcast.ComingUpPhotos;
 import com.gathin.broadcast.ComingUpView;
 import com.gathin.tvhomephone.App;
 import com.gathin.tvhomephone.sports.ComingUpPhone;
@@ -87,6 +89,8 @@ final class BoardComingUp {
         gate.shown(g.id, which);
         reading = true;
         String watched = "game:" + g.id;
+        boolean poster = view.posterLook();
+        float k = view.panelK();
         App.io.execute(() -> {
             List<ComingUp.Panel> all;
             try {
@@ -94,7 +98,11 @@ final class BoardComingUp {
             } catch (RuntimeException e) {
                 all = Collections.emptyList();
             }
-            List<ComingUp.Panel> pick = ComingUp.pick(all, Collections.singleton(watched), System.currentTimeMillis(), ComingUp.MAX);
+            // The posters: only the games with both players' match photos (never a crest in a player's place), their
+            // halves made here; none: it doesn't come.
+            List<ComingUp.Panel> pick = ComingUp.pick(poster ? ComingUpPhotos.withPhotos(all) : all, Collections.singleton(watched),
+                    System.currentTimeMillis(), ComingUp.MAX);
+            if (poster && !pick.isEmpty()) ComingUpPhotos.warm(pick, pick.size(), k, ComingUpArt.RING * k);
             App.main.post(() -> {
                 reading = false;
                 Game now2 = host.game();

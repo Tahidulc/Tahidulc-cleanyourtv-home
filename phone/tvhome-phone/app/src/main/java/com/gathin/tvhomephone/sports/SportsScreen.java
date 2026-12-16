@@ -223,6 +223,12 @@ final class SportsScreen {
             @Override public void closed() {
                 // a row: always there
             }
+
+            @Override public void shown(int n) {
+                // the poster look: a game taken in once both its players' photos are ready (none yet: no row)
+                Section s = sections.get("upnext");
+                if (s != null) s.box.setVisibility(n == 0 ? View.GONE : View.VISIBLE);
+            }
         });
         next.box.addView(upNext, next.box.indexOfChild(next.body), new LinearLayout.LayoutParams(-1, -2));
         section("clubs", "Your clubs", null, null);
@@ -1091,7 +1097,8 @@ final class SportsScreen {
         // the look as chosen now (the board's menu: Coming up look)
         upNext.setLook(ComingUpPhone.look(upNext.getContext()));
         upNext.setPanels(panels);
-        s.box.setVisibility(panels == null || panels.isEmpty() ? View.GONE : View.VISIBLE);
+        // the poster look shows only the games with both players' photos ready (upNext.panels()): none, no row
+        s.box.setVisibility(upNext.panels().isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     // ---- football coming up ----------------------------------------------------------------------------------------

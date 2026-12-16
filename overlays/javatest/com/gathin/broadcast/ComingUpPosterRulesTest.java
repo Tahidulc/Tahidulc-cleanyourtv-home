@@ -131,6 +131,33 @@ public class ComingUpPosterRulesTest {
         assertNull(ComingUpPhotos.sideKey(null, false));
     }
 
+    @Test public void aClubIsShownOnlyByAMatchPhotoNeverAnOfficialOne() {
+        ComingUpPhotos.Found match = new ComingUpPhotos.Found("m.jpg", "https://example.invalid/m.jpg", "Made Up", ComingUpPhotos.MATCH,
+                300f, 250f, 120f, 600, 1500, true, 1L);
+        ComingUpPhotos.Found official = new ComingUpPhotos.Found("o.png", "https://example.invalid/o.png", "Made Up",
+                ComingUpPhotos.OFFICIAL, 250f, 200f, 90f, 500, 500, false, 0L);
+        assertTrue(ComingUpPhotos.usable("club|9001", match));
+        assertFalse("a club's official photo kept from before: looked for again", ComingUpPhotos.usable("club|9001", official));
+        assertTrue("a driver's own cut-out", ComingUpPhotos.usable("who|made up driver", official));
+        assertFalse(ComingUpPhotos.usable("club|9001", null));
+        // A football game needs both its players' photos before it is on a poster; a race doesn't.
+        ComingUp.Panel game = new ComingUp.Panel();
+        game.sport = ComingUp.FOOTBALL;
+        game.compSlug = "eng.1";
+        game.homeTeam = "9001";
+        game.awayTeam = "9002";
+        game.homePhoto = match;
+        ComingUp.Panel race = new ComingUp.Panel();
+        race.sport = ComingUp.F1;
+        assertTrue(ComingUpPhotos.clubs(game));
+        assertFalse(ComingUpPhotos.clubs(race));
+        assertEquals(Arrays.asList(race), ComingUpPhotos.withPhotos(Arrays.asList(game, race)));
+        game.awayPhoto = match;
+        assertEquals(Arrays.asList(game, race), ComingUpPhotos.withPhotos(Arrays.asList(game, race)));
+        assertEquals("a side's photo fetched at most TRIES times a player", 6, ComingUpPhotos.TRIES);
+        assertTrue(ComingUpPhotos.FETCHES >= 2 * ComingUpPhotos.TRIES);
+    }
+
     @Test public void aCrestMostlyItsKitsOwnColourIsLost() {
         int kit = 0xFFD11317, red = 0xFFC8102E, white = 0xFFFFFFFF, gold = 0xFFDBA111, navy = 0xFF061922;
         int[] bird = new int[100];

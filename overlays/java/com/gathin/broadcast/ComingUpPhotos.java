@@ -45,15 +45,17 @@ import java.util.function.BooleanSupplier;
  * The poster look's photos (ComingUpPoster: two players' faces either side of its centre column), found and made ready off
  * the main thread, only while the poster look is on, never while the app is opening or a channel is starting.
  *
- * <p>A football side: its best-known players from its ESPN roster (the top scorer first: FixturePosters.choose), and for
- * each the newest of this season's match photos in ESPN's news that names him first as one of his club's (ComingUpShots):
- * only that one photo is fetched (streamed to the cache, at most 2 MB a second, stopped if a channel starts), decoded at
- * the size needed, his face found in a smaller copy (Android's FaceDetector, built in), and kept trimmed to what a
- * poster's half can show, at most about 1600 px along its longer side, in the app's cache. A photo whose face would have
- * to be enlarged more than ComingUpShots.MAX_UP on the biggest poster this device draws is passed over, as is one where
- * two faces are as big. None: his official photo (the Premier League's own 500 x 500, else TheSportsDB's cut-out), the
- * same tests; none of those either, the club's crest stands in (the poster's own). Each side is looked at again once a
- * day, so the photo is the latest. A race's two drivers: their own cut-outs, the same tests.
+ * <p>A football side: its outfield players from its ESPN roster, the best-known first (the top scorer first:
+ * FixturePosters.choose), and for each the newest of this season's match photos in ESPN's news (the club's and its
+ * competitions': ComingUpShots.feeds) that names him first as one of his club's (ComingUpShots): only those photos are
+ * fetched, one at a time (streamed to the cache, at most 2 MB a second, stopped if a channel starts), at most TRIES a
+ * player and FETCHES a side, decoded at the size needed, his face found in a smaller copy (Android's FaceDetector, built
+ * in), and kept trimmed to what a poster's half can show, at most about 1600 px along its longer side, in the app's cache.
+ * A photo whose face would have to be enlarged more than ComingUpShots.MAX_UP on the biggest poster this device draws is
+ * passed over, as is one where two faces are as big, or one without his whole head. Only a match photo will do: never an
+ * official headshot (one kept from before is looked for again), and a game with a side without one is left off the
+ * posters (ready()). Each side is looked at again once a day, so the photo is the latest. A race's two drivers: their own
+ * cut-outs, the same tests.
  *
  * <p>Each half of a poster (its edge to its centre line, its top to its bar) is made once a size on a background thread:
  * the photo placed by his eyes exactly as the cut-outs are (ComingUpPoster.EYE_HOME, EYE_AWAY, EYE_Y, ComingUpShots.EYE_GAP), clipped
@@ -126,8 +128,12 @@ public final class ComingUpPhotos {
     static final int LOOK_PX = 800, KEEP_PX = 1600;
     /** A face this confident at least; a second face this big beside his: whose photo it is isn't sure. */
     static final float MIN_CONFIDENCE = 0.4f, SECOND_FACE = 0.75f;
-    /** How many photos one side may fetch in a look (the rest: tomorrow's). */
-    static final int TRIES = 3;
+    /** How many of a player's photos are fetched in a look, and how many a side's in all (the rest: tomorrow's). */
+    static final int TRIES = 6, FETCHES = 12;
+    /** A competition's news read once for all its clubs this long. */
+    static final long FEED_MS = 30 * 60_000L;
+    /** Where a side's photo came from: a match photo (a club's only kind), an official cut-out (a driver's). */
+    static final String MATCH = "ESPN match photo", OFFICIAL = "official photo";
     /** The halves kept in memory, in bytes. */
     static final int HALVES_BYTES = 14 << 20;
 
@@ -212,6 +218,52 @@ public final class ComingUpPhotos {
         return o instanceof Found ? (Found) o : null;
     }
 
+    /** Pure: whether a side's photo as kept may stand for it: a club's only a match photo (an official one: looked for again). */
+    static boolean usable(String key, Found f) {
+        if (f == null) return false;
+        return key == null || !key.startsWith("club|") || f.opaque && MATCH.equals(f.source);
+    }
+
+    /** Pure: a football game, whose posters show its two clubs' players (a club side either side: their photos are needed). */
+    static boolean clubs(ComingUp.Panel p) {
+        if (p == null || !ComingUp.FOOTBALL.equals(p.sport)) return false;
+        String h = sideKey(p, false), a = sideKey(p, true);
+        return (h == null || h.startsWith("club|")) && (a == null || a.startsWith("club|"));
+    }
+
+    /**
+     * Whether a panel may be on a poster now: a football game only once both its sides have their match photo and its
+     * half is made at k (pad as half(); asked for when it isn't), never with a crest in a player's place; anything else
+     * (a race, a match of people's sport) always. Any thread (it only looks, and asks).
+     */
+    public static boolean ready(ComingUp.Panel p, float k, float pad) {
+        if (p == null) return false;
+        if (!clubs(p)) return true;
+        boolean ok = true;
+        for (boolean away : new boolean[]{false, true}) {
+            Found f = found(p, away);
+            if (f == null || !usable(sideKey(p, away), f) || half(f, away, k, pad) == null) ok = false;
+        }
+        return ok;
+    }
+
+    /** The panels ready() for a poster at k, in their order. */
+    public static List<ComingUp.Panel> ready(List<ComingUp.Panel> panels, float k, float pad) {
+        List<ComingUp.Panel> out = new ArrayList<>();
+        if (panels != null) for (ComingUp.Panel p : panels) if (ready(p, k, pad)) out.add(p);
+        return out;
+    }
+
+    /** The panels that may come on a poster once their halves are made: a football game only with both its match photos. */
+    public static List<ComingUp.Panel> withPhotos(List<ComingUp.Panel> panels) {
+        List<ComingUp.Panel> out = new ArrayList<>();
+        if (panels == null) return out;
+        for (ComingUp.Panel p : panels) {
+            if (!clubs(p) || found(p, false) != null && found(p, true) != null) out.add(p);
+        }
+        return out;
+    }
+
     /**
      * Each panel's sides' photos as found so far put on it (homePhoto, awayPhoto), and the sides not looked at today asked
      * for (only while the look is on). Off the main thread (it reads the store).
@@ -229,7 +281,8 @@ public final class ComingUpPhotos {
                 if (key != null) {
                     rec = record(store, key);
                     f = rec == null ? null : Found.unpack(rec.optJSONObject("found"));
-                    if (f != null && !new File(f.file).isFile()) f = null;
+                    // a club's official photo from before: not one any more, looked for again (below)
+                    if (f != null && (!usable(key, f) || !new File(f.file).isFile())) f = null;
                     if (rec != null) LATEST.put(key, f == null ? NONE : f);
                 }
                 if (away) p.awayPhoto = f;
@@ -256,7 +309,7 @@ public final class ComingUpPhotos {
     }
 
     /** One side's lookup, as asked. */
-    private static final class Job {
+    static final class Job {
         String key, league, team, club, who;
         final List<String> own = new ArrayList<>();
     }
@@ -339,9 +392,6 @@ public final class ComingUpPhotos {
         /** The photo at url streamed into to (at most max bytes); false when it could not be (or was stopped). */
         boolean download(String url, File to, int max);
 
-        /** A player's official photos, the best first (the Premier League's 500 x 500, TheSportsDB's cut-out). */
-        List<String> official(String player, String club, String team);
-
         /** His face in a copy: {middle x, middle y, eyes apart, confidence, faces, the next biggest's eyes apart}; null none. */
         float[] face(Bitmap copy, boolean opaque);
     }
@@ -351,8 +401,8 @@ public final class ComingUpPhotos {
         if (!waitQuiet() || !on) return false;
         SharedPreferences store = store(app);
         JSONObject had = record(store, j.key);
-        Found was = had == null ? null : Found.unpack(had.optJSONObject("found"));
-        if (was != null && !new File(was.file).isFile()) was = null;
+        Found kept = had == null ? null : Found.unpack(had.optJSONObject("found"));
+        Found was = kept != null && usable(j.key, kept) && new File(kept.file).isFile() ? kept : null;
         Found f;
         boolean[] failed = {false};
         if (j.who != null && !j.who.isEmpty()) f = person(app, w, j, was, failed);
@@ -367,12 +417,15 @@ public final class ComingUpPhotos {
         }
         store.edit().putString(j.key, rec.toString()).apply();
         LATEST.put(j.key, f == null ? NONE : f);
-        if (was != null && (f == null || !was.file.equals(f.file))) forgetFile(store, was.file, j.key);
+        if (kept != null && (f == null || !kept.file.equals(f.file))) forgetFile(store, kept.file, j.key);
         tell();
         return true;
     }
 
-    /** A club's side: its stars' newest match photos, else their official ones. */
+    /**
+     * A club's side: its outfield players' newest match photos, the best-known first (at most TRIES a player, FETCHES in
+     * all); null when none will do (its games then stay off the posters). Never an official photo.
+     */
     private static Found club(Context app, World w, Job j, Found was, boolean[] failed) {
         String roster = w.json(FixturePosters.rosterUrl("soccer/" + j.league, j.team));
         // a cup's or Europe's roster not there: a Premier League club's own league's
@@ -383,34 +436,70 @@ public final class ComingUpPhotos {
             failed[0] = true;
             return null;
         }
-        List<FixturePosters.Starter> stars = FixturePosters.choose(null, null, FixturePosters.roster(roster), 3);
+        List<FixturePosters.Starter> players = FixturePosters.choose(null, null, FixturePosters.roster(roster), Integer.MAX_VALUE);
         String club = ComingUpShots.rosterClub(roster);
         if (club.isEmpty()) club = j.club;
         List<List<ComingUpShots.Shot>> lists = new ArrayList<>();
-        for (String feed : ComingUpShots.feeds(j.league, j.team)) {
-            String got = w.json(feed);
-            if (got == null) failed[0] = true;
-            else lists.add(ComingUpShots.shots(got));
+        List<String> feeds = ComingUpShots.feeds(j.league, j.team);
+        for (int i = 0; i < feeds.size(); i++) {
+            List<ComingUpShots.Shot> got = feed(w, feeds.get(i));
+            // the club's own news must be read; a competition's not read is only fewer photos
+            if (got == null) {
+                if (i == 0) failed[0] = true;
+            } else {
+                lists.add(got);
+            }
         }
         List<ComingUpShots.Shot> all = ComingUpShots.merge(lists);
         long now = System.currentTimeMillis();
-        int tries = 0;
-        for (FixturePosters.Starter s : stars) {
+        int fetched = 0;
+        for (FixturePosters.Starter s : players) {
+            int tries = 0;
             for (ComingUpShots.Shot shot : ComingUpShots.his(all, s.name, club, now)) {
                 if (was != null && shot.url.equals(was.url)) return was;
-                if (tries++ >= TRIES) break;
-                Found f = prepare(app, w, shot.url, true, s.name, "ESPN match photo", shot.at, failed);
+                if (tries++ >= TRIES || fetched >= FETCHES) break;
+                fetched++;
+                Found f = prepare(app, w, shot.url, true, s.name, MATCH, shot.at, failed);
                 if (f != null) return f;
             }
-        }
-        for (FixturePosters.Starter s : stars) {
-            for (String url : w.official(s.name, club, j.team)) {
-                if (was != null && url.equals(was.url)) return was;
-                Found f = prepare(app, w, url, false, s.name, "official photo", 0L, failed);
-                if (f != null) return f;
-            }
+            if (fetched >= FETCHES) break;
         }
         return null;
+    }
+
+    /** A competition's news read this while (each club of it looked at reads it once), by its address. */
+    private static final Map<String, Object[]> FEEDS = new HashMap<>();
+
+    /** A feed's photos: read now, or as read within FEED_MS; null when it could not be read. */
+    private static List<ComingUpShots.Shot> feed(World w, String url) {
+        long now = System.currentTimeMillis();
+        synchronized (FEEDS) {
+            Object[] had = FEEDS.get(url);
+            if (had != null && now - (Long) had[0] < FEED_MS) return copies(had[1]);
+        }
+        String got = w.json(url);
+        if (got == null) return null;
+        List<ComingUpShots.Shot> shots = ComingUpShots.shots(got);
+        synchronized (FEEDS) {
+            if (FEEDS.size() > 24) FEEDS.clear();
+            FEEDS.put(url, new Object[]{now, shots});
+        }
+        return copies(shots);
+    }
+
+    /** A feed's photos for one side (merge adds words to its first list's: the kept ones stay as read). */
+    @SuppressWarnings("unchecked")
+    private static List<ComingUpShots.Shot> copies(Object kept) {
+        List<ComingUpShots.Shot> out = new ArrayList<>();
+        for (ComingUpShots.Shot s : (List<ComingUpShots.Shot>) kept) out.add(s.copy());
+        return out;
+    }
+
+    /** Tests: the competitions' news read let go. */
+    static void forgetFeeds() {
+        synchronized (FEEDS) {
+            FEEDS.clear();
+        }
     }
 
     /** A driver's side: his own cut-outs, the best first. */
@@ -418,7 +507,7 @@ public final class ComingUpPhotos {
         for (String url : j.own) {
             if (url == null || url.isEmpty()) continue;
             if (was != null && url.equals(was.url)) return was;
-            Found f = prepare(app, w, url, false, j.who, "official photo", 0L, failed);
+            Found f = prepare(app, w, url, false, j.who, OFFICIAL, 0L, failed);
             if (f != null) return f;
         }
         return null;
@@ -655,7 +744,7 @@ public final class ComingUpPhotos {
         }
     }
 
-    /** The world on the device: ESPN's feeds and photos (as "Mozilla/5.0"), the official photos' lookups, FaceDetector. */
+    /** The world on the device: ESPN's feeds and photos (as "Mozilla/5.0"), FaceDetector. */
     static World live(Context app) {
         return new World() {
             @Override public String json(String url) {
@@ -673,17 +762,6 @@ public final class ComingUpPhotos {
                 } catch (Exception e) {
                     return false;
                 }
-            }
-
-            @Override public List<String> official(String player, String club, String team) {
-                List<String> out = new ArrayList<>();
-                String pl = LineupSources.premierLeaguePhoto(app, player, LineupSources.clubFor(club, team));
-                if (pl != null) out.add(FixturePosters.bigger(pl));
-                if (!LineupSources.cooling()) {
-                    LineupSources.Cutout cut = LineupSources.cutout(app, player, club, team);
-                    if (cut != null && cut.url != null && !cut.url.isEmpty()) out.add(FixturePosters.bigger(cut.url));
-                }
-                return out;
             }
 
             @Override public float[] face(Bitmap copy, boolean opaque) {
