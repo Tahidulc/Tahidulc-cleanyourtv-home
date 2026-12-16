@@ -38,9 +38,10 @@ import java.util.List;
  *
  * The remote: on a camera that can turn (TapoPtz: the C200, C210, C500...), the arrows move it, as long as they are held,
  * a small arrow flashing at that edge of the screen; on a fixed camera they only bring the corner back. OK opens a row of
- * options at the foot: HD or SD (remembered per camera), Sound on or off (remembered per camera, on at first; the
- * speaker in the corner says which), and Change details (the setup form); Left and Right along it, OK to pick, Back,
- * Up or Down to close it. Menu opens the setup form straight away; Back closes. When the camera can't be reached, a
+ * options at the foot: Talk (only when the camera's TP-Link password is given: TapoTalk), HD or SD (remembered per
+ * camera), Sound on or off (remembered per camera, on at first; the speaker in the corner says which), and Change
+ * details (the setup form); Left and Right along it, OK to pick, Back, Up or Down to close it. While talking a red pill
+ * shows how loud the TV hears you, the camera's own sound is off, and OK or Back stops (it stops by itself after 60 s). Menu opens the setup form straight away; Back closes. When the camera can't be reached, a
  * card says what went wrong (the password, the Wi-Fi, RTSP not set up) and what to check; OK tries again, Up or Down
  * try the other quality.
  *
@@ -72,6 +73,16 @@ public final class TapoLiveActivity extends Activity {
     /** The arrows at the screen's edges, flashing while the camera turns: up, down, left, right. */
     private final ImageView[] arrows = new ImageView[4];
     private final Runnable closeOptions = () -> showOptions(false);
+    /** The options, in the row's order: Talk first when this camera can talk (a TP-Link password given). */
+    private static final int OPT_TALK = 0, OPT_QUALITY = 1, OPT_SOUND = 2, OPT_DETAILS = 3;
+    /** Talking through the camera: its session (null when not talking), the red pill with its meter, a short message. */
+    private TapoTalk talk;
+    private boolean talking;
+    private LinearLayout talkPill;
+    private TextView talkWords, notice;
+    private final View[] bars = new View[5];
+    private final Runnable hideNotice = () -> { if (notice != null) notice.setVisibility(View.GONE); };
+    private static final int ASK_MIC = 41;
     private int videoW, videoH;
     private float videoRatio = 16f / 9f;
 
@@ -154,6 +165,7 @@ public final class TapoLiveActivity extends Activity {
     protected void onStop() {
         super.onStop();
         watching = null;
+        stopTalk();
         if (ptz != null) ptz.stop();
         release();
         // Nothing to come back to: the next OK on the tile opens it afresh.
@@ -163,6 +175,7 @@ public final class TapoLiveActivity extends Activity {
     @Override
     protected void onDestroy() {
         main.removeCallbacksAndMessages(null);
+        stopTalk();
         if (ptz != null) ptz.close();
         release();
         super.onDestroy();
@@ -255,7 +268,7 @@ public final class TapoLiveActivity extends Activity {
         options.setGravity(Gravity.CENTER_VERTICAL);
         options.setPadding(look.px(12), look.px(12), look.px(12), look.px(12));
         options.setBackground(look.fill(34, TapoLook.NAVY));
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             LinearLayout b = new LinearLayout(this);
             b.setGravity(Gravity.CENTER_VERTICAL);
             b.setPadding(look.px(22), look.px(12), look.px(26), look.px(12));
@@ -273,6 +286,49 @@ public final class TapoLiveActivity extends Activity {
         FrameLayout.LayoutParams ol = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         ol.bottomMargin = look.px(44);
         root.addView(options, ol);
+
+        // While talking: a red pill at the foot, "Talking…", a meter of how loud, and the keys that stop it.
+        talkPill = new LinearLayout(this);
+        talkPill.setGravity(Gravity.CENTER_VERTICAL);
+        talkPill.setPadding(look.px(22), look.px(14), look.px(26), look.px(14));
+        talkPill.setBackground(look.fill(32, TapoLook.RED));
+        ImageView mic = new ImageView(this);
+        mic.setImageResource(R.drawable.ic_mic);
+        mic.setColorFilter(Color.WHITE);
+        talkPill.addView(mic, new LinearLayout.LayoutParams(look.px(28), look.px(28)));
+        talkWords = look.text(21, true, Color.WHITE);
+        LinearLayout.LayoutParams twl = new LinearLayout.LayoutParams(-2, -2);
+        twl.leftMargin = look.px(12);
+        talkPill.addView(talkWords, twl);
+        LinearLayout meter = new LinearLayout(this);
+        meter.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < bars.length; i++) {
+            View bar = new View(this);
+            bar.setBackground(look.fill(3, Color.WHITE));
+            bar.setAlpha(0.3f);
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(look.px(6), look.px(10 + i * 4));
+            bl.leftMargin = look.px(i == 0 ? 16 : 5);
+            meter.addView(bar, bl);
+            bars[i] = bar;
+        }
+        talkPill.addView(meter, new LinearLayout.LayoutParams(-2, look.px(28)));
+        TextView stopKeys = look.text(17, false, 0xE6FFFFFF);
+        Keys.set(stopKeys, "OK or Back  stop");
+        LinearLayout.LayoutParams skl = new LinearLayout.LayoutParams(-2, -2);
+        skl.leftMargin = look.px(20);
+        talkPill.addView(stopKeys, skl);
+        talkPill.setVisibility(View.GONE);
+        FrameLayout.LayoutParams tpl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        tpl.bottomMargin = look.px(48);
+        root.addView(talkPill, tpl);
+
+        notice = look.text(19, false, Color.WHITE);
+        notice.setPadding(look.px(24), look.px(12), look.px(24), look.px(12));
+        notice.setBackground(look.fill(24, 0xCC000000));
+        notice.setVisibility(View.GONE);
+        FrameLayout.LayoutParams nl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        nl.bottomMargin = look.px(120);
+        root.addView(notice, nl);
 
         connecting = new LinearLayout(this);
         connecting.setOrientation(LinearLayout.VERTICAL);
@@ -323,13 +379,16 @@ public final class TapoLiveActivity extends Activity {
     private void hintWords() {
         if (hint == null) return;
         Keys.set(hint, canMove ? "◀ ▲ ▼ ▶  move the camera    ·    OK  options    ·    Back  close"
-                : "OK  options (HD / SD, sound)    ·    Menu  change the camera    ·    Back  close");
+                : (cam != null && cam.canTalk() ? "OK  options (talk, HD / SD, sound)" : "OK  options (HD / SD, sound)")
+                        + "    ·    Menu  change the camera    ·    Back  close");
     }
 
     private void paintSpeaker() {
         if (speaker == null) return;
-        speaker.setImageResource(soundOn ? R.drawable.ic_speaker : R.drawable.ic_speaker_off);
-        speaker.setContentDescription(soundOn ? "Sound on" : "Sound off");
+        // The camera's sound is off while talking, whatever the choice.
+        boolean on = soundOn && !talking;
+        speaker.setImageResource(on ? R.drawable.ic_speaker : R.drawable.ic_speaker_off);
+        speaker.setContentDescription(on ? "Sound on" : "Sound off");
     }
 
     /** The options row up or away; its buttons say what each would do now, the focused one white. */
@@ -343,21 +402,36 @@ public final class TapoLiveActivity extends Activity {
         }
         hint.setVisibility(View.GONE);
         options.setVisibility(View.VISIBLE);
-        String[] words = {hd ? "Switch to SD" : "Switch to HD", soundOn ? "Sound off" : "Sound on", "Change details"};
-        int[] icons = {R.drawable.ic_v2_play, soundOn ? R.drawable.ic_speaker_off : R.drawable.ic_speaker, R.drawable.ic_settings};
-        for (int i = 0; i < 3; i++) {
+        int[] order = optionOrder();
+        if (optIdx >= order.length) optIdx = order.length - 1;
+        for (int i = 0; i < options.getChildCount(); i++) {
             LinearLayout b = (LinearLayout) options.getChildAt(i);
+            if (i >= order.length) {
+                b.setVisibility(View.GONE);
+                continue;
+            }
+            b.setVisibility(View.VISIBLE);
+            String[] words = {"Talk", hd ? "Switch to SD" : "Switch to HD", soundOn ? "Sound off" : "Sound on", "Change details"};
+            int[] icons = {R.drawable.ic_mic, R.drawable.ic_v2_play, soundOn ? R.drawable.ic_speaker_off : R.drawable.ic_speaker,
+                    R.drawable.ic_settings};
+            int o = order[i];
             boolean f = i == optIdx;
             b.setBackground(look.fill(24, f ? 0xF2FFFFFF : 0x00000000));
             ImageView ic = (ImageView) b.getChildAt(0);
-            ic.setImageResource(icons[i]);
+            ic.setImageResource(icons[o]);
             ic.setColorFilter(f ? 0xFF111214 : Color.WHITE);
             TextView t = (TextView) b.getChildAt(1);
-            t.setText(words[i]);
+            t.setText(words[o]);
             t.setTextColor(f ? 0xFF111214 : Color.WHITE);
         }
         // Left alone, it goes again after a while.
         main.postDelayed(closeOptions, 8_000L);
+    }
+
+    /** The options the row has for this camera, in its order. */
+    private int[] optionOrder() {
+        return cam != null && cam.canTalk() ? new int[]{OPT_TALK, OPT_QUALITY, OPT_SOUND, OPT_DETAILS}
+                : new int[]{OPT_QUALITY, OPT_SOUND, OPT_DETAILS};
     }
 
     private boolean optionsOpen() {
@@ -366,15 +440,20 @@ public final class TapoLiveActivity extends Activity {
 
     /** OK on an option. */
     private void pickOption() {
-        switch (optIdx) {
-            case 0:
+        int[] order = optionOrder();
+        switch (order[Math.min(optIdx, order.length - 1)]) {
+            case OPT_TALK:
+                showOptions(false);
+                askTalk();
+                break;
+            case OPT_QUALITY:
                 switchQuality();
                 showOptions(true);
                 break;
-            case 1:
+            case OPT_SOUND:
                 soundOn = !soundOn;
                 TapoCameras.sound(this, cam.name, soundOn);
-                if (player != null) player.setVolume(soundOn ? 1f : 0f);
+                if (player != null) player.setVolume(soundOn && !talking ? 1f : 0f);
                 paintSpeaker();
                 showOptions(true);
                 break;
@@ -478,6 +557,8 @@ public final class TapoLiveActivity extends Activity {
 
     // ---- the player ------------------------------------------------------------------------------------------------
 
+    /** Media3's RTSP source and load control are marked unstable API; the launcher pins Media3's version. */
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
     private void start() {
         release();
         pictured = false;
@@ -491,7 +572,7 @@ public final class TapoLiveActivity extends Activity {
                 .build();
         ExoPlayer p = new ExoPlayer.Builder(this).setLoadControl(load).build();
         player = p;
-        p.setVolume(soundOn ? 1f : 0f);
+        p.setVolume(soundOn && !talking ? 1f : 0f);
         if (noSound) {
             p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build());
@@ -580,6 +661,7 @@ public final class TapoLiveActivity extends Activity {
     public boolean onKeyDown(int code, KeyEvent e) {
         if (cam == null) return super.onKeyDown(code, e);
         boolean trouble = problem != null && problem.getVisibility() == View.VISIBLE;
+        if (talking && (code == KeyEvent.KEYCODE_BACK || isOk(code))) return true;
         if (code == KeyEvent.KEYCODE_BACK) return optionsOpen() || super.onKeyDown(code, e);
         if (isArrow(code) && !optionsOpen() && !trouble) {
             // A held arrow turns the camera, the remote repeating the key while it is held.
@@ -595,6 +677,10 @@ public final class TapoLiveActivity extends Activity {
     public boolean onKeyUp(int code, KeyEvent e) {
         if (cam == null) return super.onKeyUp(code, e);
         boolean trouble = problem != null && problem.getVisibility() == View.VISIBLE;
+        if (talking && (code == KeyEvent.KEYCODE_BACK || isOk(code))) {
+            stopTalk();
+            return true;
+        }
         if (optionsOpen()) {
             switch (code) {
                 case KeyEvent.KEYCODE_DPAD_LEFT:
@@ -637,6 +723,101 @@ public final class TapoLiveActivity extends Activity {
             return true;
         }
         return super.onKeyUp(code, e);
+    }
+
+    // ---- talking through the camera (TapoTalk) ---------------------------------------------------------------------
+
+    /** Talk picked: the microphone asked for the first time, then the talk. */
+    private void askTalk() {
+        if (cam == null || !cam.canTalk() || talking) return;
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, ASK_MIC);
+            return;
+        }
+        startTalk();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] asked, int[] given) {
+        super.onRequestPermissionsResult(code, asked, given);
+        if (code != ASK_MIC) return;
+        if (given.length > 0 && given[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) startTalk();
+        else say("The TV didn't let the launcher use the microphone");
+    }
+
+    private void startTalk() {
+        if (talking || cam == null) return;
+        talking = true;
+        if (player != null) player.setVolume(0f);
+        showTalk("Connecting…", 0f);
+        talk = new TapoTalk(cam, new TapoTalk.Listener() {
+            @Override public void talking() {
+                if (talking) showTalk("Talking…", 0f);
+            }
+
+            @Override public void level(float l) {
+                if (talking) meter(l);
+            }
+
+            @Override public void ended(int why) {
+                talk = null;
+                endTalk();
+                if (why != TapoTalk.DONE) say(TapoTalk.message(why));
+            }
+        });
+        talk.start();
+    }
+
+    /** Stops talking now (OK, Back, the view closing); the 60 s limit ends it the same way. */
+    private void stopTalk() {
+        TapoTalk t = talk;
+        talk = null;
+        if (t != null) t.stop();
+        endTalk();
+    }
+
+    private void endTalk() {
+        if (!talking) return;
+        talking = false;
+        if (player != null) player.setVolume(soundOn ? 1f : 0f);
+        if (talkPill != null) talkPill.setVisibility(View.GONE);
+        paintSpeaker();
+        if (hint != null && (problem == null || problem.getVisibility() != View.VISIBLE)) hint.setVisibility(View.VISIBLE);
+        showCorner();
+    }
+
+    private void showTalk(String words, float level) {
+        if (talkPill == null) return;
+        talkWords.setText(words);
+        hint.setVisibility(View.GONE);
+        talkPill.setVisibility(View.VISIBLE);
+        paintSpeaker();
+        meter(level);
+    }
+
+    private void meter(float level) {
+        for (int i = 0; i < bars.length; i++) bars[i].setAlpha(level * bars.length > i + 0.2f ? 1f : 0.3f);
+    }
+
+    /** A short message at the foot, gone in a few seconds; nothing else stops. */
+    private void say(String words) {
+        if (notice == null || words == null || words.isEmpty()) return;
+        notice.setText(words);
+        notice.setVisibility(View.VISIBLE);
+        main.removeCallbacks(hideNotice);
+        main.postDelayed(hideNotice, 6_000L);
+    }
+
+    /** For the previews: the view while talking, at this level (no microphone, no camera). */
+    void previewTalking(float level) {
+        talking = true;
+        showOptions(false);
+        showTalk("Talking…", level);
+    }
+
+    /** For the previews: a message at the foot. */
+    void previewSay(String words) {
+        say(words);
     }
 
     private void switchQuality() {

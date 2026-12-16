@@ -30,17 +30,30 @@ final class TapoCameras {
     static final String PREFS = "tapo_cameras", KEY = "list", HD_KEY = "hd";
     static final int PORT = 554;
 
-    /** One camera: its name on the tile, where it is, and its Camera Account. fromConfig: read from config.json. */
+    /**
+     * One camera: its name on the tile, where it is, and its Camera Account. fromConfig: read from config.json. cloud:
+     * the TP-Link account's password, only for talking through the camera (TapoTalk); empty when not given.
+     */
     static final class Cam {
-        final String name, host, user, password;
+        final String name, host, user, password, cloud;
         final boolean fromConfig;
 
         Cam(String name, String host, String user, String password, boolean fromConfig) {
+            this(name, host, user, password, "", fromConfig);
+        }
+
+        Cam(String name, String host, String user, String password, String cloud, boolean fromConfig) {
             this.name = clean(name);
             this.host = clean(host);
             this.user = clean(user);
             this.password = password == null ? "" : password;
+            this.cloud = cloud == null ? "" : cloud;
             this.fromConfig = fromConfig;
+        }
+
+        /** Whether the TV can talk through this camera: set up, and the TP-Link password given. */
+        boolean canTalk() {
+            return ready() && !cloud.isEmpty();
         }
 
         /** Everything the stream needs is there. */
@@ -57,6 +70,7 @@ final class TapoCameras {
             JSONObject o = new JSONObject();
             try {
                 o.put("name", name).put("host", host).put("user", user).put("password", password);
+                if (!cloud.isEmpty()) o.put("cloud_password", cloud);
             } catch (Exception ignored) { }
             return o;
         }
@@ -245,8 +259,9 @@ final class TapoCameras {
             JSONObject o = a.optJSONObject(i);
             if (o == null) continue;
             Cam c = new Cam(o.optString("name", ""), host(o.optString("host", o.optString("ip", ""))),
-                    o.optString("user", o.optString("username", "")), o.optString("password", ""), true);
-            if (!c.name.isEmpty() || !c.host.isEmpty()) out.add(c.name.isEmpty() ? new Cam("Tapo", c.host, c.user, c.password, true) : c);
+                    o.optString("user", o.optString("username", "")), o.optString("password", ""),
+                    o.optString("cloud_password", ""), true);
+            if (!c.name.isEmpty() || !c.host.isEmpty()) out.add(c.name.isEmpty() ? new Cam("Tapo", c.host, c.user, c.password, c.cloud, true) : c);
         }
         return out;
     }
@@ -261,7 +276,7 @@ final class TapoCameras {
                 JSONObject o = a.optJSONObject(i);
                 if (o == null) continue;
                 Cam c = new Cam(o.optString("name", ""), o.optString("host", ""), o.optString("user", ""),
-                        o.optString("password", ""), false);
+                        o.optString("password", ""), o.optString("cloud_password", ""), false);
                 if (!c.name.isEmpty()) out.add(c);
             }
         } catch (Exception ignored) { }
@@ -280,7 +295,13 @@ final class TapoCameras {
      * the one the Control Centre's camera opens).
      */
     static List<Cam> merge(List<Cam> prefs, List<Cam> config, List<String> order) {
-        List<Cam> all = new ArrayList<>(prefs);
+        List<Cam> all = new ArrayList<>();
+        for (Cam c : prefs) {
+            // The TV's copy, with config.json's TP-Link password when the TV's has none.
+            Cam theirs = find(config, c.name);
+            all.add(c.cloud.isEmpty() && theirs != null && !theirs.cloud.isEmpty()
+                    ? new Cam(c.name, c.host, c.user, c.password, theirs.cloud, false) : c);
+        }
         for (Cam c : config) {
             if (find(all, c.name) == null) all.add(c);
         }

@@ -190,6 +190,21 @@ public class TapoHomePreviewTest {
         shot(a.getWindow().getDecorView(), "live-3-options-sound");
         a.previewControls(false, -1);
         shot(a.getWindow().getDecorView(), "live-4-fixed-camera");
+
+        // Talking: a camera with its TP-Link password given (made up) has Talk first in the row.
+        TapoLiveActivity t = Robolectric.buildActivity(TapoLiveActivity.class).create().visible().get();
+        t.use(new TapoCameras.Cam(CAM.name, CAM.host, CAM.user, CAM.password, "made-up-cloud-1", false), true);
+        ImageView tp = new ImageView(t);
+        tp.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        tp.setImageBitmap(camera());
+        t.pictureFrame().addView(tp, 0, new FrameLayout.LayoutParams(-1, -1));
+        t.showPlaying(true);
+        t.previewControls(true, 0);
+        shot(t.getWindow().getDecorView(), "live-5-options-talk");
+        t.previewTalking(0.65f);
+        shot(t.getWindow().getDecorView(), "live-6-talking");
+        t.previewSay(TapoTalk.message(TapoTalk.NO_MIC));
+        shot(t.getWindow().getDecorView(), "live-7-talk-no-microphone");
     }
 
     // ---- stand-in pictures ------------------------------------------------------------------------------------------
