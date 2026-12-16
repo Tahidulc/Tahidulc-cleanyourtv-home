@@ -38,6 +38,13 @@ public final class Matching {
         public int score;
         /** In English: 2 sure, 1 not known, 0 another language (english()). */
         public int english = 1;
+        /** Where it is from: 2 Britain, 1 not known, 0 another country (country()). */
+        public int country = 1;
+        /**
+         * Whether it shows the game as far as is known: false only for a British channel found as the competition's
+         * broadcaster when Sky's guide, read for that day, has the game on none of it (a game no British channel shows).
+         */
+        public boolean shows = true;
     }
 
     /** Every playlist channel that shows the game at when, best first (see rank()); the one playing now marked. */
@@ -78,7 +85,13 @@ public final class Matching {
         }
         // The broadcasters it is on, as the playlist has them: its 4K channel and its HD one. Their channels found by
         // the name's key (the library's index of names), not by reading every channel's name again for each.
-        for (String name : Channels.names(g)) {
+        // A competition's British broadcaster that Sky's guide, read for the day, doesn't have the game on doesn't show
+        // it: kept on the list, marked (shows), so another country's channel that does show it can be chosen before it.
+        List<String> onSky = Channels.ukAll(g), own = Channels.own(g, onSky), names = new ArrayList<>(own);
+        for (String n : Channels.rights(g)) if (!names.contains(n)) names.add(n);
+        boolean known = Channels.ukKnown(g);
+        for (String name : names) {
+            boolean shows = shows(name, own, onSky, known);
             List<Channel> same = new ArrayList<>();
             for (Channel ch : lib.named(name)) if (lib.listed(ch)) same.add(ch);
             Channel[] tier = tiers(same, name);
@@ -90,7 +103,10 @@ public final class Matching {
                 if (r == null) {
                     r = row(ch, playing, fav);
                     r.under = t == 1 ? "In 4K" : "Listed for this game";
+                    r.shows = shows;
                     byKey.put(ch.key, r);
+                } else {
+                    r.shows |= shows;
                 }
                 r.uhd |= t == 1;
                 r.score += 3;
@@ -116,9 +132,20 @@ public final class Matching {
         r.uhd = Names.uhd(ch.name);
         r.now = playing != null && playing.key.equals(ch.key);
         r.english = english(ch.name + " " + (ch.group == null ? "" : ch.group));
+        r.country = country(ch.name, ch.group);
         if (fav.contains(ch.key)) r.score += 2;
         if (r.uhd) r.score += 1;
         return r;
+    }
+
+    /**
+     * Pure: whether a broadcaster's name shows the game: one of its own (the British channel Sky's guide has it on, ESPN's
+     * for it), any of the British channels Sky's guide has it on, a name Sky's guide doesn't cover, or any when the guide
+     * couldn't be read for the day (known false); not a British football channel of Sky's guide that doesn't have it.
+     */
+    static boolean shows(String name, List<String> own, List<String> onSky, boolean known) {
+        if (own != null && own.contains(name) || onSky != null && onSky.contains(name) || !known) return true;
+        return Channels.skyChannel(name) == null;
     }
 
     /** Pure: what plays now first, then English before not known before another language, then how sure. */
@@ -317,6 +344,44 @@ public final class Matching {
             String last = toks[toks.length - 1];
             if (ENGLISH_TAGS.contains(last)) return 2;
             if (OTHER_TAGS.contains(last)) return 0;
+        }
+        return 1;
+    }
+
+    // ---- Britain first, for the coming up panels ---------------------------------------------------------------------
+
+    /** Tags that say a channel is British. */
+    private static final Set<String> UK_TAGS = new HashSet<>(Arrays.asList(
+            "uk", "gb", "gbr", "england", "sco", "scotland", "wales", "nir", "british"));
+    /** Tags of English-speaking countries other than Britain (another country's all the same). */
+    private static final Set<String> ABROAD_TAGS = new HashSet<>(Arrays.asList(
+            "ie", "irl", "ireland", "us", "usa", "ca", "can", "au", "aus", "nz"));
+
+    /**
+     * Pure: where a channel is from, by its name, else its group: 2 Britain (a British tag, "UK:", "|GB|", "Scotland", or
+     * one of the British football channels Sky's guide covers by name), 0 another country (its tag or language, "US:",
+     * "IE -", "|DE|", "Arabic"), 1 when neither says.
+     */
+    public static int country(String name, String group) {
+        int n = countryOf(name);
+        if (n != 1) return n;
+        if (name != null && Channels.skyChannel(name) != null) return 2;
+        return countryOf(group);
+    }
+
+    private static int countryOf(String s) {
+        String n = words(s == null ? "" : s);
+        if (n.contains(" united kingdom ") || n.contains(" great britain ")) return 2;
+        if (n.contains(" united states ")) return 0;
+        String[] toks = n.trim().split(" ");
+        if (toks.length == 0 || toks[0].isEmpty()) return 1;
+        if (UK_TAGS.contains(toks[0])) return 2;
+        if (ABROAD_TAGS.contains(toks[0]) || OTHER_TAGS.contains(toks[0])) return 0;
+        for (String w : OTHER_WORDS) if (n.contains(w)) return 0;
+        if (toks.length > 1) {
+            String last = toks[toks.length - 1];
+            if (UK_TAGS.contains(last)) return 2;
+            if (ABROAD_TAGS.contains(last) || OTHER_TAGS.contains(last)) return 0;
         }
         return 1;
     }

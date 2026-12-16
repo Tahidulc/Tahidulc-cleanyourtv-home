@@ -72,6 +72,8 @@ final class BoardMenu extends View {
         boolean spotlight = true, bans = true, aggregate = true;
         /** Coming up's pop-ups (ComingUp), before and after a match. */
         boolean comingUp = true;
+        /** Coming up's look (ComingUp.COMPACT or POSTER: the panels in the pop-up and on Sports' row). */
+        String comingUpLook = com.gathin.broadcast.ComingUp.COMPACT;
         /** The logo's cover only while a match is on (CoverSpots.matchesOnly). */
         boolean coverMatches;
         String statName = com.gathin.broadcast.SideStats.GROUPS[0][1];
@@ -163,8 +165,10 @@ final class BoardMenu extends View {
             M_POP_SOUND = 66,
             // break intros: the competition's title sequence as the channel goes to an ad break, and one played by hand
             // (BreakIntros)
-            M_INTROS = 67, M_INTRO_NOW = 68;
-    static final int LINES = 69;
+            M_INTROS = 67, M_INTRO_NOW = 68,
+            // Coming up's look: the compact panels with the crests, or the posters with the players' photos (ComingUp)
+            M_COMING_UP_LOOK = 69;
+    static final int LINES = 70;
 
     // ---- where each setting is ------------------------------------------------------------------------------------------
 
@@ -183,7 +187,7 @@ final class BoardMenu extends View {
             "Words, tag, background, extras", "Choose a game, my team, reset"};
     /** Each page's rows, in order (the two editors' first row is their card's own line). */
     static final int[][] PAGES = {
-            {M_NOTIFY, M_NOTIFY_AT, M_NOTIFY_SIZE, M_NOTIFY_LOOK, M_VAR, M_POPUPS, M_GOAL, M_ALERTS, M_COMING_UP},
+            {M_NOTIFY, M_NOTIFY_AT, M_NOTIFY_SIZE, M_NOTIFY_LOOK, M_VAR, M_POPUPS, M_GOAL, M_ALERTS, M_COMING_UP, M_COMING_UP_LOOK},
             {M_SOUND, M_SWISH, M_POP_SOUND},
             {M_PREKICK, M_MATCH_CARD, M_REVEAL, M_INTROS, M_INTRO_NOW, M_LINEUPS, M_PREDICT, M_ASK},
             {M_STATS, M_STAT_PICK, M_SPOT, M_BANS, M_AGG, M_REPLAY, M_TICKER, M_UPNEXT, M_LIVE_TABLE, M_MATCH},
@@ -461,6 +465,7 @@ final class BoardMenu extends View {
             case M_UPNEXT: return "Up next";
             case M_MYTEAM: return "My team";
             case M_COMING_UP: return "Coming up pop-ups";
+            case M_COMING_UP_LOOK: return "Coming up look";
             case M_COVER_MATCHES: return "Only in matches";
             case M_NOTIFY_LOOK: return "Pop-up look";
             case M_MATCH_CARD: return "Match card";
@@ -491,6 +496,7 @@ final class BoardMenu extends View {
             case M_LOOK: return m.look;
             case M_PREKICK: return com.gathin.broadcast.PreKick.words(m.preKick);
             case M_REVEAL: return com.gathin.broadcast.FixturePosters.words(m.reveal);
+            case M_COMING_UP_LOOK: return com.gathin.broadcast.ComingUp.lookWords(m.comingUpLook);
             case M_MINE: return m.mine.isEmpty() ? "None" : m.mine;
             case M_TIMING: return m.timing;
             case M_USUAL: return m.usual;
@@ -577,6 +583,7 @@ final class BoardMenu extends View {
             case M_UPNEXT: return "The next game, near the end";
             case M_MYTEAM: return "The board in its colours when it plays";
             case M_COMING_UP: return "Games on your channels, before and after a match";
+            case M_COMING_UP_LOOK: return "Compact panels with the crests, or posters with the players";
             case M_COVER_MATCHES: return "The logo cover only while a match is on";
             case M_NOTIFY_LOOK: return m.notifyScreen ? "Broadcast, or in the board's own look" : "Only with Pop up on screen";
             case M_MATCH_CARD: return "Before kick-off, half time and full time, then the stats";
@@ -658,7 +665,9 @@ final class BoardMenu extends View {
                 "Card reveal:  ‹  " + com.gathin.broadcast.FixturePosters.words(m.reveal) + "  ›  ·  the fixture poster, or the classic match card",
                 "Pop-up sound:  ‹  " + m.popSound + "  ›" + (m.swish ? "  ·  as a pop-up comes in and goes out" : "  ·  only with Swishes on"),
                 "Break intros:  ‹  " + onOff(m.intros) + "  ›  ·  " + lower(m.introVideos ? INTROS_WORDS : INTROS_NONE),
-                "Play intro now  ·  " + (m.introVideos ? INTRO_NOW_WORDS : lower(INTROS_NONE))};
+                "Play intro now  ·  " + (m.introVideos ? INTRO_NOW_WORDS : lower(INTROS_NONE)),
+                "Coming up look:  ‹  " + com.gathin.broadcast.ComingUp.lookWords(m.comingUpLook)
+                        + "  ›  ·  compact panels with the crests, or posters with the players"};
     }
 
     private static String onOff(boolean on) {

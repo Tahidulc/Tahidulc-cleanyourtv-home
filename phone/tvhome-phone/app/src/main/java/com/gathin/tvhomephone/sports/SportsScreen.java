@@ -208,6 +208,7 @@ final class SportsScreen {
         // a tap sets a reminder, or plays a game on now (ComingUpPhone). The whole width, the next card peeking.
         Section next = section("upnext", "Coming up on your channels", null, null);
         upNext = new com.gathin.broadcast.ComingUpView(c, com.gathin.broadcast.ComingUpView.ROW, false);
+        upNext.setLook(ComingUpPhone.look(c));
         upNext.setPics(new com.gathin.tvhomephone.live.ComingUpPics(c, upNext::picturesChanged));
         upNext.setHost(new com.gathin.broadcast.ComingUpView.Host() {
             @Override public boolean isSet(com.gathin.broadcast.ComingUp.Panel p) {
@@ -1087,6 +1088,8 @@ final class SportsScreen {
     void upNext(List<com.gathin.broadcast.ComingUp.Panel> panels) {
         Section s = sections.get("upnext");
         if (s == null || upNext == null) return;
+        // the look as chosen now (the board's menu: Coming up look)
+        upNext.setLook(ComingUpPhone.look(upNext.getContext()));
         upNext.setPanels(panels);
         s.box.setVisibility(panels == null || panels.isEmpty() ? View.GONE : View.VISIBLE);
     }

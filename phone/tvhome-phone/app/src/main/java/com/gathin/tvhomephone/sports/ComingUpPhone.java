@@ -4,8 +4,10 @@ import android.content.Context;
 import android.widget.Toast;
 
 import com.gathin.broadcast.ComingUp;
+import com.gathin.broadcast.ComingUpPhotos;
 import com.gathin.broadcast.SportBoard;
 import com.gathin.tvhomephone.SyncStore;
+import com.gathin.tvhomephone.live.AlsoShowing;
 import com.gathin.tvhomephone.live.LiveLinks;
 
 import org.json.JSONException;
@@ -14,8 +16,11 @@ import org.json.JSONObject;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Coming up on the phone: the games, races, matches and fights on the family's own channels (the playlist's: LiveLinks,
@@ -31,9 +36,41 @@ public final class ComingUpPhone {
         boolean has(String channel);
 
         String logo(String channel);
+
+        /** The British channels Sky's guide has the game live on, best first (none when it isn't on one, or not read). */
+        default List<String> ukOn(Game g) {
+            return Collections.emptyList();
+        }
+
+        /** Whether Sky's guide was read for the game's day (ukOn() then says for sure). */
+        default boolean ukKnown(Game g) {
+            return false;
+        }
+
+        /** The competition's main British broadcasters, by name. */
+        default List<String> rights(Game g) {
+            return Collections.emptyList();
+        }
+
+        /** Whether a broadcaster's name is a British channel (Channels.british). */
+        default boolean british(String channel) {
+            return false;
+        }
+
+        /**
+         * The family's channel likeliest to show the game when none of its broadcasters' names is one of theirs: one named
+         * for it or with it in its guide, as Also Showing On lists them; {its name, its logo}, or null for none.
+         */
+        default String[] showing(Game g) {
+            return null;
+        }
     }
 
-    /** The playlist's channels (LiveLinks). */
+    /** Also Showing On's answers kept a while, by game (each a look through the playlist's names and guides). */
+    private static final Map<String, Object[]> SHOWING = new ConcurrentHashMap<>();
+    private static final long SHOWING_MS = 10 * 60_000L;
+
+    /** The playlist's channels (LiveLinks), Sky's guide (Channels) and Also Showing On's look. */
     public static Mine mine(Context c) {
         Context app = c.getApplicationContext();
         return new Mine() {
@@ -45,7 +82,65 @@ public final class ComingUpPhone {
                 String l = LiveLinks.logo(app, channel);
                 return l == null ? "" : l;
             }
+
+            @Override public List<String> ukOn(Game g) {
+                return Channels.ukAll(g);
+            }
+
+            @Override public boolean ukKnown(Game g) {
+                return Channels.ukKnown(g);
+            }
+
+            @Override public List<String> rights(Game g) {
+                return Channels.rights(g);
+            }
+
+            @Override public boolean british(String channel) {
+                return Channels.british(channel);
+            }
+
+            @Override public String[] showing(Game g) {
+                if (g == null || g.id == null) return null;
+                long now = System.currentTimeMillis();
+                Object[] kept = SHOWING.get(g.id);
+                if (kept != null && now - (Long) kept[0] < SHOWING_MS) return (String[]) kept[1];
+                String[] got = null;
+                List<String> onSky = Channels.ukAll(g);
+                boolean known = Channels.ukKnown(g);
+                for (AlsoShowing.Listed l : AlsoShowing.listed(app, g)) {
+                    if (l.name == null || l.name.isEmpty()) continue;
+                    // never a British channel Sky's guide, read for the day, hasn't got it on
+                    if (known && Channels.british(l.name) && !Channels.among(l.name, onSky)) continue;
+                    got = new String[]{l.name, l.logo == null ? "" : l.logo};
+                    break;
+                }
+                if (SHOWING.size() > 200) SHOWING.clear();
+                SHOWING.put(g.id, new Object[]{now, got});
+                return got;
+            }
         };
+    }
+
+    // ---- the look ---------------------------------------------------------------------------------------------------
+
+    /** The look chosen ("Coming up look", in the board's menu; synced to the TVs): ComingUp.COMPACT, the default, or POSTER. */
+    public static String look(Context c) {
+        return ComingUp.look(c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(ComingUp.LOOK_KEY, ComingUp.COMPACT));
+    }
+
+    public static void setLook(Context c, String look) {
+        String l = ComingUp.look(look);
+        c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(ComingUp.LOOK_KEY, l).apply();
+        ComingUpPhotos.setOn(ComingUp.poster(l));
+    }
+
+    /** The board's settings' file, where the look is kept beside Coming up's switch (BoardComingUp). */
+    static final String PREFS = "score_overlay";
+
+    /** With the poster look: each side's photo as kept, the ones missing or a day old looked for in the background. */
+    public static void photos(Context c, List<ComingUp.Panel> panels) {
+        if (ComingUpPhotos.isOn() && panels != null && !panels.isEmpty()) ComingUpPhotos.apply(c, panels);
     }
 
     // ---- which ------------------------------------------------------------------------------------------------------
@@ -59,20 +154,28 @@ public final class ComingUpPhone {
     public static List<ComingUp.Panel> from(Map<String, Object> kept, Mine mine, long now) {
         List<ComingUp.Panel> all = new ArrayList<>();
         try {
+            // Each football game with the channel Sports found for it (its British one), today's and the coming days'.
+            List<Object[]> games = new ArrayList<>();
             Object[] f = (Object[]) kept.get("football");
             if (f != null) {
                 Map<String, List<Game>> days = (Map<String, List<Game>>) f[0];
                 Map<String, String> channels = (Map<String, String>) f[1];
-                for (List<Game> games : days.values()) for (Game g : games) add(all, game(g, channels.get(g.id)), mine);
+                for (List<Game> list : days.values()) for (Game g : list) games.add(new Object[]{g, channels.get(g.id)});
             }
             Object[] coming = (Object[]) kept.get("coming");
             if (coming != null) {
-                for (List<Object[]> games : ((Map<LocalDate, List<Object[]>>) coming[0]).values()) {
-                    for (Object[] x : games) add(all, game((Game) x[0], (String) x[1]), mine);
+                for (List<Object[]> list : ((Map<LocalDate, List<Object[]>>) coming[0]).values()) {
+                    for (Object[] x : list) games.add(new Object[]{x[0], x[1]});
                 }
             }
+            football(all, games, mine, now);
             Object[] f1 = (Object[]) kept.get("f1");
-            if (f1 != null && f1[0] != null) add(all, f1((F1.Weekend) f1[0], (String) f1[2], now), mine);
+            if (f1 != null && f1[0] != null) {
+                ComingUp.Panel p = f1((F1.Weekend) f1[0], (String) f1[2], now);
+                // The poster's two drivers: the championship's top two, as Sports read them.
+                if (p != null && f1.length > 1 && f1[1] instanceof List) drivers(p, (List<F1.Standing>) f1[1]);
+                add(all, p, mine);
+            }
             List<Object[]> tennis = (List<Object[]>) kept.get("tennis");
             if (tennis != null) {
                 for (Object[] t : tennis) for (SportBoard b : (List<SportBoard>) t[1]) add(all, board(ComingUp.TENNIS, (String) t[0], b, (String) t[2]), mine);
@@ -95,6 +198,103 @@ public final class ComingUpPhone {
         all.add(p);
     }
 
+    /** At most this many games are looked for in the playlist's names and guides (Mine.showing) each time. */
+    static final int LOOK_AT = 8;
+
+    /**
+     * The football games ({game, the channel Sports found}) as panels, each once, on the family's channel for it
+     * (channel()): those none of whose broadcasters the family has looked for in the playlist (Also Showing On), live
+     * first then the soonest, LOOK_AT at most.
+     */
+    static void football(List<ComingUp.Panel> all, List<Object[]> games, Mine mine, long now) {
+        Set<String> seen = new HashSet<>();
+        List<Object[]> look = new ArrayList<>();
+        for (Object[] x : games) {
+            Game g = (Game) x[0];
+            if (g == null || g.id == null || !seen.add(g.id)) continue;
+            String[] ch = channel(g, (String) x[1], mine, false);
+            if (ch != null) {
+                addOn(all, g, ch, mine);
+            } else if (g.state == Game.LIVE || g.state == Game.PRE && g.kickoff > now && g.kickoff <= now + ComingUp.AHEAD_MS) {
+                look.add(x);
+            }
+        }
+        look.sort((a, b) -> {
+            Game ga = (Game) a[0], gb = (Game) b[0];
+            boolean la = ga.state == Game.LIVE, lb = gb.state == Game.LIVE;
+            return la != lb ? (la ? -1 : 1) : Long.compare(ga.kickoff, gb.kickoff);
+        });
+        for (int i = 0; i < look.size() && i < LOOK_AT; i++) {
+            Game g = (Game) look.get(i)[0];
+            String[] ch = channel(g, (String) look.get(i)[1], mine, true);
+            if (ch != null) addOn(all, g, ch, mine);
+        }
+    }
+
+    private static void addOn(List<ComingUp.Panel> all, Game g, String[] ch, Mine mine) {
+        ComingUp.Panel p = game(g, ch[0]);
+        if (p == null) return;
+        if (ch.length > 1 && ch[1] != null) p.channelLogo = ch[1];
+        add(all, p, mine);
+    }
+
+    /**
+     * Pure: the channel a game's panel is on, of the family's (Mine.has), from what Sports' channels say of it: a British
+     * channel Sky's guide has it on; while the guide can't say (not read for its day), the British one Sports found
+     * (given) or one of the competition's British broadcasters, as before; when no British channel of the family's
+     * shows it, one abroad that does (ESPN's for it, then the one Sports found); else, with look, the family's channel
+     * likeliest to show it (one named for it or with it in its guide: Mine.showing). {its name, its logo or ""}; null
+     * when none of the family's channels has it.
+     */
+    static String[] channel(Game g, String given, Mine mine, boolean look) {
+        if (g == null) return null;
+        String sports = given == null ? "" : given.trim();
+        List<String> british = new ArrayList<>(mine.ukOn(g));
+        if (!mine.ukKnown(g)) {
+            if (!sports.isEmpty() && mine.british(sports) && !british.contains(sports)) british.add(sports);
+            for (String n : mine.rights(g)) if (!british.contains(n)) british.add(n);
+        }
+        for (String n : british) if (mine.has(n)) return new String[]{n, ""};
+        // No British channel of the family's shows it: one abroad that does.
+        if (g.broadcasts != null) for (String n : g.broadcasts) if (!mine.british(n) && mine.has(n)) return new String[]{n, ""};
+        if (!sports.isEmpty() && !mine.british(sports) && mine.has(sports)) return new String[]{sports, ""};
+        if (!look) return null;
+        String[] s = mine.showing(g);
+        return s == null || s.length < 2 || s[0] == null || s[0].isEmpty() ? null : new String[]{s[0], s[1] == null ? "" : s[1]};
+    }
+
+    /**
+     * Pure: a Grand Prix poster's two drivers, the championship's top two (standings, in order): each one's name, his
+     * photos best first (formula1.com's for the season, else ESPN's headshot), his team's logo for the block and its
+     * colour. Nothing when there aren't two.
+     */
+    static void drivers(ComingUp.Panel p, List<F1.Standing> standings) {
+        if (p == null || standings == null || standings.size() < 2) return;
+        for (int i = 0; i < 2; i++) {
+            F1.Standing st = standings.get(i);
+            if (st == null || st.name == null || st.name.isEmpty()) return;
+        }
+        for (int i = 0; i < 2; i++) {
+            F1.Standing st = standings.get(i);
+            List<String> own = i == 0 ? p.homeOwn : p.awayOwn;
+            own.clear();
+            String photo = F1.photo(st, 1000);
+            if (photo != null) own.add(photo);
+            if (st.headshot != null && !st.headshot.isEmpty()) own.add(st.headshot);
+            String logo = F1.logo(st.teamId, st.season, 400);
+            int kit = F1.colour(st.teamId);
+            if (i == 0) {
+                p.homeWho = st.name;
+                p.homeCrest = logo == null ? "" : logo;
+                p.homeKit = kit;
+            } else {
+                p.awayWho = st.name;
+                p.awayCrest = logo == null ? "" : logo;
+                p.awayKit = kit;
+            }
+        }
+    }
+
     /** Pure: a football game on a channel as a panel (no channel: "" and it isn't shown). Its key is its reminder's. */
     static ComingUp.Panel game(Game g, String channel) {
         if (g == null || g.id == null) return null;
@@ -114,6 +314,10 @@ public final class ComingUpPhone {
         // Each club's crest (the picture on the panel), never a player's photo.
         p.homeCrest = g.homeLogo == null ? "" : g.homeLogo;
         p.awayCrest = g.awayLogo == null ? "" : g.awayLogo;
+        // The clubs as ESPN knows them, and the competition: the poster's players and their photos (ComingUpPhotos).
+        p.compSlug = g.slug == null ? "" : g.slug;
+        p.homeTeam = g.homeId == null ? "" : g.homeId;
+        p.awayTeam = g.awayId == null ? "" : g.awayId;
         p.channel = channel == null ? "" : channel;
         p.tag = g;
         return p;
@@ -198,7 +402,9 @@ public final class ComingUpPhone {
                 return Collections.emptyList();
             }
         }
-        return from(kept, mine(app), System.currentTimeMillis());
+        List<ComingUp.Panel> out = from(kept, mine(app), System.currentTimeMillis());
+        photos(app, out);
+        return out;
     }
 
     // ---- a tap ------------------------------------------------------------------------------------------------------

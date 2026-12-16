@@ -976,6 +976,16 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             Shadows.prepare(Look07.SH_GLASS, Look07.R_PANEL);
         }
 
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            com.gathin.broadcast.ComingUpPhotos.addListener(comingPhotos);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            com.gathin.broadcast.ComingUpPhotos.removeListener(comingPhotos);
+            super.onDetachedFromWindow();
+        }
+
         private float x(float d) {
             return Ui.f(d);
         }
@@ -1068,6 +1078,10 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         private static final float COMING_HEAD = 50f;
         private int comingFirst;
         private com.gathin.broadcast.ComingUpArt comingArt;
+        /** The poster look's drawing ("Coming up look": Poster), made the first time it is needed. */
+        private com.gathin.broadcast.ComingUpPoster comingPoster;
+        /** A side's photo found or made ready (ComingUpPhotos): the row looks again, drawing again the panels it changes. */
+        private final com.gathin.broadcast.ComingUpPhotos.Listener comingPhotos = this::invalidate;
         /** Each panel drawn (by its place in the row), and what for (focused, its reminder): drawn again when that changes. */
         private final Map<Integer, Bitmap> comingDrawn = new HashMap<>();
         private final Map<Integer, String> comingFor = new HashMap<>();
@@ -1132,6 +1146,10 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             float scroll = comingScroll.at(t), ringAt = comingRing.at(t);
             boolean moving = comingScroll.moving(t) || comingRing.moving(t);
             float k = x(1f) * COMING_K, ring = com.gathin.broadcast.ComingUpArt.RING * COMING_K;
+            boolean poster = ComingUp.poster(BoardPrefs.comingUpLook(tv));
+            if (poster && comingPoster == null) {
+                comingPoster = new com.gathin.broadcast.ComingUpPoster(getContext(), java.time.ZoneId.systemDefault());
+            }
             float slot = (com.gathin.broadcast.ComingUpArt.W + 2f * com.gathin.broadcast.ComingUpArt.RING) * COMING_K;
             float spare = Math.max(0f, LIST_W - COMING_ACROSS * slot) / Math.max(1, COMING_ACROSS - 1);
             boolean lit = !onBar && zone == COMING;
@@ -1144,12 +1162,14 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             for (int i = from; i < to; i++) {
                 ComingUp.Panel p = coming.get(i);
                 boolean focused = lit && i == comingFocus, set = ComingUpTv.isSet(tv, p);
-                String want = focused + "|" + set + "|" + p.live;
+                String want = focused + "|" + set + "|" + p.live + "|" + poster
+                        + (poster ? "|" + com.gathin.broadcast.ComingUpPhotos.state(p, k, com.gathin.broadcast.ComingUpArt.RING * k) : "");
                 Bitmap b = comingDrawn.get(i);
                 if (b == null || !want.equals(comingFor.get(i))) {
                     if (b != null) b.recycle();
-                    b = comingArt.panel(p, k, focused, set, true, now,
-                            (url, w, hh) -> Exec.inline ? null : Pics.get(url, w, hh, Pics.FIT, comingPics), false);
+                    com.gathin.broadcast.ComingUpArt.Pics pics = (url, w, hh) -> Exec.inline ? null : Pics.get(url, w, hh, Pics.FIT, comingPics);
+                    b = poster ? comingPoster.panel(p, k, focused, set, true, now, pics, false)
+                            : comingArt.panel(p, k, focused, set, true, now, pics, false);
                     comingDrawn.put(i, b);
                     comingFor.put(i, want);
                 }

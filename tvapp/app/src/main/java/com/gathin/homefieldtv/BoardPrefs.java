@@ -616,6 +616,18 @@ final class BoardPrefs {
         prefs(c).edit().putBoolean(com.gathin.broadcast.ComingUp.KEY, on).apply();
     }
 
+    /**
+     * Coming up's look (ComingUp.LOOK_KEY; synced as board.comingup_look): ComingUp.COMPACT, the panels with the crests
+     * (the default), or ComingUp.POSTER, the posters with the players' photos.
+     */
+    static String comingUpLook(Context c) {
+        return com.gathin.broadcast.ComingUp.look(prefs(c).getString(com.gathin.broadcast.ComingUp.LOOK_KEY, com.gathin.broadcast.ComingUp.COMPACT));
+    }
+
+    static void setComingUpLook(Context c, String look) {
+        prefs(c).edit().putString(com.gathin.broadcast.ComingUp.LOOK_KEY, com.gathin.broadcast.ComingUp.look(look)).apply();
+    }
+
     /** The classic line-ups before kick-off: on unless off. */
     static boolean lineupsOn(Context c) {
         return prefs(c).getBoolean("lineups", true);

@@ -262,7 +262,9 @@ public class HoldOkMenuTest {
                 "Card reveal:  ‹  Fixture poster  ›  ·  the fixture poster, or the classic match card",
                 "Pop-up sound:  ‹  Mixed  ›  ·  as a pop-up comes in and goes out",
                 "Break intros:  ‹  On  ›  ·  no intro videos on this TV yet",
-                "Play intro now  ·  no intro videos on this TV yet"}, BoardMenu.menuLines(m));
+                "Play intro now  ·  no intro videos on this TV yet",
+                "Coming up look:  ‹  Compact  ›  ·  compact panels with the crests, or posters with the players"},
+                BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));
         assertEquals("Live, no delay", BoardMenu.usualWords(0));
@@ -437,6 +439,7 @@ public class HoldOkMenuTest {
         assertEquals("Board size editor", BoardMenu.where(BoardMenu.M_WIDTH));
         assertEquals("Logo size editor", BoardMenu.where(BoardMenu.M_LOGO_HEIGHT));
         assertEquals("Notifications", BoardMenu.where(BoardMenu.M_COMING_UP));
+        assertEquals("Notifications", BoardMenu.where(BoardMenu.M_COMING_UP_LOOK));
         assertEquals("Sound", BoardMenu.where(BoardMenu.M_SWISH));
         assertEquals("Sound", BoardMenu.where(BoardMenu.M_POP_SOUND));
         assertEquals("Before kick-off", BoardMenu.where(BoardMenu.M_PREDICT));

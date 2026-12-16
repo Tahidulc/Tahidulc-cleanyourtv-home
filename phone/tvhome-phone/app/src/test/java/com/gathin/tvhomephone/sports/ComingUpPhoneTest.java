@@ -1,7 +1,9 @@
 package com.gathin.tvhomephone.sports;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
@@ -39,6 +41,8 @@ public class ComingUpPhoneTest {
 
     @After public void clear() {
         RuntimeEnvironment.getApplication().getSharedPreferences("sync_store", Context.MODE_PRIVATE).edit().clear().commit();
+        RuntimeEnvironment.getApplication().getSharedPreferences("score_overlay", Context.MODE_PRIVATE).edit().clear().commit();
+        com.gathin.broadcast.ComingUpPhotos.setOn(false);
     }
 
     /** The family's playlist: only these channels, one with a logo. */
@@ -149,5 +153,133 @@ public class ComingUpPhoneTest {
         assertEquals(inRow.start, r.optLong("at"));
         assertFalse(ComingUpPhone.toggle(c, inPopUp));
         assertFalse(ComingUpPhone.isSet(c, inRow));
+    }
+
+    /**
+     * A family's playlist (theirs), what Sky's guide says of the game (onSky: the British channels it has it on; known:
+     * read for the day), the Northgate channels British (the competition's), and the playlist's own look (showing).
+     */
+    private static ComingUpPhone.Mine mine(List<String> theirs, List<String> onSky, boolean known, String[] showing) {
+        return new ComingUpPhone.Mine() {
+            @Override public boolean has(String channel) {
+                return theirs.contains(channel);
+            }
+
+            @Override public String logo(String channel) {
+                return "Faraway Sports".equals(channel) ? "http://logos.example/far.png" : "";
+            }
+
+            @Override public List<String> ukOn(Game g) {
+                return onSky;
+            }
+
+            @Override public boolean ukKnown(Game g) {
+                return known;
+            }
+
+            @Override public List<String> rights(Game g) {
+                return Arrays.asList("Northgate Sports 1", "Northgate Sports 2");
+            }
+
+            @Override public boolean british(String channel) {
+                return channel != null && channel.startsWith("Northgate");
+            }
+
+            @Override public String[] showing(Game g) {
+                return showing;
+            }
+        };
+    }
+
+    @Test public void aBritishChannelFirstElseOneAbroadThatShowsIt() {
+        long now = System.currentTimeMillis();
+        Game g = game("40", now + 3 * HOUR, Game.PRE);
+        g.broadcasts.add("Faraway Sports");
+        List<String> theirs = Arrays.asList("Northgate Sports 1", "Northgate Sports 2", "Faraway Sports");
+        List<String> none = Collections.emptyList();
+        assertEquals("on Sky's guide on one of theirs: that one, though Sports found another and ESPN has it abroad",
+                "Northgate Sports 2", ComingUpPhone.channel(g, "Northgate Sports 1",
+                        mine(theirs, Collections.singletonList("Northgate Sports 2"), true, null), false)[0]);
+        assertEquals("Sky's guide read, the game on none of its channels: the British one Sports found doesn't show it, "
+                + "the channel abroad does", "Faraway Sports", ComingUpPhone.channel(g, "Northgate Sports 1", mine(theirs, none, true, null), false)[0]);
+        assertEquals("Sky's guide not read: the British one Sports found, as before", "Northgate Sports 2",
+                ComingUpPhone.channel(g, "Northgate Sports 2", mine(theirs, none, false, null), false)[0]);
+        assertEquals("or the competition's British broadcaster the family has", "Northgate Sports 1",
+                ComingUpPhone.channel(g, null, mine(theirs, none, false, null), false)[0]);
+        assertEquals("abroad: the one Sports found when ESPN's isn't theirs", "Kestrel Channel",
+                ComingUpPhone.channel(game("41", now + HOUR, Game.PRE), "Kestrel Channel",
+                        mine(Collections.singletonList("Kestrel Channel"), none, true, null), false)[0]);
+        // None of its broadcasters is the family's: the family's channel that shows it (named for it, or in its guide),
+        // only when looked for; nothing when none does.
+        Game h = game("42", now + 2 * HOUR, Game.PRE);
+        String[] event = {"Kestrel Events 3", "http://logos.example/k3.png"};
+        List<String> events = Collections.singletonList("Kestrel Events 3");
+        assertNull(ComingUpPhone.channel(h, null, mine(events, none, true, event), false));
+        assertArrayEquals(event, ComingUpPhone.channel(h, null, mine(events, none, true, event), true));
+        assertNull(ComingUpPhone.channel(h, null, mine(none, none, true, null), true));
+    }
+
+    @Test public void aGameOnlyAbroadComesUpOnTheChannelThatShowsIt() {
+        long now = System.currentTimeMillis();
+        Game abroad = game("50", now + 2 * HOUR, Game.PRE), named = game("51", now + 3 * HOUR, Game.PRE), gone = game("52", now - 3 * HOUR, Game.POST);
+        abroad.broadcasts.add("Faraway Sports");
+        Map<String, List<Game>> today = new LinkedHashMap<>();
+        today.put("eng.1", Arrays.asList(abroad, named, gone));
+        Map<String, Object> kept = new HashMap<>();
+        // Sports found no British channel for either
+        kept.put("football", new Object[]{today, new HashMap<String, String>(), Collections.emptySet(), true, null, null});
+        String[] event = {"Kestrel Events 3", "http://logos.example/k3.png"};
+        List<ComingUp.Panel> got = ComingUpPhone.from(kept, mine(Arrays.asList("Faraway Sports", "Kestrel Events 3"),
+                Collections.emptyList(), true, event), now);
+        assertEquals(2, got.size());
+        assertEquals("Faraway Sports", got.get(0).channel);
+        assertEquals("the playlist's logo for it", "http://logos.example/far.png", got.get(0).channelLogo);
+        assertEquals("Kestrel Events 3", got.get(1).channel);
+        assertEquals("http://logos.example/k3.png", got.get(1).channelLogo);
+    }
+
+    @Test public void aFootballPanelKnowsItsClubsForThePostersPhotos() {
+        Game g = game("60", System.currentTimeMillis() + HOUR, Game.PRE);
+        g.homeId = "359";
+        g.awayId = "360";
+        ComingUp.Panel p = ComingUpPhone.game(g, "Northgate Sports 1");
+        assertEquals("eng.1", p.compSlug);
+        assertEquals("359", p.homeTeam);
+        assertEquals("360", p.awayTeam);
+    }
+
+    @Test public void aGrandPrixPosterHasTheTopTwoDrivers() {
+        F1.Weekend w = new F1.Weekend();
+        w.name = "Harbour Grand Prix";
+        w.race = System.currentTimeMillis() + 26 * HOUR;
+        ComingUp.Panel p = ComingUpPhone.f1(w, "Harbour Motors", System.currentTimeMillis());
+        ComingUpPhone.drivers(p, Arrays.asList(driver("Alex Carter", "Carter", "mclaren"), driver("Sam Moreno", "Moreno", "red_bull")));
+        assertEquals("Alex Carter", p.homeWho);
+        assertEquals("Sam Moreno", p.awayWho);
+        assertEquals(F1.colour("red_bull"), p.awayKit);
+        assertTrue(p.awayCrest.contains("w_400"));
+        assertTrue(p.homeOwn.get(0).endsWith("right.webp"));
+        assertTrue("still the race's own panel in the compact look", p.solo());
+    }
+
+    @Test public void theLookIsCompactUntilChosen() {
+        Context c = RuntimeEnvironment.getApplication();
+        assertEquals(ComingUp.COMPACT, ComingUpPhone.look(c));
+        ComingUpPhone.setLook(c, ComingUp.POSTER);
+        assertEquals(ComingUp.POSTER, ComingUpPhone.look(c));
+        assertTrue("its photos looked for only with the posters", com.gathin.broadcast.ComingUpPhotos.isOn());
+        ComingUpPhone.setLook(c, ComingUp.COMPACT);
+        assertEquals(ComingUp.COMPACT, ComingUpPhone.look(c));
+        assertFalse(com.gathin.broadcast.ComingUpPhotos.isOn());
+    }
+
+    private static F1.Standing driver(String name, String family, String team) {
+        F1.Standing st = new F1.Standing();
+        st.name = name;
+        st.family = family;
+        st.given = name.substring(0, name.indexOf(' '));
+        st.teamId = team;
+        st.season = 2026;
+        return st;
     }
 }

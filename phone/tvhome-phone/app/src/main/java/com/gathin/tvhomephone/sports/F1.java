@@ -204,10 +204,15 @@ public final class F1 {
 
     /** The team's coloured logo on formula1.com for a season, by Jolpica's constructor id (the TV's own addresses). */
     public static String logo(String teamId, int season) {
+        return logo(teamId, season, 96);
+    }
+
+    /** As above, width pixels wide (the Coming up posters' larger one). */
+    public static String logo(String teamId, int season, int width) {
         String slug = teamSlug(teamId);
         if (slug == null) return null;
         int y = season > 0 ? season : java.time.Year.now().getValue();
-        return MEDIA + "96" + COMMON + y + "/" + slug + "/" + y + slug + "logo.webp";
+        return MEDIA + width + COMMON + y + "/" + slug + "/" + y + slug + "logo.webp";
     }
 
     private static final String MEDIA = "https://media.formula1.com/image/upload/c_lfill,w_", COMMON = "/q_auto/v1740000001/common/f1/";
