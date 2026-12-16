@@ -354,10 +354,51 @@ final class TapoCameras {
 
     static void save(Context c, String was, Cam cam) {
         prefs(c).edit().putString(KEY, toPrefs(put(saved(c), was, cam))).apply();
+        // The motion watcher on the camera as it is now (a new address or account, or a camera just added).
+        TapoMotion.refresh(c);
     }
 
     static void delete(Context c, String name) {
         prefs(c).edit().putString(KEY, toPrefs(remove(saved(c), name))).apply();
+        TapoMotion.refresh(c);
+    }
+
+    // ---- the switches ----------------------------------------------------------------------------------------------
+
+    /** The two switches' keys in the preferences (set from the Control Centre) and in config.json. */
+    static final String HOME_TILE = "home_tile", MOTION_ALERTS = "motion_alerts";
+    static final String THEME_HOME_TILE = "tapo_home_tile", THEME_MOTION_ALERTS = "tapo_motion_alerts";
+
+    /** What was chosen on the TV for a switch; null while it never has been. */
+    static Boolean chosen(Context c, String key) {
+        SharedPreferences p = prefs(c);
+        return p.contains(key) ? p.getBoolean(key, true) : null;
+    }
+
+    /** The theme's word on a switch (config.json); null without one. */
+    static Boolean theme(Context c, String key) {
+        JSONObject j = Config.themeJson(c);
+        return j == null || !j.has(key) ? null : j.optBoolean(key, true);
+    }
+
+    /** Camera on Home: the first camera live in Home's top right corner (on unless switched off). */
+    static boolean homeTile(Context c) {
+        return TapoRules.setting(chosen(c, HOME_TILE), theme(c, THEME_HOME_TILE));
+    }
+
+    /** Camera motion alerts: a card with the camera live over the app on when it sees movement (on unless switched off). */
+    static boolean motionAlerts(Context c) {
+        return TapoRules.setting(chosen(c, MOTION_ALERTS), theme(c, THEME_MOTION_ALERTS));
+    }
+
+    static void choose(Context c, String key, boolean on) {
+        prefs(c).edit().putBoolean(key, on).apply();
+        if (MOTION_ALERTS.equals(key)) TapoMotion.refresh(c);
+    }
+
+    /** Whether a camera by this name is a Tapo one here: it stands in for Tuya Smart's camera of the same name. */
+    static boolean isTapo(Context c, String name) {
+        return name != null && find(all(c), name) != null;
     }
 
     /** HD or SD, as last chosen for this camera (HD at first). */
@@ -367,6 +408,15 @@ final class TapoCameras {
 
     static void hd(Context c, String name, boolean hd) {
         prefs(c).edit().putBoolean(HD_KEY + "." + name.toLowerCase(Locale.ROOT), hd).apply();
+    }
+
+    /** Sound in the full-screen view, as last chosen for this camera (on at first). Home's tile and the motion card: never. */
+    static boolean sound(Context c, String name) {
+        return prefs(c).getBoolean("sound." + name.toLowerCase(Locale.ROOT), true);
+    }
+
+    static void sound(Context c, String name, boolean on) {
+        prefs(c).edit().putBoolean("sound." + name.toLowerCase(Locale.ROOT), on).apply();
     }
 
     /** The "Add a Tapo camera" tile: while none is set up, unless the theme says "tapo_add_tile": false. */

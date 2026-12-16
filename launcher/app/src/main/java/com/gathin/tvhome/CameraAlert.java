@@ -114,6 +114,8 @@ final class CameraAlert {
         }
         if (camera == null && !mine.isEmpty()) return;   // another camera's
         if (camera == null) camera = title.isEmpty() ? "Camera" : title;
+        // A Tapo camera of the same name is that camera now (its own motion card, TapoAlert): Tuya's says nothing for it.
+        if (TapoCameras.isTapo(c, camera)) return;
         // An alarm from a while ago (delivered as the TV woke from standby) is old news.
         long when = n.when > 0 ? n.when : sbn.getPostTime();
         if (System.currentTimeMillis() - when > 2 * 60_000L) return;

@@ -1,0 +1,125 @@
+package com.gathin.tvhome;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+/** The Tapo camera's rules on Home, in the Control Centre and over apps (TapoRules). */
+public class TapoRulesTest {
+    private static TapoCameras.Cam cam(String name, String host, String user, String password) {
+        return new TapoCameras.Cam(name, host, user, password, false);
+    }
+
+    // ---- the switches -----------------------------------------------------------------------------------------------
+
+    @Test public void aSwitchIsOnUnlessTheTvOrTheThemeTurnsItOff() {
+        assertTrue(TapoRules.setting(null, null));
+        assertFalse(TapoRules.setting(null, false));
+        assertTrue(TapoRules.setting(null, true));
+        // What was chosen on the TV wins over the theme.
+        assertTrue(TapoRules.setting(true, false));
+        assertFalse(TapoRules.setting(false, true));
+        assertFalse(TapoRules.setting(false, null));
+    }
+
+    // ---- the tile on Home ------------------------------------------------------------------------------------------
+
+    @Test public void theTileShowsTheFirstCameraThatIsSetUp() {
+        TapoCameras.Cam half = cam("Garden", "", "", "");
+        TapoCameras.Cam front = cam("Front Right", "192.168.1.50", "watcher", "made-up-1");
+        TapoCameras.Cam back = cam("Back", "192.168.1.51", "watcher", "made-up-1");
+        assertSame(front, TapoRules.homeCamera(Arrays.asList(half, front, back)));
+        assertNull(TapoRules.homeCamera(Collections.singletonList(half)));
+        assertNull(TapoRules.homeCamera(Collections.emptyList()));
+        assertNull(TapoRules.homeCamera(null));
+    }
+
+    @Test public void noCameraOrTheSwitchOffMeansNoTile() {
+        TapoCameras.Cam front = cam("Front Right", "192.168.1.50", "watcher", "made-up-1");
+        assertTrue(TapoRules.tileShows(true, front));
+        assertFalse(TapoRules.tileShows(false, front));
+        assertFalse(TapoRules.tileShows(true, null));
+        assertFalse(TapoRules.tileShows(true, cam("Front Right", "192.168.1.50", "watcher", "")));
+    }
+
+    @Test public void thePlayerRunsOnlyWhileHomeShowsInFrontWithTheScreenOn() {
+        assertTrue(TapoRules.tilePlays(true, true, true, true));
+        assertFalse(TapoRules.tilePlays(false, true, true, true));
+        assertFalse(TapoRules.tilePlays(true, false, true, true));
+        assertFalse(TapoRules.tilePlays(true, true, false, true));
+        assertFalse(TapoRules.tilePlays(true, true, true, false));
+    }
+
+    @Test public void anOfflineCameraIsTriedAgainEvery30To60Seconds() {
+        assertEquals(30_000L, TapoRules.retryMs(0));
+        assertEquals(30_000L, TapoRules.retryMs(1));
+        assertEquals(45_000L, TapoRules.retryMs(2));
+        assertEquals(60_000L, TapoRules.retryMs(3));
+        assertEquals(60_000L, TapoRules.retryMs(50));
+        assertEquals(1_500L, TapoRules.START_DELAY_MS);
+    }
+
+    // ---- the Control Centre ----------------------------------------------------------------------------------------
+
+    @Test public void aTapoCameraTakesTheTuyaCameraOfTheSameName() {
+        List<TapoCameras.Cam> tapo = Collections.singletonList(cam("Front Right", "192.168.1.50", "watcher", "made-up-1"));
+        assertEquals(Collections.singletonList("Back Garden"),
+                TapoRules.tuyaLeft(Arrays.asList("front right", " Back Garden ", ""), tapo));
+        assertTrue(TapoRules.tuyaLeft(Collections.singletonList("Front Right"), tapo).isEmpty());
+        assertEquals(Collections.singletonList("Front Right"), TapoRules.tuyaLeft(Collections.singletonList("Front Right"), null));
+        assertTrue(TapoRules.tuyaLeft(null, tapo).isEmpty());
+    }
+
+    @Test public void theCamerasRowKeepsAPlaceForTheRest() {
+        assertEquals(2, TapoRules.cameraSlots(true));
+        assertEquals(3, TapoRules.cameraSlots(false));
+        assertEquals(1, TapoRules.ownTiles(1, 2));
+        assertEquals(2, TapoRules.ownTiles(2, 2));
+        assertEquals(1, TapoRules.ownTiles(3, 2));
+        assertEquals(2, TapoRules.ownTiles(5, 3));
+        assertEquals(0, TapoRules.ownTiles(0, 3));
+    }
+
+    // ---- motion over apps ------------------------------------------------------------------------------------------
+
+    @Test public void oneCardPerCameraAMinute() {
+        long now = 1_000_000L;
+        assertTrue(TapoRules.alertNow(now, null, true, true, false));
+        assertFalse(TapoRules.alertNow(now, now - 59_999L, true, true, false));
+        assertTrue(TapoRules.alertNow(now, now - 60_000L, true, true, false));
+        // A clock put back never holds the cards off.
+        assertTrue(TapoRules.alertNow(now, now + 5_000L, true, true, false));
+    }
+
+    @Test public void noCardWithTheSwitchOffTheScreenOffOrTheCameraOnScreen() {
+        long now = 1_000_000L;
+        assertFalse(TapoRules.alertNow(now, null, false, true, false));
+        assertFalse(TapoRules.alertNow(now, null, true, false, false));
+        assertFalse(TapoRules.alertNow(now, null, true, true, true));
+        assertEquals(20_000L, TapoRules.ALERT_SHOW_MS);
+    }
+
+    @Test public void aCameraWithoutEventsIsLeftAloneForAnHour() {
+        assertEquals(3_600_000L, TapoRules.backoffMs(TapoRules.NO_EVENTS, 1));
+        assertEquals(3_600_000L, TapoRules.backoffMs(TapoRules.PASSWORD, 7));
+        assertEquals(30_000L, TapoRules.backoffMs(TapoRules.UNREACHABLE, 1));
+        assertEquals(60_000L, TapoRules.backoffMs(TapoRules.UNREACHABLE, 2));
+        assertEquals(120_000L, TapoRules.backoffMs(TapoRules.UNREACHABLE, 3));
+        assertEquals(600_000L, TapoRules.backoffMs(TapoRules.UNREACHABLE, 30));
+    }
+
+    @Test public void theSubscriptionIsRenewedTwoMinutesBeforeItEnds() {
+        assertFalse(TapoRules.renewNow(0L, 600_000L));
+        assertFalse(TapoRules.renewNow(480_000L, 600_000L));
+        assertTrue(TapoRules.renewNow(480_001L, 600_000L));
+        assertTrue(TapoRules.renewNow(700_000L, 600_000L));
+    }
+}

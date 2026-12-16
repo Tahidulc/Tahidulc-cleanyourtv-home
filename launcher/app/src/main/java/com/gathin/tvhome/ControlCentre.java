@@ -67,12 +67,30 @@ final class ControlCentre {
     }
 
     private static final int NAVY = 0xFF10157E;
+    /**
+     * A camera's tile at the top of the left column: its name, what OK does, and whether it is a Tapo camera (its live
+     * view straight away; its last picture from Home's tile) or Tuya Smart's (the last alarm's picture).
+     */
+    static final class Camera {
+        final String name, label;
+        final Runnable open;
+        final boolean tapo;
+
+        Camera(String name, String label, Runnable open, boolean tapo) {
+            this.name = name;
+            this.label = label;
+            this.open = open;
+            this.tapo = tapo;
+        }
+    }
+
     private final HomeV2 h;
     private final Context c;
     private final List<Item> items;
-    /** The camera tile: {name, open}; null without cameras. */
-    private final String camera;
-    private final Runnable openCamera;
+    /** The cameras' tiles, read each time the panel opens (a camera set up since shows at once). */
+    private final java.util.function.Supplier<List<Camera>> cameras;
+    /** OK on the "more cameras" tile, when there are more than fit: the smart home panel's cameras. */
+    private final Runnable moreCameras;
     /** The doorbell's app opened; its tile shows beside the camera's while the app (CloudEdge) is on the TV. */
     private final Runnable openDoorbell;
     private final Typeface heavy, semi, regular;
@@ -84,12 +102,13 @@ final class ControlCentre {
     private final List<int[]> at = new ArrayList<>();
     private int focus;
 
-    ControlCentre(HomeV2 home, List<Item> items, String camera, Runnable openCamera, Runnable openDoorbell) {
+    ControlCentre(HomeV2 home, List<Item> items, java.util.function.Supplier<List<Camera>> cameras, Runnable moreCameras,
+            Runnable openDoorbell) {
         h = home;
         c = home.a;
         this.items = items;
-        this.camera = camera;
-        this.openCamera = openCamera;
+        this.cameras = cameras;
+        this.moreCameras = moreCameras;
         this.openDoorbell = openDoorbell;
         heavy = Fonts.get(c, R.font.outfit_extrabold);
         semi = Fonts.get(c, R.font.inter_semibold);
@@ -186,21 +205,35 @@ final class ControlCentre {
         card.addView(cols, cl);
 
         // Left: the cameras (the doorbell beside the camera), what is live, today's prayer times.
-        boolean cam = camera != null && openCamera != null;
+        List<Camera> camList = cameras == null ? new ArrayList<>() : cameras.get();
+        boolean cam = !camList.isEmpty();
         boolean bell = openDoorbell != null && DoorbellAlert.installed(c);
         int camTiles = 0;
         if (cam || bell) {
             left.addView(heading("CAMERAS"), headParams());
             LinearLayout camRow = new LinearLayout(c);
             camRow.setClipChildren(false);
-            if (cam) {
-                camRow.addView(cameraTile(), new LinearLayout.LayoutParams(0, -1, 1f));
-                acts.add(() -> { hide(); openCamera.run(); });
+            // One tile a camera, as many as fit beside the doorbell; more than that: the last place opens them all.
+            int slots = TapoRules.cameraSlots(bell);
+            int own = moreCameras == null ? Math.min(camList.size(), slots) : TapoRules.ownTiles(camList.size(), slots);
+            for (int k = 0; k < own; k++) {
+                Camera one = camList.get(k);
+                LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(0, -1, 1f);
+                if (k > 0) cp.leftMargin = px(14);
+                camRow.addView(cameraTile(one, own + (bell ? 1 : 0) > 1), cp);
+                acts.add(() -> { hide(); one.open.run(); });
+                camTiles++;
+            }
+            if (own < camList.size()) {
+                LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(0, -1, 1f);
+                mp.leftMargin = px(14);
+                camRow.addView(cameraTile(new Camera("", (camList.size() - own) + " more cameras", moreCameras, false), true), mp);
+                acts.add(() -> { hide(); moreCameras.run(); });
                 camTiles++;
             }
             if (bell) {
                 LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(0, -1, 1f);
-                if (cam) bp.leftMargin = px(14);
+                if (camTiles > 0) bp.leftMargin = px(14);
                 camRow.addView(doorbellTile(), bp);
                 acts.add(() -> { hide(); openDoorbell.run(); });
                 camTiles++;
@@ -408,13 +441,15 @@ final class ControlCentre {
     }
 
     /** The cameras: the latest alarm's picture when there has been one this session, the camera's name over it. */
-    private View cameraTile() {
+    private View cameraTile(Camera camera, boolean narrow) {
         FrameLayout f = new FrameLayout(c);
         f.setBackground(fill(24, 0xFF0A0E46));
         f.setClipToOutline(true);
         f.setOutlineProvider(round(24));
-        Object[] shot = CameraAlert.lastShot(camera);
-        Bitmap pic = shot != null && shot[0] instanceof Bitmap ? (Bitmap) shot[0] : null;
+        // A Tapo camera: the last picture Home's tile had of it; Tuya's: the last alarm's picture this session.
+        Object[] shot = camera.tapo || camera.name.isEmpty() ? null : CameraAlert.lastShot(camera.name);
+        Bitmap pic = camera.tapo ? TapoHomeTile.lastFrame(camera.name)
+                : shot != null && shot[0] instanceof Bitmap ? (Bitmap) shot[0] : null;
         if (pic != null) {
             ImageView i = new ImageView(c);
             i.setImageBitmap(pic);
@@ -436,19 +471,41 @@ final class ControlCentre {
         icon.setColorFilter(Color.WHITE);
         name.addView(icon, new LinearLayout.LayoutParams(px(28), px(28)));
         TextView t = text(21, semi, Color.WHITE);
-        t.setText(camera);
-        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(-2, -2);
+        t.setText(camera.label);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(0, -2, 1f);
         tl.leftMargin = px(10);
+        // "live view" beside the name when there is room (no alarm picture over a Tuya one, always for a Tapo one).
+        boolean words = !narrow && !camera.name.isEmpty() && (camera.tapo || shot == null);
+        if (words) tl = new LinearLayout.LayoutParams(-2, -2);
+        if (words) tl.leftMargin = px(10);
         name.addView(t, tl);
-        if (shot == null) {
+        if (words) {
             TextView s = text(16, regular, 0xBFFFFFFF);
             s.setText("  ·  live view");
+            s.setSingleLine(true);
             name.addView(s);
         }
-        FrameLayout.LayoutParams nl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.START);
+        FrameLayout.LayoutParams nl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.START);
         nl.leftMargin = px(18);
+        nl.rightMargin = px(14);
         nl.bottomMargin = px(14);
         f.addView(name, nl);
+        if (camera.tapo) {
+            // Tapo's own camera: LIVE with a red dot at the top, as on Home's tile.
+            TextView live = text(13, semi, Color.WHITE);
+            android.text.SpannableString w = new android.text.SpannableString("●  LIVE");
+            w.setSpan(new android.text.style.ForegroundColorSpan(0xFFFF3B30), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            live.setText(w);
+            live.setLetterSpacing(0.12f);
+            live.setPadding(px(9), px(5), px(10), px(5));
+            live.setBackground(fill(7, 0x8C000000));
+            FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+            ll.leftMargin = px(14);
+            ll.topMargin = px(14);
+            f.addView(live, ll);
+        }
         tiles.add(f);
         return f;
     }

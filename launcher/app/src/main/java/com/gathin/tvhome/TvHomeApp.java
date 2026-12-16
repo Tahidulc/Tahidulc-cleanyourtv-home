@@ -16,7 +16,11 @@ public final class TvHomeApp extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
-        if (mainProcess()) MemoryWatch.start(this);
+        if (mainProcess()) {
+            MemoryWatch.start(this);
+            // A Tapo camera's motion events, watched while the screen is on (nothing without a Tapo camera set up).
+            TapoMotion.start(this);
+        }
     }
 
     @Override

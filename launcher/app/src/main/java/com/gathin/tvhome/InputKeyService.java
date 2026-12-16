@@ -87,6 +87,8 @@ public class InputKeyService extends AccessibilityService {
         // OK while the line-up card shows: the game's channel.
         if (DoorbellAlert.key(event)) return true;
         if (CameraAlert.key(event)) return true;
+        // Back on a Tapo camera's motion card: it closes (TapoAlert).
+        if (TapoAlert.key(event)) return true;
         // The credits cover: arrows, OK, and Back to the credits (CreditsCover).
         if (CreditsCover.key(event)) return true;
         // The scoreboard's Move and resize: the arrows move and size, OK the next part, Back keeps it (BoardCover).

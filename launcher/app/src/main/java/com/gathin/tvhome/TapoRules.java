@@ -1,0 +1,130 @@
+package com.gathin.tvhome;
+
+import java.util.List;
+
+/**
+ * The Tapo camera's rules on Home and over apps, apart from Android so they can be tested on their own: whether the
+ * live tile shows on Home and which camera it shows, how soon it starts and tries again, the two switches (Camera on
+ * Home, Camera motion alerts), and when motion at a camera becomes a card over an app and how long the watcher waits
+ * when a camera can't be reached or sends no events.
+ */
+final class TapoRules {
+    private TapoRules() { }
+
+    // ---- the tile on Home -------------------------------------------------------------------------------------------
+
+    /** The tile's player starts this long after Home comes up, so Home itself opens at once. */
+    static final long START_DELAY_MS = 1_500L;
+    /** No picture this long after the player started: the camera counts as offline for now. */
+    static final long NO_PICTURE_MS = 12_000L;
+
+    /**
+     * A switch: what was chosen on the TV (the Control Centre) when it has been, else the theme's config.json key when
+     * it has one, else on.
+     */
+    static boolean setting(Boolean onTv, Boolean theme) {
+        if (onTv != null) return onTv;
+        return theme == null || theme;
+    }
+
+    /**
+     * The camera the tile on Home shows: the first one that is set up (name, address and Camera Account), in the order
+     * the cameras come (the theme's "cameras" order, TapoCameras.merge). Null: none, and so no tile.
+     */
+    static TapoCameras.Cam homeCamera(List<TapoCameras.Cam> cams) {
+        if (cams == null) return null;
+        for (TapoCameras.Cam c : cams) if (c != null && c.ready()) return c;
+        return null;
+    }
+
+    /** Whether the tile is on Home at all: the switch on and a camera set up. */
+    static boolean tileShows(boolean setting, TapoCameras.Cam cam) {
+        return setting && cam != null && cam.ready();
+    }
+
+    /**
+     * Whether the tile's player may run now: the tile on Home, Home in front and its own screen showing (no section's
+     * page, guide or Home style over it) and the screen on (no screensaver).
+     */
+    static boolean tilePlays(boolean shows, boolean inFront, boolean homeScreen, boolean screenOn) {
+        return shows && inFront && homeScreen && screenOn;
+    }
+
+    /** How long the tile waits before trying an offline camera again: 30 s, then 45 s, then once a minute. */
+    static long retryMs(int fails) {
+        if (fails <= 1) return 30_000L;
+        if (fails == 2) return 45_000L;
+        return 60_000L;
+    }
+
+    // ---- the Control Centre's cameras ------------------------------------------------------------------------------
+
+    /**
+     * The theme's cameras that are still Tuya Smart's: those no Tapo camera has the name of (a Tapo "Front Right" is the
+     * front right camera now, in every place: the Control Centre, the smart home panel, Tuya's motion cards).
+     */
+    static List<String> tuyaLeft(List<String> theme, List<TapoCameras.Cam> tapo) {
+        List<String> out = new java.util.ArrayList<>();
+        if (theme == null) return out;
+        for (String n : theme) {
+            if (n == null || n.trim().isEmpty()) continue;
+            boolean taken = false;
+            if (tapo != null) for (TapoCameras.Cam c : tapo) if (c.name.equalsIgnoreCase(n.trim())) taken = true;
+            if (!taken) out.add(n.trim());
+        }
+        return out;
+    }
+
+    /** How many camera tiles fit along the Control Centre's cameras row: three, two beside the doorbell. */
+    static int cameraSlots(boolean doorbell) {
+        return doorbell ? 2 : 3;
+    }
+
+    /**
+     * Of n cameras, how many get a tile of their own when slots fit: all of them, or one fewer, the last place going to
+     * a tile for the rest (the smart home panel, with every camera).
+     */
+    static int ownTiles(int n, int slots) {
+        return n <= slots ? n : Math.max(0, slots - 1);
+    }
+
+    // ---- motion over apps -------------------------------------------------------------------------------------------
+
+    /** At most one motion card per camera in this long. */
+    static final long ALERT_GAP_MS = 60_000L;
+    /** The card closes by itself after this long. */
+    static final long ALERT_SHOW_MS = 20_000L;
+
+    /**
+     * Whether motion at a camera shows its card now: the switch on, the screen on (a card never wakes the TV), the
+     * camera not already on screen (Home's tile or the full-screen view showing it) and no card for it in the last
+     * ALERT_GAP_MS (last: when its last card showed, null for never).
+     */
+    static boolean alertNow(long now, Long last, boolean enabled, boolean screenOn, boolean alreadyShowing) {
+        if (!enabled || !screenOn || alreadyShowing) return false;
+        return last == null || now - last >= ALERT_GAP_MS || now < last;
+    }
+
+    /** Why the motion watcher stopped talking to a camera. */
+    static final int UNREACHABLE = 1, NO_EVENTS = 2, PASSWORD = 3;
+
+    /**
+     * How long the watcher waits before trying a camera again: an hour when the camera has no events to give (older
+     * firmware) or turns the Camera Account down, so it is never pestered; when it can't be reached, 30 s doubling up to
+     * ten minutes (fails: how many times in a row).
+     */
+    static long backoffMs(int why, int fails) {
+        if (why == NO_EVENTS || why == PASSWORD) return 60 * 60_000L;
+        long ms = 30_000L;
+        for (int i = 1; i < fails && ms < 10 * 60_000L; i++) ms *= 2;
+        return Math.min(ms, 10 * 60_000L);
+    }
+
+    /** The subscription is renewed this long before it would end (it is asked for SUBSCRIPTION_S at a time); each pull waits up to PULL_S. */
+    static final int SUBSCRIPTION_S = 600, PULL_S = 50;
+
+    /** Whether the subscription is to be renewed now (until: when it ends, by the TV's clock). */
+    static boolean renewNow(long now, long until) {
+        return until - now < 2 * 60_000L;
+    }
+}
