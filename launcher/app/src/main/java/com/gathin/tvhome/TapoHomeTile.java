@@ -39,7 +39,7 @@ import android.widget.TextView;
  */
 final class TapoHomeTile {
     /** The tile's size and place on Home, in the 1920-wide design: under the clock, its right edge on the clock's. */
-    static final int W = 320, H = 180, X = 1864 - W, Y = 100;
+    static final int W = 480, H = 270, X = 1864 - W, Y = 100;
     private static final int IDLE = 0, LIVE = 1, OFFLINE = 2;
 
     /** The camera the tile is playing now, while Home is in front (the motion card leaves that camera alone). */
