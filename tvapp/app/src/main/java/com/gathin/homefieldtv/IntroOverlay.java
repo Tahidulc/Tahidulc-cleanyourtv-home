@@ -4,10 +4,14 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.TextPaint;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.animation.LinearInterpolator;
@@ -26,6 +30,8 @@ import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
 
+import com.gathin.broadcast.OkKey;
+
 import java.io.File;
 
 /**
@@ -39,7 +45,8 @@ import java.io.File;
  * at a time), the live picture's track is turned off while the intro plays and on again after, the veil held until the
  * live picture's first frame is back (a few seconds at most). Encoded sound passed through to an amplifier, which the
  * player's volume may not quieten, has its track turned off the same way. Back (any key) ends it at once; anything that
- * goes wrong ends it quietly, the live player as it was.
+ * goes wrong ends it quietly, the live player as it was. While it shows, a hint at the foot's right says so: the
+ * remote's Back key drawn as on the remote, "Skip intro" (SkipHint).
  */
 @OptIn(markerClass = UnstableApi.class)
 final class IntroOverlay {
@@ -70,6 +77,8 @@ final class IntroOverlay {
     /** Never over the picture longer than this, whatever the video. */
     static final long CAP_MS = 60_000L;
     static final long POLL_MS = 50L;
+    /** The Back hint: in a moment after the intro's first frame, over HINT_IN_MS; out with the intro's fade. */
+    static final long HINT_AFTER_MS = 600L, HINT_IN_MS = 300L;
 
     /** Its steps. */
     static final int GONE = 0, DIP = 1, STARTING = 2, SHOWING = 3, ENDING = 4, RETURNING = 5, REVEAL = 6;
@@ -83,6 +92,7 @@ final class IntroOverlay {
     private int phase = GONE;
     private FrameLayout layer;
     private View veil;
+    private SkipHint hint;
     private SurfaceView picture;
     private ExoPlayer intro, live;
     private float liveVolume = 1f;
@@ -130,6 +140,9 @@ final class IntroOverlay {
         veil.setBackgroundColor(Color.BLACK);
         veil.setAlpha(0f);
         layer.addView(veil, new FrameLayout.LayoutParams(-1, -1));
+        // over the intro's picture and the veil: the way out, Back
+        hint = new SkipHint(c);
+        layer.addView(hint, new FrameLayout.LayoutParams(-1, -1));
         // over everything on the live screen, the board and the cover included
         root.addView(layer, new FrameLayout.LayoutParams(-1, -1));
         phase = DIP;
@@ -206,6 +219,7 @@ final class IntroOverlay {
             phase = SHOWING;
             h.removeCallbacks(noFirstFrame);
             ramp(1f, 0f, IN_MS, 0f, 0f, 0, null);
+            if (hint != null) hint.animate().alpha(1f).setStartDelay(HINT_AFTER_MS).setDuration(HINT_IN_MS).start();
             h.post(poll);
         }
 
@@ -225,6 +239,7 @@ final class IntroOverlay {
             long d = intro.getDuration(), p = intro.getCurrentPosition();
             if (d != C.TIME_UNSET && d > 0 && d - p <= OUT_MS) {
                 phase = ENDING;
+                hideHint(Math.max(POLL_MS, d - p));
                 ramp(veil.getAlpha(), 1f, Math.max(POLL_MS, d - p), 0f, 0f, 0, IntroOverlay.this::finish);
                 return;
             }
@@ -245,6 +260,7 @@ final class IntroOverlay {
         if (phase != SHOWING && phase != ENDING && phase != STARTING) return;
         stopRamp();
         veil.setAlpha(1f);
+        hideHint(0);
         phase = RETURNING;
         h.removeCallbacks(poll);
         h.removeCallbacks(noFirstFrame);
@@ -307,12 +323,24 @@ final class IntroOverlay {
         h.removeCallbacksAndMessages(null);
         stopRamp();
         releaseIntro();
+        if (hint != null) {
+            hint.animate().cancel();
+            hint = null;
+        }
         if (layer != null) {
             root.removeView(layer);
             layer = null;
         }
         setCovering(false);
         host.done(played, why);
+    }
+
+    /** The Back hint away over ms (at once for 0). */
+    private void hideHint(long ms) {
+        if (hint == null) return;
+        hint.animate().cancel();
+        if (ms <= 0) hint.setAlpha(0f);
+        else hint.animate().alpha(0f).setStartDelay(0).setDuration(ms).start();
     }
 
     private void setCovering(boolean on) {
@@ -414,5 +442,33 @@ final class IntroOverlay {
         ValueAnimator a = ramp;
         ramp = null;
         if (a != null) a.cancel();
+    }
+
+    /**
+     * "Skip intro" with the remote's Back key drawn before it (OkKey's [BACK]: the disc with the curved arrow), in a dark
+     * pill at the foot's right: the way out of an intro, which Back (or any key) takes at once (BreakIntros.back).
+     */
+    static final class SkipHint extends View {
+        static final String WORDS = OkKey.BACK + "  Skip intro";
+        private final TextPaint p = Type.paint(17f, Type.MEDIUM, Look07.L1);
+        private final Paint pill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF r = new RectF();
+
+        SkipHint(Context c) {
+            super(c);
+            pill.setColor(0x99000000);
+            setAlpha(0f);
+            setWillNotDraw(false);
+        }
+
+        @Override protected void onDraw(@NonNull Canvas c) {
+            float gap = Ui.f(7f), padX = Ui.f(16f), padY = Ui.f(9f);
+            float w = OkKey.width(WORDS, p, gap);
+            float h = Math.max(OkKey.size(p), p.getTextSize()) + 2f * padY;
+            float right = getWidth() - Ui.f(48f), bottom = getHeight() - Ui.f(44f);
+            r.set(right - w - 2f * padX, bottom - h, right, bottom);
+            c.drawRoundRect(r, h / 2f, h / 2f, pill);
+            OkKey.line(c, WORDS, r.left + padX, Type.centred(p, r.centerY()), p, gap, 0xFFFFFFFF, 0, 0xFF111318);
+        }
     }
 }
