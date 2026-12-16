@@ -20,9 +20,10 @@ import java.util.regex.Pattern;
  * played only in YouTube's own embedded player (ClipPlayer).
  *
  * <p>The channels: each competition's own (CHANNELS, by IntroKeys' key) and each club's own (CLUBS, by ESPN's team id),
- * every id checked by reading its feed and its title before it was written here (16 December 2026; Udinese's listed id
- * answered 404 and is left out, as are Nottingham Forest, Girona, Parma, Heidenheim, Hull City and Málaga, whose official
- * channel couldn't be verified).
+ * every id checked by reading its feed and its title before it was written here, and each club's ESPN id against ESPN's
+ * own team lists (16 December 2026; Udinese's listed id answered 404 and is left out, as are Nottingham Forest, Girona,
+ * Parma, Heidenheim, Hull City and Málaga, whose official channel couldn't be verified, and Leicester City, whose verified
+ * channel is its Thai one, its titles in Thai). A club not listed has only its competition's channel.
  *
  * <p>A video is a highlight when its title says so (HIGHLIGHT_WORDS) and is none of: a Short (its link /shorts/, or
  * #shorts), extended or full-match footage, a press conference, a live stream or watch-along, a reaction or a bench cam,
@@ -62,7 +63,7 @@ public final class ClipFeeds {
                 {"364", "UC9LQwHZoucFT94I2h6JOcjw"}, {"382", "UCkzCjdRMrW2vXLx8mvPVLdQ"}, {"360", "UC6yW44UGJJBvYTlfC7CRg2Q"},
                 {"361", "UCywGl_BPp9QhD0uAcP2HsJw"}, {"366", "UCrw-7k6yJc0EMJdf-0BAkoQ"}, {"367", "UCEg25rdRZXg32iwai6N6l0w"},
                 {"371", "UCCNOsmurvpEit9paBOzWtUg"}, {"380", "UCQ7Lqg5Czh5djGK6iOG53KQ"}, {"379", "UChvUXuSDeEFSQZS8GcPMtkg"},
-                {"375", "UCo6UhE0V2WmVY6k9G4seHUw"}, {"376", "UCxvXjfiIHQ2O6saVx_ZFqnw"},
+                {"376", "UCxvXjfiIHQ2O6saVx_ZFqnw"},
                 // Spain
                 {"96", "UC5yHOZPDde9RWodH5bn4QgA"}, {"93", "UCUiLE_NqFKarAXFhhmXiIFA"}, {"1068", "UCuzKFwdh7z2GHcIOX_tXgxA"},
                 {"83", "UC14UlmYlSNiQCBe9Eookf_A"}, {"85", "UCCJLVZYqRb_85b2Flpg04cg"}, {"90", "UCY2s1XaPzO60Hu6M_YZCTgA"},
@@ -78,7 +79,7 @@ public final class ClipFeeds {
                 {"110", "UCvXzEblUa0cfny4HAJ_ZOWw"}, {"111", "UCLzKhsxrExAC6yAdtZ-BOWw"}, {"112", "UCVtDCsB0UlIkDn2kjsva3WA"},
                 {"113", "UCzc84VvVxLbeCQ2wYXV0VOg"}, {"4007", "UCgFNZmFK4tLKPpXpvJGS9dQ"}, {"114", "UCTnCzHi0P6MH83er5OfZbzQ"},
                 {"3997", "UCok6j2Pw2VsM-QYP_bmwU6g"}, {"239", "UCD-Q9QNPEmhrxyZb2yn3juA"}, {"17530", "UCnEHLZTZugy5GHk8yhTH1JA"},
-                {"3998", "UCsx5PLguyc68a_PoIwWJCEg"}, {"4050", "UCmXYW3bOFMz1CmqYRAnpVUw"},
+                {"3956", "UCsx5PLguyc68a_PoIwWJCEg"}, {"4050", "UCmXYW3bOFMz1CmqYRAnpVUw"},
                 // Germany
                 {"598", "UCexHeD0RsxZFZoKLhhR_IUQ"}, {"131", "UCSMZmPVql528Cph9WPvt0GA"}, {"132", "UCZkcxFIsqW5htimoUQKA0iA"},
                 {"124", "UCK8rTVgp3-MebXkmeJcQb1Q"}, {"268", "UCcAV1UxgHz4czIBJp9zwNyg"}, {"125", "UCDFp4bscTFm8hYxCBx-tIXg"},
