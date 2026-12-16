@@ -2043,16 +2043,37 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         cardGame = g.id;
         cardScore = score;
         cardAt = now;
-        // The fixture poster in the classic card's place when it is chosen and made ahead (the classic card not drawn then)
-        int sw0 = getWidth(), sh0 = getHeight();
-        if (com.gathin.broadcast.FixturePosters.usePoster(BoardPrefs.cardReveal(getContext()), card, posters.ready(g.id, sw0, sh0))) {
-            cardPoster = posters.take(g.id, card, sw0, sh0);
-            if (cardPoster != null) {
-                cardPoster.setMoment(getContext(), card, score == null ? -1 : score[0], score == null ? -1 : score[1]);
-                cardMaking = false;
-                return;
-            }
+        // The fixture poster in the classic card's place at every moment when it is chosen: taken now if made, else waited
+        // for (cardStep) up to POSTER_WAIT_MS, its making hurried; the classic card only if it never comes.
+        if (com.gathin.broadcast.FixturePosters.usePoster(BoardPrefs.cardReveal(getContext()), card, true)) {
+            if (takePoster(card, g, score)) return;
+            cardMaking = true;
+            posterWaitUntil = now + POSTER_WAIT_MS;
+            posters.hurry();
+            return;
         }
+        classicCard(card, g);
+    }
+
+    /** How long a moment waits for its fixture poster before the classic card stands in. */
+    static final long POSTER_WAIT_MS = 60_000L;
+    /** While a moment waits for its poster: until when (-1 none). */
+    private long posterWaitUntil = -1;
+
+    /** The poster made for g taken for this moment (true), or false when it isn't made yet for this screen. */
+    private boolean takePoster(String card, Game g, int[] score) {
+        int sw0 = getWidth(), sh0 = getHeight();
+        if (g == null || !posters.ready(g.id, sw0, sh0)) return false;
+        cardPoster = posters.take(g.id, card, sw0, sh0);
+        if (cardPoster == null) return false;
+        cardPoster.setMoment(getContext(), card, score == null ? -1 : score[0], score == null ? -1 : score[1]);
+        cardMaking = false;
+        posterWaitUntil = -1;
+        return true;
+    }
+
+    /** The classic match card drawn ready off the main thread (the poster not chosen, or never made in time). */
+    private void classicCard(String card, Game g) {
         cardMaking = true;
         com.gathin.broadcast.MatchCard.Card mc = new com.gathin.broadcast.MatchCard.Card();
         mc.home = full(g.homeName, g.home);
@@ -2089,6 +2110,21 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** Each second: the card drawn ready goes up once the picture is quiet, then its stats; let go once stale. */
     private void cardStep(long now) {
+        // a moment waiting for its fixture poster: taken as soon as it is made, the classic card once the wait is over
+        if (posterWaitUntil > 0 && cardDue != null) {
+            Game w = game;
+            if (w == null || !nz(w.id).equals(cardGame)) {
+                cardGone();
+                return;
+            }
+            if (!takePoster(cardDue, w, cardScore)) {
+                if (now < posterWaitUntil) return;
+                posterWaitUntil = -1;
+                cardAt = now;
+                classicCard(cardDue, w);
+                return;
+            }
+        }
         if (cardDue == null || cardMaking || cardView.busy()) return;
         Game g = game;
         if (g == null || !nz(g.id).equals(cardGame) || !matchCardWanted() || now - cardAt > 90_000L) {
@@ -2197,6 +2233,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** The card let go (switched off, the game gone): its view stopped, its pictures freed. */
     private void cardGone() {
+        posterWaitUntil = -1;
         cardDue = null;
         cardGame = null;
         cardMaking = false;

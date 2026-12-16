@@ -236,7 +236,13 @@ final class BoardPrefs {
      * The phone's "Card reveal" sets it too (board.card_reveal).
      */
     static String cardReveal(Context c) {
-        return com.gathin.broadcast.FixturePosters.of(prefs(c).getString(com.gathin.broadcast.FixturePosters.KEY, null));
+        android.content.SharedPreferences p = prefs(c);
+        // once: the fixture poster back as the choice for every moment (the owner asked for it as the default everywhere)
+        if (!p.getBoolean("card_reveal_poster_once", false)) {
+            p.edit().putString(com.gathin.broadcast.FixturePosters.KEY, com.gathin.broadcast.FixturePosters.POSTER)
+                    .putBoolean("card_reveal_poster_once", true).apply();
+        }
+        return com.gathin.broadcast.FixturePosters.of(p.getString(com.gathin.broadcast.FixturePosters.KEY, null));
     }
 
     static void setCardReveal(Context c, String mode) {

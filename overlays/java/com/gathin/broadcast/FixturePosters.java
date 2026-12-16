@@ -112,7 +112,7 @@ public final class FixturePosters {
         return period >= 3 || minute >= 83 ? FT : null;
     }
 
-    /** Pure: what the host does at a moment: the poster when chosen and ready, else the classic card at once. */
+    /** Pure: what the host does at a moment: the poster when chosen and ready (else it waits for it a while), else the classic card. */
     public static boolean usePoster(String style, String slot, boolean ready) {
         return POSTER.equals(of(style)) && moment(slot) && ready;
     }
@@ -700,7 +700,7 @@ public final class FixturePosters {
         }
 
         /** How long a failed build waits before it is tried again; one short of perfect photos, longer. */
-        static final long RETRY_MS = 2 * 60_000L, SHORT_RETRY_MS = 10 * 60_000L;
+        static final long RETRY_MS = 2 * 60_000L, SHORT_RETRY_MS = 3 * 60_000L;
         private long wait = RETRY_MS;
         /** Checks only: how many builds came back short of four perfect photos. */
         public int incomplete;
@@ -807,6 +807,12 @@ public final class FixturePosters {
                     }
                 });
             });
+        }
+
+        /** A moment is waiting for the poster: a build or a make held back by an earlier miss is tried again at once. */
+        public void hurry() {
+            failedAt = -1;
+            unmade = null;
         }
 
         /** Whether a poster is made and waiting for a screen w by h. */

@@ -492,7 +492,13 @@ public final class ScoreBoard implements LiveAlerts.Listener {
      * stats at once). Homefield TV's "Card reveal" sets it too (board.card_reveal).
      */
     static String cardReveal(Context c) {
-        return com.gathin.broadcast.FixturePosters.of(prefs(c).getString(com.gathin.broadcast.FixturePosters.KEY, null));
+        android.content.SharedPreferences p = prefs(c);
+        // once: the fixture poster back as the choice for every moment (the owner asked for it as the default everywhere)
+        if (!p.getBoolean("card_reveal_poster_once", false)) {
+            p.edit().putString(com.gathin.broadcast.FixturePosters.KEY, com.gathin.broadcast.FixturePosters.POSTER)
+                    .putBoolean("card_reveal_poster_once", true).apply();
+        }
+        return com.gathin.broadcast.FixturePosters.of(p.getString(com.gathin.broadcast.FixturePosters.KEY, null));
     }
 
     static void setCardReveal(Context c, String mode) {
@@ -4070,6 +4076,20 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         if (g.state == Game.PRE && g.kickoff > 0 && cardWanted() && com.gathin.broadcast.MatchCard.preDue(g.kickoff - screenNow)) {
             matchCard(com.gathin.broadcast.MatchCard.PRE, g, null, now);
         }
+        // a moment waiting for its fixture poster: taken as soon as it is made, the classic card once the wait is over
+        if (posterWaitUntil > 0 && cardDue != null) {
+            if (!g.id.equals(cardGame)) {
+                cardGone();
+                return;
+            }
+            if (!takePoster(cardDue, g, cardScore)) {
+                if (now < posterWaitUntil) return;
+                posterWaitUntil = -1;
+                cardAt = now;
+                classicCard(cardDue, g);
+                return;
+            }
+        }
         if (cardDue == null || cardMaking || cardView.busy() || posterUp()) return;
         if (!g.id.equals(cardGame) || !cardWanted() || now - cardAt > 90_000L) {
             cardGone();
@@ -4116,16 +4136,37 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         cardGame = g.id;
         cardScore = score;
         cardAt = now;
-        // The fixture poster in the classic card's place when it is chosen and made ahead (the classic card not drawn then)
-        int[] room = posterRoom();
-        if (room[0] > 0 && com.gathin.broadcast.FixturePosters.usePoster(cardReveal(c), card, posters.ready(g.id, room[0], room[1]))) {
-            cardPoster = posters.take(g.id, card, room[0], room[1]);
-            if (cardPoster != null) {
-                cardPoster.setMoment(c, card, score == null ? -1 : score[0], score == null ? -1 : score[1]);
-                cardMaking = false;
-                return;
-            }
+        // The fixture poster in the classic card's place at every moment when it is chosen: taken now if made, else waited
+        // for (cardsNow) up to POSTER_WAIT_MS, its making hurried; the classic card only if it never comes.
+        if (com.gathin.broadcast.FixturePosters.usePoster(cardReveal(c), card, true)) {
+            if (takePoster(card, g, score)) return;
+            cardMaking = true;
+            posterWaitUntil = now + POSTER_WAIT_MS;
+            posters.hurry();
+            return;
         }
+        classicCard(card, g);
+    }
+
+    /** How long a moment waits for its fixture poster before the classic card stands in. */
+    static final long POSTER_WAIT_MS = 60_000L;
+    /** While a moment waits for its poster: until when (-1 none). */
+    private long posterWaitUntil = -1;
+
+    /** The poster made for g taken for this moment (true), or false when it isn't made yet for this screen. */
+    private boolean takePoster(String card, Game g, int[] score) {
+        int[] room = posterRoom();
+        if (g == null || room[0] <= 0 || !posters.ready(g.id, room[0], room[1])) return false;
+        cardPoster = posters.take(g.id, card, room[0], room[1]);
+        if (cardPoster == null) return false;
+        cardPoster.setMoment(c, card, score == null ? -1 : score[0], score == null ? -1 : score[1]);
+        cardMaking = false;
+        posterWaitUntil = -1;
+        return true;
+    }
+
+    /** The classic match card drawn ready off the main thread (the poster not chosen, or never made in time). */
+    private void classicCard(String card, Game g) {
         cardMaking = true;
         com.gathin.broadcast.MatchCard.Card mc = new com.gathin.broadcast.MatchCard.Card();
         mc.home = name(g.homeName, g.home);
@@ -4233,6 +4274,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
 
     /** The card let go (switched off, the board stopped): its view stopped, its pictures freed. */
     private void cardGone() {
+        posterWaitUntil = -1;
         cardDue = null;
         cardGame = null;
         cardMaking = false;
