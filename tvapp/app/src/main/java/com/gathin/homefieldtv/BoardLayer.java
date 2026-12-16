@@ -189,6 +189,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
      * on the screen (OK at the card), and half and full time as the whistle reaches the picture (Whistle).
      */
     private final BoardTime time = new BoardTime();
+    /** How much later the look-ahead plays the channel (InStep.aheadMs) as time.anchor has it; the anchor is kept without. */
+    private long anchorAhead;
     private final ArrayDeque<BoardClock.Reading> readings = time.readings;
     private final BoardClock.Steady steady = time.steady;
     private final int[] announced = new int[4];
@@ -607,6 +609,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         String key = c == null ? "" : c.key;
         if (!key.equals(chKey)) channelChanged(c, now);
         ch = c;
+        // The look-ahead playing the channel later (or no longer): the clock set at a kick-off moves with the picture.
+        long ahead = InStep.aheadMs(key);
+        if (ahead != anchorAhead) {
+            time.anchor = BoardClock.moved(time.anchor, ahead - anchorAhead);
+            anchorAhead = ahead;
+        }
         boolean really = c != null && tv.live.state() == LiveTv.PLAYING;
         if (really) playedKey = key;
         // A stall or a dropped stream tried again on the same channel keeps the board, with what it last knew (BoardKeep).
@@ -758,7 +766,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private void take(Game g, long now) {
         letGo();
         game = g;
-        time.anchor = BoardClock.anchorOf(BoardPrefs.anchor(getContext()), g.id);
+        anchorAhead = InStep.aheadMs(chKey);
+        time.anchor = BoardClock.moved(BoardClock.anchorOf(BoardPrefs.anchor(getContext()), g.id), anchorAhead);
         lastChange = now;
         bug.game(g.id);
         bug.competition(g.slug, boardComp(g));
@@ -1414,7 +1423,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** The wait for the channel playing, in ms. */
     private long waitMs() {
-        return InStep.delay(getContext(), chKey) * 1000L;
+        return InStep.delayMs(getContext(), chKey);
     }
 
     private void show(long now, boolean playing) {
@@ -4169,7 +4178,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (game != null) {
             long[] anchor = new long[]{kickSecond ? 45 * 60 : 0, pressed, kickSecond ? 2 : 1};
             time.anchor = anchor;
-            BoardPrefs.setAnchor(c, BoardClock.anchorWords(game.id, anchor[0], anchor[1], (int) anchor[2]));
+            // kept as it would be without the look-ahead's later picture
+            anchorAhead = InStep.aheadMs(chKey);
+            BoardPrefs.setAnchor(c, BoardClock.anchorWords(game.id, anchor[0], anchor[1] - anchorAhead, (int) anchor[2]));
             steady.reset();
         }
         card.note("Clock set", "The scoreboard's clock is your channel's from here" + (d >= 0 ? " · " + InStep.words(d) : ""));
@@ -5127,6 +5138,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.matchCard = BoardPrefs.matchCardOn(c);
             m.intros = BoardPrefs.breakIntrosOn(c);
             m.introVideos = intros != null && intros.hasVideos();
+            m.lookAhead = BoardPrefs.lookAheadOn(c);
             m.var = BoardPrefs.varExplainedOn(c);
             m.spotlight = BoardPrefs.spotlightOn(c);
             m.bans = BoardPrefs.bansOn(c);
@@ -5270,6 +5282,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 case BoardMenu.M_INTROS:
                     BoardPrefs.setBreakIntrosOn(c, !BoardPrefs.breakIntrosOn(c));
                     if (!BoardPrefs.breakIntrosOn(c) && intros != null) intros.off();
+                    break;
+                case BoardMenu.M_LOOK_AHEAD:
+                    // off: the reading stops at once, and the channel plays as it would from its next start
+                    BoardPrefs.setLookAheadOn(c, !BoardPrefs.lookAheadOn(c));
+                    if (!BoardPrefs.lookAheadOn(c) && intros != null) intros.lookAheadOff();
                     break;
                 case BoardMenu.M_VAR: BoardPrefs.setVarExplainedOn(c, !BoardPrefs.varExplainedOn(c)); break;
                 case BoardMenu.M_SPOT: BoardPrefs.setSpotlightOn(c, !BoardPrefs.spotlightOn(c)); break;
@@ -5605,7 +5622,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (time.anchor != null && game != null) {
             long[] anchor = BoardClock.moved(time.anchor, step * InStep.STEP_S * 1000L);
             time.anchor = anchor;
-            BoardPrefs.setAnchor(c, BoardClock.anchorWords(game.id, anchor[0], anchor[1], (int) anchor[2]));
+            BoardPrefs.setAnchor(c, BoardClock.anchorWords(game.id, anchor[0], anchor[1] - anchorAhead, (int) anchor[2]));
         }
     }
 

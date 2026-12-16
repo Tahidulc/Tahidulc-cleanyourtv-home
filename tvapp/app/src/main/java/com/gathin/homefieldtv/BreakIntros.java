@@ -10,6 +10,7 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.OptIn;
 import androidx.media3.common.Metadata;
 import androidx.media3.common.Player;
@@ -32,6 +33,7 @@ import com.gathin.homefieldtv.breaks.HlsCues;
 import com.gathin.homefieldtv.breaks.IntroFiles;
 import com.gathin.homefieldtv.breaks.IntroKeys;
 import com.gathin.homefieldtv.breaks.LogoWatch;
+import com.gathin.homefieldtv.breaks.LookAhead;
 import com.gathin.homefieldtv.breaks.QuietMeter;
 import com.gathin.homefieldtv.breaks.Scte35;
 import com.gathin.homefieldtv.breaks.SpliceCues;
@@ -67,9 +69,20 @@ import java.util.function.BooleanSupplier;
  *
  * <p>How a break is known (each signal and decision written to the log: adb logcat -s HFBreak):
  * <ol>
- *   <li>The channel's own cues, the one way to know before the break: in an HLS stream's playlist (HlsCues: CUE-OUT,
- *       SCTE-35 date ranges and tags), and in an MPEG-TS stream's SCTE-35 track (splice_insert, Scte35). With warning
- *       enough the intro is timed to end as the break starts; with less it starts at once.</li>
+ *   <li>The channel's own cues: in an HLS stream's playlist (HlsCues: CUE-OUT, SCTE-35 date ranges and tags), and in an
+ *       MPEG-TS stream's SCTE-35 track (splice_insert, Scte35). With warning enough the intro is timed to end as the
+ *       break starts; with less it starts at once.</li>
+ *   <li>The look-ahead (AheadWatch; Scoreboard menu → Before kick-off → Look ahead for breaks, on unless off): a
+ *       channel showing a match around now starts its live HLS further behind its live edge than the player would, up
+ *       to 25 s behind it (AheadSource: only where its window and the player's buffer let the picture be read at least
+ *       14 s before it shows; decided as it starts, never moved while it plays; the scoreboard waits as much longer, as
+ *       the first frame measures it), and while a window is open the segments the player has loaded are read before
+ *       they show (the player's own bytes, SegmentTee: their sound, and keyframes by a software decoder: AheadReader)
+ *       and proved by the picture's rules below (AheadProof; the hand-over a black keyframe in a silent stretch). A
+ *       break proved with warning enough is timed so its intro ends as the break shows; with less, the picture's own
+ *       watch takes it as it shows. The programme seen back within 30 s of the break (LookAhead.SHORT_MS): no ad break;
+ *       its intro, not started yet, goes, and the picture's own proof of it is let go. Where the programme comes back
+ *       is told too (programmeBackAt, ProgrammeBack: the highlights to come).</li>
  *   <li>Only while a window is open: the picture itself (PictureWatch, twice a second, tiny copies), and only with proof
  *       (BreakProof), as one sign alone can be a full-screen graphic, a replay, a programme's titles or a fade in it. On
  *       a channel whose logo is watched (its spot lined up, the logo cover's, and the logo seen there: LogoWatch): the
@@ -105,6 +118,8 @@ final class BreakIntros {
     static final long HELD_MS = 250L;
     /** The sound is decoded ahead of the picture: a quiet run this far before a black one counts (BreakProof.quietMs long). */
     static final long SOUND_AHEAD_MS = 800L;
+    /** A break the look-ahead saw end too soon: the picture's own proof let go from this before it until this after. */
+    static final long VETO_BEFORE_MS = 3_000L, VETO_AFTER_MS = 1_000L;
 
     private final TvActivity tv;
     private final BoardLayer board;
@@ -119,6 +134,13 @@ final class BreakIntros {
     private final BreakProof proof = new BreakProof(words -> note("picture: " + words));
     private final QuietMeter quiet = new QuietMeter();
     private final PictureWatch watch;
+    /** The look-ahead: breaks, and the programme's return, seen before they show. */
+    private final AheadWatch ahead;
+    /** The last break and return the look-ahead saw (the player's clock, ms; MIN_VALUE: none). */
+    private long breakAheadAt = Long.MIN_VALUE, backAheadAt = Long.MIN_VALUE;
+    /** A break the look-ahead saw end too soon: the picture's own proof of it let go between these (wall clock). */
+    private long vetoFrom = Long.MIN_VALUE, vetoTo = Long.MIN_VALUE;
+    private ProgrammeBack backTo;
 
     private boolean started, ticking;
     private String chKey = "";
@@ -166,6 +188,8 @@ final class BreakIntros {
         final File file;
         /** When the break starts on the picture (wall clock, ms); when the intro starts; when it is too late. */
         long spliceAt, startAt, deadline;
+        /** A break seen ahead: where it begins on the player's clock (timed again from it each second); else MIN_VALUE. */
+        long display = Long.MIN_VALUE;
 
         Pending(String id, String what, File file) {
             this.id = id;
@@ -188,6 +212,8 @@ final class BreakIntros {
         this.plain = plain;
         this.covered = covered;
         this.watch = new PictureWatch(source, sink);
+        this.ahead = new AheadWatch(tv, board, aheadHost);
+        tv.live.lookAhead(ahead);
     }
 
     // ---- the live screen's ----------------------------------------------------------------------------------------------
@@ -196,6 +222,7 @@ final class BreakIntros {
         if (started) return;
         started = true;
         tv.live.watch(heard);
+        ahead.timeline();
         IntroCodecs.warm();
         relist(false);
     }
@@ -206,6 +233,7 @@ final class BreakIntros {
         if (overlay != null) overlay.cancel("the live screen went");
         drop("the live screen went");
         stopWatch("the live screen went");
+        ahead.stop("the live screen went");
         tv.live.unwatch(heard);
         h.removeCallbacksAndMessages(null);
     }
@@ -242,7 +270,34 @@ final class BreakIntros {
     void off() {
         drop("break intros switched off");
         stopWatch("break intros switched off");
+        ahead.stop("break intros switched off");
         open = null;
+    }
+
+    /** Look ahead for breaks switched off: no more reading ahead (a stream started behind plays on until it starts again). */
+    void lookAheadOff() {
+        ahead.off();
+        if (pending != null && pending.display != Long.MIN_VALUE) drop("look ahead for breaks switched off");
+    }
+
+    /**
+     * The highlights to come: when the programme comes back on the screen after the last break, as the look-ahead saw it
+     * (the wall clock, ms: still to come as it is seen, and a stall moves it later); -1 for none seen.
+     */
+    long programmeBackAt() {
+        if (backAheadAt == Long.MIN_VALUE) return -1;
+        long w = ahead.wallAt(backAheadAt);
+        return w == Long.MIN_VALUE ? -1 : w;
+    }
+
+    /** Told as the look-ahead sees the programme come back after a break (the highlights to come). */
+    interface ProgrammeBack {
+        /** at: when it shows (the wall clock, ms), still to come as it is told. */
+        void back(long at);
+    }
+
+    void programmeBack(@Nullable ProgrammeBack l) {
+        backTo = l;
     }
 
     /**
@@ -322,6 +377,8 @@ final class BreakIntros {
         BreakWindows.Seen seen = board.breakSeen();
         if (seen != null) soon = null;
         else if (c != null) lookSoon(c, now, pictureNow);
+        // the channel's match kept for the look-ahead as its stream next starts (not a game chosen by hand for every channel)
+        if (c != null && !BoardPrefs.handOn(tv)) ahead.remember(c.key, board.boardGame());
         BreakWindows.Open o = windows.at(seen, soon, now, pictureNow);
         if (open == null || o.which != open.which || !eq(o.gameId, open.gameId) || !eq(o.key, open.key) || !o.why.equals(open.why)) {
             note("window: " + BreakWindows.name(o.which) + " (" + o.why + ")" + (!o.open() ? ""
@@ -336,7 +393,21 @@ final class BreakIntros {
         if (idle == null) startWatch();
         else stopWatch(idle);
         if (watch.running() && c != null) programme(c.key, pictureNow);
+        boolean windowOpen = o.open() && f != null && f.file != null;
+        ahead.step(windowOpen, windowOpen ? spot() : null);
+        if (pending != null && pending.display != Long.MIN_VALUE) retime(now);
         if (pending != null) consider(now);
+    }
+
+    /** A break seen ahead: its intro timed again from the playhead each second (a stall moves the break later). */
+    private void retime(long now) {
+        Pending p = pending;
+        if (now >= p.startAt) return;
+        long wall = ahead.wallAt(p.display);
+        if (wall == Long.MIN_VALUE || Math.abs(wall - p.spliceAt) <= 300L) return;
+        time(p, wall, now);
+        h.removeCallbacks(due);
+        h.postDelayed(due, Math.max(0, p.startAt - now));
     }
 
     /** The guide's programme on the picture now, for BreakProof: none of the picture's breaks in its first two minutes. */
@@ -348,6 +419,7 @@ final class BreakIntros {
 
     private void quietDown(String why) {
         stopWatch(why);
+        ahead.stop(why);
         drop(why);
         open = null;
     }
@@ -368,6 +440,8 @@ final class BreakIntros {
         regionAt = Long.MIN_VALUE / 4;
         cues.clear();
         lastPlaylist = null;
+        breakAheadAt = backAheadAt = Long.MIN_VALUE;
+        vetoFrom = vetoTo = Long.MIN_VALUE;
     }
 
     /** Whether anything is to be listened for: the switch on and an intro in the folder. */
@@ -486,6 +560,7 @@ final class BreakIntros {
                 if (!started || !key.equals(chKey)) return;
                 if (got != null && (soon == null || !eq(got.id, soon.id))) note("the build-up's match on the channel: game " + got.id);
                 soon = got;
+                if (!BoardPrefs.handOn(tv)) ahead.remember(key, got);
             });
         });
     }
@@ -526,24 +601,31 @@ final class BreakIntros {
         }
 
         @Override public float[] logoRegion() {
-            long t = SystemClock.uptimeMillis();
-            if (t - regionAt >= SPOT_MS) {
-                regionAt = t;
-                Channel ch = tv.live.channel();
-                CoverSpot s = ch == null ? null : CoverSpots.get(tv, CoverHere.id(tv, ch));
-                float[] r = s == null ? null : LogoWatch.region(s.left, s.top, s.width, s.height);
-                if ((r == null) != (region == null) || !spotTold) {
-                    spotTold = true;
-                    note(r != null ? "the channel's logo watched in its spot (the logo cover's)"
-                            : "no logo spot lined up on this channel (or none that fits): its logo isn't watched, so the"
-                            + " picture black and silent must last " + BreakProof.BARE_SILENT_MS / 1000 + " s");
-                }
-                region = r;
-            }
-            proof.spot(region != null);
-            return region;
+            float[] r = spot();
+            proof.spot(r != null);
+            return r;
         }
     };
+
+    /** The channel's logo spot and its reference (LogoWatch.region) as lined up, read again every SPOT_MS; null for none. */
+    @Nullable
+    private float[] spot() {
+        long t = SystemClock.uptimeMillis();
+        if (t - regionAt >= SPOT_MS) {
+            regionAt = t;
+            Channel ch = tv.live.channel();
+            CoverSpot s = ch == null ? null : CoverSpots.get(tv, CoverHere.id(tv, ch));
+            float[] r = s == null ? null : LogoWatch.region(s.left, s.top, s.width, s.height);
+            if ((r == null) != (region == null) || !spotTold) {
+                spotTold = true;
+                note(r != null ? "the channel's logo watched in its spot (the logo cover's)"
+                        : "no logo spot lined up on this channel (or none that fits): its logo isn't watched, so the"
+                        + " picture black and silent must last " + BreakProof.BARE_SILENT_MS / 1000 + " s");
+            }
+            region = r;
+        }
+        return region;
+    }
 
     private final PictureWatch.Sink sink = new PictureWatch.Sink() {
         @Override public void whole(boolean isBlack, long at) {
@@ -564,10 +646,81 @@ final class BreakIntros {
         }
     };
 
-    /** What BreakProof made of a copy at (its clock): a break signalled, the programme back, or nothing. */
+    /**
+     * What BreakProof made of a copy at (its clock): a break signalled, the programme back, or nothing; a break the
+     * look-ahead saw end too soon let go.
+     */
     private void proved(int what, long at) {
-        if (what == BreakProof.BREAK) signal("picture " + at, proof.words(), System.currentTimeMillis());
-        else if (what == BreakProof.BACK) back(proof.words());
+        if (what == BreakProof.BREAK) {
+            long now = System.currentTimeMillis();
+            if (now >= vetoFrom && now <= vetoTo) {
+                note("  nothing: the look-ahead saw the programme back too soon after it for an ad break");
+                return;
+            }
+            signal("picture " + at, proof.words(), now);
+        } else if (what == BreakProof.BACK) {
+            back(proof.words());
+        }
+    }
+
+    // ---- the look-ahead's -----------------------------------------------------------------------------------------------
+
+    private final AheadWatch.Host aheadHost = new AheadWatch.Host() {
+        @Override public void breakAhead(long at, String words) {
+            BreakIntros.this.breakAhead(at, words);
+        }
+
+        @Override public void backAhead(long at, String words) {
+            BreakIntros.this.backAhead(at, words);
+        }
+
+        @Override public boolean introsThere() {
+            return listedAt == Long.MIN_VALUE / 4 || anyIntro;
+        }
+
+        @Override public void note(String words) {
+            BreakIntros.this.note(words);
+        }
+    };
+
+    /** A break the look-ahead proved, beginning at on the player's clock: its intro timed to end as the break shows. */
+    private void breakAhead(long at, String words) {
+        if (!started) return;
+        breakAheadAt = at;
+        long now = System.currentTimeMillis(), wall = ahead.wallAt(at);
+        if (wall == Long.MIN_VALUE) return;
+        BreakWindows.Open o = open;
+        IntroFiles.Choice f = o != null && o.open() && o.key != null ? choice(o.key) : null;
+        long len = f == null || f.file == null ? INTRO_MS : length(f.file);
+        if (LookAhead.introAt(wall, now, len, LEAD_MS, SPARE_MS) < 0) {
+            note("look-ahead: " + words + ", showing in " + secs(Math.max(0, wall - now)) + " s: too soon for the whole"
+                    + " intro, so the picture's own watch takes it as it shows");
+            return;
+        }
+        signal("ahead " + at, "look-ahead: " + words, wall, at);
+    }
+
+    /**
+     * The programme back after a break, as the look-ahead saw it (at: the player's clock): told on (the highlights to
+     * come), and the next signal a new break. Back within LookAhead.SHORT_MS of the break: no ad break; its intro, still
+     * waiting, goes, and the picture's own proof of it is let go.
+     */
+    private void backAhead(long at, String words) {
+        if (!started) return;
+        backAheadAt = at;
+        long now = System.currentTimeMillis(), wall = ahead.wallAt(at);
+        boolean tooShort = LookAhead.tooShort(breakAheadAt, at);
+        note("look-ahead: " + words + (wall == Long.MIN_VALUE ? "" : ", showing in " + secs(Math.max(0, wall - now)) + " s")
+                + (tooShort ? ", " + secs(at - breakAheadAt) + " s after the break began: too soon for an ad break" : ""));
+        if (wall != Long.MIN_VALUE && backTo != null) backTo.back(wall);
+        if (tooShort) {
+            long from = ahead.wallAt(breakAheadAt);
+            vetoFrom = (from == Long.MIN_VALUE ? now : from) - VETO_BEFORE_MS;
+            vetoTo = (wall == Long.MIN_VALUE ? now : wall) + VETO_AFTER_MS;
+            Pending p = pending;
+            if (p != null && p.display != Long.MIN_VALUE && now < p.startAt) drop("the look-ahead saw the programme back first");
+        }
+        gate.back();
     }
 
     // ---- the channel's cues -----------------------------------------------------------------------------------------------
@@ -576,10 +729,15 @@ final class BreakIntros {
         @Override public void onTimelineChanged(@NonNull Timeline timeline, int reason) {
             if (!started) return;
             try {
+                ahead.timeline();
                 playlist();
             } catch (RuntimeException e) {
                 note("the playlist's cues couldn't be read: " + e.getClass().getSimpleName());
             }
+        }
+
+        @Override public void onRenderedFirstFrame() {
+            if (started) ahead.firstFrame();
         }
 
         @Override public void onMetadata(@NonNull Metadata m) {
@@ -690,6 +848,11 @@ final class BreakIntros {
 
     /** A break signalled: what, in words; at spliceAt (the wall clock as the picture has it); id the same cue seen again. */
     private void signal(String id, String what, long spliceAt) {
+        signal(id, what, spliceAt, Long.MIN_VALUE);
+    }
+
+    /** As above; display, for a break seen ahead, where it begins on the player's clock (MIN_VALUE for others). */
+    private void signal(String id, String what, long spliceAt, long display) {
         long now = System.currentTimeMillis();
         if (pending != null && pending.id.equals(id)) {
             if (Math.abs(pending.spliceAt - spliceAt) > 500L) {
@@ -727,6 +890,7 @@ final class BreakIntros {
         }
         if (pending != null) drop("its break went by");
         Pending p = new Pending(id, what, f.file);
+        p.display = display;
         time(p, spliceAt, now);
         pending = p;
         heldWhy = "";

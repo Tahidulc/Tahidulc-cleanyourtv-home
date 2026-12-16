@@ -262,7 +262,9 @@ public class HoldOkMenuTest {
                 "Card reveal:  ‹  Fixture poster  ›  ·  the fixture poster, or the classic match card",
                 "Pop-up sound:  ‹  Mixed  ›  ·  as a pop-up comes in and goes out",
                 "Break intros:  ‹  On  ›  ·  no intro videos on this TV yet",
-                "Play intro now  ·  no intro videos on this TV yet"}, BoardMenu.menuLines(m));
+                "Play intro now  ·  no intro videos on this TV yet",
+                "Look ahead for breaks:  ‹  On  ›  ·  reads the picture a little before it shows, so an intro ends as the break"
+                        + " starts"}, BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));
         assertEquals("Live, no delay", BoardMenu.usualWords(0));
