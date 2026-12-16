@@ -58,6 +58,11 @@ public class StoryCardsTest {
     @Test public void onUnlessSwitchedOff() {
         for (String[] sw : Stories.SWITCHES) {
             String k = sw[0];
+            // the full-time summary is off unless chosen (the fixture poster says full time)
+            if (Stories.KEY_FT.equals(k)) {
+                assertFalse(k, BoardPrefs.storyOn(c(), k));
+                BoardPrefs.setStoryOn(c(), k, true);
+            }
             assertTrue(k, BoardPrefs.storyOn(c(), k));
             BoardPrefs.setStoryOn(c(), k, false);
             assertFalse(k, BoardPrefs.storyOn(c(), k));
@@ -79,6 +84,9 @@ public class StoryCardsTest {
         BoardStories s = new BoardStories(c(), nothing(BoardStories.Host.class));
         Game g = new Game();
         g.id = "g1";
+        // switched off once on its first read (the fixture poster says full time): on again as if chosen in the menu
+        BoardPrefs.storyOn(c(), Stories.KEY_FT);
+        BoardPrefs.setStoryOn(c(), Stories.KEY_FT, true);
         assertFalse(s.holdsFullTime("g1"));
         s.fullTime(g, System.currentTimeMillis());
         assertTrue(s.holdsFullTime("g1"));
