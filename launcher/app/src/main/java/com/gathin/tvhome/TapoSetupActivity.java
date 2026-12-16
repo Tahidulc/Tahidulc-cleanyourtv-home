@@ -25,7 +25,7 @@ import android.widget.TextView;
  */
 public final class TapoSetupActivity extends Activity {
     private TapoLook look;
-    private EditText name, host, user, password;
+    private EditText name, host, user, password, cloud;
     private TextView error;
     /** The camera being changed (null: a new one). */
     private TapoCameras.Cam was;
@@ -71,7 +71,12 @@ public final class TapoSetupActivity extends Activity {
         boolean hasPassword = was != null && !was.password.isEmpty();
         password = field(form, "Camera Account password", hasPassword ? "Leave empty to keep the saved one" : "From the Tapo app",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        password.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        // Optional, and only for talking through the camera: never filled in with the saved one, never shown.
+        boolean hasCloud = was != null && !was.cloud.isEmpty();
+        cloud = field(form, "TP-Link account password, only for talking (optional)",
+                hasCloud ? "Saved: leave empty to keep it" : "The Tapo app's sign-in password",
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        cloud.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
 
         if (was != null) {
             name.setText(was.name);
@@ -124,6 +129,7 @@ public final class TapoSetupActivity extends Activity {
                 {"Camera Account", "Open the camera, then Settings, Advanced settings, Camera Account. Make a username and password there: they are only for watching on this network."},
                 {"IP address", "The camera's Settings, Device info. Reserve it for the camera in your router so it stays the same."},
                 {"Same Wi-Fi", "The TV and the camera have to be on the same home network, and Privacy mode off."},
+                {"Talking", "Only to speak through the camera from the TV: the password you sign in to the Tapo app with. It stays on this TV and goes only to the camera."},
         };
         for (String[] s : steps) {
             TextView h = look.text(20, true, Color.WHITE);
@@ -212,8 +218,10 @@ public final class TapoSetupActivity extends Activity {
             error.setVisibility(View.VISIBLE);
             return;
         }
+        String cl = cloud.getText().toString();
+        if (cl.isEmpty() && was != null) cl = was.cloud;
         TapoCameras.Cam cam = new TapoCameras.Cam(name.getText().toString(), TapoCameras.host(host.getText().toString()),
-                user.getText().toString(), pw, false);
+                user.getText().toString(), pw, cl, false);
         TapoCameras.save(this, was == null ? null : was.name, cam);
         TapoCameras.open(this, cam.name);
         finish();

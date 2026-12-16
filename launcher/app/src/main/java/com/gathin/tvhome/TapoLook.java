@@ -72,6 +72,78 @@ final class TapoLook {
         };
     }
 
+    /** The white edge round a camera's picture on Home and over apps: 2.5 units, 85% white, on the rounded corners. */
+    static final int EDGE_COLOUR = 0xD9FFFFFF;
+
+    /** That edge as a drawable for a view's foreground (radius: the view's corners), inset from the view's own edge. */
+    android.graphics.drawable.Drawable border(float radius, int inset) {
+        int w = Math.max(2, px(2.5f));
+        GradientDrawable g = new GradientDrawable();
+        g.setCornerRadius(Math.max(0, px(radius) - inset - w / 2f));
+        g.setStroke(w, EDGE_COLOUR);
+        return new android.graphics.drawable.InsetDrawable(g, inset + w / 2);
+    }
+
+    /**
+     * The little "Tapo Camera" line over a camera's picture: the launcher's own camera glyph (drawn here, no maker's
+     * artwork) and the words, in the launcher's font.
+     */
+    android.widget.LinearLayout brand(float size) {
+        android.widget.LinearLayout row = new android.widget.LinearLayout(c);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        View glyph = new View(c);
+        glyph.setBackground(new Glyph(0xF2FFFFFF));
+        row.addView(glyph, new android.widget.LinearLayout.LayoutParams(px(size * 1.25f), px(size)));
+        TextView t = text(size, true, 0xF2FFFFFF);
+        t.setText("Tapo Camera");
+        t.setLetterSpacing(0.04f);
+        t.setShadowLayer(px(4), 0, px(1), 0xCC000000);
+        android.widget.LinearLayout.LayoutParams tl = new android.widget.LinearLayout.LayoutParams(-2, -2);
+        tl.leftMargin = px(size * 0.4f);
+        row.addView(t, tl);
+        return row;
+    }
+
+    /** A security camera's outline: a rounded body with its lens, on a short stand. Drawn, so it scales and tints. */
+    static final class Glyph extends android.graphics.drawable.Drawable {
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+        Glyph(int colour) {
+            p.setColor(colour);
+        }
+
+        @Override public void draw(android.graphics.Canvas cv) {
+            android.graphics.Rect b = getBounds();
+            float w = b.width(), h = b.height(), x = b.left, y = b.top;
+            p.setStyle(android.graphics.Paint.Style.FILL);
+            // The body, the lens a hole in it, the stand below.
+            android.graphics.Path body = new android.graphics.Path();
+            body.addRoundRect(x + w * 0.04f, y + h * 0.06f, x + w * 0.96f, y + h * 0.72f, h * 0.2f, h * 0.2f,
+                    android.graphics.Path.Direction.CW);
+            android.graphics.Path lens = new android.graphics.Path();
+            lens.addCircle(x + w * 0.36f, y + h * 0.39f, h * 0.17f, android.graphics.Path.Direction.CW);
+            body.op(lens, android.graphics.Path.Op.DIFFERENCE);
+            cv.drawPath(body, p);
+            cv.drawCircle(x + w * 0.36f, y + h * 0.39f, h * 0.07f, p);
+            cv.drawCircle(x + w * 0.76f, y + h * 0.26f, h * 0.06f, p);
+            cv.drawRect(x + w * 0.44f, y + h * 0.72f, x + w * 0.56f, y + h * 0.9f, p);
+            cv.drawRoundRect(x + w * 0.26f, y + h * 0.86f, x + w * 0.74f, y + h, h * 0.07f, h * 0.07f, p);
+        }
+
+        @Override public void setAlpha(int alpha) {
+            p.setAlpha(alpha);
+        }
+
+        @Override public void setColorFilter(android.graphics.ColorFilter cf) {
+            p.setColorFilter(cf);
+        }
+
+        @SuppressWarnings("deprecation")
+        @Override public int getOpacity() {
+            return android.graphics.PixelFormat.TRANSLUCENT;
+        }
+    }
+
     /** A small pill: "LIVE" on red, "HD" on glass. */
     TextView tag(String words, int colour, int ink) {
         TextView t = text(15, true, ink);

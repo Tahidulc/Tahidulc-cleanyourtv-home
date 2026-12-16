@@ -158,7 +158,9 @@ final class HomeV2 {
         int[] badgeColours;
     }
 
-    private static final int Z_TOP = 0, Z_RAIL = 1, Z_ROW = 2, Z_CATS = 3, Z_SCORES = 4, Z_MATCH = 5;
+    private static final int Z_TOP = 0, Z_RAIL = 1, Z_ROW = 2, Z_CATS = 3, Z_SCORES = 4, Z_MATCH = 5, Z_CAM = 6;
+    /** The Tapo camera live in the top right corner, under the clock (TapoHomeTile); null until Home is built. */
+    TapoHomeTile camTile;
 
     final MainActivity a;
     /**
@@ -544,6 +546,11 @@ final class HomeV2 {
             match.panel.setScaleX(HOME_GROW);
             match.panel.setScaleY(HOME_GROW);
         }
+        // The Tapo camera live under the clock at the top right, its right edge on the clock's: clear of the top bar
+        // and of Match Day (to its left), over the hero's picture. Beside the rail, under that layout's top buttons.
+        camTile = new TapoHomeTile(a);
+        add(camTile.view(), corners ? TapoHomeTile.X : TapoHomeTile.X - 40, corners ? TapoHomeTile.Y : 200, TapoHomeTile.W, TapoHomeTile.H);
+        camTile.refresh();
         FrameLayout chipBox = new FrameLayout(a);
         chipBox.addView(match.chip, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
         add(chipBox, dockMode ? 1176 : 1120, headY - (dockMode ? 4 : 8), 700, 40);
@@ -664,6 +671,8 @@ final class HomeV2 {
         // Alerts on Home come up as they do over an app, not into the score bar's place (it is hidden under the style).
         GoalWatchService.laneHome = false;
         if (onScreen) st.resume();
+        // Under a style the camera's tile is not drawn: its player goes too.
+        paintCamera();
     }
 
     /** One of Home's rows, read now (a style's rows): off the main thread. Nothing when it could not be read. */
@@ -1064,6 +1073,17 @@ final class HomeV2 {
             smartPanel = new SmartPanel(this);
             items.add(new ControlCentre.Item("Lights & home", R.drawable.ic_bulb, () -> "Lights, cameras, the car", null, () -> smartPanel.show()));
         }
+        // The Tapo camera's two switches: live in Home's top right corner, and its motion cards over apps.
+        if (!tapo.isEmpty()) {
+            items.add(new ControlCentre.Item("Camera on Home", R.drawable.ic_camera,
+                    () -> TapoCameras.homeTile(a) ? "On · top right of Home" : "Off", () -> TapoCameras.homeTile(a), () -> {
+                        TapoCameras.choose(a, TapoCameras.HOME_TILE, !TapoCameras.homeTile(a));
+                        if (camTile != null) camTile.refresh();
+                    }).in("TAPO CAMERA").stays());
+            items.add(new ControlCentre.Item("Camera motion alerts", R.drawable.ic_camera,
+                    () -> TapoCameras.motionAlerts(a) ? "On · over your apps" : "Off", () -> TapoCameras.motionAlerts(a),
+                    () -> TapoCameras.choose(a, TapoCameras.MOTION_ALERTS, !TapoCameras.motionAlerts(a))).in("TAPO CAMERA").stays());
+        }
         // Movie mode: a film opened from Home starts with ten minutes of Whitebrook Road Cinema (trailers, the lights down)
         items.add(new ControlCentre.Item("Movie mode", R.drawable.ic_v2_movies, () -> MovieMode.words(a), () -> MovieMode.on(a),
                 () -> MovieMode.toggle(a)).stays());
@@ -1128,14 +1148,12 @@ final class HomeV2 {
         Updater.started(a);
         items.add(new ControlCentre.Item("Check for updates", R.drawable.ic_update, () -> Updater.words(a), () -> Updater.waiting(a),
                 () -> Updater.check(a, true)));
-        // The cameras at the top, when the TV has them: the first one named in the theme, OK opening the smart home panel.
-        // A Tapo camera, when it is the first: its live view straight away (TapoCameras.first).
-        List<String> cams = CameraAlert.cameras(a);
-        TapoCameras.Cam firstTapo = TapoCameras.first(tapo, cams, installed(CameraAlert.TUYA));
-        String cam = firstTapo != null ? firstTapo.name
-                : smartPanel == null || !installed(CameraAlert.TUYA) ? null : cams.isEmpty() ? "Cameras" : cams.get(0);
-        Runnable openCam = firstTapo != null ? () -> TapoCameras.open(a, firstTapo.name) : cam == null ? null : () -> smartPanel.show();
-        controlCentre = new ControlCentre(this, items, cam, openCam, () -> DoorbellAlert.open(a));
+        // The cameras at the top, read as the panel opens (a Tapo camera set up since Home was built shows at once): each
+        // Tapo camera its own tile, OK its live view; then Tuya Smart's first camera that no Tapo camera has the name of
+        // (a Tapo "Front Right" is the front right camera now), OK opening the smart home panel. None left: no Tuya tile.
+        boolean tuya = installed(CameraAlert.TUYA);
+        controlCentre = new ControlCentre(this, items, () -> controlCameras(tuya),
+                () -> { if (smartPanel != null) smartPanel.show(); else openCameraNow(); }, () -> DoorbellAlert.open(a));
         if (corners) {
             // Option B: a round button with the controls icon only (the network's name is in the Control Centre).
             ccButton = new ImageView(a);
@@ -1162,6 +1180,27 @@ final class HomeV2 {
         lp.topMargin = px(112);
         lp.rightMargin = px(96);
         root.addView(bar, lp);
+    }
+
+    /** The Control Centre's camera tiles now: every Tapo camera, then Tuya Smart's first one still its own. */
+    private List<ControlCentre.Camera> controlCameras(boolean tuya) {
+        List<ControlCentre.Camera> out = new ArrayList<>();
+        List<TapoCameras.Cam> tapo = TapoCameras.all(a);
+        for (TapoCameras.Cam t : tapo) out.add(new ControlCentre.Camera(t.name, t.label(), () -> TapoCameras.open(a, t.name), true));
+        if (tuya && smartPanel != null) {
+            List<String> theme = CameraAlert.cameras(a);
+            List<String> left = TapoRules.tuyaLeft(theme, tapo);
+            // No camera named in the theme: Tuya's "Cameras", as before, while there is no Tapo camera either.
+            if (theme.isEmpty() && tapo.isEmpty()) left.add("Cameras");
+            if (!left.isEmpty()) out.add(new ControlCentre.Camera(left.get(0), left.get(0), () -> smartPanel.show(), false));
+        }
+        return out;
+    }
+
+    /** The first camera's live view, when there is no smart home panel to show them all. */
+    private void openCameraNow() {
+        TapoCameras.Cam first = TapoRules.homeCamera(TapoCameras.all(a));
+        if (first != null) TapoCameras.open(a, first.name);
     }
 
     private ImageView icon(int res) {
@@ -1809,6 +1848,8 @@ final class HomeV2 {
 
     void resume() {
         onScreen = true;
+        // The camera's tile: its player 1.5 s from now, once Home has settled.
+        if (camTile != null) camTile.resume();
         // Back before YouTube's player was let go: kept; let go meanwhile and loaded before: loaded again out of sight.
         main.removeCallbacks(dropPlayer);
         if (rewarmPlayer && players != null && !players.warmed()) main.postDelayed(rewarm, REWARM_MS);
@@ -1957,8 +1998,14 @@ final class HomeV2 {
         @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
+    /** Home's activity paused (an app, the camera full screen, the screensaver coming in front): the camera's player goes. */
+    void pauseCamera() {
+        if (camTile != null) camTile.pause();
+    }
+
     void stop() {
         onScreen = false;
+        if (camTile != null) camTile.pause();
         // Edit dock left open as Home goes (an app opened over it): what was done so far is kept.
         if (dockEdit != null) dockEdit.finish();
         if (skin != null) skin.stop();
@@ -2010,6 +2057,7 @@ final class HomeV2 {
     }
 
     void destroy() {
+        if (camTile != null) camTile.pause();
         if (skin != null) skin.destroy();
         main.removeCallbacks(dropPlayer);
         main.removeCallbacks(rewarm);
@@ -2333,6 +2381,10 @@ final class HomeV2 {
                 // Over an open section, Down goes back into it where the focus was.
                 if (code == KeyEvent.KEYCODE_DPAD_DOWN && parked && page != null) { parked = false; zone = Z_CATS; page.entered(); break; }
                 if (code == KeyEvent.KEYCODE_DPAD_UP && scores != null && scores.focus()) zone = Z_SCORES;
+                // The camera's tile under the clock: Right from the last of the top row, or Down from the weather.
+                else if (camOnScreen() && page == null && topIdx < topViews.size()
+                        && ((code == KeyEvent.KEYCODE_DPAD_RIGHT && topIdx == topViews.size() - 1)
+                        || (code == KeyEvent.KEYCODE_DPAD_DOWN && topViews.get(topIdx) == weatherView))) zone = Z_CAM;
                 // The top bar's one line (option B): the Control Centre, Right into the score bar, then the weather.
                 else if (corners && code == KeyEvent.KEYCODE_DPAD_RIGHT && topIdx < topViews.size() && topViews.get(topIdx) == ccButton
                         && scores != null && scores.focus()) zone = Z_SCORES;
@@ -2342,6 +2394,20 @@ final class HomeV2 {
                 else if (code == KeyEvent.KEYCODE_DPAD_RIGHT && topIdx < topViews.size() - 1) topIdx++;
                 else if (code == KeyEvent.KEYCODE_DPAD_DOWN && match.active() && page == null) { zone = Z_MATCH; matchIdx = 0; }
                 else if (code == KeyEvent.KEYCODE_DPAD_DOWN) zone = n > 0 ? Z_ROW : Z_RAIL;
+                break;
+            case Z_CAM:
+                // Up or Left: the top bar's end above it; Down: the row, on the tile under the camera.
+                if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_LEFT) {
+                    zone = Z_TOP;
+                    int w = topViews.indexOf(weatherView);
+                    topIdx = w >= 0 ? w : Math.max(0, topViews.size() - 1);
+                } else if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    if (n > 0) {
+                        zone = Z_ROW;
+                        rowIdx = Math.min(n - 1, rowFirst() + 3);
+                        heroSoon();
+                    } else zone = dockMode ? Z_RAIL : Z_CATS;
+                }
                 break;
             case Z_MATCH:
                 if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
@@ -2418,8 +2484,10 @@ final class HomeV2 {
                 } else if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
                     if (rowIdx < n - 1) rowIdx++;
                 } else if (code == KeyEvent.KEYCODE_DPAD_UP) {
-                    // Up from the row: Match Day when there is one today, else the top bar.
-                    if (match.active() && page == null) { zone = Z_MATCH; matchIdx = 0; }
+                    // Up from the row: the camera's tile from the tile under it (the last in sight); else Match Day
+                    // when there is one today, else the top bar.
+                    if (camOnScreen() && page == null && rowIdx - rowFirst() >= 3) zone = Z_CAM;
+                    else if (match.active() && page == null) { zone = Z_MATCH; matchIdx = 0; }
                     else { zone = Z_TOP; topIdx = 0; }
                 } else if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
                     if (dockMode) { downToDock(); break; }
@@ -2477,6 +2545,9 @@ final class HomeV2 {
         switch (zone) {
             case Z_MATCH:
                 match.press(matchIdx);
+                return;
+            case Z_CAM:
+                if (camTile != null) camTile.open();
                 return;
             case Z_TOP:
                 if (topIdx < 0 || topIdx >= topViews.size()) return;
@@ -2746,6 +2817,7 @@ final class HomeV2 {
     void paint() {
         // Edit dock paints the dock itself, Home frozen under its shade until it closes (dockDone paints again).
         if (dockEdit != null) return;
+        paintCamera();
         // The background's light in Match Day's clubs' colours while it has the focus.
         if (mesh && zone == Z_MATCH && page == null && match != null && match.active()) adaptMeshClubs(match.shownHome, match.shownAway);
         dockRoom();
@@ -2885,6 +2957,23 @@ final class HomeV2 {
                 }
             }
         }
+    }
+
+    /** Whether the camera's tile is on Home and Home's own screen shows (no page, guide or style over it). */
+    private boolean camOnScreen() {
+        return camTile != null && camTile.shows() && homeScreenShows();
+    }
+
+    private boolean homeScreenShows() {
+        return page == null && (guide == null || !guide.isOpen()) && skin == null;
+    }
+
+    /** The camera's tile shown, hidden and focused as Home is now (cheap: it does nothing until something changes). */
+    private void paintCamera() {
+        if (camTile == null) return;
+        camTile.homeScreen(homeScreenShows());
+        if (zone == Z_CAM && !camOnScreen()) { zone = Z_TOP; topIdx = Math.max(0, topViews.indexOf(weatherView)); }
+        camTile.focus(zone == Z_CAM);
     }
 
     // ---- the focused tile plays: a film's or series' trailer, or the channel live, with sound ----------------------

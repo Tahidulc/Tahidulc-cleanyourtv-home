@@ -1512,7 +1512,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         PerfLog.unwatch();
         super.onPause();
         ambientTimer.removeCallbacks(showAmbient);
-        if (v2 != null) return;
+        // The Tapo camera's tile on Home lets its player go as soon as anything comes in front of Home.
+        if (v2 != null) { v2.pauseCamera(); return; }
         root.removeCallbacks(showIdleClock);
         endReorder();   // Home or another app while reordering keeps the order so far
         wallpaperPlayer.stop();

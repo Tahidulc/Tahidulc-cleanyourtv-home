@@ -1,0 +1,162 @@
+package com.gathin.tvhome;
+
+import android.content.Context;
+import android.graphics.Matrix;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import android.view.TextureView;
+
+import androidx.media3.common.C;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.common.Player;
+import androidx.media3.common.VideoSize;
+import androidx.media3.exoplayer.DefaultLoadControl;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.rtsp.RtspMediaSource;
+
+/**
+ * A Tapo camera's SD stream (stream2), small and silent, in a TextureView: Home's live tile and the motion card over
+ * apps. The cheapest player there is for it: the audio track switched off (no audio decoder at all), a buffer of half a
+ * second, the camera's 640 x 360 picture cropped into the view. RTSP over UDP first, then once over TCP when that fails
+ * for any reason but the password or a refused connection; no picture within the time given: failed. Main thread only.
+ * Logs say the host and stream, never the address with its account.
+ */
+final class TapoStream {
+    private static final String TAG = "TvHome.Tapo";
+
+    interface Listener {
+        /** The first picture is on. */
+        void playing();
+
+        /** It could not be played (TapoCameras.kind); the player is already released. */
+        void failed(int kind);
+    }
+
+    private final Context c;
+    private final TapoCameras.Cam cam;
+    private final TextureView view;
+    private final Listener listener;
+    private final long noPictureMs;
+    private final String who;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private ExoPlayer player;
+    private boolean tcp, pictured;
+    private int videoW, videoH;
+    private final Runnable noPicture = this::noPicture;
+    /** For the previews (tests): no player is ever made, so nothing tries to reach a camera. */
+    static volatile boolean never;
+
+    TapoStream(Context c, TapoCameras.Cam cam, TextureView view, long noPictureMs, String who, Listener listener) {
+        this.c = c;
+        this.cam = cam;
+        this.view = view;
+        this.noPictureMs = noPictureMs;
+        this.who = who;
+        this.listener = listener;
+    }
+
+    boolean running() {
+        return player != null;
+    }
+
+    boolean pictured() {
+        return pictured;
+    }
+
+    /** Media3's RTSP source and load control are marked unstable API; the launcher pins Media3's version. */
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
+    void start() {
+        release();
+        if (never) return;
+        pictured = false;
+        Log.i(TAG, who + " " + TapoCameras.logName(cam, false) + (tcp ? " tcp" : ""));
+        DefaultLoadControl load = new DefaultLoadControl.Builder()
+                .setBufferDurationsMs(500, 1_500, 250, 500)
+                .build();
+        ExoPlayer p = new ExoPlayer.Builder(c).setLoadControl(load).build();
+        player = p;
+        p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build());
+        p.setVolume(0f);
+        p.setVideoTextureView(view);
+        p.addListener(new Player.Listener() {
+            @Override public void onVideoSizeChanged(VideoSize v) {
+                if (player != p || v.width <= 0 || v.height <= 0) return;
+                videoW = Math.round(v.width * (v.pixelWidthHeightRatio > 0 ? v.pixelWidthHeightRatio : 1f));
+                videoH = v.height;
+                crop();
+            }
+
+            @Override public void onRenderedFirstFrame() {
+                if (player != p) return;
+                pictured = true;
+                main.removeCallbacks(noPicture);
+                listener.playing();
+            }
+
+            @Override public void onPlayerError(PlaybackException e) {
+                if (player != p) return;
+                failed(e);
+            }
+        });
+        RtspMediaSource source = new RtspMediaSource.Factory()
+                .setForceUseRtpTcp(tcp)
+                .setTimeoutMs(6_000)
+                .createMediaSource(MediaItem.fromUri(TapoCameras.streamUrl(cam, false)));
+        p.setMediaSource(source);
+        p.setPlayWhenReady(true);
+        p.prepare();
+        main.removeCallbacks(noPicture);
+        main.postDelayed(noPicture, noPictureMs);
+    }
+
+    /** The picture filling the view at its own shape, the rest cut off (a 4:3 camera in a 16:9 tile). */
+    private void crop() {
+        int w = view.getWidth(), h = view.getHeight();
+        if (w <= 0 || h <= 0 || videoW <= 0 || videoH <= 0) return;
+        float sx = 1f, sy = 1f;
+        float video = videoW / (float) videoH, box = w / (float) h;
+        if (video > box) sx = video / box; else sy = box / video;
+        Matrix m = new Matrix();
+        m.setScale(sx, sy, w / 2f, h / 2f);
+        view.setTransform(m);
+    }
+
+    private void noPicture() {
+        if (player == null || pictured) return;
+        Log.w(TAG, who + " " + TapoCameras.logName(cam, false) + ": no picture after " + noPictureMs / 1000 + " s");
+        release();
+        listener.failed(TapoCameras.UNREACHABLE);
+    }
+
+    private void failed(PlaybackException e) {
+        StringBuilder said = new StringBuilder(e.getErrorCodeName());
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            said.append(" | ").append(t.getClass().getSimpleName()).append(": ").append(t.getMessage());
+        }
+        int kind = TapoCameras.kind(said.toString());
+        Log.w(TAG, who + " " + TapoCameras.logName(cam, false) + (tcp ? " tcp" : "") + " failed: kind " + kind + ", " + e.getErrorCodeName());
+        release();
+        boolean connectFailed = e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED;
+        if (!tcp && kind != TapoCameras.AUTH && kind != TapoCameras.REFUSED && !connectFailed) {
+            tcp = true;
+            start();
+            return;
+        }
+        tcp = false;
+        listener.failed(kind);
+    }
+
+    /** The player gone: its decoder, its sockets, its threads. Safe to call again. */
+    void release() {
+        main.removeCallbacks(noPicture);
+        ExoPlayer p = player;
+        player = null;
+        if (p != null) {
+            p.clearVideoTextureView(view);
+            p.release();
+        }
+    }
+}
