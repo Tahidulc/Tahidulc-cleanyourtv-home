@@ -610,6 +610,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         int homeColour, awayColour, side;
         /** Both starting elevens, the home side's in line and the away side's in line2, each led by its club and shape. */
         boolean lineups;
+        /** A panel saying the quick line after a card or a substitution: a quick pop-up for its sound, not a detailed one. */
+        boolean quick;
         /** The board's own game: the board beside it already shows the clubs and the score. */
         boolean own;
         /** The goal it captions (its key), to caption each goal once; null for the rest. */
@@ -1733,7 +1735,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         v.setAlpha(0f);
         v.setTranslationX(left ? mw * 0.18f : -mw * 0.18f);
         v.animate().alpha(1f).translationX(0f).setDuration(380).start();
-        if (PlayerIntro.swishOn(c)) com.gathin.broadcast.Sfx.play(c, com.gathin.broadcast.Sfx.SWISH, left ? -0.4f : 0.4f, 0.7f);
+        if (PlayerIntro.swishOn(c)) com.gathin.broadcast.Sfx.play(c, PlayerIntro.popSfx(c, true, true), left ? -0.4f : 0.4f, 0.7f);
         h.postDelayed(mapGone, 12_000L);
     }
 
@@ -2421,7 +2423,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 || !com.gathin.broadcast.SideStats.quickDue(now, quickAt)) return false;
         String[] line = quickLine(g, (Boolean) q[1], (Boolean) q[2], (Integer) q[3], (Integer) q[4], statsNow());
         if (line == null) return false;
-        showStats(java.util.Collections.singletonList(line));
+        showStats(java.util.Collections.singletonList(line), true);
         quickAt = now;
         quicksShown++;
         return true;
@@ -2559,10 +2561,15 @@ public final class ScoreBoard implements LiveAlerts.Listener {
 
     /** These stats out beside the board now, in its look (or, with the notifications on screen, where they pop up). */
     private void showStats(List<String[]> pick) {
+        showStats(pick, false);
+    }
+
+    /** quick: the quick line after a card or a substitution (a quick pop-up for its sound; the stats a detailed one). */
+    private void showStats(List<String[]> pick, boolean quick) {
         if (changed != null) changed.run();
         // Pop-ups on screen in the broadcast look: the stats as its panels, in line with the pop-ups
         if (statsOnScreen() && broadcastPops()) {
-            statsPanels(pick);
+            statsPanels(pick, quick);
             return;
         }
         BoardStats v = stats;
@@ -2574,7 +2581,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             stats.alone(false);
             beside(stats, stats.widthFor(pick, boardH(), shortRoom(boardH(), sideMax)), false);
         }
-        v.show(pick);
+        v.show(pick, quick);
         BoardStats shown = v;
         // a player's picture (FotMob's), off the main thread, drawn as it comes (his initials until then)
         for (String[] s : pick) {
@@ -3427,7 +3434,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         bug.getLocationOnScreen(at);
         int sw = bug.getResources().getDisplayMetrics().widthPixels;
         float pan = sw > 0 ? Math.max(-0.6f, Math.min(0.6f, ((at[0] + bug.getWidth() / 2f) / sw * 2f - 1f) * 0.6f)) : 0f;
-        com.gathin.broadcast.Sfx.play(bug.getContext(), com.gathin.broadcast.Sfx.SWISH, pan, 0.7f);
+        com.gathin.broadcast.Sfx.play(bug.getContext(), PlayerIntro.popSfx(bug.getContext(), false, true), pan, 0.7f);
     }
 
     void replay(boolean away) {
@@ -3947,7 +3954,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             l.topMargin = frameY;
             cardView.setLayoutParams(l);
         }
-        cardView.play(f, com.gathin.tvhomephone.glass.Motion.reduced(c), this::cardSwish, () -> cardStats(card, g, score));
+        cardView.play(f, com.gathin.tvhomephone.glass.Motion.reduced(c), () -> cardSwish(true), () -> cardSwish(false),
+                () -> cardStats(card, g, score));
     }
 
     /** The card due for g at this moment (once each), drawn ready off the main thread. */
@@ -3991,9 +3999,10 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         });
     }
 
-    private void cardSwish() {
+    /** The card's swish as it opens (in) and as it fades: the pop-up sound chosen. */
+    private void cardSwish(boolean in) {
         if (!PlayerIntro.swishOn(c)) return;
-        com.gathin.broadcast.Sfx.play(c, com.gathin.broadcast.Sfx.SWISH, 0f, com.gathin.broadcast.PopUps.gain(com.gathin.broadcast.Sfx.level));
+        com.gathin.broadcast.Sfx.play(c, PlayerIntro.popSfx(c, true, in), 0f, com.gathin.broadcast.PopUps.gain(com.gathin.broadcast.Sfx.level));
     }
 
     /** Straight after the card: its stats as a broadcast panel (the score in its header), first in line. */
@@ -4013,9 +4022,15 @@ public final class ScoreBoard implements LiveAlerts.Listener {
 
     /** A broadcast panel (the stats, the card's stats) queued as a pop-up on screen, first in line or last. */
     private void panelDrop(com.gathin.broadcast.BroadcastPop.Spec s, Game g, boolean first) {
+        panelDrop(s, g, first, false);
+    }
+
+    /** quick: the quick line after a card or a substitution, a quick pop-up for its sound (the stats a detailed one). */
+    private void panelDrop(com.gathin.broadcast.BroadcastPop.Spec s, Game g, boolean first, boolean quick) {
         if (small || !panelsFit()) return;
         Drop d = new Drop();
         d.panel = s;
+        d.quick = quick;
         d.chip = "STATS";
         d.title = s.title;
         d.own = true;
@@ -4031,7 +4046,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     }
 
     /** The stats as broadcast panels on screen, in line with the pop-ups (their figures together, who is on top its pitch). */
-    private void statsPanels(List<String[]> pick) {
+    private void statsPanels(List<String[]> pick, boolean quick) {
         Game g = screen.game(System.currentTimeMillis());
         if (g == null) return;
         String sub = name(g.homeName, g.home) + " v " + name(g.awayName, g.away), slug = g.slug == null ? "" : g.slug;
@@ -4046,7 +4061,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 s = com.gathin.broadcast.BroadcastPop.panel("Match stats", sub, com.gathin.broadcast.BroadcastPop.statRows(rows, 5),
                         bug.homeCrest, bug.awayCrest, slug, compName(g));
             }
-            panelDrop(s, g, false);
+            panelDrop(s, g, false, quick);
         }
     }
 
@@ -4212,21 +4227,22 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         foldStats(null);
         // from its left edge, as a pop-up in the bottom-left corner unfolds, the swish on the left
         boolean right = com.gathin.broadcast.PopUps.unfoldsFromRight(com.gathin.broadcast.PopUps.BOTTOM_LEFT, boardAtTop(), at[0], at[2], frameW);
-        introSwish(right);
+        introSwish(right, true);
         intro.play(right, () -> {
             if (intro != lineupsIntro) return;
             introGone(intro, false);
             // the card straight after, without the fixture page the poster has just said
             showLineupsPop(d, venue, kickoffAt, true);
         });
-        h.postDelayed(() -> { if (intro == lineupsIntro) introSwish(right); },
+        h.postDelayed(() -> { if (intro == lineupsIntro) introSwish(right, false); },
                 com.gathin.broadcast.LineupsIntro.SHOW_MS - com.gathin.broadcast.PopUps.UNFOLD_MS);
         // its fold ends it; this, whatever has happened to it
         h.postDelayed(() -> { if (intro == lineupsIntro) introGone(intro, true); }, com.gathin.broadcast.LineupsIntro.SHOW_MS + 1_000L);
     }
 
-    private void introSwish(boolean right) {
-        if (PlayerIntro.swishOn(c)) com.gathin.broadcast.Sfx.play(c, com.gathin.broadcast.Sfx.SWISH, right ? 0.4f : -0.4f, 0.7f);
+    /** The line-ups' poster coming in (in) or folding away: the pop-up sound chosen. */
+    private void introSwish(boolean right, boolean in) {
+        if (PlayerIntro.swishOn(c)) com.gathin.broadcast.Sfx.play(c, PlayerIntro.popSfx(c, true, in), right ? 0.4f : -0.4f, 0.7f);
     }
 
     /** The poster away at once; next: what waits comes (no card after it). */

@@ -64,6 +64,7 @@ final class BoardComingUp {
     /** Each second (BoardLayer.update): away when the screen isn't plain any more; else up when its time has come. */
     void tick(long now) {
         view.setSound(BoardPrefs.swishOn(tv));
+        view.setPopSound(BoardPrefs.popSound(tv));
         view.setStill(Motion.light());
         if (view.isOut()) {
             if (!host.clear()) view.gone();

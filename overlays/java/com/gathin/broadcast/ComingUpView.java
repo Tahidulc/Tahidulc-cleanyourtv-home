@@ -71,6 +71,8 @@ public final class ComingUpView extends View {
     private ComingUpArt.Pics pics;
     private ComingUp.Run run;
     private boolean sound = true, still, out, going;
+    /** The pop-up sound chosen (Sfx.POP_SOUNDS; null until set: the default). */
+    private String popSound;
     private long shownAt, goneAt;
     private int first;
     /** Where the row is slid to (px): gliding to where it is going, or under the finger. */
@@ -107,6 +109,14 @@ public final class ComingUpView extends View {
     /** The swish as it comes and goes (the board's swishes' switch). */
     public void setSound(boolean on) {
         sound = on;
+    }
+
+    /** Which sound it comes and goes with (Sfx.POP_SOUNDS: Mixed unless another is chosen; Coming up is a detailed pop-up). */
+    public void setPopSound(String setting) {
+        String was = popSound;
+        popSound = Sfx.popSetting(setting);
+        // ready before it is first heard
+        if (!popSound.equals(was)) Sfx.warm(getContext(), Sfx.popWarm(popSound));
     }
 
     /** The lighter tier: a plain fade, nothing rising. */
@@ -173,7 +183,7 @@ public final class ComingUpView extends View {
         going = false;
         shownAt = now;
         setVisibility(VISIBLE);
-        if (sound) Sfx.play(getContext(), Sfx.SWISH, 0f, 0.7f);
+        if (sound) Sfx.play(getContext(), Sfx.popSound(popSound, true, true), 0f, 0.7f);
         h.removeCallbacks(check);
         h.postDelayed(check, 500);
         invalidate();
@@ -202,7 +212,7 @@ public final class ComingUpView extends View {
         going = true;
         goneAt = SystemClock.uptimeMillis();
         h.removeCallbacks(check);
-        if (sound) Sfx.play(getContext(), Sfx.SWISH, 0f, 0.6f);
+        if (sound) Sfx.play(getContext(), Sfx.popSound(popSound, true, false), 0f, 0.6f);
         invalidate();
     }
 

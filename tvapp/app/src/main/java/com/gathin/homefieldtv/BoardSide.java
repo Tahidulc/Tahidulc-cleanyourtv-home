@@ -71,9 +71,10 @@ abstract class BoardSide extends View {
     /** Room under its strip for a panel growing down out of it, px (0: none), and how far it has grown (0 to 1). */
     protected int panel;
     protected float grow;
-    /** The swishes it has played, and the last one's gain (tests). */
+    /** The swishes it has played, and the last one's gain and sound (tests). */
     int swishes;
     float swishGain;
+    String swishSound;
     private final float[] popNow = new float[2];
     private final Paint ground = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path shape = new Path();
@@ -203,14 +204,29 @@ abstract class BoardSide extends View {
     /**
      * The line-ups' tab swish, panned to where it is on the screen, for each of its moves: out from under the board, each
      * turn of its pages (the next stat, the alert's next page, the second eleven) and back in. Not with the switch off.
+     * The pop-up sound chosen (BoardPrefs.popSound): its coming-in sound for these, its going-out one going back in.
      */
     protected void swish() {
+        swish(true);
+    }
+
+    /**
+     * Whether what it shows now is a detailed pop-up, one that stays up to be read (the stats, the line-ups), for the
+     * pop-up sound chosen (Mixed: Rush for these, the swish for the quick ones); quick unless it says so.
+     */
+    protected boolean detailed() {
+        return false;
+    }
+
+    /** The swish as it comes out (in: the pop-up sound's coming in) or goes back in under the board. */
+    protected void swish(boolean in) {
         if (!BoardPrefs.swishOn(getContext())) return;
         // A pop-up on screen: the same swish at the level of the pop-ups' own sounds under the programme.
         float gain = detached ? BoardLayer.popupGain(com.gathin.broadcast.Sfx.level) : 0.7f;
         swishes++;
         swishGain = gain;
-        com.gathin.broadcast.Sfx.play(getContext(), com.gathin.broadcast.Sfx.SWISH, panNow(), gain);
+        swishSound = BoardPrefs.popSfx(getContext(), detailed(), in);
+        com.gathin.broadcast.Sfx.play(getContext(), swishSound, panNow(), gain);
     }
 
     /** Where it is across the screen, as a sound's pan (-0.6 left to 0.6 right). */
@@ -240,8 +256,8 @@ abstract class BoardSide extends View {
             then.run();
         };
         onFolding();
-        // A swish going back in too, once (not again for a fold asked for while it is already on its way).
-        if (!goingIn) swish();
+        // A swish going back in too, once (not again for a fold asked for while it is already on its way): the going-out sound.
+        if (!goingIn) swish(false);
         goingIn = true;
         to(0f, () -> {
             goingIn = false;

@@ -169,7 +169,8 @@ final class ScoreOverlay implements ScoreBoard.Source {
         fill = new LogoFill(a);
         // A fresh fill several times a second here: each fades in over the one before quickly.
         fill.fade(70L);
-        com.gathin.broadcast.Sfx.warm(a, com.gathin.broadcast.Sfx.SWISH, com.gathin.broadcast.Sfx.SCORE, "goal-" + PlayerIntro.goalSound(a),
+        com.gathin.broadcast.Sfx.warm(a, com.gathin.broadcast.Sfx.popWarm(PlayerIntro.popSound(a)));   // the pop-up sounds chosen
+        com.gathin.broadcast.Sfx.warm(a, com.gathin.broadcast.Sfx.SCORE, "goal-" + PlayerIntro.goalSound(a),
                 "goal-" + com.gathin.broadcast.Sfx.GOAL_DEFAULT);   // loaded before they are needed (the swoosh: a shootout's goals too)
         com.gathin.broadcast.Sfx.warm(a, com.gathin.broadcast.Sfx.LAB);   // the Scoreboard Lab's quiet moments, ready with the board
         intro = new PlayerIntro(a, root, () -> started && !inPip && !editing, (on) -> {

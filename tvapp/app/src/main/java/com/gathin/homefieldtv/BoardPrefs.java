@@ -328,6 +328,23 @@ final class BoardPrefs {
         prefs(c).edit().putBoolean("swish", on).apply();
     }
 
+    /** The pop-up sound chosen (Sfx.POP_SOUNDS: Mixed unless another is chosen), synced as board.pop.sound. */
+    static String popSound(Context c) {
+        return com.gathin.broadcast.Sfx.popSetting(prefs(c).getString(com.gathin.broadcast.Sfx.KEY_POP, null));
+    }
+
+    static void setPopSound(Context c, String sound) {
+        prefs(c).edit().putString(com.gathin.broadcast.Sfx.KEY_POP, com.gathin.broadcast.Sfx.popSetting(sound)).apply();
+    }
+
+    /**
+     * The sound a pop-out plays as it comes in (in) or goes out, as the pop-up sound chosen has it: detailed, one that
+     * stays up to be read (stats, line-ups, Coming up), else a quick one (a goal, a card, an alert).
+     */
+    static String popSfx(Context c, boolean detailed, boolean in) {
+        return com.gathin.broadcast.Sfx.popSound(popSound(c), detailed, in);
+    }
+
     /** The family's swish as a goal's new score comes out on the board: on unless switched off. */
     static boolean scoreSwishOn(Context c) {
         return prefs(c).getBoolean("score_swish", true);

@@ -232,6 +232,8 @@ public class BoardStatsBesideTest {
         AsSeen.Picture picture = new AsSeen.Picture();
         int minute = -1;
         final List<List<String[]>> out = new ArrayList<>();
+        /** Of them, the quick lines after a card or a substitution (outQuick). */
+        int quick;
         BoardStats view;
 
         @Override public Game game() {
@@ -265,6 +267,12 @@ public class BoardStatsBesideTest {
         @Override public void out(List<String[]> pick) {
             out.add(pick);
             view.show(pick);
+        }
+
+        @Override public void outQuick(List<String[]> pick) {
+            quick++;
+            out.add(pick);
+            view.show(pick, true);
         }
 
         @Override public void face(String name, String club, Consumer<Bitmap> then) {

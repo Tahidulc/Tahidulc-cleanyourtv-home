@@ -42,6 +42,8 @@ final class TvSettingsList {
             {com.gathin.broadcast.PopUps.SYNC_LOOK, "scoreboard", com.gathin.broadcast.PopUps.KEY_LOOK, "s"},
             // The match card before kick-off, at half time and at full time (MatchCard), on unless off.
             {com.gathin.broadcast.MatchCard.SYNC, "scoreboard", com.gathin.broadcast.MatchCard.KEY, "b"},
+            // The pop-up sound as a pop-out comes in and goes out (Sfx.POP_SOUNDS: mixed, the default, rush, matchday or whoosh).
+            {com.gathin.broadcast.Sfx.SYNC_POP, "scoreboard", com.gathin.broadcast.Sfx.KEY_POP, "s"},
             // The moments' pop-up style picked (the strap, classic, a pop-up look or off): PopLooks.
             {com.gathin.broadcast.PopLooks.SYNC, "scoreboard", com.gathin.broadcast.PopLooks.KEY_PICK, "s"},
             // The stats' quick line after a card or a substitution (SideStats.AFTER), on unless switched off.

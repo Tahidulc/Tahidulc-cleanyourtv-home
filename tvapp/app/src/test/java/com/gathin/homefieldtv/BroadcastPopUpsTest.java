@@ -90,6 +90,32 @@ public class BroadcastPopUpsTest {
         assertFalse(BoardPrefs.matchCardOn(c));
     }
 
+    /**
+     * The pop-up sound: Mixed unless another is chosen (a stats page Rush, a card the swish), in the Sound page beside the
+     * swishes; each "for all" overrides the kind.
+     */
+    @Test public void thePopUpSoundIsMixedUnlessOneIsChosenForAll() {
+        Context c = app();
+        assertEquals(com.gathin.broadcast.Sfx.POP_MIXED, BoardPrefs.popSound(c));
+        assertEquals(com.gathin.broadcast.Sfx.RUSH_IN, BoardPrefs.popSfx(c, true, true));
+        assertEquals(com.gathin.broadcast.Sfx.RUSH_OUT, BoardPrefs.popSfx(c, true, false));
+        assertEquals(com.gathin.broadcast.Sfx.SWISH, BoardPrefs.popSfx(c, false, true));
+        assertEquals(com.gathin.broadcast.Sfx.SWISH, BoardPrefs.popSfx(c, false, false));
+        assertEquals("Mixed", new BoardMenu.MenuState().popSound);
+        assertEquals("Sound", BoardMenu.where(BoardMenu.M_POP_SOUND));
+        assertEquals(BoardMenu.CHOICE, BoardMenu.kind(BoardMenu.M_POP_SOUND));
+        BoardPrefs.setPopSound(c, com.gathin.broadcast.Sfx.POP_WHOOSH);
+        assertEquals(com.gathin.broadcast.Sfx.SWISH, BoardPrefs.popSfx(c, true, true));
+        assertEquals(com.gathin.broadcast.Sfx.SWISH, BoardPrefs.popSfx(c, true, false));
+        BoardPrefs.setPopSound(c, com.gathin.broadcast.Sfx.POP_RUSH);
+        assertEquals(com.gathin.broadcast.Sfx.RUSH_IN, BoardPrefs.popSfx(c, false, true));
+        BoardPrefs.setPopSound(c, com.gathin.broadcast.Sfx.POP_MATCHDAY);
+        assertEquals(com.gathin.broadcast.Sfx.MATCHDAY_IN, BoardPrefs.popSfx(c, false, true));
+        assertEquals(com.gathin.broadcast.Sfx.MATCHDAY_OUT, BoardPrefs.popSfx(c, true, false));
+        BoardPrefs.setPopSound(c, null);
+        assertEquals(com.gathin.broadcast.Sfx.POP_MIXED, BoardPrefs.popSound(c));
+    }
+
     @Test public void theLineupsKeepTheirBarAndPanelsAlwaysPopUp() {
         BoardDrop.Drop lineups = new BoardDrop.Drop();
         lineups.lineups = true;

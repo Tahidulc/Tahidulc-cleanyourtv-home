@@ -285,6 +285,9 @@ public class StatsFollowPopUpsTest {
         assertEquals(1, b.out.size());
         assertArrayEquals(new String[]{"Riverside", "3rd booking · 12 fouls", "", "one"}, b.out.get(0).get(0));
         assertEquals(1, r.quicksShown);
+        // a quick pop-up for the pop-up sound (Mixed: the swish), where the stats are detailed ones (Rush)
+        assertEquals(1, b.quick);
+        assertFalse(r.view.detailed());
         // once only
         r.view.gone();
         r.tick(now + 4_000L);

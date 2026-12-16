@@ -498,7 +498,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         place = null;
         tv.live.addListener(this);
         restyle(MyBoardStore.inUse(getContext()));
-        Sfx.warm(getContext(), Sfx.SWISH, Sfx.SCORE, "goal-" + BoardPrefs.goalSound(getContext()));
+        Sfx.warm(getContext(), Sfx.SCORE, "goal-" + BoardPrefs.goalSound(getContext()));
+        Sfx.warm(getContext(), Sfx.popWarm(BoardPrefs.popSound(getContext())));
         // The logo's extras with this cover, nothing out to begin with (the clock's five minutes from now).
         com.gathin.broadcast.LogoExtras.view(extras);
         com.gathin.broadcast.LogoExtras.reset(System.currentTimeMillis());
@@ -2004,12 +2005,13 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             cardStats(card, g, score);
             return;
         }
-        cardView.play(f, Motion.light(), this::cardSwish, () -> cardStats(card, game, score));
+        cardView.play(f, Motion.light(), () -> cardSwish(true), () -> cardSwish(false), () -> cardStats(card, game, score));
     }
 
-    private void cardSwish() {
+    /** The card's swish as it opens (in) and as it fades: the pop-up sound chosen. */
+    private void cardSwish(boolean in) {
         if (!BoardPrefs.swishOn(getContext())) return;
-        com.gathin.broadcast.Sfx.play(getContext(), com.gathin.broadcast.Sfx.SWISH, 0f, popupGain(com.gathin.broadcast.Sfx.level));
+        com.gathin.broadcast.Sfx.play(getContext(), BoardPrefs.popSfx(getContext(), true, in), 0f, popupGain(com.gathin.broadcast.Sfx.level));
     }
 
     /** Straight after the card: its stats as a broadcast panel (the score in its header), first in line. */
@@ -2029,8 +2031,14 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** A broadcast panel (the stats, the card's stats) queued as a pop-up on screen, first in line or last. */
     private void panelDrop(com.gathin.broadcast.BroadcastPop.Spec s, Game g, boolean first) {
+        panelDrop(s, g, first, false);
+    }
+
+    /** quick: the quick line after a card or a substitution, a quick pop-up for its sound (the stats a detailed one). */
+    private void panelDrop(com.gathin.broadcast.BroadcastPop.Spec s, Game g, boolean first, boolean quick) {
         BoardDrop.Drop d = new BoardDrop.Drop();
         d.panel = s;
+        d.quick = quick;
         d.chip = "STATS";
         d.title = s.title;
         d.what = s.title;
@@ -2064,7 +2072,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     /** The stats as broadcast panels on screen, in line with the pop-ups (their figures together, who is on top its pitch). */
-    private void statsPanels(List<String[]> pick, Game g) {
+    private void statsPanels(List<String[]> pick, Game g, boolean quick) {
         String sub = full(g.homeName, g.home) + " v " + full(g.awayName, g.away);
         for (Object[] o : com.gathin.broadcast.BroadcastPop.fromStats(pick)) {
             com.gathin.broadcast.BroadcastPop.Spec s;
@@ -2076,7 +2084,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 s = com.gathin.broadcast.BroadcastPop.panel("Match stats", sub, com.gathin.broadcast.BroadcastPop.statRows(rows, 5),
                         crestHome, crestAway, nz(g.slug), boardComp(g));
             }
-            panelDrop(s, g, false);
+            panelDrop(s, g, false, quick);
         }
     }
 
@@ -2357,18 +2365,19 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // from its left edge, as a pop-up in the bottom-left corner unfolds, the swish on the left
         boolean right = com.gathin.broadcast.PopUps.unfoldsFromRight(com.gathin.broadcast.PopUps.BOTTOM_LEFT, boardAtTop(), at[0], at[2], sw);
         float pan = right ? 0.4f : -0.4f;
-        introSwish(pan);
+        introSwish(pan, true);
         // the card straight after, without the fixture page the poster has just said
         intro.play(right, () -> introGone(intro, () -> {
             if (lineupsRoom()) showBar(d, venue, kickoffAt, true);
         }));
-        h.postDelayed(() -> introSwish(pan), com.gathin.broadcast.LineupsIntro.SHOW_MS - com.gathin.broadcast.PopUps.UNFOLD_MS);
+        h.postDelayed(() -> introSwish(pan, false), com.gathin.broadcast.LineupsIntro.SHOW_MS - com.gathin.broadcast.PopUps.UNFOLD_MS);
         // its fold ends it; this, whatever has happened to it
         h.postDelayed(() -> introGone(intro, null), com.gathin.broadcast.LineupsIntro.SHOW_MS + 1_000L);
     }
 
-    private void introSwish(float pan) {
-        if (lineupsIntro != null && BoardPrefs.swishOn(getContext())) Sfx.play(getContext(), Sfx.SWISH, pan, popupGain(Sfx.level));
+    /** The line-ups' poster coming in (in) or folding away: the pop-up sound chosen. */
+    private void introSwish(float pan, boolean in) {
+        if (lineupsIntro != null && BoardPrefs.swishOn(getContext())) Sfx.play(getContext(), BoardPrefs.popSfx(getContext(), true, in), pan, popupGain(Sfx.level));
     }
 
     private void introGone(com.gathin.broadcast.LineupsIntro intro, Runnable then) {
@@ -3385,7 +3394,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
         @Override
         public void out(List<String[]> pick) {
-            statsOut(pick);
+            statsOut(pick, false);
+        }
+
+        @Override
+        public void outQuick(List<String[]> pick) {
+            statsOut(pick, true);
         }
 
         @Override
@@ -3545,17 +3559,18 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     /** These stats out beside the board, sized for them, in the board's colours. */
-    private void statsOut(List<String[]> pick) {
+    /** quick: the quick line after a card or a substitution (a quick pop-up for its sound; the stats a detailed one). */
+    private void statsOut(List<String[]> pick, boolean quick) {
         Game g = game;
         if (g == null || pick == null || pick.isEmpty()) return;
         // Pop-ups on screen in the broadcast look: the stats as its panels, in line with the pop-ups
         if (broadcastPops()) {
-            statsPanels(pick, g);
+            statsPanels(pick, g, quick);
             return;
         }
         statsRun.view.colours(kit(g.homeColor, 0xFFC8102E), kit(g.awayColor, 0xFF1B3F8F));
         placeStats(pick);
-        statsRun.view.show(pick);
+        statsRun.view.show(pick, quick);
         guard(SystemClock.uptimeMillis());
     }
 
@@ -3752,7 +3767,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 // (a swish that cannot play never leaves the board half decided)
                 if (fresh && swishBack && !strapBack && BoardPrefs.swishOn(getContext())) {
                     try {
-                        Sfx.play(getContext(), Sfx.SWISH, -0.5f, 0.7f);
+                        Sfx.play(getContext(), BoardPrefs.popSfx(getContext(), false, true), -0.5f, 0.7f);
                     } catch (RuntimeException e) {
                         Exec.trouble(e);
                     }
@@ -4941,6 +4956,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.sound = Sfx.goalName(BoardPrefs.goalSound(c));
             m.goalLook = com.gathin.broadcast.GoalLooks.name(BoardPrefs.goalLook(c));
             m.swish = BoardPrefs.swishOn(c);
+            m.popSound = Sfx.popWords(BoardPrefs.popSound(c));
             m.fullTime = BoardPrefs.fullTimeOn(c);
             m.replay = BoardPrefs.storyOn(c, com.gathin.broadcast.Stories.KEY_REPLAY);
             m.liveTable = BoardPrefs.storyOn(c, com.gathin.broadcast.Stories.KEY_TABLE);
@@ -5092,6 +5108,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     BoardPrefs.setScoreSwishOn(c, on);
                     break;
                 }
+                case BoardMenu.M_POP_SOUND:
+                    BoardPrefs.setPopSound(c, Sfx.nextPop(BoardPrefs.popSound(c), step));
+                    // heard as it is chosen (a detailed pop-up's, where Mixed differs from the swish), when the swishes are on
+                    Sfx.warm(c, Sfx.popWarm(BoardPrefs.popSound(c)));
+                    if (BoardPrefs.swishOn(c)) Sfx.play(c, BoardPrefs.popSfx(c, true, true), 0f, 0.7f);
+                    break;
                 case BoardMenu.M_RESET: resetEvery = !resetEvery; return;
                 default:
                     // New scoreboard and It's just happened: OK only.

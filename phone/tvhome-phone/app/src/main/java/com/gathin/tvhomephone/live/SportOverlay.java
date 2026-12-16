@@ -550,7 +550,8 @@ final class SportOverlay {
         }
         if (opening) {
             shownSince = now;
-            Sfx.warm(a, Sfx.SWISH, Sfx.SCORE, "goal-" + PlayerIntro.goalSound(a));
+            Sfx.warm(a, Sfx.SCORE, "goal-" + PlayerIntro.goalSound(a));
+            Sfx.warm(a, Sfx.popWarm(PlayerIntro.popSound(a)));
             // Where the match stands as it comes up: no moment for what happened before.
             if (b.sport == SportBoard.TENNIS) fired = Math.max(fired, mark(b));
         }
@@ -562,11 +563,11 @@ final class SportOverlay {
             view.setVisibility(View.VISIBLE);
             view.open();
             host.relayout();
-            sound(Sfx.SWISH);
+            sound(PlayerIntro.popSfx(a, false, true));
         } else {
             int[] z = view.size();
             if (z[0] != was[0] || z[1] != was[1]) h.post(host::relayout);
-            if (tab && !tabWas) sound(Sfx.SWISH);
+            if (tab && !tabWas) sound(PlayerIntro.popSfx(a, false, true));
             moment(last, b);
         }
         last = b;
@@ -581,7 +582,7 @@ final class SportOverlay {
         SportBoard.Moment m = SportBoard.moment(was, b);
         if (m != null) {
             view.band(m.words, m.colour);
-            if (m.words.startsWith("ROUND")) sound(Sfx.SWISH);
+            if (m.words.startsWith("ROUND")) sound(PlayerIntro.popSfx(a, false, true));
             else goal();
         }
     }
@@ -834,13 +835,14 @@ final class SportOverlay {
      */
     static void tryIt(Context c, android.view.View stage, SportView pv, int sport, float rows) {
         TRY.removeCallbacksAndMessages(TRY_TOKEN);
-        Sfx.warm(c, Sfx.SWISH, Sfx.SCORE, "goal-" + PlayerIntro.goalSound(c));
+        Sfx.warm(c, Sfx.SCORE, "goal-" + PlayerIntro.goalSound(c));
+        Sfx.warm(c, Sfx.popWarm(PlayerIntro.popSound(c)));
         SportBoard before = sample(sport, false), after = sample(sport, true);
         Bitmap[] logo = {null};
         stage.setVisibility(View.VISIBLE);
         pv.show(skin(c), before, null, rows, true);
         pv.open();
-        if (PlayerIntro.swishOn(c)) Sfx.play(c, Sfx.SWISH, 0f, 0.7f);
+        if (PlayerIntro.swishOn(c)) Sfx.play(c, PlayerIntro.popSfx(c, false, true), 0f, 0.7f);
         if (sport == SportBoard.UFC) {
             // UFC's own logo once it has loaded (the glove meanwhile).
             Context app = c.getApplicationContext();
@@ -865,7 +867,7 @@ final class SportOverlay {
             if (m == null) return;
             pv.band(m.words, m.colour);
             if (m.words.startsWith("ROUND")) {
-                if (PlayerIntro.swishOn(c)) Sfx.play(c, Sfx.SWISH, 0f, 0.7f);
+                if (PlayerIntro.swishOn(c)) Sfx.play(c, PlayerIntro.popSfx(c, false, true), 0f, 0.7f);
             } else {
                 Sfx.goal(c, PlayerIntro.goalSound(c));
             }

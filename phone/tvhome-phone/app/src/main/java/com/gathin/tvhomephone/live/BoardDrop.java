@@ -65,6 +65,19 @@ final class BoardDrop extends BoardSide {
     private long shownAt;
 
     private ScoreBoard.Drop drop;
+
+    /**
+     * A panel of its own (the stats, the match card's stats) or the line-ups: detailed, for the pop-up sound; every other
+     * alert (a goal, a card, a substitution, VAR, the minutes added) and the quick line after a card or a sub is quick.
+     */
+    @Override protected boolean detailed() {
+        return detailed(drop);
+    }
+
+    /** Pure: whether d is a detailed pop-up (above). */
+    static boolean detailed(ScoreBoard.Drop d) {
+        return d != null && !d.quick && (d.panel != null || d.lineups);
+    }
     /** The alert this one turned from in place (a VAR check into its decision), and its page, while the turn goes on. */
     private ScoreBoard.Drop prevDrop;
     private int prevPage;

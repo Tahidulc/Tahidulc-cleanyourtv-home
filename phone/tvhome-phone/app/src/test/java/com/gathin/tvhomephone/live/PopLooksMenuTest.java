@@ -54,6 +54,38 @@ public class PopLooksMenuTest {
         assertTrue(src.contains("m.choice(p, \"Kick-off pop-up\", \"At each kick-off, after goals and for the second half\", popStyles, popWords,"));
     }
 
+    /** The pop-up sound: Mixed unless another is chosen (a stats page Rush, a card the swish); each "for all" overrides it. */
+    @Test public void thePopUpSoundIsMixedUnlessOneIsChosenForAll() {
+        Context c = RuntimeEnvironment.getApplication();
+        assertEquals(com.gathin.broadcast.Sfx.POP_MIXED, PlayerIntro.popSound(c));
+        assertEquals(com.gathin.broadcast.Sfx.RUSH_IN, PlayerIntro.popSfx(c, true, true));
+        assertEquals(com.gathin.broadcast.Sfx.RUSH_OUT, PlayerIntro.popSfx(c, true, false));
+        assertEquals(com.gathin.broadcast.Sfx.SWISH, PlayerIntro.popSfx(c, false, true));
+        // the stats as a broadcast panel and the line-ups are detailed; a card, and the quick line after it, are quick
+        ScoreBoard.Drop panel = new ScoreBoard.Drop();
+        panel.panel = com.gathin.broadcast.BroadcastPop.panel("Match stats", "", null, null, null, "eng.1", "");
+        assertTrue(BoardDrop.detailed(panel));
+        ScoreBoard.Drop lineups = new ScoreBoard.Drop();
+        lineups.lineups = true;
+        assertTrue(BoardDrop.detailed(lineups));
+        ScoreBoard.Drop card = new ScoreBoard.Drop();
+        card.chip = "YELLOW CARD";
+        assertFalse(BoardDrop.detailed(card));
+        panel.quick = true;
+        assertFalse(BoardDrop.detailed(panel));
+        assertEquals(com.gathin.broadcast.Sfx.RUSH_IN, PlayerIntro.popSfx(c, BoardDrop.detailed(lineups), true));
+        assertEquals(com.gathin.broadcast.Sfx.SWISH, PlayerIntro.popSfx(c, BoardDrop.detailed(card), true));
+        PlayerIntro.setPopSound(c, com.gathin.broadcast.Sfx.POP_WHOOSH);
+        assertEquals(com.gathin.broadcast.Sfx.POP_WHOOSH, intro().getString(com.gathin.broadcast.Sfx.KEY_POP, null));
+        assertEquals(com.gathin.broadcast.Sfx.SWISH, PlayerIntro.popSfx(c, true, true));
+        assertEquals(com.gathin.broadcast.Sfx.SWISH, PlayerIntro.popSfx(c, true, false));
+        PlayerIntro.setPopSound(c, com.gathin.broadcast.Sfx.POP_RUSH);
+        assertEquals(com.gathin.broadcast.Sfx.RUSH_OUT, PlayerIntro.popSfx(c, false, false));
+        PlayerIntro.setPopSound(c, com.gathin.broadcast.Sfx.POP_MATCHDAY);
+        assertEquals(com.gathin.broadcast.Sfx.MATCHDAY_IN, PlayerIntro.popSfx(c, false, true));
+        assertEquals(com.gathin.broadcast.Sfx.MATCHDAY_OUT, PlayerIntro.popSfx(c, true, false));
+    }
+
     @Test public void aPickIsKeptAndPlayedOnTheLooksPage() throws Exception {
         Context c = RuntimeEnvironment.getApplication();
         // what the phone had stays until one is picked

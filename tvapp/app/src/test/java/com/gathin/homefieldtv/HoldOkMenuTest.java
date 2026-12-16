@@ -258,7 +258,8 @@ public class HoldOkMenuTest {
                 "Coming up pop-ups:  ‹  On  ›  ·  games on your channels, before and after a match",
                 "Logo cover only in matches:  ‹  Off  ›",
                 "Pop-up look:  ‹  Broadcast  ›  ·  only with Pop up on screen",
-                "Match card:  ‹  On  ›  ·  before kick-off, half time and full time, then the stats"}, BoardMenu.menuLines(m));
+                "Match card:  ‹  On  ›  ·  before kick-off, half time and full time, then the stats",
+                "Pop-up sound:  ‹  Mixed  ›  ·  as a pop-up comes in and goes out"}, BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));
         assertEquals("Live, no delay", BoardMenu.usualWords(0));
@@ -414,7 +415,7 @@ public class HoldOkMenuTest {
     // ---- the home page, its eight pages, every setting in one place -----------------------------------------------------
 
     @Test public void everySettingIsInExactlyOnePlace() {
-        // every one of the flat menu's 62 lines (and Only in matches), in one place each
+        // every one of the flat menu's lines (and Only in matches), in one place each
         for (int line = 0; line < BoardMenu.LINES; line++) {
             assertEquals("line " + line + ": " + BoardMenu.menuLines(new BoardMenu.MenuState())[line], 1, BoardMenu.places(line));
             assertFalse(BoardMenu.where(line).isEmpty());
@@ -434,6 +435,7 @@ public class HoldOkMenuTest {
         assertEquals("Logo size editor", BoardMenu.where(BoardMenu.M_LOGO_HEIGHT));
         assertEquals("Notifications", BoardMenu.where(BoardMenu.M_COMING_UP));
         assertEquals("Sound", BoardMenu.where(BoardMenu.M_SWISH));
+        assertEquals("Sound", BoardMenu.where(BoardMenu.M_POP_SOUND));
         assertEquals("Before kick-off", BoardMenu.where(BoardMenu.M_PREDICT));
         assertEquals("During the match", BoardMenu.where(BoardMenu.M_MATCH));
         assertEquals("After the match", BoardMenu.where(BoardMenu.M_FT_CARD));
