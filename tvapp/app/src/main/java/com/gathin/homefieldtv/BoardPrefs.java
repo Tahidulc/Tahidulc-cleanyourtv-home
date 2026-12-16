@@ -626,6 +626,18 @@ final class BoardPrefs {
     }
 
     /**
+     * Break intros (BreakIntros): the competition's title sequence as the channel goes to an ad break in the build-up, at
+     * half time and at full time; on unless off. This TV's own (its videos are), not shared with the phones.
+     */
+    static boolean breakIntrosOn(Context c) {
+        return prefs(c).getBoolean("break_intros", true);
+    }
+
+    static void setBreakIntrosOn(Context c, boolean on) {
+        prefs(c).edit().putBoolean("break_intros", on).apply();
+    }
+
+    /**
      * The menu's "Logo's cover" switch (the launcher's logoOn): the cover over the channel's own logo while a match is on,
      * with the scoreboard or without it (the scoreboard off and the cover on is what "Logo cover only" was). On unless off.
      */

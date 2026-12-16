@@ -260,7 +260,9 @@ public class HoldOkMenuTest {
                 "Pop-up look:  ‹  Broadcast  ›  ·  only with Pop up on screen",
                 "Match card:  ‹  On  ›  ·  before kick-off, half time and full time, then the stats",
                 "Card reveal:  ‹  Fixture poster  ›  ·  the fixture poster, or the classic match card",
-                "Pop-up sound:  ‹  Mixed  ›  ·  as a pop-up comes in and goes out"}, BoardMenu.menuLines(m));
+                "Pop-up sound:  ‹  Mixed  ›  ·  as a pop-up comes in and goes out",
+                "Break intros:  ‹  On  ›  ·  no intro videos on this TV yet",
+                "Play intro now  ·  no intro videos on this TV yet"}, BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));
         assertEquals("Live, no delay", BoardMenu.usualWords(0));
@@ -438,6 +440,8 @@ public class HoldOkMenuTest {
         assertEquals("Sound", BoardMenu.where(BoardMenu.M_SWISH));
         assertEquals("Sound", BoardMenu.where(BoardMenu.M_POP_SOUND));
         assertEquals("Before kick-off", BoardMenu.where(BoardMenu.M_PREDICT));
+        assertEquals("Before kick-off", BoardMenu.where(BoardMenu.M_INTROS));
+        assertEquals("Before kick-off", BoardMenu.where(BoardMenu.M_INTRO_NOW));
         assertEquals("During the match", BoardMenu.where(BoardMenu.M_MATCH));
         assertEquals("After the match", BoardMenu.where(BoardMenu.M_FT_CARD));
         assertEquals("Timing", BoardMenu.where(BoardMenu.M_NOW));

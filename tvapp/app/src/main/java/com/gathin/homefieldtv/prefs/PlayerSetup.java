@@ -3,21 +3,26 @@ package com.gathin.homefieldtv.prefs;
 import android.content.Context;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.OptIn;
 import androidx.media3.common.C;
+import androidx.media3.common.MimeTypes;
 import androidx.media3.common.audio.AudioProcessor;
 import androidx.media3.common.audio.ChannelMixingMatrix;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.ExoPlaybackException;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.audio.AudioSink;
 import androidx.media3.exoplayer.audio.ForwardingAudioSink;
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo;
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil;
+import androidx.media3.exoplayer.source.TrackGroupArray;
 import androidx.media3.exoplayer.trackselection.AdaptiveTrackSelection;
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
+import androidx.media3.exoplayer.trackselection.ExoTrackSelection;
 import androidx.media3.exoplayer.upstream.DefaultAllocator;
 
 import com.gathin.sound.CommentarySelector;
@@ -49,7 +54,8 @@ public final class PlayerSetup {
         // A stream with several pictures adapts to the connection: down as soon as it slows (even with up to 30 s kept),
         // up only once 15 s are kept, so the picture doesn't hop about.
         AdaptiveTrackSelection.Factory adaptive = new AdaptiveTrackSelection.Factory(15_000, 30_000, 25_000, 0.7f);
-        DefaultTrackSelector selector = new CommentarySelector(app, adaptive);
+        // Live TV's: a stream's ad-break cues (SCTE-35) are its metadata track, for the break intros (LiveSelector).
+        DefaultTrackSelector selector = live ? new LiveSelector(app, adaptive) : new CommentarySelector(app, adaptive);
         List<String> langs = PlayerPrefs.languages(app);
         DefaultTrackSelector.Parameters.Builder p = selector.buildUponParameters()
                 .setTunnelingEnabled(PlayerPrefs.tunnelled(app))
@@ -57,6 +63,39 @@ public final class PlayerSetup {
         quality(p, PlayerPrefs.quality(app));
         selector.setParameters(p);
         return new ExoPlayer.Builder(app, renderers(app, extra)).setLoadControl(load(app, live)).setTrackSelector(selector);
+    }
+
+    /**
+     * Live TV's tracks: as CommentarySelector chooses them, and of a stream's metadata its SCTE-35 track (the channel's
+     * ad-break cues, read by the break intros: BreakIntros) before any other. Media3 gives its one metadata renderer one
+     * track, the first it finds, so an MPEG-TS stream carrying ID3 as well might otherwise get that alone; nothing else
+     * here reads a stream's metadata. The picture, sound and subtitles are chosen as before.
+     */
+    static final class LiveSelector extends CommentarySelector {
+        LiveSelector(Context c, ExoTrackSelection.Factory f) {
+            super(c, f);
+        }
+
+        @Nullable
+        @Override protected ExoTrackSelection.Definition selectOtherTrack(int trackType, @NonNull TrackGroupArray groups,
+                @NonNull int[][] formatSupport, @NonNull Parameters params) throws ExoPlaybackException {
+            ExoTrackSelection.Definition d = super.selectOtherTrack(trackType, groups, formatSupport, params);
+            if (trackType != C.TRACK_TYPE_METADATA || d == null) return d;
+            int[] at = scte35(groups, formatSupport, params.exceedRendererCapabilitiesIfNecessary);
+            return at == null ? d : new ExoTrackSelection.Definition(groups.get(at[0]), at[1]);
+        }
+
+        /** The first SCTE-35 track the renderer can take: {group, track}; null for none. */
+        @Nullable
+        static int[] scte35(TrackGroupArray groups, int[][] formatSupport, boolean exceed) {
+            for (int g = 0; g < groups.length; g++) {
+                for (int t = 0; t < groups.get(g).length; t++) {
+                    if (MimeTypes.APPLICATION_SCTE35.equals(groups.get(g).getFormat(t).sampleMimeType)
+                            && isSupported(formatSupport[g][t], exceed)) return new int[]{g, t};
+                }
+            }
+            return null;
+        }
     }
 
     /**

@@ -146,6 +146,8 @@ final class LiveTv {
     /** While the picture is on its way (starting, stalled, between tries), in place of words: the ring. */
     private final LoadingRing ring;
     private final List<Listener> listeners = new ArrayList<>();
+    /** Others that hear the live player's own events (the break intros' cues: BreakIntros), on every player made. */
+    private final List<Player.Listener> watchers = new ArrayList<>();
     private final Rect where = new Rect();
     private final Timeline.Window tw = new Timeline.Window();
     /** Subtitles over the full-screen picture: the channel's own, or made on this TV (Automatic). */
@@ -304,6 +306,15 @@ final class LiveTv {
     }
 
     /**
+     * The sound goes out encoded, passed through to an amplifier or soundbar as the player set it up (FormatWatch): the
+     * player's volume may not quieten it (a break intro turns its track off instead: IntroOverlay).
+     */
+    boolean soundPassedThrough() {
+        int e = formats.tv().outEncoding;
+        return e != C.ENCODING_INVALID && !androidx.media3.common.util.Util.isEncodingLinearPcm(e);
+    }
+
+    /**
      * The info card's badge row for the channel playing, from its real tracks (TrackFormats.badges: UHD · HDR10 · 50 FPS
      * · 5.1 · AD · S); empty until they are known.
      */
@@ -325,6 +336,18 @@ final class LiveTv {
 
     void removeListener(Listener l) {
         listeners.remove(l);
+    }
+
+    /** l hears the live player's events from now, this player's and every one made after it (until unwatch). */
+    void watch(Player.Listener l) {
+        if (watchers.contains(l)) return;
+        watchers.add(l);
+        if (player != null) player.addListener(l);
+    }
+
+    void unwatch(Player.Listener l) {
+        watchers.remove(l);
+        if (player != null) player.removeListener(l);
     }
 
     /**
@@ -894,6 +917,7 @@ final class LiveTv {
         if (lock != null) lock.release();
         if (player != null) {
             player.removeListener(listener);
+            for (Player.Listener w : watchers) player.removeListener(w);
             player.removeAnalyticsListener(diag);
             formats.detach();
             player.release();
@@ -1140,6 +1164,7 @@ final class LiveTv {
         // The picture's frames a second, for its chip and Match frame rate (one listener, on the player's thread).
         player.setVideoFrameMetadataListener(meter);
         subs.attach(player);
+        for (Player.Listener w : watchers) player.addListener(w);
     }
 
     private void prepare() {

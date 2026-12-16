@@ -287,6 +287,13 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** The live screen's logo cover, null where there is none (the menu's cover lines then do nothing). */
     BadgeCover badgeCover;
+    /**
+     * The live screen's break intros (BreakIntros), null where there are none: told each second, the board and its pop-ups
+     * away while one plays over the picture.
+     */
+    BreakIntros intros;
+    /** The board's game as the picture has it this second, for the break intros' windows (null: none, or not playing). */
+    private com.gathin.homefieldtv.breaks.BreakWindows.Seen breakSeen;
     private final Paint dimPaint = new Paint();
 
     BoardLayer(TvActivity tv) {
@@ -409,7 +416,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     private boolean clear() {
-        return plain == null || plain.getAsBoolean();
+        return (plain == null || plain.getAsBoolean()) && (intros == null || !intros.covering());
     }
 
     /**
@@ -432,7 +439,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         boolean clear = clear();
         if (!clear && !covered) {
             covered = true;
-            noteHide("covered: a panel, a number or a question over the picture, or it is not full screen or live");
+            noteHide(intros != null && intros.covering() ? "covered: a break intro plays over the picture"
+                    : "covered: a panel, a number or a question over the picture, or it is not full screen or live");
             setVisibility(INVISIBLE);
             menu.close();
             editor.close();
@@ -614,6 +622,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             if (want != shownCustom) restyle(want);
         }
         show(now, playing);
+        // The break intros' second: the board's game as the picture has it (show), the window, an intro due.
+        if (intros != null) intros.tick(now);
         tickerTick(now);
         fullTimeStep(now);
         cardStep(now);
@@ -1419,6 +1429,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         boolean only = !BoardPrefs.on(c);
         // Up by hand with no game: the logo's cover alone, over the channel.
         if (g == null && playing && BoardPrefs.handOn(c) && BoardPrefs.NO_GAME.equals(BoardPrefs.handGame(c))) {
+            breakSeen = null;
             wantBase = false;
             matchExtras.x.tick(null);
             if (moving == 0) {
@@ -1428,6 +1439,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return;
         }
         if (g == null || !playing) {
+            breakSeen = null;
             wantBase = false;
             matchExtras.x.tick(null);
             if (moving == 0) {
@@ -1456,6 +1468,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             ftSaid = -1;
             ftSince = -1;
         }
+        // The break intros' windows (BreakIntros): the game as the picture has it, half time shown, full time confirmed.
+        breakSeen = new com.gathin.homefieldtv.breaks.BreakWindows.Seen(g.id, g.slug, boardComp(g), g.kickoff,
+                r == null ? com.gathin.homefieldtv.breaks.BreakWindows.UNREAD : r.state, r != null && r.halftime, ftSince);
         int phase = BoardClock.phase(r, g.kickoff, now, htSince < 0 ? -1 : now - htSince, ftSince < 0 ? -1 : now - ftSince,
                 dropping || drop.isOut() || statsRun.view.isOut());
         if (phase == BoardClock.AWAY && r != null && r.state == Game.POST) {
@@ -4412,6 +4427,42 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         return menu.open;
     }
 
+    // ---- what the break intros ask (BreakIntros) ---------------------------------------------------------------------------
+
+    /** The board's game as the picture has it this second (null: none, or the channel not playing). */
+    com.gathin.homefieldtv.breaks.BreakWindows.Seen breakSeen() {
+        return breakSeen;
+    }
+
+    /** The game on the board (null: none). */
+    Game boardGame() {
+        return game;
+    }
+
+    /** Today's games as last read (the build-up's match looked for among them before the board has it). */
+    List<Game> gamesToday() {
+        return todayGames;
+    }
+
+    /**
+     * What on the board holds a break intro back now, in words ("" for nothing): it waits for the menu, the editor, the
+     * match centre or the predictions to close, the board to be put down, and the fixture poster, the match card, the
+     * line-ups, the full-time graphics or a story card to finish.
+     */
+    String introHeld() {
+        if (menu.open) return "the scoreboard menu is up";
+        if (editor.open) return "the scoreboard editor is up";
+        if (centreOpen()) return "the match centre is up";
+        if (picks.panel.open) return "the predictions are up";
+        if (moving != 0) return "the board is being moved";
+        if (posterUp()) return "the fixture poster is up";
+        if (cardView.busy()) return "the match card is up";
+        if (lineupsOut() || lineupsMaking) return "the line-ups are up";
+        if (ftView != null) return "the full-time graphics are up";
+        if (stories.busy()) return "a story card is up";
+        return "";
+    }
+
     /** A live match on the channel watched, as its picture has reached it (the logo cover's "only during matches"). */
     private boolean matchOnPicture;
 
@@ -5074,6 +5125,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.notifySize = com.gathin.broadcast.PopUps.sizeWords(BoardPrefs.notifySize(c));
             m.notifyLook = com.gathin.broadcast.PopUps.lookWords(BoardPrefs.notifyLook(c));
             m.matchCard = BoardPrefs.matchCardOn(c);
+            m.intros = BoardPrefs.breakIntrosOn(c);
+            m.introVideos = intros != null && intros.hasVideos();
             m.var = BoardPrefs.varExplainedOn(c);
             m.spotlight = BoardPrefs.spotlightOn(c);
             m.bans = BoardPrefs.bansOn(c);
@@ -5214,6 +5267,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     BoardPrefs.setMatchCardOn(c, !BoardPrefs.matchCardOn(c));
                     if (!BoardPrefs.matchCardOn(c)) cardGone();
                     break;
+                case BoardMenu.M_INTROS:
+                    BoardPrefs.setBreakIntrosOn(c, !BoardPrefs.breakIntrosOn(c));
+                    if (!BoardPrefs.breakIntrosOn(c) && intros != null) intros.off();
+                    break;
                 case BoardMenu.M_VAR: BoardPrefs.setVarExplainedOn(c, !BoardPrefs.varExplainedOn(c)); break;
                 case BoardMenu.M_SPOT: BoardPrefs.setSpotlightOn(c, !BoardPrefs.spotlightOn(c)); break;
                 case BoardMenu.M_BANS: BoardPrefs.setBansOn(c, !BoardPrefs.bansOn(c)); break;
@@ -5314,6 +5371,13 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     menu.close();
                     openCentre();
                     return true;
+                case BoardMenu.M_INTRO_NOW: {
+                    // the board's competition's intro, else the Premier League's, over the picture (BreakIntros)
+                    menu.close();
+                    String[] why = intros == null ? new String[]{BreakIntros.NO_VIDEOS, ""} : intros.playNow();
+                    if (why != null) card.note(why[0], why[1]);
+                    return true;
+                }
                 case BoardMenu.M_PREDICT: {
                     // the score picker for the profile in use, before kick-off (BoardPicks)
                     menu.close();
