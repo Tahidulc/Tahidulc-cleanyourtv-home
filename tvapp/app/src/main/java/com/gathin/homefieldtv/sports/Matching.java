@@ -162,6 +162,14 @@ public final class Matching {
         return g;
     }
 
+    /**
+     * As above, with nothing written to the match log: the break intros' look, once a minute, for the match whose
+     * build-up a channel may be showing before the scoreboard picks it up (BreakIntros). Off the main thread.
+     */
+    public static Game quietly(Library lib, Channel ch, long when, List<Game> games) {
+        return gameOn(lib, ch, when, games, new StringBuilder());
+    }
+
     /** As above, why written into why, a line for each step and each game turned down. */
     static Game gameOn(Library lib, Channel ch, long when, List<Game> games, StringBuilder why) {
         if (ch == null) return null;

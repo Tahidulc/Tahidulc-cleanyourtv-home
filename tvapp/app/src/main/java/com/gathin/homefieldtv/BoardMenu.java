@@ -116,6 +116,8 @@ final class BoardMenu extends View {
         String notifyLook = com.gathin.broadcast.PopUps.lookWords(com.gathin.broadcast.PopUps.LOOK_BROADCAST);
         /** The match card before kick-off, at half time and at full time, its stats after it (MatchCard), on unless off. */
         boolean matchCard = true;
+        /** Break intros (BreakIntros), on unless off; whether the TV's intros folder holds any. */
+        boolean intros = true, introVideos;
         /** The pop-up sound, in words (Sfx.popWords: Mixed, the default, or Rush, Matchday or Whoosh for all). */
         String popSound = com.gathin.broadcast.Sfx.popWords(com.gathin.broadcast.Sfx.POP_DEFAULT);
         /** Up by hand, in words (BoardPrefs.handWords). */
@@ -158,8 +160,11 @@ final class BoardMenu extends View {
             // the card reveal at the match card's moments: the fixture poster or the classic card (FixturePosters)
             M_REVEAL = 65,
             // the pop-up sound as a pop-out comes in and goes out (Sfx.POP_SOUNDS)
-            M_POP_SOUND = 66;
-    static final int LINES = 67;
+            M_POP_SOUND = 66,
+            // break intros: the competition's title sequence as the channel goes to an ad break, and one played by hand
+            // (BreakIntros)
+            M_INTROS = 67, M_INTRO_NOW = 68;
+    static final int LINES = 69;
 
     // ---- where each setting is ------------------------------------------------------------------------------------------
 
@@ -180,7 +185,7 @@ final class BoardMenu extends View {
     static final int[][] PAGES = {
             {M_NOTIFY, M_NOTIFY_AT, M_NOTIFY_SIZE, M_NOTIFY_LOOK, M_VAR, M_POPUPS, M_GOAL, M_ALERTS, M_COMING_UP},
             {M_SOUND, M_SWISH, M_POP_SOUND},
-            {M_PREKICK, M_MATCH_CARD, M_REVEAL, M_LINEUPS, M_PREDICT, M_ASK},
+            {M_PREKICK, M_MATCH_CARD, M_REVEAL, M_INTROS, M_INTRO_NOW, M_LINEUPS, M_PREDICT, M_ASK},
             {M_STATS, M_STAT_PICK, M_SPOT, M_BANS, M_AGG, M_REPLAY, M_TICKER, M_UPNEXT, M_LIVE_TABLE, M_MATCH},
             {M_FULLTIME, M_FT_CARD},
             {M_TIMING, M_USUAL, M_NOW},
@@ -327,6 +332,16 @@ final class BoardMenu extends View {
 
     static final String HEAD = "Scoreboard and logo";
 
+    /** Break intros' words (BreakIntros): what the switch does, what OK on Play intro now does, and with no videos. */
+    static final String INTROS_WORDS = "The competition's title sequence as the channel goes to an ad break",
+            INTRO_NOW_WORDS = "OK: the match's competition's intro, else the Premier League's",
+            INTROS_NONE = BreakIntros.NO_VIDEOS;
+
+    /** Pure: words with their first letter small, to follow a "·" in a flat line. */
+    static String lower(String words) {
+        return words.isEmpty() ? words : Character.toLowerCase(words.charAt(0)) + words.substring(1);
+    }
+
     /** A row's kind: a switch (drawn as one), a choice (Left and Right), something OK does. */
     static final int SWITCH = 0, CHOICE = 1, ACTION = 2;
 
@@ -336,9 +351,10 @@ final class BoardMenu extends View {
             case M_BOARD: case M_LOGO: case M_LOGO_COMP: case M_LOGO_LIVE: case M_LOGO_NEXT: case M_LOGO_PRAYER: case M_LOGO_CLOCK:
             case M_LOGO_MARKS: case M_LINEUPS: case M_ASK: case M_ALERTS: case M_VAR: case M_SWISH: case M_FULLTIME: case M_STATS:
             case M_SPOT: case M_BANS: case M_AGG: case M_PREDICT: case M_REPLAY: case M_LIVE_TABLE: case M_FT_CARD: case M_TICKER:
-            case M_UPNEXT: case M_COMING_UP: case M_COVER_MATCHES: case M_MATCH_CARD:
+            case M_UPNEXT: case M_COMING_UP: case M_COVER_MATCHES: case M_MATCH_CARD: case M_INTROS:
                 return SWITCH;
             case M_MOVE: case M_MOVE_LOGO: case M_COVER_LINE_UP: case M_COVER_REMOVE: case M_NEW: case M_NOW: case M_TRY: case M_MATCH:
+            case M_INTRO_NOW:
                 return ACTION;
             default:
                 return CHOICE;
@@ -375,6 +391,7 @@ final class BoardMenu extends View {
             case M_COMING_UP: return m.comingUp;
             case M_COVER_MATCHES: return m.coverMatches;
             case M_MATCH_CARD: return m.matchCard;
+            case M_INTROS: return m.intros;
             default: return false;
         }
     }
@@ -447,6 +464,8 @@ final class BoardMenu extends View {
             case M_COVER_MATCHES: return "Only in matches";
             case M_NOTIFY_LOOK: return "Pop-up look";
             case M_MATCH_CARD: return "Match card";
+            case M_INTROS: return "Break intros";
+            case M_INTRO_NOW: return "Play intro now";
             default: return "";
         }
     }
@@ -561,6 +580,8 @@ final class BoardMenu extends View {
             case M_COVER_MATCHES: return "The logo cover only while a match is on";
             case M_NOTIFY_LOOK: return m.notifyScreen ? "Broadcast, or in the board's own look" : "Only with Pop up on screen";
             case M_MATCH_CARD: return "Before kick-off, half time and full time, then the stats";
+            case M_INTROS: return m.introVideos ? INTROS_WORDS : INTROS_NONE;
+            case M_INTRO_NOW: return m.introVideos ? INTRO_NOW_WORDS : INTROS_NONE;
             default: return "";
         }
     }
@@ -635,7 +656,9 @@ final class BoardMenu extends View {
                 "Pop-up look:  ‹  " + m.notifyLook + "  ›" + (m.notifyScreen ? "" : "  ·  only with Pop up on screen"),
                 "Match card:  ‹  " + onOff(m.matchCard) + "  ›  ·  before kick-off, half time and full time, then the stats",
                 "Card reveal:  ‹  " + com.gathin.broadcast.FixturePosters.words(m.reveal) + "  ›  ·  the fixture poster, or the classic match card",
-                "Pop-up sound:  ‹  " + m.popSound + "  ›" + (m.swish ? "  ·  as a pop-up comes in and goes out" : "  ·  only with Swishes on")};
+                "Pop-up sound:  ‹  " + m.popSound + "  ›" + (m.swish ? "  ·  as a pop-up comes in and goes out" : "  ·  only with Swishes on"),
+                "Break intros:  ‹  " + onOff(m.intros) + "  ›  ·  " + lower(m.introVideos ? INTROS_WORDS : INTROS_NONE),
+                "Play intro now  ·  " + (m.introVideos ? INTRO_NOW_WORDS : lower(INTROS_NONE))};
     }
 
     private static String onOff(boolean on) {

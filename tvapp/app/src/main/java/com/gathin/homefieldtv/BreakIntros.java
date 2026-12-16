@@ -1,0 +1,846 @@
+package com.gathin.homefieldtv;
+
+import android.media.MediaMetadataRetriever;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.util.Log;
+import android.view.SurfaceView;
+import android.view.View;
+import android.widget.FrameLayout;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.OptIn;
+import androidx.media3.common.Metadata;
+import androidx.media3.common.Player;
+import androidx.media3.common.Timeline;
+import androidx.media3.common.VideoSize;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.hls.HlsManifest;
+import androidx.media3.exoplayer.hls.playlist.HlsMediaPlaylist;
+import androidx.media3.extractor.metadata.scte35.SpliceInsertCommand;
+import androidx.media3.extractor.metadata.scte35.TimeSignalCommand;
+
+import com.gathin.broadcast.CoverSpot;
+import com.gathin.broadcast.CoverSpots;
+import com.gathin.homefieldtv.breaks.BlackWatch;
+import com.gathin.homefieldtv.breaks.BreakGate;
+import com.gathin.homefieldtv.breaks.BreakWindows;
+import com.gathin.homefieldtv.breaks.HlsCues;
+import com.gathin.homefieldtv.breaks.IntroFiles;
+import com.gathin.homefieldtv.breaks.IntroKeys;
+import com.gathin.homefieldtv.breaks.LogoWatch;
+import com.gathin.homefieldtv.breaks.QuietMeter;
+import com.gathin.homefieldtv.breaks.Scte35;
+import com.gathin.homefieldtv.breaks.SpliceCues;
+import com.gathin.homefieldtv.engine.Channel;
+import com.gathin.homefieldtv.engine.Exec;
+import com.gathin.homefieldtv.engine.Library;
+import com.gathin.homefieldtv.sports.Game;
+import com.gathin.homefieldtv.sports.InStep;
+import com.gathin.homefieldtv.sports.Matching;
+
+import java.io.File;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BooleanSupplier;
+
+/**
+ * Break intros: the competition's own title sequence (the family's ten-second video for it) played over the picture as
+ * the channel goes to an ad break around a match, "almost like a title sequence for the programme": in the build-up
+ * (from 90 minutes before kick-off until the kick-off shows), at half time (from its whistle shown until the second half
+ * starts) and at full time (from its whistle shown until 45 minutes after), all in the picture's time (BreakWindows);
+ * never in play, once a break at most, four minutes apart at least (BreakGate). Scoreboard menu → Before kick-off →
+ * Break intros (on unless off), and Play intro now.
+ *
+ * <p>The videos are the family's own, never part of the app: pushed to the app's folder on the TV,
+ * /sdcard/Android/data/com.gathin.homefieldtv/files/intros/ (getExternalFilesDir("intros")), named after the
+ * competition (IntroKeys: pl, ucl, uel, uecl, laliga, seriea, bundesliga, facup): key.mp4 in 4K, key-1080.mp4 if wanted
+ * (IntroFiles). With none for the match's competition nothing plays.
+ *
+ * <p>How a break is known (each signal and decision written to the log: adb logcat -s HFBreak):
+ * <ol>
+ *   <li>The channel's own cues, the one way to know before the break: in an HLS stream's playlist (HlsCues: CUE-OUT,
+ *       SCTE-35 date ranges and tags), and in an MPEG-TS stream's SCTE-35 track (splice_insert, Scte35). With warning
+ *       enough the intro is timed to end as the break starts; with less it starts at once.</li>
+ *   <li>Only while a window is open: the picture itself (PictureWatch, twice a second, tiny copies): the channel's logo
+ *       gone from its spot for 2.5 s, on a channel whose spot is lined up (the logo cover's: LogoWatch); or the picture
+ *       black and the sound silent (BlackWatch, QuietMeter). These come as the break starts, so the intro plays over its
+ *       first seconds.</li>
+ *   <li>By hand: Play intro now.</li>
+ * </ol>
+ * An intro waits while something else is over the picture (a panel, a menu, the fixture poster, the match card, the
+ * line-ups), until a minute after its break began; it plays in IntroOverlay, the live player playing on underneath.
+ */
+@OptIn(markerClass = UnstableApi.class)
+final class BreakIntros {
+    static final String TAG = "HFBreak";
+    /** The folder the videos are kept in, under the app's own on the TV. */
+    static final String FOLDER = "intros";
+    /** The menu's words when the folder has none. */
+    static final String NO_VIDEOS = "No intro videos on this TV yet";
+    /** An intro's length until its file has been read. */
+    static final long INTRO_MS = 10_000L;
+    /** Before the intro's own start: the sound's dip and its first frame (so it ends as the break starts). */
+    static final long LEAD_MS = IntroOverlay.DIP_MS + 300L;
+    /** Warning beyond the intro's length needed to time it to the break; with less it starts at once. */
+    static final long SPARE_MS = 500L;
+    /** An intro held back (a menu, the poster) may still start this long after its break began. */
+    static final long LATE_MS = 60_000L;
+    /** The build-up's match looked for (before the board has it), the folder listed, the logo spot read: this often. */
+    static final long SOON_MS = 60_000L, FILES_MS = 60_000L, SPOT_MS = 5_000L;
+    /** Held back: looked at again this soon (and with each of the board's seconds). */
+    static final long HELD_MS = 250L;
+    /** The sound is decoded ahead of the picture: a quiet run this far before a black one counts, and needs this long. */
+    static final long SOUND_AHEAD_MS = 800L, QUIET_MIN_MS = 250L;
+
+    private final TvActivity tv;
+    private final BoardLayer board;
+    private final FrameLayout root;
+    private final BooleanSupplier plain;
+    private final Runnable covered;
+    private final Handler h = new Handler(Looper.getMainLooper());
+
+    private final BreakWindows windows = new BreakWindows();
+    private final BreakGate gate = new BreakGate();
+    private final LogoWatch logo = new LogoWatch();
+    private final BlackWatch black = new BlackWatch();
+    private final QuietMeter quiet = new QuietMeter();
+    private final PictureWatch watch;
+
+    private boolean started, ticking, logoSeen;
+    private String chKey = "";
+    private BreakWindows.Open open;
+    private IntroOverlay overlay;
+    private String overlayKey = "";
+    private Pending pending;
+    private String heldWhy = "";
+
+    /**
+     * The folder's files as last listed (off the main thread, once a minute), whether any is a competition's intro, and the
+     * choice made for each competition.
+     */
+    private volatile File[] listing;
+    private volatile boolean anyIntro;
+    private long listedAt = Long.MIN_VALUE / 4;
+    private boolean listingNow;
+    private final Map<String, IntroFiles.Choice> choices = new HashMap<>();
+    /** Each video's length as read from its file (off the main thread): by its path, {size, modified, ms}. */
+    private final Map<String, long[]> lengths = new ConcurrentHashMap<>();
+
+    /** The match whose build-up the channel may be showing before the board has it, and when it was looked for. */
+    private Game soon;
+    private long soonAt = Long.MIN_VALUE / 4;
+    private boolean looking;
+
+    /** The channel's logo spot (LogoWatch.region) as last read, and when. */
+    private float[] region;
+    private long regionAt = Long.MIN_VALUE / 4;
+    private final int[] px = new int[2];
+
+    /** The playlist's cues dealt with, by id: AHEAD (an in still to come), DONE. */
+    private static final int AHEAD = 1, DONE = 2;
+    private final LinkedHashMap<String, Integer> cues = new LinkedHashMap<String, Integer>(64, 0.75f, false) {
+        @Override protected boolean removeEldestEntry(Map.Entry<String, Integer> e) {
+            return size() > 256;
+        }
+    };
+    private HlsMediaPlaylist lastPlaylist;
+
+    /** A break signalled, its intro waiting for its moment (and for the picture to be clear). */
+    private static final class Pending {
+        final String id, what;
+        final File file;
+        /** When the break starts on the picture (wall clock, ms); when the intro starts; when it is too late. */
+        long spliceAt, startAt, deadline;
+
+        Pending(String id, String what, File file) {
+            this.id = id;
+            this.what = what;
+            this.file = file;
+        }
+    }
+
+    private final Runnable due = () -> consider(System.currentTimeMillis());
+
+    /**
+     * tv's live screen: board its scoreboard (its game, what holds an intro back); root the screen's layout (the intro over
+     * all of it); plain whether the picture is plain full-screen playback with nothing over it; covered told when an intro
+     * comes over the picture and goes (the board and the logo cover away under it, and back).
+     */
+    BreakIntros(TvActivity tv, BoardLayer board, FrameLayout root, BooleanSupplier plain, Runnable covered) {
+        this.tv = tv;
+        this.board = board;
+        this.root = root;
+        this.plain = plain;
+        this.covered = covered;
+        this.watch = new PictureWatch(source, sink);
+    }
+
+    // ---- the live screen's ----------------------------------------------------------------------------------------------
+
+    void start() {
+        if (started) return;
+        started = true;
+        tv.live.watch(heard);
+        IntroCodecs.warm();
+        relist(false);
+    }
+
+    void stop() {
+        if (!started) return;
+        started = false;
+        if (overlay != null) overlay.cancel("the live screen went");
+        drop("the live screen went");
+        stopWatch("the live screen went");
+        tv.live.unwatch(heard);
+        h.removeCallbacksAndMessages(null);
+    }
+
+    /** An intro on the screen (the keys end it). */
+    boolean active() {
+        return overlay != null && overlay.active();
+    }
+
+    /** An intro over the picture now: the scoreboard, its pop-ups and the logo cover away. */
+    boolean covering() {
+        return overlay != null && overlay.covering();
+    }
+
+    /** Back: an intro on the screen ends at once (true), else nothing. */
+    boolean back() {
+        if (!active()) return false;
+        overlay.cancel("Back pressed");
+        return true;
+    }
+
+    /** A key pressed (any but the volume's): an intro on the screen ends at once. */
+    void key(String what) {
+        if (active()) overlay.cancel(what + " pressed");
+    }
+
+    /** Whether the folder holds any intro (the menu's words), listed again if it was a while ago. */
+    boolean hasVideos() {
+        if (SystemClock.uptimeMillis() - listedAt > 10_000L) relist(true);
+        return anyIntro;
+    }
+
+    /** Break intros switched off: nothing waits, nothing watches. */
+    void off() {
+        drop("break intros switched off");
+        stopWatch("break intros switched off");
+        open = null;
+    }
+
+    /**
+     * Play intro now (the scoreboard menu, closed first): the board's competition's intro, else the Premier League's.
+     * Null as it plays, else the card's two lines on why it can't.
+     */
+    String[] playNow() {
+        relist(true);
+        File[] all = listing;
+        if (!anyIntro) {
+            note("by hand: nothing to play, the folder has no intros");
+            return new String[]{NO_VIDEOS, "They go in the app's own intros folder on this TV"};
+        }
+        if (active()) return new String[]{"An intro is playing", ""};
+        if (tv.live.channel() == null || tv.live.state() != LiveTv.PLAYING) {
+            return new String[]{"No channel playing", "An intro plays over a channel that's playing"};
+        }
+        if (!plain.getAsBoolean()) return new String[]{"Something is over the picture", "An intro plays over the picture alone"};
+        Game g = board.boardGame();
+        String key = g == null ? null : IntroKeys.of(g.slug, BoardLayer.boardComp(g));
+        boolean uhd = IntroCodecs.uhd30();
+        IntroFiles.Choice c = key == null ? null : IntroFiles.pick(all, key, uhd);
+        String why;
+        if (c != null && c.file != null) {
+            why = "by hand, the match's competition";
+        } else {
+            String miss = g == null ? "no match on the board" : key == null ? "the match's competition has no intro of its own" : c.words;
+            c = IntroFiles.pick(all, IntroKeys.FALLBACK, uhd);
+            if (c.file == null) {
+                note("by hand: nothing to play (" + miss + "; and " + c.words + ")");
+                return new String[]{"No intro for this match", miss + ", and no Premier League intro"};
+            }
+            key = IntroKeys.FALLBACK;
+            why = "by hand, the Premier League's (" + miss + ")";
+        }
+        drop("an intro played by hand");
+        play(c.file, key, why);
+        return null;
+    }
+
+    // ---- each of the board's seconds ------------------------------------------------------------------------------------
+
+    /** The board's second (BoardLayer.update): the window open, the picture watched or not, an intro due. */
+    void tick(long now) {
+        if (!started || ticking) return;
+        ticking = true;
+        try {
+            step(now);
+        } catch (RuntimeException e) {
+            note("its second failed: " + e.getClass().getSimpleName());
+        } finally {
+            ticking = false;
+        }
+    }
+
+    private void step(long now) {
+        Channel c = tv.live.channel();
+        String key = c == null ? "" : c.key;
+        if (!key.equals(chKey)) channelChanged(key);
+        if (overlay != null) {
+            // another channel, another player, something over the picture: the intro goes at once
+            if (!overlayKey.equals(key)) overlay.cancel("another channel");
+            else if (overlay.over() != null && tv.live.player() != overlay.over()) overlay.cancel("the live player changed");
+            else if (!plain.getAsBoolean()) overlay.cancel("something came over the picture");
+            return;
+        }
+        relist(false);
+        if (!BoardPrefs.breakIntrosOn(tv)) {
+            quietDown("break intros switched off");
+            return;
+        }
+        if (!anyIntro) {
+            quietDown("no intro videos on this TV");
+            return;
+        }
+        long pictureNow = now - InStep.delay(tv, chKey) * 1000L;
+        BreakWindows.Seen seen = board.breakSeen();
+        if (seen != null) soon = null;
+        else if (c != null) lookSoon(c, now, pictureNow);
+        BreakWindows.Open o = windows.at(seen, soon, now, pictureNow);
+        if (open == null || o.which != open.which || !eq(o.gameId, open.gameId) || !eq(o.key, open.key) || !o.why.equals(open.why)) {
+            note("window: " + BreakWindows.name(o.which) + " (" + o.why + ")" + (!o.open() ? ""
+                    : o.key == null ? ", a competition with no intro of its own" : ", its intro " + o.key));
+        }
+        open = o;
+        IntroFiles.Choice f = o.open() && o.key != null ? choice(o.key) : null;
+        String idle = !o.open() ? "outside the windows" : o.key == null ? "no intro for this competition"
+                : f == null || f.file == null ? (f == null ? "no intro" : f.words)
+                : tv.live.state() != LiveTv.PLAYING ? "the channel isn't playing"
+                : !plain.getAsBoolean() ? "something is over the picture" : null;
+        if (idle == null) startWatch();
+        else stopWatch(idle);
+        if (pending != null) consider(now);
+    }
+
+    private void quietDown(String why) {
+        stopWatch(why);
+        drop(why);
+        open = null;
+    }
+
+    private void channelChanged(String key) {
+        chKey = key;
+        if (overlay != null) overlay.cancel("another channel");
+        drop("another channel");
+        stopWatch("another channel");
+        windows.reset();
+        gate.reset();
+        logo.reset();
+        black.reset();
+        quiet.reset();
+        soon = null;
+        soonAt = Long.MIN_VALUE / 4;
+        open = null;
+        region = null;
+        regionAt = Long.MIN_VALUE / 4;
+        cues.clear();
+        lastPlaylist = null;
+        logoSeen = false;
+    }
+
+    /** Whether anything is to be listened for: the switch on and an intro in the folder. */
+    private boolean wanted() {
+        return anyIntro && BoardPrefs.breakIntrosOn(tv);
+    }
+
+    // ---- the folder and the videos ----------------------------------------------------------------------------------------
+
+    /** The folder listed again: now (sync, a moment's work) or off the main thread, at most once a minute. */
+    private void relist(boolean sync) {
+        long t = SystemClock.uptimeMillis();
+        if (sync) {
+            listedAt = t;
+            File[] l = list();
+            listing = l;
+            anyIntro = IntroFiles.any(l);
+            choices.clear();
+            return;
+        }
+        if (listingNow || t - listedAt < FILES_MS) return;
+        listedAt = t;
+        listingNow = true;
+        Exec.io(() -> {
+            File[] l = list();
+            boolean any = IntroFiles.any(l);
+            measure(l);
+            Exec.main(() -> {
+                listingNow = false;
+                listing = l;
+                anyIntro = any;
+                choices.clear();
+            });
+        });
+    }
+
+    private File[] list() {
+        try {
+            File d = tv.getExternalFilesDir(FOLDER);
+            return d == null ? null : d.listFiles();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Off the main thread: each intro's length read from its file (once, and again if the file changes). */
+    private void measure(File[] all) {
+        if (all == null) return;
+        for (String k : IntroKeys.KEYS) {
+            for (File f : new File[]{IntroFiles.find(all, k + IntroFiles.UHD), IntroFiles.find(all, k + IntroFiles.HD)}) {
+                if (f == null) continue;
+                long size = f.length(), mod = f.lastModified();
+                long[] known = lengths.get(f.getAbsolutePath());
+                if (known != null && known[0] == size && known[1] == mod) continue;
+                long ms = INTRO_MS;
+                MediaMetadataRetriever r = new MediaMetadataRetriever();
+                try {
+                    r.setDataSource(f.getAbsolutePath());
+                    String d = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+                    if (d != null) ms = Long.parseLong(d.trim());
+                } catch (RuntimeException e) {
+                    ms = INTRO_MS;
+                } finally {
+                    try {
+                        r.release();
+                    } catch (Exception ignored) {
+                        // let go either way
+                    }
+                }
+                if (ms <= 0 || ms > 120_000L) ms = INTRO_MS;
+                lengths.put(f.getAbsolutePath(), new long[]{size, mod, ms});
+            }
+        }
+    }
+
+    /** An intro's length (ms), as read from its file; INTRO_MS until it has been. */
+    private long length(File f) {
+        long[] known = f == null ? null : lengths.get(f.getAbsolutePath());
+        return known == null ? INTRO_MS : known[2];
+    }
+
+    /** The video for a competition (4K where the TV's decoder plays it, else 1080), as the folder was last listed. */
+    private IntroFiles.Choice choice(String key) {
+        IntroFiles.Choice c = choices.get(key);
+        if (c == null) {
+            c = IntroFiles.pick(listing, key, IntroCodecs.uhd30());
+            choices.put(key, c);
+        }
+        return c;
+    }
+
+    // ---- the build-up's match before the board has it ---------------------------------------------------------------------
+
+    /** Once a minute, off the main thread: the match kicking off within the build-up that the channel shows (its guide). */
+    private void lookSoon(Channel c, long now, long pictureNow) {
+        if (looking || now - soonAt < SOON_MS) return;
+        soonAt = now;
+        List<Game> games = BreakWindows.soon(board.gamesToday(), pictureNow);
+        if (games.isEmpty()) {
+            soon = null;
+            return;
+        }
+        looking = true;
+        Library lib = Library.get(tv);
+        String key = c.key;
+        Exec.io(() -> {
+            Game g = null;
+            try {
+                g = Matching.quietly(lib, c, now, games);
+            } catch (RuntimeException ignored) {
+                // nothing found this time
+            }
+            Game got = g;
+            Exec.main(() -> {
+                looking = false;
+                if (!started || !key.equals(chKey)) return;
+                if (got != null && (soon == null || !eq(got.id, soon.id))) note("the build-up's match on the channel: game " + got.id);
+                soon = got;
+            });
+        });
+    }
+
+    // ---- the picture watched ----------------------------------------------------------------------------------------------
+
+    private void startWatch() {
+        if (watch.running()) return;
+        logo.reset();
+        black.reset();
+        quiet.reset();
+        logoSeen = false;
+        regionAt = Long.MIN_VALUE / 4;
+        LiveTv.TAP.meter(quiet);
+        watch.start();
+        note("watching the picture for the break: the channel's logo (where its spot is lined up), a black and silent picture");
+    }
+
+    private void stopWatch(String why) {
+        if (!watch.running()) return;
+        watch.stop();
+        LiveTv.TAP.meter(null);
+        note("stopped watching the picture: " + why);
+    }
+
+    private final PictureWatch.Source source = new PictureWatch.Source() {
+        @Override public SurfaceView picture() {
+            View v = tv.live.picture();
+            return v instanceof SurfaceView ? (SurfaceView) v : null;
+        }
+
+        @Override public int[] videoPixels() {
+            ExoPlayer p = tv.live.player();
+            VideoSize v = p == null ? VideoSize.UNKNOWN : p.getVideoSize();
+            px[0] = v.width;
+            px[1] = v.height;
+            return px;
+        }
+
+        @Override public float[] logoRegion() {
+            long t = SystemClock.uptimeMillis();
+            if (t - regionAt >= SPOT_MS) {
+                regionAt = t;
+                Channel ch = tv.live.channel();
+                CoverSpot s = ch == null ? null : CoverSpots.get(tv, CoverHere.id(tv, ch));
+                float[] r = s == null ? null : LogoWatch.region(s.left, s.top, s.width, s.height);
+                if ((r == null) != (region == null)) {
+                    note(r != null ? "the channel's logo watched in its spot (the logo cover's)"
+                            : "no logo spot lined up on this channel (or none that fits): its logo isn't watched");
+                }
+                region = r;
+            }
+            return region;
+        }
+    };
+
+    private final PictureWatch.Sink sink = new PictureWatch.Sink() {
+        @Override public void whole(boolean isBlack, long at) {
+            int sound = BlackWatch.SOUND_UNKNOWN;
+            if (isBlack) {
+                long since = black.blackSince() >= 0 ? black.blackSince() : at;
+                sound = quiet.around(since - SOUND_AHEAD_MS, at, QUIET_MIN_MS, SystemClock.uptimeMillis());
+            }
+            if (black.feed(isBlack, at, sound)) {
+                long ms = at - black.blackSince();
+                signal("black " + at, sound == BlackWatch.SOUND_QUIET ? "the picture black and the sound silent for " + ms + " ms"
+                        : "the picture black for " + ms + " ms (no sound level to read)", System.currentTimeMillis());
+            }
+        }
+
+        @Override public void logo(float[] measures, long at) {
+            int event = logo.feed(LogoWatch.judge(measures), at);
+            if (!logoSeen && logo.seen()) {
+                logoSeen = true;
+                note("the channel's logo seen in its spot");
+            }
+            if (event == LogoWatch.GONE) signal("logo " + at, "the channel's logo gone for " + LogoWatch.GONE_MS / 1000f + " s", System.currentTimeMillis());
+            else if (event == LogoWatch.BACK) back("the channel's logo back");
+        }
+
+        @Override public void unread(String why) {
+            note("the picture can't be copied (" + why + "): only the channel's cues can tell of a break");
+        }
+    };
+
+    // ---- the channel's cues -----------------------------------------------------------------------------------------------
+
+    private final Player.Listener heard = new Player.Listener() {
+        @Override public void onTimelineChanged(@NonNull Timeline timeline, int reason) {
+            if (!started) return;
+            try {
+                playlist();
+            } catch (RuntimeException e) {
+                note("the playlist's cues couldn't be read: " + e.getClass().getSimpleName());
+            }
+        }
+
+        @Override public void onMetadata(@NonNull Metadata m) {
+            if (!started) return;
+            try {
+                metadata(m);
+            } catch (RuntimeException e) {
+                note("a cue couldn't be read: " + e.getClass().getSimpleName());
+            }
+        }
+    };
+
+    /** A live HLS playlist refreshed: its cues against the playhead (HlsCues). */
+    private void playlist() {
+        ExoPlayer p = tv.live.player();
+        if (p == null) return;
+        Object m = p.getCurrentManifest();
+        if (!(m instanceof HlsManifest)) return;
+        HlsMediaPlaylist pl = ((HlsManifest) m).mediaPlaylist;
+        if (pl == null || pl == lastPlaylist) return;
+        lastPlaylist = pl;
+        if (!wanted()) return;
+        int n = pl.segments.size();
+        long[] starts = new long[n], lens = new long[n];
+        for (int i = 0; i < n; i++) {
+            HlsMediaPlaylist.Segment s = pl.segments.get(i);
+            starts[i] = s.relativeStartTimeUs;
+            lens[i] = s.durationUs;
+        }
+        long positionUs = p.getCurrentPosition() * 1000L;
+        List<HlsCues.Cue> found = HlsCues.find(pl.tags, starts, lens, pl.mediaSequence,
+                pl.hasProgramDateTime ? pl.startTimeUs : HlsCues.UNSET, positionUs);
+        long now = System.currentTimeMillis();
+        for (HlsCues.Cue c : found) cue(c, now);
+    }
+
+    private void cue(HlsCues.Cue c, long now) {
+        Integer was = cues.get(c.id);
+        String id = "hls " + c.id;
+        if (c.kind == HlsCues.OUT) {
+            if (was == null) {
+                cues.put(c.id, DONE);
+                if (!c.ahead()) {
+                    note("cue: " + c + ": already behind the playhead, so nothing");
+                    return;
+                }
+                signal(id, "the playlist's cue " + c.tag + " [" + c.id + "]", now + c.untilUs / 1000L);
+            } else if (pending != null && pending.id.equals(id) && c.ahead()) {
+                // the same cue in the next refresh: its time again (moved, it is timed again)
+                signal(id, "the playlist's cue " + c.tag + " [" + c.id + "]", now + c.untilUs / 1000L);
+            }
+            return;
+        }
+        if (was != null && was == DONE) return;
+        if (c.ahead()) {
+            cues.put(c.id, AHEAD);
+            return;
+        }
+        cues.put(c.id, DONE);
+        back("the playlist's cue " + c.tag + " [" + c.id + "]: the programme back");
+    }
+
+    /** An MPEG-TS stream's SCTE-35 (its metadata track, LiveSelector): a splice_insert out is a break. */
+    private void metadata(Metadata m) {
+        for (int i = 0; i < m.length(); i++) {
+            Metadata.Entry e = m.get(i);
+            if (e instanceof SpliceInsertCommand) {
+                splice((SpliceInsertCommand) e, m.presentationTimeUs);
+            } else if (e instanceof TimeSignalCommand && wanted()) {
+                note("signal: SCTE-35 time_signal at " + ((TimeSignalCommand) e).playbackPositionUs + " µs: logged only");
+            }
+        }
+    }
+
+    private void splice(SpliceInsertCommand s, long presentationTimeUs) {
+        if (!wanted()) return;
+        ExoPlayer p = tv.live.player();
+        SpliceCues.Read r = SpliceCues.of(s, presentationTimeUs, p == null ? Scte35.UNSET : periodPositionUs(p));
+        String what = "SCTE-35 splice_insert " + s.spliceEventId;
+        if (r.kind == Scte35.CANCELLED) {
+            note("signal: " + what + " cancelled");
+            if (pending != null && pending.id.equals(r.id)) drop("the channel cancelled its cue");
+            return;
+        }
+        if (!r.timed && !s.spliceImmediateFlag) note("signal: " + what + ": its splice time can't be read, so taken as now");
+        long now = System.currentTimeMillis(), ms = r.untilUs / 1000L;
+        if (r.kind == Scte35.OUT) {
+            signal(r.id, what + " (out" + (s.spliceImmediateFlag ? ", at once" : "") + ")", now + ms);
+            return;
+        }
+        String in = what + " (in): the programme back";
+        if (ms <= 500L) back(in);
+        else h.postDelayed(() -> back(in), ms);
+    }
+
+    /** The playhead in the period's time, as the metadata's times are: the window's position and its place in the period. */
+    private long periodPositionUs(ExoPlayer p) {
+        long pos = p.getCurrentPosition() * 1000L;
+        Timeline t = p.getCurrentTimeline();
+        int i = p.getCurrentMediaItemIndex();
+        if (t.isEmpty() || i < 0 || i >= t.getWindowCount()) return pos;
+        return pos + t.getWindow(i, window).positionInFirstPeriodUs;
+    }
+
+    private final Timeline.Window window = new Timeline.Window();
+
+    // ---- a break, and its intro -------------------------------------------------------------------------------------------
+
+    /** A break signalled: what, in words; at spliceAt (the wall clock as the picture has it); id the same cue seen again. */
+    private void signal(String id, String what, long spliceAt) {
+        long now = System.currentTimeMillis();
+        if (pending != null && pending.id.equals(id)) {
+            if (Math.abs(pending.spliceAt - spliceAt) > 500L) {
+                note("signal: " + what + " moved: the break in " + secs(spliceAt - now) + " s");
+                time(pending, spliceAt, now);
+                h.removeCallbacks(due);
+                h.postDelayed(due, Math.max(0, pending.startAt - now));
+            }
+            return;
+        }
+        note("signal: " + what + (spliceAt - now > 500L ? ", the break in " + secs(spliceAt - now) + " s" : ""));
+        BreakWindows.Open o = open;
+        if (o == null || !o.open()) {
+            note("  nothing: outside the windows (" + (o == null ? "not read yet" : o.why) + ")");
+            return;
+        }
+        if (o.key == null) {
+            note("  nothing: the match's competition has no intro of its own");
+            return;
+        }
+        IntroFiles.Choice f = choice(o.key);
+        if (f.file == null) {
+            note("  nothing: " + f.words);
+            return;
+        }
+        if (pending != null && now <= pending.deadline) {
+            note(Math.abs(spliceAt - pending.spliceAt) <= BreakGate.JOIN_MS ? "  the same break as the one whose intro waits"
+                    : "  another break while one waits: the first kept");
+            return;
+        }
+        int g = gate.signal(spliceAt);
+        if (g != BreakGate.PLAY) {
+            note("  nothing: " + BreakGate.words(g));
+            return;
+        }
+        if (pending != null) drop("its break went by");
+        Pending p = new Pending(id, what, f.file);
+        time(p, spliceAt, now);
+        pending = p;
+        heldWhy = "";
+        note("  the " + BreakWindows.name(o.which) + "'s intro, " + f.words + (p.startAt > now
+                ? ": in " + secs(p.startAt - now) + " s, to end as the break starts" : ": now"));
+        h.removeCallbacks(due);
+        h.postDelayed(due, Math.max(0, p.startAt - now));
+    }
+
+    /** When the intro starts: so it ends as the break starts, with warning enough; else at once. */
+    private void time(Pending p, long spliceAt, long now) {
+        long len = length(p.file);
+        p.spliceAt = spliceAt;
+        p.startAt = spliceAt - now >= len + LEAD_MS + SPARE_MS ? spliceAt - len - LEAD_MS : now;
+        p.deadline = Math.max(spliceAt, now) + LATE_MS;
+    }
+
+    /** The programme is back (its logo again, a cue in): the next signal is a new break; an intro still waiting goes. */
+    private void back(String what) {
+        if (!started) return;
+        note("signal: " + what);
+        gate.back();
+        if (pending != null && pending.spliceAt <= System.currentTimeMillis()) drop("the programme came back first");
+    }
+
+    /** The intro waiting: started when its moment has come and nothing holds it back, let go when too late. */
+    private void consider(long now) {
+        Pending p = pending;
+        if (p == null || !started) return;
+        if (now > p.deadline) {
+            drop("its break went by" + (heldWhy.isEmpty() ? "" : " while " + heldWhy));
+            return;
+        }
+        if (now < p.startAt) {
+            h.removeCallbacks(due);
+            h.postDelayed(due, p.startAt - now);
+            return;
+        }
+        BreakWindows.Open o = open;
+        if (o == null || !o.open()) {
+            drop("its window closed (" + (o == null ? "break intros paused" : o.why) + ")");
+            return;
+        }
+        String held = held();
+        if (held != null) {
+            if (!held.equals(heldWhy)) {
+                heldWhy = held;
+                note("the intro waits: " + held);
+            }
+            h.removeCallbacks(due);
+            h.postDelayed(due, HELD_MS);
+            return;
+        }
+        IntroFiles.Choice f = o.key == null ? null : choice(o.key);
+        if (f == null || f.file == null) {
+            drop("no intro video for the competition now");
+            return;
+        }
+        pending = null;
+        heldWhy = "";
+        h.removeCallbacks(due);
+        play(f.file, o.key, p.what + ", in the " + BreakWindows.name(o.which));
+    }
+
+    /** What holds an intro back now, or null for nothing. */
+    private String held() {
+        if (overlay != null) return "an intro is playing";
+        if (tv.live.state() != LiveTv.PLAYING) return "the channel isn't playing";
+        if (!plain.getAsBoolean()) return "something is over the picture (a panel, a menu, a question or another screen)";
+        String b = board.introHeld();
+        return b.isEmpty() ? null : b;
+    }
+
+    private void drop(String why) {
+        if (pending == null) return;
+        note("the intro for " + pending.what + " let go: " + why);
+        pending = null;
+        heldWhy = "";
+        h.removeCallbacks(due);
+    }
+
+    private void play(File f, String key, String why) {
+        gate.played(System.currentTimeMillis());
+        stopWatch("an intro plays");
+        note("playing " + f.getName() + " (" + key + "): " + why);
+        overlayKey = chKey;
+        IntroOverlay o = new IntroOverlay(tv, root, f, overlayHost);
+        overlay = o;
+        o.start();
+    }
+
+    private final IntroOverlay.Host overlayHost = new IntroOverlay.Host() {
+        @Override public ExoPlayer live() {
+            return tv.live.player();
+        }
+
+        @Override public boolean passedThrough() {
+            return tv.live.soundPassedThrough();
+        }
+
+        @Override public void covering(boolean on) {
+            // told after, never inside what the overlay is doing
+            h.post(covered);
+        }
+
+        @Override public void done(boolean played, String why) {
+            note(played ? "the intro played: " + why : "the intro ended: " + why);
+            if (overlay != null && !overlay.active()) overlay = null;
+            h.post(covered);
+        }
+
+        @Override public void note(String words) {
+            BreakIntros.this.note("intro: " + words);
+        }
+    };
+
+    // ---- small things -----------------------------------------------------------------------------------------------------
+
+    private static boolean eq(String a, String b) {
+        return a == null ? b == null : a.equals(b);
+    }
+
+    private static String secs(long ms) {
+        return String.format(Locale.UK, "%.1f", ms / 1000.0);
+    }
+
+    private void note(String words) {
+        Log.i(TAG, words);
+    }
+}

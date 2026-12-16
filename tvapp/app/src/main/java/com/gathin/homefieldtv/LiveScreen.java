@@ -99,6 +99,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     private BoardLayer board;
     /** The family's logo cover over the channel's own logo, where they lined it up (CoverHere). */
     private com.gathin.broadcast.BadgeCoverView cover;
+    /** The competition's title sequence as the channel goes to an ad break (BreakIntros), over everything here. */
+    private BreakIntros intros;
     /**
      * What really plays, at the top right for a few seconds as a channel starts (FormatTag), only on the plain full-screen
      * picture (the board's rule, BoardGate and InChannel); not when the info card is up with the same chips. tagFor: the
@@ -280,7 +282,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         dialog.setHost(this);
         root.addView(board, new FrameLayout.LayoutParams(-1, -1));
         // Just over the board (which stays the first view): the channel's own cover, lined up, over the board's.
-        cover = CoverHere.view(tv, this, () -> mode == BROWSE, board::menuOpen, board::matchOnPicture);
+        cover = CoverHere.view(tv, this, () -> mode == BROWSE || intros != null && intros.covering(), board::menuOpen,
+                board::matchOnPicture);
         root.addView(cover, new FrameLayout.LayoutParams(-1, -1));
         // Lined up and taken off from the scoreboard menu (OK held: "Line up logo cover", "Remove logo cover").
         board.badgeCover = new BoardLayer.BadgeCover() {
@@ -308,6 +311,12 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         root.addView(list, new FrameLayout.LayoutParams(-1, -1));
         root.addView(bar, new FrameLayout.LayoutParams(-1, -1));
         root.addView(dialog, new FrameLayout.LayoutParams(-1, -1));
+        // Over all of it as one plays (its own layer, added then); never while the logo cover is being lined up.
+        intros = new BreakIntros(tv, board, root, () -> plain() && !cover.aligning(), () -> {
+            covered();
+            cover.refresh();
+        });
+        board.intros = intros;
         return root;
     }
 
@@ -340,6 +349,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         else setMode(NONE);
         board.start();
         cover.start();
+        intros.start();
         // A while into watching: what the screens under it hold that playback doesn't need is let go (Guard.watching).
         Guard.watching(true);
     }
@@ -347,6 +357,7 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     @Override void hidden() {
         Guard.watching(false);
         bar.close();
+        intros.stop();
         board.stop();
         cover.stop();
         tag.hide(false);
@@ -393,13 +404,15 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         if (tag == null) return;
         TrackFormats.Shown now = tv.live.formats();
         int started = tv.live.formatsStarted();
+        // Never over a break intro either (it isn't one of this screen's panels, so plain() doesn't know it).
+        boolean clear = plain() && (intros == null || !intros.covering());
         if (started != tagFor && now.known()) {
             tagFor = started;
-            if (!cardShowsChips() && plain()) tag.show(now.words());
+            if (!cardShowsChips() && clear) tag.show(now.words());
         } else if (tag.showing()) {
             tag.update(now.words());
         }
-        if (tag.showing() && !plain()) tag.hide(true);
+        if (tag.showing() && !clear) tag.hide(true);
     }
 
     /** Something came over the picture or went from it: the scoreboard told, and the tag gone if it is covered. */
@@ -706,6 +719,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
 
     @Override boolean holds(int code) {
         if (cover.aligning()) return false;
+        // A break intro on the screen: Back (and the rest) at once, never waited on as held.
+        if (intros.active()) return false;
         if (mode != NONE && mode != BANNER || dialog.showing() || board.takesKeys() || !digits.isEmpty()) return false;
         switch (code) {
             // Up and Down change channel as they go down (the family: "almost instant"), so they aren't held keys: their
@@ -738,6 +753,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     @Override boolean key(int code, KeyEvent e) {
         // The logo cover being lined up has the remote (CoverHere).
         if (cover.aligning()) return cover.key(code, e);
+        // A break intro on the screen ends at once, and the key does what it does (the volume's leave it be).
+        if (intros.active() && !volumeKey(code)) intros.key(KeyEvent.keyCodeToString(code));
         if (dialog.showing()) return dialog.key(code);
         if (mode == BAR) {
             if (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_SETTINGS) {
@@ -834,6 +851,11 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
             cover.ok();
             return;
         }
+        // OK over a break intro: it ends, and that is all.
+        if (intros.active()) {
+            intros.key("OK");
+            return;
+        }
         if (dialog.showing()) {
             dialog.ok();
             return;
@@ -885,6 +907,10 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
             cover.done();
             return;
         }
+        if (intros.active()) {
+            intros.key("OK held");
+            return;
+        }
         if (dialog.showing() || mode == BAR || mode == LIST) return;
         // The scoreboard's menu, the editor or a move has the remote: held, OK does nothing more.
         if (board.takesKeys()) return;
@@ -900,6 +926,12 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
         // Settings → Remote → OK held may give another: the player's settings (TiviMate's menu), the guide, a favourite.
         if (a == RemoteKeys.CHANNEL_MENU || a == RemoteKeys.PLAYER_MENU) openBar(false);
         else act(a);
+    }
+
+    /** Pure: the volume keys (and mute), which leave a break intro playing. */
+    static boolean volumeKey(int code) {
+        return code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN || code == KeyEvent.KEYCODE_VOLUME_MUTE
+                || code == KeyEvent.KEYCODE_MUTE;
     }
 
     /** What Settings → Remote gave a key or OK, on the channel playing; true when it did something. */
@@ -957,6 +989,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
     }
 
     @Override boolean back() {
+        // A break intro on the screen: gone at once, the live picture back.
+        if (intros.back()) return true;
         if (cover.back()) return true;
         if (dialog.showing()) {
             dialog.hide(this::covered);
