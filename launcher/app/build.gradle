@@ -64,7 +64,7 @@ android {
             // tests of shared code that needs the apps' Robolectric or Media3, which the launcher doesn't carry
             java.exclude 'com/gathin/sound/**', 'com/gathin/broadcast/LineupPhotosTest.java', 'com/gathin/broadcast/LineupsBarTest.java',
                     'com/gathin/broadcast/LogoCoverTest.java', 'com/gathin/broadcast/LowerThirdTest.java', 'com/gathin/broadcast/MatchArtTest.java',
-                    'com/gathin/broadcast/PreStripTest.java'
+                    'com/gathin/broadcast/PreStripTest.java', 'com/gathin/broadcast/RedCardsTest.java'
             resources.srcDirs += ['../../overlays/javatest-res']
         }
     }
