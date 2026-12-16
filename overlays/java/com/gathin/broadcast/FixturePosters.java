@@ -31,7 +31,7 @@ import java.util.concurrent.Executors;
  * <li>The kits: the ones the sides wear for the game (Worn: ESPN's line-ups name them; else the clubs' own, the away side
  * in its change colours on a clash, as Worn.pick decides), the home kit when nothing is known.</li>
  * <li>The players, two a side: once the line-ups are confirmed the two best-known starters (the side's top scorer this
- * season, then its captain, then the best-known of the rest: ComingUpPhotos.score), never the goalkeeper; before then
+ * season, then its captain, then the best-known of the rest: fame), never the goalkeeper; before then
  * the club's top scorers from its ESPN roster. Their photos: the Premier League's own 500-pixel cut-out this season,
  * else TheSportsDB's cut-out (searchplayers, only for a player of that club: sportsDbCutout), never FotMob's small
  * head-only pictures. Each must be perfect (FixturePoster.passes, with his eyes from eyesOf); one that is not and the
@@ -123,7 +123,7 @@ public final class FixturePosters {
     public static final class Starter {
         public String name = "", id = "", pos = "", headshot = "";
         public boolean starter, keeper;
-        /** His goals this season and how well known he is (ComingUpPhotos.score), from the roster; 0 when not known. */
+        /** His goals this season and how well known he is (fame), from the roster; 0 when not known. */
         public double goals, known;
 
         public Starter() {}
@@ -162,7 +162,7 @@ public final class FixturePosters {
             s.starter = "1".equals(r[iStarter]);
             s.keeper = keeper(s.pos, s.starter ? r[iPlace] : "");
             s.id = r[iId] == null ? "" : r[iId];
-            if (!s.id.isEmpty()) s.headshot = ComingUpPhotos.headshot(ComingUp.FOOTBALL, s.id);
+            if (!s.id.isEmpty()) s.headshot = headshot(s.id);
             out.add(s);
         }
         return out;
@@ -197,7 +197,7 @@ public final class FixturePosters {
                 JSONObject head = a.optJSONObject("headshot");
                 s.headshot = head == null ? "" : head.optString("href", "");
                 s.goals = goals(a);
-                double k = ComingUpPhotos.score(ComingUp.FOOTBALL, a);
+                double k = fame(a);
                 s.known = Double.isNaN(k) ? -1e9 : k;
                 out.add(s);
             }
@@ -461,7 +461,7 @@ public final class FixturePosters {
             FixturePoster.Side side = away ? md.away : md.home;
             String club = away ? m.awayName : m.homeName, clubId = away ? m.awayId : m.homeId;
             List<Starter> roster = new ArrayList<>();
-            String url = ComingUpPhotos.rosterUrl(in.espnLeague, clubId);
+            String url = rosterUrl(in.espnLeague, clubId);
             if (!url.isEmpty()) roster = roster(w.json(url));
             // the players in their order (never the goalkeeper), each tried until two have a perfect photo
             List<Starter> picks = choose(away ? in.awayLineup : in.homeLineup, captains(fm, away), roster, TRIES);
@@ -874,6 +874,60 @@ public final class FixturePosters {
         private static Executor mainThread() {
             Handler h = new Handler(Looper.getMainLooper());
             return h::post;
+        }
+    }
+
+    // ---- ESPN's roster, for the players (football) ---------------------------------------------------------------------
+
+    /** Pure: ESPN's headshot of a footballer by his id; "" for none. */
+    static String headshot(String id) {
+        if (id == null || id.trim().isEmpty()) return "";
+        return "https://a.espncdn.com/i/headshots/soccer/players/full/" + id.trim() + ".png";
+    }
+
+    /** Pure: a club's ESPN roster ("soccer/eng.1" and 359); "" for none. */
+    static String rosterUrl(String league, String team) {
+        if (league == null || league.isEmpty() || team == null || team.trim().isEmpty()) return "";
+        return "https://site.api.espn.com/apis/site/v2/sports/" + league + "/teams/" + team.trim().toLowerCase(Locale.ROOT) + "/roster";
+    }
+
+    /**
+     * Pure: how well known a footballer is (higher is better): his goals, games, line and shirt, less for an injury; NaN
+     * for a goalkeeper, who is never shown.
+     */
+    static double fame(JSONObject a) {
+        JSONObject pos = a.optJSONObject("position");
+        String at = pos == null ? "" : pos.optString("abbreviation", "");
+        if ("G".equals(at) || "GK".equals(at)) return Double.NaN;
+        boolean hurt = a.optJSONArray("injuries") != null && a.optJSONArray("injuries").length() > 0;
+        double goals = rosterStat(a, "totalGoals"), games = rosterStat(a, "appearances");
+        double line = "F".equals(at) ? 3 : "M".equals(at) ? 2 : 0;
+        int no = shirt(a.optString("jersey", ""));
+        double number = no == 7 || no == 9 || no == 10 || no == 11 ? 2.5 : no > 0 && no <= 11 ? 1 : 0;
+        return goals * 10 + Math.min(games, 60) * 0.5 + line + number - (hurt ? 8 : 0);
+    }
+
+    /** A season's total from ESPN's roster statistics (its categories' stats by name); 0 for none. */
+    private static double rosterStat(JSONObject a, String name) {
+        JSONObject st = a.optJSONObject("statistics");
+        JSONObject splits = st == null ? null : st.optJSONObject("splits");
+        JSONArray cats = splits == null ? null : splits.optJSONArray("categories");
+        for (int i = 0; cats != null && i < cats.length(); i++) {
+            JSONObject cat = cats.optJSONObject(i);
+            JSONArray stats = cat == null ? null : cat.optJSONArray("stats");
+            for (int j = 0; stats != null && j < stats.length(); j++) {
+                JSONObject one = stats.optJSONObject(j);
+                if (one != null && name.equals(one.optString("name"))) return one.optDouble("value", 0);
+            }
+        }
+        return 0;
+    }
+
+    private static int shirt(String n) {
+        try {
+            return Integer.parseInt(n == null ? "" : n.trim());
+        } catch (NumberFormatException e) {
+            return 0;
         }
     }
 }
