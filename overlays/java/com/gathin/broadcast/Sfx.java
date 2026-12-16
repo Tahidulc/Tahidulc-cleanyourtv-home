@@ -17,7 +17,7 @@ import java.util.Set;
  * overlays' pages: the line-ups' tab swish as anything slides out beside the board (the scorer, the stats, the alerts),
  * the goal's sound over the board's goal animation, and the family's swish as a goal's new score comes out. Loaded once
  * and kept; played on the media stream, so the TV's or phone's volume sets them with the channel. The same sound is
- * never started twice within a quarter of a second.
+ * never started twice within AGAIN_MS (the same moment asked for twice); one asked for while it loads plays once loaded.
  */
 public final class Sfx {
     private Sfx() { }
@@ -170,6 +170,10 @@ public final class Sfx {
     private static final Map<String, Integer> ids = new HashMap<>();
     private static final Set<Integer> loaded = new HashSet<>();
     private static final Map<String, Long> lastAt = new HashMap<>();
+    /** A sound asked for while it still loads: played as soon as it has (if still within PENDING_MS), never lost. */
+    private static final Map<Integer, float[]> pending = new HashMap<>();
+    private static final Map<Integer, Long> pendingAt = new HashMap<>();
+    static final long PENDING_MS = 1500, AGAIN_MS = 120;
 
     /** These loaded now, ahead of their first moment (a sound played while it still loads is lost). Main thread. */
     public static synchronized void warm(Context c, String... names) {
@@ -179,8 +183,18 @@ public final class Sfx {
             pool.setOnLoadCompleteListener((p, id, status) -> {
                 synchronized (Sfx.class) {
                     if (status == 0) loaded.add(id);
+                    float[] v = pending.remove(id);
+                    Long at = pendingAt.remove(id);
+                    if (status == 0 && v != null && at != null && SystemClock.uptimeMillis() - at <= PENDING_MS) {
+                        p.play(id, v[0], v[1], 1, 0, 1f);
+                    }
                 }
             });
+            // every pop-up sound ready from the start, whichever is chosen later: none lost to its first load
+            String[] all = new String[POPS.length + 1];
+            System.arraycopy(POPS, 0, all, 0, POPS.length);
+            all[POPS.length] = SCORE;
+            names = concat(all, names);
         }
         for (String n : names) {
             if (n == null || n.isEmpty() || ids.containsKey(n)) continue;
@@ -197,13 +211,28 @@ public final class Sfx {
     public static synchronized boolean play(Context c, String name, float pan, float gain) {
         warm(c, name);
         Integer id = ids.get(name);
-        if (id == null || id < 0 || !loaded.contains(id)) return false;
+        if (id == null || id < 0) return false;
         long now = SystemClock.uptimeMillis();
         Long was = lastAt.get(name);
-        if (was != null && now - was < 250) return false;
+        // only the very same sound twice at once is let go (one moment asked for twice), never the next pop-up's
+        if (was != null && now - was < AGAIN_MS) return false;
         lastAt.put(name, now);
         float p = Math.max(-1f, Math.min(1f, pan)), g = Math.max(0f, Math.min(1f, gain)) * level;
-        pool.play(id, g * Math.min(1f, 1f - p), g * Math.min(1f, 1f + p), 1, 0, 1f);
+        float[] v = {g * Math.min(1f, 1f - p), g * Math.min(1f, 1f + p)};
+        if (!loaded.contains(id)) {
+            // still loading: played the moment it is ready
+            pending.put(id, v);
+            pendingAt.put(id, now);
+            return true;
+        }
+        pool.play(id, v[0], v[1], 1, 0, 1f);
         return true;
+    }
+
+    private static String[] concat(String[] a, String[] b) {
+        String[] out = new String[a.length + (b == null ? 0 : b.length)];
+        System.arraycopy(a, 0, out, 0, a.length);
+        if (b != null) System.arraycopy(b, 0, out, a.length, b.length);
+        return out;
     }
 }
