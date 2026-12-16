@@ -201,11 +201,13 @@ public class LowerThirdTest {
         assertEquals("Okafor", pm.page(0).who.last);
         assertEquals("88'", pm.minute);
         assertEquals("Over the bar", pm.page(0).note);
-        // Another game's goal: its words, its clubs' crests, never this game's score.
+        // Another game's goal: its words, its clubs' crests, its own score as its words say it (never this game's).
         LowerThird.Alert away = alert("GOAL", "Harbour Town 1–0 Westmere");
         away.own = false;
         LowerThird.Note other = LowerThird.note(away, match());
-        assertEquals(-1, other.scoreHome);
+        assertEquals(1, other.scoreHome);
+        assertEquals(0, other.scoreAway);
+        assertEquals("Harbour Town", other.match.homeName);
         assertNull(other.page(0).who);
     }
 
@@ -722,5 +724,31 @@ public class LowerThirdTest {
         assertEquals(250L, LowerThird.OUT_MS);
         assertEquals(300L + 6_000L + 250L, LowerThird.showFor(1));
         assertTrue(LowerThird.showFor(2) > LowerThird.showFor(1));
+    }
+
+    @Test public void anotherGameNotInTheBoardsListIsSaidAsItsAlertSaysItNeverAsTheBoardsGame() {
+        LowerThird.Match own = new LowerThird.Match();
+        own.homeName = "Whitebrook";
+        own.awayName = "Riverside";
+        own.home = 1;
+        own.away = 0;
+        LowerThird.Alert a = new LowerThird.Alert();
+        a.chip = "HALF TIME";
+        a.title = "Eastvale 2 - 1 Northgate";
+        a.line = "Half time";
+        LowerThird.Note n = LowerThird.note(a, own);
+        assertTrue(n.other);
+        assertEquals("Eastvale", n.match.homeName);
+        assertEquals("Northgate", n.match.awayName);
+        assertEquals(2, n.scoreHome);
+        assertEquals(1, n.scoreAway);
+        BroadcastPop.Spec s = BroadcastPop.of(n);
+        assertEquals("Eastvale", s.title);
+        assertEquals("Northgate", s.title2);
+        assertEquals("2-1", s.centre);
+        // the board's own game left as it was
+        assertEquals("Whitebrook", own.homeName);
+        assertNull(LowerThird.fromTitle("Half time"));
+        assertEquals("Crystal Lake", LowerThird.fromTitle("Crystal Lake 1–0 Sunbury").homeName);
     }
 }

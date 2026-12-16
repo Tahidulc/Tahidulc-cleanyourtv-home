@@ -424,6 +424,15 @@ public final class LowerThird {
             n.scoreHome = sc[0] >= 0 ? sc[0] : a.other.home;
             n.scoreAway = sc[0] >= 0 ? sc[1] : a.other.away;
             if (GOAL.equals(n.kind)) n.changed = n.side;
+        } else if (!n.own && fromTitle(a.title) != null) {
+            // another game not in the board's list: its clubs and score as its alert says them ("Eastvale 2 - 1
+            // Northgate"), never the board's own game's names over its crests
+            n.other = true;
+            n.match = fromTitle(a.title);
+            n.match.compIcon = a.compIcon;
+            n.scoreHome = n.match.home;
+            n.scoreAway = n.match.away;
+            if (GOAL.equals(n.kind)) n.changed = n.side;
         } else if (!n.own) {
             n.match.compIcon = a.compIcon;
         }
@@ -564,6 +573,8 @@ public final class LowerThird {
                 q.small = up(a.title);
                 q.note = w.length > 1 ? nz(w[1]) : "";
                 Bitmap ph = a.photos != null && i < a.photos.length ? a.photos[i] : null;
+                // one page about one player (the spotlight): his photo
+                if (ph == null && a.pages.length == 1) ph = a.photo;
                 if (ph != null) {
                     q.who = new Person();
                     q.who.last = q.big;
@@ -684,6 +695,19 @@ public final class LowerThird {
     }
 
     private static final Pattern SCORE = Pattern.compile("(\\d{1,2})\\s*[–\\-:]\\s*(\\d{1,2})");
+    private static final Pattern FIXTURE = Pattern.compile("^\\s*(\\D*?\\S)\\s+(\\d{1,2})\\s*[–—\\-:]\\s*(\\d{1,2})\\s+(\\S.*?)\\s*$");
+
+    /** Pure: another game as its alert's title says it ("Eastvale 2 - 1 Northgate": its clubs and score); null when it does not. */
+    public static Match fromTitle(String title) {
+        Matcher f = FIXTURE.matcher(title == null ? "" : title);
+        if (!f.matches()) return null;
+        Match m = new Match();
+        m.homeName = f.group(1).trim();
+        m.awayName = f.group(4).trim();
+        m.home = Integer.parseInt(f.group(2));
+        m.away = Integer.parseInt(f.group(3));
+        return m;
+    }
 
     /**
      * Pure: who made a goal, from the summary's events ({minute, what, player, side, key, second player, id, second id}):

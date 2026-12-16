@@ -59,13 +59,24 @@ public final class StatsFeed {
             if (!th.isEmpty() && !ta.isEmpty()) out.by.put("League table", new String[]{"League table", th, ta, "text"});
             if (s.win != null) out.by.put("Win chance", new String[]{"Win chance", s.win[0] + "%", s.win[2] + "%", "bar"});
         }
+        // FotMob's pair alone (no ESPN summary, or before kick-off): kept only when it adds up
+        if (s == null || pre) SideStats.shotsPair(out.by, null, null, out.by.get("Shots"), out.by.get("On target"));
         if (m != null) fotmob(out, m, g, s, pre, over, homeCode, awayCode, home, away);
         return out;
     }
 
     /** ESPN's basics (its own over FotMob's where both have them), its pass accuracy and its keepers' saves. */
     private static void espn(Map<String, String[]> by, Espn.Summary s) {
+        // Shots and on target as one pair from one source (SideStats.shotsPair): never ESPN's shots with FotMob's on target
+        String[] fmShots = by.get("Shots"), fmOn = by.get("On target"), eShots = null, eOn = null;
         for (String[] x : s.stats) {
+            if (x == null || x.length < 3 || x[1] == null || x[2] == null) continue;
+            if ("Shots".equals(x[0])) eShots = x;
+            else if ("On target".equals(x[0])) eOn = x;
+        }
+        for (String[] x : s.stats) {
+            if (x.length < 3 || x[1] == null || x[2] == null) continue;
+            if ("Shots".equals(x[0]) || "On target".equals(x[0])) continue;
             if (x.length < 3 || x[1] == null || x[2] == null) continue;
             String hv = x[1], av = x[2];
             if ("Possession".equals(x[0])) {
@@ -74,6 +85,7 @@ public final class StatsFeed {
             }
             by.put(x[0], new String[]{x[0], hv, av, "bar"});
         }
+        SideStats.shotsPair(by, eShots, eOn, fmShots, fmOn);
         String ph = passes(s.homeNumbers), pa = passes(s.awayNumbers);
         if (!ph.isEmpty() && !pa.isEmpty()) by.put("Pass accuracy", new String[]{"Pass accuracy", ph, pa, "bar"});
         if (!by.containsKey("Saves")) {

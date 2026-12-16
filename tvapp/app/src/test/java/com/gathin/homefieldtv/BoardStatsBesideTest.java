@@ -46,6 +46,8 @@ public class BoardStatsBesideTest {
     private Context app;
 
     @Before public void setUp() {
+        // each test a new start of the app: what was said in another test is not remembered (BoardOnce)
+        BoardOnce.clear();
         com.gathin.homefieldtv.engine.Exec.inline = true;
         app = RuntimeEnvironment.getApplication();
         app.getSharedPreferences("scoreboard", Context.MODE_PRIVATE).edit().clear().commit();

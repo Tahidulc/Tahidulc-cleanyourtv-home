@@ -34,13 +34,51 @@ public class BroadcastPopTest {
         assertEquals(0xFF000000 | TilesBoard.compColour(CompBug.Kind.UECL), BroadcastPop.compColour("uefa.europa.conf", "UEFA Conference League"));
         assertEquals(0xFFE8650F, BroadcastPop.compColour("uefa.europa", ""));
         assertEquals(0xFF16A34A, BroadcastPop.compColour("uefa.europa.conf", ""));
+        // the Champions League's midnight navy, as its Sky boards, Team Capsule and the fixture poster have it
         int ucl = BroadcastPop.compColour("uefa.champions", "UEFA Champions League");
-        assertEquals(0xFF000000 | TilesBoard.compColour(CompBug.Kind.UCL), ucl);
+        assertEquals(KitBoards.ownColour("uefa.champions", ""), ucl);
         assertFalse(ucl == KitBoards.SKY_TOP);
         // two shades: lighter then darker, the match card's door darker still
         int[] s = BroadcastPop.shades("uefa.europa", "");
         assertTrue(BoardColours.luminance(s[0]) > BoardColours.luminance(s[1]));
         assertTrue(BoardColours.luminance(BroadcastPop.door(s)) < BoardColours.luminance(s[1]));
+    }
+
+    /**
+     * The EFL Cup (Carabao Cup, League Cup) in its green on the pop-ups, as the boards have it, by its slug or any of its
+     * names: never the EFL's league navy, nor the blue of one not known (the family's report: "the background for the
+     * notifications is black but it should be green").
+     */
+    @Test public void theLeagueCupIsGreenOnThePopUpsAsOnTheBoard() {
+        int green = 0xFF0B7A3E;
+        for (String[] c : new String[][]{{"eng.league_cup", ""}, {"", "Carabao Cup"}, {"", "EFL Cup"}, {"", "English League Cup"},
+                {"eng.league_cup", "Carabao Cup"}}) {
+            assertEquals(c[0] + c[1], green, BroadcastPop.compColour(c[0], c[1]));
+            assertEquals(c[0] + c[1], green, KitBoards.capColour(CompBug.Kind.EFL, c[0], c[1]));
+            assertEquals(c[0] + c[1], green, KitBoards.skyColour(CompBug.Kind.EFL, c[0], c[1]));
+        }
+        assertArrayEquals(KitBoards.skyShades(green), FixturePoster.compShades(CompBug.Kind.EFL, "eng.league_cup", "Carabao Cup"));
+        // the league's own games keep the EFL's navy
+        assertEquals(0xFF000000 | TilesBoard.compColour(CompBug.Kind.EFL), BroadcastPop.compColour("eng.2", "EFL Championship"));
+    }
+
+    /**
+     * One source of truth: every competition the app knows has the same colour on the broadcast pop-ups (and so the match
+     * card and the break's stings, which read them) as on the Sky boards and the fixture poster (the Premier League's Sky
+     * blue on all three), whatever names it by.
+     */
+    @Test public void everyCompetitionsPopUpsAgreeWithItsBoards() {
+        String[] slugs = {"eng.1", "uefa.champions", "uefa.europa", "uefa.europa.conf", "eng.fa", "eng.league_cup", "eng.2", "eng.3",
+                "eng.4", "sco.1", "esp.1", "esp.copa_del_rey", "ita.1", "ger.1", "fra.1", "ned.1", "por.1", "usa.1", "mex.1", "fifa.cwc",
+                "uefa.nations", "fifa.world", "uefa.euro"};
+        for (String slug : slugs) {
+            CompBug.Kind k = CompBug.forGame(slug, "");
+            int pop = BroadcastPop.compColour(slug, "");
+            int sky = KitBoards.skyColour(k, slug, "");
+            assertEquals(slug, sky == KitBoards.SKY_PREMIER ? KitBoards.SKY_TOP : sky, pop);
+            int[] poster = FixturePoster.compShades(k, slug, "");
+            assertArrayEquals(slug, KitBoards.skyShades(pop), poster);
+        }
     }
 
     @Test public void wordsAreWhiteOnDarkAndNavyOnLight() {

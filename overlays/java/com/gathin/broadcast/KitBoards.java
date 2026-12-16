@@ -291,12 +291,29 @@ public final class KitBoards {
         if (MyTeam.colour() != 0) return MyTeam.colour();
         switch (CompIcons.slugOf(slug, name)) {
             case "eng.1": return 0xFF37003C;
-            case "uefa.champions": return 0xFF0A1A4F;
             case "uefa.europa": return 0xFF1F2024;
+            default: break;
+        }
+        int own = ownColour(slug, name);
+        return own != 0 ? own : compColour(watched, name);
+    }
+
+    /**
+     * Pure: the one source of a competition's own colour where it has one past the boards' palette (TilesBoard.compColour),
+     * by its slug, else its name: the Champions League's midnight navy, the Europa League's orange and the Conference
+     * League's green (the boards' own), the FA Cup's crimson, the EFL Cup's (Carabao Cup, League Cup) green, the Club World
+     * Cup's royal blue; 0 for any other. The Sky boards, Team Capsule, the broadcast pop-ups (BroadcastPop.compColour), the
+     * match card, the fixture poster's column and the break's stings all read it, so they agree.
+     */
+    public static int ownColour(String slug, String name) {
+        switch (CompIcons.slugOf(slug, name)) {
+            case "uefa.champions": return 0xFF0A1A4F;
+            case "uefa.europa": return 0xFF000000 | TilesBoard.compColour(CompBug.Kind.UEL);
+            case "uefa.europa.conf": return 0xFF000000 | TilesBoard.compColour(CompBug.Kind.UECL);
             case "eng.fa": return 0xFF8C1027;
             case "eng.league_cup": return 0xFF0B7A3E;
             case "fifa.cwc": return 0xFF1E44B0;
-            default: return compColour(watched, name);
+            default: return 0;
         }
     }
 
@@ -966,11 +983,8 @@ public final class KitBoards {
      */
     static int skyColour(CompBug.Kind watched, String slug, String name) {
         if (MyTeam.colour() != 0) return MyTeam.colour();
-        switch (CompIcons.slugOf(slug, name)) {
-            case "uefa.europa": return 0xFF000000 | TilesBoard.compColour(CompBug.Kind.UEL);
-            case "uefa.europa.conf": return 0xFF000000 | TilesBoard.compColour(CompBug.Kind.UECL);
-            default: break;
-        }
+        int own = ownColour(slug, name);
+        if (own != 0) return own;
         int c = capColour(watched, slug, name);
         return c == 0xFF37003C || c == PL_PURPLE ? SKY_PREMIER : c;
     }

@@ -343,16 +343,10 @@ public final class FixturePoster {
         String s = CompIcons.slugOf(slug, name);
         CompBug.Kind k = TilesBoard.compOf(kind, name);
         if ("eng.1".equals(s) || k == CompBug.Kind.PL || k == CompBug.Kind.PL_US) return new int[]{KitBoards.SKY_TOP, KitBoards.SKY_FOOT};
-        int c;
-        switch (s) {
-            case "uefa.europa": c = TilesBoard.compColour(CompBug.Kind.UEL); break;
-            case "uefa.europa.conf": c = TilesBoard.compColour(CompBug.Kind.UECL); break;
-            case "uefa.champions": c = 0xFF0A1A4F; break;
-            case "eng.fa": c = 0xFF8C1027; break;
-            case "eng.league_cup": c = 0xFF0B7A3E; break;
-            case "fifa.cwc": c = 0xFF1E44B0; break;
-            default: c = TilesBoard.compColour(k); break;
-        }
+        // the competition's own colour (KitBoards.ownColour, the one source the pop-ups and boards read), else the boards'
+        int c = KitBoards.ownColour(slug, name);
+        if (c == 0 && (k == null || k == CompBug.Kind.R2016)) return new int[]{KitBoards.SKY_TOP, KitBoards.SKY_FOOT};
+        if (c == 0) c = TilesBoard.compColour(k);
         return KitBoards.skyShades(0xFF000000 | c);
     }
 

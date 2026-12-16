@@ -139,11 +139,14 @@ final class BoardStatsRun {
         int st = p == null ? -1 : p.state;
         boolean pre = st == AsSeen.BEFORE && g.state == Game.PRE, over = st == AsSeen.OVER, live = st == AsSeen.PLAY;
         String slot = SideStats.slot(pre, g.kickoff - now, live, st == AsSeen.BREAK, over, host.minute());
-        if (slot == null || shown.contains(g.id + "|" + slot)) return;
+        // Each moment's page once a game for the app (BoardOnce), not only for this board: a channel changed back or the
+        // app back from the background never says it again.
+        if (slot == null || shown.contains(g.id + "|" + slot) || BoardOnce.said("stats|" + g.id + "|" + slot, now)) return;
         List<String[]> pick = SideStats.pick(slot, by);
         if (show(pick)) {
             if (shown.size() > 80) shown.clear();
             shown.add(g.id + "|" + slot);
+            BoardOnce.first("stats|" + g.id + "|" + slot, now);
         }
     }
 
@@ -173,6 +176,33 @@ final class BoardStatsRun {
         quickAt = now;
         quicksShown++;
         return true;
+    }
+
+    /**
+     * The quick line's words for a card's or a substitution's pop-up of the board's game, said in that pop-up itself (the
+     * broadcast look: never a pop-up of its own after it): "3rd booking · 12 fouls", "2 of 5 subs used"; null when it says
+     * nothing, is another game's, or its switch ("After cards and subs") or the stats are off.
+     */
+    String quickWords(BoardDrop.Drop d) {
+        Game g = host.game();
+        if (d == null || !d.own || g == null || g.id == null || !g.id.equals(d.gameId) || d.side < 1 || d.side > 2) return null;
+        boolean red = "RED CARD".equals(d.chip), card = red || "YELLOW CARD".equals(d.chip);
+        if (!card && !"SUBSTITUTION".equals(d.chip)) return null;
+        if (!on() || !BoardPrefs.afterOn(c)) return null;
+        String[] line = quickLine(g, red, card, d.side, d.nth, reads.pick(host.picture()));
+        return line == null || line.length < 2 || line[1] == null || line[1].isEmpty() ? null : line[1];
+    }
+
+    /** The match card's figures as the picture has them now ({name, home, away}, in their order): none before a read is reached. */
+    List<String[]> basicsAsSeen() {
+        List<String[]> out = new ArrayList<>();
+        Map<String, String[]> by = reads.pick(host.picture());
+        if (by == null) return out;
+        for (String name : new String[]{"Possession", "Shots", "On target", "Corners", "Fouls"}) {
+            String[] s = by.get(name);
+            if (s != null && s.length >= 3) out.add(new String[]{name, s[1], s[2]});
+        }
+        return SideStats.coherent(out);
     }
 
     /** Checks only: how many quick lines came out. */

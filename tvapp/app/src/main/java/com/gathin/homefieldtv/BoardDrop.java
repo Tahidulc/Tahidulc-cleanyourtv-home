@@ -94,6 +94,13 @@ final class BoardDrop extends BoardSide {
          * on screen whatever it says; null: an alert as above.
          */
         com.gathin.broadcast.BroadcastPop.Spec panel;
+        /**
+         * A card's or a substitution's quick facts ("3rd booking · 12 fouls", "2 of 5 subs used", SideStats.afterCard and
+         * afterSubs), said in its own broadcast pop-up (null: none); and whether it popped up in the broadcast look, so no
+         * quick line comes after it.
+         */
+        String quickNote;
+        boolean broadcastShown;
     }
 
     /** A tag's marks: a star (a goal's milestone), a little yellow card (a ban near). */
@@ -661,6 +668,7 @@ final class BoardDrop extends BoardSide {
             LowerThird.Note n = notes == null ? null : notes.note(d);
             if (n == null) return null;
             s = com.gathin.broadcast.BroadcastPop.of(n);
+            com.gathin.broadcast.BroadcastPop.note(s, d.quickNote);
         }
         com.gathin.broadcast.BroadcastPop.Frames f = com.gathin.broadcast.BroadcastPop.render(getContext(), s, sw, sh, factor);
         if (f == null || !f.usable()) return null;
