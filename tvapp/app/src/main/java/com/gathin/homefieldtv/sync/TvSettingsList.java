@@ -26,6 +26,7 @@ final class TvSettingsList {
             {"board.on", "scoreboard", "on", "b"},
             {"board.lineups", "scoreboard", "lineups", "b"},
             {com.gathin.broadcast.PreKick.SYNC, "scoreboard", com.gathin.broadcast.PreKick.KEY, "s"},
+            {com.gathin.broadcast.FixturePosters.SYNC, "scoreboard", com.gathin.broadcast.FixturePosters.KEY, "s"},
             {com.gathin.broadcast.Spotlight.SYNC, "scoreboard", com.gathin.broadcast.Spotlight.KEY, "b"},
             {com.gathin.broadcast.Bans.SYNC, "scoreboard", com.gathin.broadcast.Bans.KEY, "b"},
             {com.gathin.broadcast.TwoLegs.SYNC, "scoreboard", com.gathin.broadcast.TwoLegs.KEY, "b"},

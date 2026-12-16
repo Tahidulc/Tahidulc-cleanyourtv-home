@@ -258,7 +258,8 @@ public class HoldOkMenuTest {
                 "Coming up pop-ups:  ‹  On  ›  ·  games on your channels, before and after a match",
                 "Logo cover only in matches:  ‹  Off  ›",
                 "Pop-up look:  ‹  Broadcast  ›  ·  only with Pop up on screen",
-                "Match card:  ‹  On  ›  ·  before kick-off, half time and full time, then the stats"}, BoardMenu.menuLines(m));
+                "Match card:  ‹  On  ›  ·  before kick-off, half time and full time, then the stats",
+                "Card reveal:  ‹  Fixture poster  ›  ·  the fixture poster, or the classic match card"}, BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));
         assertEquals("Live, no delay", BoardMenu.usualWords(0));

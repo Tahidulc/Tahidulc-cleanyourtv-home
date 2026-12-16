@@ -175,6 +175,10 @@ final class BoardMenus {
                 PlayerIntro.lineupsStyle(c), st -> PlayerIntro.setLineupsStyle(c, st));
         m.toggle(before, "Match card", "Before kick-off, at half time and at full time, then the stats", ScoreBoard.matchCardOn(c),
                 on -> ScoreBoard.setMatchCardOn(c, on));
+        String[] revealWords = new String[com.gathin.broadcast.FixturePosters.MODES.length];
+        for (int i = 0; i < revealWords.length; i++) revealWords[i] = com.gathin.broadcast.FixturePosters.words(com.gathin.broadcast.FixturePosters.MODES[i]);
+        m.choice(before, "Card reveal", "At the match card's moments: the fixture poster, or the classic card", com.gathin.broadcast.FixturePosters.MODES,
+                revealWords, ScoreBoard.cardReveal(c), v -> ScoreBoard.setCardReveal(c, v));
         m.toggle(before, "Line-ups beside the board", "Before kick-off", ScoreBoard.lineupsOn(c), on -> ScoreBoard.setLineupsOn(c, on));
         m.toggle(before, "Family predictions", "Picks before kick-off, the leaderboard at full time", com.gathin.tvhomephone.sports.Predictions.on(c),
                 on -> com.gathin.tvhomephone.sports.Predictions.setOn(c, on));

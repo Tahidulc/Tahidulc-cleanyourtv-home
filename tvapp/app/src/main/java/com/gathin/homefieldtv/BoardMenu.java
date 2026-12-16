@@ -97,6 +97,8 @@ final class BoardMenu extends View {
         String timing = "", usual = "", popups = "", sound = "";
         /** What the board shows before kick-off (PreKick: the countdown and facts, the countdown, the kick-off's time). */
         String preKick = com.gathin.broadcast.PreKick.FACTS;
+        /** The card reveal before a moment's stats (FixturePosters: the fixture poster, the classic card). */
+        String reveal = com.gathin.broadcast.FixturePosters.POSTER;
         /** Family predictions (BoardPicks): the facts' line, the picker and the leaderboard at full time. */
         boolean predict = true;
         /**
@@ -150,8 +152,10 @@ final class BoardMenu extends View {
             // the logo's cover only while a match is on
             M_COVER_MATCHES = 62,
             // the pop-ups' look on screen (PopUps.LOOKS), and the match card with its stats (MatchCard)
-            M_NOTIFY_LOOK = 63, M_MATCH_CARD = 64;
-    static final int LINES = 65;
+            M_NOTIFY_LOOK = 63, M_MATCH_CARD = 64,
+            // the card reveal at the match card's moments: the fixture poster or the classic card (FixturePosters)
+            M_REVEAL = 65;
+    static final int LINES = 66;
 
     // ---- where each setting is ------------------------------------------------------------------------------------------
 
@@ -172,7 +176,7 @@ final class BoardMenu extends View {
     static final int[][] PAGES = {
             {M_NOTIFY, M_NOTIFY_AT, M_NOTIFY_SIZE, M_NOTIFY_LOOK, M_VAR, M_POPUPS, M_GOAL, M_ALERTS, M_COMING_UP},
             {M_SOUND, M_SWISH},
-            {M_PREKICK, M_MATCH_CARD, M_LINEUPS, M_PREDICT, M_ASK},
+            {M_PREKICK, M_MATCH_CARD, M_REVEAL, M_LINEUPS, M_PREDICT, M_ASK},
             {M_STATS, M_STAT_PICK, M_SPOT, M_BANS, M_AGG, M_REPLAY, M_TICKER, M_UPNEXT, M_LIVE_TABLE, M_MATCH},
             {M_FULLTIME, M_FT_CARD},
             {M_TIMING, M_USUAL, M_NOW},
@@ -402,6 +406,7 @@ final class BoardMenu extends View {
             case M_LOOK: return "Board style";
             case M_LINEUPS: return "Line-ups on screen";
             case M_PREKICK: return "Before kick-off";
+            case M_REVEAL: return "Card reveal";
             case M_MINE: return "My scoreboards";
             case M_NEW: return "New scoreboard";
             case M_TIMING: return "Timing on this channel";
@@ -461,6 +466,7 @@ final class BoardMenu extends View {
             case M_LOGO_GROUND: return m.logoGround;
             case M_LOOK: return m.look;
             case M_PREKICK: return com.gathin.broadcast.PreKick.words(m.preKick);
+            case M_REVEAL: return com.gathin.broadcast.FixturePosters.words(m.reveal);
             case M_MINE: return m.mine.isEmpty() ? "None" : m.mine;
             case M_TIMING: return m.timing;
             case M_USUAL: return m.usual;
@@ -511,6 +517,7 @@ final class BoardMenu extends View {
             case M_LOOK: return "Left and Right, the board changes as you go";
             case M_LINEUPS: return "OK: show them now";
             case M_PREKICK: return "The countdown, and facts under the board";
+            case M_REVEAL: return "At the match card's moments: the fixture poster, or the classic card";
             case M_MINE: return "OK: the editor, Generate, Ask AI";
             case M_NEW: return "OK: a new one in the editor";
             case M_TIMING: return "Left sooner, Right later";
@@ -619,7 +626,8 @@ final class BoardMenu extends View {
                 "Coming up pop-ups:  ‹  " + onOff(m.comingUp) + "  ›  ·  games on your channels, before and after a match",
                 "Logo cover only in matches:  ‹  " + onOff(m.coverMatches) + "  ›",
                 "Pop-up look:  ‹  " + m.notifyLook + "  ›" + (m.notifyScreen ? "" : "  ·  only with Pop up on screen"),
-                "Match card:  ‹  " + onOff(m.matchCard) + "  ›  ·  before kick-off, half time and full time, then the stats"};
+                "Match card:  ‹  " + onOff(m.matchCard) + "  ›  ·  before kick-off, half time and full time, then the stats",
+                "Card reveal:  ‹  " + com.gathin.broadcast.FixturePosters.words(m.reveal) + "  ›  ·  the fixture poster, or the classic match card"};
     }
 
     private static String onOff(boolean on) {
