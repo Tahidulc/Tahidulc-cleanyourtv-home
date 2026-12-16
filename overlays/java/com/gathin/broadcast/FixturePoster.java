@@ -26,9 +26,13 @@ import java.util.Random;
  * The fixture poster, the card reveal the family chose from the mock-up (tools/fixture.py in the poster mock-ups): four
  * tall player strips, two a side (home left, away right), round a centre column in the competition's colour, over a
  * night-graded picture of the ground the game is at. Each strip is a gradient in the kit its team wears for the game,
- * zig-zag arrow bands drifting up the whole time, and a player cut like the poster: half his face cut off by the strip's
- * edge nearest the column, his eyes about EYES down, the top of his shirt below, a little extra contrast, a side light
- * and a light grain, the foot fading into the ground. The column holds both crests in white with a faint glow, VS, and
+ * zig-zag arrow bands drifting up the whole time, and a player cut like the poster, placed by his eyes as FaceDetector
+ * found them (place): his eyes EYE_GAP of a strip apart, their middle EYE_LINE down the strip and on the strip's edge
+ * nearest the column, so the edge cuts his face through the nose; a little extra contrast, a side light and a light
+ * grain, the foot fading into the ground. Only a perfect photo is drawn (passes: a see-through cut-out at least
+ * MIN_WIDTH across, exactly one face found with MIN_CONFIDENCE, blown up no more than MAX_UPSCALE): without four of
+ * them there is no poster (prepare gives null) and the classic card plays; never a silhouette or a stand-in face.
+ * The column holds both crests in white with a faint glow, VS, and
  * the competition's logo in its own colours (at half and full time the column says HALF TIME or FULL TIME with the score
  * as the picture shows it, in VS's place). The ground's name bottom left, HOME V AWAY bottom right. 3.5 s (the owner's
  * change, not the mock-up's 6), everything there by 1.5 s: the ground fades in and moves (0 to 0.5 s), the column wipes
@@ -46,10 +50,12 @@ public final class FixturePoster {
 
     // ---- the data ---------------------------------------------------------------------------------------------------
 
-    /** One player on a strip: his name (for the record, never drawn) and his photo, a cut-out (null: a kit silhouette). */
+    /** One player on a strip: his name (for the record, never drawn), his cut-out and his eyes in it. */
     public static final class Player {
         public String name = "";
         public Bitmap photo;
+        /** His eyes in the photo (its pixels), as FixturePosters.eyesOf found them: {middle x, middle y, apart, confidence, faces}. */
+        public float[] eyes;
         /** The kit the photo shows him in ("home" for the sources' usual photo). */
         public String kit = "home";
     }
@@ -98,12 +104,23 @@ public final class FixturePoster {
     public static final long DURATION_MS = 3_500L;
     /** When it starts going (the strips slide away, the column wipes up). */
     public static final long OUT_MS = 2_900L;
-    /** The swish in (as the strips start) and out (as they go). */
-    public static final long SWISH_IN_MS = 220L, SWISH_OUT_MS = 2_850L;
-    /** The eyes this far down a strip (the owner's change: up from 0.27, the photo now starts at the strip's top). */
-    public static final float EYES = 0.22f;
-    /** The head this many strips wide (its ears cut off). */
-    public static final float HEAD = 1.3f;
+    /**
+     * Its sound (broadcast/sfx/poster-rush.ogg, the owner's pick): one rush the poster's length, loudest about 0.8 s in as
+     * the crests pop, played once as it starts in place of the swishes in and out (the classic card keeps its swish).
+     */
+    public static final String SOUND = "poster-rush";
+    /** When the sound starts, ms from the poster's start. */
+    public static final long SOUND_AT_MS = 0L;
+    /** The middle of the eyes this far down a strip (the owner's rule: placed by the eyes, never the top of the hair). */
+    public static final float EYE_LINE = 0.26f;
+    /** The eyes this share of a strip apart. */
+    public static final float EYE_GAP = 0.5f;
+    /** A photo passes (passes) when it is a see-through cut-out this wide or more, with exactly one face found with this
+     * confidence or more, blown up no more than this to place it. */
+    public static final int MIN_WIDTH = 400;
+    public static final float MIN_CONFIDENCE = 0.4f, MAX_UPSCALE = 2.2f;
+    /** A cut-out is see-through with this share of its pixels (all but) clear. */
+    static final float CLEAR_SHARE = 0.08f;
 
     /** The timeline in seconds: everything is going from OUT, gone by END. */
     static final float OUT = OUT_MS / 1000f, END = DURATION_MS / 1000f;
@@ -379,57 +396,53 @@ public final class FixturePoster {
     // ---- the crop ------------------------------------------------------------------------------------------------------
 
     /**
-     * Pure: a cut-out's head, {top of the hair, the head's width, its middle across}, from its pixels (argb, w across): the
-     * first row with anything in it, then the widest solid run of the rows a little below (as the mock-up measured on
-     * 500-pixel photos, scaled to this one); null for an empty picture.
+     * Pure: where a cut-out goes on its strip, {scale, left, top} (strip pixels), from his eyes in it ({middle x, middle y,
+     * apart}, photo pixels): the eyes EYE_GAP of the strip apart, their middle EYE_LINE down the strip and on its edge
+     * nearest the column (home: its right edge, away: its left), so the edge cuts his face through the nose. The same eye
+     * line and gap whatever the photo's size.
      */
-    public static float[] head(int[] argb, int w, int h) {
-        if (argb == null || w <= 0 || h <= 0) return null;
-        int top = -1;
-        for (int y = 0; y < h && top < 0; y++) {
-            for (int x = 0; x < w; x++) {
-                if ((argb[y * w + x] >>> 24) > 8) {
-                    top = y;
-                    break;
-                }
-            }
-        }
-        if (top < 0) return null;
-        float unit = w / 500f;
-        float hw = 0f, sum = 0f;
-        int n = 0;
-        for (int k = 30; k < 120; k += 6) {
-            int y = Math.min(h - 1, top + Math.round(k * unit));
-            int x1 = -1, x2 = -1;
-            for (int x = 0; x < w; x++) {
-                if ((argb[y * w + x] >>> 24) > 128) {
-                    if (x1 < 0) x1 = x;
-                    x2 = x + 1;
-                }
-            }
-            if (x1 < 0) {
-                x1 = 0;
-                x2 = 0;
-            }
-            hw = Math.max(hw, x2 - x1);
-            sum += (x1 + x2) / 2f;
-            n++;
-        }
-        if (hw <= 0f) return null;
-        return new float[]{top, hw, sum / n};
+    public static float[] place(float[] eyes, int sw, int stripH, boolean home) {
+        float s = scaleFor(eyes[2], sw);
+        return new float[]{s, (home ? sw : 0) - eyes[0] * s, stripH * EYE_LINE - eyes[1] * s};
+    }
+
+    /** Pure: how much a photo is blown up on a strip sw wide when his eyes are apart pixels apart in it. */
+    public static float scaleFor(float apart, int sw) {
+        return apart <= 0f ? Float.POSITIVE_INFINITY : sw * EYE_GAP / apart;
+    }
+
+    /** Pure: whether a cut-out's pixels (argb) are see-through round him: CLEAR_SHARE of them or more (all but) clear. */
+    public static boolean seeThrough(int[] argb) {
+        if (argb == null || argb.length == 0) return false;
+        int clear = 0;
+        for (int c : argb) if ((c >>> 24) < 16) clear++;
+        return clear >= argb.length * CLEAR_SHARE;
     }
 
     /**
-     * Pure: where a cut-out goes on its strip, {scale, left, top} (strip pixels): its head HEAD strips wide, its eyes EYES
-     * down the strip, its nose by the strip's edge nearest the column (home: the right edge, away: the left), so the edge
-     * cuts the face in half.
+     * Pure: the owner's gate for a photo on a strip sw wide: a see-through cut-out at least MIN_WIDTH across, exactly one
+     * face found (eyes: {middle x, middle y, apart, confidence, faces}) with MIN_CONFIDENCE or more, blown up no more than
+     * MAX_UPSCALE. Anything less is not drawn: the next player is tried, else the classic card.
      */
-    public static float[] crop(float[] head, int sw, int stripH, boolean home) {
-        float s = sw * HEAD / head[1];
-        float eyeY = (head[0] + head[1] * 0.62f) * s;
-        float px = (home ? sw * 0.9f : sw * 0.1f) - head[2] * s;
-        float py = stripH * EYES - eyeY;
-        return new float[]{s, px, py};
+    public static boolean passes(boolean seeThrough, int width, float[] eyes, int sw) {
+        return seeThrough && width >= MIN_WIDTH && eyes != null && eyes.length >= 5 && Math.round(eyes[4]) == 1
+                && eyes[3] >= MIN_CONFIDENCE && eyes[2] > 0f && scaleFor(eyes[2], sw) <= MAX_UPSCALE;
+    }
+
+    /** Pure: whether a model has its four players, each with his photo and his eyes in it (else no poster: the classic card). */
+    public static boolean complete(Model m) {
+        if (m == null) return false;
+        for (Side s : new Side[]{m.home, m.away}) {
+            for (Player p : s.players) if (p.photo == null || p.photo.isRecycled() || p.eyes == null || p.eyes.length < 3) return false;
+        }
+        return true;
+    }
+
+    /** Pure: whether every photo of a complete model is blown up no more than MAX_UPSCALE on strips sw wide. */
+    public static boolean sharpAt(Model m, int sw) {
+        if (!complete(m)) return false;
+        for (Side s : new Side[]{m.home, m.away}) for (Player p : s.players) if (scaleFor(p.eyes[2], sw) > MAX_UPSCALE) return false;
+        return true;
     }
 
     /** Pure: the ground's name as the poster says it: in capitals, STADIUM after a one-word ground (ANFIELD STADIUM). */
@@ -548,7 +561,10 @@ public final class FixturePoster {
      * drawing). The model's pictures are read, not kept.
      */
     public static FixturePoster prepare(Context c, Model md, int w, int h) {
-        FixturePoster p = new FixturePoster(new Layout(w, h));
+        Layout lay = new Layout(w, h);
+        // four perfect photos, sharp at this size, or no poster at all: the classic card
+        if (!sharpAt(md, lay.sw)) return null;
+        FixturePoster p = new FixturePoster(lay);
         try {
             p.make(c, md);
         } catch (RuntimeException | OutOfMemoryError e) {
@@ -720,23 +736,16 @@ public final class FixturePoster {
     }
 
     /**
-     * A strip's player, the strip's size: his cut-out (else a silhouette in the kit) scaled and placed as the poster's
-     * crop, a little more contrast and a touch less colour, a side light, its foot faded into the ground.
+     * A strip's player, the strip's size: his cut-out placed by his eyes (place), a little more contrast and a touch less
+     * colour, a side light, its foot faded into the ground. Only called with a complete model (prepare).
      */
     private Bitmap person(Side s, Player who, int i) {
         boolean home = i < 2;
-        Bitmap photo = who.photo != null && !who.photo.isRecycled() ? who.photo : null;
-        boolean made = false;
-        if (photo == null) {
-            photo = silhouette(s.body);
-            made = true;
-        }
+        Bitmap photo = who.photo;
         int pw = photo.getWidth(), ph = photo.getHeight();
         int[] px = new int[pw * ph];
         photo.getPixels(px, 0, pw, 0, 0, pw, ph);
-        float[] hd = head(px, pw, ph);
-        if (hd == null) hd = new float[]{0, pw * 0.4f, pw / 2f};
-        float[] cr = crop(hd, l.sw, l.stripH, home);
+        float[] cr = place(who.eyes, l.sw, l.stripH, home);
         Bitmap out = Bitmap.createBitmap(l.sw, l.stripH, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(out);
         Paint p = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
@@ -757,7 +766,6 @@ public final class FixturePoster {
         fade.setShader(footFade());
         fade.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
         cv.drawRect(0, 0, l.sw, l.stripH, fade);
-        if (made) photo.recycle();
         return out;
     }
 
@@ -812,27 +820,6 @@ public final class FixturePoster {
         }
         out[18] = 1f;
         return out;
-    }
-
-    /** A head-and-shoulders silhouette in the kit's colours (no photo of him), 500 pixels square as the cut-outs are. */
-    private static Bitmap silhouette(int body) {
-        int n = 500;
-        Bitmap b = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
-        Canvas cv = new Canvas(b);
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        int shirt = mix(body, 0xFF000000, 0.3f), skin = mix(body, 0xFF000000, 0.5f);
-        p.setShader(new LinearGradient(0, 300, 0, 500, shirt, mix(shirt, 0xFF000000, 0.25f), Shader.TileMode.CLAMP));
-        Path sh = new Path();
-        sh.moveTo(40, 500);
-        sh.cubicTo(50, 400, 120, 360, 200, 345);
-        sh.lineTo(300, 345);
-        sh.cubicTo(380, 360, 450, 400, 460, 500);
-        sh.close();
-        cv.drawPath(sh, p);
-        p.setShader(new LinearGradient(0, 40, 0, 360, mix(skin, 0xFFFFFFFF, 0.08f), skin, Shader.TileMode.CLAMP));
-        cv.drawRect(212, 250, 288, 360, p);
-        cv.drawOval(new RectF(165, 40, 335, 280), p);
-        return b;
     }
 
     /** The centre column: the competition's colour deepening up to its top, a thin line at its top, its foot fading out. */

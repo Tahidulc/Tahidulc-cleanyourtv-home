@@ -2029,8 +2029,13 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     private void cardSwish() {
+        cardSound(com.gathin.broadcast.FixturePosters.revealSound(false));
+    }
+
+    /** A reveal's sound (the classic card's swish, the poster's rush) at the card's gain, behind the swish switch. */
+    private void cardSound(String name) {
         if (!BoardPrefs.swishOn(getContext())) return;
-        com.gathin.broadcast.Sfx.play(getContext(), com.gathin.broadcast.Sfx.SWISH, 0f, popupGain(com.gathin.broadcast.Sfx.level));
+        com.gathin.broadcast.Sfx.play(getContext(), name, 0f, popupGain(com.gathin.broadcast.Sfx.level));
     }
 
     /** Straight after the card: its stats as a broadcast panel (the score in its header), first in line. */
@@ -3605,7 +3610,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         posterView = new com.gathin.broadcast.FixturePosterView(getContext());
         int at = indexOfChild(cardView);
         addView(posterView, at < 0 ? getChildCount() : at + 1, new LayoutParams(-1, -1));
-        posterView.play(p, in -> cardSwish(), () -> {
+        posterView.play(p, this::cardSound, () -> {
             endPoster();
             then.run();
         });

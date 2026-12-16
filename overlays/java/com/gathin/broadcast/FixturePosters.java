@@ -1,13 +1,18 @@
 package com.gathin.broadcast;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.PointF;
+import android.media.FaceDetector;
 import android.os.Handler;
 import android.os.Looper;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -27,10 +32,11 @@ import java.util.concurrent.Executors;
  * in its change colours on a clash, as Worn.pick decides), the home kit when nothing is known.</li>
  * <li>The players, two a side: once the line-ups are confirmed the two best-known starters (the side's top scorer this
  * season, then its captain, then the best-known of the rest: ComingUpPhotos.score), never the goalkeeper; before then
- * the club's top scorers from its ESPN roster. Their photos from the line-ups' own sources in the line-ups' order, the
- * newest first (LineupSources: the Premier League's this season, TheSportsDB's cut-out, the league's last season, then
- * ESPN's headshot), each asked at its largest size; one in the kit worn first where a source offers it (none of them
- * does yet: their photos are in the home kit, kept as they are); none at all: a silhouette in the kit.</li>
+ * the club's top scorers from its ESPN roster. Their photos: the Premier League's own 500-pixel cut-out this season,
+ * else TheSportsDB's cut-out (searchplayers, only for a player of that club: sportsDbCutout), never FotMob's small
+ * head-only pictures. Each must be perfect (FixturePoster.passes, with his eyes from eyesOf); one that is not and the
+ * next player in the order is tried (never the goalkeeper). Without four perfect photos there is no poster: the
+ * classic card plays (FixturePoster.complete). One in the kit worn first where a source offers it.</li>
  * <li>The ground: the venue's name from the game, its picture from Wikipedia, else TheSportsDB (Stadiums), kept.</li>
  * <li>The competition: its column colour (FixturePoster.compShades) and its logo in its own colours.</li>
  * </ul>
@@ -54,6 +60,11 @@ public final class FixturePosters {
     /** Pure: a choice as saved (anything else: the default, the poster). */
     public static String of(String v) {
         return CLASSIC.equals(v) ? CLASSIC : POSTER;
+    }
+
+    /** Pure: the sound a reveal asks for: the poster its rush (FixturePoster.SOUND), the classic card its swish. */
+    public static String revealSound(boolean poster) {
+        return poster ? FixturePoster.SOUND : Sfx.SWISH;
     }
 
     /** Pure: a choice in the menus' words. */
@@ -400,8 +411,11 @@ public final class FixturePosters {
         /** A JSON body (ESPN's roster), null when it does not come. */
         String json(String url);
 
-        /** A player's photos in the line-ups' order, {address, kit}: empty for none. */
+        /** A player's photos for the poster, best first, {address, kit}: empty for none. */
         List<String[]> photos(Starter who, String club, String clubId);
+
+        /** His eyes in a photo (eyesOf): {middle x, middle y, apart, confidence, faces found}; null when it cannot be looked at. */
+        float[] eyes(Bitmap photo);
 
         /** A picture fetched (kept on disk) and decoded to about px across, a copy of its own; null for none. */
         Bitmap picture(String url, int px);
@@ -410,8 +424,10 @@ public final class FixturePosters {
         Bitmap stadium(String venue, String homeClub, String homeId);
     }
 
-    /** A player's photo is decoded to about this many pixels across (the cut-outs are 500). */
+    /** A player's photo is decoded to no less than this many pixels across (the cut-outs are 500 to 700). */
     static final int PHOTO_PX = 500;
+    /** The most players tried a side for two perfect photos. */
+    static final int TRIES = 8;
     /** The crests and the competition's logo are decoded to about this many. */
     static final int MARK_PX = 256;
 
@@ -447,19 +463,25 @@ public final class FixturePosters {
             List<Starter> roster = new ArrayList<>();
             String url = ComingUpPhotos.rosterUrl(in.espnLeague, clubId);
             if (!url.isEmpty()) roster = roster(w.json(url));
-            List<Starter> picks = choose(away ? in.awayLineup : in.homeLineup, captains(fm, away), roster, 2);
-            for (int i = 0; i < 2; i++) {
-                FixturePoster.Player p = side.players[i];
-                if (i >= picks.size()) continue;
-                Starter who = picks.get(i);
-                p.name = who.name;
+            // the players in their order (never the goalkeeper), each tried until two have a perfect photo
+            List<Starter> picks = choose(away ? in.awayLineup : in.homeLineup, captains(fm, away), roster, TRIES);
+            int got = 0;
+            for (Starter who : picks) {
+                if (got >= 2) break;
+                FixturePoster.Player p = side.players[got];
                 for (String[] f : preferKit(w.photos(who, club, clubId), side.kit)) {
                     Bitmap b = w.picture(f[0], PHOTO_PX);
-                    if (b != null) {
+                    if (b == null) continue;
+                    float[] eyes = perfect(b, w);
+                    if (eyes != null) {
+                        p.name = who.name;
                         p.photo = b;
                         p.kit = f[1];
+                        p.eyes = eyes;
+                        got++;
                         break;
                     }
+                    b.recycle();
                 }
             }
             String crest = away ? m.awayCrestUrl : m.homeCrestUrl;
@@ -475,7 +497,85 @@ public final class FixturePosters {
         return md;
     }
 
-    /** The world on the device: ESPN's rosters, the line-ups' photo sources, the disk cache, the grounds. */
+    /** The strips' width the photos are judged at: the poster's at 1080p (smaller screens blow them up less). */
+    static final int JUDGED_SW = FixturePoster.layout(1920, 1080).sw;
+
+    /** His eyes in a photo that passes the owner's gate (FixturePoster.passes) at 1080p; null for one that does not. */
+    private static float[] perfect(Bitmap b, World w) {
+        int pw = b.getWidth(), ph = b.getHeight();
+        if (pw < FixturePoster.MIN_WIDTH) return null;
+        int[] px = new int[pw * ph];
+        b.getPixels(px, 0, pw, 0, 0, pw, ph);
+        if (!FixturePoster.seeThrough(px)) return null;
+        float[] eyes = w.eyes(b);
+        return FixturePoster.passes(true, pw, eyes, JUDGED_SW) ? eyes : null;
+    }
+
+    /**
+     * His eyes in a cut-out, as Android's FaceDetector finds them: the cut-out over mid-grey, in 16-bit colour, an even
+     * width (its last column left off), so the photo's own pixels. {middle x, middle y, apart, confidence, faces found}
+     * ({0, 0, 0, 0, 0} for none); null when it cannot be looked at. Off the main thread.
+     */
+    public static float[] eyesOf(Bitmap photo) {
+        if (photo == null || photo.isRecycled()) return null;
+        int w = photo.getWidth() & ~1, h = photo.getHeight();
+        if (w < 2 || h < 2) return null;
+        Bitmap look = null;
+        try {
+            look = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
+            Canvas c = new Canvas(look);
+            c.drawColor(0xFF808080);
+            c.drawBitmap(photo, 0, 0, null);
+            FaceDetector.Face[] faces = new FaceDetector.Face[3];
+            int n = new FaceDetector(w, h, faces.length).findFaces(look, faces);
+            if (n <= 0 || faces[0] == null) return new float[]{0, 0, 0, 0, 0};
+            PointF mid = new PointF();
+            faces[0].getMidPoint(mid);
+            return new float[]{mid.x, mid.y, faces[0].eyesDistance(), faces[0].confidence(), n};
+        } catch (RuntimeException | LinkageError | OutOfMemoryError e) {
+            return null;
+        } finally {
+            if (look != null) look.recycle();
+        }
+    }
+
+    /** Pure: TheSportsDB's search for a player, his name with underscores ("Jude_Bellingham"). */
+    public static String sportsDbSearch(String name) {
+        try {
+            return "https://www.thesportsdb.com/api/v1/json/123/searchplayers.php?p="
+                    + URLEncoder.encode(name == null ? "" : name.trim().replaceAll("\\s+", "_"), "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            return "";
+        }
+    }
+
+    /**
+     * Pure: his whole cut-out (strCutout) from TheSportsDB's search for name, only from a footballer at that club (strTeam)
+     * by his name (LineupSources.sameName: never a team-mate the search also found, as "Gabriel" finds three at Arsenal);
+     * "" for none (another club's namesake is never taken).
+     */
+    public static String sportsDbCutout(String json, String name, String club) {
+        if (json == null || json.isEmpty() || club == null || club.isEmpty()) return "";
+        try {
+            JSONArray ps = new JSONObject(json).optJSONArray("player");
+            for (int i = 0; ps != null && i < ps.length(); i++) {
+                JSONObject p = ps.optJSONObject(i);
+                if (p == null || !"Soccer".equalsIgnoreCase(p.optString("strSport", "Soccer"))) continue;
+                if (!LineupSources.sameClub(p.optString("strTeam", ""), club)) continue;
+                if (!LineupSources.sameName(name, p.optString("strPlayer", ""))) continue;
+                String cut = p.optString("strCutout", "");
+                if (!cut.isEmpty() && !"null".equals(cut)) return cut;
+            }
+        } catch (org.json.JSONException | RuntimeException e) {
+            return "";
+        }
+        return "";
+    }
+
+    /** A miss at TheSportsDB is asked again after this long. */
+    static final long MISS_KEEP_MS = 3 * 24 * 3_600_000L;
+
+    /** The world on the device: ESPN's rosters, the poster's photo sources, the disk cache, the grounds. */
     public static World live(Context c) {
         Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
         return new World() {
@@ -490,14 +590,52 @@ public final class FixturePosters {
             @Override public List<String[]> photos(Starter who, String club, String clubId) {
                 List<String[]> out = new ArrayList<>();
                 if (who.name.isEmpty()) return out;
-                LineupSources.Cutout cut = LineupSources.find(app, who.name, club, clubId, 0, 0, LineupSources.DISK);
-                if (cut != null && cut.url != null && !cut.url.isEmpty()) {
-                    String big = bigger(cut.url);
-                    if (!big.equals(cut.url)) out.add(new String[]{big, "home"});
-                    out.add(new String[]{cut.url, "home"});
-                }
-                if (!who.headshot.isEmpty()) out.add(new String[]{who.headshot, "home"});
+                // the Premier League's own, at 500 pixels
+                String pl = LineupSources.premierLeaguePhoto(app, who.name, LineupSources.clubFor(club, clubId));
+                if (pl != null) out.add(new String[]{bigger(pl), "home"});
+                // else TheSportsDB's cut-out, for a player of this club only
+                String cut = sportsDb(who.name, club);
+                if (!cut.isEmpty()) out.add(new String[]{cut, "home"});
                 return out;
+            }
+
+            @Override public float[] eyes(Bitmap photo) {
+                return eyesOf(photo);
+            }
+
+            /** TheSportsDB's cut-out for him at the club, asked once and kept (a miss asked again after MISS_KEEP_MS). */
+            private String sportsDb(String name, String club) {
+                SharedPreferences kept = app.getSharedPreferences("poster_cutouts", Context.MODE_PRIVATE);
+                String key = club + "|" + name;
+                String was = kept.getString(key, null);
+                long now = System.currentTimeMillis();
+                if (was != null) {
+                    int tab = was.indexOf('\t');
+                    String url = tab < 0 ? was : was.substring(0, tab);
+                    if (!url.isEmpty()) return url;
+                    long at = 0;
+                    try {
+                        at = tab < 0 ? 0 : Long.parseLong(was.substring(tab + 1));
+                    } catch (NumberFormatException ignored) {
+                        // asked again
+                    }
+                    if (now - at < MISS_KEEP_MS) return "";
+                }
+                if (LineupSources.cooling()) return "";
+                // his name without accents first (as the line-ups ask: an accented address once came back "not found",
+                // a refusal TheSportsDB then kept), then as written
+                String ascii = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+                String url;
+                try {
+                    url = sportsDbCutout(LineupSources.get(sportsDbSearch(ascii)), name, club);
+                    if (url.isEmpty() && !ascii.equals(name) && !LineupSources.cooling()) {
+                        url = sportsDbCutout(LineupSources.get(sportsDbSearch(name)), name, club);
+                    }
+                } catch (Exception e) {
+                    return "";
+                }
+                kept.edit().putString(key, url + "\t" + now).apply();
+                return url;
             }
 
             @Override public Bitmap picture(String url, int px) {
@@ -531,11 +669,17 @@ public final class FixturePosters {
         private final Executor work, main;
         private final World world;
         private final Maker maker;
+        /** Run on the main thread as a poster is made (its sound warmed: Sfx.warm); null for none. */
+        private Runnable onMade;
         private String gameId;
         private FixturePoster.Model model;
         private FixturePoster ready;
         private boolean building, making;
         private long failedAt = -1;
+        /** The model and screen a poster could not be made for, and when: not made again for them until RETRY_MS later. */
+        private FixturePoster.Model unmade;
+        private int unmadeW, unmadeH;
+        private long unmadeAt;
         private int generation;
         private final Set<String> played = new HashSet<>();
         /** Checks only: how many builds and makes were started. */
@@ -544,6 +688,8 @@ public final class FixturePosters {
         public Run(Context c) {
             this(live(c), (m, w, h) -> FixturePoster.prepare(c.getApplicationContext() != null ? c.getApplicationContext() : c, m, w, h),
                     worker(), mainThread());
+            Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+            onMade = () -> Sfx.warm(app, FixturePoster.SOUND);
         }
 
         public Run(World world, Maker maker, Executor work, Executor main) {
@@ -553,8 +699,11 @@ public final class FixturePosters {
             this.main = main;
         }
 
-        /** How long a failed build waits before it is tried again. */
-        static final long RETRY_MS = 2 * 60_000L;
+        /** How long a failed build waits before it is tried again; one short of perfect photos, longer. */
+        static final long RETRY_MS = 2 * 60_000L, SHORT_RETRY_MS = 10 * 60_000L;
+        private long wait = RETRY_MS;
+        /** Checks only: how many builds came back short of four perfect photos. */
+        public int incomplete;
 
         /**
          * Each second (main thread): the game as it stands, what the host shows (w by h), whether the poster is wanted at
@@ -572,13 +721,16 @@ public final class FixturePosters {
             }
             if (!buildDue(pre, toKickoffMs)) return;
             boolean stale = model != null && !model.confirmed && in.confirmed();
-            if ((model == null || stale) && !building && (failedAt < 0 || now - failedAt > RETRY_MS)) build(in, now);
+            if ((model == null || stale) && !building && (failedAt < 0 || now - failedAt > wait)) build(in, now);
             String window = renderWindow(pre, toKickoffMs, halftime, over, period, minute);
             if (ready != null && !ready.fits(w, h)) {
                 ready.recycle();
                 ready = null;
             }
-            if (model != null && ready == null && !making && window != null && !played.contains(window) && w > 0 && h > 0) make(w, h);
+            boolean triedHere = model == unmade && w == unmadeW && h == unmadeH && now - unmadeAt < RETRY_MS;
+            if (model != null && ready == null && !making && !triedHere && window != null && !played.contains(window) && w > 0 && h > 0) {
+                make(w, h, now);
+            }
         }
 
         private void build(Inputs in, long now) {
@@ -601,6 +753,15 @@ public final class FixturePosters {
                     }
                     if (got == null) {
                         failedAt = now;
+                        wait = RETRY_MS;
+                        return;
+                    }
+                    // not four perfect photos: no poster (the classic card), asked again a while later
+                    if (!FixturePoster.complete(got)) {
+                        got.recycle();
+                        failedAt = now;
+                        wait = SHORT_RETRY_MS;
+                        incomplete++;
                         return;
                     }
                     if (model != null) model.recycle();
@@ -614,7 +775,7 @@ public final class FixturePosters {
             });
         }
 
-        private void make(int w, int h) {
+        private void make(int w, int h, long now) {
             making = true;
             makes++;
             int gen = generation;
@@ -635,6 +796,15 @@ public final class FixturePosters {
                     }
                     if (ready != null) ready.recycle();
                     ready = got;
+                    if (got == null) {
+                        // not made (a photo too small for this screen, no memory): the classic card, tried again later
+                        unmade = m;
+                        unmadeW = w;
+                        unmadeH = h;
+                        unmadeAt = now;
+                    } else if (onMade != null) {
+                        onMade.run();
+                    }
                 });
             });
         }
@@ -672,6 +842,7 @@ public final class FixturePosters {
             building = making = false;
             failedAt = -1;
             played.clear();
+            unmade = null;
             gameId = null;
         }
 

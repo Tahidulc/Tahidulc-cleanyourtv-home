@@ -7,22 +7,22 @@ import android.view.View;
 
 /**
  * The fixture poster (FixturePoster) playing over the picture, the same on Homefield TV and the phone: a full-screen
- * see-through view that draws the made poster each frame for FixturePoster.DURATION_MS, the family's swish as it comes
- * in and as it goes (Sfx.SWISH, through the host: its swish switch), then hands back (done, once). The channel's own
- * sound is left alone the whole time: nothing here lowers, ducks or pauses it; the swishes play on top. It neither makes
- * nor lets go of the poster's bitmaps: the host recycles them once it is gone.
+ * see-through view that draws the made poster each frame for FixturePoster.DURATION_MS, its sound once as it starts
+ * (FixturePoster.SOUND, the rush the poster's length, through the host: its swish switch, its gain), then hands back
+ * (done, once). The channel's own sound is left alone the whole time: nothing here lowers, ducks or pauses it; the rush
+ * plays on top. It neither makes nor lets go of the poster's bitmaps: the host recycles them once it is gone.
  */
 public final class FixturePosterView extends View {
-    /** The swishes, as the host plays them (in: true; out: false). */
+    /** The poster's sound, as the host plays it (behind its swish switch). */
     public interface Sounds {
-        void swish(boolean in);
+        void sound(String name);
     }
 
     private FixturePoster poster;
     private Sounds sounds;
     private Runnable done;
     private long start = -1;
-    private boolean swishedIn, swishedOut, over;
+    private boolean sounded, over;
 
     public FixturePosterView(Context c) {
         super(c);
@@ -38,7 +38,7 @@ public final class FixturePosterView extends View {
         sounds = s;
         done = then;
         start = SystemClock.uptimeMillis();
-        swishedIn = swishedOut = over = false;
+        sounded = over = false;
         postInvalidateOnAnimation();
     }
 
@@ -63,13 +63,9 @@ public final class FixturePosterView extends View {
         FixturePoster p = poster;
         if (p == null || over || p.recycled()) return;
         long t = SystemClock.uptimeMillis() - start;
-        if (!swishedIn && t >= FixturePoster.SWISH_IN_MS) {
-            swishedIn = true;
-            if (sounds != null) sounds.swish(true);
-        }
-        if (!swishedOut && t >= FixturePoster.SWISH_OUT_MS) {
-            swishedOut = true;
-            if (sounds != null) sounds.swish(false);
+        if (!sounded && t >= FixturePoster.SOUND_AT_MS) {
+            sounded = true;
+            if (sounds != null) sounds.sound(FixturePoster.SOUND);
         }
         if (t >= FixturePoster.DURATION_MS) {
             finish();

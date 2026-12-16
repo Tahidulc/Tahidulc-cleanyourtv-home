@@ -219,8 +219,15 @@ public class FixturePostersTest {
         assertEquals(3_500L, FixturePoster.DURATION_MS);
         assertEquals(12_000L + 3_500L, FixturePoster.statsAt(12_000L));
         assertEquals(2_900L, FixturePoster.OUT_MS);
-        assertTrue(FixturePoster.SWISH_IN_MS < 400L);
-        assertEquals(2_850L, FixturePoster.SWISH_OUT_MS);
+        // one rush the poster's length, from its start
+        assertEquals(0L, FixturePoster.SOUND_AT_MS);
+    }
+
+    @Test public void thePosterAsksForItsRushAndTheCardForItsSwish() {
+        assertEquals("poster-rush", FixturePoster.SOUND);
+        assertEquals("poster-rush", FixturePosters.revealSound(true));
+        assertEquals(Sfx.SWISH, FixturePosters.revealSound(false));
+        assertFalse("poster-rush".equals(FixturePosters.revealSound(false)));
     }
 
     @Test public void everythingIsThereByOneAndAHalfSeconds() {
@@ -358,16 +365,79 @@ public class FixturePostersTest {
         assertEquals(1280, l.xs[3] + l.sw);
     }
 
-    @Test public void theCropCutsTheFaceAtTheEdgeNearestTheColumn() {
-        // a head 100 wide, its middle at 250, from the top of a 500 cut-out
-        float[] head = {20, 100, 250};
-        float[] home = FixturePoster.crop(head, 405, 940, true), away = FixturePoster.crop(head, 405, 940, false);
-        assertEquals(405 * FixturePoster.HEAD / 100f, home[0], 1e-3);
-        // the nose at 0.9 of the strip (home: by the column on its right), 0.1 (away: on its left)
-        assertEquals(405 * 0.9f, home[1] + 250 * home[0], 1e-2);
-        assertEquals(405 * 0.1f, away[1] + 250 * away[0], 1e-2);
-        // the eyes 22% down
-        assertEquals(940 * 0.22f, home[2] + (20 + 100 * 0.62f) * home[0], 1e-2);
+    @Test public void placedByTheEyesTheSameLineAndGapForEveryPhotoSize() {
+        FixturePoster.Layout l = FixturePoster.layout(1920, 1080);
+        // the same face in a 500 and a 700 cut-out: its eyes in each one's own pixels
+        float[][] photos = {{250, 170, 100}, {350, 238, 140}, {300, 260, 112}};
+        for (float[] e : photos) {
+            for (boolean home : new boolean[]{true, false}) {
+                float[] c = FixturePoster.place(e, l.sw, l.stripH, home);
+                // the eyes half a strip apart, their middle 26% down, on the strip's edge nearest the column
+                assertEquals(l.sw * 0.5f, e[2] * c[0], 1e-3);
+                assertEquals(l.stripH * 0.26f, c[2] + e[1] * c[0], 1e-3);
+                assertEquals(home ? l.sw : 0f, c[1] + e[0] * c[0], 1e-3);
+            }
+        }
+        // and at 720p, scaled
+        FixturePoster.Layout s = FixturePoster.layout(1280, 720);
+        float[] c = FixturePoster.place(photos[1], s.sw, s.stripH, true);
+        assertEquals(s.sw * 0.5f, photos[1][2] * c[0], 1e-3);
+        assertEquals(s.stripH * 0.26f, c[2] + photos[1][1] * c[0], 1e-3);
+    }
+
+    @Test public void onlyAPerfectPhotoPasses() {
+        int sw = FixturePoster.layout(1920, 1080).sw;
+        float[] one = {250, 170, 100, 0.55f, 1};
+        assertTrue(FixturePoster.passes(true, 500, one, sw));
+        // a photo on a background
+        assertFalse(FixturePoster.passes(false, 500, one, sw));
+        // under 400 across
+        assertFalse(FixturePoster.passes(true, 399, one, sw));
+        assertTrue(FixturePoster.passes(true, 400, one, sw));
+        // no face, two faces, a face found with too little confidence, not looked at
+        assertFalse(FixturePoster.passes(true, 500, new float[]{0, 0, 0, 0, 0}, sw));
+        assertFalse(FixturePoster.passes(true, 500, new float[]{250, 170, 100, 0.55f, 2}, sw));
+        assertFalse(FixturePoster.passes(true, 500, new float[]{250, 170, 100, 0.39f, 1}, sw));
+        assertTrue(FixturePoster.passes(true, 500, new float[]{250, 170, 100, 0.4f, 1}, sw));
+        assertFalse(FixturePoster.passes(true, 500, null, sw));
+        // blown up more than 2.2 times: eyes too close together for the strip
+        float apart = sw * 0.5f / 2.2f;
+        assertTrue(FixturePoster.passes(true, 500, new float[]{250, 170, apart + 0.01f, 0.5f, 1}, sw));
+        assertFalse(FixturePoster.passes(true, 500, new float[]{250, 170, apart - 1f, 0.5f, 1}, sw));
+        assertEquals(2.2f, FixturePoster.scaleFor(apart, sw), 1e-4);
+    }
+
+    @Test public void aCutOutIsSeeThroughRoundHim() {
+        int[] cut = new int[100];
+        for (int i = 0; i < 100; i++) cut[i] = i < 40 ? 0x00000000 : 0xFF884422;
+        assertTrue(FixturePoster.seeThrough(cut));
+        int[] studio = new int[100];
+        java.util.Arrays.fill(studio, 0xFFEEEEEE);
+        assertFalse(FixturePoster.seeThrough(studio));
+        assertFalse(FixturePoster.seeThrough(null));
+    }
+
+    @Test public void theSportsDbCutOutOnlyForAPlayerOfThatClub() {
+        assertEquals("https://www.thesportsdb.com/api/v1/json/123/searchplayers.php?p=Jude_Bellingham",
+                FixturePosters.sportsDbSearch("Jude  Bellingham"));
+        assertEquals("https://www.thesportsdb.com/api/v1/json/123/searchplayers.php?p=Vin%C3%ADcius_J%C3%BAnior",
+                FixturePosters.sportsDbSearch("Vinícius Júnior"));
+        String json = "{\"player\":[{\"strPlayer\":\"Jude Bellingham\",\"strTeam\":\"Borussia Dortmund\",\"strSport\":\"Soccer\","
+                + "\"strCutout\":\"https://x.example/old.png\"},{\"strPlayer\":\"Jude Bellingham\",\"strTeam\":\"Real Madrid\","
+                + "\"strSport\":\"Soccer\",\"strCutout\":\"https://x.example/cut.png\"}]}";
+        assertEquals("https://x.example/cut.png", FixturePosters.sportsDbCutout(json, "Jude Bellingham", "Real Madrid"));
+        // another club's namesake is never taken
+        assertEquals("", FixturePosters.sportsDbCutout(json, "Jude Bellingham", "Arsenal"));
+        assertEquals("", FixturePosters.sportsDbCutout("{\"player\":null}", "Jude Bellingham", "Real Madrid"));
+        // never a team-mate the search also found ("Gabriel" finds three at Arsenal)
+        String gabriels = "{\"player\":[{\"strPlayer\":\"Gabriel Jesus\",\"strTeam\":\"Arsenal\",\"strSport\":\"Soccer\","
+                + "\"strCutout\":\"https://x.example/jesus.png\"},{\"strPlayer\":\"Gabriel Magalh\u00e3es\",\"strTeam\":\"Arsenal\","
+                + "\"strSport\":\"Soccer\",\"strCutout\":\"https://x.example/magalhaes.png\"}]}";
+        assertEquals("https://x.example/magalhaes.png", FixturePosters.sportsDbCutout(gabriels, "Gabriel Magalhaes", "Arsenal"));
+        assertEquals("", FixturePosters.sportsDbCutout(gabriels, "Gabriel Martinelli", "Arsenal"));
+        assertEquals("", FixturePosters.sportsDbCutout(
+                "{\"player\":[{\"strPlayer\":\"Jude Bellingham\",\"strTeam\":\"Real Madrid\",\"strSport\":\"Soccer\",\"strCutout\":null}]}",
+                "Jude Bellingham", "Real Madrid"));
     }
 
     @Test public void theWordsAtTheFoot() {

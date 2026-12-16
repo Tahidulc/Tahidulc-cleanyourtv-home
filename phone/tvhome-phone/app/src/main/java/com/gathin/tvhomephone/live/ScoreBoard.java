@@ -2210,7 +2210,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         endPoster();
         posterPlaying = p;
         placePoster();
-        poster.play(p, in -> cardSwish(), () -> {
+        poster.play(p, this::cardSound, () -> {
             endPoster();
             then.run();
         });
@@ -4123,8 +4123,13 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     }
 
     private void cardSwish() {
+        cardSound(com.gathin.broadcast.FixturePosters.revealSound(false));
+    }
+
+    /** A reveal's sound (the classic card's swish, the poster's rush) at the card's gain, behind the swish switch. */
+    private void cardSound(String name) {
         if (!PlayerIntro.swishOn(c)) return;
-        com.gathin.broadcast.Sfx.play(c, com.gathin.broadcast.Sfx.SWISH, 0f, com.gathin.broadcast.PopUps.gain(com.gathin.broadcast.Sfx.level));
+        com.gathin.broadcast.Sfx.play(c, name, 0f, com.gathin.broadcast.PopUps.gain(com.gathin.broadcast.Sfx.level));
     }
 
     /** Straight after the card: its stats as a broadcast panel (the score in its header), first in line. */
