@@ -1038,4 +1038,6 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 
 **Coming up posters (6.01).** Coming up's poster look is the default, with Compact still in the scoreboard menu: each side's player in a match photo from this season in his current club's shirt, his whole head in the picture, else his official photo, else the crest; only the channel's own logo is shown, a UK channel first and one abroad when no UK channel has the game.
 
+**Broadcast mode (6.02).** The TV's Broadcast mode (its break intros, highlights and stats in a match's ad breaks) is synced as `board.broadcast`.
+
 **The playlist's own categories.** Watch's Movies is every film category your IPTV playlist gives (Xtream's get_vod_categories, an M3U's group-title) in the provider's order and with its names, TV shows its series categories, and Discover Continue watching, My list and a mix of the two; Home's films and TV rows are the first of each. With several playlists, each category is named for its playlist. A category for adults (XXX, Adult, 18+) or one hidden from Live TV's groups never shows. TMDB only gives a title's pictures and words, found by its name and year as it is opened; a title plays from its playlist and from your TorBox, both listed under Play, and TorBox is looked in only for the title opened.
