@@ -117,6 +117,8 @@ public final class TvActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        // What the scoreboard has said is remembered from here (BoardOnce): a new start says what comes from now on.
+        BoardOnce.clear();
         // The start timed (engine.StartClock): the refreshes wait for the first screen to be drawn. (Not in the JVM tests,
         // which drive the screens without drawing them; StartClock's gate is tested on its own.)
         if (!Guard.underTest()) com.gathin.homefieldtv.engine.StartClock.begin();

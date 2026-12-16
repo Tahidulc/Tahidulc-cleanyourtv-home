@@ -77,6 +77,104 @@ public final class LineupPhotos {
         }
     };
 
+    /**
+     * The tiles' keys by the names their players go by (his whole name; his last name at his club), so a pop-up naming a
+     * player by name alone finds the photo the line-ups fetched ahead for him (known). A name two players share is let go.
+     */
+    private static final Map<String, String> NAMES = new HashMap<>();
+    private static final String SHARED = "";
+
+    /** Pure: the names a player is found by: his whole name, his last name at his club (each plain). */
+    static List<String> names(String fullName, String shortName, String club) {
+        List<String> out = new ArrayList<>();
+        String full = PlayerFaces.plain(fullName), sh = PlayerFaces.plain(shortName), cl = PlayerFaces.plain(club);
+        if (!full.isEmpty()) out.add("w" + full);
+        String last = surname(full.isEmpty() ? sh : full);
+        if (!last.isEmpty()) out.add("l" + last + "|" + cl);
+        if (!sh.isEmpty() && !sh.equals(full)) out.add("w" + sh);
+        return out;
+    }
+
+    private static String surname(String plainName) {
+        String n = plainName == null ? "" : plainName.trim();
+        int sp = n.lastIndexOf(' ');
+        return sp < 0 ? n : n.substring(sp + 1);
+    }
+
+    /** A player's tile noted under his names (main or photo threads). */
+    private static void noteNames(LineupsBar.Player p, String key) {
+        synchronized (NAMES) {
+            for (String n : names(p.fullName, p.name, p.club)) {
+                String was = NAMES.get(n);
+                NAMES.put(n, was == null || was.equals(key) ? key : SHARED);
+            }
+            if (NAMES.size() > 2000) NAMES.clear();
+        }
+    }
+
+    /** Pure but for what is kept: the key a pop-up's player is kept by (his ESPN id first, else his names); null for none. */
+    private static String keyFor(String espnId, String name, String club) {
+        if (espnId != null && !espnId.trim().isEmpty()) {
+            String k = "e" + espnId.trim();
+            synchronized (MEMORY) {
+                if (MEMORY.get(k) != null) return k;
+            }
+        }
+        synchronized (NAMES) {
+            for (String n : names(name, "", club)) {
+                String k = NAMES.get(n);
+                if (k != null && !k.isEmpty()) return k;
+            }
+            // "J. Smith" in an event, "Jordan Smith" in the line-ups: his last name at his club
+            String last = surname(PlayerFaces.plain(name));
+            String k = last.isEmpty() ? null : NAMES.get("l" + last + "|" + PlayerFaces.plain(club));
+            if (k != null && !k.isEmpty()) return k;
+        }
+        return espnId != null && !espnId.trim().isEmpty() ? "e" + espnId.trim() : null;
+    }
+
+    /**
+     * The photo the line-ups fetched ahead for a player a pop-up names (a scorer, a card, a substitution both ways, VAR,
+     * the spotlight): by his ESPN id, else his name (whole, or his last name at his club), from memory now; null when the
+     * line-ups have none for him (the pop-up asks the same sources itself then). Any thread.
+     */
+    public static Bitmap inMemory(String espnId, String name, String club) {
+        String k = keyFor(espnId, name, club);
+        if (k == null) return null;
+        synchronized (MEMORY) {
+            return MEMORY.get(k);
+        }
+    }
+
+    /** The same, from the disk too where memory has let it go (off the main thread): null for none. */
+    public static Bitmap known(Context c, String espnId, String name, String club) {
+        Bitmap b = inMemory(espnId, name, club);
+        if (b != null) return b;
+        String k = keyFor(espnId, name, club);
+        if (k == null || c == null) return null;
+        try {
+            b = readTile(tileFile(c.getApplicationContext() != null ? c.getApplicationContext() : c, k), System.currentTimeMillis());
+        } catch (RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
+        if (b != null) {
+            synchronized (MEMORY) {
+                MEMORY.put(k, b);
+            }
+        }
+        return b;
+    }
+
+    /** Tests and previews: a player's photo as the line-ups would have fetched it ahead. */
+    public static void keep(LineupsBar.Player p, Bitmap b) {
+        if (p == null || b == null) return;
+        String key = key(p);
+        synchronized (MEMORY) {
+            MEMORY.put(key, b);
+        }
+        noteNames(p, key);
+    }
+
     /** Players asked for and not answered yet, with who waits for each answer. */
     private static final Map<String, List<Waiter>> WAITING = new HashMap<>();
 
@@ -181,6 +279,7 @@ public final class LineupPhotos {
             }
             if (b != null) {
                 p.photo = b;
+                noteNames(p, key(p));
                 had++;
                 continue;
             }
@@ -233,6 +332,7 @@ public final class LineupPhotos {
         List<Runnable> again = new ArrayList<>();
         for (Waiter w : ws) {
             w.player.photo = b;
+            noteNames(w.player, key);
             if (w.onPhoto != null && !again.contains(w.onPhoto)) again.add(w.onPhoto);
         }
         redraw(again, inline);
@@ -398,6 +498,9 @@ public final class LineupPhotos {
     static void forget() {
         synchronized (MEMORY) {
             MEMORY.evictAll();
+        }
+        synchronized (NAMES) {
+            NAMES.clear();
         }
         synchronized (WAITING) {
             WAITING.clear();

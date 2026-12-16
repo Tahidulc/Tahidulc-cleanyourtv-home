@@ -966,7 +966,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // The red cards in this read (second yellows too, less any VAR took back): on the board as their pop-up comes, at
         // the same stamp (its latest red card's minute), never before.
         if (g0 != null) reds.read(g0.id, stamp(g0, seen, com.gathin.broadcast.RedCards.latest(s.events)), s.events);
-        if (!s.stats.isEmpty()) lastStats = new ArrayList<>(s.stats);
+        // (shots and on target left out together where they do not add up: SideStats.coherent)
+        if (!s.stats.isEmpty()) lastStats = com.gathin.broadcast.SideStats.coherent(s.stats);
         if (!s.homeLineup.isEmpty()) espnHome = new ArrayList<>(s.homeLineup);
         if (!s.awayLineup.isEmpty()) espnAway = new ArrayList<>(s.awayLineup);
         if (game != null && (!s.homeLineup.isEmpty() || !s.awayLineup.isEmpty())) prefetchFaces(game.id, espnHome, espnAway, game.homeName, game.awayName);
@@ -995,7 +996,13 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 subsUsed.put(row, com.gathin.broadcast.SideStats.countUpTo(s.events, i, 3, nz(e[3]), 1, "substitution"));
             } else if (what.contains("red card") || what.contains("yellow card")) {
                 boolean red = what.contains("red card");
+                // a second yellow comes as his yellow and his red at one minute: said once, as the second yellow
+                if (!red && redWithIt(s.events, i)) continue;
                 BoardDrop.Drop cd = cardDrop(red ? "RED CARD" : "YELLOW CARD", red ? RED : BoardPrefs.YELLOW, e);
+                if (red && yellowBefore(s.events, i)) {
+                    cd.mark = "second yellow";
+                    cd.what = "RED CARD second yellow " + cd.line;
+                }
                 cd.nth = com.gathin.broadcast.SideStats.countUpTo(s.events, i, 3, nz(e[3]), 1, red ? "red card" : "yellow card");
                 face(cd, e[2], e.length > 6 ? e[6] : "", clubOf(e[3]));
                 pend(seen, cd, e[0]);
@@ -1024,6 +1031,30 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 if (d != null) pend(seen, d, v.call != null ? v.call.minute : null);
             }
         }
+    }
+
+    /** Pure: whether a yellow card's player (events' i) is sent off at the same minute (his second yellow, its red). */
+    static boolean redWithIt(List<String[]> events, int i) {
+        String[] y = events.get(i);
+        for (String[] e : events) {
+            if (e == null || e == y || e.length < 4) continue;
+            String w = nz(e[1]).toLowerCase(Locale.ROOT);
+            if (w.contains("red card") && nz(e[2]).equals(nz(y[2])) && nz(e[3]).equals(nz(y[3])) && nz(e[0]).equals(nz(y[0]))) return true;
+        }
+        return false;
+    }
+
+    /** Pure: whether a red card's player (events' i) was booked before it, or at its minute (a second yellow). */
+    static boolean yellowBefore(List<String[]> events, int i) {
+        String[] r = events.get(i);
+        for (int j = 0; j < events.size(); j++) {
+            String[] e = events.get(j);
+            if (e == null || j == i || e.length < 4) continue;
+            String w = nz(e[1]).toLowerCase(Locale.ROOT);
+            if (!w.contains("yellow card") || w.contains("red") || !nz(e[2]).equals(nz(r[2])) || !nz(e[3]).equals(nz(r[3]))) continue;
+            if (j < i || nz(e[0]).equals(nz(r[0]))) return true;
+        }
+        return false;
     }
 
     /**
@@ -1144,13 +1175,20 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** One player's photo, asked for off the main thread: set when it arrives (the alert drawn again), the alert counted waiting meanwhile. */
     private void askFace(BoardDrop.Drop d, String name, String club, String id, java.util.function.Consumer<android.graphics.Bitmap> set) {
-        if ((name == null || name.isEmpty()) && (id == null || id.isEmpty()) || noNetwork()) return;
+        if ((name == null || name.isEmpty()) && (id == null || id.isEmpty())) return;
+        // the photo the line-ups fetched ahead for him (LineupPhotos), there at once
+        android.graphics.Bitmap ready = com.gathin.broadcast.LineupPhotos.inMemory(id, name, club);
+        if (ready != null) {
+            set.accept(ready);
+            return;
+        }
+        if (noNetwork()) return;
         d.facesLeft.incrementAndGet();
         android.content.Context c = getContext().getApplicationContext();
         Exec.io(() -> {
             android.graphics.Bitmap b = null;
             try {
-                b = faceSource.get(c, name, club, id);
+                b = photoOf(c, name, club, id);
             } catch (RuntimeException ignored) {
                 // his initials then
             }
@@ -1163,6 +1201,16 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 d.facesLeft.decrementAndGet();
             });
         });
+    }
+
+    /**
+     * A player's photo for a pop-up (off the main thread): the one the line-ups fetched ahead for him (LineupPhotos: the
+     * same sources and lookup, kept in memory and on the disk) first, else the same sources asked now (faceSource); null
+     * when none (the club's crest then).
+     */
+    static android.graphics.Bitmap photoOf(android.content.Context c, String name, String club, String id) {
+        android.graphics.Bitmap b = com.gathin.broadcast.LineupPhotos.known(c, id, name, club);
+        return b != null ? b : faceSource.get(c, name, club, id);
     }
 
     /** A substitution's players' photos (the one coming on, the one going off): their ids first, else their names, each as it arrives. */
@@ -1231,7 +1279,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             gd.assist = assist[0];
             askFace(gd, assist[0], club, assist[1], b -> gd.assistPhoto = b);
         }
-        face(gd, scorer, gd.playerId, club);
+        // an own goal's scorer plays for the other club (his photo looked up there)
+        face(gd, scorer, gd.playerId, "og".equals(gd.mark) ? clubOf(side == 2 ? "home" : "away") : club);
         dropWhenFaces(gd, System.currentTimeMillis());
     }
 
@@ -1604,12 +1653,18 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** A player's photo for the match extras (off the main thread, handed back on it); none in the JVM tests. */
     private void extrasFace(String name, String club, String id, java.util.function.Consumer<android.graphics.Bitmap> got) {
-        if ((name == null || name.isEmpty()) && (id == null || id.isEmpty()) || noNetwork()) return;
+        if ((name == null || name.isEmpty()) && (id == null || id.isEmpty())) return;
+        android.graphics.Bitmap ready = com.gathin.broadcast.LineupPhotos.inMemory(id, name, club);
+        if (ready != null) {
+            got.accept(ready);
+            return;
+        }
+        if (noNetwork()) return;
         android.content.Context c = getContext().getApplicationContext();
         Exec.io(() -> {
             android.graphics.Bitmap b = null;
             try {
-                b = faceSource.get(c, name, club, id);
+                b = photoOf(c, name, club, id);
             } catch (RuntimeException ignored) {
                 // the silhouette then
             }
@@ -1981,6 +2036,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     /** The card due for g at this moment (once each), drawn ready off the main thread; up once the picture is quiet (cardStep). */
     private void matchCard(String card, Game g, int[] score, long now) {
         if (g == null || g.id == null || !shown.add(g.id + "|card|" + card)) return;
+        // once a game for the app, not only for this board (a channel changed back, the app back from the background)
+        if (!BoardOnce.first(g.id + "|card|" + card, System.currentTimeMillis())) return;
         cardGone();
         cardDue = card;
         cardGame = g.id;
@@ -2080,6 +2137,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (g == null || !BoardPrefs.on(getContext())) return;
         java.util.List<String[]> rows = com.gathin.broadcast.MatchCard.PRE.equals(card)
                 ? com.gathin.broadcast.MatchCard.factRows(preKick.factsFor(g.id), 5) : new ArrayList<>();
+        // the figures as the picture has them (the stats' reads, AsSeen), else the summary's as last read
+        if (rows.isEmpty()) rows = com.gathin.broadcast.BroadcastPop.statRows(statsRun.basicsAsSeen(), 5);
         if (rows.isEmpty()) rows = com.gathin.broadcast.BroadcastPop.statRows(lastStats, 5);
         if (rows.isEmpty() && score != null) rows.add(new String[]{String.valueOf(score[0]), "Goals", String.valueOf(score[1])});
         if (rows.isEmpty()) rows.add(new String[]{"", nz(g.venue).isEmpty() ? boardComp(g) : g.venue, ""});
@@ -2091,7 +2150,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     /** A broadcast panel (the stats, the card's stats) queued as a pop-up on screen, first in line or last. */
-    private void panelDrop(com.gathin.broadcast.BroadcastPop.Spec s, Game g, boolean first) {
+    void panelDrop(com.gathin.broadcast.BroadcastPop.Spec s, Game g, boolean first) {
         panelDrop(s, g, first, false);
     }
 
@@ -2107,15 +2166,34 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         d.checked = true;
         d.gameId = g == null ? null : g.id;
         queuedAt.put(d, System.currentTimeMillis());
-        if (first) {
-            drops.addFirst(d);
-            while (drops.size() > 4) queuedAt.remove(drops.removeLast());
-        } else {
-            drops.addLast(d);
-            while (drops.size() > 4) queuedAt.remove(drops.removeFirst());
-        }
+        if (first) drops.addFirst(d);
+        else drops.addLast(d);
+        trimDrops(d, first);
         if (!dropping) nextDrop();
     }
+
+    /** The most waiting their turn at once. */
+    static final int QUEUE_MOST = 4;
+
+    /**
+     * The queue kept to QUEUE_MOST: the stats' panels go first (they come again at their next moment; an event does not),
+     * never the one just put in (kept); then the newest (fromEnd) or the oldest.
+     */
+    private void trimDrops(BoardDrop.Drop kept, boolean fromEnd) {
+        while (drops.size() > QUEUE_MOST) {
+            BoardDrop.Drop gone = null;
+            for (BoardDrop.Drop q : drops) {
+                if (q.panel != null && q != kept) {
+                    gone = q;
+                    break;
+                }
+            }
+            if (gone != null) drops.remove(gone);
+            else gone = fromEnd ? drops.removeLast() : drops.removeFirst();
+            queuedAt.remove(gone);
+        }
+    }
+
 
     /** The card let go (switched off, the game gone): its view stopped, its pictures freed. */
     private void cardGone() {
@@ -3020,17 +3098,20 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (!d.checked && d.gameId != null && !AlertSwitches.allowed(com.gathin.broadcast.BoardAlert.kindOfChip(d.chip))) return;
         // A goal is said once.
         if (d.key != null && !shown.add("drop|" + d.key)) return;
+        // Every event once, however it came (the launcher's two paths for one half time, a new board after a channel
+        // change or the app back from the background): by what happened, never by the words a path used (BoardOnce).
+        if (!BoardOnce.first(BoardOnce.eventKey(d), System.currentTimeMillis())) {
+            com.gathin.broadcast.BoardLog.note(null, "dedupe", "said already: " + d.chip + " for game " + d.gameId);
+            return;
+        }
         // Another event of the game (a card, a substitution, a goal, half or full time) while its VAR check is out or
         // waiting: play went on, the check is over (VarCheck).
         if (!"VAR".equals(d.chip) && d.addedMins <= 0 && !d.lineups && d.gameId != null) varOn(d.gameId);
         queuedAt.put(d, System.currentTimeMillis());
-        if ("VAR".equals(d.chip)) {
-            drops.addFirst(d);
-            while (drops.size() > 4) queuedAt.remove(drops.removeLast());
-        } else {
-            drops.addLast(d);
-            while (drops.size() > 4) queuedAt.remove(drops.removeFirst());
-        }
+        boolean var = "VAR".equals(d.chip);
+        if (var) drops.addFirst(d);
+        else drops.addLast(d);
+        trimDrops(d, var);
         // A VAR decision while its check is out: the check turns into it now, not after the check's longest.
         if ("VAR".equals(d.chip) && !d.varCheck && varOut.isOut(d.gameId) && drop.isOut()) {
             hideDrop();
@@ -3159,8 +3240,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             nextDrop();
             return;
         }
-        // A card or a substitution of the board's game: a quick line of its stats in the same place once it has gone.
-        if (out != null) statsRun.after(out, System.currentTimeMillis());
+        // A card or a substitution of the board's game: a quick line of its stats in the same place once it has gone; in the
+        // broadcast look it was said in the card's own pop-up (quickNote), never a "Match stats" pop-up after it.
+        if (out != null && !out.broadcastShown) statsRun.after(out, System.currentTimeMillis());
         drop.fold(this::nextDrop);
     }
 
@@ -3208,8 +3290,14 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             drop.place(bug.stripLook(), boardH * TEXT, 0, false, 0);
             drop.detach(true, true, Motion.light());
             drop.panel(0);
+            // a card's or a substitution's quick facts said in its own pop-up (never a stats pop-up after it)
+            if (d.panel == null) {
+                String q = statsRun.quickWords(d);
+                if (q != null) d.quickNote = q;
+            }
             int[] wh = drop.broadcast(d, sw, sh, com.gathin.broadcast.BroadcastPop.sizeFactor(BoardPrefs.notifySize(getContext())));
             if (wh != null) {
+                d.broadcastShown = true;
                 onScreen(wh[0], wh[1], 0);
                 return;
             }
@@ -3468,12 +3556,18 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
         @Override
         public void face(String name, String club, java.util.function.Consumer<android.graphics.Bitmap> then) {
-            if (name == null || name.isEmpty() || noNetwork()) return;
+            if (name == null || name.isEmpty()) return;
+            android.graphics.Bitmap ready = com.gathin.broadcast.LineupPhotos.inMemory(null, name, club);
+            if (ready != null) {
+                then.accept(ready);
+                return;
+            }
+            if (noNetwork()) return;
             android.content.Context c = getContext().getApplicationContext();
             Exec.io(() -> {
                 android.graphics.Bitmap b = null;
                 try {
-                    b = faceSource.get(c, name, club, null);
+                    b = photoOf(c, name, club, null);
                 } catch (RuntimeException ignored) {
                     // his initials then
                 }
@@ -3537,6 +3631,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
 
         @Override public void face(String name, String club, String id, java.util.function.Consumer<android.graphics.Bitmap> then) {
+            android.graphics.Bitmap ready = com.gathin.broadcast.LineupPhotos.inMemory(id, name, club);
+            if (ready != null) {
+                then.accept(ready);
+                return;
+            }
             if ((name == null || name.isEmpty()) && (id == null || id.isEmpty()) || noNetwork()) {
                 then.accept(null);
                 return;
@@ -3545,7 +3644,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             Exec.io(() -> {
                 android.graphics.Bitmap b = null;
                 try {
-                    b = faceSource.get(c, name, club, id == null || id.isEmpty() ? null : id);
+                    b = photoOf(c, name, club, id == null || id.isEmpty() ? null : id);
                 } catch (RuntimeException ignored) {
                     // his initials then
                 }
@@ -3711,9 +3810,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private void statsOut(List<String[]> pick, boolean quick) {
         Game g = game;
         if (g == null || pick == null || pick.isEmpty()) return;
-        // Pop-ups on screen in the broadcast look: the stats as its panels, in line with the pop-ups
+        // Pop-ups on screen in the broadcast look: the stats as its panels, in line with the pop-ups; the quick line after a
+        // card or a substitution is said in that pop-up itself there (quickNote), never as a "Match stats" panel after it.
         if (broadcastPops()) {
-            statsPanels(pick, g, quick);
+            if (!quick) statsPanels(pick, g, false);
             return;
         }
         statsRun.view.colours(kit(g.homeColor, 0xFFC8102E), kit(g.awayColor, 0xFF1B3F8F));

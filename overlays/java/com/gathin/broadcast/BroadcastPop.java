@@ -59,17 +59,16 @@ public final class BroadcastPop {
 
     /**
      * Pure: a competition's colour (its slug, else its name), the one the broadcast panels and the match card are drawn
-     * in: the Europa League's orange and the Conference League's green as the boards have them, the Champions League's
-     * navy, the others' own (TilesBoard.compColour), and the royal blue (SKY_TOP) for the Premier League and for one not
-     * known.
+     * in: its own where it has one (KitBoards.ownColour, as the Sky boards and Team Capsule have it: the Champions
+     * League's midnight navy, the Europa League's orange, the Conference League's green, the FA Cup's crimson, the EFL
+     * Cup's green), the others' as the boards have them (TilesBoard.compColour), and the royal blue (SKY_TOP) for the
+     * Premier League and for one not known.
      */
     public static int compColour(String slug, String name) {
-        switch (CompIcons.slugOf(slug, name)) {
-            case "eng.1": return SKY_TOP;
-            case "uefa.europa": return 0xFF000000 | TilesBoard.compColour(CompBug.Kind.UEL);
-            case "uefa.europa.conf": return 0xFF000000 | TilesBoard.compColour(CompBug.Kind.UECL);
-            default: break;
-        }
+        if ("eng.1".equals(CompIcons.slugOf(slug, name))) return SKY_TOP;
+        // the competition's own (the EFL Cup's green, the FA Cup's crimson...): the one source the boards read too
+        int own = KitBoards.ownColour(slug, name);
+        if (own != 0) return own;
         CompBug.Kind k = TilesBoard.compOf(CompBug.forGame(slug, name), name);
         if (k == null || k == CompBug.Kind.PL || k == CompBug.Kind.PL_US || k == CompBug.Kind.R2016) return SKY_TOP;
         return 0xFF000000 | TilesBoard.compColour(k);
@@ -120,6 +119,10 @@ public final class BroadcastPop {
         public int card, cardBehind;
         /** Rows: the panel's {left, label, right} (a fact: {"", words, ""}); a substitution's {name, "OFF" or "ON"}. */
         public final List<String[]> rows = new ArrayList<>();
+        /** A substitution's rows' players' photos, one per row (null: his club's crest in its disc). */
+        public final List<Bitmap> rowPics = new ArrayList<>();
+        /** A substitution's line under its rows (the quick facts after it; "" for none). */
+        public String foot = "";
         /** The panel's crests on white discs. */
         public Bitmap crestA, crestB;
         /** Who is on top: the shares in each third, home's end first ({home, middle, away}). */
@@ -225,6 +228,19 @@ public final class BroadcastPop {
                 s.accent = to == 0 ? LIGHT_BLUE : edgeColour(to == 2 ? m.awayKit : m.homeKit, to == 2 ? 0xFF1B3F8F : RED);
                 if (!nz(p.note).isEmpty()) s.sub = p.note;
                 if (p.second != null && !nz(p.secondWord).isEmpty()) s.sub = (s.sub.isEmpty() ? "" : s.sub + "  ·  ") + p.secondWord + " " + surname(p.second);
+                // the scorer's photo on his own kit; else the crest of the side it counted for; else that side's edge
+                Bitmap toCrest = to == 0 ? null : to == 2 ? (n.crestB != null ? n.crestB : m.awayCrest) : (n.crestA != null ? n.crestA : m.homeCrest);
+                if (p.who != null && p.who.photo != null) {
+                    s.left = p.who.photo;
+                    s.leftPhoto = true;
+                    // his own club's kit: an own goal's scorer plays for the side it did not count for
+                    int his = LowerThird.OWN_GOAL.equals(kind) ? (to == 1 ? 2 : to == 2 ? 1 : 0) : to != 0 ? to : side;
+                    s.leftGround = his == 0 ? LIGHT_BLUE : kitColour(his == 2 ? m.awayKit : m.homeKit, LIGHT_BLUE);
+                    s.accent = 0;
+                } else if (toCrest != null) {
+                    s.left = toCrest;
+                    s.accent = 0;
+                }
                 return s;
             }
             case LowerThird.YELLOW:
@@ -240,6 +256,8 @@ public final class BroadcastPop {
                 s.title = numbered(p.who);
                 String words = kindWords(kind), min = mins(n.minute);
                 s.sub = min.isEmpty() ? words : words + "  ·  " + min;
+                // another game's: which game it is
+                if (n.other && !fixture(m).isEmpty()) s.sub = s.sub + "  ·  " + fixture(m);
                 if (LowerThird.YELLOW.equals(kind)) s.card = YELLOW;
                 else if (LowerThird.RED.equals(kind)) s.card = RED;
                 else if (LowerThird.SECOND_YELLOW.equals(kind)) {
@@ -261,10 +279,21 @@ public final class BroadcastPop {
                 s.type = SUBS;
                 for (LowerThird.Page q : n.pages) {
                     LowerThird.Person off = q.second, on = q.who;
-                    if (off != null) s.rows.add(new String[]{shortName(off), "OFF"});
-                    if (on != null) s.rows.add(new String[]{shortName(on), "ON"});
+                    if (off != null) {
+                        s.rows.add(new String[]{shortName(off), "OFF"});
+                        s.rowPics.add(off.photo);
+                    }
+                    if (on != null) {
+                        s.rows.add(new String[]{shortName(on), "ON"});
+                        s.rowPics.add(on.photo);
+                    }
                     if (s.rows.size() >= 8) break;
                 }
+                // a disc per row: his photo, else his club's crest (none at all: no discs)
+                boolean anyPic = false;
+                for (Bitmap b : s.rowPics) anyPic |= b != null;
+                if (!anyPic) s.rowPics.clear();
+                else s.crestA = crest;
                 if (crest != null) s.left = crest;
                 else s.accent = kit != 0 ? kit : LIGHT_BLUE;
                 s.hold = HOLD_MS + Math.max(0, s.rows.size() - 2) * 1000L;
@@ -277,6 +306,29 @@ public final class BroadcastPop {
                 return strap(s, n, m, p);
             default:
                 return lines(s, n, m, p, crest);
+        }
+    }
+
+    /**
+     * Pure: the quick facts after a card or a substitution ("Shots 7 – 3", BoardStatsRun's quick line) carried inside its
+     * own pop-up, never a "Match stats" panel of their own: after a card's or a moment's second line, under a
+     * substitution's rows; nothing for none, or for a kind that has no room for it.
+     */
+    public static void note(Spec s, String note) {
+        String w = nz(note);
+        if (s == null || w.isEmpty()) return;
+        switch (s.type) {
+            case CARD:
+            case GOAL:
+            case LINES:
+                if (!s.rows.isEmpty()) return; // VAR's explanation is under it already
+                s.sub = s.sub.isEmpty() ? w : s.sub + "  ·  " + w;
+                break;
+            case SUBS:
+                s.foot = w;
+                break;
+            default:
+                break;
         }
     }
 
@@ -351,7 +403,15 @@ public final class BroadcastPop {
             s.type = PANEL;
             s.title = nz(p.small).isEmpty() ? cap(n.label) : cap(p.small);
             s.sub = n.other ? fixture(m) : n.own ? fixture(m) : "";
-            for (LowerThird.Page q : n.pages) s.rows.add(new String[]{"", (nz(q.big) + (nz(q.note).isEmpty() ? "" : "  ·  " + nz(q.note))).trim(), ""});
+            boolean anyPic = false;
+            for (LowerThird.Page q : n.pages) {
+                s.rows.add(new String[]{"", (nz(q.big) + (nz(q.note).isEmpty() ? "" : "  ·  " + nz(q.note))).trim(), ""});
+                Bitmap ph = q.who == null ? null : q.who.photo;
+                s.rowPics.add(ph);
+                anyPic |= ph != null;
+            }
+            // the standouts' players: each one's photo beside his row
+            if (!anyPic) s.rowPics.clear();
             if (n.own || n.other) {
                 s.crestA = m.homeCrest;
                 s.crestB = m.awayCrest;
@@ -401,10 +461,15 @@ public final class BroadcastPop {
             if (name.isEmpty() || a.isEmpty() || b.isEmpty() || a.length() > 7 || b.length() > 7) continue;
             if (name.length() > 22) continue;
             boolean dup = false;
-            for (String[] o : out) dup |= o[1].equalsIgnoreCase(name);
-            if (!dup) out.add(new String[]{a, name, b});
+            for (String[] o : out) dup |= o[1].equalsIgnoreCase(said(name));
+            if (!dup) out.add(new String[]{a, said(name), b});
         }
         return out;
+    }
+
+    /** Pure: a figure's name as a panel row says it in full ("On target" beside "Shots" reads as "Shots on target"). */
+    static String said(String name) {
+        return "On target".equalsIgnoreCase(nz(name)) ? "Shots on target" : nz(name);
     }
 
     /** A stats panel: its title (the score in it at half and full time), the fixture under it, both crests, its rows. */
@@ -479,7 +544,7 @@ public final class BroadcastPop {
                     rows.add(new String[]{"", name + (st.length > 2 && !nz(st[2]).isEmpty() ? ": " + nz(st[2]) : ""), ""});
                     break;
                 default:
-                    rows.add(new String[]{nz(st[1]), name, st.length > 2 ? nz(st[2]) : ""});
+                    rows.add(new String[]{nz(st[1]), said(name), st.length > 2 ? nz(st[2]) : ""});
                     break;
             }
         }
@@ -589,7 +654,12 @@ public final class BroadcastPop {
                 h = Math.max(124f, 38 + rows * 52f - 52 + 48) * k;
                 float most = 0;
                 for (String[] r : s.rows) most = Math.max(most, width(tp, t.semi, 36 * k, r[0]));
-                w = Math.max(470 * k, 34 * k + most + 40 * k + 150 * k);
+                float discs = s.rowPics.isEmpty() ? 0 : 56 * k;
+                w = Math.max(470 * k, 34 * k + discs + most + 40 * k + 150 * k);
+                if (!s.foot.isEmpty()) {
+                    h += 40 * k;
+                    w = Math.max(w, Math.min(maxW * 0.7f, 68 * k + width(tp, t.regular, 24 * k, s.foot)));
+                }
                 break;
             }
             case PANEL: {
@@ -597,7 +667,7 @@ public final class BroadcastPop {
                 w = 600 * k;
                 float wide = 0;
                 for (String[] r : s.rows) {
-                    if (nz(r[0]).isEmpty() && nz(r[2]).isEmpty()) wide = Math.max(wide, width(tp, t.regular, 26 * k, r[1]) + 80 * k);
+                    if (nz(r[0]).isEmpty() && nz(r[2]).isEmpty()) wide = Math.max(wide, width(tp, t.regular, 26 * k, r[1]) + 80 * k + (s.rowPics.isEmpty() ? 0 : 2 * 52 * k));
                     else wide = Math.max(wide, width(tp, t.regular, 28 * k, r[1]) + 2 * (46 * k + width(tp, t.semi, 32 * k, r[0] + "00")));
                 }
                 w = Math.max(w, Math.min(maxW, Math.max(wide, width(tp, t.semi, 38 * k, s.title) + 2 * 130 * k)));
@@ -848,10 +918,18 @@ public final class BroadcastPop {
                 Paint ap = new Paint(Paint.ANTI_ALIAS_FLAG);
                 ap.setColor(WHITE);
                 Path tri = new Path();
+                float nameX = s.rowPics.isEmpty() ? 34 * k : 34 * k + 56 * k;
                 for (int i = 0; i < s.rows.size(); i++) {
                     String[] r = s.rows.get(i);
                     float y = (38 + i * 52) * k;
-                    say(cv, txt, t.semi, 36 * k, r[0], 34 * k, y + 13 * k, WHITE, Paint.Align.LEFT, w - 34 * k - 170 * k);
+                    if (!s.rowPics.isEmpty()) {
+                        Bitmap pic = i < s.rowPics.size() ? s.rowPics.get(i) : null;
+                        txt.clearShadowLayer();
+                        if (pic != null) photoDisc(cv, pic, 34 * k + 22 * k, y, 22 * k);
+                        else disc(cv, s.crestA, 34 * k + 22 * k, y, 22 * k);
+                        txt.setShadowLayer(4 * k, 2 * k, 3 * k, 0x6E00001E);
+                    }
+                    say(cv, txt, t.semi, 36 * k, r[0], nameX, y + 13 * k, WHITE, Paint.Align.LEFT, w - nameX - 170 * k);
                     boolean on = "ON".equals(r[1]);
                     float ax = w - 150 * k;
                     tri.reset();
@@ -868,6 +946,7 @@ public final class BroadcastPop {
                     cv.drawPath(tri, ap);
                     say(cv, txt, t.semi, 36 * k, r[1], w - 116 * k, y + 13 * k, WHITE, Paint.Align.LEFT, 100 * k);
                 }
+                if (!s.foot.isEmpty()) say(cv, txt, t.regular, 24 * k, s.foot, 34 * k, h - 24 * k, SECOND, Paint.Align.LEFT, w - 68 * k);
                 break;
             }
             case PANEL: {
@@ -887,7 +966,14 @@ public final class BroadcastPop {
                     float y = (132 + i * 48) * k;
                     cv.drawLine(30 * k, y - 22 * k, w - 30 * k, y - 22 * k, line);
                     if (nz(r[0]).isEmpty() && nz(r[2]).isEmpty()) {
-                        say(cv, txt, t.regular, 26 * k, r[1], w / 2f, y + 2 * k + 9 * k, WHITE, Paint.Align.CENTER, w - 60 * k);
+                        Bitmap pic = i < s.rowPics.size() ? s.rowPics.get(i) : null;
+                        if (pic != null) {
+                            txt.clearShadowLayer();
+                            photoDisc(cv, pic, 30 * k + 20 * k, y, 19 * k);
+                            txt.setShadowLayer(4 * k, 2 * k, 3 * k, 0x6E00001E);
+                        }
+                        say(cv, txt, t.regular, 26 * k, r[1], w / 2f, y + 2 * k + 9 * k, WHITE, Paint.Align.CENTER,
+                                w - 60 * k - (s.rowPics.isEmpty() ? 0 : 2 * 52 * k));
                     } else {
                         float side = width(txt, t.semi, 32 * k, r[0] + "0");
                         side = Math.max(side, width(txt, t.semi, 32 * k, r[2] + "0"));
@@ -945,6 +1031,27 @@ public final class BroadcastPop {
     }
 
     /** A crest on a white disc (its thin pale ring), centred at (cx, cy); none drawn without a crest. */
+    /** A player's photo in a white-rimmed circle at (cx, cy), r round: his face filling it from the top. */
+    private static void photoDisc(Canvas cv, Bitmap img, float cx, float cy, float r) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        p.setColor(0xFFDDE6F7);
+        cv.drawCircle(cx, cy, r, p);
+        if (img != null && !img.isRecycled() && img.getWidth() > 0 && img.getHeight() > 0) {
+            int save = cv.save();
+            Path clip = new Path();
+            clip.addCircle(cx, cy, r, Path.Direction.CW);
+            cv.clipPath(clip);
+            float s = Math.max(2 * r / img.getWidth(), 2 * r * 1.2f / img.getHeight());
+            float iw = img.getWidth() * s, ih = img.getHeight() * s;
+            cv.drawBitmap(img, null, new RectF(cx - iw / 2f, cy - r, cx + iw / 2f, cy - r + ih), p);
+            cv.restoreToCount(save);
+        }
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(1f, r * 0.1f));
+        p.setColor(WHITE);
+        cv.drawCircle(cx, cy, r, p);
+    }
+
     private static void disc(Canvas cv, Bitmap img, float cx, float cy, float r) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         p.setColor(WHITE);

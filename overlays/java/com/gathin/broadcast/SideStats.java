@@ -452,6 +452,62 @@ public final class SideStats {
         return out;
     }
 
+    /**
+     * Pure: shots and shots on target kept as one pair from one source, into by: ESPN's when it has both, else FotMob's
+     * when it has both, else neither (never one source's shots with the other's on target, read at other moments: the
+     * pair would not add up). A pair where a side has more on target than shots, or a figure that is no number, is left
+     * out whole: a stat that cannot be is never shown.
+     */
+    public static void shotsPair(Map<String, String[]> by, String[] espnShots, String[] espnOn, String[] fotmobShots, String[] fotmobOn) {
+        if (by == null) return;
+        by.remove("Shots");
+        by.remove("On target");
+        String[] shots = null, on = null;
+        if (espnShots != null && espnOn != null) {
+            shots = espnShots;
+            on = espnOn;
+        } else if (fotmobShots != null && fotmobOn != null) {
+            shots = fotmobShots;
+            on = fotmobOn;
+        }
+        if (shots == null || !shotsAddUp(shots, on)) return;
+        by.put("Shots", new String[]{"Shots", lead(shots[1]), lead(shots[2]), "bar"});
+        by.put("On target", new String[]{"On target", lead(on[1]), lead(on[2]), "bar"});
+    }
+
+    /** Pure: whether a pair ({name, home, away}) adds up: numbers both, and on target no more than shots on either side. */
+    public static boolean shotsAddUp(String[] shots, String[] on) {
+        if (shots == null || on == null || shots.length < 3 || on.length < 3) return false;
+        for (int side = 1; side <= 2; side++) {
+            String s = lead(shots[side]), o = lead(on[side]);
+            if (s.isEmpty() || o.isEmpty() || number(o) > number(s)) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Pure: a game's figures as a list ({name, home, away}, ESPN's summary) with shots and on target left out together
+     * when both are there and do not add up (shotsAddUp); the rest as they are, in their order.
+     */
+    public static List<String[]> coherent(List<String[]> stats) {
+        List<String[]> out = new ArrayList<>();
+        if (stats == null) return out;
+        String[] shots = null, on = null;
+        for (String[] st : stats) {
+            if (st == null || st.length < 3) continue;
+            if ("Shots".equals(st[0])) shots = st;
+            else if ("On target".equals(st[0])) on = st;
+        }
+        boolean bad = shots != null && on != null && !shotsAddUp(shots, on);
+        for (String[] st : stats) {
+            if (st == null) continue;
+            boolean shot = st.length > 0 && ("Shots".equals(st[0]) || "On target".equals(st[0]));
+            if (shot && bad) continue;
+            out.add(st);
+        }
+        return out;
+    }
+
     private static void lead(Map<String, String[]> out, Map<String, String[]> st, String key, String name) {
         String[] v = st.get(key);
         if (v == null || v.length < 2) return;
