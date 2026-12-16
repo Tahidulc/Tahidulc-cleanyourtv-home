@@ -1067,6 +1067,16 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
                 case PlayerBar.START_OVER:
                     startOver(tv.live.channel());
                     break;
+                case PlayerBar.BROADCAST:
+                    // Broadcast mode switched in Channel options: off, nothing more in this channel's breaks
+                    if (!BoardPrefs.broadcastOn(tv)) intros.broadcastOff();
+                    break;
+                case PlayerBar.BOARD_MENU:
+                    // the scoreboard and channel logo menu, as OK held opens it, once the bar has gone
+                    h.post(() -> {
+                        if (plain() && !intros.covering()) board.okLong();
+                    });
+                    break;
                 default:
                     break;
             }

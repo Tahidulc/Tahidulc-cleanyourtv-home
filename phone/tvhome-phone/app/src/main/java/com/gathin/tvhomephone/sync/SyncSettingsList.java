@@ -76,6 +76,9 @@ final class SyncSettingsList {
             {"board.stat.after", "score_overlay", "stat_" + com.gathin.broadcast.SideStats.AFTER, "b"},
             // Family predictions (FamilyPicks; Homefield TV the same), on unless switched off.
             {com.gathin.broadcast.FamilyPicks.SYNC, "score_overlay", com.gathin.broadcast.FamilyPicks.KEY, "b"},
+            // Homefield TV's Broadcast mode (the ad breaks around a match filled: its intro, highlights, the stats), on
+            // unless off: kept and passed on between the TVs; the phone has nothing of its own that it switches.
+            {"board.broadcast", "score_overlay", "broadcast", "b"},
             // Homefield TV's Appearance and Channels & categories, under its own preference names where it has them.
             {"times.24h", "look", "times24", "b"},
             {"look.progress", "look", "progress", "b"},

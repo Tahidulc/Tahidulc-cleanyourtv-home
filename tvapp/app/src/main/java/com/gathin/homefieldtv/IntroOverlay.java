@@ -66,6 +66,21 @@ final class IntroOverlay {
 
         /** A step worth the log. */
         void note(String words);
+
+        /**
+         * A break's programme follows the intro (BreakProgramme): at the intro's end its black is handed on to it rather
+         * than the live picture revealed.
+         */
+        default boolean follows() {
+            return false;
+        }
+
+        /**
+         * The intro played to its end, the screen black, handed on: the live sound's level before the intro (the programme
+         * brings it back), and whether its track is off (passed through to an amplifier: the programme turns it on again).
+         */
+        default void handOn(float liveVolume, boolean audioOff) {
+        }
     }
 
     /** The sound's dip and the veil coming over the picture; the intro coming up out of the black. */
@@ -265,6 +280,10 @@ final class IntroOverlay {
         h.removeCallbacks(poll);
         h.removeCallbacks(noFirstFrame);
         releaseIntro();
+        if (same() && host.follows()) {
+            handOn();
+            return;
+        }
         boolean waitPicture = videoOff && same();
         restoreTracks();
         if (waitPicture) {
@@ -273,6 +292,25 @@ final class IntroOverlay {
         } else {
             reveal();
         }
+    }
+
+    /**
+     * Played, a programme following: the live picture's decoder back under the black (where it was let go), the sound left
+     * at nothing and its track as it is, both the programme's to bring back; then gone, nothing revealed.
+     */
+    private void handOn() {
+        boolean a = audioOff;
+        if (videoOff) {
+            videoOff = false;
+            try {
+                setOff(live, C.TRACK_TYPE_VIDEO, false);
+            } catch (RuntimeException e) {
+                host.note("the live picture couldn't be turned on again: " + e.getClass().getSimpleName());
+            }
+        }
+        audioOff = false;
+        host.handOn(liveVolume, a);
+        end(true, "played to its end, handed on to the break's programme");
     }
 
     private final Player.Listener liveBack = new Player.Listener() {
@@ -453,9 +491,16 @@ final class IntroOverlay {
         private final TextPaint p = Type.paint(17f, Type.MEDIUM, Look07.L1);
         private final Paint pill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
+        private final String words;
 
         SkipHint(Context c) {
+            this(c, WORDS);
+        }
+
+        /** The same hint in other words (the break's programme: Back to the channel). */
+        SkipHint(Context c, String words) {
             super(c);
+            this.words = words;
             pill.setColor(0x99000000);
             setAlpha(0f);
             setWillNotDraw(false);
@@ -463,12 +508,12 @@ final class IntroOverlay {
 
         @Override protected void onDraw(@NonNull Canvas c) {
             float gap = Ui.f(7f), padX = Ui.f(16f), padY = Ui.f(9f);
-            float w = OkKey.width(WORDS, p, gap);
+            float w = OkKey.width(words, p, gap);
             float h = Math.max(OkKey.size(p), p.getTextSize()) + 2f * padY;
             float right = getWidth() - Ui.f(48f), bottom = getHeight() - Ui.f(44f);
             r.set(right - w - 2f * padX, bottom - h, right, bottom);
             c.drawRoundRect(r, h / 2f, h / 2f, pill);
-            OkKey.line(c, WORDS, r.left + padX, Type.centred(p, r.centerY()), p, gap, 0xFFFFFFFF, 0, 0xFF111318);
+            OkKey.line(c, words, r.left + padX, Type.centred(p, r.centerY()), p, gap, 0xFFFFFFFF, 0, 0xFF111318);
         }
     }
 }

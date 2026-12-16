@@ -265,6 +265,17 @@ public final class BreakProof {
         return BREAK;
     }
 
+    /**
+     * The watch begun again inside a break (its programme over the picture): the logo's return, as it comes, is the
+     * programme back (BACK), a break proved already; a spot lost later forgets it as ever.
+     */
+    public void inBreak() {
+        logo.inBreak();
+        inBreak = true;
+        lookFrom = waitFrom = backFrom = -1;
+        words = "the watch begun again inside the break";
+    }
+
     private void forgetLogo() {
         logo.reset();
         seenTold = false;

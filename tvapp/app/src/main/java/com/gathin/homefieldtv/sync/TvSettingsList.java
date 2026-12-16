@@ -59,6 +59,9 @@ final class TvSettingsList {
             {com.gathin.broadcast.ComingUp.SYNC, "scoreboard", com.gathin.broadcast.ComingUp.KEY, "b"},
             // and their look: the posters with the players' photos (the default) or the compact panels with the crests.
             {com.gathin.broadcast.ComingUp.LOOK_SYNC, "scoreboard", com.gathin.broadcast.ComingUp.LOOK_KEY, "s"},
+            // Broadcast mode: the ad breaks around a match filled (the intro, highlights, the stats), on unless off. Its finer
+            // switches (Break intros, Look ahead for breaks, Highlights in breaks, Stats in breaks) stay this TV's own.
+            {"board.broadcast", "scoreboard", "broadcast", "b"},
             // The logo covers only during matches (CoverSpots; the covers' places stay each device's own), off unless on.
             {com.gathin.broadcast.CoverSpots.SYNC_MATCHES, com.gathin.broadcast.CoverSpots.FILE, com.gathin.broadcast.CoverSpots.MATCHES, "b"},
     };

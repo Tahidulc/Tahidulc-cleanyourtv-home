@@ -122,6 +122,8 @@ final class BoardMenu extends View {
         boolean intros = true, introVideos;
         /** Look ahead for breaks (the break intros' look-ahead), on unless off. */
         boolean lookAhead = true;
+        /** Broadcast mode (the ad breaks filled: BreakIntros, BreakProgramme), on unless off; highlights and stats in them. */
+        boolean broadcast = true, breakClips = true, breakStats = true;
         /** The pop-up sound, in words (Sfx.popWords: Mixed, the default, or Rush, Matchday or Whoosh for all). */
         String popSound = com.gathin.broadcast.Sfx.popWords(com.gathin.broadcast.Sfx.POP_DEFAULT);
         /** Up by hand, in words (BoardPrefs.handWords). */
@@ -172,8 +174,11 @@ final class BoardMenu extends View {
             // starts (AheadWatch)
             M_LOOK_AHEAD = 69,
             // Coming up's look: the posters with the players' photos, or the compact panels with the crests (ComingUp)
-            M_COMING_UP_LOOK = 70;
-    static final int LINES = 71;
+            M_COMING_UP_LOOK = 70,
+            // Broadcast mode: the ad breaks around a match filled (the intro, highlights, the stats, the look-ahead), and
+            // its highlights and stats each (BreakProgramme)
+            M_BROADCAST = 71, M_BREAK_CLIPS = 72, M_BREAK_STATS = 73;
+    static final int LINES = 74;
 
     // ---- where each setting is ------------------------------------------------------------------------------------------
 
@@ -187,14 +192,15 @@ final class BoardMenu extends View {
     static final int[] QUICK = {M_BOARD, M_LOOK, M_SIZE, M_MOVE, M_LOGO, M_LOGO_LOOK, M_LOGO_SIZE, M_COVER_MATCHES};
     static final String[] TILE_NAMES = {"Notifications", "Sound", "Before kick-off", "During the match", "After the match",
             "Timing", "Logo details", "More"};
-    static final String[] TILE_WORDS = {"Pop-ups, where, size, VAR", "Goal sound, swishes", "Countdown, line-ups, predictions",
+    static final String[] TILE_WORDS = {"Pop-ups, where, size, VAR", "Goal sound, swishes", "Broadcast mode, countdown, line-ups",
             "Stats, spotlight, ticker, bans", "Full time, summary, table", "In step with your picture",
             "Words, tag, background, extras", "Choose a game, my team, reset"};
     /** Each page's rows, in order (the two editors' first row is their card's own line). */
     static final int[][] PAGES = {
             {M_NOTIFY, M_NOTIFY_AT, M_NOTIFY_SIZE, M_NOTIFY_LOOK, M_VAR, M_POPUPS, M_GOAL, M_ALERTS, M_COMING_UP, M_COMING_UP_LOOK},
             {M_SOUND, M_SWISH, M_POP_SOUND},
-            {M_PREKICK, M_MATCH_CARD, M_REVEAL, M_INTROS, M_INTRO_NOW, M_LOOK_AHEAD, M_LINEUPS, M_PREDICT, M_ASK},
+            {M_BROADCAST, M_PREKICK, M_MATCH_CARD, M_REVEAL, M_INTROS, M_INTRO_NOW, M_LOOK_AHEAD, M_BREAK_CLIPS, M_BREAK_STATS,
+                    M_LINEUPS, M_PREDICT, M_ASK},
             {M_STATS, M_STAT_PICK, M_SPOT, M_BANS, M_AGG, M_REPLAY, M_TICKER, M_UPNEXT, M_LIVE_TABLE, M_MATCH},
             {M_FULLTIME, M_FT_CARD},
             {M_TIMING, M_USUAL, M_NOW},
@@ -347,7 +353,13 @@ final class BoardMenu extends View {
             INTROS_NONE = BreakIntros.NO_VIDEOS;
     /** Look ahead for breaks' words: what it does, and with Break intros off. */
     static final String LOOK_AHEAD_WORDS = "Reads the picture a little before it shows, so an intro ends as the break starts",
-            LOOK_AHEAD_OFF = "Only with Break intros on";
+            LOOK_AHEAD_OFF = "Only with Broadcast mode on";
+    /** Broadcast mode's words on and off, and its finer switches' (BreakProgramme). */
+    static final String BROADCAST_WORDS = "Fills a match's ad breaks: the intro, highlights, then the stats",
+            BROADCAST_WORDS_OFF = "Off: the channel plays live as normal in its breaks",
+            BROADCAST_OFF = LOOK_AHEAD_OFF,
+            CLIPS_WORDS = "Official highlights in YouTube's own player, then the stats",
+            STATS_WORDS = "The match's facts and figures, with quiet music if the TV has it";
 
     /** Pure: words with their first letter small, to follow a "·" in a flat line. */
     static String lower(String words) {
@@ -364,6 +376,7 @@ final class BoardMenu extends View {
             case M_LOGO_MARKS: case M_LINEUPS: case M_ASK: case M_ALERTS: case M_VAR: case M_SWISH: case M_FULLTIME: case M_STATS:
             case M_SPOT: case M_BANS: case M_AGG: case M_PREDICT: case M_REPLAY: case M_LIVE_TABLE: case M_FT_CARD: case M_TICKER:
             case M_UPNEXT: case M_COMING_UP: case M_COVER_MATCHES: case M_MATCH_CARD: case M_INTROS: case M_LOOK_AHEAD:
+            case M_BROADCAST: case M_BREAK_CLIPS: case M_BREAK_STATS:
                 return SWITCH;
             case M_MOVE: case M_MOVE_LOGO: case M_COVER_LINE_UP: case M_COVER_REMOVE: case M_NEW: case M_NOW: case M_TRY: case M_MATCH:
             case M_INTRO_NOW:
@@ -405,6 +418,9 @@ final class BoardMenu extends View {
             case M_MATCH_CARD: return m.matchCard;
             case M_INTROS: return m.intros;
             case M_LOOK_AHEAD: return m.lookAhead;
+            case M_BROADCAST: return m.broadcast;
+            case M_BREAK_CLIPS: return m.breakClips;
+            case M_BREAK_STATS: return m.breakStats;
             default: return false;
         }
     }
@@ -481,6 +497,9 @@ final class BoardMenu extends View {
             case M_INTROS: return "Break intros";
             case M_INTRO_NOW: return "Play intro now";
             case M_LOOK_AHEAD: return "Look ahead for breaks";
+            case M_BROADCAST: return "Broadcast mode";
+            case M_BREAK_CLIPS: return "Highlights in breaks";
+            case M_BREAK_STATS: return "Stats in breaks";
             default: return "";
         }
     }
@@ -597,9 +616,12 @@ final class BoardMenu extends View {
             case M_COVER_MATCHES: return "The logo cover only while a match is on";
             case M_NOTIFY_LOOK: return m.notifyScreen ? "Broadcast, or in the board's own look" : "Only with Pop up on screen";
             case M_MATCH_CARD: return "Before kick-off, half time and full time, then the stats";
-            case M_INTROS: return m.introVideos ? INTROS_WORDS : INTROS_NONE;
+            case M_INTROS: return !m.broadcast ? BROADCAST_OFF : m.introVideos ? INTROS_WORDS : INTROS_NONE;
             case M_INTRO_NOW: return m.introVideos ? INTRO_NOW_WORDS : INTROS_NONE;
-            case M_LOOK_AHEAD: return m.intros ? LOOK_AHEAD_WORDS : LOOK_AHEAD_OFF;
+            case M_LOOK_AHEAD: return m.broadcast ? LOOK_AHEAD_WORDS : BROADCAST_OFF;
+            case M_BROADCAST: return m.broadcast ? BROADCAST_WORDS : BROADCAST_WORDS_OFF;
+            case M_BREAK_CLIPS: return m.broadcast ? CLIPS_WORDS : BROADCAST_OFF;
+            case M_BREAK_STATS: return m.broadcast ? STATS_WORDS : BROADCAST_OFF;
             default: return "";
         }
     }
@@ -675,11 +697,14 @@ final class BoardMenu extends View {
                 "Match card:  ‹  " + onOff(m.matchCard) + "  ›  ·  before kick-off, half time and full time, then the stats",
                 "Card reveal:  ‹  " + com.gathin.broadcast.FixturePosters.words(m.reveal) + "  ›  ·  the fixture poster, or the classic match card",
                 "Pop-up sound:  ‹  " + m.popSound + "  ›" + (m.swish ? "  ·  as a pop-up comes in and goes out" : "  ·  only with Swishes on"),
-                "Break intros:  ‹  " + onOff(m.intros) + "  ›  ·  " + lower(m.introVideos ? INTROS_WORDS : INTROS_NONE),
+                "Break intros:  ‹  " + onOff(m.intros) + "  ›  ·  " + lower(!m.broadcast ? BROADCAST_OFF : m.introVideos ? INTROS_WORDS : INTROS_NONE),
                 "Play intro now  ·  " + (m.introVideos ? INTRO_NOW_WORDS : lower(INTROS_NONE)),
-                "Look ahead for breaks:  ‹  " + onOff(m.lookAhead) + "  ›  ·  " + lower(m.intros ? LOOK_AHEAD_WORDS : LOOK_AHEAD_OFF),
+                "Look ahead for breaks:  ‹  " + onOff(m.lookAhead) + "  ›  ·  " + lower(m.broadcast ? LOOK_AHEAD_WORDS : LOOK_AHEAD_OFF),
                 "Coming up look:  ‹  " + com.gathin.broadcast.ComingUp.lookWords(m.comingUpLook)
-                        + "  ›  ·  posters with the players, or compact panels with the crests"};
+                        + "  ›  ·  posters with the players, or compact panels with the crests",
+                "Broadcast mode:  ‹  " + onOff(m.broadcast) + "  ›  ·  " + lower(desc(m, M_BROADCAST)),
+                "Highlights in breaks:  ‹  " + onOff(m.breakClips) + "  ›  ·  " + lower(m.broadcast ? CLIPS_WORDS : BROADCAST_OFF),
+                "Stats in breaks:  ‹  " + onOff(m.breakStats) + "  ›  ·  " + lower(m.broadcast ? STATS_WORDS : BROADCAST_OFF)};
     }
 
     private static String onOff(boolean on) {

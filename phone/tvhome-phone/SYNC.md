@@ -118,6 +118,7 @@ and passes them on like the rest.
 | `board.comingup_look` | `score_overlay`: `coming_up_look`, Coming up's look: `poster`, the default (the posters with the players' photos and the channel's logo), or `compact` (the panels with the crests) | `scoreboard`: `coming_up_look` |
 | `board.stat.after` | `score_overlay`: `stat_after`, the stats' quick line after a card or a substitution (on unless switched off) | `scoreboard`: `stat_after` |
 | `board.predict` | `score_overlay`: `predict`, Family predictions (on unless switched off) | `scoreboard`: `predict` |
+| `board.broadcast` | `score_overlay`: `broadcast`, kept and passed on between the TVs (the phone has nothing of its own that it switches) | `scoreboard`: `broadcast`, Broadcast mode: the ad breaks around a match filled with the competition's intro, a few official highlights and the stats, timed by the look-ahead (on unless switched off; off, the channel plays live as normal). Its finer switches (`break_intros`, `look_ahead`, `break_clips`, `break_stats`) stay each TV's own |
 | `board.cover`, `board.style`, `board.custom`, `board.logo`, `board.subs`, `board.fotmob`, `board.seethrough` | `score_overlay`: the same names (`see_through`; `custom`: the id of the board of My scoreboards in use) | |
 | `subs.on`, `subs.langs`, `subs.size`, `subs.look`, `subs.hi`, `subs.auto`, `captions.live` | `subtitles`: `on`, `langs`, `size`, `look`, `hi`, `auto`, `auto_live` | |
 | `sports.kind.<kind>` | `sports_kinds`: each alert kind's switch | |

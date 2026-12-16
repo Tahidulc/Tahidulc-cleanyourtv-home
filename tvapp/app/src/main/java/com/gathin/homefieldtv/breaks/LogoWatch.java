@@ -138,6 +138,16 @@ public final class LogoWatch {
         return goneSince;
     }
 
+    /**
+     * The watch begun again inside a break (a break's programme over the picture: BreakIntros): the logo taken as seen
+     * and gone, so its next run of copies there is the programme back (BACK), as if the watch had seen it go.
+     */
+    public void inBreak() {
+        presentRun = goneCopies = 0;
+        seen = gone = true;
+        goneSince = -1;
+    }
+
     /** Another channel, or the watch stopped: start again. */
     public void reset() {
         presentRun = goneCopies = 0;
