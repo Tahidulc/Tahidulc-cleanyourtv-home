@@ -77,6 +77,10 @@ final class SmartPanel {
     private final List<List<View>> rows = new ArrayList<>();
     private int row, col;
     private Light picked;
+    /** How many rows of camera tiles the card has (set as they are built). */
+    private int camRows;
+    /** OK held on a Tapo tile opened its form: the OK's release does nothing more. */
+    private boolean held;
 
     SmartPanel(HomeV2 h) {
         this.h = h;
@@ -92,6 +96,7 @@ final class SmartPanel {
         if (open) return;
         open = true;
         touched = false;
+        held = false;
         overlay = new FrameLayout(h.a);
         dim = new View(h.a);
         dim.setBackgroundColor(0x8C050816);
@@ -250,17 +255,31 @@ final class SmartPanel {
      * doorbell (CloudEdge) beside them when it is on the TV, its last ring's picture or a bell.
      */
     private void cameras() {
+        camRows = 0;
         boolean tuya = installed(CameraAlert.TUYA), bell = DoorbellAlert.installed(h.a);
-        if (!tuya && !bell) return;
-        List<String> names = tuya ? CameraAlert.cameras(h.a) : new ArrayList<>();
-        if (tuya && names.isEmpty()) names = java.util.Collections.singletonList("Camera");
+        List<TapoCameras.Cam> tapo = TapoCameras.all(h.a);
+        boolean addTapo = TapoCameras.offerAdd(h.a, tapo);
+        if (!tuya && !bell && tapo.isEmpty() && !addTapo) return;
+        List<String> names = tuya ? new ArrayList<>(CameraAlert.cameras(h.a)) : new ArrayList<>();
+        // A Tapo camera named in the theme's list is that camera: its own tile, not Tuya's as well.
+        if (tuya) for (TapoCameras.Cam c : tapo) names.removeIf(n -> n.equalsIgnoreCase(c.name));
+        if (tuya && names.isEmpty() && tapo.isEmpty()) names = java.util.Collections.singletonList("Camera");
         if (bell && names.size() > 1) names = names.subList(0, 1);
-        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(-2, -2);
+        if (names.size() > 2) names = names.subList(0, 2);
+        LinearLayout ch = new LinearLayout(h.a);
+        ch.setGravity(Gravity.CENTER_VERTICAL);
+        ch.addView(kicker("CAMERAS"), new LinearLayout.LayoutParams(0, -2, 1f));
+        if (!tapo.isEmpty()) {
+            TextView held = h.text(15, h.regular, 0x99FFFFFF);
+            Keys.set(held, "Hold OK on a Tapo camera to change it");
+            ch.addView(held);
+        }
+        LinearLayout.LayoutParams kl = new LinearLayout.LayoutParams(-1, -2);
         kl.topMargin = h.px(22);
-        body.addView(kicker("CAMERAS"), kl);
-        LinearLayout r = new LinearLayout(h.a);
-        r.setClipChildren(false);
+        body.addView(ch, kl);
+        LinearLayout r;
         List<View> focus = new ArrayList<>();
+        List<View> cells = new ArrayList<>();
         for (int i = 0; i < Math.min(2, names.size()); i++) {
             String name = names.get(i);
             LinearLayout cell = new LinearLayout(h.a);
@@ -307,9 +326,7 @@ final class SmartPanel {
             LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, -2);
             ll.topMargin = h.px(8);
             cell.addView(label, ll);
-            LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0, -2, 1f);
-            if (i > 0) cellLp.leftMargin = h.px(14);
-            r.addView(cell, cellLp);
+            cells.add(cell);
             focus.add(tile);
         }
         if (bell) {
@@ -352,16 +369,67 @@ final class SmartPanel {
             LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, -2);
             ll.topMargin = h.px(8);
             cell.addView(label, ll);
-            LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0, -2, 1f);
-            if (!names.isEmpty()) cellLp.leftMargin = h.px(14);
-            r.addView(cell, cellLp);
+            cells.add(cell);
             focus.add(tile);
         }
-        if (names.size() + (bell ? 1 : 0) == 1) r.addView(new View(h.a), new LinearLayout.LayoutParams(0, 1, 1f));
-        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
-        rl.topMargin = h.px(12);
-        body.addView(r, rl);
-        rows.add(focus);
+        // The Tapo cameras (TapoCameras): OK their live view, or their setup form until they are set up; held OK or
+        // Menu changes one. Up to four, then the tile for adding one while there are none.
+        for (int i = 0; i < Math.min(4, tapo.size()) || (addTapo && i == 0); i++) {
+            TapoCameras.Cam c = i < tapo.size() ? tapo.get(i) : null;
+            String name = c == null ? null : c.name;
+            FrameLayout tile = new TapoLook(h.a).tile(c);
+            tile.setTag(new TapoTile(() -> { hide(); TapoCameras.open(h.a, name); }, () -> { hide(); TapoCameras.edit(h.a, name); }));
+            cells.add(cell(tile, TapoLook.tileLabel(c)));
+            focus.add(tile);
+        }
+        // Two to a row, Down moving between the rows.
+        for (int i = 0; i < cells.size(); i += 2) {
+            r = new LinearLayout(h.a);
+            r.setClipChildren(false);
+            List<View> f = new ArrayList<>();
+            for (int k = i; k < Math.min(i + 2, cells.size()); k++) {
+                LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0, -2, 1f);
+                if (k > i) cellLp.leftMargin = h.px(14);
+                r.addView(cells.get(k), cellLp);
+                f.add(focus.get(k));
+            }
+            if (cells.size() - i == 1) r.addView(new View(h.a), new LinearLayout.LayoutParams(0, 1, 1f));
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
+            rl.topMargin = h.px(i == 0 ? 12 : 16);
+            body.addView(r, rl);
+            rows.add(f);
+            camRows++;
+        }
+    }
+
+    /** A camera's cell: its tile, the name under it. */
+    private LinearLayout cell(FrameLayout tile, String words) {
+        LinearLayout cell = new LinearLayout(h.a);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setClipChildren(false);
+        cell.addView(tile, new LinearLayout.LayoutParams(-1, h.px(166)));
+        TextView label = h.text(19, h.semi, Color.WHITE);
+        label.setText(words);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(-1, -2);
+        ll.topMargin = h.px(8);
+        cell.addView(label, ll);
+        return cell;
+    }
+
+    /** A Tapo camera's tile: OK runs it; held OK or Menu changes the camera. */
+    private static final class TapoTile implements Runnable {
+        final Runnable ok, edit;
+
+        TapoTile(Runnable ok, Runnable edit) {
+            this.ok = ok;
+            this.edit = edit;
+        }
+
+        @Override public void run() {
+            ok.run();
+        }
     }
 
     /** The car's charge, and a delivery on its way, when the phone has passed them on lately. */
@@ -654,7 +722,7 @@ final class SmartPanel {
     }
 
     private int camerasRows() {
-        return installed(CameraAlert.TUYA) || DoorbellAlert.installed(h.a) ? 1 : 0;
+        return camRows;
     }
 
     private int rowsBeforeLights() {
@@ -877,6 +945,23 @@ final class SmartPanel {
         if (rows.isEmpty()) return true;
         View on = current();
         boolean onSlider = on == slider;
+        if (on != null && on.getTag() instanceof TapoTile) {
+            TapoTile t = (TapoTile) on.getTag();
+            boolean ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER;
+            if (ok && e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() > 0 && !held) {
+                held = true;
+                t.edit.run();
+                return true;
+            }
+            if (ok && e.getAction() == KeyEvent.ACTION_UP && held) {
+                held = false;
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_MENU) {
+                if (e.getAction() == KeyEvent.ACTION_UP) t.edit.run();
+                return true;
+            }
+        }
         if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
             if (e.getAction() != KeyEvent.ACTION_UP) return true;
             if (onSlider) slider.flush();
