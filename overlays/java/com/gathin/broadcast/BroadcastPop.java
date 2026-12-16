@@ -918,15 +918,16 @@ public final class BroadcastPop {
                 Paint ap = new Paint(Paint.ANTI_ALIAS_FLAG);
                 ap.setColor(WHITE);
                 Path tri = new Path();
-                float nameX = s.rowPics.isEmpty() ? 34 * k : 34 * k + 56 * k;
+                float nameX = s.rowPics.isEmpty() ? 34 * k : 34 * k + 66 * k;
                 for (int i = 0; i < s.rows.size(); i++) {
                     String[] r = s.rows.get(i);
                     float y = (38 + i * 52) * k;
                     if (!s.rowPics.isEmpty()) {
                         Bitmap pic = i < s.rowPics.size() ? s.rowPics.get(i) : null;
                         txt.clearShadowLayer();
-                        if (pic != null) photoDisc(cv, pic, 34 * k + 22 * k, y, 22 * k);
-                        else disc(cv, s.crestA, 34 * k + 22 * k, y, 22 * k);
+                        // as tall as the row (52): his face as big as his name beside it
+                        if (pic != null) photoDisc(cv, pic, 34 * k + 26 * k, y, 26 * k);
+                        else disc(cv, s.crestA, 34 * k + 26 * k, y, 26 * k);
                         txt.setShadowLayer(4 * k, 2 * k, 3 * k, 0x6E00001E);
                     }
                     say(cv, txt, t.semi, 36 * k, r[0], nameX, y + 13 * k, WHITE, Paint.Align.LEFT, w - nameX - 170 * k);
