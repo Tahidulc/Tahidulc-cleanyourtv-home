@@ -57,7 +57,7 @@ final class TvSettingsList {
             {com.gathin.broadcast.Stories.SYNC_FT, "scoreboard", com.gathin.broadcast.Stories.KEY_FT, "b"},
             // Coming up's pop-ups: the games on the family's channels before and after a match (ComingUp), on unless off.
             {com.gathin.broadcast.ComingUp.SYNC, "scoreboard", com.gathin.broadcast.ComingUp.KEY, "b"},
-            // and their look: the compact panels with the crests (the default) or the posters with the players' photos.
+            // and their look: the posters with the players' photos (the default) or the compact panels with the crests.
             {com.gathin.broadcast.ComingUp.LOOK_SYNC, "scoreboard", com.gathin.broadcast.ComingUp.LOOK_KEY, "s"},
             // The logo covers only during matches (CoverSpots; the covers' places stay each device's own), off unless on.
             {com.gathin.broadcast.CoverSpots.SYNC_MATCHES, com.gathin.broadcast.CoverSpots.FILE, com.gathin.broadcast.CoverSpots.MATCHES, "b"},

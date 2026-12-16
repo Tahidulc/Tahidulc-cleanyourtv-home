@@ -123,10 +123,10 @@ public final class ComingUpPhone {
 
     // ---- the look ---------------------------------------------------------------------------------------------------
 
-    /** The look chosen ("Coming up look", in the board's menu; synced to the TVs): ComingUp.COMPACT, the default, or POSTER. */
+    /** The look chosen ("Coming up look", in the board's menu; synced to the TVs): ComingUp.POSTER, the default, or COMPACT. */
     public static String look(Context c) {
         return ComingUp.look(c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(ComingUp.LOOK_KEY, ComingUp.COMPACT));
+                .getString(ComingUp.LOOK_KEY, ComingUp.POSTER));
     }
 
     public static void setLook(Context c, String look) {

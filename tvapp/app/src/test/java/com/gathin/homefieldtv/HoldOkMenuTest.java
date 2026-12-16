@@ -265,7 +265,7 @@ public class HoldOkMenuTest {
                 "Play intro now  ·  no intro videos on this TV yet",
                 "Look ahead for breaks:  ‹  On  ›  ·  reads the picture a little before it shows, so an intro ends as the break"
                         + " starts",
-                "Coming up look:  ‹  Compact  ›  ·  compact panels with the crests, or posters with the players"},
+                "Coming up look:  ‹  Poster  ›  ·  posters with the players, or compact panels with the crests"},
                 BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));

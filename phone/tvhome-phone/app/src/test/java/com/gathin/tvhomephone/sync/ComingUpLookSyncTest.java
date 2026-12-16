@@ -31,19 +31,22 @@ public class ComingUpLookSyncTest {
         board().edit().clear().commit();
     }
 
-    @Test public void thePosterIsSaidAndTakenIn() throws Exception {
+    @Test public void theLookIsSaidAndTakenIn() throws Exception {
         Context c = RuntimeEnvironment.getApplication();
         Map<String, JSONObject> said = SyncSettingsList.read(c);
         assertFalse("nothing said until it is chosen", said.containsKey(ComingUp.LOOK_SYNC));
-        com.gathin.tvhomephone.sports.ComingUpPhone.setLook(c, ComingUp.POSTER);
+        assertEquals("the posters until another look is chosen", ComingUp.POSTER,
+                com.gathin.tvhomephone.sports.ComingUpPhone.look(c));
+        com.gathin.tvhomephone.sports.ComingUpPhone.setLook(c, ComingUp.COMPACT);
         said = SyncSettingsList.read(c);
         assertEquals("s", said.get(ComingUp.LOOK_SYNC).optString("t"));
-        assertEquals(ComingUp.POSTER, said.get(ComingUp.LOOK_SYNC).optString("v"));
+        assertEquals(ComingUp.COMPACT, said.get(ComingUp.LOOK_SYNC).optString("v"));
         board().edit().clear().commit();
         SyncSettingsList.write(c, Collections.singletonList(new JSONObject().put("key", ComingUp.LOOK_SYNC)
-                .put("data", SyncSettingsList.data(ComingUp.POSTER, "s"))));
+                .put("data", SyncSettingsList.data(ComingUp.COMPACT, "s"))));
+        assertEquals(ComingUp.COMPACT, com.gathin.tvhomephone.sports.ComingUpPhone.look(c));
+        com.gathin.tvhomephone.sports.ComingUpPhone.setLook(c, ComingUp.POSTER);
         assertEquals(ComingUp.POSTER, com.gathin.tvhomephone.sports.ComingUpPhone.look(c));
-        com.gathin.tvhomephone.sports.ComingUpPhone.setLook(c, ComingUp.COMPACT);
         com.gathin.broadcast.ComingUpPhotos.setOn(false);
     }
 }

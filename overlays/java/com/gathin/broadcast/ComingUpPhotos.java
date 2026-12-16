@@ -528,16 +528,20 @@ public final class ComingUpPhotos {
         return cut(raw, out, url, opaque, player, source, at, kMax, cx, cy, ed, o.outWidth, o.outHeight, false);
     }
 
-    /** Pure: whether a face ed px apart at cx, cy in a w0 x h0 photo will do: sharp enough, and (a photo) whole enough. */
+    /**
+     * Pure: whether a face ed px apart at cx, cy in a w0 x h0 photo will do: sharp enough, and (a photo) whole enough: his
+     * whole head (ComingUpShots.HEAD_UP eye gaps above his eyes), both sides of his face and down to his shoulders.
+     */
     static boolean fits(float cx, float cy, float ed, int w0, int h0, boolean opaque, float kMax) {
         if (ed <= 0f || ComingUpShots.up(ed, kMax) > ComingUpShots.MAX_UP + 1e-4f) return false;
-        return !opaque || cx - 1.5f * ed >= 0f && cx + 1.5f * ed <= w0 && cy - 1.3f * ed >= 0f && cy + 3f * ed <= h0;
+        return !opaque || cx - 1.5f * ed >= 0f && cx + 1.5f * ed <= w0 && cy - ComingUpShots.HEAD_UP * ed >= 0f
+                && cy + 3f * ed <= h0;
     }
 
     /** Pure: the part of a photo a poster's half can show, {left, top, right, bottom}: wide of his face, down to his waist. */
     static int[] part(float cx, float cy, float ed, int w0, int h0) {
         int l = Math.max(0, Math.round(cx - 2.6f * ed)), r = Math.min(w0, Math.round(cx + 2.6f * ed));
-        int t = Math.max(0, Math.round(cy - 2.0f * ed)), b = Math.min(h0, Math.round(cy + 10.6f * ed));
+        int t = Math.max(0, Math.round(cy - 2.7f * ed)), b = Math.min(h0, Math.round(cy + 10.6f * ed));
         return new int[]{l, t, r, b};
     }
 

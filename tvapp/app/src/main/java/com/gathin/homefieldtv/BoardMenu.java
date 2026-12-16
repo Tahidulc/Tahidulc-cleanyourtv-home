@@ -73,7 +73,7 @@ final class BoardMenu extends View {
         /** Coming up's pop-ups (ComingUp), before and after a match. */
         boolean comingUp = true;
         /** Coming up's look (ComingUp.COMPACT or POSTER: the panels in the pop-up and on Sports' row). */
-        String comingUpLook = com.gathin.broadcast.ComingUp.COMPACT;
+        String comingUpLook = com.gathin.broadcast.ComingUp.POSTER;
         /** The logo's cover only while a match is on (CoverSpots.matchesOnly). */
         boolean coverMatches;
         String statName = com.gathin.broadcast.SideStats.GROUPS[0][1];
@@ -171,7 +171,7 @@ final class BoardMenu extends View {
             // the break intros' look-ahead: the picture read a little before it is shown, so an intro ends as the break
             // starts (AheadWatch)
             M_LOOK_AHEAD = 69,
-            // Coming up's look: the compact panels with the crests, or the posters with the players' photos (ComingUp)
+            // Coming up's look: the posters with the players' photos, or the compact panels with the crests (ComingUp)
             M_COMING_UP_LOOK = 70;
     static final int LINES = 71;
 
@@ -593,7 +593,7 @@ final class BoardMenu extends View {
             case M_UPNEXT: return "The next game, near the end";
             case M_MYTEAM: return "The board in its colours when it plays";
             case M_COMING_UP: return "Games on your channels, before and after a match";
-            case M_COMING_UP_LOOK: return "Compact panels with the crests, or posters with the players";
+            case M_COMING_UP_LOOK: return "Posters with the players, or compact panels with the crests";
             case M_COVER_MATCHES: return "The logo cover only while a match is on";
             case M_NOTIFY_LOOK: return m.notifyScreen ? "Broadcast, or in the board's own look" : "Only with Pop up on screen";
             case M_MATCH_CARD: return "Before kick-off, half time and full time, then the stats";
@@ -679,7 +679,7 @@ final class BoardMenu extends View {
                 "Play intro now  ·  " + (m.introVideos ? INTRO_NOW_WORDS : lower(INTROS_NONE)),
                 "Look ahead for breaks:  ‹  " + onOff(m.lookAhead) + "  ›  ·  " + lower(m.intros ? LOOK_AHEAD_WORDS : LOOK_AHEAD_OFF),
                 "Coming up look:  ‹  " + com.gathin.broadcast.ComingUp.lookWords(m.comingUpLook)
-                        + "  ›  ·  compact panels with the crests, or posters with the players"};
+                        + "  ›  ·  posters with the players, or compact panels with the crests"};
     }
 
     private static String onOff(boolean on) {

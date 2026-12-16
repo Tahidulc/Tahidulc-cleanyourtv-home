@@ -22,12 +22,12 @@ public class ComingUpPosterRulesTest {
     private static final float BIG = 2160f / 1080f * 0.78f;
 
     @Test public void aPhotoIsUsedOnlyWhenItNeedsNoMoreThanMaxUp() {
-        // His eyes 45 x 1.56 = 70.2 px apart on the poster: a photo with them 40 apart would be enlarged 1.76 times.
-        assertFalse(ComingUpPhotos.fits(1000f, 800f, 40f, 3000, 2000, true, BIG));
-        assertTrue("1.49 times", ComingUpPhotos.fits(1000f, 800f, 47f, 3000, 2000, true, BIG));
+        // His eyes 37 x 1.56 = 57.7 px apart on the poster: a photo with them 35 apart would be enlarged 1.65 times.
+        assertFalse(ComingUpPhotos.fits(1000f, 800f, 35f, 3000, 2000, true, BIG));
+        assertTrue("1.48 times", ComingUpPhotos.fits(1000f, 800f, 39f, 3000, 2000, true, BIG));
         assertTrue("made smaller: always", ComingUpPhotos.fits(1000f, 800f, 300f, 3000, 2000, true, BIG));
         assertEquals(1.5f, ComingUpShots.MAX_UP, 0f);
-        assertEquals(45f * BIG / 47f, ComingUpShots.up(47f, BIG), 1e-4f);
+        assertEquals(37f * BIG / 39f, ComingUpShots.up(39f, BIG), 1e-4f);
         // No face found: never.
         assertFalse(ComingUpPhotos.fits(1000f, 800f, 0f, 3000, 2000, true, BIG));
     }
@@ -39,13 +39,16 @@ public class ComingUpPosterRulesTest {
         assertFalse(ComingUpPhotos.fits(100f, 800f, 100f, 3000, 2000, true, 1f));
         assertFalse(ComingUpPhotos.fits(2900f, 800f, 100f, 3000, 2000, true, 1f));
         assertTrue(ComingUpPhotos.fits(1000f, 800f, 100f, 3000, 2000, true, 1f));
+        // The top of his hair cut off by the photo's top (only 2 eye gaps above his eyes): not a poster's either.
+        assertFalse(ComingUpPhotos.fits(1000f, 200f, 100f, 3000, 2000, true, 1f));
+        assertTrue(ComingUpPhotos.fits(1000f, 230f, 100f, 3000, 2000, true, 1f));
         // A cut-out (its own clear ground): only sharp enough.
         assertTrue(ComingUpPhotos.fits(250f, 100f, 100f, 500, 500, false, 1f));
     }
 
     @Test public void thePartKeptIsWideOfHisFaceAndDownToHisWaist() {
         int[] p = ComingUpPhotos.part(2500f, 850f, 160f, 4963, 3309);
-        assertArrayEquals(new int[]{2500 - 416, 850 - 320, 2500 + 416, 850 + 1696}, p);
+        assertArrayEquals(new int[]{2500 - 416, 850 - 432, 2500 + 416, 850 + 1696}, p);
         // Held inside the photo.
         int[] edge = ComingUpPhotos.part(300f, 200f, 160f, 1000, 1200);
         assertEquals(0, edge[0]);
@@ -58,10 +61,10 @@ public class ComingUpPosterRulesTest {
         assertEquals(1600f / 2016f, ComingUpPhotos.keepScale(832, 2016, 160f, BIG), 1e-5f);
         // Never enlarged.
         assertEquals(1f, ComingUpPhotos.keepScale(400, 900, 60f, BIG), 0f);
-        // Never smaller than the biggest poster needs: his eyes there 70.2 px apart (1600 px long would leave them 18).
+        // Never smaller than the biggest poster needs: his eyes there 57.7 px apart (1600 px long would leave them 18).
         float s = ComingUpPhotos.keepScale(4000, 9000, 100f, BIG);
-        assertEquals(45f * BIG / 100f, s, 1e-5f);
-        assertTrue(100f * s >= 45f * BIG - 1e-3f);
+        assertEquals(37f * BIG / 100f, s, 1e-5f);
+        assertTrue(100f * s >= 37f * BIG - 1e-3f);
     }
 
     @Test public void eachHalfIsItsEdgeToTheCentreLineAndItsTopToTheBar() {
@@ -73,6 +76,16 @@ public class ComingUpPosterRulesTest {
         assertEquals("the home half ends where the away half starts", away[0], home[0] + hs[0]);
         assertEquals(Math.round(pad + ComingUpPoster.W * k), away[0] + as[0]);
         assertEquals(Math.round(pad + ComingUpPoster.BAR_TOP * k), home[1] + hs[1]);
+    }
+
+    @Test public void hisWholeHeadFitsUnderThePostersTopAndHisChinAboveTheColumn() {
+        // the top of his hair at most HEAD_UP eye gaps above his eyes: still inside the poster, with a little room
+        assertTrue(ComingUpPoster.EYE_Y - ComingUpShots.HEAD_UP * ComingUpShots.EYE_GAP >= 6f);
+        // his chin (about 1.6 eye gaps below his eyes) above the column's top part, which starts below 160
+        assertTrue(ComingUpPoster.EYE_Y + 1.6f * ComingUpShots.EYE_GAP <= 160f);
+        // and the part of a photo kept reaches above his hair (so nothing is missing between it and the poster's top)
+        int[] p = ComingUpPhotos.part(1000f, 1000f, 100f, 3000, 3000);
+        assertTrue(1000 - p[1] >= ComingUpPoster.EYE_Y / ComingUpShots.EYE_GAP * 100f);
     }
 
     @Test public void thePhotoIsPlacedByHisEyes() {

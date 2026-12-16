@@ -31,8 +31,8 @@ import java.util.Locale;
  *               or one that would be enlarged more than ComingUpShots.MAX_UP: the side's crest in its half
  *     column    under the faces, COL_W wide: the competition's icon in white on its colour; each side's crest on a block
  *               of its kit's colour with diagonal stripes (on a disc of the other tone where the crest is mostly that
- *               colour itself, so it isn't lost); the day, the time (big, 24-hour) and the channel: its logo
- *               (the family's own playlist's, as the guide shows it) with its name small beside or under it, else its name
+ *               colour itself, so it isn't lost); the day, the time (big, 24-hour) and the channel: its logo alone
+ *               (the family's own playlist's, as the guide shows it), its name in words only where it has no logo
  *     bar       "[OK] SET A REMINDER" (the remote's key drawn), "✓ REMINDER SET" in green, "[OK] WATCH NOW" in red on one
  *               already on; the phone's "TAP TO ..." with no key
  *   a race: the F1 mark, its name on two lines and a RACE tag; the two leading drivers' teams' logos on their colours
@@ -47,8 +47,11 @@ public final class ComingUpPoster {
     public static final float W = ComingUpArt.W, H = ComingUpArt.H, RAD = ComingUpArt.RAD, RING = ComingUpArt.RING;
     /** The centre line, the column (its width, its foot), the bar. */
     public static final float CX = 190f, COL_W = 200f, COL_BOTTOM = 532f, BAR_TOP = 548f, BAR_BOTTOM = 588f, BAR_SIDE = 18f;
-    /** The faces' eye line: the home player's eyes' middle at EYE_HOME, the away player's at EYE_AWAY. */
-    public static final float EYE_HOME = 84f, EYE_AWAY = 296f, EYE_Y = 82f;
+    /**
+     * The faces' eye line: the home player's eyes' middle at EYE_HOME, the away player's at EYE_AWAY; low enough that his
+     * whole head (ComingUpShots.HEAD_UP eye gaps above his eyes) stays inside the poster's top, his chin above the column.
+     */
+    public static final float EYE_HOME = 84f, EYE_AWAY = 296f, EYE_Y = 95f;
     /** The gap between the column's parts; a crest in its half (no photo): its middle's height and its box. */
     static final float SEP = 3f, CREST_Y = 96f, CREST_W = 150f, CREST_H = 140f, INNER = COL_W - 22f;
 
@@ -493,28 +496,17 @@ public final class ComingUpPoster {
         boolean live = d.live;
         float capDay = 23f * 0.70f, capTime = 64f * 0.71f, gap1 = 11f, gap2 = 14f;
         float headH = live ? 26f : capDay;
-        // The channel: its logo (the playlist's) with its name small beside it, or under it; else its name in words.
+        // The channel: its logo alone (the playlist's); its name in words only where it has no logo.
         String name = d.channel == null ? "" : d.channel.trim();
         String upper = name.toUpperCase(Locale.UK);
-        float logoH = 30f, logoMax = 120f;
+        float logoH = 34f, logoMax = 132f;
         Bitmap logo = pic(pics, d.channelLogo, logoMax * k, logoH * k);
-        float lw = 0f, nameW = 0f, nameSize = 13f;
-        boolean beside = false, under = false;
+        float lw = 0f;
         float rowH;
         String[] words = null;
         if (logo != null) {
             lw = logo.getWidth() * Math.min(logoMax / logo.getWidth(), logoH / logo.getHeight());
-            if (!upper.isEmpty()) {
-                fitLine(upper, semi, 13f, 0.06f, Float.MAX_VALUE, 13f);
-                nameW = p.measureText(upper);
-                if (lw + 8f + nameW <= INNER) {
-                    beside = true;
-                } else {
-                    nameSize = fitLine(upper, semi, 12f, 0.05f, INNER, 10f);
-                    under = p.measureText(upper) <= INNER;
-                }
-            }
-            rowH = under ? logoH + 5f + nameSize * 0.7f : logoH;
+            rowH = logoH;
         } else {
             fitLine(upper, semi, 19.5f, 0.07f, Float.MAX_VALUE, 19.5f);
             words = splitTwo(upper, INNER);
@@ -565,21 +557,12 @@ public final class ComingUpPoster {
         fitLine(big, bold, 64f, -0.01f, INNER, 30f);
         text(c, big, CX, timeBase, 0xFFFFFFFF);
         if (logo != null) {
-            float total = beside ? lw + 8f + nameW : lw, x = CX - total / 2f;
+            float x = CX - lw / 2f;
             r.set(x, rowTop + (logoH - logo.getHeight() * (lw / logo.getWidth())) / 2f, x + lw,
                     rowTop + (logoH + logo.getHeight() * (lw / logo.getWidth())) / 2f);
             p.setShader(null);
             p.setColor(0xFFFFFFFF);
             c.drawBitmap(logo, null, r, p);
-            if (beside) {
-                fitLine(upper, semi, 13f, 0.06f, Float.MAX_VALUE, 13f);
-                p.setColor(0xCCFFFFFF);
-                p.setTextAlign(Paint.Align.LEFT);
-                c.drawText(upper, x + lw + 8f, rowTop + logoH / 2f + 13f * 0.35f, p);
-            } else if (under) {
-                fitLine(upper, semi, nameSize, 0.05f, INNER, nameSize);
-                text(c, upper, CX, rowTop + logoH + 5f + nameSize * 0.7f, 0xC2FFFFFF);
-            }
         } else if (words != null) {
             float base = rowTop + 19.5f * 0.70f;
             for (int i = 0; i < words.length; i++) {

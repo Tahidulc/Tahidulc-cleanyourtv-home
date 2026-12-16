@@ -171,10 +171,10 @@ public class ComingUpShotsTest {
     }
 
     @Test public void aFaceIsNeverEnlargedPastTheLimit() {
-        // the poster's eyes are 45 design px apart: at 2 px a design px, eyes 60 px apart are enlarged 1.5 times
-        assertEquals(1.5f, ComingUpShots.up(60f, 2f), 1e-4f);
-        assertTrue(ComingUpShots.up(59f, 2f) > ComingUpShots.MAX_UP);
-        assertTrue(ComingUpShots.up(120f, 2f) <= ComingUpShots.MAX_UP);
+        // the poster's eyes are 37 design px apart: at 3 px a design px, eyes 74 px apart are enlarged 1.5 times
+        assertEquals(1.5f, ComingUpShots.up(74f, 3f), 1e-4f);
+        assertTrue(ComingUpShots.up(73f, 3f) > ComingUpShots.MAX_UP);
+        assertTrue(ComingUpShots.up(148f, 3f) <= ComingUpShots.MAX_UP);
         assertTrue(ComingUpShots.up(0f, 1f) > ComingUpShots.MAX_UP);
     }
 }

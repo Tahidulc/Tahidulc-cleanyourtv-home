@@ -176,8 +176,8 @@ public final class ComingUpArt {
         if (d.live) type(bold, 26f, RED);
         else type(medium, 26f, INK);
         c.drawText(ComingUp.when(d, zone), 22f, mid(470f), p);
-        float lw = channel(c, d, 22f, 494f, 40f, 170f, k, pics, TAG);
-        if (lw > 0f) named(c, d.channel, 22f + lw + 12f, W - 22f, 514f, 17f, 14f, GREY);
+        // The channel: its logo alone (its name only where it has no logo).
+        channel(c, d, 22f, 494f, 40f, 170f, k, pics, TAG);
         // The button.
         r.set(18f, 548f, W - 18f, 588f);
         int fill, ink, disc, discInk;
@@ -241,21 +241,6 @@ public final class ComingUpArt {
         p.setColor(0xFFFFFFFF);
         c.drawText(name, x + h * 0.35f, mid(y + h / 2f), p);
         return 0f;
-    }
-
-    /**
-     * The channel's name, small, beside its logo: from x, its middle at cy, at size or smaller down to least, only when it
-     * fits whole before right; else nothing (the logo says it).
-     */
-    private void named(Canvas c, String name, float x, float right, float cy, float size, float least, int colour) {
-        if (name == null || name.isEmpty()) return;
-        for (float s = size; s >= least; s -= 1f) {
-            type(medium, s, colour);
-            if (x + p.measureText(name) <= right) {
-                c.drawText(name, x, mid(cy), p);
-                return;
-            }
-        }
     }
 
     private static Bitmap pic(Pics pics, String url, float w, float h) {
@@ -519,19 +504,8 @@ public final class ComingUpArt {
         else type(medium, 14f, 0xB3FFFFFF);
         String when = ComingUp.when(d, zone);
         c.drawText(when, 16f, mid(ty), p);
-        float lw = channelRight(c, d, w - 16f, ty - 13f, 26f, w * 0.45f, k, pics);
-        if (lw > 0f) {
-            // The channel's name, small, before its logo when there is room after the time.
-            float left = 16f + p.measureText(when) + 14f, right = w - 16f - lw - 8f;
-            for (float s = 12f; s >= 10f; s -= 1f) {
-                type(medium, s, 0x99FFFFFF);
-                float nw = p.measureText(d.channel == null ? "" : d.channel);
-                if (nw > 0f && right - nw >= left) {
-                    c.drawText(d.channel, right - nw, mid(ty), p);
-                    break;
-                }
-            }
-        }
+        // The channel: its logo alone at the right (its name only where it has no logo).
+        channelRight(c, d, w - 16f, ty - 13f, 26f, w * 0.45f, k, pics);
         // The button.
         r.set(12f, CARD_H - 52f, w - 12f, CARD_H - 12f);
         p.setColor(d.live ? RED : set ? GREEN : 0x24FFFFFF);

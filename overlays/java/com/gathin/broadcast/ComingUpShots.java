@@ -29,7 +29,12 @@ public final class ComingUpShots {
     private ComingUpShots() {}
 
     /** The most a photo is ever enlarged on the poster, and the gap between his eyes there (ComingUpPoster's design px). */
-    public static final float MAX_UP = 1.5f, EYE_GAP = 45f;
+    public static final float MAX_UP = 1.5f, EYE_GAP = 37f;
+    /**
+     * How far above his eyes the top of his head (his hair too) can reach, in eye gaps: the poster leaves this much room
+     * above the eye line, and a match photo is used only when it has this much above his eyes (his whole head in it).
+     */
+    public static final float HEAD_UP = 2.3f;
 
     /** One news photo: its whole size's address, the words for it, when it was taken (its own day, else its article's). */
     public static final class Shot {

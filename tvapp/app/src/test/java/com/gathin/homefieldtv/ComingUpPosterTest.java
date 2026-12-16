@@ -170,11 +170,11 @@ public class ComingUpPosterTest {
         Context c = RuntimeEnvironment.getApplication();
         File dir = new File(c.getCacheDir(), "poster-test");
         assertTrue(dir.isDirectory() || dir.mkdirs());
-        // On a 4K screen the Sports row draws a poster 1.56 px a design px: his eyes 70 px apart there. Eyes 40 px apart
-        // in the photo would be enlarged 1.76 times: refused (ComingUpShots.MAX_UP), the crest stays.
+        // On a 4K screen the Sports row draws a poster 1.56 px a design px: his eyes 58 px apart there. Eyes 36 px apart
+        // in the photo would be enlarged 1.6 times: refused (ComingUpShots.MAX_UP), the crest stays.
         float big = 2160f / 1080f * SportsScreen.COMING_K;
-        assertNull(photo(dir, "small", HOME, 40f, big));
-        assertNotNull("sharp enough on a 1080p screen", photo(dir, "small", HOME, 40f, big / 2f));
+        assertNull(photo(dir, "small", HOME, 36f, big));
+        assertNotNull("sharp enough on a 1080p screen", photo(dir, "small", HOME, 36f, big / 2f));
         assertNotNull(photo(dir, "big", HOME, 120f, big));
         // A photo cut off above his chin or at his brow is no poster's either.
         assertNull(ComingUpPhotos.prepareFile(raw(dir, "edge", HOME), new File(dir, "edge.jpg"), "https://example.invalid/edge.jpg",

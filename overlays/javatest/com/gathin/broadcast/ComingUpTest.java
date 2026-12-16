@@ -172,17 +172,18 @@ public class ComingUpTest {
         assertTrue(back.over(1L));
     }
 
-    @Test public void theLookIsCompactUnlessPosterIsChosen() {
-        // today's corner panels stay the default: nothing saved, or anything not known, is the compact look
-        assertEquals(ComingUp.COMPACT, ComingUp.look(null));
-        assertEquals(ComingUp.COMPACT, ComingUp.look(""));
-        assertEquals(ComingUp.COMPACT, ComingUp.look("posters"));
+    @Test public void theLookIsThePosterUnlessCompactIsChosen() {
+        // the posters are the default: nothing saved, or anything not known, is the poster look
+        assertEquals(ComingUp.POSTER, ComingUp.look(null));
+        assertEquals(ComingUp.POSTER, ComingUp.look(""));
+        assertEquals(ComingUp.POSTER, ComingUp.look("compacts"));
         assertEquals(ComingUp.POSTER, ComingUp.look("poster"));
-        assertFalse(ComingUp.poster(null));
-        assertTrue(ComingUp.poster(ComingUp.POSTER));
-        assertEquals("Compact", ComingUp.lookWords(null));
-        assertEquals("Poster", ComingUp.lookWords(ComingUp.POSTER));
-        assertArrayEquals(new String[]{"compact", "poster"}, ComingUp.LOOKS);
+        assertEquals(ComingUp.COMPACT, ComingUp.look("compact"));
+        assertTrue(ComingUp.poster(null));
+        assertFalse(ComingUp.poster(ComingUp.COMPACT));
+        assertEquals("Poster", ComingUp.lookWords(null));
+        assertEquals("Compact", ComingUp.lookWords(ComingUp.COMPACT));
+        assertArrayEquals(new String[]{"poster", "compact"}, ComingUp.LOOKS);
         // the same key and sync name on both apps (SYNC.md: board.comingup_look)
         assertEquals("coming_up_look", ComingUp.LOOK_KEY);
         assertEquals("board.comingup_look", ComingUp.LOOK_SYNC);
@@ -194,7 +195,7 @@ public class ComingUpTest {
         assertEquals(ComingUp.POSTER, ComingUp.stepLook(ComingUp.COMPACT, -1));
         assertEquals(ComingUp.COMPACT, ComingUp.stepLook(ComingUp.POSTER, -1));
         assertEquals(ComingUp.POSTER, ComingUp.stepLook(ComingUp.POSTER, 2));
-        assertEquals(ComingUp.POSTER, ComingUp.stepLook(null, 1));
+        assertEquals(ComingUp.COMPACT, ComingUp.stepLook(null, 1));
     }
 
     @Test public void thePostersBigTimeIsTheClock() {

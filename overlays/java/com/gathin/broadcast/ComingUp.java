@@ -32,18 +32,18 @@ public final class ComingUp {
     // ---- its look ---------------------------------------------------------------------------------------------------
 
     /**
-     * How its panels look ("Coming up look", each app's scoreboard settings, synced from the phone): COMPACT, the light
-     * panels with the two crests (the default, as it always was), or POSTER, ComingUpPoster's: two players' faces either
-     * side of a centre column (the competition, the two crests on their kit colours, the day, the time, the channel).
+     * How its panels look ("Coming up look", each app's scoreboard settings, synced from the phone): POSTER, the default,
+     * ComingUpPoster's: two players' faces either side of a centre column (the competition, the two crests on their kit
+     * colours, the day, the time, the channel's logo); or COMPACT, the light panels with the two crests.
      */
     public static final String COMPACT = "compact", POSTER = "poster";
-    public static final String[] LOOKS = {COMPACT, POSTER};
+    public static final String[] LOOKS = {POSTER, COMPACT};
     /** Its preference key (each app's scoreboard file) and the sync's setting name (SYNC.md). */
     public static final String LOOK_KEY = "coming_up_look", LOOK_SYNC = "board.comingup_look";
 
-    /** Pure: a look as saved (anything else: the default, COMPACT). */
+    /** Pure: a look as saved (anything else: the default, POSTER). */
     public static String look(String v) {
-        return POSTER.equals(v) ? POSTER : COMPACT;
+        return COMPACT.equals(v) ? COMPACT : POSTER;
     }
 
     /** Pure: whether a look as saved is the poster's. */

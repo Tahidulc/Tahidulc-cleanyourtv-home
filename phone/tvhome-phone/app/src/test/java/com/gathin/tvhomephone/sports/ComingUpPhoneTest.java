@@ -262,15 +262,15 @@ public class ComingUpPhoneTest {
         assertTrue("still the race's own panel in the compact look", p.solo());
     }
 
-    @Test public void theLookIsCompactUntilChosen() {
+    @Test public void theLookIsThePosterUntilCompactIsChosen() {
         Context c = RuntimeEnvironment.getApplication();
-        assertEquals(ComingUp.COMPACT, ComingUpPhone.look(c));
-        ComingUpPhone.setLook(c, ComingUp.POSTER);
         assertEquals(ComingUp.POSTER, ComingUpPhone.look(c));
-        assertTrue("its photos looked for only with the posters", com.gathin.broadcast.ComingUpPhotos.isOn());
         ComingUpPhone.setLook(c, ComingUp.COMPACT);
         assertEquals(ComingUp.COMPACT, ComingUpPhone.look(c));
-        assertFalse(com.gathin.broadcast.ComingUpPhotos.isOn());
+        assertFalse("its photos looked for only with the posters", com.gathin.broadcast.ComingUpPhotos.isOn());
+        ComingUpPhone.setLook(c, ComingUp.POSTER);
+        assertEquals(ComingUp.POSTER, ComingUpPhone.look(c));
+        assertTrue(com.gathin.broadcast.ComingUpPhotos.isOn());
     }
 
     private static F1.Standing driver(String name, String family, String team) {

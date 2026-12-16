@@ -340,12 +340,12 @@ public class ComingUpTvTest {
         assertEquals("not two: the race on its own", "", q.homeWho);
     }
 
-    @Test public void theLookIsCompactUntilChosen() {
-        assertEquals(ComingUp.COMPACT, BoardPrefs.comingUpLook(app));
-        BoardPrefs.setComingUpLook(app, ComingUp.POSTER);
+    @Test public void theLookIsThePosterUntilChosen() {
         assertEquals(ComingUp.POSTER, BoardPrefs.comingUpLook(app));
         BoardPrefs.setComingUpLook(app, ComingUp.COMPACT);
         assertEquals(ComingUp.COMPACT, BoardPrefs.comingUpLook(app));
+        BoardPrefs.setComingUpLook(app, ComingUp.POSTER);
+        assertEquals(ComingUp.POSTER, BoardPrefs.comingUpLook(app));
     }
 
     private static F1.Weekend weekend() {

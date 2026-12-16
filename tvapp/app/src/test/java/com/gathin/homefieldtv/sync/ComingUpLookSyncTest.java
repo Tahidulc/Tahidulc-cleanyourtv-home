@@ -20,8 +20,8 @@ import java.util.Collections;
 import java.util.Map;
 
 /**
- * Coming up's look, shared as board.comingup_look: compact (today's corner panels) until chosen, the phone's poster
- * coming to the TV and compact again after it, and anything not known read as compact.
+ * Coming up's look, shared as board.comingup_look: the posters until chosen, the phone's compact look coming to the TV
+ * and the posters again after it, and anything not known read as the posters.
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
@@ -39,22 +39,22 @@ public class ComingUpLookSyncTest {
         board().edit().clear().commit();
     }
 
-    @Test public void compactUntilThePosterComesFromThePhone() throws Exception {
+    @Test public void thePosterUntilCompactComesFromThePhone() throws Exception {
         Context c = RuntimeEnvironment.getApplication();
-        assertEquals(ComingUp.COMPACT, look());
+        assertEquals(ComingUp.POSTER, look());
         Map<String, JSONObject> said = TvSettingsList.read(c);
         assertFalse("nothing said until it is set", said.containsKey(ComingUp.LOOK_SYNC));
         TvSettingsList.write(c, Collections.singletonList(new JSONObject().put("key", ComingUp.LOOK_SYNC)
-                .put("data", TvSettingsList.data(ComingUp.POSTER, "s"))));
-        assertEquals(ComingUp.POSTER, board().getString(ComingUp.LOOK_KEY, ""));
-        assertEquals(ComingUp.POSTER, look());
+                .put("data", TvSettingsList.data(ComingUp.COMPACT, "s"))));
+        assertEquals(ComingUp.COMPACT, board().getString(ComingUp.LOOK_KEY, ""));
+        assertEquals(ComingUp.COMPACT, look());
         said = TvSettingsList.read(c);
         assertEquals("s", said.get(ComingUp.LOOK_SYNC).optString("t"));
-        assertEquals(ComingUp.POSTER, said.get(ComingUp.LOOK_SYNC).optString("v"));
+        assertEquals(ComingUp.COMPACT, said.get(ComingUp.LOOK_SYNC).optString("v"));
         TvSettingsList.write(c, Collections.singletonList(new JSONObject().put("key", ComingUp.LOOK_SYNC)
-                .put("data", TvSettingsList.data(ComingUp.COMPACT, "s"))));
-        assertEquals(ComingUp.COMPACT, look());
+                .put("data", TvSettingsList.data(ComingUp.POSTER, "s"))));
+        assertEquals(ComingUp.POSTER, look());
         board().edit().putString(ComingUp.LOOK_KEY, "something else").commit();
-        assertEquals(ComingUp.COMPACT, look());
+        assertEquals(ComingUp.POSTER, look());
     }
 }
