@@ -12,7 +12,10 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
 
-/** The fallbacks inside a window: the channel's logo gone from its spot, and the picture black and the sound silent. */
+/**
+ * The picture's signs inside a window: the channel's logo gone from its spot, and the picture black and the sound silent
+ * (what they prove together: BreakProofTest).
+ */
 public class PictureSignalsTest {
     private static final int W = 80, H = 20;
 
@@ -56,7 +59,7 @@ public class PictureSignalsTest {
         assertNull(LogoWatch.region(0.05f, 0.04f, 0.50f, 0.08f));
     }
 
-    @Test public void seenThenGoneForTwoAndAHalfSecondsIsABreak() {
+    @Test public void seenThenGoneForTwoAndAHalfSecondsIsGone() {
         LogoWatch w = new LogoWatch();
         long t = 1_000;
         // gone before it has been seen counts for nothing (a channel whose logo the spot doesn't hold)
@@ -71,6 +74,7 @@ public class PictureSignalsTest {
         }
         assertEquals(LogoWatch.GONE, got);
         assertEquals(LogoWatch.GONE_MS, firedAt - goneAt);
+        assertEquals(goneAt, w.goneSince());
         // once
         assertEquals(LogoWatch.NOTHING, w.feed(LogoWatch.ABSENT, t += 500));
         // back for three copies: the programme
@@ -79,7 +83,7 @@ public class PictureSignalsTest {
         assertEquals(LogoWatch.BACK, w.feed(LogoWatch.PRESENT, t += 500));
     }
 
-    @Test public void aMomentsAbsenceIsNoBreak() {
+    @Test public void aMomentsAbsenceIsntGone() {
         LogoWatch w = new LogoWatch();
         long t = 0;
         for (int i = 0; i < 3; i++) w.feed(LogoWatch.PRESENT, t += 500);
@@ -126,7 +130,7 @@ public class PictureSignalsTest {
         assertEquals(-1, b.blackSince());
     }
 
-    @Test public void blackWithTheSoundGoingOnIsNoBreakAndBlackAloneNeedsLonger() {
+    @Test public void blackWithTheSoundGoingOnIsNoHandOverAndBlackAloneNeedsLonger() {
         BlackWatch b = new BlackWatch();
         b.feed(false, 0, BlackWatch.SOUND_UNKNOWN);
         for (long t = 100; t <= 2_000; t += 100) assertFalse(b.feed(true, t, BlackWatch.SOUND_LOUD));
@@ -137,8 +141,21 @@ public class PictureSignalsTest {
         assertTrue(alone.feed(true, 700, BlackWatch.SOUND_UNKNOWN));
     }
 
+    @Test public void theLengthsAsAsked() {
+        // with no logo to watch (BreakProof): a second black and silent, a second and a half with no sound level
+        BlackWatch b = new BlackWatch();
+        b.feed(false, 0, BlackWatch.SOUND_UNKNOWN);
+        assertFalse(b.feed(true, 100, BlackWatch.SOUND_QUIET, 1_000, 1_500));
+        assertFalse(b.feed(true, 1_000, BlackWatch.SOUND_QUIET, 1_000, 1_500));
+        assertTrue(b.feed(true, 1_100, BlackWatch.SOUND_QUIET, 1_000, 1_500));
+        assertFalse(b.feed(false, 1_200, BlackWatch.SOUND_UNKNOWN, 1_000, 1_500));
+        assertFalse(b.feed(true, 1_300, BlackWatch.SOUND_UNKNOWN, 1_000, 1_500));
+        assertFalse(b.feed(true, 2_700, BlackWatch.SOUND_UNKNOWN, 1_000, 1_500));
+        assertTrue(b.feed(true, 2_800, BlackWatch.SOUND_UNKNOWN, 1_000, 1_500));
+    }
+
     @Test public void aPictureNeverSeenIsntBlack() {
-        // a picture that can't be read reads black from the start: no break until there has been a picture
+        // a picture that can't be read reads black from the start: no hand-over until there has been a picture
         BlackWatch b = new BlackWatch();
         for (long t = 0; t <= 3_000; t += 100) assertFalse(b.feed(true, t, BlackWatch.SOUND_QUIET));
     }

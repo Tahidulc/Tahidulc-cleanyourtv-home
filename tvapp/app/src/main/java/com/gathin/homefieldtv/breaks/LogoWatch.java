@@ -4,19 +4,20 @@ package com.gathin.homefieldtv.breaks;
  * Pure: the channel's own logo going as it goes to an ad break (BreakIntros), on a channel whose logo spot is lined up
  * (the logo cover's: CoverSpots). Twice a second a tiny copy of the picture (PictureWatch) holds the spot and an area of
  * the same size beside it, towards the middle of the picture: the logo is there when the spot is clearly brighter than
- * that reference or has clearly more edges, gone when it is neither. Seen, then gone for GONE_MS, is the break; seen
- * again for a moment, the programme is back.
+ * that reference or has clearly more edges, gone when it is neither. Seen, then gone for GONE_MS, is the logo gone: a
+ * break only with a black, silent hand-over around its going, or once it has been gone 10 s (BreakProof); seen again for
+ * a moment after that, the programme is back.
  */
 public final class LogoWatch {
     /** What one copy says of the spot. */
     public static final int UNSURE = 0, PRESENT = 1, ABSENT = 2;
-    /** What a copy changes: nothing, the logo gone (the break), the logo back (the programme). */
+    /** What a copy changes: nothing, the logo gone (a sign of a break), the logo back (the programme). */
     public static final int NOTHING = 0, GONE = 1, BACK = 2;
-    /** The logo gone this long, having been seen, is a break. */
+    /** The logo gone this long, having been seen, is gone. */
     public static final long GONE_MS = 2_500L;
     /** Copies in a row the logo must be there to count as seen (and as back after going). */
     static final int SEEN_COPIES = 3;
-    /** Copies saying it's gone, at least, over GONE_MS (one late copy doesn't make a break). */
+    /** Copies saying it's gone, at least, over GONE_MS (one late copy doesn't make it gone). */
     static final int GONE_COPIES = 3;
     /** Clearly brighter (luma, of 255), clearly more edges (times the reference's, and at least this much more). */
     static final float BRIGHTER = 14f, EDGIER = 1.6f, EDGE_MORE = 3f;
@@ -130,6 +131,11 @@ public final class LogoWatch {
     /** Whether the logo has been seen since the watch began (its going counts only then). */
     public boolean seen() {
         return seen;
+    }
+
+    /** When the run of its absence began (as GONE comes, the time the logo went); -1 for none. */
+    public long goneSince() {
+        return goneSince;
     }
 
     /** Another channel, or the watch stopped: start again. */
