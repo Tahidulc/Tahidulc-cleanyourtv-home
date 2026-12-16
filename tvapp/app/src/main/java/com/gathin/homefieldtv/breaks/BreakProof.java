@@ -21,6 +21,9 @@ import java.util.function.Consumer;
  * titles often run without the logo). A black picture can show the logo (drawn over the black) but never that it went.
  * The channel's own cues (HlsCues, SpliceCues) don't come here: they are trusted as they are. Each sign, and what it
  * proves, is told in words for the log.
+ *
+ * <p>The look-ahead (AheadProof) feeds it too, in the player's clock: there only keyframes are decoded, so its hand-over
+ * is a black keyframe inside a silent stretch long enough (handOver), the sound timing what the picture can't.
  */
 public final class BreakProof {
     /** What a copy proves: nothing (yet), a break, the programme back (its logo again after it went). */
@@ -39,8 +42,12 @@ public final class BreakProof {
     public static final long QUIET_MS = 250L, BARE_QUIET_MS = 900L;
     /** After a hand-over the logo is looked for this long at most (its copies unsure all along: nothing). */
     static final long LOOK_MS = 4_000L;
+    /** The look-ahead's copies are its keyframes, up to 2 s apart: the logo looked for this long there. */
+    static final long LOOK_KEYFRAMES_MS = 6_500L;
 
     private final Consumer<String> note;
+    /** How long the logo is looked for after a hand-over: LOOK_MS, or LOOK_KEYFRAMES_MS in the look-ahead. */
+    private final long lookMs;
     private final LogoWatch logo = new LogoWatch();
     private final BlackWatch black = new BlackWatch();
 
@@ -55,13 +62,23 @@ public final class BreakProof {
     private long waitFrom = -1, backFrom = -1;
     /** When a sign was last judged (a break, or none for a programme's titles): the logo's absence before it has been. */
     private long judgedAt = -1;
+    /** Where the last break proved began: the hand-over's black, or the logo's going (-1: none yet). */
+    private long breakFrom = -1;
+    /** A break proved and the logo not there since: its return is the programme's, not a fade. */
+    private boolean inBreak;
     /** A programme's first minutes last until then, in the copies' clock (-1: none now); its start by the guide. */
     private long titlesUntil = -1, programmeStart = Long.MIN_VALUE;
     private String words = "";
 
     /** note: told each sign and what it proves, in words (the log). */
     public BreakProof(Consumer<String> note) {
+        this(note, LOOK_MS);
+    }
+
+    /** As above, the logo looked for lookMs after a hand-over (the look-ahead's keyframes are further apart). */
+    BreakProof(Consumer<String> note, long lookMs) {
         this.note = note;
+        this.lookMs = lookMs;
     }
 
     /** Whether the channel's logo spot is lined up (the copies hold it); lost, its logo is looked for afresh. */
@@ -88,6 +105,21 @@ public final class BreakProof {
     /** The last break or return proved, in words. */
     public String words() {
         return words;
+    }
+
+    /** Where the last break proved began (the hand-over's black, or the logo's going), in the copies' clock; -1 for none. */
+    public long breakFrom() {
+        return breakFrom;
+    }
+
+    /** The first copy of the logo's run back (as BACK comes, the programme's return), -1 while it isn't there. */
+    public long backFrom() {
+        return backFrom;
+    }
+
+    /** When the picture last came back from a hand-over's black (-1: none, or still black). */
+    public long handBack() {
+        return handTo;
     }
 
     /**
@@ -124,8 +156,8 @@ public final class BreakProof {
             long ms = t - black.blackSince();
             boolean silent = sound == BlackWatch.SOUND_QUIET;
             if (!watched) {
-                return decide(t, (silent ? "black and silent for " + secs(ms) + " s" : "black for " + secs(ms)
-                        + " s (no sound level to read)") + ", no logo to watch: a break");
+                return decide(t, black.blackSince(), (silent ? "black and silent for " + secs(ms) + " s" : "black for "
+                        + secs(ms) + " s (no sound level to read)") + ", no logo to watch: a break");
             }
             handFrom = black.blackSince();
             handTo = lookFrom = -1;
@@ -133,10 +165,29 @@ public final class BreakProof {
             say(handWords + " for " + ms + " ms: a hand-over, the logo looked for as the picture comes back");
             return NOTHING;
         }
-        if (lookFrom >= 0 && t - lookFrom > LOOK_MS) {
+        if (lookFrom >= 0 && t - lookFrom > lookMs) {
             lookFrom = -1;
             say(handWords + ", then the logo not read clearly: nothing");
         }
+        return NOTHING;
+    }
+
+    /**
+     * The look-ahead's hand-over (AheadProof): the picture black at a keyframe inside a silent stretch from..to (ms), told
+     * at t. The stretch stands for the black's length (300 ms, or 1 s with no logo to watch): long enough, a hand-over as
+     * the copies' own, or with no logo to watch a break. NOTHING or BREAK.
+     */
+    public int handOver(long from, long to, long t) {
+        long ms = to - from;
+        if (!watched()) {
+            if (ms < BARE_SILENT_MS) return NOTHING;
+            return decide(t, from, "a black keyframe in " + secs(ms) + " s of silence, no logo to watch: a break");
+        }
+        if (ms < BlackWatch.SILENT_MS) return NOTHING;
+        handFrom = from;
+        handTo = lookFrom = -1;
+        handWords = "black and silent";
+        say("a black keyframe in " + ms + " ms of silence: a hand-over, the logo looked for as the picture comes back");
         return NOTHING;
     }
 
@@ -145,8 +196,13 @@ public final class BreakProof {
         // a black picture can show the logo (drawn over the black), never that it went
         int l = blackNow && look == LogoWatch.ABSENT ? LogoWatch.UNSURE : look;
         int e = logo.feed(l, t);
-        if (l != LogoWatch.PRESENT) backFrom = -1;
-        else if (backFrom < 0) backFrom = t;
+        boolean wasInBreak = inBreak;
+        if (l != LogoWatch.PRESENT) {
+            backFrom = -1;
+        } else {
+            if (backFrom < 0) backFrom = t;
+            inBreak = false;
+        }
         if (!seenTold && logo.seen()) {
             seenTold = true;
             say("the channel's logo seen in its spot");
@@ -154,11 +210,12 @@ public final class BreakProof {
         if (lookFrom >= 0) {
             if (l == LogoWatch.PRESENT) {
                 lookFrom = -1;
-                say(handWords + ", then the logo back: a fade in the programme, nothing");
+                say(handWords + ", then the logo back: "
+                        + (wasInBreak ? "the programme back" : "a fade in the programme, nothing"));
             } else if (l == LogoWatch.ABSENT) {
                 lookAbsent++;
                 if (lookAbsent >= LogoWatch.GONE_COPIES && t - lookFrom >= AFTER_MS) {
-                    return decide(t, handWords + ", then no logo for " + AFTER_MS / 1000 + " s: a break");
+                    return decide(t, handFrom, handWords + ", then no logo for " + AFTER_MS / 1000 + " s: a break");
                 }
             }
         }
@@ -166,7 +223,7 @@ public final class BreakProof {
         if (e == LogoWatch.GONE) return gone(logo.goneSince(), t);
         // still gone, as this copy reads it (one it can't read decides nothing)
         if (waitFrom >= 0 && t - waitFrom >= ALONE_MS && l == LogoWatch.ABSENT) {
-            return decide(t, "the logo gone " + ALONE_MS / 1000 + " s, no hand-over: a break");
+            return decide(t, waitFrom, "the logo gone " + ALONE_MS / 1000 + " s, no hand-over: a break");
         }
         return NOTHING;
     }
@@ -179,7 +236,7 @@ public final class BreakProof {
             return NOTHING;
         }
         if (handTo >= 0 && handTo <= went && went - handTo <= NEAR_MS) {
-            return decide(t, g + ", " + handWords + " " + secs(went - handTo) + " s before it went: a break");
+            return decide(t, handFrom, g + ", " + handWords + " " + secs(went - handTo) + " s before it went: a break");
         }
         waitFrom = went;
         say(g + ", no hand-over just before it: a break only if it stays gone " + ALONE_MS / 1000 + " s");
@@ -194,8 +251,8 @@ public final class BreakProof {
         return BACK;
     }
 
-    /** A sign that proves a break at t, in words: BREAK, unless a programme began under two minutes ago. */
-    private int decide(long t, String w) {
+    /** A sign that proves a break at t, begun at from, in words: BREAK, unless a programme began under two minutes ago. */
+    private int decide(long t, long from, String w) {
         judgedAt = t;
         lookFrom = waitFrom = -1;
         if (titlesUntil >= 0 && t < titlesUntil) {
@@ -203,6 +260,8 @@ public final class BreakProof {
             return NOTHING;
         }
         words = w;
+        breakFrom = from;
+        inBreak = true;
         return BREAK;
     }
 
@@ -216,8 +275,8 @@ public final class BreakProof {
     public void reset() {
         forgetLogo();
         black.reset();
-        spot = blackNow = false;
-        handFrom = handTo = judgedAt = titlesUntil = -1;
+        spot = blackNow = inBreak = false;
+        handFrom = handTo = judgedAt = titlesUntil = breakFrom = -1;
         programmeStart = Long.MIN_VALUE;
         handWords = words = "";
     }

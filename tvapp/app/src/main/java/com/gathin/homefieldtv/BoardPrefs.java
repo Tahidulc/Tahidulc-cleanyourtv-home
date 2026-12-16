@@ -650,6 +650,38 @@ final class BoardPrefs {
     }
 
     /**
+     * Look ahead for breaks (BreakIntros' look-ahead, AheadWatch): on a channel showing a match around now the picture
+     * plays a little further behind live and is read before it is shown, so an intro ends as the break starts. On unless
+     * off; off, the break intros are as they were (the break seen as it shows).
+     */
+    static boolean lookAheadOn(Context c) {
+        return prefs(c).getBoolean("look_ahead", true);
+    }
+
+    static void setLookAheadOn(Context c, boolean on) {
+        prefs(c).edit().putBoolean("look_ahead", on).apply();
+    }
+
+    /** The look-ahead's memory of the match a channel showed today (its kick-off, ms; 0: none), so its next start knows. */
+    static long aheadGame(Context c, String channelKey) {
+        return channelKey == null || channelKey.isEmpty() ? 0 : prefs(c).getLong(AHEAD_GAME + channelKey, 0);
+    }
+
+    /** A channel's match kept for its next start; those over two days ago let go as it is written. */
+    static void setAheadGame(Context c, String channelKey, long kickoff) {
+        if (channelKey == null || channelKey.isEmpty()) return;
+        SharedPreferences p = prefs(c);
+        SharedPreferences.Editor e = p.edit().putLong(AHEAD_GAME + channelKey, kickoff);
+        long old = System.currentTimeMillis() - 2 * 86_400_000L;
+        for (java.util.Map.Entry<String, ?> x : p.getAll().entrySet()) {
+            if (x.getKey().startsWith(AHEAD_GAME) && x.getValue() instanceof Long && (Long) x.getValue() < old) e.remove(x.getKey());
+        }
+        e.apply();
+    }
+
+    private static final String AHEAD_GAME = "ahead_game.";
+
+    /**
      * The menu's "Logo's cover" switch (the launcher's logoOn): the cover over the channel's own logo while a match is on,
      * with the scoreboard or without it (the scoreboard off and the cover on is what "Logo cover only" was). On unless off.
      */

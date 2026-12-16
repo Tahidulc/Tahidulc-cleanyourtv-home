@@ -52,6 +52,15 @@ public final class Streams {
     }
 
     public static MediaSource source(String url, String userAgent, String referrer, boolean asHls, int kind) {
+        return source(url, userAgent, referrer, asHls, kind, null);
+    }
+
+    /**
+     * As above; a live HLS stream's segments also copied, as they load, to tee (the break intros' look-ahead), when
+     * there is one: no second connection, the player's own bytes.
+     */
+    public static MediaSource source(String url, String userAgent, String referrer, boolean asHls, int kind,
+            @Nullable SegmentTee.Sink tee) {
         String agent = userAgent == null || userAgent.isEmpty() ? Fetch.AGENT : userAgent;
         int session = StreamGate.newSession();
         boolean live = kind == LIVE;
@@ -73,6 +82,7 @@ public final class Streams {
             f = new Gated.Factory(http, session, live);
             // A live HLS stream's playlists fetched ahead for the channels either side (ZapAhead) read from memory first.
             if (live) f = new Ahead.Factory(f);
+            if (live && asHls && tee != null) f = new SegmentTee.Factory(f, tee);
         }
         MediaItem.Builder item = new MediaItem.Builder().setUri(url);
         if (asHls) item.setMimeType(MimeTypes.APPLICATION_M3U8);

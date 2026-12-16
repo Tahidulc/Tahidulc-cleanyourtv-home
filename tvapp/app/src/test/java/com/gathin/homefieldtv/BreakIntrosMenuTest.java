@@ -16,8 +16,9 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 /**
- * Break intros in the scoreboard menu: the switch (on unless off, this TV's own) and Play intro now, on the Before
- * kick-off page after Card reveal, their words saying so when the TV has no intro videos yet.
+ * Break intros in the scoreboard menu: the switch (on unless off, this TV's own), Play intro now and Look ahead for
+ * breaks (on unless off), on the Before kick-off page after Card reveal, their words saying so when the TV has no intro
+ * videos yet, or Break intros are off.
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
@@ -50,15 +51,49 @@ public class BreakIntrosMenuTest {
         for (int i = 0; i < before.length; i++) if (before[i] == BoardMenu.M_REVEAL) reveal = i;
         assertEquals(BoardMenu.M_INTROS, before[reveal + 1]);
         assertEquals(BoardMenu.M_INTRO_NOW, before[reveal + 2]);
+        assertEquals(BoardMenu.M_LOOK_AHEAD, before[reveal + 3]);
         assertEquals("Before kick-off", BoardMenu.where(BoardMenu.M_INTROS));
         assertEquals("Before kick-off", BoardMenu.where(BoardMenu.M_INTRO_NOW));
+        assertEquals("Before kick-off", BoardMenu.where(BoardMenu.M_LOOK_AHEAD));
         assertEquals(BoardMenu.SWITCH, BoardMenu.kind(BoardMenu.M_INTROS));
         assertEquals(BoardMenu.ACTION, BoardMenu.kind(BoardMenu.M_INTRO_NOW));
-        // after the pop-up sound, then Coming up's look, the menu's last line
+        assertEquals(BoardMenu.SWITCH, BoardMenu.kind(BoardMenu.M_LOOK_AHEAD));
+        assertEquals(1, BoardMenu.places(BoardMenu.M_LOOK_AHEAD));
+        // after the pop-up sound: the intros, the look-ahead, then Coming up's look, the menu's last line
         assertEquals(BoardMenu.M_POP_SOUND + 1, BoardMenu.M_INTROS);
         assertEquals(BoardMenu.M_INTROS + 1, BoardMenu.M_INTRO_NOW);
-        assertEquals(BoardMenu.M_INTRO_NOW + 1, BoardMenu.M_COMING_UP_LOOK);
+        assertEquals(BoardMenu.M_INTRO_NOW + 1, BoardMenu.M_LOOK_AHEAD);
+        assertEquals(BoardMenu.M_LOOK_AHEAD + 1, BoardMenu.M_COMING_UP_LOOK);
         assertEquals(BoardMenu.M_COMING_UP_LOOK + 1, BoardMenu.LINES);
+    }
+
+    @Test public void lookAheadForBreaksIsOnUnlessSwitchedOff() {
+        assertTrue(BoardPrefs.lookAheadOn(app));
+        BoardPrefs.setLookAheadOn(app, false);
+        assertFalse(BoardPrefs.lookAheadOn(app));
+        assertFalse(app.getSharedPreferences("scoreboard", Context.MODE_PRIVATE).getBoolean("look_ahead", true));
+        // Break intros keep their own switch
+        assertTrue(BoardPrefs.breakIntrosOn(app));
+        BoardPrefs.setLookAheadOn(app, true);
+        assertTrue(BoardPrefs.lookAheadOn(app));
+    }
+
+    @Test public void lookAheadForBreaksInWords() {
+        BoardMenu.MenuState m = new BoardMenu.MenuState();
+        assertTrue(m.lookAhead);
+        assertEquals("Look ahead for breaks", BoardMenu.title(m, BoardMenu.M_LOOK_AHEAD));
+        assertEquals("On", BoardMenu.value(m, BoardMenu.M_LOOK_AHEAD));
+        assertEquals("Reads the picture a little before it shows, so an intro ends as the break starts",
+                BoardMenu.desc(m, BoardMenu.M_LOOK_AHEAD));
+        assertEquals("Look ahead for breaks:  ‹  On  ›  ·  reads the picture a little before it shows, so an intro ends as"
+                + " the break starts", BoardMenu.menuLines(m)[BoardMenu.M_LOOK_AHEAD]);
+        m.lookAhead = false;
+        assertEquals("Off", BoardMenu.value(m, BoardMenu.M_LOOK_AHEAD));
+        // with Break intros off it does nothing, and says so
+        m.intros = false;
+        assertEquals("Only with Break intros on", BoardMenu.desc(m, BoardMenu.M_LOOK_AHEAD));
+        assertEquals("Look ahead for breaks:  ‹  Off  ›  ·  only with Break intros on",
+                BoardMenu.menuLines(m)[BoardMenu.M_LOOK_AHEAD]);
     }
 
     @Test public void theirWordsAndWithNoVideosYet() {

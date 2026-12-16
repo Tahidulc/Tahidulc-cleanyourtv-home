@@ -263,6 +263,8 @@ public class HoldOkMenuTest {
                 "Pop-up sound:  ‹  Mixed  ›  ·  as a pop-up comes in and goes out",
                 "Break intros:  ‹  On  ›  ·  no intro videos on this TV yet",
                 "Play intro now  ·  no intro videos on this TV yet",
+                "Look ahead for breaks:  ‹  On  ›  ·  reads the picture a little before it shows, so an intro ends as the break"
+                        + " starts",
                 "Coming up look:  ‹  Compact  ›  ·  compact panels with the crests, or posters with the players"},
                 BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.

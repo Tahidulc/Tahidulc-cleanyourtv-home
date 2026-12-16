@@ -27,6 +27,7 @@ import androidx.media3.common.VideoSize;
 import androidx.media3.common.text.CueGroup;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.source.MediaSource;
 
 import com.gathin.homefieldtv.captions.AudioTap;
 import com.gathin.homefieldtv.engine.Catchup;
@@ -218,6 +219,8 @@ final class LiveTv {
     private final Runnable ahead = this::ahead;
     /** Tests: the streams started (each prepared on the one player, never a new one), counted as prepare is called. */
     int streamsStarted;
+    /** The break intros' look-ahead (BreakIntros: AheadWatch), asked as each live stream starts; null for none. */
+    private AheadWatch look;
 
     /** The play log (PlayDiag): a line a minute while a channel plays, and one for each stall, in the memory log. */
     private final PlayDiag diag = new PlayDiag(this::note);
@@ -336,6 +339,14 @@ final class LiveTv {
 
     void removeListener(Listener l) {
         listeners.remove(l);
+    }
+
+    /**
+     * The break intros' look-ahead: each live stream from now asked of it as it starts (a channel showing a match around
+     * now plays further behind its live edge, its segments read as they load); null for none.
+     */
+    void lookAhead(AheadWatch w) {
+        look = w;
     }
 
     /** l hears the live player's events from now, this player's and every one made after it (until unwatch). */
@@ -1205,7 +1216,12 @@ final class LiveTv {
             // stream again itself (LiveHttp), the player playing on from what it kept.
             diag.starting(hlsTried ? "HLS-for-TS" : hls ? "HLS" : "TS");
             liveUrl = url;
-            player.setMediaSource(Streams.source(url, PlayerPrefs.agent(app, s.key, s.userAgent), s.referrer, hls, Streams.LIVE));
+            // The break intros' look-ahead (AheadWatch): a channel showing a match around now started further behind its
+            // live edge, its segments copied to the look-ahead's reader as they load; any other, as it always was.
+            AheadSource.Plan plan = look == null ? null : look.plan(cur, hls);
+            MediaSource live = Streams.source(url, PlayerPrefs.agent(app, s.key, s.userAgent), s.referrer, hls, Streams.LIVE,
+                    plan == null ? null : look);
+            player.setMediaSource(plan == null ? live : new AheadSource(live, plan));
         }
         player.prepare();
         player.setPlayWhenReady(!held);
