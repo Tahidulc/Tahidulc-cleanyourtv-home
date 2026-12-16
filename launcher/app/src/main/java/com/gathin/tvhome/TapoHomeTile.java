@@ -101,11 +101,19 @@ final class TapoHomeTile {
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setShadowLayer(look.px(6), 0, look.px(1), 0x99000000);
+        // The foot: "Tapo Camera" with the camera glyph, then the camera's name.
+        android.widget.LinearLayout words = new android.widget.LinearLayout(a);
+        words.setOrientation(android.widget.LinearLayout.VERTICAL);
+        words.addView(look.brand(11), new android.widget.LinearLayout.LayoutParams(-2, -2));
+        android.widget.LinearLayout.LayoutParams nameAt = new android.widget.LinearLayout.LayoutParams(-1, -2);
+        nameAt.topMargin = look.px(4);
+        words.addView(name, nameAt);
         FrameLayout.LayoutParams nl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.START);
         nl.leftMargin = look.px(14);
         nl.rightMargin = look.px(14);
         nl.bottomMargin = look.px(12);
-        view.addView(name, nl);
+        view.addView(words, nl);
+        view.setForeground(look.border(18, 0));
         tag = look.text(12, true, Color.WHITE);
         tag.setLetterSpacing(0.12f);
         tag.setPadding(look.px(9), look.px(5), look.px(10), look.px(5));
@@ -144,7 +152,7 @@ final class TapoHomeTile {
             if (was == null || cam == null || !was.name.equalsIgnoreCase(cam.name)) still.setImageBitmap(null);
         }
         if (cam != null) {
-            name.setText(cam.label());
+            name.setText(cam.name);
             view.setContentDescription(cam.label() + ", live");
         }
         paintState();
@@ -182,16 +190,18 @@ final class TapoHomeTile {
         focused = on;
         view.setPivotX(look.px(W));
         view.setPivotY(0);
-        view.setForeground(on ? ring() : null);
+        view.setForeground(on ? ring() : look.border(18, 0));
         view.animate().scaleX(on ? 1.06f : 1f).scaleY(on ? 1.06f : 1f).setDuration(150).setInterpolator(HomeV2.SKY).start();
     }
 
+    /** The focus ring along the tile's edge, the white border kept just inside it. */
     private android.graphics.drawable.Drawable ring() {
         int w = Math.max(2, look.px(3));
         GradientDrawable g = new GradientDrawable();
         g.setCornerRadius(Math.max(0, look.px(18) - w / 2f));
         g.setStroke(w, Color.WHITE);
-        return new android.graphics.drawable.InsetDrawable(g, (w + 1) / 2);
+        return new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{
+                new android.graphics.drawable.InsetDrawable(g, (w + 1) / 2), look.border(18, w + 1)});
     }
 
     /** OK: the camera full screen; the tile's own player goes first, so the camera serves one stream, not two. */
@@ -336,7 +346,7 @@ final class TapoHomeTile {
     void preview(TapoCameras.Cam c, Bitmap pic, boolean live) {
         cam = c;
         shows = true;
-        name.setText(c.label());
+        name.setText(c.name);
         still.setImageBitmap(pic);
         state = live ? LIVE : OFFLINE;
         paintState();

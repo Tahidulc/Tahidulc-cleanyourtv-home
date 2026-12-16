@@ -116,12 +116,15 @@ final class TapoAlert {
         row.setGravity(Gravity.BOTTOM);
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(l.brand(14), new LinearLayout.LayoutParams(-2, -2));
         TextView name = l.text(24, true, Color.WHITE);
-        name.setText(cam.label());
+        name.setText(cam.name);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setShadowLayer(l.px(6), 0, l.px(1), 0xCC000000);
-        col.addView(name, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams nameAt = new LinearLayout.LayoutParams(-1, -2);
+        nameAt.topMargin = l.px(5);
+        col.addView(name, nameAt);
         TextView said = l.text(17, false, 0xD9FFFFFF);
         said.setText(line(kind));
         said.setShadowLayer(l.px(4), 0, l.px(1), 0xCC000000);
@@ -153,6 +156,7 @@ final class TapoAlert {
         rl.leftMargin = rl.rightMargin = l.px(16);
         rl.bottomMargin = l.px(16);
         card.addView(row, rl);
+        card.setForeground(l.border(18, 0));
         return card;
     }
 
