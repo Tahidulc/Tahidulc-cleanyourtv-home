@@ -65,6 +65,19 @@ final class BoardDrop extends BoardSide {
     private long shownAt;
 
     private ScoreBoard.Drop drop;
+
+    /**
+     * A panel of its own (the stats, the match card's stats) or the line-ups: detailed, for the pop-up sound; every other
+     * alert (a goal, a card, a substitution, VAR, the minutes added) and the quick line after a card or a sub is quick.
+     */
+    @Override protected boolean detailed() {
+        return detailed(drop);
+    }
+
+    /** Pure: whether d is a detailed pop-up (above). */
+    static boolean detailed(ScoreBoard.Drop d) {
+        return d != null && !d.quick && (d.panel != null || d.lineups);
+    }
     /** The alert this one turned from in place (a VAR check into its decision), and its page, while the turn goes on. */
     private ScoreBoard.Drop prevDrop;
     private int prevPage;
@@ -205,7 +218,7 @@ final class BoardDrop extends BoardSide {
     private void growDown() {
         if (!isOut() || !explained(drop) || panel <= 0) return;
         if (growing != null) growing.cancel();
-        swish();
+        pageSwish();
         ValueAnimator va = ValueAnimator.ofFloat(grow, 1f);
         va.setDuration(GROW_MS);
         va.addUpdateListener(a -> {
@@ -422,7 +435,7 @@ final class BoardDrop extends BoardSide {
         if (running != null) running.cancel();
         page = 1;
         pageAt = android.os.SystemClock.uptimeMillis();
-        swish();
+        pageSwish();
         // The players crossing over (off, then on): the Lab's swap's quiet sound with the page's swish.
         if (drop.subs != null) labSound(com.gathin.broadcast.Sfx.SWAP);
         run = 0f;
@@ -502,7 +515,7 @@ final class BoardDrop extends BoardSide {
         if (!isOut() || lt == null || page >= lt.pageCount() - 1) return;
         ltPrev = null;
         page++;
-        swish();
+        pageSwish();
         if (turning != null) turning.cancel();
         ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
         va.setDuration(LowerThird.turnMs(lt, page));

@@ -36,6 +36,11 @@ public final class MatchCardView extends View {
      * tiers' fade.
      */
     public void play(MatchCard.Frames f, boolean plain, Runnable swish, Runnable then) {
+        play(f, plain, swish, swish, then);
+    }
+
+    /** f played now: swishIn() as it opens, swishOut() as it fades, then() once it has gone. */
+    public void play(MatchCard.Frames f, boolean plain, Runnable swishIn, Runnable swishOut, Runnable then) {
         stop();
         frames = f;
         this.plain = plain;
@@ -64,15 +69,14 @@ public final class MatchCardView extends View {
             }
         });
         run = va;
-        if (swish != null) {
-            postDelayed(swish, plain ? 0 : MatchCard.OPEN_MS);
-            postDelayed(swish, MatchCard.FADE_MS);
-        }
-        swishRun = swish;
+        if (swishIn != null) postDelayed(swishIn, plain ? 0 : MatchCard.OPEN_MS);
+        if (swishOut != null) postDelayed(swishOut, MatchCard.FADE_MS);
+        swishRun = swishIn;
+        swishOutRun = swishOut;
         va.start();
     }
 
-    private Runnable swishRun;
+    private Runnable swishRun, swishOutRun;
 
     /** Shown at once at ms into its run (previews). */
     public void showAt(MatchCard.Frames f, long ms) {
@@ -93,6 +97,10 @@ public final class MatchCardView extends View {
             removeCallbacks(swishRun);
             swishRun = null;
         }
+        if (swishOutRun != null) {
+            removeCallbacks(swishOutRun);
+            swishOutRun = null;
+        }
         MatchCard.Frames f = frames;
         frames = null;
         done = null;
@@ -107,6 +115,7 @@ public final class MatchCardView extends View {
         done = null;
         run = null;
         swishRun = null;
+        swishOutRun = null;
         setVisibility(GONE);
         setAlpha(1f);
         if (f != null) f.recycle();

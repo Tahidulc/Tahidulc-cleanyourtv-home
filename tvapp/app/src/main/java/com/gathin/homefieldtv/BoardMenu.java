@@ -116,6 +116,8 @@ final class BoardMenu extends View {
         String notifyLook = com.gathin.broadcast.PopUps.lookWords(com.gathin.broadcast.PopUps.LOOK_BROADCAST);
         /** The match card before kick-off, at half time and at full time, its stats after it (MatchCard), on unless off. */
         boolean matchCard = true;
+        /** The pop-up sound, in words (Sfx.popWords: Mixed, the default, or Rush, Matchday or Whoosh for all). */
+        String popSound = com.gathin.broadcast.Sfx.popWords(com.gathin.broadcast.Sfx.POP_DEFAULT);
         /** Up by hand, in words (BoardPrefs.handWords). */
         String hand = "Off";
         /** The goal animation chosen, in words (GoalLooks.name). */
@@ -154,8 +156,10 @@ final class BoardMenu extends View {
             // the pop-ups' look on screen (PopUps.LOOKS), and the match card with its stats (MatchCard)
             M_NOTIFY_LOOK = 63, M_MATCH_CARD = 64,
             // the card reveal at the match card's moments: the fixture poster or the classic card (FixturePosters)
-            M_REVEAL = 65;
-    static final int LINES = 66;
+            M_REVEAL = 65,
+            // the pop-up sound as a pop-out comes in and goes out (Sfx.POP_SOUNDS)
+            M_POP_SOUND = 66;
+    static final int LINES = 67;
 
     // ---- where each setting is ------------------------------------------------------------------------------------------
 
@@ -175,7 +179,7 @@ final class BoardMenu extends View {
     /** Each page's rows, in order (the two editors' first row is their card's own line). */
     static final int[][] PAGES = {
             {M_NOTIFY, M_NOTIFY_AT, M_NOTIFY_SIZE, M_NOTIFY_LOOK, M_VAR, M_POPUPS, M_GOAL, M_ALERTS, M_COMING_UP},
-            {M_SOUND, M_SWISH},
+            {M_SOUND, M_SWISH, M_POP_SOUND},
             {M_PREKICK, M_MATCH_CARD, M_REVEAL, M_LINEUPS, M_PREDICT, M_ASK},
             {M_STATS, M_STAT_PICK, M_SPOT, M_BANS, M_AGG, M_REPLAY, M_TICKER, M_UPNEXT, M_LIVE_TABLE, M_MATCH},
             {M_FULLTIME, M_FT_CARD},
@@ -422,6 +426,7 @@ final class BoardMenu extends View {
             case M_GOAL: return "Goal animation";
             case M_SOUND: return "Goal sound";
             case M_SWISH: return "Swishes";
+            case M_POP_SOUND: return "Pop-up sound";
             case M_FULLTIME: return "Full-time table and stats";
             case M_STATS: return "Stats beside the scoreboard";
             case M_STAT_PICK: return "Stats to show";
@@ -477,6 +482,7 @@ final class BoardMenu extends View {
             case M_POPUPS: return m.popups;
             case M_GOAL: return m.goalLook;
             case M_SOUND: return m.sound;
+            case M_POP_SOUND: return m.popSound;
             case M_STAT_PICK: return m.statName + ": " + onOff(m.statOn);
             case M_MYTEAM: return m.myTeam;
             default: return kind(line) == SWITCH ? onOff(switchOn(m, line)) : "";
@@ -534,6 +540,7 @@ final class BoardMenu extends View {
             case M_GOAL: return "On the board, for the goals to come";
             case M_SOUND: return "It plays as it is chosen";
             case M_SWISH: return "As things slide out, and on a new score";
+            case M_POP_SOUND: return m.swish ? "As a pop-up comes in and goes out" : "Only with Swishes on";
             case M_FULLTIME: return "When the game ends";
             case M_STATS: return "A few times a game, in step with your picture";
             case M_STAT_PICK: return "Left and Right choose, OK turns it on or off";
@@ -627,7 +634,8 @@ final class BoardMenu extends View {
                 "Logo cover only in matches:  ‹  " + onOff(m.coverMatches) + "  ›",
                 "Pop-up look:  ‹  " + m.notifyLook + "  ›" + (m.notifyScreen ? "" : "  ·  only with Pop up on screen"),
                 "Match card:  ‹  " + onOff(m.matchCard) + "  ›  ·  before kick-off, half time and full time, then the stats",
-                "Card reveal:  ‹  " + com.gathin.broadcast.FixturePosters.words(m.reveal) + "  ›  ·  the fixture poster, or the classic match card"};
+                "Card reveal:  ‹  " + com.gathin.broadcast.FixturePosters.words(m.reveal) + "  ›  ·  the fixture poster, or the classic match card",
+                "Pop-up sound:  ‹  " + m.popSound + "  ›" + (m.swish ? "  ·  as a pop-up comes in and goes out" : "  ·  only with Swishes on")};
     }
 
     private static String onOff(boolean on) {

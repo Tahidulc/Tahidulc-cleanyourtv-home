@@ -222,8 +222,34 @@ abstract class BoardSide extends View {
     /**
      * The line-ups' tab swish, panned to where it is on the screen, for each of its moves: out from under the board, each
      * turn of its pages (the next stat, the alert's next page, the second eleven) and back in. Not with the switch off.
+     * The pop-up sound chosen (PlayerIntro.popSound): its coming-in sound for these, its going-out one going back in.
      */
     protected void swish() {
+        swish(true);
+    }
+
+    /**
+     * Whether what it shows now is a detailed pop-up, one that stays up to be read (the stats, the line-ups), for the
+     * pop-up sound chosen (Mixed: Rush for these, the swish for the quick ones); quick unless it says so.
+     */
+    protected boolean detailed() {
+        return false;
+    }
+
+    /** The swish as it comes out (in: the pop-up sound's coming in) or goes back in under the board. */
+    protected void swish(boolean in) {
+        swishAs(detailed(), in);
+    }
+
+    /**
+     * A turn of its pages (the next stat, an alert's next page, an explanation growing down): the quick pop-up's sound,
+     * so a detailed one's long Rush in Mixed is heard once as it comes out, not again at every turn.
+     */
+    protected void pageSwish() {
+        swishAs(false, true);
+    }
+
+    private void swishAs(boolean detailed, boolean in) {
         if (!PlayerIntro.swishOn(getContext())) return;
         int[] at = new int[2];
         getLocationOnScreen(at);
@@ -233,7 +259,7 @@ abstract class BoardSide extends View {
         float gain = detached ? com.gathin.broadcast.PopUps.gain(com.gathin.broadcast.Sfx.level) : 0.7f;
         swishes++;
         swishGain = gain;
-        com.gathin.broadcast.Sfx.play(getContext(), com.gathin.broadcast.Sfx.SWISH, pan, gain);
+        com.gathin.broadcast.Sfx.play(getContext(), PlayerIntro.popSfx(getContext(), detailed, in), pan, gain);
     }
 
     /** Back in under the board; then() once it is away (at once if it is): waiting ones run in turn. */
@@ -249,8 +275,8 @@ abstract class BoardSide extends View {
             then.run();
         };
         onFolding();
-        // A swish going back in too, once (not again for a fold asked for while it is already on its way).
-        if (!goingIn) swish();
+        // A swish going back in too, once (not again for a fold asked for while it is already on its way): the going-out sound.
+        if (!goingIn) swish(false);
         goingIn = true;
         to(0f, () -> {
             goingIn = false;

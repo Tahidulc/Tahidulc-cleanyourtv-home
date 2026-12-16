@@ -377,7 +377,7 @@ public class BoardMenuTest {
                 "The scorer's shirt in 3D", "Minutes added stay out", "Sponsor strap under alerts", "FotMob stats and pictures",
                 act.getString(R.string.lab_stats_title),
                 // the goal's animation, sounds
-                "Goal animation", "A swish as things slide out", "A swish on a new score", "Goal sound",
+                "Goal animation", "A swish as things slide out", "Pop-up sound", "A swish on a new score", "Goal sound",
                 // the channel's own scoreboard
                 "Cover it", "Away in its replays", act.getString(R.string.live_bug_pop_outs_short), "Read its clock and score",
                 // ad breaks

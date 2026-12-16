@@ -117,4 +117,17 @@ public class PopUpsSyncTest {
         assertEquals("board.notify.look", PopUps.SYNC_LOOK);
         assertEquals("board.matchcard", com.gathin.broadcast.MatchCard.SYNC);
     }
+
+    /** The pop-up sound goes and comes back as the other board settings do. */
+    @Test public void thePopUpSoundIsSynced() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        board().edit().clear().commit();
+        assertFalse("the default: not said", TvSettingsList.read(c).containsKey(com.gathin.broadcast.Sfx.SYNC_POP));
+        board().edit().putString(com.gathin.broadcast.Sfx.KEY_POP, com.gathin.broadcast.Sfx.POP_WHOOSH).commit();
+        assertEquals("whoosh", TvSettingsList.read(c).get("board.pop.sound").optString("v"));
+        board().edit().clear().commit();
+        TvSettingsList.write(c, Arrays.asList(item("board.pop.sound", "matchday", "s")));
+        assertEquals("matchday", board().getString("pop_sound", null));
+        board().edit().clear().commit();
+    }
 }

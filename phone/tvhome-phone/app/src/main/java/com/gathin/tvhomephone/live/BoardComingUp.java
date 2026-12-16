@@ -74,6 +74,7 @@ final class BoardComingUp {
         if (now - lastAt < 1_000L) return;
         lastAt = now;
         view.setSound(PlayerIntro.swishOn(c));
+        view.setPopSound(PlayerIntro.popSound(c));
         view.setStill(com.gathin.tvhomephone.glass.Motion.reduced(c));
         if (view.isOut()) {
             if (!host.clear()) view.gone();

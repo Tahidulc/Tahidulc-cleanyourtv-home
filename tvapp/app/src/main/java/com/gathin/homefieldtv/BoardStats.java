@@ -113,9 +113,26 @@ final class BoardStats extends BoardSide {
         return look.light ? BoardDrop.legible(c, true) : visible(c);
     }
 
+    /** What is out is the quick line after a card or a substitution (SideStats.afterCard, afterSubs). */
+    private boolean quick;
+
+    /**
+     * The stats pages: detailed pop-ups, read while they stay up (the pop-up sound's Rush in Mixed); the quick line after
+     * a card or a substitution a quick one (the swish).
+     */
+    @Override protected boolean detailed() {
+        return !quick;
+    }
+
     /** Out with these {name, home, away[, kind, ...]}, one after another, then back in. */
     void show(List<String[]> list) {
+        show(list, false);
+    }
+
+    /** Out with these; quick: the quick line after a card or a substitution, a quick pop-up for its sound. */
+    void show(List<String[]> list, boolean quick) {
         if (list == null || list.isEmpty()) return;
+        this.quick = quick;
         removeCallbacks(nextOne);
         if (turning != null) turning.cancel();
         take(list);
@@ -177,7 +194,7 @@ final class BoardStats extends BoardSide {
         }
         at++;
         itemAt = android.os.SystemClock.uptimeMillis() + TURN_MS / 2;
-        swish();
+        pageSwish();
         if (turning != null) turning.cancel();
         ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
         va.setDuration(TURN_MS);

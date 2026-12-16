@@ -181,7 +181,7 @@ final class BoardUnder extends View {
             gone();
             return;
         }
-        swish();
+        swish(false);
         to(0f, () -> {
             setVisibility(GONE);
             mode = NONE;
@@ -197,14 +197,14 @@ final class BoardUnder extends View {
         setVisibility(GONE);
     }
 
-    /** The scoreboard's swish, panned to where it is on the screen (not with the switch off). */
-    private void swish() {
+    /** The scoreboard's swish as it comes down (in) or goes back up: the pop-up sound chosen, panned to where it is on the screen (not with the switch off). */
+    private void swish(boolean in) {
         if (!PlayerIntro.swishOn(getContext())) return;
         int[] at = new int[2];
         getLocationOnScreen(at);
         int sw = getResources().getDisplayMetrics().widthPixels;
         float pan = sw > 0 ? Math.max(-0.6f, Math.min(0.6f, ((at[0] + getWidth() / 2f) / sw * 2f - 1f) * 0.6f)) : 0f;
-        com.gathin.broadcast.Sfx.play(getContext(), com.gathin.broadcast.Sfx.SWISH, pan, 0.7f);
+        com.gathin.broadcast.Sfx.play(getContext(), PlayerIntro.popSfx(getContext(), false, in), pan, 0.7f);
     }
 
     private void show(int m) {
@@ -215,7 +215,7 @@ final class BoardUnder extends View {
             want = m;
             to(0f, () -> {
                 mode = m;
-                swish();
+                swish(true);
                 to(1f, null);
             });
             return;
@@ -224,7 +224,7 @@ final class BoardUnder extends View {
         want = m;
         mode = m;
         setVisibility(VISIBLE);
-        if (from) swish();
+        if (from) swish(true);
         to(1f, null);
     }
 

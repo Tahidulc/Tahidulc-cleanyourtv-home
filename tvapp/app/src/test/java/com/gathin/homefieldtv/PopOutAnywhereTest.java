@@ -318,6 +318,27 @@ public class PopOutAnywhereTest {
         assertSame(d, l.drop.showing());
         assertEquals("a swish on its way in", was + 1, l.drop.swishes);
         assertEquals(BoardLayer.popupGain(com.gathin.broadcast.Sfx.level), l.drop.swishGain, 1e-4f);
+        // a card is a quick pop-up: the swish, as before, in the default Mixed; a stats page is a detailed one: Rush
+        assertFalse(l.drop.detailed());
+        assertEquals(com.gathin.broadcast.Sfx.SWISH, l.drop.swishSound);
+        BoardStats stats = new BoardStats(app);
+        assertTrue(stats.detailed());
+        stats.show(java.util.Collections.singletonList(new String[]{"Possession", "55", "45", "bar"}), true);
+        assertFalse("the quick line after a card: quick", stats.detailed());
+        stats.show(java.util.Collections.singletonList(new String[]{"Possession", "55", "45", "bar"}));
+        assertTrue(stats.detailed());
+        // the stats as a broadcast panel, the line-ups: detailed; the quick line as a panel, a card, a goal: quick
+        BoardDrop.Drop panel = new BoardDrop.Drop();
+        panel.panel = com.gathin.broadcast.BroadcastPop.panel("Match stats", "", null, null, null, "eng.1", "");
+        assertTrue(BoardDrop.detailed(panel));
+        panel.quick = true;
+        assertFalse(BoardDrop.detailed(panel));
+        BoardDrop.Drop lineups = new BoardDrop.Drop();
+        lineups.lineups = true;
+        assertTrue(BoardDrop.detailed(lineups));
+        assertFalse(BoardDrop.detailed(d));
+        assertEquals(com.gathin.broadcast.Sfx.RUSH_IN, BoardPrefs.popSfx(app, BoardDrop.detailed(lineups), true));
+        assertEquals(com.gathin.broadcast.Sfx.SWISH, BoardPrefs.popSfx(app, BoardDrop.detailed(d), true));
         // whole and opaque as it unfolds (no fade), half way through its unfolding at about half its time
         // Whole and opaque as it unfolds (no fade), over the board's own slide time.
         assertEquals(PopUps.UNFOLD_MS, l.drop.moveMs());

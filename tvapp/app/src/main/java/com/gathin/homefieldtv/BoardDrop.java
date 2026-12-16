@@ -37,6 +37,8 @@ final class BoardDrop extends BoardSide {
         int homeColour, awayColour, side;
         /** Both starting elevens, the home side's in line and the away side's in line2, each led by its club and shape. */
         boolean lineups;
+        /** A panel saying the quick line after a card or a substitution: a quick pop-up for its sound, not a detailed one. */
+        boolean quick;
         /** The board's own game: the board beside it already shows the clubs and the score. */
         boolean own;
         /** Handed over by the TV launcher (BoardInbox): already through the family's Notifications switches there. */
@@ -141,6 +143,19 @@ final class BoardDrop extends BoardSide {
     private long shownAt;
 
     private Drop drop;
+
+    /**
+     * A panel of its own (the stats, the match card's stats) or the line-ups: detailed, for the pop-up sound; every other
+     * alert (a goal, a card, a substitution, VAR, the minutes added) and the quick line after a card or a sub is quick.
+     */
+    @Override protected boolean detailed() {
+        return detailed(drop);
+    }
+
+    /** Pure: whether d is a detailed pop-up (above). */
+    static boolean detailed(Drop d) {
+        return d != null && !d.quick && (d.panel != null || d.lineups);
+    }
     /** The alert this one turned from in place (a VAR check into its decision), and its page, while the turn goes on. */
     private Drop prevDrop;
     private int prevPage;
@@ -283,7 +298,7 @@ final class BoardDrop extends BoardSide {
     private void growDown() {
         if (!isOut() || !explained(drop) || panel <= 0) return;
         if (growing != null) growing.cancel();
-        swish();
+        pageSwish();
         ValueAnimator va = ValueAnimator.ofFloat(grow, 1f);
         va.setDuration(GROW_MS);
         va.addUpdateListener(a -> {
@@ -524,7 +539,7 @@ final class BoardDrop extends BoardSide {
         if (!isOut() || drop == null || page >= pages(drop) - 1) return;
         if (running != null) running.cancel();
         page++;
-        swish();
+        pageSwish();
         run = 0f;
         pageAt = android.os.SystemClock.uptimeMillis() + TURN_MS / 2;
         // A substitution turning from the players off to those on: the swap's quiet crossing.
@@ -606,7 +621,7 @@ final class BoardDrop extends BoardSide {
         if (!isOut() || lt == null || page >= lt.pageCount() - 1) return;
         ltPrev = null;
         page++;
-        swish();
+        pageSwish();
         if (turning != null) turning.cancel();
         ValueAnimator va = ValueAnimator.ofFloat(0f, 1f);
         va.setDuration(LowerThird.turnMs(lt, page));

@@ -47,7 +47,7 @@ final class ComingUpCard extends Screen {
     }
 
     @Override void opening() {
-        if (BoardPrefs.swishOn(tv)) Sfx.play(tv, Sfx.SWISH, 0.4f, 0.7f);
+        if (BoardPrefs.swishOn(tv)) Sfx.play(tv, BoardPrefs.popSfx(tv, true, true), 0.4f, 0.7f);
         h.postDelayed(gone, ReminderCard.SHOW_MS);
     }
 

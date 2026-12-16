@@ -55,6 +55,11 @@ final class BoardStatsRun {
         /** These out beside the board (or under it, with no room beside), sized for them. */
         void out(List<String[]> pick);
 
+        /** The quick line after a card or a substitution out as out() puts the stats: a quick pop-up for its sound. */
+        default void outQuick(List<String[]> pick) {
+            out(pick);
+        }
+
         /** A player's picture by his name and club, off the main thread; then() on the main thread with it (null: none). */
         void face(String name, String club, java.util.function.Consumer<Bitmap> then);
     }
@@ -164,7 +169,7 @@ final class BoardStatsRun {
         if (line == null) return false;
         List<String[]> one = new ArrayList<>();
         one.add(line);
-        if (!show(one)) return false;
+        if (!show(one, true)) return false;
         quickAt = now;
         quicksShown++;
         return true;
@@ -183,6 +188,11 @@ final class BoardStatsRun {
 
     /** These out now, each under its own switch (false: none left). */
     private boolean show(List<String[]> pick) {
+        return show(pick, false);
+    }
+
+    /** These out now (quick: the quick line after a card or a substitution), each under its own switch (false: none left). */
+    private boolean show(List<String[]> pick, boolean quick) {
         List<String[]> out = filter(pick);
         if (out.isEmpty()) return false;
         Game g = host.game();
@@ -191,7 +201,8 @@ final class BoardStatsRun {
             String name = s[5];
             host.face(name, "2".equals(s[4]) ? g.awayName : g.homeName, b -> view.photo(name, b));
         }
-        host.out(out);
+        if (quick) host.outQuick(out);
+        else host.out(out);
         return true;
     }
 

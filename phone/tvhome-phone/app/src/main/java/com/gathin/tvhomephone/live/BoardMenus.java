@@ -162,6 +162,10 @@ final class BoardMenus {
                 PlayerIntro.goalSound(c), k -> PlayerIntro.setGoalSound(c, k));
         m.toggle(sd, "A swish as things slide out", "The scorer, the stats, an alert: out and back in", PlayerIntro.swishOn(c),
                 on -> PlayerIntro.setSwishOn(c, on));
+        // which sound they come in and go out with: Mixed (the default: Rush for stats, line-ups and Coming up, the swish for
+        // the quick ones), or Rush, Matchday or the whoosh for all
+        m.choice(sd, "Pop-up sound", "Mixed: Rush for stats, line-ups and Coming up, the swish for goals, cards and alerts", com.gathin.broadcast.Sfx.POP_SOUNDS,
+                com.gathin.broadcast.Sfx.POP_SOUND_NAMES, PlayerIntro.popSound(c), k -> PlayerIntro.setPopSound(c, k));
         m.toggle(sd, "A swish on a new score", "Every look", PlayerIntro.scoreSwishOn(c), on -> PlayerIntro.setScoreSwishOn(c, on));
 
         LinearLayout before = m.section("Before kick-off", EVERY);

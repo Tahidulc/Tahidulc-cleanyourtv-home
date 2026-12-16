@@ -101,4 +101,21 @@ public class PopUpsSyncTest {
         assertEquals(PopUps.LOOK_BROADCAST, board().getString(PopUps.KEY_LOOK, null));
         assertFalse(board().getBoolean(com.gathin.broadcast.MatchCard.KEY, true));
     }
+
+    /** The pop-up sound goes and comes back as the other board settings do, kept beside the swish's switch. */
+    @Test public void thePopUpSoundGoesAndComesBack() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        SharedPreferences intro = c.getSharedPreferences("classic_intro", Context.MODE_PRIVATE);
+        try {
+            intro.edit().clear().commit();
+            assertFalse("the default: not said", SyncSettingsList.read(c).containsKey(com.gathin.broadcast.Sfx.SYNC_POP));
+            intro.edit().putString(com.gathin.broadcast.Sfx.KEY_POP, com.gathin.broadcast.Sfx.POP_WHOOSH).commit();
+            assertEquals("whoosh", SyncSettingsList.read(c).get("board.pop.sound").getString("v"));
+            intro.edit().clear().commit();
+            SyncSettingsList.write(c, Arrays.asList(item("board.pop.sound", "matchday", "s")));
+            assertEquals("matchday", intro.getString("pop_sound", null));
+        } finally {
+            intro.edit().clear().commit();
+        }
+    }
 }

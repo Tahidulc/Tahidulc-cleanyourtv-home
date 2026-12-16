@@ -25,6 +25,71 @@ public final class Sfx {
     private static final String TAG = "Sfx";
     /** The line-ups' tab swish. */
     public static final String SWISH = "swish-tab";
+    /**
+     * The owner's own pop-up sounds (made at the swish's loudness), each a pair: as a pop-out comes in and as it goes out.
+     * Rush (2.8 s in, its loudest about 1.1 s in; 0.85 s out) and Matchday (3.3 s in, its loudest about 0.8 s in; 0.87 s
+     * out). Played in the swish's place, at its gain and pan, as the pop-up sound chosen has it (POP_SOUNDS).
+     */
+    public static final String RUSH_IN = "rush-in", RUSH_OUT = "rush-out";
+    public static final String MATCHDAY_IN = "matchday-in", MATCHDAY_OUT = "matchday-out";
+    /**
+     * The pop-up sound chosen (a pop-out beside the board, a pop-up on screen, the line-ups, Coming up). Mixed, the
+     * default: Rush for the detailed pop-ups that stay up to be read (the stats pages and panels, the half-time and
+     * full-time stats, the line-ups, Coming up) and the tab swish for the quick ones (a goal, a card, a substitution, VAR,
+     * the minutes added, any other short alert). Or one for all: Rush, Matchday, or Whoosh (the tab swish, as before).
+     * Synced as board.pop.sound; the swish's own switch still mutes it.
+     */
+    public static final String POP_MIXED = "mixed", POP_RUSH = "rush", POP_MATCHDAY = "matchday", POP_WHOOSH = "whoosh";
+    public static final String[] POP_SOUNDS = {POP_MIXED, POP_RUSH, POP_MATCHDAY, POP_WHOOSH};
+    public static final String[] POP_SOUND_NAMES = {"Mixed", "Rush for all", "Matchday for all", "Whoosh for all"};
+    /** The pop-up sound unless another is chosen. */
+    public static final String POP_DEFAULT = POP_MIXED;
+    public static final String SYNC_POP = "board.pop.sound", KEY_POP = "pop_sound";
+    /** Every pop-up sound there is. */
+    public static final String[] POPS = {SWISH, RUSH_IN, RUSH_OUT, MATCHDAY_IN, MATCHDAY_OUT};
+
+    private static int popIndex(String setting) {
+        for (int i = 0; i < POP_SOUNDS.length; i++) if (POP_SOUNDS[i].equals(setting)) return i;
+        return 0;
+    }
+
+    /** Pure: a pop-up sound setting as one known (Mixed for none or one not known). */
+    public static String popSetting(String setting) {
+        return POP_SOUNDS[popIndex(setting)];
+    }
+
+    /**
+     * Pure: the sound a pop-out plays as it comes in (in) or goes out, for the pop-up sound setting: detailed, a pop-up
+     * that stays up to be read (stats, line-ups, Coming up); else a quick one (a goal, a card, an alert).
+     */
+    public static String popSound(String setting, boolean detailed, boolean in) {
+        switch (popSetting(setting)) {
+            case POP_WHOOSH: return SWISH;
+            case POP_MATCHDAY: return in ? MATCHDAY_IN : MATCHDAY_OUT;
+            case POP_RUSH: return in ? RUSH_IN : RUSH_OUT;
+            default: return detailed ? (in ? RUSH_IN : RUSH_OUT) : SWISH;
+        }
+    }
+
+    /** Pure: the sounds a setting can play, to warm ahead of their first moment. */
+    public static String[] popWarm(String setting) {
+        switch (popSetting(setting)) {
+            case POP_WHOOSH: return new String[]{SWISH};
+            case POP_MATCHDAY: return new String[]{SWISH, MATCHDAY_IN, MATCHDAY_OUT};
+            default: return new String[]{SWISH, RUSH_IN, RUSH_OUT};
+        }
+    }
+
+    /** Pure: the pop-up sound setting's name as offered. */
+    public static String popWords(String setting) {
+        return POP_SOUND_NAMES[popIndex(setting)];
+    }
+
+    /** Pure: the pop-up sound setting step (1 or -1) away, round. */
+    public static String nextPop(String setting, int step) {
+        return POP_SOUNDS[Math.floorMod(popIndex(setting) + step, POP_SOUNDS.length)];
+    }
+
     /** The family's own swish (a stock sound they picked), as a goal's new score comes out from under its band. */
     public static final String SCORE = "score-swish";
     /** Its loudest moment, in ms from its start: put on the new score's pop. */

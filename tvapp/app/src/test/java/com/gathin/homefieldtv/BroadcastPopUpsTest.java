@@ -90,6 +90,51 @@ public class BroadcastPopUpsTest {
         assertFalse(BoardPrefs.matchCardOn(c));
     }
 
+    /**
+     * The pop-up sound: Mixed unless another is chosen (a stats page Rush, a card the swish), in the Sound page beside the
+     * swishes; each "for all" overrides the kind.
+     */
+    @Test public void thePopUpSoundIsMixedUnlessOneIsChosenForAll() {
+        Context c = app();
+        assertEquals(com.gathin.broadcast.Sfx.POP_MIXED, BoardPrefs.popSound(c));
+        assertEquals(com.gathin.broadcast.Sfx.RUSH_IN, BoardPrefs.popSfx(c, true, true));
+        assertEquals(com.gathin.broadcast.Sfx.RUSH_OUT, BoardPrefs.popSfx(c, true, false));
+        assertEquals(com.gathin.broadcast.Sfx.SWISH, BoardPrefs.popSfx(c, false, true));
+        assertEquals(com.gathin.broadcast.Sfx.SWISH, BoardPrefs.popSfx(c, false, false));
+        assertEquals("Mixed", new BoardMenu.MenuState().popSound);
+        assertEquals("Sound", BoardMenu.where(BoardMenu.M_POP_SOUND));
+        assertEquals(BoardMenu.CHOICE, BoardMenu.kind(BoardMenu.M_POP_SOUND));
+        BoardPrefs.setPopSound(c, com.gathin.broadcast.Sfx.POP_WHOOSH);
+        assertEquals(com.gathin.broadcast.Sfx.SWISH, BoardPrefs.popSfx(c, true, true));
+        assertEquals(com.gathin.broadcast.Sfx.SWISH, BoardPrefs.popSfx(c, true, false));
+        BoardPrefs.setPopSound(c, com.gathin.broadcast.Sfx.POP_RUSH);
+        assertEquals(com.gathin.broadcast.Sfx.RUSH_IN, BoardPrefs.popSfx(c, false, true));
+        BoardPrefs.setPopSound(c, com.gathin.broadcast.Sfx.POP_MATCHDAY);
+        assertEquals(com.gathin.broadcast.Sfx.MATCHDAY_IN, BoardPrefs.popSfx(c, false, true));
+        assertEquals(com.gathin.broadcast.Sfx.MATCHDAY_OUT, BoardPrefs.popSfx(c, true, false));
+        BoardPrefs.setPopSound(c, null);
+        assertEquals(com.gathin.broadcast.Sfx.POP_MIXED, BoardPrefs.popSound(c));
+    }
+
+    /**
+     * A detailed pop-out (the stats) is heard with Rush once as it comes out; each turn of its pages has the quick swish,
+     * so the long sound isn't played again at every page (Mixed). With one sound for all, its turns have that sound.
+     */
+    @Test public void aDetailedPopOutsPagesTurnWithTheQuickSwish() {
+        Context c = app();
+        BoardPrefs.setPopSound(c, null);
+        BoardStats v = new BoardStats(c);
+        assertTrue(v.detailed());
+        v.swish(true);
+        assertEquals(com.gathin.broadcast.Sfx.RUSH_IN, v.swishSound);
+        v.pageSwish();
+        assertEquals(com.gathin.broadcast.Sfx.SWISH, v.swishSound);
+        BoardPrefs.setPopSound(c, com.gathin.broadcast.Sfx.POP_MATCHDAY);
+        v.pageSwish();
+        assertEquals(com.gathin.broadcast.Sfx.MATCHDAY_IN, v.swishSound);
+        BoardPrefs.setPopSound(c, null);
+    }
+
     @Test public void theLineupsKeepTheirBarAndPanelsAlwaysPopUp() {
         BoardDrop.Drop lineups = new BoardDrop.Drop();
         lineups.lineups = true;
