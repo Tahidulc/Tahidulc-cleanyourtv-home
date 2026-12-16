@@ -20,7 +20,7 @@ public final class IntroKeys {
         return of(CompBug.forGame(slug, name));
     }
 
-    /** The intro's name for a competition, or null for none. */
+    /** The intro's name for a competition (FALLBACK for one with none of its own), or null for no competition. */
     public static String of(CompBug.Kind k) {
         if (k == null) return null;
         switch (k) {
@@ -32,7 +32,8 @@ public final class IntroKeys {
             case SERIEA: return "seriea";
             case BUNDESLIGA: return "bundesliga";
             case FACUP: return "facup";
-            default: return null;
+            // a competition with no intro of its own (the League Cup, the EFL, others): one of those made stands in
+            default: return FALLBACK;
         }
     }
 }

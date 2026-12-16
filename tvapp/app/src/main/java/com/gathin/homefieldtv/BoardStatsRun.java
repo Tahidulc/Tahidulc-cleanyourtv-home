@@ -60,6 +60,14 @@ final class BoardStatsRun {
             out(pick);
         }
 
+        /**
+         * The pop-ups on screen in the broadcast look: the stats come only at their moments there, as one panel each,
+         * never a page after a goal (the goal's own pop-up says it).
+         */
+        default boolean broadcastLook() {
+            return false;
+        }
+
         /** A player's picture by his name and club, off the main thread; then() on the main thread with it (null: none). */
         void face(String name, String club, java.util.function.Consumer<Bitmap> then);
     }
@@ -129,6 +137,7 @@ final class BoardStatsRun {
         Object[] q = goals.peekFirst();
         if (q != null && now >= (Long) q[1]) {
             goals.pollFirst();
+            if (host.broadcastLook()) return;
             java.util.Map<String, String[]> with = new java.util.HashMap<>();
             if (by != null) with.putAll(by);
             if (q[2] != null) with.put("This season", (String[]) q[2]);

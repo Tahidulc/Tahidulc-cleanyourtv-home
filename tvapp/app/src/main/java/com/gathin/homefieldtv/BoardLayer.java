@@ -2253,7 +2253,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     /** The stats as broadcast panels on screen, in line with the pop-ups (their figures together, who is on top its pitch). */
     private void statsPanels(List<String[]> pick, Game g, boolean quick) {
         String sub = full(g.homeName, g.home) + " v " + full(g.awayName, g.away);
-        for (Object[] o : com.gathin.broadcast.BroadcastPop.fromStats(pick)) {
+        // One panel a moment, like the scoreboard's other pop-ups: the figures, else who is on top (never both in a row).
+        List<Object[]> all = com.gathin.broadcast.BroadcastPop.fromStats(pick);
+        if (all.size() > 1) all = all.subList(0, 1);
+        for (Object[] o : all) {
             com.gathin.broadcast.BroadcastPop.Spec s;
             if ("areas".equals(o[0])) {
                 s = com.gathin.broadcast.BroadcastPop.areas(nz((String) o[1]).isEmpty() ? "Who's on top" : (String) o[1], sub, (int[]) o[3],
@@ -3589,6 +3592,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         @Override
         public void outQuick(List<String[]> pick) {
             statsOut(pick, true);
+        }
+
+        @Override
+        public boolean broadcastLook() {
+            return broadcastPops();
         }
 
         @Override

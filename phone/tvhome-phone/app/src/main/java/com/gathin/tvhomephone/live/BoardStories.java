@@ -73,7 +73,13 @@ final class BoardStories {
 
     /** A card's switch (Stories.KEY_*): on unless switched off. */
     static boolean on(Context c, String key) {
-        return prefs(c).getBoolean(key, true);
+        android.content.SharedPreferences p = prefs(c);
+        // The full-time summary in the middle (score, scorers, man of the match) off: the fixture poster says full time
+        // instead (asked for). Switched off once; on again only if chosen in the menu.
+        if (!p.getBoolean("story_ft_off_once", false)) {
+            p.edit().putBoolean(com.gathin.broadcast.Stories.KEY_FT, false).putBoolean("story_ft_off_once", true).apply();
+        }
+        return p.getBoolean(key, !com.gathin.broadcast.Stories.KEY_FT.equals(key));
     }
 
     static void setOn(Context c, String key, boolean on) {

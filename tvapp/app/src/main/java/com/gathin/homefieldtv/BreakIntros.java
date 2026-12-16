@@ -1209,5 +1209,7 @@ final class BreakIntros {
 
     private void note(String words) {
         Log.i(TAG, words);
+        // kept in the app's own log too (memlog.txt), so a break that came to nothing can be read back afterwards
+        MemLog.note(tv, "break " + words);
     }
 }
