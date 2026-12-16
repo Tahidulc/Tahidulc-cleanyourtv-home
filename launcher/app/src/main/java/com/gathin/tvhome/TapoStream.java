@@ -65,6 +65,8 @@ final class TapoStream {
         return pictured;
     }
 
+    /** Media3's RTSP source and load control are marked unstable API; the launcher pins Media3's version. */
+    @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
     void start() {
         release();
         if (never) return;
