@@ -23,7 +23,8 @@ import java.util.regex.Pattern;
  * words for it (its "caption" and its "alt"). A photo is his only when one of them names him first, as a member of his
  * club now ("Martin Odegaard of Arsenal celebrates ...", "Arsenal's Martin Odegaard ...", "Liverpool's German midfielder
  * #07 Florian Wirtz ..."), accents aside, and it was taken this season (since 1 July). The newest such photo is tried
- * first; ComingUpPhotos then wants his face in it, big enough never to be enlarged more than MAX_UP.
+ * first; ComingUpPhotos then wants his face in it, big enough never to be enlarged more than MAX_UP. Read from the club's
+ * news and its competitions' (feeds), each at its most (NEWS_MAX).
  */
 public final class ComingUpShots {
     private ComingUpShots() {}
@@ -48,6 +49,13 @@ public final class ComingUpShots {
             this.url = url;
             this.at = at;
             this.serial = serial(url);
+        }
+
+        /** The same photo with its words as a list of its own (merge adds to the first list's). */
+        Shot copy() {
+            Shot s = new Shot(url, at);
+            s.captions.addAll(captions);
+            return s;
         }
 
         @Override public String toString() {
@@ -119,25 +127,51 @@ public final class ComingUpShots {
 
     // ---- the feeds ---------------------------------------------------------------------------------------------------
 
+    /** The most articles ESPN's news gives at once (a higher limit still gives fifty; it has no pages). */
+    public static final int NEWS_MAX = 50;
+
+    /** The competitions a Premier League club plays in besides it this season: Europe and the two cups. */
+    static final List<String> PL_OTHERS = Arrays.asList("uefa.champions", "uefa.europa", "uefa.europa.conf", "eng.league_cup", "eng.fa");
+
     /** Pure: a club's news on ESPN in a league ("eng.1", "uefa.champions"), its newest fifty; "" for none. */
     public static String newsUrl(String league, String team) {
-        if (league == null || !league.matches("[a-z0-9._]{2,40}") || team == null || !team.trim().matches("\\d{1,7}")) return "";
-        return "https://site.api.espn.com/apis/site/v2/sports/soccer/" + league + "/news?team=" + team.trim() + "&limit=50";
+        if (!slug(league) || team == null || !team.trim().matches("\\d{1,7}")) return "";
+        return "https://site.api.espn.com/apis/site/v2/sports/soccer/" + league + "/news?team=" + team.trim() + "&limit=" + NEWS_MAX;
+    }
+
+    /** Pure: a competition's own news on ESPN (every club's), its newest fifty; "" for none. */
+    public static String leagueNewsUrl(String league) {
+        if (!slug(league)) return "";
+        return "https://site.api.espn.com/apis/site/v2/sports/soccer/" + league + "/news?limit=" + NEWS_MAX;
+    }
+
+    private static boolean slug(String league) {
+        return league != null && league.matches("[a-z0-9._]{2,40}");
     }
 
     /**
-     * Pure: where a club's photos are read: its news in the game's competition, and in the Premier League too for one of
-     * its clubs playing elsewhere (a European night, a cup): the two lists are mostly the same, each photo is kept once.
+     * Pure: where a club's photos are read, its own news first (the first: the one that must be read): its news in the
+     * game's competition (and in the Premier League for one of its clubs playing elsewhere, mostly the same list), then
+     * the competition's own news, and for a Premier League club the Premier League's, Europe's and the two cups'. Each
+     * photo is kept once (merge); a competition's news is read once for all its clubs a while (ComingUpPhotos).
      */
     public static List<String> feeds(String league, String team) {
         List<String> out = new ArrayList<>();
         String first = newsUrl(league, team);
-        if (!first.isEmpty()) out.add(first);
-        if (PlClubs.byEspnId(team == null ? "" : team.trim()) != null && !"eng.1".equals(league)) {
-            String pl = newsUrl("eng.1", team);
-            if (!pl.isEmpty() && !out.contains(pl)) out.add(pl);
+        if (first.isEmpty()) return out;
+        out.add(first);
+        boolean pl = PlClubs.byEspnId(team.trim()) != null;
+        if (pl && !"eng.1".equals(league)) add(out, newsUrl("eng.1", team));
+        add(out, leagueNewsUrl(league));
+        if (pl) {
+            add(out, leagueNewsUrl("eng.1"));
+            for (String other : PL_OTHERS) add(out, leagueNewsUrl(other));
         }
         return out;
+    }
+
+    private static void add(List<String> out, String url) {
+        if (!url.isEmpty() && !out.contains(url)) out.add(url);
     }
 
     /** Pure: a club's name in its ESPN roster ("Arsenal"); "" for none. */

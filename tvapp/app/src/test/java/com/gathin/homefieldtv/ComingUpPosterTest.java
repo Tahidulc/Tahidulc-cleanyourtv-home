@@ -287,6 +287,9 @@ public class ComingUpPosterTest {
             @Override public void closed() {
             }
         });
+        // laid out first: the posters' photos are ready at the size it draws them (ComingUpPhotos.ready)
+        v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+        v.layout(0, 0, w, h);
         assertTrue(v.show(list));
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
         v.layout(0, 0, w, h);

@@ -140,7 +140,7 @@ public final class ComingUp {
         public final List<String> homeOwn = new ArrayList<>(), awayOwn = new ArrayList<>();
         /**
          * Each side's photo as found (ComingUpPhotos.Found, put on the panel on the main thread), null while there is
-         * none: its crest stands in its half instead.
+         * none: a football game is then left off the posters (ComingUpPhotos.ready), another's crest stands in its half.
          */
         public Object homePhoto, awayPhoto;
 

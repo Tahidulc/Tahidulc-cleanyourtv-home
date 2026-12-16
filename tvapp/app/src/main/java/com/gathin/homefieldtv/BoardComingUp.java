@@ -93,7 +93,7 @@ final class BoardComingUp {
         Channel playing = host.playing();
         String watched = SportsData.FOOTBALL + ":" + g.id;
         boolean poster = view.posterLook();
-        int high = view.getHeight() > 0 ? view.getHeight() : tv.getResources().getDisplayMetrics().heightPixels;
+        float k = view.panelK();
         Exec.io(() -> {
             List<ComingUp.Panel> all;
             try {
@@ -101,12 +101,11 @@ final class BoardComingUp {
             } catch (RuntimeException e) {
                 all = Collections.emptyList();
             }
-            List<ComingUp.Panel> pick = ComingUp.pick(all, Collections.singleton(watched), System.currentTimeMillis(), ComingUp.MAX);
-            if (poster && !pick.isEmpty()) {
-                // the photos of the panels first in sight made ready here, so they come in with their faces
-                float k = high / 1080f * ComingUp.POP_SCALE;
-                ComingUpPhotos.warm(pick, ComingUp.ACROSS, k, ComingUpArt.RING * k);
-            }
+            // The posters: only the games with both players' match photos (never a crest in a player's place), their
+            // halves made here, so they come in with their faces; none: it doesn't come.
+            List<ComingUp.Panel> pick = ComingUp.pick(poster ? ComingUpPhotos.withPhotos(all) : all, Collections.singleton(watched),
+                    System.currentTimeMillis(), ComingUp.MAX);
+            if (poster && !pick.isEmpty()) ComingUpPhotos.warm(pick, pick.size(), k, ComingUpArt.RING * k);
             Exec.main(() -> {
                 reading = false;
                 Game now2 = host.game();
