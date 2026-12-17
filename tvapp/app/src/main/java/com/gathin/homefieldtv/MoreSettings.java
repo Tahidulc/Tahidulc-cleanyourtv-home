@@ -25,7 +25,7 @@ import java.util.Locale;
  * their own section names where there are several (SettingsScreen lists them all).
  *
  * <pre>
- *   general              Auto start app on boot · Start on · Back up data · Restore data › · Sync › · Remove everything
+ *   general              Auto start app on boot · Start on · Button sounds · Back up data · Restore data › · Sync › · Remove everything
  *   appearance           TV guide › · Player › · Groups › · Logos › · Font size · Color theme › · Home style (Editorial or
  *                        Classic: HomeStyle) · Posters · Programme times
  *                        · Performance (Automatic, Full or Light: Motion)
@@ -206,6 +206,7 @@ final class MoreSettings implements SettingsScreen.Pages {
             out.add(RowList.Row.item("do:overlay", "Allow it to open at start-up", "Android wants \"Display over other apps\" allowed first"));
         }
         out.add(pick("start", "Start on", START_NAMES[General.start(tv)]));
+        out.add(tog("buttonsounds", "Button sounds", "A click as OK is pressed, a sound as Back is", General.buttonSounds(tv)));
         BackupStore.Kept last = BackupStore.kept(tv, BackupStore.LAST);
         out.add(RowList.Row.item("do:backup", "Back up data", last == null ? "" : "Last: " + when(last.contents.made)
                 + (ExtraSettings.savedWhere().isEmpty() ? "" : "  ·  " + ExtraSettings.savedWhere())));
@@ -451,6 +452,7 @@ final class MoreSettings implements SettingsScreen.Pages {
     private void flip(String key) {
         switch (key) {
             case "boot": General.setOnBoot(tv, !General.onBoot(tv)); break;
+            case "buttonsounds": General.setButtonSounds(tv, !General.buttonSounds(tv)); break;
             case "logocovers": com.gathin.broadcast.CoverSpots.setOn(tv, !com.gathin.broadcast.CoverSpots.on(tv)); break;
             case "logocovermatches":
                 com.gathin.broadcast.CoverSpots.setMatchesOnly(tv, !com.gathin.broadcast.CoverSpots.matchesOnly(tv));

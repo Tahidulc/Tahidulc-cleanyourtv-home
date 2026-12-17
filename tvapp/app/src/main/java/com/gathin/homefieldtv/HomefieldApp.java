@@ -12,6 +12,8 @@ public final class HomefieldApp extends Application {
     @Override public void onCreate() {
         super.onCreate();
         Guard.install(this);
+        // Button sounds (Settings → General): OK's click and Back's sound on every screen, hooked as each one opens.
+        com.gathin.broadcast.ButtonSound.install(this, () -> com.gathin.homefieldtv.prefs.General.buttonSounds(this), null);
         com.gathin.homefieldtv.engine.UpdateLog.sink = line -> MemLog.note(this, line);
         // A start's timing (StartClock) too, behind its debug flag: debug builds, or log.tag.HomefieldStart set to DEBUG.
         com.gathin.homefieldtv.engine.StartClock.on = (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0

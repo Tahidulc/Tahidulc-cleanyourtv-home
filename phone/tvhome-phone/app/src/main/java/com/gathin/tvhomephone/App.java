@@ -28,6 +28,8 @@ public class App extends Application {
                 || android.util.Log.isLoggable(com.gathin.tvhomephone.live.StartClock.TAG, android.util.Log.DEBUG);
         // Each part's start-up (the sync client, the alerts), set up in their own packages.
         Startup.run(this);
+        // Button sounds (Settings › Appearance): a tap's click and the back sound on every screen, hooked as each opens.
+        com.gathin.broadcast.ButtonSound.install(this, () -> TapSounds.on(this), new TapSounds());
         com.gathin.tvhomephone.sports.Espn.wornKept(this);   // the kits named for today's games
     }
 }
