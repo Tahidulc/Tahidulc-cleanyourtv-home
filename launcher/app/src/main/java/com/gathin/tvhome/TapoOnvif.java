@@ -10,7 +10,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.HttpURLConnection;
 import java.net.Proxy;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -457,43 +456,96 @@ final class TapoOnvif {
 
     /** The connection a long pull is waiting on, so it can be cut from another thread (stop). */
     interface Holder {
-        void hold(HttpURLConnection c);
+        void hold(java.net.Socket c);
     }
 
-    /** One SOAP request, straight to the camera (never through a proxy), answered within readMs. */
+    /**
+     * One SOAP request, straight to the camera (never through a proxy), answered within readMs. Plain HTTP/1.1 over a
+     * socket: the camera speaks only plain HTTP on the home network, which Android's HTTP stack refuses for an app that
+     * allows no cleartext (the launcher keeps that rule for everything else); a socket to the camera is not covered by it.
+     */
     static Answer post(String url, String action, String envelope, int readMs, Holder holder) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(Proxy.NO_PROXY);
+        URL u = new URL(url);
+        if (!"http".equalsIgnoreCase(u.getProtocol())) throw new IOException("not http: " + u.getProtocol());
+        String host = u.getHost();
+        int port = u.getPort() > 0 ? u.getPort() : 80;
+        String path = u.getFile() == null || u.getFile().isEmpty() ? "/" : u.getFile();
+        byte[] body = envelope.getBytes(StandardCharsets.UTF_8);
+        java.net.Socket c = new java.net.Socket(Proxy.NO_PROXY);
         if (holder != null) holder.hold(c);
         try {
-            c.setConnectTimeout(5_000);
-            c.setReadTimeout(readMs);
-            c.setUseCaches(false);
-            c.setDoOutput(true);
-            c.setRequestMethod("POST");
-            byte[] body = envelope.getBytes(StandardCharsets.UTF_8);
-            c.setRequestProperty("Content-Type", "application/soap+xml; charset=utf-8; action=\"" + action + "\"");
-            c.setFixedLengthStreamingMode(body.length);
-            try (OutputStream o = c.getOutputStream()) {
-                o.write(body);
+            c.connect(new java.net.InetSocketAddress(host, port), 5_000);
+            c.setSoTimeout(readMs);
+            String head = "POST " + path + " HTTP/1.1\r\n"
+                    + "Host: " + host + ":" + port + "\r\n"
+                    + "Content-Type: application/soap+xml; charset=utf-8; action=\"" + action + "\"\r\n"
+                    + "Content-Length: " + body.length + "\r\n"
+                    + "Connection: close\r\n\r\n";
+            OutputStream o = c.getOutputStream();
+            o.write(head.getBytes(StandardCharsets.ISO_8859_1));
+            o.write(body);
+            o.flush();
+            InputStream in = new java.io.BufferedInputStream(c.getInputStream());
+            String status = line(in);
+            if (status == null || !status.startsWith("HTTP/")) throw new IOException("no HTTP answer");
+            String[] parts = status.split(" ");
+            int code = parts.length > 1 ? Integer.parseInt(parts[1].trim()) : 0;
+            int length = -1;
+            boolean chunked = false;
+            for (String h; (h = line(in)) != null && !h.isEmpty(); ) {
+                String l = h.toLowerCase(Locale.ROOT);
+                if (l.startsWith("content-length:")) length = Integer.parseInt(h.substring(15).trim());
+                else if (l.startsWith("transfer-encoding:") && l.contains("chunked")) chunked = true;
             }
-            int code = c.getResponseCode();
-            InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
-            return new Answer(code, read(in));
+            return new Answer(code, chunked ? chunks(in) : read(in, length));
         } finally {
             if (holder != null) holder.hold(null);
-            c.disconnect();
+            try {
+                c.close();
+            } catch (IOException ignored) {
+                // gone already
+            }
         }
     }
 
-    private static String read(InputStream in) throws IOException {
-        if (in == null) return "";
-        try (InputStream i = in) {
-            ByteArrayOutputStream b = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            // An answer is a few KB; a camera that keeps talking is cut off at 256 KB.
-            while ((n = i.read(buf)) > 0 && b.size() < 256 * 1024) b.write(buf, 0, n);
-            return b.toString("UTF-8");
+    /** One header line (without its CR LF), or null at the end. */
+    private static String line(InputStream in) throws IOException {
+        StringBuilder b = new StringBuilder();
+        int ch;
+        while ((ch = in.read()) != -1) {
+            if (ch == '\n') return b.toString();
+            if (ch != '\r') b.append((char) ch);
+            if (b.length() > 8192) throw new IOException("header too long");
         }
+        return b.length() == 0 ? null : b.toString();
+    }
+
+    private static String chunks(InputStream in) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        for (String size; (size = line(in)) != null; ) {
+            int semi = size.indexOf(';');
+            int n = Integer.parseInt((semi >= 0 ? size.substring(0, semi) : size).trim(), 16);
+            if (n == 0) break;
+            byte[] buf = new byte[n];
+            int got = 0;
+            while (got < n) {
+                int r = in.read(buf, got, n - got);
+                if (r < 0) throw new IOException("chunk cut short");
+                got += r;
+            }
+            b.write(buf, 0, n);
+            line(in);
+            if (b.size() > 256 * 1024) break;
+        }
+        return b.toString("UTF-8");
+    }
+
+    private static String read(InputStream i, int length) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        // An answer is a few KB; a camera that keeps talking is cut off at 256 KB.
+        while ((length < 0 || b.size() < length) && (n = i.read(buf)) > 0 && b.size() < 256 * 1024) b.write(buf, 0, n);
+        return b.toString("UTF-8");
     }
 }

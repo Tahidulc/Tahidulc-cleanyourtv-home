@@ -11,7 +11,6 @@ import android.os.PowerManager;
 import android.util.Log;
 
 import java.io.IOException;
-import java.net.HttpURLConnection;
 import java.security.SecureRandom;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -157,7 +156,7 @@ final class TapoMotion {
         final TapoCameras.Cam cam;
         private final SecureRandom random = new SecureRandom();
         private volatile boolean stopped;
-        private volatile HttpURLConnection waiting;
+        private volatile java.net.Socket waiting;
         private Thread thread;
         private long offset, until;
         private String events, sub;
@@ -176,10 +175,16 @@ final class TapoMotion {
         /** Stopped at once: the waiting pull cut off; the subscription ended on its own thread as it goes. */
         void stop() {
             stopped = true;
-            HttpURLConnection c = waiting;
+            java.net.Socket c = waiting;
             if (c != null) {
                 // Off the main thread: disconnecting a socket may block for a moment.
-                new Thread(c::disconnect, "tapo-motion-stop").start();
+                new Thread(() -> {
+                    try {
+                        c.close();
+                    } catch (java.io.IOException ignored) {
+                        // gone already
+                    }
+                }, "tapo-motion-stop").start();
             }
             if (thread != null) thread.interrupt();
         }
@@ -199,7 +204,8 @@ final class TapoMotion {
                     why = r.why;
                     what = r.getMessage();
                 } catch (Exception e) {
-                    what = e.getClass().getSimpleName();
+                    String m = e.getMessage();
+                    what = e.getClass().getSimpleName() + (m == null ? "" : ": " + (m.length() > 120 ? m.substring(0, 120) : m));
                 } finally {
                     end();
                 }
