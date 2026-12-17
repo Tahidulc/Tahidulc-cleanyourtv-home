@@ -94,7 +94,9 @@ final class LoungeView extends View {
     /** Where the rows and the spotlight are cut, rising: the panel's top (the shell's bar above it stays clear). */
     static final float CLIP_T = PANEL_T;
     /** The spotlight: 40 px into the panel (as far as the panel is in from the screen's sides), its ring clear of the top. */
-    static final float SPOT_X = 348f, SPOT_Y = PANEL_T + PANEL_L, SPOT_W = 1224f, SPOT_H = 420f, SPOT_GAP = 48f, SPOT_RADIUS = 30f;
+    static final float SPOT_X = 90f, SPOT_Y = PANEL_T + PANEL_L, SPOT_W = 1560f, SPOT_H = 420f, SPOT_GAP = 48f, SPOT_RADIUS = 30f;
+    /** The width the spotlight's picture is decoded at (drawn scaled to the card). */
+    static final float SPOT_PIC_W = 1224f;
     static final float WIDE_W = 376f, WIDE_H = 168f, WIDE_GAP = 48f, WIDE_RADIUS = 20f;
     static final float POSTER_W = 276f, POSTER_H = 414f, POSTER_GAP = 40f, POSTER_RADIUS = 18f;
     /** A row's label over its cards: from the foot of what is above to its baseline, then to its cards. */
@@ -492,7 +494,8 @@ final class LoungeView extends View {
         float w = SPOT_W * grow, h = SPOT_H * grow, l = x - (w - SPOT_W) / 2f, t = y - (h - SPOT_H) / 2f;
         r.set(Ui.f(l), Ui.f(t), Ui.f(l + w), Ui.f(t + h));
         float rad = Ui.f(SPOT_RADIUS);
-        if (!wide(c, it, r, rad, SPOT_W, SPOT_H)) {
+        // Decoded at the size it had before the card grew wider (the same memory on a small TV), drawn to fill the card.
+        if (!wide(c, it, r, rad, SPOT_PIC_W, SPOT_H)) {
             fill.setColor(0xFF3A3A46);
             c.drawRoundRect(r, rad, rad, fill);
         }
