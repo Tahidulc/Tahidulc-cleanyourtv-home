@@ -172,6 +172,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         SKY_STUDIO(CompBug.Kind.SKY_STUDIO),
         /** TNT Sports Primetime: matte obsidian, each kit falling into graphite behind its code (TntBoard). */
         TNT_PRIME(CompBug.Kind.TNT_PRIME),
+        /** Apple tvOS Liquid Glass: frosted rounded panels a little apart, rims of light (LiquidGlassBoard). */
+        LIQUID_GLASS(CompBug.Kind.LIQUID_GLASS),
         /** Each game in its own competition's look, with its logo (CompBug); Classic for one with no look of its own. */
         COMPETITION("By competition"),
         PL_WORLD(CompBug.Kind.PL), PL_US(CompBug.Kind.PL_US), FA_CUP(CompBug.Kind.FACUP), EFL(CompBug.Kind.EFL),

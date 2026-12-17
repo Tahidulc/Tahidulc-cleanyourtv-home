@@ -56,9 +56,9 @@ import java.util.Locale;
 @Config(sdk = 34, qualifiers = "w1920dp-h1080dp-land-mdpi")
 public class StackedBoardsTest {
     /** The stacked boards, and the folder name each one's previews go in. */
-    static final BoardBug.Style[] STYLES = {BoardBug.Style.CYBER_GLASS, BoardBug.Style.SWISS, BoardBug.Style.SKY_STUDIO, BoardBug.Style.TNT_PRIME};
-    static final String[] FOLDERS = {"cyber-glass", "swiss", "styles4/sky-sports-studio", "styles4/tnt-sports-primetime"};
-    static final String[] LABELS = {"Holographic Cyber Glass", "Swiss Minimalist", "Sky Sports Studio", "TNT Sports Primetime"};
+    static final BoardBug.Style[] STYLES = {BoardBug.Style.CYBER_GLASS, BoardBug.Style.SWISS, BoardBug.Style.SKY_STUDIO, BoardBug.Style.TNT_PRIME, BoardBug.Style.LIQUID_GLASS};
+    static final String[] FOLDERS = {"cyber-glass", "swiss", "styles4/sky-sports-studio", "styles4/tnt-sports-primetime", "styles4/apple-tvos-liquid-glass"};
+    static final String[] LABELS = {"Holographic Cyber Glass", "Swiss Minimalist", "Sky Sports Studio", "TNT Sports Primetime", "Apple tvOS Liquid Glass"};
     private static final int SW = 1920, SH = 1080;
 
     private ActivityController<TvActivity> tv;

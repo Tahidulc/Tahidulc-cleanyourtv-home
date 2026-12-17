@@ -89,7 +89,8 @@ public final class KitBoards {
     public static boolean stacked(CompBug.Kind k) {
         return k == CompBug.Kind.CYBER_GLASS || k == CompBug.Kind.SWISS
                 || k == CompBug.Kind.SKY_STUDIO
-                || k == CompBug.Kind.TNT_PRIME;
+                || k == CompBug.Kind.TNT_PRIME
+                || k == CompBug.Kind.LIQUID_GLASS;
     }
 
     /**
