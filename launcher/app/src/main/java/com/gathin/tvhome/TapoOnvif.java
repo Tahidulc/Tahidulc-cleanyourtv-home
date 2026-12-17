@@ -487,7 +487,10 @@ final class TapoOnvif {
             o.flush();
             InputStream in = new java.io.BufferedInputStream(c.getInputStream());
             String status = line(in);
-            if (status == null || !status.startsWith("HTTP/")) throw new IOException("no HTTP answer");
+            if (status == null || !status.trim().startsWith("HTTP/")) {
+                throw new IOException(status == null ? "closed without an answer" : "not HTTP: " + (status.length() > 40 ? status.substring(0, 40) : status));
+            }
+            status = status.trim();
             String[] parts = status.split(" ");
             int code = parts.length > 1 ? Integer.parseInt(parts[1].trim()) : 0;
             int length = -1;

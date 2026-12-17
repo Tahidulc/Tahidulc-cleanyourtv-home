@@ -258,6 +258,7 @@ final class TapoMotion {
             until = System.currentTimeMillis() + TapoRules.SUBSCRIPTION_S * 1000L;
             subscribed = true;
             Log.i(TAG, cam.host + ": watching for motion");
+            Thread.sleep(1_000L);
             while (!stopped) {
                 if (TapoRules.renewNow(System.currentTimeMillis(), until)) {
                     TapoOnvif.Answer r = TapoOnvif.post(sub, TapoOnvif.ACT_RENEW, TapoOnvif.renew(security(), sub, TapoRules.SUBSCRIPTION_S), 8_000, holder);
@@ -265,8 +266,17 @@ final class TapoMotion {
                     until = System.currentTimeMillis() + TapoRules.SUBSCRIPTION_S * 1000L;
                 }
                 long asked = System.currentTimeMillis();
-                TapoOnvif.Answer p = TapoOnvif.post(sub, TapoOnvif.ACT_PULL,
-                        TapoOnvif.pullMessages(security(), sub, TapoRules.PULL_S, 10), (TapoRules.PULL_S + 20) * 1000, holder);
+                TapoOnvif.Answer p = null;
+                // A camera that shuts a fresh pull without a word (a Tapo just after its subscription): asked again shortly.
+                for (int tries = 0; p == null; tries++) {
+                    try {
+                        p = TapoOnvif.post(sub, TapoOnvif.ACT_PULL,
+                                TapoOnvif.pullMessages(security(), sub, TapoRules.PULL_S, 10), (TapoRules.PULL_S + 20) * 1000, holder);
+                    } catch (IOException e) {
+                        if (stopped || tries >= 3 || !String.valueOf(e.getMessage()).contains("without an answer")) throw e;
+                        Thread.sleep(1_000L);
+                    }
+                }
                 if (stopped) return;
                 if (!p.ok()) throw new IOException("pull " + p.code);
                 List<TapoOnvif.Event> got = TapoOnvif.events(p.body);
