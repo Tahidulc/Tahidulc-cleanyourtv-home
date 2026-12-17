@@ -87,7 +87,8 @@ public final class KitBoards {
      * drawn by the board itself).
      */
     public static boolean stacked(CompBug.Kind k) {
-        return k == CompBug.Kind.CYBER_GLASS || k == CompBug.Kind.SWISS;
+        return k == CompBug.Kind.CYBER_GLASS || k == CompBug.Kind.SWISS
+                || k == CompBug.Kind.SKY_STUDIO;
     }
 
     /**
