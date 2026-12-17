@@ -27,8 +27,11 @@ import java.util.Locale;
  * <pre>
  *   2026-11-17 15:35 heap=96.1/131.0/384MB native=88.4MB rss=301MB pics=18.2/40MB(hits=1210,reads=96) gc=41/3.1s
  *   blocking=0/0.0s channels=50000 guide=2000ch/96000p/5904kc catalog=40000 buffer=3.2s screen=GuideScreen headroom=288MB
- *   problems=oom:0,freeze:0,bg:2
+ *   problems=oom:0,freeze:0,bg:2 alloc=5210MB
  * </pre>
+ *
+ * alloc: all the Java heap the app has asked for since it started (the next line's less this one's: a minute's garbage,
+ * what the collector has to keep up with while a channel plays).
  *
  * Then, for each minute the app drew anything, a second line: each screen's frame times (FrameStats), the tier in use
  * (Motion: auto-lite, auto-full, lite, full) and, per screen, the frames drawn, their median and 95th percentile (ms),
@@ -129,12 +132,12 @@ final class MemLog {
         long[] g = lib.guideSize();
         return String.format(Locale.ROOT,
                 "%1$tF %1$tR heap=%2$.1f/%3$.1f/%4$.0fMB native=%5$.1fMB rss=%6$dMB pics=%7$.1f/%8$.0fMB(hits=%9$d,reads=%10$d) "
-                        + "gc=%11$s/%12$.1fs blocking=%13$s/%24$.1fs channels=%14$d guide=%15$dch/%16$dp/%17$dkc catalog=%18$d%23$s buffer=%19$.1fs screen=%20$s headroom=%21$.0fMB problems=%22$s",
+                        + "gc=%11$s/%12$.1fs blocking=%13$s/%24$.1fs channels=%14$d guide=%15$dch/%16$dp/%17$dkc catalog=%18$d%23$s buffer=%19$.1fs screen=%20$s headroom=%21$.0fMB problems=%22$s alloc=%25$.0fMB",
                 now, mb(used), mb(r.totalMemory()), mb(r.maxMemory()), mb(Debug.getNativeHeapAllocatedSize()), rssMb(),
                 mb(Pics.bytes()), mb(Pics.BUDGET), Pics.hits, Pics.loads, stat("art.gc.gc-count"),
                 parse(stat("art.gc.gc-time")) / 1000.0, stat("art.gc.blocking-gc-count"), channels, g[0], g[1], g[2] / 1000,
                 catalog, bufferedMs / 1000.0, screen, mb(r.maxMemory() - used), com.gathin.homefieldtv.engine.Problems.sinceStart(), asleep,
-                parse(stat("art.gc.blocking-gc-time")) / 1000.0);
+                parse(stat("art.gc.blocking-gc-time")) / 1000.0, mb(parse(stat("art.gc.bytes-allocated"))));
     }
 
     private static double mb(long bytes) {
