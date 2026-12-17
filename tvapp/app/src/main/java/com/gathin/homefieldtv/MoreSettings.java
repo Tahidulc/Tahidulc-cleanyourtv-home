@@ -273,7 +273,7 @@ final class MoreSettings implements SettingsScreen.Pages {
         out.add(RowList.Row.header("Stream problems"));
         out.add(pick("retries", "When a channel drops", PlayerPrefs.RETRY_NAMES[PlayerPrefs.indexOf(PlayerPrefs.RETRY_COUNTS,
                 PlayerPrefs.retries(tv))]));
-        out.add(tog("hls", "The provider's adaptive stream", "HLS tried first for a channel given as MPEG-TS, kept only where it plays",
+        out.add(tog("hls", "The provider's adaptive stream", "Off: channels play as MPEG-TS, the steadiest. On: HLS tried first, kept only where it plays",
                 PlayerPrefs.hlsFirst(tv)));
         out.add(tog("zapahead", "Next channels ready", "The channels either side looked up ahead, so a change starts sooner",
                 PlayerPrefs.zapAhead(tv)));

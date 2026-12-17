@@ -496,12 +496,17 @@ public final class PlayerPrefs {
         prefs(c).edit().putBoolean("zap.ahead", on).apply();
     }
 
+    /**
+     * Whether a channel given as MPEG-TS is tried as the provider's HLS first. Off by default (a new key, so every TV
+     * starts on MPEG-TS): on the family's TVs the HLS form fell behind its short live window, hit the provider's
+     * connection limit (509) and was reloaded every few seconds, where MPEG-TS (as other players use) plays steadily.
+     */
     public static boolean hlsFirst(Context c) {
-        return prefs(c).getBoolean("hls.first", true);
+        return prefs(c).getBoolean("hls.first2", false);
     }
 
     public static void setHlsFirst(Context c, boolean on) {
-        prefs(c).edit().putBoolean("hls.first", on).apply();
+        prefs(c).edit().putBoolean("hls.first2", on).apply();
     }
 
     /** A playlist's own user agent for its streams ("" for the app's, or the channel's own). */

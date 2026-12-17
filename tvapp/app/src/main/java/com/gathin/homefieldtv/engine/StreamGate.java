@@ -36,7 +36,7 @@ public final class StreamGate {
     private static volatile int startedSession;
     private static volatile long startedAt;
     /** A live connection reading with no data this long is taken as dead (LiveHttp connects it again). */
-    public static final long NO_DATA_MS = 5_000L;
+    public static final long NO_DATA_MS = 12_000L;
     /** NO_DATA_MS as used (the tests make it short). */
     static volatile long noData = NO_DATA_MS;
     /** How often the reading connections are looked at. */

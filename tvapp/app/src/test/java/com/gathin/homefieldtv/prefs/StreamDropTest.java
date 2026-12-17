@@ -21,7 +21,7 @@ public class StreamDropTest {
         assertEquals(PlayerPrefs.QUALITY_ADAPTIVE, PlayerPrefs.quality(c));
         assertTrue(PlayerPrefs.adaptive(PlayerPrefs.quality(c)));
         assertEquals("keeps connecting the same stream", -1, PlayerPrefs.retries(c));
-        assertTrue(PlayerPrefs.hlsFirst(c));
+        assertFalse(PlayerPrefs.hlsFirst(c));
         assertEquals(PlayerPrefs.NORMAL, PlayerPrefs.buffer(c, true));
         assertEquals(PlayerPrefs.NORMAL, PlayerPrefs.buffer(c, false));
 
