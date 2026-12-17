@@ -246,6 +246,8 @@ public class MainActivity extends AppCompatActivity {
         }
         tx.replace(R.id.content_frame, f, tag).commitAllowingStateLoss();
         shownId = id;
+        // The new Home has its own bar at its foot: this one steps aside while it shows (Settings' Home style).
+        barShown(!(f instanceof com.gathin.tvhomephone.home.NewHomeFragment));
         // Live TV's picture can't be drawn twice: the bar's tint alone over it.
         tabs.setBlurOn(id != R.id.tab_live);
         fitPage(true);
@@ -285,7 +287,19 @@ public class MainActivity extends AppCompatActivity {
         if (ask) ViewCompat.requestApplyInsets(content);
     }
 
-    private static Fragment make(int id) {
+    /** The tab bar shown, or faded away (the new Home's own bar takes its place). */
+    private void barShown(boolean on) {
+        tabs.animate().cancel();
+        if (on) {
+            tabs.setVisibility(android.view.View.VISIBLE);
+            tabs.animate().alpha(1f).setDuration(180).start();
+        } else if (tabs.getVisibility() == android.view.View.VISIBLE) {
+            tabs.animate().alpha(0f).setDuration(140).withEndAction(() -> tabs.setVisibility(android.view.View.GONE)).start();
+        }
+    }
+
+    private Fragment make(int id) {
+        if (id == R.id.tab_home && !com.gathin.tvhomephone.home.HomeStyle.classic(this)) return new com.gathin.tvhomephone.home.NewHomeFragment();
         if (id == R.id.tab_watch) return new com.gathin.tvhomephone.watch.WatchFragment();
         if (id == R.id.tab_sports) return new com.gathin.tvhomephone.sports.SportsFragment();
         if (id == R.id.tab_live) return new com.gathin.tvhomephone.live.LiveTvFragment();

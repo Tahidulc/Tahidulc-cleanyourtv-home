@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The new Home: the picture a card asked for last, while its shape is read (NewHomeScreen.probe). -->
+    <item name="home_picture" type="id" />
+</resources>
