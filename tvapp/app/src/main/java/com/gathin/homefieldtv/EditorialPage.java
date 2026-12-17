@@ -8,6 +8,7 @@ import android.widget.Toast;
 
 import com.gathin.homefieldtv.engine.Catalog;
 import com.gathin.homefieldtv.engine.CategorySet;
+import com.gathin.homefieldtv.engine.CopiesAhead;
 import com.gathin.homefieldtv.engine.DayRows;
 import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Library;
@@ -160,6 +161,7 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
         dialog.setHost(this);
         f.addView(dialog, new FrameLayout.LayoutParams(-1, -1));
         view.firstPicture = clock::poster;
+        view.allPictures = clock::shown;
         fill();
         // A page that never draws a poster (none has one, nothing to show) still says how long its rows took.
         h.postDelayed(clock::write, 10_000);
@@ -282,6 +284,8 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
     void hidden() {
         h.removeCallbacks(rested);
         h.removeCallbacks(auto);
+        h.removeCallbacks(groundSoon);
+        groundFor = null;
         MarksAhead.hold(false);
         if (trailer != null) trailer.hidden();
     }
@@ -881,8 +885,18 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
         // titles the remote only passes (the logos looked for ahead wait too).
         boolean passing = view.holding();
         MarksAhead.hold(passing);
-        // (Live now's cards keep the page's picture: a channel's logo is no page ground.)
-        if (!passing && card.channel == null) view.ground(card.wide);
+        // (Live now's cards keep the page's picture: a channel's logo is no page ground.) Full: the page's picture follows
+        // once the remote rests (GROUND_REST_MS), so a run of presses along a row is not a full screen cross-fading (and a
+        // blurred picture read) for every card passed; the first comes at once, Lite's ground rests on its own (Ground).
+        h.removeCallbacks(groundSoon);
+        groundFor = null;
+        if (!passing && card.channel == null) {
+            if (groundAtOnce(view.previewGround().isEmpty(), Motion.lite(), Exec.inline)) view.ground(card.wide);
+            else {
+                groundFor = card;
+                h.postDelayed(groundSoon, GROUND_REST_MS);
+            }
+        }
         restingOn = card;
         // Its trailer, after a rest, the remote in the page (the carousel's behind its words).
         if (!view.active()) trailer.moved();
@@ -908,6 +922,8 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
     @Override public void landed(Editorial.Row row, Editorial.Card card) {
         MarksAhead.hold(false);
         if (view == null || card == null) return;
+        h.removeCallbacks(groundSoon);
+        groundFor = null;
         if (card.channel == null) view.ground(card.wide);
         readAhead(row == null);
         marksAhead();
@@ -915,6 +931,24 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
 
     /** How long the remote rests on a card before its page's details and extras are read (not for the cards it passes). */
     static final long RESTED_MS = 450;
+    /** Full: how long the remote rests on a card before the page's picture follows it (Ground's own rest in Lite). */
+    static final long GROUND_REST_MS = Ground.REST_MS;
+    /** The card whose picture the page takes once the remote has rested on it (null: none waiting). */
+    private Editorial.Card groundFor;
+    private final Runnable groundSoon = () -> {
+        Editorial.Card c = groundFor;
+        groundFor = null;
+        if (view != null && c != null && c == restingOn) view.ground(c.wide);
+    };
+
+    /**
+     * Pure: whether the page's picture follows the remote's card at once: the page's first picture, Lite (its ground
+     * shows the picture's colour while the remote moves and the picture once it rests: Ground), or a preview; else
+     * (Full) once the remote has rested GROUND_REST_MS.
+     */
+    static boolean groundAtOnce(boolean first, boolean lite, boolean inline) {
+        return first || lite || inline;
+    }
     /** The logos looked for ahead: this many either side of the remote along its row, and of the rows above and below. */
     static final int AROUND = 6, IN_VIEW = 5;
     /** The titles opened lately from these pages (their logos kept looked for), the last RECENT_MAX. */
@@ -1002,12 +1036,59 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
             else Pics.prefetch(c.wide, Ui.px(Editorial.WIDE_W), Ui.px(Editorial.CARD_H), Pics.CROP);
             if (view.getWidth() > 0 && along == 1) Pics.prefetch(c.wide, view.getWidth(), view.getHeight(), Pics.BLUR);
         }
-        if (carousel) return;
-        // The posters just past the right of the screen (the next to slide into sight), read before they are needed.
-        for (int along = 5; along <= 6; along++) {
-            Editorial.Card c = view.near(along);
-            if (c != null && !c.poster.isEmpty()) Pics.prefetch(c.poster, Ui.px(Editorial.POSTER_W), Ui.px(Editorial.CARD_H), Pics.CROP);
+        if (!carousel) {
+            // The posters just past the right of the screen (the next to slide into sight), read before they are needed.
+            for (int along = 5; along <= 6; along++) {
+                Editorial.Card c = view.near(along);
+                if (c != null && !c.poster.isEmpty()) Pics.prefetch(c.poster, Ui.px(Editorial.POSTER_W), Ui.px(Editorial.CARD_H), Pics.CROP);
+            }
         }
+        // The rows a press of Down or Up brings into sight, read after what is on screen: the row under the next (it
+        // comes up from the foot) and the one above, their cards in sight from where each is; the next row's and the
+        // one above's own wide card (they grow as the remote gets there).
+        List<Editorial.Row> rows = view.rows();
+        Editorial.Row on = view.current();
+        int at = on == null ? -1 : rows.indexOf(on);
+        int[] counts = new int[rows.size()], focus = new int[rows.size()];
+        for (int i = 0; i < rows.size(); i++) {
+            counts[i] = rows.get(i).cards.size();
+            focus[i] = rows.get(i).focus;
+        }
+        // (Light reads ahead a few only, PREFETCH_LIGHT: the wide cards, not the rows' posters.)
+        for (int[] p : rowsAhead(at, counts, focus, Motion.light() ? 0 : IN_SIGHT)) {
+            Editorial.Card c = rows.get(p[0]).cards.get(p[1]);
+            if (p[2] == 1) {
+                if (!c.wide.isEmpty()) Pics.prefetch(c.wide, Ui.px(Editorial.WIDE_W), Ui.px(Editorial.CARD_H), Pics.CROP);
+            } else if (!c.poster.isEmpty()) {
+                Pics.prefetch(c.poster, Ui.px(Editorial.POSTER_W), Ui.px(Editorial.CARD_H), Pics.CROP);
+            }
+        }
+    }
+
+    /** A row's cards in sight from the one in focus: its wide card and the posters after it across the screen. */
+    static final int IN_SIGHT = 6;
+
+    /**
+     * Pure: the pictures a press of Down or Up brings into sight, nearest first, as {row, card, wide (1) or poster (0)}:
+     * from the remote's row at (-1: on the carousel, the first row then being the one under it), the next row's and the
+     * one above's wide card (each grows as the remote lands there), then the posters of the row two down (it comes up
+     * from the foot) and of the one above, each from its card in focus, inSight of them. counts and focus: each row's
+     * cards and its card in focus.
+     */
+    static List<int[]> rowsAhead(int at, int[] counts, int[] focus, int inSight) {
+        List<int[]> out = new ArrayList<>();
+        int n = counts.length;
+        int next = at + 1, after = at + 2, above = at - 1;
+        for (int r : new int[]{next, above}) {
+            if (r < 0 || r >= n || counts[r] == 0) continue;
+            out.add(new int[]{r, Math.min(Math.max(0, focus[r]), counts[r] - 1), 1});
+        }
+        for (int r : new int[]{after, above}) {
+            if (r < 0 || r >= n || r == at || counts[r] == 0) continue;
+            int f = Math.min(Math.max(0, focus[r]), counts[r] - 1);
+            for (int k = f; k < Math.min(counts[r], f + inSight); k++) out.add(new int[]{r, k, 0});
+        }
+        return out;
     }
 
     /**
@@ -1022,11 +1103,14 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
             if (card != null && card.pick.item != null) soonVideos(card);
             return;
         }
-        if (Catalog.get(tv).cachedDetails(t) == null) {
+        Catalog.Details known = Catalog.get(tv).cachedDetails(t);
+        if (known == null) {
             Catalog.get(tv).details(t, d -> {
                 if (d != null) known(t);
             });
         }
+        // Its copies gathered now (a series': the episode its page would play first, its details known), so OK lists them at once.
+        CopiesAhead.want(tv, t, t.series ? firstEpisode(tv, t, known) : null);
         // An episode on Continue Watching: its season's own trailer looked for too.
         int season = seasonOf(card);
         if (season > 0) seasonVideos(t, season);
@@ -1034,6 +1118,16 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
         if (looked.contains(t.key) && (had == null || !had.old)) return;
         // Its extras first of all (MarksAhead: kept ones at once, else TMDB asked), as the logos ahead are.
         MarksAhead.first(tv, t, got);
+    }
+
+    /** The episode a series' page plays first (the one to carry on with, else its first), as far as known; else null. */
+    static Catalog.Episode firstEpisode(TvActivity tv, Catalog.Title t, Catalog.Details d) {
+        if (d == null) return null;
+        Resume.Point p = Resume.latest(tv, t.key);
+        Catalog.Episode e = p == null ? null : d.episode(p.episode);
+        if (e != null) return e;
+        List<Catalog.Episode> all = d.episodes();
+        return all.isEmpty() ? null : all.get(0);
     }
 
     /** A Continue Watching card's season (an episode of a series to carry on), 0 for any other card. */

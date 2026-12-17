@@ -495,22 +495,12 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Gla
 
     /**
      * Every copy of a film or an episode, in the order they are tried (TorBox's first unless Settings put them last, the
-     * playlists' the best first): the playlists' at once without TorBox, else with TorBox's found first (off the main
-     * thread, at once from the library read lately). Answered on the main thread. The title's page shares it.
+     * playlists' the best first): the playlists' at once without TorBox, else with TorBox's found first: at once when
+     * gathered ahead of OK or from the library read lately (CopiesAhead), else once TorBox has answered. Answered on the
+     * main thread. The title's page lists them as they come (CopiesAhead.gather).
      */
     static void copies(android.content.Context c, Catalog.Title t, Catalog.Episode e, java.util.function.Consumer<List<Catalog.Play>> done) {
-        Catalog cat = Catalog.get(c);
-        Catalog.Play mine = e == null ? cat.play(t) : cat.play(t, e);
-        boolean first = TorBox.first(c);
-        if (!TorBox.on(c)) {
-            done.accept(TorBox.order(new ArrayList<>(), mine, first));
-            return;
-        }
-        android.content.Context app = c.getApplicationContext();
-        Exec.io(() -> {
-            List<Catalog.Play> found = TorBox.plays(app, t, e);
-            Exec.main(() -> done.accept(TorBox.order(found, mine, first)));
-        });
+        com.gathin.homefieldtv.engine.CopiesAhead.copies(c, t, e, done);
     }
 
     /** A new film or episode: its words, its next episode, its subtitles as chosen for the title. */
@@ -827,6 +817,8 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Gla
 
     @Override protected void onResume() {
         super.onResume();
+        // Full screen: nothing gathered ahead of OK meanwhile (CopiesAhead).
+        com.gathin.homefieldtv.engine.CopiesAhead.fullScreen(true);
         Cast.hold(this);
         h.removeCallbacks(tick);
         h.post(tick);
@@ -834,6 +826,7 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Gla
 
     @Override protected void onPause() {
         super.onPause();
+        com.gathin.homefieldtv.engine.CopiesAhead.fullScreen(false);
         Cast.release();
         h.removeCallbacks(tick);
         save();

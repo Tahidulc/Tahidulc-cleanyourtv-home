@@ -42,7 +42,12 @@ public final class TorBox {
     private static final String API = "https://api.torbox.app/v1/api/";
     private static final String PREFS = "torbox";
     /** The library read again after this long: a film just added to TorBox shows here within it (or at once, Check). */
-    private static final long FRESH_MS = 2 * 60_000L;
+    static final long FRESH_MS = 2 * 60_000L;
+    /**
+     * A title's page lists TorBox's copies at once from a library read up to this long ago (read again behind it when
+     * older than FRESH_MS, the list put right in place); older than this it waits for a read.
+     */
+    public static final long KEEP_MS = 45 * 60_000L;
     /** Every version of a film the account has is offered (TorBox's first, all of them); this only a guard. */
     /** After TorBox didn't answer, films play without it this long (then it is asked again; a retry first, at once). */
     private static final long FAILED_MS = 20_000L;
@@ -68,11 +73,13 @@ public final class TorBox {
     public static void setKey(Context c, String key) {
         prefs(c).edit().putString("key", key == null ? "" : key.trim()).putBoolean("on", true).apply();
         forgetLibrary();
+        CopiesAhead.forget(c);
     }
 
     public static void forget(Context c) {
         prefs(c).edit().remove("key").apply();
         forgetLibrary();
+        CopiesAhead.forget(c);
     }
 
     /** In use: a key saved and the switch on. */
@@ -130,6 +137,8 @@ public final class TorBox {
     private static volatile List<File> library;
     private static volatile long libraryAt, failedAt;
     private static volatile String libraryFor = "", failedFor = "";
+    /** Each library held (read, or forgotten) counted: what CopiesAhead matched against it is its own while it stands. */
+    private static volatile int generation;
     /** One read of the library at a time (forgetting it never waits on one, so Settings' main thread never does). */
     private static final Object READING = new Object();
     private static final AtomicBoolean WARMING = new AtomicBoolean();
@@ -150,9 +159,11 @@ public final class TorBox {
         library = Collections.unmodifiableList(new ArrayList<>(files));
         libraryAt = System.currentTimeMillis();
         libraryFor = key(c);
+        generation++;
     }
 
     static void forgetLibrary() {
+        generation++;
         library = null;
         libraryAt = 0;
         libraryFor = "";
@@ -180,6 +191,11 @@ public final class TorBox {
         if (!fresh && have != null && k.equals(libraryFor) && now - libraryAt < FRESH_MS) return have;
         // Not answering a moment ago: films don't wait on it again until the while is up.
         if (!fresh && k.equals(failedFor) && now - failedAt < FAILED_MS) throw new IOException("TorBox wasn't answering");
+        long t0 = StreamGate.now();
+        // The usenet and web downloads read beside the torrents (three requests at once, well inside TorBox's limits),
+        // not one after another: the list is there in the time of the longest.
+        java.util.concurrent.Future<List<File>> usenet = ApiGate.in(() -> optional(k, "usenet", "usenet"));
+        java.util.concurrent.Future<List<File>> webdl = ApiGate.in(() -> optional(k, "webdl", "webdl"));
         List<File> out = new ArrayList<>();
         try {
             read(out, k, "torrents", "torrent");
@@ -192,24 +208,67 @@ public final class TorBox {
             } catch (IOException | InterruptedException e) {
                 failedAt = System.currentTimeMillis();
                 failedFor = k;
+                usenet.cancel(true);
+                webdl.cancel(true);
                 throw first;
             }
         }
-        try {
-            read(out, k, "usenet", "usenet");
-        } catch (IOException ignored) {
-            // not in the plan, or not answering: the torrents still count
-        }
-        try {
-            read(out, k, "webdl", "webdl");
-        } catch (IOException ignored) {
-            // the same
-        }
+        out.addAll(joined(usenet));
+        out.addAll(joined(webdl));
         List<File> lib = Collections.unmodifiableList(out);
         library = lib;
         libraryAt = now;
         libraryFor = k;
+        generation++;
+        Perf.ms("torbox.library", StreamGate.now() - t0, out.size() + " files");
         return lib;
+    }
+
+    /** One of the lists the plan may not have (usenet, web downloads): empty when it hasn't, or it isn't answering. */
+    private static List<File> optional(String key, String path, String kind) {
+        List<File> out = new ArrayList<>();
+        try {
+            read(out, key, path, kind);
+        } catch (IOException e) {
+            // not in the plan, or not answering: the torrents still count
+            out.clear();
+        }
+        return out;
+    }
+
+    private static List<File> joined(java.util.concurrent.Future<List<File>> f) {
+        try {
+            return f.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new ArrayList<>();
+        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.CancellationException e) {
+            return new ArrayList<>();
+        }
+    }
+
+    /**
+     * The library read last, never asking TorBox: when it is the saved key's and no older than KEEP_MS; else null.
+     */
+    static List<File> held(Context c) {
+        List<File> have = library;
+        if (have == null || !key(c).equals(libraryFor)) return null;
+        long age = System.currentTimeMillis() - libraryAt;
+        return age >= 0 && age <= KEEP_MS ? have : null;
+    }
+
+    /** How old the library read last is (ms), or -1 when none is held for the saved key. */
+    static long age(Context c) {
+        return library == null || !key(c).equals(libraryFor) ? -1 : Math.max(0, System.currentTimeMillis() - libraryAt);
+    }
+
+    /** When the library read last was read (wall clock, ms; 0: none). */
+    static long libraryAt() {
+        return library == null ? 0 : libraryAt;
+    }
+
+    static int generation() {
+        return generation;
     }
 
     /** Whether the library read last is fresh enough to use as it is (a film then starts without waiting on TorBox). */
@@ -907,11 +966,16 @@ public final class TorBox {
      */
     static Catalog.Details withOwnEpisodes(Context c, Catalog.Title t, Catalog.Details d) {
         if (t == null || !t.series || !on(c)) return d;
-        List<File> lib;
-        try {
-            lib = library(c, false);
-        } catch (IOException e) {
-            return d;
+        // The library held lately at once (read again behind it): the series' page never waits on TorBox for its own.
+        List<File> lib = held(c);
+        if (lib != null) {
+            if (!fresh(c)) warm(c);
+        } else {
+            try {
+                lib = library(c, false);
+            } catch (IOException e) {
+                return d;
+            }
         }
         List<Catalog.Episode> own = ownEpisodes(lib, t.name);
         if (own.isEmpty()) return d;
@@ -972,25 +1036,37 @@ public final class TorBox {
     public static List<Catalog.Play> plays(Context c, Catalog.Title t, Catalog.Episode e) {
         List<Catalog.Play> out = new ArrayList<>();
         if (t == null || !on(c) || t.series && e == null) return out;
-        LOOKUPS.incrementAndGet();
         List<File> lib;
         try {
             lib = library(c, false);
         } catch (IOException x) {
             return out;
         }
-        Own own = t.torbox() ? owns.get(t.key) : null;
-        List<File> found;
-        if (own != null) {
-            // One of the family's own titles: its own files, whatever name TMDB gave it.
-            found = t.series ? episodeVersions(own.files, own.name, null, e.season, e.number)
-                    : films(own.files, own.name, null, String.valueOf(own.year));
-        } else {
-            found = t.series ? episodeVersions(lib, t.name, null, e.season, e.number) : films(lib, t.name, null, t.year);
-        }
-        for (File f : found) {
+        for (File f : matched(lib, t, e)) {
             out.add(play(f));
         }
+        return out;
+    }
+
+    /**
+     * The library's files that are a film's copies (each version, the surest first) or a series' episode's (its season
+     * and number): an own title's from its own files, whatever name TMDB gave it. No network; counted as a look-up.
+     */
+    static List<File> matched(List<File> lib, Catalog.Title t, Catalog.Episode e) {
+        if (t == null || lib == null || t.series && e == null) return new ArrayList<>();
+        LOOKUPS.incrementAndGet();
+        Own own = t.torbox() ? owns.get(t.key) : null;
+        if (own != null) {
+            return t.series ? episodeVersions(own.files, own.name, null, e.season, e.number)
+                    : films(own.files, own.name, null, String.valueOf(own.year));
+        }
+        return t.series ? episodeVersions(lib, t.name, null, e.season, e.number) : films(lib, t.name, null, t.year);
+    }
+
+    /** Pure: the player's copies of these files. */
+    static List<Catalog.Play> plays(List<File> files) {
+        List<Catalog.Play> out = new ArrayList<>(files == null ? 0 : files.size());
+        if (files != null) for (File f : files) out.add(play(f));
         return out;
     }
 

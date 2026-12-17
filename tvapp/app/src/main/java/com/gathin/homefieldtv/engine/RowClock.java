@@ -8,12 +8,13 @@ import java.util.concurrent.atomic.AtomicInteger;
  * MOST_PER_HOUR an hour), so the family's TV can say how long its rows really take:
  *
  * <pre>
- *   rows page=movies from=index rows=3/24 first=0.004s poster=0.31s net=0 vod=0 tmdb=4
+ *   rows page=movies from=index rows=3/24 first=0.004s poster=0.31s shown=0.84s net=0 vod=0 tmdb=4
  * </pre>
  *
  * from: where the first rows came from (index: the light row index, RowIndex; catalog: the whole catalogue; none: no
  * playlist's titles yet); rows: the category rows made when it was first drawn / the page's rows; first: from the page
- * being made to its first rows in it; poster: to its first poster drawn; net: reads from a provider meanwhile (Fetch), vod:
+ * being made to its first rows in it; poster: to its first poster drawn; shown: to the first frame with every card in sight
+ * drawn with its picture (the line is written then, or after 10 s with "-"); net: reads from a provider meanwhile (Fetch), vod:
  * those of its film and series lists (the catalogue: none, when the rows are from the index or the catalogue held);
  * tmdb: TMDB look-ups for the cards' logos meanwhile (MarksAhead, the cards in sight only). Durations and counts only.
  */
@@ -45,7 +46,7 @@ public final class RowClock {
         final String page, from;
         final long t0 = StreamGate.now();
         final int net0 = NET.get(), vod0 = VOD.get(), tmdb0 = TMDB.get();
-        long rowsAt = -1, posterAt = -1;
+        long rowsAt = -1, posterAt = -1, shownAt = -1;
         int rows, of;
         boolean written;
 
@@ -62,10 +63,17 @@ public final class RowClock {
             of = all;
         }
 
-        /** A poster drawn: the first time, and the line then. */
+        /** A poster drawn: the first time. */
         public void poster() {
             if (posterAt >= 0) return;
             posterAt = StreamGate.now() - t0;
+        }
+
+        /** Every card in sight drawn with its picture: the first time, and the line then. */
+        public void shown() {
+            if (shownAt >= 0) return;
+            if (posterAt < 0) posterAt = StreamGate.now() - t0;
+            shownAt = StreamGate.now() - t0;
             write();
         }
 
@@ -75,8 +83,8 @@ public final class RowClock {
         }
 
         public String line() {
-            return String.format(Locale.ROOT, "rows page=%s from=%s rows=%d/%d first=%s poster=%s net=%d vod=%d tmdb=%d", page, from, rows, of,
-                    secs(rowsAt), secs(posterAt), NET.get() - net0, VOD.get() - vod0, TMDB.get() - tmdb0);
+            return String.format(Locale.ROOT, "rows page=%s from=%s rows=%d/%d first=%s poster=%s shown=%s net=%d vod=%d tmdb=%d", page, from,
+                    rows, of, secs(rowsAt), secs(posterAt), secs(shownAt), NET.get() - net0, VOD.get() - vod0, TMDB.get() - tmdb0);
         }
 
         /** The line written once (rows or no rows: a page that never drew a poster writes it as it goes). */
