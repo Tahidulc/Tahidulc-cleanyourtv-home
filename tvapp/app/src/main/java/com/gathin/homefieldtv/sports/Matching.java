@@ -72,8 +72,11 @@ public final class Matching {
             int at = s == null ? -1 : s.at(when);
             if (at < 0) continue;
             String title = s.title[at] == null ? "" : s.title[at], desc = s.desc == null || s.desc[at] == null ? "" : s.desc[at];
-            if (!OnAir.looksLikeFixture(title) && !OnAir.looksLikeFixture(desc) && !names(words(title + " " + desc), clubs)) continue;
-            if (OnAir.match(title, desc, s.start[at], s.stop[at], one) == null && !names(words(title + " " + desc), clubs)) continue;
+            // The words made (folded: a few copies of the description) only where a club's name may be in it: every
+            // channel's programme on now was folded for every game looked up (the sports screens: each game listed).
+            boolean maybe = mayName(title, desc, clubs);
+            if (!OnAir.looksLikeFixture(title) && !OnAir.looksLikeFixture(desc) && !(maybe && names(words(title + " " + desc), clubs))) continue;
+            if (OnAir.match(title, desc, s.start[at], s.stop[at], one) == null && !(maybe && names(words(title + " " + desc), clubs))) continue;
             Row r = byKey.get(ch.key);
             if (r == null) {
                 r = row(ch, playing, fav);
@@ -447,7 +450,7 @@ public final class Matching {
         for (String[] club : clubs) {
             boolean found = false;
             for (String n : club) {
-                if (words.contains(" " + n + " ")) {
+                if (whole(words, n)) {
                     found = true;
                     break;
                 }
@@ -455,6 +458,51 @@ public final class Matching {
             if (!found) return false;
         }
         return clubs.length > 0;
+    }
+
+    /** Pure: words.contains(" " + n + " "), without that string made (once for every channel and name). */
+    static boolean whole(String words, String n) {
+        int len = n.length();
+        if (len == 0) return words.contains("  ");
+        for (int i = words.indexOf(n, 1); i >= 1; i = words.indexOf(n, i + 1)) {
+            int end = i + len;
+            if (end < words.length() && words.charAt(i - 1) == ' ' && words.charAt(end) == ' ') return true;
+        }
+        return false;
+    }
+
+    /**
+     * Pure: false only where names(words(title + " " + desc), clubs) is false, told without making the words: plain
+     * ASCII text (its words are its letters and digits in lower case, "&" read "and") with no name of one of the clubs
+     * whose first word is in it. Anything else (accents to fold) may.
+     */
+    static boolean mayName(String title, String desc, String[][] clubs) {
+        if (!ascii(title) || !ascii(desc)) return true;
+        for (String[] club : clubs) {
+            boolean may = false;
+            for (int k = 0; k < club.length && !may; k++) {
+                String n = club[k];
+                int sp = n.indexOf(' ');
+                int len = sp < 0 ? n.length() : sp;
+                // An empty first word, or "and" (an "&" in the text), can't be looked for as letters.
+                may = len == 0 || len == 3 && n.startsWith("and") || in(title, n, len) || in(desc, n, len);
+            }
+            if (!may) return false;
+        }
+        return true;
+    }
+
+    private static boolean ascii(String s) {
+        for (int i = 0; i < s.length(); i++) if (s.charAt(i) >= 0x80) return false;
+        return true;
+    }
+
+    /** Whether text has n's first len characters in it, ASCII case aside. */
+    private static boolean in(String text, String n, int len) {
+        for (int i = 0, last = text.length() - len; i <= last; i++) {
+            if (text.regionMatches(true, i, n, 0, len)) return true;
+        }
+        return false;
     }
 
     /**
