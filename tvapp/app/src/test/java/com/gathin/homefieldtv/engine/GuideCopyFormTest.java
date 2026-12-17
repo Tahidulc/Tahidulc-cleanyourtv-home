@@ -195,7 +195,7 @@ public class GuideCopyFormTest {
                 for (int k = 0; k < 20; k++) d.append((char) ('a' + r.nextInt(26)));
                 String desc = c == 0 || c == 999 ? shared[i % shared.length] : d.toString();
                 bl.add(from + i * half, from + (i + 1) * half, c == 0 || c == 999 ? shared[(i + 1) % shared.length] : "T" + c, desc,
-                        c % 2 == 0 ? pic : -1, (byte) (i % 3));
+                        c % 2 == 1 ? pic : -1, (byte) (i % 3));
             }
             g.put("x:" + c, bl.build(all));
         }
