@@ -215,6 +215,45 @@ public class GuidePriorityTest {
         for (Channel c : all) assertNotNull(c.key, lib.schedule(c.key));
     }
 
+    /**
+     * The channels read after the picture has settled (the Streamer's 100,000 take a while): the rest of the guide read at
+     * once on its own, not queued behind the quiet thread's long work (the films' read), as it was.
+     */
+    @Test public void theRestReadOnceSettledDoesNotWaitBehindTheQuietThread() throws Exception {
+        serve(120);
+        Library lib = Library.get(app);
+        lib.refresh(null);
+        waitIdle();
+        lib.toggleFavourite(lib.all().get(110));
+        Library.writeGuideForTests(lib, lib.guideAt());
+        Library.forgetRead(lib);
+        Library.setGuide(lib, Collections.emptyMap());
+        int parses = Library.guideParses.get();
+        java.util.concurrent.CountDownLatch films = new java.util.concurrent.CountDownLatch(1);
+        Exec.quiet(() -> {
+            try {
+                films.await(20, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try {
+            lib.ensure();
+            long t0 = System.currentTimeMillis();
+            while (Library.guidePartialForTests(lib) || Library.guideOf(lib).size() < 120) {
+                if (System.currentTimeMillis() - t0 > 10_000) {
+                    throw new AssertionError("the rest waited: " + Library.guideOf(lib).size());
+                }
+                Thread.sleep(5);
+            }
+            assertEquals("from the copy, not parsed again", parses, Library.guideParses.get());
+        } finally {
+            films.countDown();
+        }
+        waitIdle();
+        for (Channel c : lib.all()) assertNotNull(c.key, lib.schedule(c.key));
+    }
+
     @Test public void aHiddenCategoryIsNotParsedUntilShownAgain() throws Exception {
         serve(30);
         Library lib = Library.get(app);

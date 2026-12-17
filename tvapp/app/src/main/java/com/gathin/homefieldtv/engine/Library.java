@@ -2524,18 +2524,21 @@ public final class Library {
 
     /**
      * The rest of the guide after its first part, read from its copy once the live picture has settled (StartQuiet), on
-     * the quiet thread, GUIDE_CHUNK channels at a time, each put in beside what is there; not when the guide was put in
-     * place whole meanwhile (a refresh, a trim).
+     * the quiet thread, GUIDE_CHUNK channels first and then twice as many each time (the screens told after each part,
+     * a few times rather than a dozen), each put in beside what is there; not when the guide was put in place whole
+     * meanwhile (a refresh, a trim). Read once the picture has settled already (the channels read after it: the
+     * Streamer's 100,000), it goes at once at background priority on its own thread, not behind the quiet thread's other
+     * work: there it waited for the films' read, and the guide showed only its first part a minute on.
      */
     private void restOfGuide(String fp, int gen) {
-        StartQuiet.after(() -> {
+        Runnable rest = () -> {
             if (gen != guideGen) return;
             guideRest = true;
             long t = StreamGate.now();
             try {
                 long wall = System.currentTimeMillis();
                 boolean whole = GuideCopy.readRest(file(GUIDE_COPY), fp, since(current.index.channels, wall), wall - Guide.BEHIND_MS,
-                        GUIDE_CHUNK, part -> guideMore(part, gen));
+                        GUIDE_CHUNK, true, part -> guideMore(part, gen));
                 synchronized (this) {
                     if (gen == guideGen) guidePartial = false;
                 }
@@ -2548,6 +2551,18 @@ public final class Library {
                 guideRest = false;
             }
             changed();
+        };
+        if (StartQuiet.holding()) {
+            StartQuiet.after(rest);
+            return;
+        }
+        guideRest = true;
+        Exec.alone("homefield-guide", () -> {
+            try {
+                rest.run();
+            } finally {
+                guideRest = false;
+            }
         });
     }
 

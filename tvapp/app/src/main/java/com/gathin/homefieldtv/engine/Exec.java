@@ -83,6 +83,25 @@ public final class Exec {
     }
 
     /**
+     * Short work nobody waits on that should not queue behind long work either (the quiet thread's films read, the IO
+     * threads' downloads of a guide, minutes each): on a thread of its own, at background priority (at once in a preview).
+     */
+    public static void alone(String name, Runnable r) {
+        if (inline) {
+            r.run();
+            return;
+        }
+        Runnable g = guarded(r);
+        Thread t = new Thread(() -> {
+            background();
+            g.run();
+        }, name);
+        t.setDaemon(true);
+        t.setPriority(Thread.MIN_PRIORITY);
+        t.start();
+    }
+
+    /**
      * Someone waits for what the quiet thread is doing now (a screen asked for the catalogue it is reading): it goes on
      * at the ordinary priority until its piece is done.
      */
