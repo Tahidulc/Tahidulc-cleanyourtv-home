@@ -19,6 +19,7 @@ import androidx.core.graphics.PathParser;
  *   INFO  OK  LEFT  RIGHT  UP  DOWN  X                      the remote's keys, the back line's chevron, closing
  *   MIC  BIN  SORT  PENCIL  IMAGE  MOVE  EYE  LOCK          search, deleting, a channel's and a group's menu
  *   TROPHY  CLOUD  REFRESH  GEAR                            sports, TorBox, refreshing, an outline cog
+ *   HOME_LINE  BOOKMARK  CALENDAR  BALL  SMILE              Home style New's bar of line icons (LoungeView)
  * </pre>
  */
 final class Icons07 {
@@ -27,8 +28,8 @@ final class Icons07 {
     static final int SEARCH = 0, COG = 1, HOME = 2, TV = 3, FILM = 4, GRID = 5, LIST = 6, MENU = 7, PLAY = 8, RESTART = 9,
             REC = 10, CATCHUP = 11, BELL = 12, STAR = 13, PLUS = 14, CHECK = 15, INFO = 16, OK = 17, LEFT = 18, RIGHT = 19,
             UP = 20, DOWN = 21, X = 22, MIC = 23, BIN = 24, SORT = 25, PENCIL = 26, IMAGE = 27, MOVE = 28, EYE = 29, LOCK = 30,
-            TROPHY = 31, CLOUD = 32, REFRESH = 33, GEAR = 34;
-    static final int COUNT = 35;
+            TROPHY = 31, CLOUD = 32, REFRESH = 33, GEAR = 34, HOME_LINE = 35, BOOKMARK = 36, CALENDAR = 37, BALL = 38, SMILE = 39;
+    static final int COUNT = 40;
 
     /** One stroke or fill of an icon: its path (24 x 24), and its stroke's width (0: filled). */
     private static final class Part {
@@ -94,6 +95,14 @@ final class Icons07 {
                 new Part(circle(4, 12, 1.5f), 0f, true), new Part(circle(4, 17.5f, 1.5f), 0f, true));
         ICONS[CLOUD] = parts(fill("M7 19a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.6 1.1A4 4 0 0 1 17.5 19z"));
         ICONS[REFRESH] = parts(line("M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4.6h-4.6", 2.4f));
+        // Home style New's bar: thin line icons, as its picture has them.
+        ICONS[HOME_LINE] = parts(line("M4 10.8L12 4l8 6.8V19a1.5 1.5 0 0 1-1.5 1.5h-3.6v-5.6H9.1v5.6H5.5A1.5 1.5 0 0 1 4 19z", 1.9f));
+        ICONS[BOOKMARK] = parts(line("M7 3.5h10a1 1 0 0 1 1 1v16l-6-4.2-6 4.2v-16a1 1 0 0 1 1-1z", 1.9f));
+        ICONS[CALENDAR] = parts(new Part(roundRect(3.5f, 5, 17, 15.5f, 2.5f), 1.9f, true), line("M8 3v4M16 3v4M3.5 10h17", 1.9f));
+        ICONS[BALL] = parts(new Part(circle(12, 12, 8.5f), 1.9f, true), fill("M12 8.6l3.2 2.3-1.2 3.8h-4l-1.2-3.8z"),
+                line("M12 8.6V3.6M15.2 10.9l4.6-1.6M14 14.7l2.8 4M10 14.7l-2.8 4M8.8 10.9L4.2 9.3", 1.5f));
+        ICONS[SMILE] = parts(new Part(circle(12, 12, 8.5f), 1.9f, true), line("M8.5 14a4.2 4.2 0 0 0 7 0", 1.9f),
+                new Part(circle(9.2f, 10, 1.2f), 0f, true), new Part(circle(14.8f, 10, 1.2f), 0f, true));
     }
 
     private static Part[] parts(Part... p) {

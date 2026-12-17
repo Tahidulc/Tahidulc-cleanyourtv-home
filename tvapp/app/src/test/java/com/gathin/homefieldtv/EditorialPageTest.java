@@ -134,6 +134,8 @@ public class EditorialPageTest {
         Resume.save(app, new Resume.Point("p0|m|3", "", "Ember Road", "", "", 20 * 60_000L, 100 * 60_000L, System.currentTimeMillis()));
         if (tmdb) EditorialData.load(Catalog.get(app).films(), Catalog.get(app).series());
         else EditorialData.none();
+        // Home style Editorial (New is Home as it comes: LoungePageTest).
+        com.gathin.homefieldtv.prefs.HomeStyle.set(org.robolectric.RuntimeEnvironment.getApplication(), com.gathin.homefieldtv.prefs.HomeStyle.EDITORIAL);
         tv = Robolectric.buildActivity(TvActivity.class).setup();
         idle();
         return tv.get();
@@ -145,7 +147,7 @@ public class EditorialPageTest {
         return out;
     }
 
-    @Test public void homeIsEditorialAsItComesAndClassicWhenChosen() {
+    @Test public void homeIsEditorialWhenChosenAndClassicWhenChosen() {
         TvActivity a = start(true);
         assertNotNull(a.homeScreen().editorial());
         assertEquals(HomeStyle.EDITORIAL, HomeStyle.get(a));
@@ -173,9 +175,10 @@ public class EditorialPageTest {
             idle();
             SettingsScreen s = (SettingsScreen) a.top();
             SettingsScreen.Picker p = new MoreSettings(a, s).picker("homestyle");
-            assertEquals(2, p.names.length);
+            assertEquals(3, p.names.length);
             assertEquals("Editorial", p.names[0]);
             assertEquals("Classic", p.names[1]);
+            assertEquals("New", p.names[2]);
             assertEquals(HomeStyle.CLASSIC, p.chosen);
             assertFalse(p.note.toLowerCase(java.util.Locale.ROOT).contains("apple"));
             return p.title;

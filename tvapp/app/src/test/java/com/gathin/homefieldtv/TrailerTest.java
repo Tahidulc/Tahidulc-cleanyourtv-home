@@ -186,6 +186,8 @@ public class TrailerTest {
             Resume.save(app, new Resume.Point("p0|s|1", "e2", "The Quiet Coast", "S2 E2 · Chapter 2", "", 10 * 60_000L, 44 * 60_000L, now));
         }
         EditorialData.load(Catalog.get(app).films(), Catalog.get(app).series());
+        // Home style Editorial (New is Home as it comes: LoungePageTest).
+        com.gathin.homefieldtv.prefs.HomeStyle.set(org.robolectric.RuntimeEnvironment.getApplication(), com.gathin.homefieldtv.prefs.HomeStyle.EDITORIAL);
         tv = Robolectric.buildActivity(TvActivity.class).setup();
         idle(500);
         EditorialPage home = tv.get().homeScreen().editorial();

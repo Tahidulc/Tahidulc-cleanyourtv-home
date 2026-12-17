@@ -85,6 +85,8 @@ public class PlaylistSpeedTest {
         Resume.save(app, new Resume.Point("p0|m|5", "", "Orchard", "", "", 20 * 60_000L, 100 * 60_000L, System.currentTimeMillis()));
         EditorialData.none();
         MarksAhead.lookup = (c, t) -> null;
+        // Home style Editorial (New is Home as it comes: LoungePageTest).
+        com.gathin.homefieldtv.prefs.HomeStyle.set(org.robolectric.RuntimeEnvironment.getApplication(), com.gathin.homefieldtv.prefs.HomeStyle.EDITORIAL);
         tv = Robolectric.buildActivity(TvActivity.class).setup();
         idle();
         return tv.get();

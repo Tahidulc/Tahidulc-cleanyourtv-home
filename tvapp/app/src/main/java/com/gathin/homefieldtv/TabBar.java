@@ -138,6 +138,12 @@ final class TabBar extends View {
     void follow(Screen top) {
         Screen s = top;
         while (s != null && s.overlay() && tv.below(s) != null) s = tv.below(s);
+        // A page with its own bar of icons (Home in style New) on top while the remote is on this bar: handed to its own.
+        boolean handOver = active && s != null && s == tv.top() && s.ownBar();
+        if (handOver) {
+            setActive(false);
+            removeCallbacks(rest);
+        }
         boolean want = s != null && s.shell();
         String line = s == null ? null : s.backLine();
         int tab = s == null ? NONE : s.tab();
@@ -148,6 +154,7 @@ final class TabBar extends View {
         show(want || active);
         if (!active) slideTo(focus, false);
         invalidate();
+        if (handOver) s.toOwnBar();
     }
 
     /** Over the screens, under any overlay (Settings, the menus): TvActivity calls it after adding a page. */
@@ -164,6 +171,12 @@ final class TabBar extends View {
     /** The remote up on to the bar, its page's tab lit. */
     void enter() {
         if (active) return;
+        // A page with its own bar (Home in style New): the remote goes into the page instead (once it is made).
+        Screen top = tv.top();
+        if (top != null && top.ownBar()) {
+            if (top.built()) top.fromTabs();
+            return;
+        }
         focus = page >= 0 ? page : HOME;
         setActive(true);
         show(true);

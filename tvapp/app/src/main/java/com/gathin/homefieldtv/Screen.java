@@ -152,4 +152,16 @@ abstract class Screen {
 
     /** The remote came back down from the tab bar to this page (Down, or OK on its own tab): take it where it was. */
     void fromTabs() {}
+
+    /**
+     * The page draws its own bar of icons at its top (Home in Home style New) and shell() is off: the shell's bar never
+     * takes the remote over it. Asked to (tabs().enter()), the bar hands the remote to the page instead (fromTabs); coming
+     * back to the page from another tab with the remote on the bar, it is handed to the page's own bar (toOwnBar).
+     */
+    boolean ownBar() {
+        return false;
+    }
+
+    /** The remote handed from the shell's bar to the page's own bar (ownBar), on its Home icon. */
+    void toOwnBar() {}
 }

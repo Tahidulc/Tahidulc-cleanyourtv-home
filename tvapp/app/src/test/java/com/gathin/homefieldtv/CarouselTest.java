@@ -101,6 +101,8 @@ public class CarouselTest {
         Catalog.get(app).useForPreview(rows, new HashMap<>());
         Resume.clear(app);
         EditorialData.load(Catalog.get(app).films(), Catalog.get(app).series());
+        // Home style Editorial (New is Home as it comes: LoungePageTest).
+        com.gathin.homefieldtv.prefs.HomeStyle.set(org.robolectric.RuntimeEnvironment.getApplication(), com.gathin.homefieldtv.prefs.HomeStyle.EDITORIAL);
         tv = Robolectric.buildActivity(TvActivity.class).setup();
         idle(500);
         press(KeyEvent.KEYCODE_DPAD_DOWN);
