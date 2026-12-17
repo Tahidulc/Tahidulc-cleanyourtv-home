@@ -1009,10 +1009,15 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             }
         }
         for (List<String[]> grp : SubsPage.group(subs)) {
+            int used = 0;
+            for (String[] row : grp) used = Math.max(used, subsUsed.containsKey(row) ? subsUsed.get(row) : 0);
+            // a club's change of the same minute read after its first is still waiting: one pop-up for them all
+            if (joinSubs(grp, used)) continue;
             BoardDrop.Drop sd = subsDrop(grp);
-            if (sd != null) for (String[] row : grp) sd.nth = Math.max(sd.nth, subsUsed.containsKey(row) ? subsUsed.get(row) : 0);
+            if (sd == null) continue;
+            sd.nth = used;
             faces(sd, clubOf(grp.get(0)[2]));
-            pend(seen, sd, grp.get(0)[1]);
+            pendSubs(seen, sd, grp);
         }
         if (BoardPrefs.varExplainedOn(getContext())) {
             List<VarExplained.Seen> seenVar = VarExplained.scan(s.varLines);
@@ -1066,6 +1071,65 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         Game g = game;
         if (d == null || g == null) return;
         pending.add(g.id, stamp(g, seen, com.gathin.broadcast.AsSeen.minuteAt(minute)), () -> dropWhenFaces(d, System.currentTimeMillis()));
+    }
+
+    /** A club's substitutions waiting for the picture to reach them (pendSubs): the rows they were made from, the game's id. */
+    static final class SubsWait {
+        final BoardDrop.Drop drop;
+        final String game;
+        final long since = System.currentTimeMillis();
+        List<String[]> rows;
+
+        SubsWait(BoardDrop.Drop drop, String game, List<String[]> rows) {
+            this.drop = drop;
+            this.game = game;
+            this.rows = rows;
+        }
+    }
+
+    /** Those waiting now (each let go as it comes out): a change of theirs read later joins them (joinSubs). */
+    private final List<SubsWait> subsWaiting = new ArrayList<>();
+
+    /** A club's substitutions held until the picture reaches them (pend), kept meanwhile so a change read later joins them. */
+    private void pendSubs(long seen, BoardDrop.Drop d, List<String[]> rows) {
+        Game g = game;
+        if (d == null || g == null) return;
+        SubsWait w = new SubsWait(d, g.id, new ArrayList<>(rows));
+        for (java.util.Iterator<SubsWait> it = subsWaiting.iterator(); it.hasNext(); ) if (!java.util.Objects.equals(it.next().game, g.id)) it.remove();
+        subsWaiting.add(w);
+        pending.add(g.id, stamp(g, seen, com.gathin.broadcast.AsSeen.minuteAt(rows.get(0)[1])), () -> {
+            subsWaiting.remove(w);
+            dropWhenFaces(d, System.currentTimeMillis());
+        });
+    }
+
+    /**
+     * A club's substitutions just read put with its own of the same minute still waiting to come out (SubsTiming.joins):
+     * the double or triple change the data gave one read at a time said in one pop-up. Whether they were.
+     */
+    boolean joinSubs(List<String[]> grp, int used) {
+        Game g = game;
+        if (g == null || grp == null || grp.isEmpty()) return false;
+        for (SubsWait w : subsWaiting) {
+            if (!java.util.Objects.equals(w.game, g.id) || System.currentTimeMillis() - w.since > com.gathin.broadcast.SubsTiming.JOIN_MS
+                    || !com.gathin.broadcast.SubsTiming.joins(grp.get(0), w.rows.get(0))) continue;
+            List<String[]> all = com.gathin.broadcast.SubsTiming.joined(w.rows, grp, SubsPage.MOST);
+            if (all == null) return false;
+            BoardDrop.Drop now = subsDrop(all);
+            if (now == null) return false;
+            BoardDrop.Drop d = w.drop;
+            // the photos already found kept, the new players' looked for
+            SubsPage.carryFaces(d.subs, now.subs);
+            d.subs = now.subs;
+            d.title = now.title;
+            d.line = now.line;
+            d.what = now.what;
+            d.nth = Math.max(d.nth, used);
+            w.rows = all;
+            faces(d, clubOf(all.get(0)[2]));
+            return true;
+        }
+        return false;
     }
 
     /** Pure: what a read of game g at seen could give away (AsSeen): the game as the scores had it, its moment (upTo). */
@@ -1218,10 +1282,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (d == null || d.subs == null) return;
         SubsPage.Subs s = d.subs;
         for (int i = 0; i < s.onFull.length && i < s.onFaces.length; i++) {
+            if (s.onFaces[i] != null) continue;
             int k = i;
             askFace(d, s.onFull[i], club, s.onIds[i], b -> s.onFaces[k] = b);
         }
         for (int i = 0; i < s.offFull.length && i < s.offFaces.length; i++) {
+            if (s.offFaces[i] != null) continue;
             int k = i;
             askFace(d, s.offFull[i], club, s.offIds[i], b -> s.offFaces[k] = b);
         }

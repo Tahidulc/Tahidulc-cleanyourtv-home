@@ -3261,8 +3261,58 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         for (List<String[]> group : SubsPage.group(fresh)) {
             int n = 0;
             for (String[] e : group) n = Math.max(n, used.containsKey(e) ? used.get(e) : 0);
+            // a club's change of the same minute read after its first is still waiting: one pop-up for them all
+            if (joinSubs(g, group, n)) continue;
             subsOut(g, group, n);
         }
+    }
+
+    /** A club's substitutions waiting to come out (subsOut, subDue): the rows they were made from, the game's id. */
+    static final class SubsWait {
+        final Drop drop;
+        final String game;
+        final long since = System.currentTimeMillis();
+        List<String[]> rows;
+
+        SubsWait(Drop drop, String game, List<String[]> rows) {
+            this.drop = drop;
+            this.game = game;
+            this.rows = rows;
+        }
+    }
+
+    /** Those waiting now (each let go as it comes out): a change of theirs read later joins them (joinSubs). */
+    private final List<SubsWait> subsWaiting = new java.util.ArrayList<>();
+
+    /**
+     * A club's substitutions just read put with its own of the same minute still waiting to come out (SubsTiming.joins):
+     * the double or triple change the data gave one read at a time said in one pop-up. Whether they were.
+     */
+    private boolean joinSubs(Game g, List<String[]> group, int used) {
+        long now = System.currentTimeMillis();
+        for (SubsWait w : subsWaiting) {
+            if (!java.util.Objects.equals(w.game, g.id) || now - w.since > com.gathin.broadcast.SubsTiming.JOIN_MS
+                    || !com.gathin.broadcast.SubsTiming.joins(group.get(0), w.rows.get(0))) continue;
+            List<String[]> all = com.gathin.broadcast.SubsTiming.joined(w.rows, group, SubsPage.MOST);
+            if (all == null) return false;
+            Drop d = w.drop, made = subDrop(g, all);
+            // the photos already found kept, the new players' looked for (off the main thread)
+            SubsPage.carryFaces(d.subs, made.subs);
+            d.subs = made.subs;
+            d.title = made.title;
+            d.line = made.line;
+            d.nth = Math.max(d.nth, used);
+            w.rows = all;
+            SubsPage.Subs s = made.subs;
+            String club = "1".equals(all.get(0)[2]) ? g.homeName : g.awayName;
+            App.io.execute(() -> {
+                for (int i = 0; i < s.on.length; i++) if (s.onFaces[i] == null) s.onFaces[i] = face(s.onFull[i], s.onIds[i], club);
+                for (int i = 0; i < s.off.length; i++) if (s.offFaces[i] == null) s.offFaces[i] = face(s.offFull[i], s.offIds[i], club);
+                App.main.post(() -> cur.postInvalidate());
+            });
+            return true;
+        }
+        return false;
     }
 
     /** One club's substitution(s) out beside the board, once every player's picture has been looked for (off the main thread). */
@@ -3270,6 +3320,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         Drop d = subDrop(g, group);
         d.own = true;
         d.nth = used;
+        for (java.util.Iterator<SubsWait> it = subsWaiting.iterator(); it.hasNext(); ) if (!java.util.Objects.equals(it.next().game, g.id)) it.remove();
+        subsWaiting.add(new SubsWait(d, g.id, new java.util.ArrayList<>(group)));
         d.homeCrest = bug.homeCrest;
         d.awayCrest = bug.awayCrest;
         String club = "1".equals(group.get(0)[2]) ? g.homeName : g.awayName;
@@ -3310,6 +3362,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         if (!running) return;
         long now = System.currentTimeMillis();
         if (com.gathin.broadcast.SubsTiming.due(minute, boardSecs, now < subsSeenUntil, now - known)) {
+            for (java.util.Iterator<SubsWait> it = subsWaiting.iterator(); it.hasNext(); ) if (it.next().drop == d) it.remove();
             drop(d);
             return;
         }
