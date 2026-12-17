@@ -257,6 +257,8 @@ final class NewHomeScreen {
                 Gravity.BOTTOM | (tablet ? Gravity.CENTER_HORIZONTAL : 0));
         bp.setMargins(dp(14), 0, dp(14), navGap);
         root.addView(nav, bp);
+        // The app's own tab bar (the guide's) shows on Home too, so this one stays hidden: one bar on every page.
+        nav.setVisibility(View.GONE);
 
         // Drawn under the status bar and over the navigation bar: room for both, the bar above the navigation bar.
         int barRoom = dp(Glass.BAR_DP + Glass.BAR_GAP_DP + 16);

@@ -317,10 +317,6 @@ public class NewHomePreviewTest {
         pc.translate(0, s.scroll.getPaddingTop());
         s.col.draw(pc);
         pc.restore();
-        pc.save();
-        pc.translate(s.nav.getLeft(), tall - (h - s.nav.getTop()));
-        s.nav.draw(pc);
-        pc.restore();
         save(page, new File(out, name + "-page.png"));
         // The first screen.
         Bitmap screen = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
@@ -363,8 +359,7 @@ public class NewHomePreviewTest {
         }
         assertTrue("a row laid out", edge >= 0);
         assertEquals("the content edge is the header's", s.header.getPaddingLeft(), edge);
-        Rect nav = box(s.nav);
-        assertTrue("bar inside the page: " + nav, nav.left >= 0 && nav.right <= w && nav.bottom <= h && nav.top > h / 2);
+        assertEquals("the app's own tab bar is used, not one of Home's", View.GONE, s.nav.getVisibility());
     }
 
     private static Rect box(View v) {

@@ -246,8 +246,8 @@ public class MainActivity extends AppCompatActivity {
         }
         tx.replace(R.id.content_frame, f, tag).commitAllowingStateLoss();
         shownId = id;
-        // The new Home has its own bar at its foot: this one steps aside while it shows (Settings' Home style).
-        barShown(!(f instanceof com.gathin.tvhomephone.home.NewHomeFragment));
+        // The same tab bar on every page, the new Home included (it shows the guide's bar, not one of its own).
+        barShown(true);
         // Live TV's picture can't be drawn twice: the bar's tint alone over it.
         tabs.setBlurOn(id != R.id.tab_live);
         fitPage(true);
