@@ -34,7 +34,9 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Home, the first page of 07's shell. Settings › Appearance › Home style: Editorial (as it comes) hands the page to
+ * Home, the first page of 07's shell. Settings › Appearance › Home style: New (as it comes) hands the page to LoungePage
+ * (one panel with its own bar of icons, the spotlight, Continue watching, Live now and Recommended for you: the shell's
+ * tab bar is not drawn over it, ownBar); Editorial hands the page to
  * EditorialPage (its carousel and the day's rows of CategorySet.HOME, as DayRows picks them); Classic is this page's own (HomeCard): one big card at a time for whatever the remote is on, from the sections
  * under the tab bar: what's on now, Continue watching, the family's own TorBox titles, the newest films and TV shows from
  * the playlists, sport on now and the favourite channels. A channel's card is its programme on now (the score where it
@@ -55,6 +57,10 @@ final class HomeScreen extends Screen implements HomeCard.Host {
     private HomeCard home;
     /** Home style Editorial: the page (null for Classic). */
     private EditorialPage editorial;
+    /** Home style New: the page (null for Editorial and Classic). */
+    private LoungePage lounge;
+    /** Home style New, as read when this Home was made (the screens are made again for a new choice). */
+    private final boolean fresh;
     private final Handler h = new Handler(Looper.getMainLooper());
     private HomeCard.Card pending, extrasFor, scoreFor;
     private final Runnable fetch = this::fetchDetails, extras = this::fetchExtras, score = this::fetchScore;
@@ -72,6 +78,7 @@ final class HomeScreen extends Screen implements HomeCard.Host {
 
     HomeScreen(TvActivity tv) {
         super(tv);
+        fresh = com.gathin.homefieldtv.prefs.HomeStyle.fresh(tv);
     }
 
     /** Its page draws an opaque ground over the whole screen (the window's own isn't drawn under it). */
@@ -81,6 +88,10 @@ final class HomeScreen extends Screen implements HomeCard.Host {
 
     @Override View build() {
         Cine.init(tv);
+        if (fresh) {
+            lounge = new LoungePage(tv);
+            return lounge.build();
+        }
         if (HomeStyle.editorial(tv)) {
             editorial = new EditorialPage(tv, CategorySet.HOME);
             return editorial.build();
@@ -98,6 +109,10 @@ final class HomeScreen extends Screen implements HomeCard.Host {
         tv.takeMiniTvHeld();
         tv.live.stop();
         tv.live.place(null);
+        if (lounge != null) {
+            lounge.shown();
+            return;
+        }
         if (editorial != null) {
             editorial.shown();
             return;
@@ -111,20 +126,38 @@ final class HomeScreen extends Screen implements HomeCard.Host {
         h.removeCallbacks(extras);
         h.removeCallbacks(score);
         if (editorial != null) editorial.hidden();
+        if (lounge != null) lounge.hidden();
     }
 
     @Override void tick() {
+        if (lounge != null) lounge.tick();
         if (editorial != null) editorial.tick();
         fill();
     }
 
     @Override void channelsChanged() {
+        if (lounge != null) lounge.channelsChanged();
         fill();
     }
 
     @Override void catalogChanged() {
-        if (editorial != null) editorial.catalogChanged();
+        if (lounge != null) lounge.catalogChanged();
+        else if (editorial != null) editorial.catalogChanged();
         else fill();
+    }
+
+    /** Home style New's page (null for Editorial and Classic). */
+    LoungePage lounge() {
+        return lounge;
+    }
+
+    /** Home style New: the page has its own bar; the shell's isn't drawn over it. */
+    @Override boolean ownBar() {
+        return fresh;
+    }
+
+    @Override void toOwnBar() {
+        if (lounge != null) lounge.toOwnBar();
     }
 
     /** Home style Editorial's page (null for Classic). */
@@ -608,6 +641,7 @@ final class HomeScreen extends Screen implements HomeCard.Host {
             zap(code == KeyEvent.KEYCODE_CHANNEL_UP ? -1 : 1);
             return true;
         }
+        if (lounge != null) return lounge.key(code);
         if (editorial != null) return editorial.key(code, e);
         // Not made yet (a start for the launcher's channel leaves it till it is needed): nothing of it to move.
         return home != null && home.key(code);
@@ -622,11 +656,16 @@ final class HomeScreen extends Screen implements HomeCard.Host {
     }
 
     @Override void ok() {
-        if (editorial != null) editorial.ok();
+        if (lounge != null) lounge.ok();
+        else if (editorial != null) editorial.ok();
         else if (home != null) home.ok();
     }
 
     @Override void okLong() {
+        if (lounge != null) {
+            lounge.okLong();
+            return;
+        }
         if (editorial != null) {
             editorial.okLong();
             return;
@@ -641,6 +680,8 @@ final class HomeScreen extends Screen implements HomeCard.Host {
     }
 
     @Override boolean back() {
+        if (lounge != null) return lounge.back();
+        if (fresh) return false;
         if (editorial != null) return editorial.back();
         if (home != null && home.back()) return true;
         menu();
@@ -653,6 +694,7 @@ final class HomeScreen extends Screen implements HomeCard.Host {
 
     /** Up from the sections, or Back there: the remote up to 07's tab bar. */
     @Override public void menu() {
+        if (fresh) return;
         if (editorial != null) {
             editorial.toBar();
             return;
@@ -663,7 +705,8 @@ final class HomeScreen extends Screen implements HomeCard.Host {
     }
 
     @Override boolean shell() {
-        return true;
+        // Home style New draws its own bar (LoungeView): the shell's is left off.
+        return !fresh;
     }
 
     @Override int tab() {
@@ -676,7 +719,11 @@ final class HomeScreen extends Screen implements HomeCard.Host {
      * (as Back to it would), never a page that isn't there (the NullPointerException of 1 and 8 Dec).
      */
     @Override void fromTabs() {
-        if (editorial == null && home == null && tv.isTop(this)) tv.homeView();
+        if (editorial == null && home == null && lounge == null && tv.isTop(this)) tv.homeView();
+        if (lounge != null) {
+            lounge.fromTabs();
+            return;
+        }
         if (editorial != null) {
             editorial.fromTabs();
             return;

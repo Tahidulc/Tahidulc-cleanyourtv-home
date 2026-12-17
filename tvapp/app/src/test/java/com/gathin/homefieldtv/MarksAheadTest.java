@@ -109,6 +109,8 @@ public class MarksAheadTest {
         Resume.clear(app);
         Resume.save(app, new Resume.Point("p0|m|3", "", "Ember Road", "", "", 20 * 60_000L, 100 * 60_000L, System.currentTimeMillis()));
         EditorialData.load(Catalog.get(app).films(), Catalog.get(app).series());
+        // Home style Editorial (New is Home as it comes: LoungePageTest).
+        com.gathin.homefieldtv.prefs.HomeStyle.set(org.robolectric.RuntimeEnvironment.getApplication(), com.gathin.homefieldtv.prefs.HomeStyle.EDITORIAL);
         a = Robolectric.buildActivity(TvActivity.class).setup().get();
         idle(500);
         if (a.tabs().active()) a.tabs().leave();

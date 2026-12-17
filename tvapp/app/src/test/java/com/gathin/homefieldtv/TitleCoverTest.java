@@ -133,6 +133,8 @@ public class TitleCoverTest {
         else EditorialData.none();
         stub = new TrailerTest.Stub();
         Trailer.standIn = stub;
+        // Home style Editorial (New is Home as it comes: LoungePageTest).
+        com.gathin.homefieldtv.prefs.HomeStyle.set(org.robolectric.RuntimeEnvironment.getApplication(), com.gathin.homefieldtv.prefs.HomeStyle.EDITORIAL);
         tv = Robolectric.buildActivity(TvActivity.class).setup();
         idle();
         return tv.get();
@@ -426,6 +428,8 @@ public class TitleCoverTest {
         Resume.save(app, left(EMBER, "", 20 * 60_000L, 100 * 60_000L));
         // Editorial Home's Continue Watching row (Home made again with it).
         tv.pause().stop().destroy();
+        // Home style Editorial (New is Home as it comes: LoungePageTest).
+        com.gathin.homefieldtv.prefs.HomeStyle.set(org.robolectric.RuntimeEnvironment.getApplication(), com.gathin.homefieldtv.prefs.HomeStyle.EDITORIAL);
         tv = Robolectric.buildActivity(TvActivity.class).setup();
         idle();
         TvActivity a = tv.get();

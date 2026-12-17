@@ -56,6 +56,8 @@ public class TabBarTest {
 
     private TvActivity start() {
         Exec.inline = true;
+        // Home style Editorial (New is Home as it comes: LoungePageTest).
+        com.gathin.homefieldtv.prefs.HomeStyle.set(org.robolectric.RuntimeEnvironment.getApplication(), com.gathin.homefieldtv.prefs.HomeStyle.EDITORIAL);
         tv = Robolectric.buildActivity(TvActivity.class).setup();
         idle();
         return tv.get();
