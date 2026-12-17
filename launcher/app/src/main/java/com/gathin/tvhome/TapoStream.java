@@ -159,7 +159,6 @@ final class TapoStream {
             if (b != null) b.recycle();
         }
     }
-    }
 
     private void noPicture() {
         if (player == null || pictured) return;
