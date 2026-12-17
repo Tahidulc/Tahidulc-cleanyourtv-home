@@ -127,4 +127,20 @@ final class TapoRules {
     static boolean renewNow(long now, long until) {
         return until - now < 2 * 60_000L;
     }
+
+    /**
+     * Pure: whether a small copy of the live picture (ARGB pixels) looks like a real frame, not a decoder's start-up
+     * frame: no strong green cast over most of it (a stream joined between key frames decodes as flat green), and not
+     * all black.
+     */
+    static boolean cleanFrame(int[] px) {
+        if (px == null || px.length == 0) return false;
+        int green = 0, dark = 0;
+        for (int c : px) {
+            int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
+            if (g > 60 && g > r * 1.6f && g > b * 1.6f) green++;
+            if (r < 8 && g < 8 && b < 8) dark++;
+        }
+        return green * 3 < px.length && dark * 10 < px.length * 9;
+    }
 }

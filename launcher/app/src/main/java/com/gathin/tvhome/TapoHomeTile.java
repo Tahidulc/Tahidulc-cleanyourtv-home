@@ -12,6 +12,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.os.PowerManager;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -152,6 +153,7 @@ final class TapoHomeTile {
             if (was == null || cam == null || !was.name.equalsIgnoreCase(cam.name)) still.setImageBitmap(null);
         }
         if (cam != null) {
+            loadStill();
             name.setText(cam.name);
             view.setContentDescription(cam.label() + ", live");
         }
@@ -242,14 +244,19 @@ final class TapoHomeTile {
                 retrying = false;
                 state = LIVE;
                 showing = cam.name;
-                picture.animate().alpha(1f).setDuration(250).start();
+                // the last picture stays until the live one is clean and at its size (never a green half-decoded frame,
+                // never the picture growing into place): then it fades over it
+                revealAt = SystemClock.uptimeMillis();
+                main.removeCallbacks(reveal);
+                main.postDelayed(reveal, REVEAL_FIRST_MS);
                 paintState();
             }
 
             @Override public void failed(int kind) {
                 fails++;
                 showing = null;
-                grab();
+                main.removeCallbacks(reveal);
+                if (picture.getAlpha() > 0.99f) grab();
                 picture.animate().cancel();
                 picture.setAlpha(0f);
                 stream = null;
@@ -268,7 +275,9 @@ final class TapoHomeTile {
         stream = null;
         showing = null;
         if (s == null) return;
-        if (keep && s.pictured()) grab();
+        main.removeCallbacks(reveal);
+        // only a picture that was on show is kept (never one still being checked)
+        if (keep && s.pictured() && picture.getAlpha() > 0.99f) grab();
         s.release();
         picture.animate().cancel();
         picture.setAlpha(0f);
@@ -285,8 +294,84 @@ final class TapoHomeTile {
             still.setImageBitmap(b);
             lastFrame = b;
             lastFrameOf = cam.name;
+            save(b, cam.name);
         } catch (RuntimeException ignored) {
             // no picture to keep
+        }
+    }
+
+    // ---- the live picture shown only once it is clean -----------------------------------------------------------------
+
+    /** The first look at the live picture this long after its first frame; given up waiting (shown) after REVEAL_MAX_MS. */
+    static final long REVEAL_FIRST_MS = 300, REVEAL_EVERY_MS = 120, REVEAL_MAX_MS = 4_000;
+    private long revealAt;
+    private final Runnable reveal = this::revealStep;
+
+    private void revealStep() {
+        if (stream == null || state != LIVE) return;
+        boolean clean = false;
+        try {
+            if (picture.isAvailable()) {
+                Bitmap b = picture.getBitmap(32, 18);
+                clean = b != null && TapoRules.cleanFrame(pixels(b));
+                if (b != null) b.recycle();
+            }
+        } catch (RuntimeException ignored) {
+            // looked at again
+        }
+        if (!clean && SystemClock.uptimeMillis() - revealAt < REVEAL_MAX_MS) {
+            main.postDelayed(reveal, REVEAL_EVERY_MS);
+            return;
+        }
+        boolean had = still.getDrawable() != null;
+        picture.animate().alpha(1f).setDuration(had ? 220 : 320).start();
+    }
+
+    private static int[] pixels(Bitmap b) {
+        int[] px = new int[b.getWidth() * b.getHeight()];
+        b.getPixels(px, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
+        return px;
+    }
+
+    // ---- the last picture kept on disk, so Home opens with it (never an empty tile) -------------------------------------
+
+    private java.io.File stillFile(String camName) {
+        return new java.io.File(a.getCacheDir(), "tapo_last_" + Integer.toHexString(camName.toLowerCase(java.util.Locale.ROOT).hashCode()) + ".jpg");
+    }
+
+    private void save(Bitmap b, String camName) {
+        java.io.File f = stillFile(camName);
+        Bitmap copy = b.copy(Bitmap.Config.ARGB_8888, false);
+        new Thread(() -> {
+            try (java.io.FileOutputStream out = new java.io.FileOutputStream(f)) {
+                copy.compress(Bitmap.CompressFormat.JPEG, 85, out);
+            } catch (java.io.IOException | RuntimeException ignored) {
+                // kept in memory only
+            } finally {
+                copy.recycle();
+            }
+        }, "tapo-still").start();
+    }
+
+    /** The camera's last picture on the tile at once: in memory, else from disk (first Home after the launcher starts). */
+    private void loadStill() {
+        if (cam == null || still.getDrawable() != null) return;
+        Bitmap mem = lastFrame(cam.name);
+        if (mem != null) {
+            still.setImageBitmap(mem);
+            return;
+        }
+        java.io.File f = stillFile(cam.name);
+        if (!f.isFile()) return;
+        try {
+            Bitmap b = android.graphics.BitmapFactory.decodeFile(f.getPath());
+            if (b != null) {
+                still.setImageBitmap(b);
+                lastFrame = b;
+                lastFrameOf = cam.name;
+            }
+        } catch (RuntimeException | OutOfMemoryError ignored) {
+            // the icon then
         }
     }
 

@@ -122,4 +122,15 @@ public class TapoRulesTest {
         assertTrue(TapoRules.renewNow(480_001L, 600_000L));
         assertTrue(TapoRules.renewNow(700_000L, 600_000L));
     }
+
+    @Test public void onlyACleanLivePictureIsShown() {
+        int[] green = new int[576], scene = new int[576], black = new int[576];
+        java.util.Arrays.fill(green, 0xFF10C020);
+        java.util.Arrays.fill(black, 0xFF000000);
+        for (int i = 0; i < scene.length; i++) scene[i] = i % 3 == 0 ? 0xFF6A7F95 : i % 3 == 1 ? 0xFF3C5A3A : 0xFF8C7A66;
+        assertFalse("a decoder's green start-up frame", TapoRules.cleanFrame(green));
+        assertFalse("all black", TapoRules.cleanFrame(black));
+        assertTrue("a real scene, trees and all", TapoRules.cleanFrame(scene));
+        assertFalse(TapoRules.cleanFrame(null));
+    }
 }
