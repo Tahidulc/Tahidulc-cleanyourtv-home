@@ -323,6 +323,8 @@ public class LensBar extends BlurBehind {
 
     private void tap(int i) {
         if (i < 0 || i >= items.size()) return;
+        // Button sounds' click: the bar draws its own tabs, so the window's hook finds no button under the finger
+        com.gathin.broadcast.ButtonSound.play(com.gathin.broadcast.ButtonSound.CLICK);
         Item it = items.get(i);
         if (it.action != null) {
             performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);

@@ -544,6 +544,8 @@ final class GuideGrid extends FrameLayout {
 
                 @Override public boolean onSingleTapUp(@NonNull MotionEvent e) {
                     tapX = e.getX();
+                    // Button sounds' click: the row draws its own programmes (no button for the window's hook to find)
+                    com.gathin.broadcast.ButtonSound.play(com.gathin.broadcast.ButtonSound.CLICK);
                     performClick();
                     return true;
                 }

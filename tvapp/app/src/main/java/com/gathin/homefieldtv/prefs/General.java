@@ -39,6 +39,17 @@ public final class General {
         prefs(c).edit().putBoolean("boot", on).apply();
     }
 
+    /** Button sounds: the click as OK is pressed and the back sound as Back is (ButtonSound), on as the app comes. */
+    public static boolean buttonSounds(Context c) {
+        return prefs(c).getBoolean(com.gathin.broadcast.ButtonSound.KEY, com.gathin.broadcast.ButtonSound.DEFAULT_ON);
+    }
+
+    /** Kept, and heard (or not) from the next press on. */
+    public static void setButtonSounds(Context c, boolean on) {
+        com.gathin.broadcast.ButtonSound.on = on;
+        prefs(c).edit().putBoolean(com.gathin.broadcast.ButtonSound.KEY, on).apply();
+    }
+
     /** Whether Android lets Homefield TV open itself at start-up (10 and later: "Display over other apps" allowed). */
     public static boolean mayOpenAtBoot(Context c) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return true;

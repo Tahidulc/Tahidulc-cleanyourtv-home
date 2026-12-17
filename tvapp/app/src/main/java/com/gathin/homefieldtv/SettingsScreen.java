@@ -19,7 +19,7 @@ import java.util.List;
  * names:
  *
  * <pre>
- *   General            Auto start app on boot, Start on, Back up data, Restore data ›, then Homefield's Sync ›, Remove everything
+ *   General            Auto start app on boot, Start on, Button sounds, Back up data, Restore data ›, then Homefield's Sync ›, Remove everything
  *   Playlists          each playlist › (its own details), TorBox ›, Add playlist ›, Update all playlists, how often
  *   EPG                EPG sources ›, the guide's time shift, Update options: Update interval, hours, Update on app start,
  *                      Update EPG, Clear EPG, Latest update status

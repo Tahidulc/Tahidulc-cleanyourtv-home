@@ -27,6 +27,8 @@
     <string name="ps_guide_list">List</string>
     <string name="ps_guide_style_line">Grid: each channel\'s programmes along the times. List: a row for each channel with what\'s on now. Live TV\'s top bar switches it too.</string>
     <string name="ps_progress">Progress bars</string>
+    <string name="ps_button_sounds">Button sounds</string>
+    <string name="ps_button_sounds_line">A click as you tap a button, a row or a card, and a sound as you go back.</string>
     <string name="ps_progress_line">How far through each programme on now is, in the guide and on the channels\' cards.</string>
 
     <string name="ps_channels_title">Channels &amp; categories</string>
