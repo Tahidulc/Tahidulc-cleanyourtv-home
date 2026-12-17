@@ -26,7 +26,10 @@ public final class Net {
         try {
             int code = c.getResponseCode();
             if (code >= 400) throw new IOException("HTTP " + code + " " + url);
-            return com.gathin.homefieldtv.engine.Bounded.text(c.getInputStream(), c.getContentLengthLong(), com.gathin.homefieldtv.engine.Bounded.TEXT_MAX);
+            // Closed, not only disconnected: a gzipped answer's inflater is ended now, not left for the finalizer.
+            try (java.io.InputStream in = c.getInputStream()) {
+                return com.gathin.homefieldtv.engine.Bounded.text(in, c.getContentLengthLong(), com.gathin.homefieldtv.engine.Bounded.TEXT_MAX);
+            }
         } finally {
             c.disconnect();
         }
@@ -49,7 +52,9 @@ public final class Net {
             }
             int code = c.getResponseCode();
             if (code >= 400) throw new HttpError(code);
-            return com.gathin.homefieldtv.engine.Bounded.text(c.getInputStream(), c.getContentLengthLong(), com.gathin.homefieldtv.engine.Bounded.TEXT_MAX);
+            try (java.io.InputStream in = c.getInputStream()) {
+                return com.gathin.homefieldtv.engine.Bounded.text(in, c.getContentLengthLong(), com.gathin.homefieldtv.engine.Bounded.TEXT_MAX);
+            }
         } finally {
             c.disconnect();
         }
