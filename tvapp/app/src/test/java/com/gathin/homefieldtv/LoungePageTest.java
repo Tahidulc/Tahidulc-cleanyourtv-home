@@ -32,9 +32,11 @@ import java.io.File;
 import java.time.Duration;
 
 /**
- * Home style New (LoungePage): the style as it comes, the remote starting on the spotlight with the shell's tab bar left
- * off, its moves (Left and Right along the spotlight, Down through the rows, Up to its own bar), Back up to the bar and
- * then out, OK on the bar's icons, and the shell's bar handing the remote back to the page's own.
+ * Home style New (LoungePage): the style as it comes; the app's own top bar (07's shell, TabBar) over it as over every
+ * other page, the remote starting on the bar's Home tab; Down from the bar on to the spotlight, its moves (Left and Right
+ * along the spotlight, Down through the rows, Up back through them), Up past the spotlight and Back on the page up to the
+ * shell's bar (as from the guide's and Movies' top), Back on the bar's Home tab leaving the app, and the bar's tabs opening
+ * the other pages and coming back to Home.
  */
 @RunWith(RobolectricTestRunner.class)
 @LooperMode(LooperMode.Mode.PAUSED)
@@ -87,21 +89,34 @@ public class LoungePageTest {
         HomeStyle.set(c, HomeStyle.NEW);
     }
 
-    @Test public void theRemoteStartsOnTheSpotlightAndMoves() throws Exception {
+    @Test public void theShellsBarIsOverTheNewHomeAndTheRemoteComesDownOnToTheSpotlight() throws Exception {
         TvActivity a = start();
         HomeScreen home = a.homeScreen();
         LoungePage page = home.lounge();
         assertNotNull(page);
         LoungeView v = page.view();
-        // The shell's tab bar is neither drawn nor holding the remote.
-        assertFalse(home.shell());
-        assertFalse(a.tabs().active());
-        assertFalse(a.tabs().drawn());
-        assertEquals(LoungeView.SPOT, v.area());
+        // The shell's bar is drawn over the page, as over the guide and Movies, with Home's tab its page; the app starts
+        // with the remote on it, the page's ring let go.
+        assertTrue(home.shell());
+        assertEquals(TabBar.HOME, home.tab());
+        assertTrue(a.tabs().drawn());
+        assertTrue(a.tabs().active());
+        assertEquals(TabBar.HOME, a.tabs().page());
+        assertEquals(TabBar.HOME, a.tabs().focus());
+        assertFalse(v.isActive());
         assertFalse(v.list(LoungeView.SPOT).isEmpty());
         assertFalse(v.list(LoungeView.RESUME).isEmpty());
         assertFalse(v.list(LoungeView.LIVE).isEmpty());
         assertFalse(v.list(LoungeView.RECS).isEmpty());
+        // The spotlight sits under the bar, where the other pages' own start (Look07.TOP).
+        assertTrue(LoungeView.PANEL_T >= Look07.TOP);
+        assertTrue(LoungeView.SPOT_Y >= LoungeView.PANEL_T);
+
+        // Down from the bar: the spotlight.
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertFalse(a.tabs().active());
+        assertTrue(v.isActive());
+        assertEquals(LoungeView.SPOT, v.area());
 
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals(1, v.spotAt());
@@ -113,6 +128,11 @@ public class LoungePageTest {
         assertEquals(LoungeView.RESUME, v.area());
         press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
         assertEquals(1, v.rowAt(LoungeView.RESUME));
+        // Up from a row: the row above (the spotlight), not the bar.
+        press(a, KeyEvent.KEYCODE_DPAD_UP);
+        assertEquals(LoungeView.SPOT, v.area());
+        assertFalse(a.tabs().active());
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         assertEquals(LoungeView.LIVE, v.area());
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
@@ -120,38 +140,57 @@ public class LoungePageTest {
         // The page rises so the posters are whole above the panel's foot.
         assertTrue(v.riseFor(LoungeView.RECS) > 0f);
 
-        // Back: up to the bar's Home icon; Back there leaves the app (HomeScreen.back false).
+        // Back on the page: up to the shell's bar, on Home's tab; Back there leaves the app (the bar doesn't use it).
         press(a, KeyEvent.KEYCODE_BACK);
-        assertEquals(LoungeView.BAR, v.area());
-        assertTrue(v.onHomeIcon());
-        assertFalse(home.back());
+        assertTrue(a.tabs().active());
+        assertEquals(TabBar.HOME, a.tabs().focus());
+        assertFalse(v.isActive());
+        assertTrue(a.top() instanceof HomeScreen);
+        assertFalse(a.tabs().back());
 
-        // Down from the bar: the spotlight; Up from it: the bar.
+        // Down from the bar: the spotlight (wherever the remote was); Up past it: the shell's bar, on Home's tab.
         press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+        assertFalse(a.tabs().active());
         assertEquals(LoungeView.SPOT, v.area());
         press(a, KeyEvent.KEYCODE_DPAD_UP);
-        assertEquals(LoungeView.BAR, v.area());
+        assertTrue(a.tabs().active());
+        assertEquals(TabBar.HOME, a.tabs().focus());
+        assertFalse(v.isActive());
+        // Up on the bar stays there; OK on Home's tab comes back down on to the spotlight.
+        press(a, KeyEvent.KEYCODE_DPAD_UP);
+        assertTrue(a.tabs().active());
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertFalse(a.tabs().active());
+        assertTrue(v.isActive());
+        assertEquals(LoungeView.SPOT, v.area());
     }
 
-    @Test public void theBarOpensTheOtherPagesAndTheShellHandsTheRemoteBack() throws Exception {
+    @Test public void theShellsBarOpensTheOtherPagesAndComesBackToTheNewHome() throws Exception {
         TvActivity a = start();
         LoungeView v = a.homeScreen().lounge().view();
-        press(a, KeyEvent.KEYCODE_BACK);
-        // Home, Search, Live TV: OK opens the guide over Home.
-        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
-        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
-        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
-        assertTrue(a.top() instanceof GuideScreen);
-        // The guide's page up to the shell's bar, then Back there: Home again, the remote on its own bar's Home.
-        a.tabs().enter();
         assertTrue(a.tabs().active());
+        // Right from Home's tab: the guide's, its page coming up under the bar once the remote rests there.
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        assertEquals(TabBar.GUIDE, a.tabs().focus());
+        assertTrue(a.top() instanceof GuideScreen);
+        assertTrue(a.tabs().active());
+        assertTrue(a.tabs().drawn());
+        // Back on the bar: Home again, the remote still on the bar (Home's tab), the page's ring let go.
         press(a, KeyEvent.KEYCODE_BACK);
         assertTrue(a.top() instanceof HomeScreen);
+        assertTrue(a.tabs().active());
+        assertEquals(TabBar.HOME, a.tabs().focus());
+        assertTrue(a.tabs().drawn());
+        assertFalse(v.isActive());
+        // Down: into the page, on the spotlight.
+        press(a, KeyEvent.KEYCODE_DPAD_DOWN);
         assertFalse(a.tabs().active());
-        assertEquals(LoungeView.BAR, v.area());
-        assertTrue(v.onHomeIcon());
-        // OK on Home: into the page, on the spotlight.
-        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
         assertEquals(LoungeView.SPOT, v.area());
+        // Left from Home's tab: the search glass; OK there opens Search.
+        press(a, KeyEvent.KEYCODE_DPAD_UP);
+        press(a, KeyEvent.KEYCODE_DPAD_LEFT);
+        assertEquals(TabBar.SEARCH, a.tabs().focus());
+        press(a, KeyEvent.KEYCODE_DPAD_CENTER);
+        assertTrue(a.top() instanceof SearchScreen);
     }
 }

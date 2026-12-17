@@ -35,8 +35,8 @@ import java.util.Map;
 
 /**
  * Home, the first page of 07's shell. Settings › Appearance › Home style: New (as it comes) hands the page to LoungePage
- * (one panel with its own bar of icons, the spotlight, Continue watching, Live now and Recommended for you: the shell's
- * tab bar is not drawn over it, ownBar); Editorial hands the page to
+ * (one panel under the shell's tab bar, as every page: the spotlight, Continue watching, Live now and Recommended for
+ * you); Editorial hands the page to
  * EditorialPage (its carousel and the day's rows of CategorySet.HOME, as DayRows picks them); Classic is this page's own (HomeCard): one big card at a time for whatever the remote is on, from the sections
  * under the tab bar: what's on now, Continue watching, the family's own TorBox titles, the newest films and TV shows from
  * the playlists, sport on now and the favourite channels. A channel's card is its programme on now (the score where it
@@ -149,15 +149,6 @@ final class HomeScreen extends Screen implements HomeCard.Host {
     /** Home style New's page (null for Editorial and Classic). */
     LoungePage lounge() {
         return lounge;
-    }
-
-    /** Home style New: the page has its own bar; the shell's isn't drawn over it. */
-    @Override boolean ownBar() {
-        return fresh;
-    }
-
-    @Override void toOwnBar() {
-        if (lounge != null) lounge.toOwnBar();
     }
 
     /** Home style Editorial's page (null for Classic). */
@@ -681,7 +672,6 @@ final class HomeScreen extends Screen implements HomeCard.Host {
 
     @Override boolean back() {
         if (lounge != null) return lounge.back();
-        if (fresh) return false;
         if (editorial != null) return editorial.back();
         if (home != null && home.back()) return true;
         menu();
@@ -694,7 +684,10 @@ final class HomeScreen extends Screen implements HomeCard.Host {
 
     /** Up from the sections, or Back there: the remote up to 07's tab bar. */
     @Override public void menu() {
-        if (fresh) return;
+        if (lounge != null) {
+            lounge.toBar();
+            return;
+        }
         if (editorial != null) {
             editorial.toBar();
             return;
@@ -705,8 +698,7 @@ final class HomeScreen extends Screen implements HomeCard.Host {
     }
 
     @Override boolean shell() {
-        // Home style New draws its own bar (LoungeView): the shell's is left off.
-        return !fresh;
+        return true;
     }
 
     @Override int tab() {
