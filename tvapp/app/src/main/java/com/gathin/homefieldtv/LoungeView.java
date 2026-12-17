@@ -19,12 +19,7 @@ import com.gathin.homefieldtv.engine.Catalog;
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Guide;
 import com.gathin.homefieldtv.engine.Resume;
-import com.gathin.homefieldtv.prefs.Profiles;
 
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZonedDateTime;
-import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,9 +28,8 @@ import java.util.Map;
 
 /**
  * Home style New's page, drawn in one view as its picture has it (design px of a 1920 x 1080 screen): a deep dark ground
- * with a big rounded graphite panel on it; along the panel's top the profile's avatar and "Welcome back, Name", a centred
- * bar of line icons (Home, Search, Live TV, Sports, My List, then Movies, TV Shows, Kids and Settings) with a small violet
- * dot over the one in use, and the time and the date at the right; under it the spotlight, one big wide card (its genres,
+ * with a big rounded graphite panel on it, under the app's own top bar (07's shell, TabBar, drawn over the page as on
+ * every other page: the panel starts below it, at Look07.TOP); in the panel the spotlight, one big wide card (its genres,
  * its name, small pills for its age and picture, rings for its scores) with the titles either side peeking in dimmed;
  * then rows labelled in small capitals that start under the spotlight's left edge: Continue watching (landscape cards: the
  * title's logo or its name in spaced capitals, the play sign, a short white bar and the time left in words), Live now (a channel's number, its programme now and next, how far through) and
@@ -48,13 +42,9 @@ import java.util.Map;
  * jumps). The ground and the panel are their own view under this one (Panel), drawn once, never as the remote moves.
  */
 final class LoungeView extends View {
-    /** Where the remote is: the bar, the spotlight, the rows. */
-    static final int BAR = 0, SPOT = 1, RESUME = 2, LIVE = 3, RECS = 4;
+    /** Where the remote is: the spotlight, the rows (the shell's bar over the page is TabBar's, not this view's). */
+    static final int SPOT = 1, RESUME = 2, LIVE = 3, RECS = 4;
     static final String[] LABELS = {"", "", "CONTINUE WATCHING", "LIVE NOW", "RECOMMENDED FOR YOU"};
-
-    /** The bar's icons: what OK on one does. */
-    static final int GO_HOME = 0, GO_SEARCH = 1, GO_GUIDE = 2, GO_SPORTS = 3, GO_MYLIST = 4, GO_MOVIES = 5, GO_SHOWS = 6,
-            GO_KIDS = 7, GO_SETTINGS = 8, GO_PROFILE = 9;
 
     interface Host {
         /** OK on a card. */
@@ -63,8 +53,8 @@ final class LoungeView extends View {
         /** OK held on a card. */
         void held(int area, Item it);
 
-        /** OK on one of the bar's icons (GO_HOME…). */
-        void go(int action);
+        /** Up past the page's top (the spotlight, or the first row with cards): the remote up to the shell's bar. */
+        void top();
 
         /** The remote moved onto a card (null: off the cards). */
         void focused(int area, Item it);
@@ -97,28 +87,14 @@ final class LoungeView extends View {
         }
     }
 
-    /** A bar icon: its icon, its name, what OK does. */
-    static final class BarItem {
-        final int icon, action;
-        final String name;
-        /** Whether a thin rule goes before it (the second group: Movies, TV Shows, Kids, Settings). */
-        final boolean after;
-
-        BarItem(int icon, String name, int action, boolean after) {
-            this.icon = icon;
-            this.name = name;
-            this.action = action;
-            this.after = after;
-        }
-    }
-
     // ---- the layout (design px) -------------------------------------------------------------------------------------
 
-    static final float PANEL_L = 40f, PANEL_T = 40f, PANEL_R = 1880f, PANEL_B = 1040f, PANEL_RADIUS = 40f;
-    static final float BAR_Y = 106f, ICON = 32f, ICON_GAP = 100f, RULE_GAP = 36f, DOT_R = 4f, AVATAR_R = 24f, AVATAR_X = 112f;
-    /** Where the rows and the spotlight are cut under the bar. */
-    static final float CLIP_T = 150f;
-    static final float SPOT_X = 348f, SPOT_Y = 176f, SPOT_W = 1224f, SPOT_H = 420f, SPOT_GAP = 48f, SPOT_RADIUS = 30f;
+    /** The panel: its top where every page's own starts under the shell's bar (Look07.TOP), as on the guide and Movies. */
+    static final float PANEL_L = 40f, PANEL_T = Look07.TOP, PANEL_R = 1880f, PANEL_B = 1040f, PANEL_RADIUS = 40f;
+    /** Where the rows and the spotlight are cut, rising: the panel's top (the shell's bar above it stays clear). */
+    static final float CLIP_T = PANEL_T;
+    /** The spotlight: 40 px into the panel (as far as the panel is in from the screen's sides), its ring clear of the top. */
+    static final float SPOT_X = 348f, SPOT_Y = PANEL_T + PANEL_L, SPOT_W = 1224f, SPOT_H = 420f, SPOT_GAP = 48f, SPOT_RADIUS = 30f;
     static final float WIDE_W = 376f, WIDE_H = 168f, WIDE_GAP = 48f, WIDE_RADIUS = 20f;
     static final float POSTER_W = 276f, POSTER_H = 414f, POSTER_GAP = 40f, POSTER_RADIUS = 18f;
     /** A row's label over its cards: from the foot of what is above to its baseline, then to its cards. */
@@ -134,25 +110,23 @@ final class LoungeView extends View {
 
     private Host host;
     private final List<Item> spot = new ArrayList<>(), resume = new ArrayList<>(), live = new ArrayList<>(), recs = new ArrayList<>();
-    private final List<BarItem> bar = new ArrayList<>();
-    private int area = SPOT, barAt, spotAt;
+    private int area = SPOT, spotAt;
     private final int[] rowAt = new int[5];
     private boolean active = true;
-    private Profiles.Profile profile;
-    private String welcome = "", name = "", note = "", noteWhy = "";
+    private String note = "", noteWhy = "";
 
-    // Motion: the spotlight's place (in cards), each row's slide (design px), the page's rise, the bar's dot and the lift.
+    // Motion: the spotlight's place (in cards), each row's slide (design px), the page's rise and the lift.
     private final Glide spotPos = new Glide(Look07.SCROLL_MS + 80, SPOT_W + SPOT_GAP), rise = new Glide(Look07.SCROLL_MS + 40),
-            dotX = new Glide(Look07.SCROLL_MS), lift = new Glide(Look07.LIFT_MS, 100f);
+            lift = new Glide(Look07.LIFT_MS, 100f);
     private final Glide[] rowX = {null, null, new Glide(Look07.SCROLL_MS), new Glide(Look07.SCROLL_MS), new Glide(Look07.SCROLL_MS)};
     /** The card lifted now and the one before (its lift going down as the new one's comes up). */
     private Object liftedKey, droppedKey;
 
     // Paints, made once.
-    private final TextPaint welcomeP, nameP, clockP, dateP, labelP, barNameP, spotGenreP, spotNameP, pillP, ringP, ringPctP,
+    private final TextPaint labelP, spotGenreP, spotNameP, pillP, ringP, ringPctP,
             ringLabelP, wideGenreP, wideNameP, wideRightP, numberP, posterNameP, noteHeadP, noteP;
     private final Paint picP = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG), fill = new Paint(Paint.ANTI_ALIAS_FLAG),
-            line = new Paint(Paint.ANTI_ALIAS_FLAG), shade = new Paint(Paint.ANTI_ALIAS_FLAG), dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+            line = new Paint(Paint.ANTI_ALIAS_FLAG), shade = new Paint(Paint.ANTI_ALIAS_FLAG);
     /** The spotlight's foot shade, a wide card's foot shade and its violet wash from the left: unit gradients, moved per card. */
     private final LinearGradient spotFoot = new LinearGradient(0, 0, 0, 1, new int[]{0x00000000, 0x00000000, 0x9E0B0B12, 0xE60B0B12},
             new float[]{0f, 0.45f, 0.78f, 1f}, Shader.TileMode.CLAMP),
@@ -160,7 +134,7 @@ final class LoungeView extends View {
                     Shader.TileMode.CLAMP),
             wash = new LinearGradient(0, 0, 1, 0, new int[]{0xB33A2E78, 0x663A2E78, 0x003A2E78}, new float[]{0f, 0.5f, 0.75f},
                     Shader.TileMode.CLAMP),
-            barFade = new LinearGradient(0, 0, 0, 1, PANEL_TOP, 0x0033333D, Shader.TileMode.CLAMP);
+            topFade = new LinearGradient(0, 0, 0, 1, PANEL_TOP, 0x0033333D, Shader.TileMode.CLAMP);
     private final Matrix m = new Matrix();
     private final RectF r = new RectF(), r2 = new RectF();
     /** Each picture's shader, kept while it is drawn (the pictures on screen: a few dozen). */
@@ -170,17 +144,10 @@ final class LoungeView extends View {
         }
     };
     private final Runnable ready = this::invalidate;
-    private String time = "", date = "";
-    private long timeFor = -1;
 
     LoungeView(Context c) {
         super(c);
-        welcomeP = Type.paint(23f, Type.REGULAR, Look07.L3);
-        nameP = Type.paint(23f, Type.SEMIBOLD, Look07.L1);
-        clockP = Type.clock(30f, Type.MEDIUM, Look07.L1);
-        dateP = Type.paint(18f, Type.MEDIUM, Look07.L3);
         labelP = Type.label(15f, Look07.L3);
-        barNameP = Type.paint(15f, Type.SEMIBOLD, Look07.L2);
         spotGenreP = Type.paint(19f, Type.MEDIUM, Look07.L2);
         spotNameP = Type.paint(50f, Type.BOLD, Look07.L1);
         pillP = Type.paint(16f, Type.BOLD, Look07.L1);
@@ -195,7 +162,6 @@ final class LoungeView extends View {
         noteHeadP = Type.paint(34f, Type.BOLD, Look07.L1);
         noteP = Type.paint(21f, Type.REGULAR, Look07.L2);
         line.setStyle(Paint.Style.STROKE);
-        dot.setColor(VIOLET);
         setWillNotDraw(false);
     }
 
@@ -204,25 +170,6 @@ final class LoungeView extends View {
     }
 
     // ---- what the page tells it ---------------------------------------------------------------------------------------
-
-    /** The welcome at the top left: the profile in use (its avatar) and its name. */
-    void profile(Profiles.Profile p) {
-        profile = p;
-        welcome = "Welcome back, ";
-        name = p == null ? "Homefield" : p.name;
-        invalidate();
-    }
-
-    /** The bar's icons, the remote kept on the same one where it still is. */
-    void bar(List<BarItem> items) {
-        int was = barAt < bar.size() ? bar.get(barAt).action : GO_HOME;
-        bar.clear();
-        bar.addAll(items);
-        barAt = 0;
-        for (int i = 0; i < bar.size(); i++) if (bar.get(i).action == was) barAt = i;
-        dotX.jump(dotPlace(area == BAR ? barAt : homeIcon()));
-        invalidate();
-    }
 
     /** Words for an empty page (nothing in the playlists yet), "" for none. */
     void note(String head, String why) {
@@ -244,7 +191,7 @@ final class LoungeView extends View {
         if (which == SPOT) spotPos.jump(spotAt);
         else rowX[which].jump(slide(which, rowAt[which]));
         // The remote's row gone empty: to the nearest that has cards.
-        if (area != BAR && list(area).isEmpty()) {
+        if (list(area).isEmpty()) {
             int to = nearest(area);
             area = to < 0 ? SPOT : to;
         }
@@ -258,17 +205,14 @@ final class LoungeView extends View {
         invalidate();
     }
 
-    /** The remote is in the page (true), or away (a screen over it). */
+    /** The remote is in the page (true), or away (up on the shell's bar, or a screen over it): no ring, nothing lifted. */
     void setActive(boolean on) {
         active = on;
         invalidate();
     }
 
-    /** The remote on the bar (Back, Up past the spotlight, or handed over from the shell's bar): on its Home icon. */
-    void toBar(boolean home) {
-        if (home) barAt = homeIcon();
-        moveTo(BAR);
-        dotX.to(dotPlace(barAt));
+    boolean isActive() {
+        return active;
     }
 
     /** The remote into the page: the spotlight (or the first row with cards). */
@@ -280,18 +224,8 @@ final class LoungeView extends View {
         return area;
     }
 
-    int barAt() {
-        return barAt;
-    }
-
-    /** Whether the remote is on the bar's Home icon. */
-    boolean onHomeIcon() {
-        return area == BAR && barAt == homeIcon();
-    }
-
-    /** The card the remote is on (null on the bar or an empty row). */
+    /** The card the remote is on (null on an empty row). */
     Item current() {
-        if (area == BAR) return null;
         List<Item> l = list(area);
         int i = at(area);
         return i >= 0 && i < l.size() ? l.get(i) : null;
@@ -315,11 +249,6 @@ final class LoungeView extends View {
         else rowAt[which] = i;
     }
 
-    private int homeIcon() {
-        for (int i = 0; i < bar.size(); i++) if (bar.get(i).action == GO_HOME) return i;
-        return 0;
-    }
-
     // ---- the remote ---------------------------------------------------------------------------------------------------
 
     boolean key(int code) {
@@ -328,14 +257,15 @@ final class LoungeView extends View {
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 along(code == KeyEvent.KEYCODE_DPAD_RIGHT ? 1 : -1);
                 return true;
-            case KeyEvent.KEYCODE_DPAD_UP:
-                if (area == BAR) return true;
-                int up = area == SPOT ? BAR : nearestAbove(area);
-                moveTo(up < 0 ? BAR : up);
-                if (area == BAR) dotX.to(dotPlace(barAt));
+            case KeyEvent.KEYCODE_DPAD_UP: {
+                // Past the page's top (the spotlight, or the first row with cards): up to the shell's bar (the host).
+                int up = area == SPOT ? -1 : nearestAbove(area);
+                if (up >= 0) moveTo(up);
+                else if (host != null) host.top();
                 return true;
+            }
             case KeyEvent.KEYCODE_DPAD_DOWN: {
-                int down = area == BAR ? (spot.isEmpty() ? nearestBelow(SPOT) : SPOT) : nearestBelow(area);
+                int down = nearestBelow(area);
                 if (down >= 0) moveTo(down);
                 return true;
             }
@@ -344,16 +274,8 @@ final class LoungeView extends View {
         }
     }
 
-    /** Left or Right: along the bar, the spotlight or the row, as far as its ends. */
+    /** Left or Right: along the spotlight or the row, as far as its ends. */
     private void along(int dir) {
-        if (area == BAR) {
-            int n = barAt + dir;
-            if (n < 0 || n >= bar.size()) return;
-            barAt = n;
-            dotX.to(dotPlace(n));
-            invalidate();
-            return;
-        }
         List<Item> l = list(area);
         int n = at(area) + dir;
         if (n < 0 || n >= l.size()) return;
@@ -393,10 +315,6 @@ final class LoungeView extends View {
 
     void ok() {
         if (host == null) return;
-        if (area == BAR) {
-            if (barAt < bar.size()) host.go(bar.get(barAt).action);
-            return;
-        }
         Item it = current();
         if (it != null) host.chosen(area, it);
     }
@@ -404,7 +322,6 @@ final class LoungeView extends View {
     void okLong() {
         Item it = current();
         if (host != null && it != null) host.held(area, it);
-        else ok();
     }
 
     private int nearestBelow(int from) {
@@ -453,31 +370,6 @@ final class LoungeView extends View {
         return Math.max(0f, rowTop(which) + rowH(which) - (PANEL_B - FOOT_ROOM));
     }
 
-    private float dotPlace(int i) {
-        if (i < 0 || i >= bar.size()) return 960f;
-        return barX(i);
-    }
-
-    /** A bar icon's middle (design px): the profile at the left with the welcome, the rest centred across the panel. */
-    float barX(int i) {
-        if (bar.get(i).action == GO_PROFILE) return AVATAR_X;
-        int n = 0, rules = 0;
-        for (BarItem b : bar) {
-            if (b.action == GO_PROFILE) continue;
-            n++;
-            if (b.after) rules++;
-        }
-        float w = (n - 1) * ICON_GAP + rules * RULE_GAP, x = 960f - w / 2f;
-        for (int k = 0; k < bar.size(); k++) {
-            BarItem b = bar.get(k);
-            if (b.action == GO_PROFILE) continue;
-            if (b.after) x += RULE_GAP;
-            if (k == i) return x;
-            x += ICON_GAP;
-        }
-        return x;
-    }
-
     // ---- the words, cut to fit as they are set ------------------------------------------------------------------------
 
     private void fit(int which, Item it) {
@@ -512,21 +404,20 @@ final class LoungeView extends View {
     // ---- drawing ------------------------------------------------------------------------------------------------------
 
     @Override protected void onDraw(Canvas c) {
-        boolean moving = spotPos.step() | rise.step() | dotX.step() | lift.step();
+        boolean moving = spotPos.step() | rise.step() | lift.step();
         for (int w = RESUME; w <= RECS; w++) moving |= rowX[w].step();
-        drawBar(c);
         c.save();
         c.clipRect(Ui.f(PANEL_L), Ui.f(CLIP_T), Ui.f(PANEL_R), Ui.f(PANEL_B));
         float up = rise.value();
         drawSpot(c, -up);
         for (int w = RESUME; w <= RECS; w++) if (!list(w).isEmpty()) drawRow(c, w, -up);
         c.restore();
-        // Under the bar, the rows rising out of sight fade into the panel (a strip, only while the page has risen).
+        // At the panel's top, the rows rising out of sight fade into it (a strip, only while the page has risen).
         if (up > 1f) {
             m.setScale(1f, Ui.f(46f));
             m.postTranslate(0f, Ui.f(CLIP_T));
-            barFade.setLocalMatrix(m);
-            shade.setShader(barFade);
+            topFade.setLocalMatrix(m);
+            shade.setShader(topFade);
             c.drawRect(Ui.f(PANEL_L), Ui.f(CLIP_T), Ui.f(PANEL_R), Ui.f(CLIP_T + 46f), shade);
             shade.setShader(null);
         }
@@ -535,20 +426,21 @@ final class LoungeView extends View {
         if (moving) postInvalidateOnAnimation();
     }
 
-    /** The panel's corners over what slid under them (the rows cut square at the panel's edge). */
+    /** The panel's corners over what slid under them (the spotlight and the rows cut square at the panel's edge). */
     private void corners(Canvas c) {
-        float rad = Ui.f(PANEL_RADIUS), l = Ui.f(PANEL_L), rr = Ui.f(PANEL_R), b = Ui.f(PANEL_B);
+        float rad = Ui.f(PANEL_RADIUS), l = Ui.f(PANEL_L), rr = Ui.f(PANEL_R), b = Ui.f(PANEL_B), t = Ui.f(PANEL_T);
         fill.setColor(Panel.FRAME);
-        // Bottom corners only (the top ones are under the bar, where nothing is drawn).
-        cornerPatch(c, l, b - rad, rad, false);
-        cornerPatch(c, rr - rad, b - rad, rad, true);
+        cornerPatch(c, l, t, rad, false, true);
+        cornerPatch(c, rr - rad, t, rad, true, true);
+        cornerPatch(c, l, b - rad, rad, false, false);
+        cornerPatch(c, rr - rad, b - rad, rad, true, false);
     }
 
     private final android.graphics.Path patch = new android.graphics.Path();
     private float patchFor = -1f;
 
-    /** The part of a bottom corner's square outside the panel's rounding, in the frame's colour. */
-    private void cornerPatch(Canvas c, float x, float y, float rad, boolean right) {
+    /** The part of a corner's square outside the panel's rounding, in the frame's colour. */
+    private void cornerPatch(Canvas c, float x, float y, float rad, boolean right, boolean top) {
         if (patchFor != rad) {
             patchFor = rad;
             patch.reset();
@@ -565,67 +457,12 @@ final class LoungeView extends View {
             c.translate(rad, 0);
             c.scale(-1f, 1f);
         }
+        if (top) {
+            c.translate(0, rad);
+            c.scale(1f, -1f);
+        }
         c.drawPath(patch, fill);
         c.restore();
-    }
-
-    private void drawBar(Canvas c) {
-        float cy = Ui.f(BAR_Y);
-        // The welcome: the avatar and "Welcome back, Name".
-        float ax = Ui.f(AVATAR_X), ar = Ui.f(AVATAR_R);
-        if (profile != null) Avatars.draw(c, profile, ax, cy, ar, 255);
-        float wx = ax + ar + Ui.f(16f);
-        OkKey.text(c, welcome, wx, Type.centred(welcomeP, cy), welcomeP);
-        OkKey.text(c, name, wx + welcomeP.measureText(welcome), Type.centred(nameP, cy), nameP);
-        // The time and the date at the right.
-        long now = System.currentTimeMillis(), minute = now / 60_000L;
-        if (minute != timeFor) {
-            timeFor = minute;
-            time = Ui.clock(now);
-            ZonedDateTime z = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault());
-            Locale l = Locale.getDefault();
-            date = z.getDayOfWeek().getDisplayName(TextStyle.FULL, l) + " " + z.getDayOfMonth() + " "
-                    + z.getMonth().getDisplayName(TextStyle.FULL, l);
-        }
-        float right = Ui.f(1820f);
-        OkKey.text(c, time, right - clockP.measureText(time), cy + Ui.f(2f), clockP);
-        OkKey.text(c, date, right - dateP.measureText(date), cy + Ui.f(28f), dateP);
-        // The icons, a rule before the second group, the dot over the one in use (the remote's, while it is on the bar).
-        boolean onBar = area == BAR && active;
-        int home = homeIcon();
-        for (int i = 0; i < bar.size(); i++) {
-            BarItem b = bar.get(i);
-            float x = Ui.f(barX(i));
-            boolean here = onBar && i == barAt;
-            if (b.action == GO_PROFILE) {
-                if (here) {
-                    line.setColor(VIOLET);
-                    line.setStrokeWidth(Ui.f(RING));
-                    c.drawCircle(x, cy, ar + Ui.f(6f), line);
-                }
-                continue;
-            }
-            if (b.after) {
-                fill.setColor(Look07.RULE);
-                float rx = x - Ui.f(ICON_GAP / 2f + RULE_GAP / 2f);
-                c.drawRect(rx, cy - Ui.f(14f), rx + Math.max(1f, Ui.f(1f)), cy + Ui.f(14f), fill);
-            }
-            if (here) {
-                fill.setColor(0x1FFFFFFF);
-                c.drawCircle(x, cy, Ui.f(30f), fill);
-            }
-            int colour = here ? Look07.L1 : i == home && !onBar ? 0xFFDCD8FF : Look07.L2;
-            Icons07.draw(c, b.icon, x, cy, Ui.f(ICON), colour);
-            if (here) {
-                float w = barNameP.measureText(b.name);
-                barNameP.setColor(Look07.L2);
-                OkKey.text(c, b.name, x - w / 2f, cy + Ui.f(50f), barNameP);
-            }
-        }
-        if (!bar.isEmpty() && (onBar || bar.get(home).action == GO_HOME)) {
-            float dx = Ui.f(onBar ? dotX.value() : barX(home));
-            if (!(onBar && bar.get(barAt).action == GO_PROFILE)) c.drawCircle(dx, cy - Ui.f(ICON / 2f + 14f), Ui.f(DOT_R), dot);
-        }
     }
 
     // ---- the spotlight ------------------------------------------------------------------------------------------------
@@ -979,18 +816,12 @@ final class LoungeView extends View {
         return rowAt[which];
     }
 
-    /** Previews: the remote put on an area and a card (or bar icon), in place at once. */
+    /** Previews: the remote put on an area and a card, in place at once. */
     void previewFocus(int which, int i) {
-        if (which == BAR) {
-            barAt = Math.max(0, Math.min(i, bar.size() - 1));
-            area = BAR;
-            dotX.jump(dotPlace(barAt));
-        } else {
-            setAt(which, Math.max(0, Math.min(i, list(which).size() - 1)));
-            area = which;
-            if (which == SPOT) spotPos.jump(spotAt);
-            else rowX[which].jump(slide(which, rowAt[which]));
-        }
+        setAt(which, Math.max(0, Math.min(i, list(which).size() - 1)));
+        area = which;
+        if (which == SPOT) spotPos.jump(spotAt);
+        else rowX[which].jump(slide(which, rowAt[which]));
         rise.jump(riseFor(area));
         Item it = current();
         liftedKey = it == null ? null : it.key();

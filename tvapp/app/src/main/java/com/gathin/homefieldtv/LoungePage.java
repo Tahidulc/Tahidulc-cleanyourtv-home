@@ -21,7 +21,6 @@ import com.gathin.homefieldtv.engine.StartQuiet;
 import com.gathin.homefieldtv.engine.Tmdb;
 import com.gathin.homefieldtv.engine.TmdbLists;
 import com.gathin.homefieldtv.prefs.ChannelEdits;
-import com.gathin.homefieldtv.prefs.Profiles;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -51,9 +50,10 @@ import java.util.Set;
  * The rows are made off the main thread (Exec.work; Live now once the start's picture has settled: StartQuiet) and handed
  * to the view on it; made again when the page is shown, the catalogue or the channels change, and each minute for Live
  * now's bars. OK on a card opens the title's page (Continue watching: carrying on, its page on Resume), or watches the
- * channel; OK held puts a title on My List or takes it off, or (Live now) changes the programme's picture. The bar's
- * icons open Search, the guide, Sports, My List, Movies, TV Shows, the Kids profile and Settings. Back goes up to the bar;
- * Back on its Home icon leaves the app (HomeScreen).
+ * channel; OK held puts a title on My List or takes it off, or (Live now) changes the programme's picture. The bar over
+ * the page is the app's own (07's shell, TabBar), as on the guide and Movies: Up past the spotlight, or Back anywhere on
+ * the page, sends the remote up to it on Home's tab (the page's ring let go); Down or OK there brings it back down on to
+ * the spotlight (fromTabs); Back on the bar's Home tab leaves the app.
  */
 final class LoungePage implements LoungeView.Host {
     /** How many titles the spotlight has, and the rows at most. */
@@ -88,8 +88,7 @@ final class LoungePage implements LoungeView.Host {
         view = new LoungeView(tv);
         view.setHost(this);
         f.addView(view, new FrameLayout.LayoutParams(-1, -1));
-        view.profile(Profiles.active(tv));
-        view.bar(barItems());
+        view.setActive(tv.tabs() == null || !tv.tabs().active());
         fill();
         pickLive();
         return f;
@@ -101,8 +100,6 @@ final class LoungePage implements LoungeView.Host {
 
     void shown() {
         if (view == null) return;
-        view.profile(Profiles.active(tv));
-        view.bar(barItems());
         view.setActive(tv.tabs() == null || !tv.tabs().active());
         fill();
         pickLive();
@@ -113,7 +110,7 @@ final class LoungePage implements LoungeView.Host {
         if (view != null) view.forget();
     }
 
-    /** Each minute: the clock, Live now's bars (its channels picked again once a programme has ended). */
+    /** Each minute: Live now's bars (its channels picked again once a programme has ended). */
     void tick() {
         if (view == null) return;
         long now = System.currentTimeMillis();
@@ -131,28 +128,6 @@ final class LoungePage implements LoungeView.Host {
     }
 
     // ---- the rows -----------------------------------------------------------------------------------------------------
-
-    /** The bar: Home, Search, Live TV, Sports, My List; Movies, TV Shows, Kids (with a Kids profile), Settings. */
-    private List<LoungeView.BarItem> barItems() {
-        List<LoungeView.BarItem> out = new ArrayList<>();
-        if (Profiles.several(tv)) out.add(new LoungeView.BarItem(-1, "Who's watching?", LoungeView.GO_PROFILE, false));
-        out.add(new LoungeView.BarItem(Icons07.HOME_LINE, "Home", LoungeView.GO_HOME, false));
-        out.add(new LoungeView.BarItem(Icons07.SEARCH, "Search", LoungeView.GO_SEARCH, false));
-        out.add(new LoungeView.BarItem(Icons07.CALENDAR, "Live TV", LoungeView.GO_GUIDE, false));
-        out.add(new LoungeView.BarItem(Icons07.BALL, "Sports", LoungeView.GO_SPORTS, false));
-        out.add(new LoungeView.BarItem(Icons07.BOOKMARK, "My List", LoungeView.GO_MYLIST, false));
-        out.add(new LoungeView.BarItem(Icons07.FILM, "Movies", LoungeView.GO_MOVIES, true));
-        out.add(new LoungeView.BarItem(Icons07.TV, "TV Shows", LoungeView.GO_SHOWS, false));
-        if (kidsProfile() != null) out.add(new LoungeView.BarItem(Icons07.SMILE, "Kids", LoungeView.GO_KIDS, false));
-        out.add(new LoungeView.BarItem(Icons07.GEAR, "Settings", LoungeView.GO_SETTINGS, false));
-        return out;
-    }
-
-    private Profiles.Profile kidsProfile() {
-        if (Profiles.kids(tv)) return null;
-        for (Profiles.Profile p : Profiles.all(tv)) if (p.kids) return p;
-        return null;
-    }
 
     /** What the rows were made of: the spotlight's, Continue watching's and Recommended's cards. */
     private static final class Made {
@@ -537,43 +512,16 @@ final class LoungePage implements LoungeView.Host {
         Toast.makeText(tv, on ? t.name + " added to My List" : t.name + " taken off My List", Toast.LENGTH_SHORT).show();
     }
 
-    @Override public void go(int action) {
-        switch (action) {
-            case LoungeView.GO_HOME:
-                view.toSpot();
-                break;
-            case LoungeView.GO_SEARCH:
-                tv.openSearch();
-                break;
-            case LoungeView.GO_GUIDE:
-                tv.fromHome(new GuideScreen(tv, null));
-                break;
-            case LoungeView.GO_SPORTS:
-                tv.fromHome(new SportsScreen(tv));
-                break;
-            case LoungeView.GO_MYLIST:
-                tv.fromHome(new MyListScreen(tv));
-                break;
-            case LoungeView.GO_MOVIES:
-                tv.fromHome(new BrowseScreen(tv, false));
-                break;
-            case LoungeView.GO_SHOWS:
-                tv.fromHome(new BrowseScreen(tv, true));
-                break;
-            case LoungeView.GO_KIDS: {
-                Profiles.Profile k = kidsProfile();
-                if (k != null) ProfileFlow.switchTo(tv, k, false);
-                break;
-            }
-            case LoungeView.GO_SETTINGS:
-                tv.openSettings();
-                break;
-            case LoungeView.GO_PROFILE:
-                ProfileFlow.choose(tv);
-                break;
-            default:
-                break;
-        }
+    /** Up past the page's top: the remote up to the shell's bar, as from the guide's or Movies' top. */
+    @Override public void top() {
+        toBar();
+    }
+
+    /** The remote up to the shell's bar on Home's tab, nothing on the page lifted or ringed meanwhile. */
+    void toBar() {
+        if (tv.tabs() == null || view == null) return;
+        tv.tabs().enter();
+        view.setActive(false);
     }
 
     boolean key(int code) {
@@ -588,32 +536,18 @@ final class LoungePage implements LoungeView.Host {
         if (view != null) view.okLong();
     }
 
-    /** Back: up to the bar's Home icon; on the bar, to its Home icon; there, false (the app goes to the background). */
+    /** Back on the page: up to the shell's bar (Back there, on Home's tab, leaves the app: TvActivity, TabBar.back). */
     boolean back() {
-        if (view == null) return false;
-        if (view.area() != LoungeView.BAR) {
-            view.toBar(true);
-            return true;
-        }
-        if (!view.onHomeIcon()) {
-            view.toBar(true);
-            return true;
-        }
-        return false;
+        if (view == null || tv.tabs() == null) return false;
+        toBar();
+        return true;
     }
 
-    /** The remote into the page (the app starting, or from the shell's bar): the spotlight. */
+    /** The remote down from the shell's bar (Down, or OK on Home's tab): on to the spotlight (or the first row with cards). */
     void fromTabs() {
         if (view == null) return;
         view.setActive(true);
         view.toSpot();
-    }
-
-    /** The remote handed over from the shell's bar: this page's own bar, on Home. */
-    void toOwnBar() {
-        if (view == null) return;
-        view.setActive(true);
-        view.toBar(true);
     }
 
     // ---- previews and tests ---------------------------------------------------------------------------------------------

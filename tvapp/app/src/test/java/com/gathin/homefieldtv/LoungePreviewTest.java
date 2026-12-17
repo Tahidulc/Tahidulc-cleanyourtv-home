@@ -36,9 +36,11 @@ import java.time.Duration;
 
 /**
  * Home style New (LoungePage) drawn at 1920 x 1080 with the frame-cost tests' made-up family playlist and pictures
- * (FrameCostData), the remote resting on the spotlight, moved along it, on Continue watching, Live now and Recommended,
- * and up on the bar; each saved as a PNG in the folder PREVIEW_OUT names, in Full and in Light. Skipped unless PREVIEW_OUT
- * is set; nothing here goes into the app.
+ * (FrameCostData) under the app's own top bar (07's shell, TabBar): the remote resting on the spotlight (resting), moved
+ * along it, on Continue watching, Live now and Recommended, and up on the shell's bar (bar); then the guide with the same
+ * bar for comparison, the remote in its page (compare) and up on the bar (compare-bar). Each saved as a PNG in the folder
+ * PREVIEW_OUT names, in Full and in Light ("light-" first). Skipped unless PREVIEW_OUT is set; nothing here goes into the
+ * app.
  */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -114,9 +116,11 @@ public class LoungePreviewTest {
             String tier = light ? "light-" : "";
             a.home();
             idle();
+            // The app starts with the remote on the shell's bar (Home's tab): Down brings it on to the spotlight.
+            if (a.tabs().active()) press(a, KeyEvent.KEYCODE_DPAD_DOWN, 1);
             LoungePage page = a.homeScreen().lounge();
             page.previewFocus(LoungeView.SPOT, 0);
-            shot(a, tier + "01-resting");
+            shot(a, tier + "resting");
             press(a, KeyEvent.KEYCODE_DPAD_RIGHT, 1);
             shot(a, tier + "02-spotlight");
             press(a, KeyEvent.KEYCODE_DPAD_DOWN, 1);
@@ -127,10 +131,19 @@ public class LoungePreviewTest {
             press(a, KeyEvent.KEYCODE_DPAD_DOWN, 1);
             press(a, KeyEvent.KEYCODE_DPAD_RIGHT, 4);
             shot(a, tier + "05-recommended");
+            // Back on the page: up on to the shell's bar, on Home's tab; Down: the spotlight; Up from it: the bar again.
             press(a, KeyEvent.KEYCODE_BACK, 1);
-            press(a, KeyEvent.KEYCODE_DPAD_RIGHT, 2);
-            shot(a, tier + "06-icon-bar");
             press(a, KeyEvent.KEYCODE_DPAD_DOWN, 1);
+            press(a, KeyEvent.KEYCODE_DPAD_UP, 1);
+            shot(a, tier + "bar");
+            // The guide's tab (resting on it brings the guide up under the bar), into its page, then up on the bar again.
+            press(a, KeyEvent.KEYCODE_DPAD_RIGHT, 1);
+            press(a, KeyEvent.KEYCODE_DPAD_DOWN, 1);
+            shot(a, tier + "compare");
+            a.tabs().enter();
+            idle();
+            shot(a, tier + "compare-bar");
+            press(a, KeyEvent.KEYCODE_BACK, 1);
         }
     }
 }
