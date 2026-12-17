@@ -115,6 +115,26 @@ final class TapoOnvif {
                 + "</wsse:UsernameToken></wsse:Security>";
     }
 
+    /**
+     * The same account digest made as small as it can be (no mustUnderstand, no Nonce encoding attribute, which is
+     * base64 by default): a Tapo's event server on its own port drops a request much past 1 KB without an answer.
+     */
+    static String compactSecurity(String user, String password, byte[] nonce, String created) {
+        return "<Security xmlns=\"" + WSSE + "\"><UsernameToken>"
+                + "<Username>" + escape(user) + "</Username>"
+                + "<Password Type=\"" + DIGEST + "\">" + digest(nonce, created, password) + "</Password>"
+                + "<Nonce>" + Base64.getEncoder().encodeToString(nonce) + "</Nonce>"
+                + "<Created xmlns=\"" + WSU + "\">" + created + "</Created>"
+                + "</UsernameToken></Security>";
+    }
+
+    /** A pull as small as it can be: no XML declaration, no addressing, the compact digest. */
+    static String compactPull(String security, int timeoutS, int limit) {
+        return "<s:Envelope xmlns:s=\"" + SOAP + "\"><s:Header>" + security + "</s:Header><s:Body>"
+                + "<PullMessages xmlns=\"" + TEV + "\"><Timeout>PT" + timeoutS + "S</Timeout><MessageLimit>" + limit
+                + "</MessageLimit></PullMessages></s:Body></s:Envelope>";
+    }
+
     /** WS-Addressing's Action and To, which a subscription's own address wants. */
     static String addressing(String action, String to) {
         return "<wsa:Action xmlns:wsa=\"" + WSA + "\">" + action + "</wsa:Action>"

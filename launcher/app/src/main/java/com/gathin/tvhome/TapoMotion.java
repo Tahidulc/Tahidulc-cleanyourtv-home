@@ -238,6 +238,12 @@ final class TapoMotion {
             return TapoOnvif.security(cam.user, cam.password, nonce, TapoOnvif.created(System.currentTimeMillis() + offset));
         }
 
+        private String compactSecurity() {
+            byte[] nonce = new byte[16];
+            random.nextBytes(nonce);
+            return TapoOnvif.compactSecurity(cam.user, cam.password, nonce, TapoOnvif.created(System.currentTimeMillis() + offset));
+        }
+
         private void watch() throws Exception {
             String device = TapoOnvif.deviceUrl(cam.host);
             // The camera's clock first, without the account: the digest is refused when the TV's is out by much.
@@ -273,9 +279,10 @@ final class TapoMotion {
                 TapoOnvif.Answer p;
                 try {
                     int[] w = TapoRules.PULL_WAYS[way];
-                    p = TapoOnvif.post(sub, TapoOnvif.ACT_PULL,
-                            TapoOnvif.pullMessages(w[1] == 1 ? security() : "", w[2] == 1, sub, w[0], 10),
-                            (w[0] + 20) * 1000, holder, w[3] == 1);
+                    String body = w[1] == 2 ? TapoOnvif.compactPull(compactSecurity(), w[0], 10)
+                            : TapoOnvif.pullMessages(w[1] == 1 ? security() : "", w[2] == 1, sub, w[0], 10);
+                    if (!wayFound) Log.i(TAG, cam.host + ": pull way " + way + " is " + body.length() + " bytes");
+                    p = TapoOnvif.post(sub, TapoOnvif.ACT_PULL, body, (w[0] + 20) * 1000, holder, w[3] == 1);
                     if (!wayFound && !p.ok()) {
                         Log.i(TAG, cam.host + ": pull way " + way + " answered " + p.code + ", trying the next");
                         way = TapoRules.nextPullWay(way);
