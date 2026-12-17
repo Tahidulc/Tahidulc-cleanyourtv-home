@@ -170,6 +170,8 @@ final class OverlayBug extends View implements BurnGuard.Dims {
         SWISS(CompBug.Kind.SWISS),
         /** Sky Sports Studio: satin white rows, the codes in their kits' colours, navy figures (SkyStudioBoard). */
         SKY_STUDIO(CompBug.Kind.SKY_STUDIO),
+        /** TNT Sports Primetime: matte obsidian, each kit falling into graphite behind its code (TntBoard). */
+        TNT_PRIME(CompBug.Kind.TNT_PRIME),
         /** Each game in its own competition's look, with its logo (CompBug); Classic for one with no look of its own. */
         COMPETITION("By competition"),
         PL_WORLD(CompBug.Kind.PL), PL_US(CompBug.Kind.PL_US), FA_CUP(CompBug.Kind.FACUP), EFL(CompBug.Kind.EFL),
