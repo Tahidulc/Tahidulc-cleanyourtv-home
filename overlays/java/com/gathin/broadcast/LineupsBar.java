@@ -187,6 +187,17 @@ public final class LineupsBar extends View {
                 t.tab = t.end = sky;
                 break;
             }
+            case "CYBER_GLASS": {
+                int head = KitBoards.skyColour(watched, slug, name);
+                t.key = "cyber_glass";
+                t.radius = 12f;
+                t.groundTop = BoardColours.mix(CyberGlass.BASE_TOP, head, 0.14f);
+                t.groundFoot = CyberGlass.BASE_FOOT;
+                t.tab = head;
+                t.end = BoardColours.mix(head, CyberGlass.BASE_FOOT, 0.5f);
+                t.upper = true;
+                break;
+            }
             case "CARD":
                 t.key = "card";
                 light(t);

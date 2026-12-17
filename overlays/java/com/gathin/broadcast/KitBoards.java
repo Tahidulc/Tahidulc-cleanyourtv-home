@@ -78,7 +78,16 @@ public final class KitBoards {
     /** Pure: one of the kit boards (not Tiles itself). */
     public static boolean is(CompBug.Kind k) {
         return k == CompBug.Kind.TILES_V2 || k == CompBug.Kind.STACK_CARD || k == CompBug.Kind.BROADCAST_BAR
-                || k == CompBug.Kind.TEAM_CAPSULE || sky(k);
+                || k == CompBug.Kind.TEAM_CAPSULE || sky(k) || stacked(k);
+    }
+
+    /**
+     * Pure: one of the stacked boards (StackedBoard's layout: Holographic Cyber Glass), drawn by their own class, not here;
+     * kit boards all the same (the kits as worn, the competition's colour, the minutes added and the time before kick-off
+     * drawn by the board itself).
+     */
+    public static boolean stacked(CompBug.Kind k) {
+        return k == CompBug.Kind.CYBER_GLASS;
     }
 
     /** Pure: one of the kit boards with a club's name beside its crest (Stacked card, Sky Stack, Broadcast Bar, Sky Ribbon). */
@@ -134,6 +143,12 @@ public final class KitBoards {
      */
     public static int[] strip(CompBug.Kind board, CompBug.Kind watched, String watchedName) {
         if (sky(board)) return new int[]{SKY_PANEL, OBSIDIAN, SKY_DIM, MyTeam.colour() != 0 ? MyTeam.colour() : SKY_ROYAL};
+        if (board == CompBug.Kind.CYBER_GLASS) {
+            // Cyber Glass: its dark glass, tinted by the competition's header colour, white words, a chip in that colour
+            int head = skyColour(watched, null, watchedName);
+            int ground = BoardColours.mix(head, CyberGlass.BASE_FOOT, 0.78f);
+            return new int[]{ground, WHITE, BoardColours.legible(0xFFB8C6DA, ground, TextInk.MIN), head};
+        }
         int panel = compColour(watched, watchedName);
         TextInk.Pick p = TextInk.pick(panel);
         int ground = TextInk.under(panel, p.scrim), ink = p.ink;

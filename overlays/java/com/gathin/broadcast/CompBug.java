@@ -60,7 +60,13 @@ public final class CompBug {
          */
         TILES_V2("Tiles V2", KitBoards.V2_TALL), STACK_CARD("Stacked card", KitBoards.STACK_TALL),
         BROADCAST_BAR("Broadcast Bar", KitBoards.BAR_TALL), TEAM_CAPSULE("Team Capsule", KitBoards.CAPSULE_TALL),
-        SKY_STACK("Sky Stack", KitBoards.STACK_TALL), SKY_RIBBON("Sky Ribbon", KitBoards.BAR_TALL);
+        SKY_STACK("Sky Stack", KitBoards.STACK_TALL), SKY_RIBBON("Sky Ribbon", KitBoards.BAR_TALL),
+        /**
+         * Holographic Cyber Glass (CyberGlass): the competition's header, a row a club in glass tinted by its kit (a large
+         * crest, its code, a glowing rule, the score), the clock in a tab under it at the bottom left; on an opaque ground,
+         * the glass's layers drawn once for its size and colours. Laid out from its own width and height (StackedBoard).
+         */
+        CYBER_GLASS("Holographic Cyber Glass", StackedBoard.TALL);
 
         public final String label;
         /** How much taller than one row it is drawn. */
@@ -247,6 +253,7 @@ public final class CompBug {
             case DUO: return new int[]{0xFF080A10, INK, 0xFFB9BFCC, VIOLET};
             case LED: return new int[]{0xFF050505, AMBER, 0xFFC98A1A, LED_RED};
             case TILES: case TILES_V2: case STACK_CARD: case BROADCAST_BAR: case TEAM_CAPSULE: case SKY_STACK: case SKY_RIBBON:
+            case CYBER_GLASS:
                 return new int[]{0xFF14161F, INK, 0xFFB3B9C9, VIOLET};
             case LIGUE1: default: return new int[]{0xFF121418, INK, 0xFFB9BDC5, 0xFF2654D8};
         }
@@ -337,6 +344,33 @@ public final class CompBug {
     /** Outfit, as the boards' words are set in. */
     static Typeface outfit() {
         return outfit;
+    }
+
+    /** Inter (600), the neutral grotesque of the broadcast fonts. */
+    static Typeface inter() {
+        return inter6;
+    }
+
+    /** Words' width in a face at a weight (Outfit's; any other face as it is) and letter spacing (em). */
+    float measure(String s, float size, Typeface tf, String weight, float em) {
+        return lw(s, size, tf, weight, em);
+    }
+
+    /**
+     * A soft shadow under the words drawn next (radius 0: none again). Laid on the words' own paint only, so it is set and
+     * taken off around them; nothing is made for it.
+     */
+    void textShadow(float radius, float dx, float dy, int colour) {
+        if (radius <= 0f) text.clearShadowLayer();
+        else text.setShadowLayer(radius, dx, dy, colour);
+    }
+
+    /** The stacked boards' drawing (Holographic Cyber Glass), made when one is first drawn. */
+    private CyberGlass cyber;
+
+    private CyberGlass cyber() {
+        if (cyber == null) cyber = new CyberGlass(this);
+        return cyber;
     }
 
     /** Outfit's weight for the words drawn next (W760 back after). */
@@ -679,6 +713,7 @@ public final class CompBug {
             }
             case TILES: return new float[]{u * TILES_PAD, u, tilesPanel(d, u), u, u * TILES_PAD};
             case TILES_V2: case STACK_CARD: case BROADCAST_BAR: case TEAM_CAPSULE: case SKY_STACK: case SKY_RIBBON: return kitBoards().segs(k, d, u);
+            case CYBER_GLASS: return cyber().segs(d, u * tall(k));
             case LED: {
                 float pad = u * 0.26f, gap = u * 0.3f;
                 float code = Math.max(lw(d.home, u * 0.44f, mono, W760, 0.12f), lw(d.away, u * 0.44f, mono, W760, 0.12f));
@@ -751,6 +786,11 @@ public final class CompBug {
     public void draw(Canvas cv, Kind k, Data d, float w, float h) {
         if (k == null || w <= 0 || h <= 0) return;
         drawing = k;
+        if (k == Kind.CYBER_GLASS) {
+            // laid out from its own width and height as drawn (StackedBoard), never stretched from its natural blocks
+            cyber().draw(cv, d, w, h, scores(d.score));
+            return;
+        }
         float u = row(k, h);
         float[] s = segs(k, d, u);
         float sum = 0;

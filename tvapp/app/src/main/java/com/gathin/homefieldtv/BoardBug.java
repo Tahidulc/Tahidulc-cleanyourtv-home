@@ -99,6 +99,8 @@ final class BoardBug extends View {
         TEAM_CAPSULE(CompBug.Kind.TEAM_CAPSULE),
         /** The Stacked card and the Broadcast Bar in a light palette of their own (KitBoards): a fixed blue, white panels. */
         SKY_STACK(CompBug.Kind.SKY_STACK), SKY_RIBBON(CompBug.Kind.SKY_RIBBON),
+        /** The competition's header, a row a club in glass tinted by its kit, the clock in a tab under it (CyberGlass). */
+        CYBER_GLASS(CompBug.Kind.CYBER_GLASS),
         /** Each game in its own competition's look, with its logo (CompBug); Classic for one with no look of its own. */
         COMPETITION("By competition"),
         PL_WORLD(CompBug.Kind.PL), PL_US(CompBug.Kind.PL_US), FA_CUP(CompBug.Kind.FACUP), EFL(CompBug.Kind.EFL),

@@ -201,10 +201,26 @@ public final class FullTimeSkin {
         return s;
     }
 
+    /**
+     * Holographic Cyber Glass: its dark glass for the box (opaque), the header in the competition's colour as the board has
+     * it (Sky's blue for the Premier League), a cyan accent, popping in; the crests' blocks the kits as worn.
+     */
+    private static Skin cyber(CompBug.Kind watched) {
+        int head = KitBoards.skyColour(watched, null, null);
+        Skin s = make("cyber-glass", "Outfit", 800, 16, CyberGlass.BASE_FOOT & 0xFFFFFF, CyberGlass.BASE_TOP & 0xFFFFFF, head & 0xFFFFFF,
+                0xFFFFFF, 0x7FE7FF, "pop");
+        s.panelTop = BoardColours.mix(CyberGlass.BASE_TOP, head, 0.18f);
+        s.panelFoot = CyberGlass.BASE_FOOT;
+        s.grad = true;
+        s.mark = true;
+        s.kits = true;
+        return s;
+    }
+
     /** Pure: a look whose skin keeps its own colours whatever the competition (the Sky boards' blue). */
     private static boolean ownColours(String look) {
         String l = look == null ? "" : look.trim().toUpperCase(Locale.ROOT);
-        return "SKY_STACK".equals(l) || "SKY_RIBBON".equals(l);
+        return "SKY_STACK".equals(l) || "SKY_RIBBON".equals(l) || "CYBER_GLASS".equals(l);
     }
 
     /** The default skin: the page as it was (its box rounded, in the default navy). */
@@ -272,6 +288,7 @@ public final class FullTimeSkin {
         if ("TILES".equals(l)) return tiles(game != null && !game.lab() ? game : null);
         if ("TILES_V2".equals(l) || "STACK_CARD".equals(l) || "BROADCAST_BAR".equals(l) || "TEAM_CAPSULE".equals(l)) return kitBoard(l, game != null && !game.lab() ? game : null);
         if ("SKY_STACK".equals(l) || "SKY_RIBBON".equals(l)) return sky(l);
+        if ("CYBER_GLASS".equals(l)) return cyber(game != null && !game.lab() ? game : null);
         Skin s = own(l);
         if (s != null) return s;
         CompBug.Kind k = BroadcastData.kindOf(l);
