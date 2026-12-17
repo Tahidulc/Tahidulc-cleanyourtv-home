@@ -12,7 +12,7 @@ android {
         applicationId providers.gradleProperty('launcherApplicationId').getOrElse('com.gathin.tvhome')
         minSdk 26
         targetSdk 34
-        versionCode 577
+        versionCode 578
         versionName '5.77'
         // Google's text reader (ChannelSight, the channel's own clock) ships its own native code: the TVs' two.
         ndk {

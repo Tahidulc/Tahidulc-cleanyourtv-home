@@ -166,7 +166,12 @@ final class TapoOnvif {
 
     /** The messages since the last pull, the camera holding the answer up to timeout seconds until one comes. */
     static String pullMessages(String security, String to, int timeoutS, int limit) {
-        return envelope(security + addressing(ACT_PULL, to), "<tev:PullMessages xmlns:tev=\"" + TEV + "\">"
+        return pullMessages(security, true, to, timeoutS, limit);
+    }
+
+    /** The pull with or without WS-Addressing (some cameras close on one or the other); security may be "". */
+    static String pullMessages(String security, boolean addressed, String to, int timeoutS, int limit) {
+        return envelope((security == null ? "" : security) + (addressed ? addressing(ACT_PULL, to) : ""), "<tev:PullMessages xmlns:tev=\"" + TEV + "\">"
                 + "<tev:Timeout>PT" + timeoutS + "S</tev:Timeout><tev:MessageLimit>" + limit + "</tev:MessageLimit>"
                 + "</tev:PullMessages>");
     }
@@ -465,6 +470,20 @@ final class TapoOnvif {
      * allows no cleartext (the launcher keeps that rule for everything else); a socket to the camera is not covered by it.
      */
     static Answer post(String url, String action, String envelope, int readMs, Holder holder) throws IOException {
+        return post(url, action, envelope, readMs, holder, false);
+    }
+
+    /** The URL with its host hidden, for the log. */
+    static String masked(String url) {
+        try {
+            URL u = new URL(url);
+            return u.getProtocol() + "://<camera>" + (u.getPort() > 0 ? ":" + u.getPort() : "") + u.getFile();
+        } catch (Exception e) {
+            return "<unreadable address>";
+        }
+    }
+
+    static Answer post(String url, String action, String envelope, int readMs, Holder holder, boolean http10) throws IOException {
         URL u = new URL(url);
         if (!"http".equalsIgnoreCase(u.getProtocol())) throw new IOException("not http: " + u.getProtocol());
         String host = u.getHost();
@@ -476,7 +495,7 @@ final class TapoOnvif {
         try {
             c.connect(new java.net.InetSocketAddress(host, port), 5_000);
             c.setSoTimeout(readMs);
-            String head = "POST " + path + " HTTP/1.1\r\n"
+            String head = "POST " + path + (http10 ? " HTTP/1.0\r\n" : " HTTP/1.1\r\n")
                     + "Host: " + host + ":" + port + "\r\n"
                     + "Content-Type: application/soap+xml; charset=utf-8; action=\"" + action + "\"\r\n"
                     + "Content-Length: " + body.length + "\r\n"

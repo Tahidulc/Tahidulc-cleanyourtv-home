@@ -191,6 +191,9 @@ final class TapoMotion {
 
         private final TapoOnvif.Holder holder = c -> waiting = c;
         private int quickCloses;
+        /** The pull way that works for this camera (TapoRules.PULL_WAYS), kept across subscriptions. */
+        private int way;
+        private boolean wayFound;
 
         @Override public void run() {
             Workers.lower();
@@ -258,7 +261,7 @@ final class TapoMotion {
             if (sub == null) throw new Refused(TapoRules.NO_EVENTS, "no subscription address");
             until = System.currentTimeMillis() + TapoRules.SUBSCRIPTION_S * 1000L;
             subscribed = true;
-            Log.i(TAG, cam.host + ": watching for motion");
+            Log.i(TAG, cam.host + ": watching for motion at " + TapoOnvif.masked(sub) + " (events " + TapoOnvif.masked(events) + ")");
             Thread.sleep(1_000L);
             while (!stopped) {
                 if (TapoRules.renewNow(System.currentTimeMillis(), until)) {
@@ -269,16 +272,33 @@ final class TapoMotion {
                 long asked = System.currentTimeMillis();
                 TapoOnvif.Answer p;
                 try {
+                    int[] w = TapoRules.PULL_WAYS[way];
                     p = TapoOnvif.post(sub, TapoOnvif.ACT_PULL,
-                            TapoOnvif.pullMessages(security(), sub, TapoRules.PULL_S, 10), (TapoRules.PULL_S + 20) * 1000, holder);
+                            TapoOnvif.pullMessages(w[1] == 1 ? security() : "", w[2] == 1, sub, w[0], 10),
+                            (w[0] + 20) * 1000, holder, w[3] == 1);
+                    if (!wayFound && !p.ok()) {
+                        Log.i(TAG, cam.host + ": pull way " + way + " answered " + p.code + ", trying the next");
+                        way = TapoRules.nextPullWay(way);
+                        if (++quickCloses >= TapoRules.PULL_WAYS.length + 2) throw new IOException("pull " + p.code);
+                        Thread.sleep(1_000L);
+                        continue;
+                    }
+                    if (!wayFound) {
+                        wayFound = true;
+                        Log.i(TAG, cam.host + ": pull answered (way " + way + ")");
+                    }
                     quickCloses = 0;
                 } catch (IOException e) {
                     // A Tapo ends a pull that found nothing by shutting the connection without an answer: that round had no
                     // motion. Only a camera that keeps doing it at once is given up on (and subscribed to again).
                     if (stopped || !String.valueOf(e.getMessage()).contains("without an answer")) throw e;
                     boolean quick = System.currentTimeMillis() - asked < 1_500L;
+                    if (quick && !wayFound) {
+                        Log.i(TAG, cam.host + ": pull way " + way + " closed at once, trying the next");
+                        way = TapoRules.nextPullWay(way);
+                    }
                     quickCloses = quick ? quickCloses + 1 : 0;
-                    if (quickCloses >= 4) throw e;
+                    if (quickCloses >= TapoRules.PULL_WAYS.length + 2) throw e;
                     if (quick) Thread.sleep(1_000L);
                     continue;
                 }

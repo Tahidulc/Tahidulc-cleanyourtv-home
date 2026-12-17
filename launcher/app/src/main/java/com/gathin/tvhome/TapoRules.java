@@ -123,6 +123,24 @@ final class TapoRules {
     /** The subscription is renewed this long before it would end (it is asked for SUBSCRIPTION_S at a time); each pull waits up to PULL_S. */
     static final int SUBSCRIPTION_S = 600, PULL_S = 50;
 
+    /**
+     * The ways a pull is tried, in turn, when a camera closes it at once without an answer: {timeout seconds,
+     * signed (1/0), addressed (1/0), HTTP/1.0 (1/0)}. The first that the camera answers is kept.
+     */
+    static final int[][] PULL_WAYS = {
+            {PULL_S, 1, 1, 0},
+            {10, 1, 1, 0},
+            {10, 1, 0, 0},
+            {10, 0, 1, 0},
+            {10, 1, 1, 1},
+            {10, 0, 0, 0},
+    };
+
+    /** The next way to try after the way at i closed at once (wrapping round). */
+    static int nextPullWay(int i) {
+        return (i + 1) % PULL_WAYS.length;
+    }
+
     /** Whether the subscription is to be renewed now (until: when it ends, by the TV's clock). */
     static boolean renewNow(long now, long until) {
         return until - now < 2 * 60_000L;
