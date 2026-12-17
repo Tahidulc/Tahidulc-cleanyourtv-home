@@ -324,58 +324,154 @@ public final class Guide {
         return read(in, byId, byName, now, null);
     }
 
-    /** As above, keeping the programmes back to since's time for the channels in it (their catch-up). */
+    /**
+     * As above, keeping the programmes back to since's time for the channels in it (their catch-up). Read from the bytes
+     * (XmltvScan: a programme of a channel not in the playlists, or outside the window, is gone past without a string made
+     * for it); a guide in an encoding it doesn't read (UTF-16, a DTD of its own entities) by the pull parser (readPull).
+     * The same programmes either way: both put what they read through one Collector.
+     */
     static Map<String, Schedule> read(InputStream in, Map<String, List<String>> byId, Map<String, List<String>> byName, long now,
                                       Map<String, Long> since) throws IOException {
-        Map<String, Builder> out = new HashMap<>();
-        Map<String, List<String>> idKeys = new HashMap<>(byId);
-        Map<String, String> pool = new HashMap<>();
-        Map<String, Byte> kinds = new HashMap<>();
-        PicLinks.Builder links = new PicLinks.Builder();
-        int[] budget = {DESC_BUDGET}, pastBudget = {PAST_BUDGET};
-        int held = 0;
-        Pace.Chew chew = new Pace.Chew();
+        Collector c = new Collector(byId, byName, now, since);
+        InputStream rest = XmltvScan.read(in, c);
+        // Not one it reads: the pull parser from the start (the bytes it looked at given back first), with a new collector.
+        if (rest != null) return readPull(rest, byId, byName, now, since);
+        return c.done();
+    }
+
+    /**
+     * What a guide reader found, made into the schedules: the channels' names matched (channel elements), and each
+     * programme in the window kept as the reader gives it (its title, description, pictures and categories as read),
+     * within the budgets and caps. One reader's thread.
+     */
+    static final class Collector {
+        final Map<String, Builder> out = new HashMap<>();
+        final Map<String, List<String>> idKeys;
+        final Map<String, List<String>> byName;
+        final Map<String, Long> since;
+        final Map<String, String> pool = new HashMap<>();
+        final Map<String, Byte> kinds = new HashMap<>();
+        final PicLinks.Builder links = new PicLinks.Builder();
+        final int[] budget = {DESC_BUDGET}, pastBudget = {PAST_BUDGET};
+        final long now, from, to;
+        /** Its pace held (Pace.Chew): never so fast the collector stops the main thread. */
+        final Pace.Chew chew = new Pace.Chew();
+        int held;
+        /** Goes up each time a channel's name joined keys to a guide id (a reader's cache of ids to keys is stale then). */
+        int joined;
+
+        Collector(Map<String, List<String>> byId, Map<String, List<String>> byName, long now, Map<String, Long> since) {
+            this.idKeys = new HashMap<>(byId);
+            this.byName = byName;
+            this.since = since;
+            this.now = now;
+            this.from = now - BEHIND_MS;
+            this.to = now + AHEAD_MS;
+        }
+
+        /** Guide channel lid (lower case) is called name: the keys with no guide id of that name show it. */
+        void displayName(String lid, String name) {
+            List<String> keys = byName.get(Names.key(name));
+            if (keys == null) return;
+            List<String> have = idKeys.get(lid);
+            if (have == null) idKeys.put(lid, have = new ArrayList<>());
+            for (String k : keys) if (!have.contains(k)) have.add(k);
+            joined++;
+        }
+
+        /** Whether a programme from a to b is in the window for a channel shown by keys (catch-up's past too). */
+        boolean inWindow(long a, long b, List<String> keys) {
+            return !(a == 0 || b <= a || b < earliest(keys, from, since) || a > to);
+        }
+
+        /** The description budget a programme's description comes from: the older programmes' own for one kept only for catch-up. */
+        int[] room(long b) {
+            return b < from ? pastBudget : budget;
+        }
+
+        /** Whether a programme from a to b is on now. */
+        boolean onNow(long a, long b) {
+            return a <= now && now < b;
+        }
+
+        /** A programme of guide channel lch read: kept within the budgets and caps (its strings kept once). */
+        void programme(String lch, long a, long b, String title, String desc, String icon, String image, int imageRank,
+                       String cats, int[] room) {
+            // Its own picture while the budget lasts (the programmes after: Sky's, TMDB's or their kind's).
+            String own = pick(icon, image, imageRank);
+            int pic = own.isEmpty() || links.bytes() > PIC_BUDGET ? -1 : links.add(own);
+            byte kind = 0;
+            if (!cats.isEmpty()) {
+                Byte had = kinds.get(cats);
+                if (had == null) kinds.put(cats, had = PicSources.categoryCode(cats));
+                kind = had;
+            }
+            title = once(pool, title);
+            if (!desc.isEmpty()) {
+                String had = pool.get(desc);
+                if (had == null) room[0] -= desc.length();
+                desc = once(pool, desc);
+            }
+            // The hard cap on what is held (SOON_ONLY, MOST): what is on now always kept.
+            boolean onNow = a <= now && now < b;
+            if (!onNow && (held >= MOST || held >= SOON_ONLY && b >= from && a > now + SOON_MS)) return;
+            held++;
+            // One schedule for the guide's channel, shared by every channel key showing it (the same channel in each
+            // playlist, each quality): its programmes held once, however many channels carry it.
+            Builder bl = out.get(lch);
+            if (bl == null) out.put(lch, bl = new Builder());
+            bl.add(a, b, title, desc, pic, kind);
+        }
+
+        /** The schedules, each under every key showing its guide channel. */
+        Map<String, Schedule> done() {
+            PicLinks all = links.build();
+            Map<String, Schedule> done = new HashMap<>();
+            for (Map.Entry<String, Builder> e : out.entrySet()) {
+                Schedule sch = e.getValue().build(all);
+                // A key the guide gives under two ids: the first one's (as the guides are read: the first with it wins).
+                for (String k : idKeys.get(e.getKey())) if (!done.containsKey(k)) done.put(k, sch);
+            }
+            return done;
+        }
+    }
+
+    /** The guide read by Android's pull parser (as before XmltvScan; a guide XmltvScan doesn't read). */
+    static Map<String, Schedule> readPull(InputStream in, Map<String, List<String>> byId, Map<String, List<String>> byName, long now,
+                                          Map<String, Long> since) throws IOException {
+        Collector c = new Collector(byId, byName, now, since);
         try {
             XmlPullParser p = android.util.Xml.newPullParser();
             p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false);
             p.setInput(in, null);
-            long from = now - BEHIND_MS, to = now + AHEAD_MS;
             for (int ev = p.getEventType(); ev != XmlPullParser.END_DOCUMENT; ev = p.next()) {
                 if (ev != XmlPullParser.START_TAG) continue;
                 String tag = p.getName();
-                // Its pace held (Pace.Chew): never so fast the collector stops the main thread.
-                if (p.getDepth() == 2) chew.step();
+                if (p.getDepth() == 2) c.chew.step();
                 if ("channel".equals(tag)) {
                     String id = p.getAttributeValue(null, "id");
                     if (id == null) continue;
                     String lid = id.toLowerCase(Locale.ROOT);
                     int depth = p.getDepth();
                     while ((ev = p.next()) != XmlPullParser.END_DOCUMENT && !(ev == XmlPullParser.END_TAG && p.getDepth() == depth)) {
-                        if (ev == XmlPullParser.START_TAG && "display-name".equals(p.getName())) {
-                            List<String> keys = byName.get(Names.key(p.nextText()));
-                            if (keys != null) {
-                                List<String> have = idKeys.get(lid);
-                                if (have == null) idKeys.put(lid, have = new ArrayList<>());
-                                for (String k : keys) if (!have.contains(k)) have.add(k);
-                            }
-                        }
+                        if (ev == XmlPullParser.START_TAG && "display-name".equals(p.getName())) c.displayName(lid, p.nextText());
                     }
                 } else if ("programme".equals(tag)) {
                     String ch = p.getAttributeValue(null, "channel");
                     String lch = ch == null ? null : ch.toLowerCase(Locale.ROOT);
-                    List<String> keys = lch == null ? null : idKeys.get(lch);
+                    List<String> keys = lch == null ? null : c.idKeys.get(lch);
                     if (keys == null) {
                         // Not one of the playlist's channels (most of a big guide): its times never read.
                         skip(p);
                         continue;
                     }
                     long a = time(p.getAttributeValue(null, "start")), b = time(p.getAttributeValue(null, "stop"));
-                    if (a == 0 || b <= a || b < earliest(keys, from, since) || a > to) {
+                    if (!c.inWindow(a, b, keys)) {
                         skip(p);
                         continue;
                     }
                     // Kept only for catch-up: its description from the older programmes' own budget.
-                    int[] room = b < from ? pastBudget : budget;
+                    int[] room = c.room(b);
                     String title = "", desc = "", icon = "", image = "", cats = "";
                     int imageRank = 0;
                     int depth = p.getDepth();
@@ -385,7 +481,7 @@ public final class Guide {
                         if ("title".equals(inner) && title.isEmpty()) title = p.nextText().trim();
                         // What is on now always keeps its description (the card's: the family's "blank when you
                         // click OK"), past the budget too: one a channel at most.
-                        else if ("desc".equals(inner) && desc.isEmpty() && (room[0] > 0 || a <= now && now < b)) desc = shortDesc(p.nextText());
+                        else if ("desc".equals(inner) && desc.isEmpty() && (room[0] > 0 || c.onNow(a, b))) desc = shortDesc(p.nextText());
                         else if ("category".equals(inner) && cats.length() < 80) cats = cats + " | " + p.nextText().trim();
                         else if ("icon".equals(inner) && icon.isEmpty()) icon = PicLinks.clean(p.getAttributeValue(null, "src"));
                         else if ("image".equals(inner)) {
@@ -398,43 +494,13 @@ public final class Guide {
                             }
                         }
                     }
-                    // Its own picture while the budget lasts (the programmes after: Sky's, TMDB's or their kind's).
-                    String own = pick(icon, image, imageRank);
-                    int pic = own.isEmpty() || links.bytes() > PIC_BUDGET ? -1 : links.add(own);
-                    byte kind = 0;
-                    if (!cats.isEmpty()) {
-                        Byte had = kinds.get(cats);
-                        if (had == null) kinds.put(cats, had = PicSources.categoryCode(cats));
-                        kind = had;
-                    }
-                    title = once(pool, title);
-                    if (!desc.isEmpty()) {
-                        String had = pool.get(desc);
-                        if (had == null) room[0] -= desc.length();
-                        desc = once(pool, desc);
-                    }
-                    // The hard cap on what is held (SOON_ONLY, MOST): what is on now always kept.
-                    boolean onNow = a <= now && now < b;
-                    if (!onNow && (held >= MOST || held >= SOON_ONLY && b >= from && a > now + SOON_MS)) continue;
-                    held++;
-                    // One schedule for the guide's channel, shared by every channel key showing it (the same channel in
-                    // each playlist, each quality): its programmes held once, however many channels carry it.
-                    Builder bl = out.get(lch);
-                    if (bl == null) out.put(lch, bl = new Builder());
-                    bl.add(a, b, title, desc, pic, kind);
+                    c.programme(lch, a, b, title, desc, icon, image, imageRank, cats, room);
                 }
             }
         } catch (XmlPullParserException e) {
             // A guide cut short: what was read so far is kept.
         }
-        PicLinks all = links.build();
-        Map<String, Schedule> done = new HashMap<>();
-        for (Map.Entry<String, Builder> e : out.entrySet()) {
-            Schedule sch = e.getValue().build(all);
-            // A key the guide gives under two ids: the first one's (as the guides are read: the first with it wins).
-            for (String k : idKeys.get(e.getKey())) if (!done.containsKey(k)) done.put(k, sch);
-        }
-        return done;
+        return c.done();
     }
 
     /** Pure: how well an XMLTV {@code <image>} fills a landscape place: a backdrop or still 3, landscape 2, a poster 1. */
