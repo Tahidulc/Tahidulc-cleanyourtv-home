@@ -197,6 +197,80 @@ public class BroadcastPopUpsTest {
         b.recycle();
     }
 
+    /**
+     * A substitution: one change the split bar (first name over surname, his number kept for the faint one behind), two
+     * or more at once the stacked one, a row each, drawn ready with or without photos (the crest then, never a hole).
+     */
+    @Test public void aSubstitutionIsSplitAndADoubleIsStacked() {
+        Context c = app();
+        LowerThird.Match m = new LowerThird.Match();
+        m.homeName = "Whitebrook";
+        m.awayName = "Riverside";
+        m.homeCrest = pic("", 0xFFDB0007, "W");
+        LowerThird.Alert sub = alert("SUBSTITUTION", "63'", null);
+        sub.on = new String[]{"Theo Reyes"};
+        sub.off = new String[]{"Ari Long"};
+        sub.onFaces = new Bitmap[]{cutOutFigure(0xFFDB0007)};
+        sub.subsMinute = "63";
+        BroadcastPop.Spec s = BroadcastPop.of(LowerThird.note(sub, m));
+        assertEquals(BroadcastPop.SUBS, s.type);
+        assertEquals(1, s.changes.size());
+        BroadcastPop.Change ch = s.changes.get(0);
+        assertEquals("Ari", ch.offFirst);
+        assertEquals("Long", ch.offLast);
+        assertEquals("9", ch.offNumber);
+        assertEquals("Reyes", ch.onLast);
+        assertEquals("8", ch.onNumber);
+        assertEquals("Whitebrook", s.club);
+        assertEquals("63'", s.minute);
+        assertTrue(BroadcastPop.cutOut(ch.onPic));
+        BroadcastPop.Frames one = BroadcastPop.render(c, s, 1920, 1080, 1f);
+        assertTrue(one.usable() && one.width < 1100);
+        // a double: a row each, taller, held a second longer
+        sub.on = new String[]{"Theo Reyes", "Dev Okafor"};
+        sub.off = new String[]{"Ari Long", "Kai Morrow"};
+        sub.onFaces = null;
+        BroadcastPop.Spec two = BroadcastPop.of(LowerThird.note(sub, m));
+        assertEquals(2, two.changes.size());
+        assertEquals("Okafor", two.changes.get(1).onLast);
+        assertEquals(BroadcastPop.HOLD_MS + 1000L, two.hold);
+        BroadcastPop.note(two, "4 of 5 subs used");
+        BroadcastPop.Frames f2 = BroadcastPop.render(c, two, 1920, 1080, 1f);
+        assertTrue(f2.usable() && f2.height > one.height);
+        Bitmap b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        for (float t = 0f; t <= 1f; t += 0.05f) {
+            BroadcastPop.draw(cv, one, t);
+            BroadcastPop.draw(cv, f2, t);
+        }
+        one.recycle();
+        f2.recycle();
+        b.recycle();
+        // one name only: said as his surname
+        sub.on = new String[]{"Pedrinho"};
+        sub.off = new String[]{"Ari Long"};
+        BroadcastPop.Change solo = BroadcastPop.of(LowerThird.note(sub, m)).changes.get(0);
+        assertEquals("", solo.onFirst);
+        assertEquals("Pedrinho", solo.onLast);
+    }
+
+    /** A made-up cut-out: a plain figure (head and shoulders in a kit's colour) on a see-through ground. */
+    private static Bitmap cutOutFigure(int kit) {
+        Bitmap b = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFF4A4F63);
+        cv.drawCircle(100, 62, 38, p);
+        cv.drawRect(86, 90, 114, 124, p);
+        p.setColor(kit);
+        cv.drawRoundRect(new android.graphics.RectF(22, 118, 178, 260), 70, 70, p);
+        p.setColor(0xFFFFFFFF);
+        p.setStrokeWidth(6);
+        cv.drawLine(84, 122, 100, 140, p);
+        cv.drawLine(116, 122, 100, 140, p);
+        return b;
+    }
+
     // ---- previews --------------------------------------------------------------------------------------------------------
 
     private static Bitmap pic(String name, int fallback, String letters) {
@@ -291,6 +365,7 @@ public class BroadcastPopUpsTest {
                 "uefa.europa", "")});
         File dir = new File(out);
         dir.mkdirs();
+        subsPreviews(c, dir, home, m);
         // each kind all in, and part way through coming in, over a pitch-green stand-in for the picture
         float[] steps = {0.1f, 0.25f, 0.45f, 0.7f, 1f};
         for (Object[] o : all) {
@@ -326,6 +401,81 @@ public class BroadcastPopUpsTest {
             save(b, new File(dir, "card-" + ms + "ms.png"));
         }
         f.recycle();
+    }
+
+    /**
+     * The substitutions as on the TV at 1080p, bottom left over a pitch-green stand-in for the picture (a sheet of its
+     * coming in beside each): one change with photos, one without (the crest), a double, a triple, another competition's.
+     */
+    private static void subsPreviews(Context c, File dir, Bitmap crest, LowerThird.Match m) throws Exception {
+        String[][] on = {{"Theo Reyes"}, {"Theo Reyes"}, {"Theo Reyes", "Dev Okafor"}, {"Theo Reyes", "Dev Okafor", "Sam Brandt"},
+                {"Theo Reyes", "Dev Okafor"}, {"Theo Reyes"}};
+        String[][] off = {{"Ari Long"}, {"Ari Long"}, {"Ari Long", "Kai Morrow"}, {"Ari Long", "Kai Morrow", "Jon Vale"},
+                {"Ari Long", "Kai Morrow"}, {"Ari Long"}};
+        String[] names = {"sub-A-photos", "sub-A-crest", "sub-B-double", "sub-B-triple", "sub-B-europa", "sub-A-conference"};
+        String[] comps = {"eng.1", "eng.1", "eng.1", "eng.1", "uefa.europa", "uefa.europa.conf"};
+        boolean[] photos = {true, false, true, true, true, true};
+        String[] used = {"", "", "4 of 5 subs used", "5 of 5 subs used", "", "3 of 5 subs used"};
+        List<String[]> rows = rows("Jordan Smith", "Theo Reyes", "Ari Long", "Dev Okafor", "Kai Morrow", "Sam Brandt", "Jon Vale");
+        for (int i = 0; i < names.length; i++) {
+            LowerThird.Alert a = alert("SUBSTITUTION", "63'", null);
+            a.homeRows = rows;
+            a.on = on[i];
+            a.off = off[i];
+            a.subsMinute = "63";
+            a.compSlug = comps[i];
+            if (photos[i]) {
+                a.onFaces = new Bitmap[on[i].length];
+                a.offFaces = new Bitmap[off[i].length];
+                for (int j = 0; j < on[i].length; j++) a.onFaces[j] = cutOutFigure(0xFFDB0007);
+                // one going off with a square photo (the rounded box), the rest cut-outs
+                for (int j = 0; j < off[i].length; j++) a.offFaces[j] = j == 1 ? squarePhoto() : cutOutFigure(0xFFB0000A);
+            }
+            BroadcastPop.Spec s = BroadcastPop.of(LowerThird.note(a, m));
+            BroadcastPop.note(s, used[i]);
+            BroadcastPop.Frames f = BroadcastPop.render(c, s, 1920, 1080, 1f);
+            Bitmap screen = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(screen);
+            pitch(cv);
+            cv.save();
+            cv.translate(74, 1080 - 60 - f.height);
+            BroadcastPop.draw(cv, f, 1f);
+            cv.restore();
+            save(screen, new File(dir, "pop-" + names[i] + ".png"));
+            float[] steps = {0.1f, 0.3f, 0.5f, 0.65f, 0.85f, 1f};
+            Bitmap sheet = Bitmap.createBitmap(f.width, f.height * steps.length, Bitmap.Config.ARGB_8888);
+            Canvas sc = new Canvas(sheet);
+            sc.drawColor(0xFF2E5E3A);
+            for (int j = 0; j < steps.length; j++) {
+                sc.save();
+                sc.translate(0, j * f.height);
+                BroadcastPop.draw(sc, f, steps[j]);
+                sc.restore();
+            }
+            save(sheet, new File(dir, "pop-" + names[i] + "-steps.png"));
+            f.recycle();
+        }
+    }
+
+    /** A made-up square head-and-shoulders photo (no see-through corners). */
+    private static Bitmap squarePhoto() {
+        Bitmap b = Bitmap.createBitmap(180, 180, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        cv.drawColor(0xFF8D98AE);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFF3E4357);
+        cv.drawCircle(90, 70, 36, p);
+        p.setColor(0xFFB0000A);
+        cv.drawRoundRect(new android.graphics.RectF(20, 120, 160, 240), 60, 60, p);
+        return b;
+    }
+
+    /** A pitch-green stand-in for the picture, with its stripes. */
+    private static void pitch(Canvas cv) {
+        cv.drawColor(0xFF24452C);
+        Paint p = new Paint();
+        p.setColor(0xFF284B30);
+        for (int x = 0; x < 1920; x += 320) cv.drawRect(x, 0, x + 160, 1080, p);
     }
 
     private static void save(Bitmap b, File to) throws Exception {

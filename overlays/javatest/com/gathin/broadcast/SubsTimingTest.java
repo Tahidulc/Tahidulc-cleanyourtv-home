@@ -72,4 +72,35 @@ public class SubsTimingTest {
         String[] named2 = {"Substitution", "21", "0", "leo brandt", "", "sam okafor", ""};
         assertEquals(SubsTiming.key("g1", named), SubsTiming.key("g1", named2));
     }
+
+    private static String[] sub(String minute, String side, String on, String off) {
+        return new String[]{"Substitution", minute, side, on, "", off, ""};
+    }
+
+    @Test
+    public void aClubsChangesReadOneAtATimeInTheSameMinuteJoin() {
+        String[] first = sub("63", "home", "Theo Reyes", "Ari Long"), second = sub("63'", "home", "Dev Okafor", "Kai Morrow");
+        assertTrue(SubsTiming.joins(second, first));
+        // the other club's, or another minute's, come out on their own
+        assertFalse(SubsTiming.joins(sub("63", "away", "Eli Brandt", "Marco Vale"), first));
+        assertFalse(SubsTiming.joins(sub("64", "home", "Eli Brandt", "Marco Vale"), first));
+        assertFalse(SubsTiming.joins(sub("", "home", "Eli Brandt", "Marco Vale"), sub("", "home", "Theo Reyes", "Ari Long")));
+        assertFalse(SubsTiming.joins(null, first));
+        // FotMob's sides ("1"/"0") as well as ESPN's
+        assertTrue(SubsTiming.joins(sub("90+2", "0", "A", "B"), sub("90+2'", "0", "C", "D")));
+    }
+
+    @Test
+    public void joinedKeepsTheirOrderEachChangeOnceAndAtMostFive() {
+        java.util.List<String[]> waiting = java.util.Collections.singletonList(sub("63", "home", "Theo Reyes", "Ari Long"));
+        java.util.List<String[]> fresh = java.util.Arrays.asList(sub("63", "home", "theo reyes", "ari long"),
+                sub("63", "home", "Dev Okafor", "Kai Morrow"));
+        java.util.List<String[]> all = SubsTiming.joined(waiting, fresh, 5);
+        assertEquals(2, all.size());
+        assertEquals("Theo Reyes", all.get(0)[3]);
+        assertEquals("Dev Okafor", all.get(1)[3]);
+        // more than fit: none joined (they come out on their own)
+        assertEquals(null, SubsTiming.joined(waiting, fresh, 1));
+        assertEquals(1, SubsTiming.joined(waiting, null, 5).size());
+    }
 }

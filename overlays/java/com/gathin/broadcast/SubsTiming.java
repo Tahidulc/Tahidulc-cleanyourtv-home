@@ -20,6 +20,8 @@ public final class SubsTiming {
     public static final long SEEN_MS = 90_000L, SEEN_READ_MS = 8_000L;
     /** A substitution waiting for the picture to reach its minute waits this long at most (a clock gone wrong never keeps it). */
     public static final long MOST_WAIT_MS = 120_000L;
+    /** A club's substitutions waiting to come out are joined by its others of their minute read within this long of them. */
+    public static final long JOIN_MS = 90_000L;
 
     /**
      * Pure: a substitution's minute as the data writes it ("71", "90+3", "71'") as seconds into the game, half way through
@@ -78,6 +80,34 @@ public final class SubsTiming {
     public static String key(String gameId, String[] e) {
         String a = who(e, 3, 4), b = who(e, 5, 6);
         return gameId + "|sub|" + (a.compareTo(b) <= 0 ? a + "|" + b : b + "|" + a);
+    }
+
+    /**
+     * Pure: whether a club's substitutions just read (its side and minute as the data writes them: {type, minute, side,
+     * ...}, side "home"/"away" or "1"/"0") belong with its substitutions read a little earlier and still waiting to come
+     * out (waiting): the same side in the same minute ("63" and "63'" alike), so a double or triple change the data gave
+     * one read at a time comes out as one pop-up, never as several.
+     */
+    public static boolean joins(String[] fresh, String[] waiting) {
+        if (fresh == null || waiting == null || fresh.length < 3 || waiting.length < 3) return false;
+        String a = fresh[2] == null ? "" : fresh[2].trim(), b = waiting[2] == null ? "" : waiting[2].trim();
+        if (a.isEmpty() || !a.equals(b)) return false;
+        int m = secondsOf(fresh[1]);
+        return m >= 0 && m == secondsOf(waiting[1]);
+    }
+
+    /**
+     * Pure: a club's waiting substitutions with those just read added after them, each change once (by its players: key),
+     * in the order they came; null when they do not all fit in most (the rest then come out on their own).
+     */
+    public static java.util.List<String[]> joined(java.util.List<String[]> waiting, java.util.List<String[]> fresh, int most) {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (java.util.List<String[]> l : java.util.Arrays.asList(waiting, fresh)) {
+            if (l == null) continue;
+            for (String[] e : l) if (e != null && seen.add(key("", e))) out.add(e);
+        }
+        return out.size() > most ? null : out;
     }
 
     private static String who(String[] e, int name, int id) {

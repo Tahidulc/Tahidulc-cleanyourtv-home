@@ -94,6 +94,18 @@ final class SubsPage {
         return s;
     }
 
+    /** The photos already found for players in from (by their whole names) put in to's places for them. */
+    static void carryFaces(Subs from, Subs to) {
+        if (from == null || to == null) return;
+        for (int i = 0; i < to.onFull.length && i < to.onFaces.length; i++) to.onFaces[i] = faceOf(from.onFull, from.onFaces, to.onFull[i]);
+        for (int i = 0; i < to.offFull.length && i < to.offFaces.length; i++) to.offFaces[i] = faceOf(from.offFull, from.offFaces, to.offFull[i]);
+    }
+
+    private static Bitmap faceOf(String[] names, Bitmap[] faces, String name) {
+        for (int i = 0; i < names.length && i < faces.length; i++) if (names[i] != null && names[i].equals(name)) return faces[i];
+        return null;
+    }
+
     private static final Set<String> PARTICLES = new HashSet<>(Arrays.asList(
             "van", "von", "de", "da", "di", "del", "della", "der", "den", "dos", "das", "du", "le", "la", "el", "al", "ten", "ter"));
 

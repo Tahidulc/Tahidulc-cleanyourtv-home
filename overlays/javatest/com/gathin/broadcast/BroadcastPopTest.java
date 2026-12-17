@@ -138,4 +138,31 @@ public class BroadcastPopTest {
         assertEquals("Match my scoreboard", PopUps.lookWords(PopUps.LOOK_BOARD));
         assertEquals("board.notify.look", PopUps.SYNC_LOOK);
     }
+
+    @Test public void aSubstitutionsHeadingSaysHowManyAtOnce() {
+        assertEquals("SUBSTITUTION", BroadcastPop.subsWord(1));
+        assertEquals("DOUBLE SUBSTITUTION", BroadcastPop.subsWord(2));
+        assertEquals("TRIPLE SUBSTITUTION", BroadcastPop.subsWord(3));
+        assertEquals("6 SUBSTITUTIONS", BroadcastPop.subsWord(6));
+    }
+
+    @Test public void theSubsUsedAreSaidInTheSubstitutionsHeader() {
+        assertEquals("Subs 4 of 5", BroadcastPop.subsExtra("4 of 5 subs used"));
+        assertEquals("Subs 1 of 5", BroadcastPop.subsExtra("1 of 5 sub used"));
+        // in extra time, or past five, the count alone as the quick line has it; none: nothing
+        assertEquals("6 subs used", BroadcastPop.subsExtra("6 subs used"));
+        assertEquals("", BroadcastPop.subsExtra(null));
+        BroadcastPop.Spec s = new BroadcastPop.Spec();
+        s.type = BroadcastPop.SUBS;
+        s.club = "Whitebrook";
+        assertEquals("SUBSTITUTION  ·  WHITEBROOK", BroadcastPop.subsLabel(s));
+        s.club = "";
+        assertEquals("SUBSTITUTION", BroadcastPop.subsLabel(s));
+        // one change: the split bar; two or more: the stacked one
+        assertTrue(BroadcastPop.single(s));
+        s.changes.add(new BroadcastPop.Change());
+        assertTrue(BroadcastPop.single(s));
+        s.changes.add(new BroadcastPop.Change());
+        assertFalse(BroadcastPop.single(s));
+    }
 }

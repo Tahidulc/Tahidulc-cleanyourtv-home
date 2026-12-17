@@ -32,7 +32,9 @@ import java.util.Locale;
  * <p>The kinds (Spec): the score strap (crest tabs at both ends, the clubs, the score big in the middle; a goal of another
  * game, kick-off, the second half, half time and full time), a goal ("Saka Goal  23 mins" with its club's edge), a card
  * or another player's moment (his photo's tab on his kit's colour, "7 Bukayo Saka", "Yellow Card" and the card), a
- * substitution (a row a player, ▼ OFF and ▲ ON, the crest's tab), VAR and the rest in two lines, the stats panel (a
+ * substitution (one change a bar split OFF | ON round a disc with the minute, the players' photos standing over it; two
+ * or more at once stacked under a "DOUBLE SUBSTITUTION" header, a row a change; the crest's tab), VAR and the rest in two
+ * lines, the stats panel (a
  * header with both crests on white discs, then rows of left value, label, right value) and who is on top (the pitch in
  * thirds, both crests on white discs and a share under each third).
  *
@@ -121,8 +123,11 @@ public final class BroadcastPop {
         public final List<String[]> rows = new ArrayList<>();
         /** A substitution's rows' players' photos, one per row (null: his club's crest in its disc). */
         public final List<Bitmap> rowPics = new ArrayList<>();
-        /** A substitution's line under its rows (the quick facts after it; "" for none). */
+        /** A substitution's quick facts after it ("4 of 5 subs used"; "" for none): said in its header (subsExtra). */
         public String foot = "";
+        /** A substitution's changes, one each (who goes off, who comes on), its club's name and its minute ("63'"). */
+        public final List<Change> changes = new ArrayList<>();
+        public String club = "", minute = "";
         /** The panel's crests on white discs. */
         public Bitmap crestA, crestB;
         /** Who is on top: the shares in each third, home's end first ({home, middle, away}). */
@@ -136,6 +141,18 @@ public final class BroadcastPop {
             return type == PANEL || type == AREAS;
         }
     }
+
+    /**
+     * One change of a substitution: the player going off and the one coming on, each his first name ("" where only one
+     * name is known), his surname (else his only name), his shirt number ("" when not known) and his photo (null: none).
+     */
+    public static final class Change {
+        public String offFirst = "", offLast = "", offNumber = "", onFirst = "", onLast = "", onNumber = "";
+        public Bitmap offPic, onPic;
+    }
+
+    /** At most this many changes in one substitution pop-up (as the apps put them together: SubsPage.MOST). */
+    public static final int MOST_CHANGES = 5;
 
     private static String nz(String s) {
         return s == null ? "" : s.trim();
@@ -277,26 +294,39 @@ public final class BroadcastPop {
             }
             case LowerThird.SUB: {
                 s.type = SUBS;
+                s.club = side == 0 ? "" : nz(m.name(side));
+                s.minute = nz(n.minute);
                 for (LowerThird.Page q : n.pages) {
+                    if (s.changes.size() >= MOST_CHANGES) break;
                     LowerThird.Person off = q.second, on = q.who;
+                    if (off == null && on == null) continue;
+                    Change ch = new Change();
                     if (off != null) {
                         s.rows.add(new String[]{shortName(off), "OFF"});
                         s.rowPics.add(off.photo);
+                        ch.offFirst = firstName(off);
+                        ch.offLast = surname(off);
+                        ch.offNumber = nz(off.number);
+                        ch.offPic = off.photo;
                     }
                     if (on != null) {
                         s.rows.add(new String[]{shortName(on), "ON"});
                         s.rowPics.add(on.photo);
+                        ch.onFirst = firstName(on);
+                        ch.onLast = surname(on);
+                        ch.onNumber = nz(on.number);
+                        ch.onPic = on.photo;
                     }
-                    if (s.rows.size() >= 8) break;
+                    s.changes.add(ch);
                 }
-                // a disc per row: his photo, else his club's crest (none at all: no discs)
+                // the rows' photos (none at all: none); his club's crest where a player has no photo
                 boolean anyPic = false;
                 for (Bitmap b : s.rowPics) anyPic |= b != null;
                 if (!anyPic) s.rowPics.clear();
-                else s.crestA = crest;
+                s.crestA = crest;
                 if (crest != null) s.left = crest;
                 else s.accent = kit != 0 ? kit : LIGHT_BLUE;
-                s.hold = HOLD_MS + Math.max(0, s.rows.size() - 2) * 1000L;
+                s.hold = HOLD_MS + Math.max(0, s.changes.size() - 1) * 1000L;
                 return s;
             }
             case LowerThird.KICK_OFF:
@@ -336,6 +366,36 @@ public final class BroadcastPop {
     static String shortName(LowerThird.Person p) {
         String n = nz(p.number), l = surname(p);
         return n.isEmpty() ? l : n + " " + l;
+    }
+
+    /** Pure: "Bukayo" (his first name; "" where his last is not known apart, his one name then said as his surname). */
+    static String firstName(LowerThird.Person p) {
+        if (p == null || nz(p.last).isEmpty()) return "";
+        return nz(p.first);
+    }
+
+    /** Pure: a substitution pop-up's heading for n changes at once: "SUBSTITUTION", "DOUBLE SUBSTITUTION", "TRIPLE..." */
+    public static String subsWord(int n) {
+        switch (n) {
+            case 0:
+            case 1: return "SUBSTITUTION";
+            case 2: return "DOUBLE SUBSTITUTION";
+            case 3: return "TRIPLE SUBSTITUTION";
+            case 4: return "QUADRUPLE SUBSTITUTION";
+            case 5: return "QUINTUPLE SUBSTITUTION";
+            default: return n + " SUBSTITUTIONS";
+        }
+    }
+
+    /**
+     * Pure: a substitution's quick facts as its header says them: "Subs 4 of 5" for the quick line "4 of 5 subs used"
+     * (SideStats.afterSubs), any other as it is, "" for none.
+     */
+    public static String subsExtra(String foot) {
+        String f = nz(foot);
+        java.util.regex.Matcher mt = java.util.regex.Pattern.compile("^(\\d+) of (\\d+) subs? used$").matcher(f);
+        if (mt.matches()) return "Subs " + mt.group(1) + " of " + mt.group(2);
+        return f;
     }
 
     /** The score strap: both crests' tabs, both clubs, the score between; a goal's scorer, or the moment, under its club. */
@@ -574,8 +634,11 @@ public final class BroadcastPop {
         public Spec spec;
         /** How long it is held once in, ms. */
         public long hold;
-        /** The body's box, the tabs' widths (0: none), the gap beside the left tab, the right tab's x. */
-        float bx, by, bw, bh, ltw, rtw, gap, rx, k;
+        /**
+         * The body's box, the tabs' widths (0: none), the gap beside the left tab, the right tab's x; how far over the
+         * body's top its bitmap reaches (a single substitution's label and heads; 0 for the others).
+         */
+        float bx, by, bw, bh, ltw, rtw, gap, rx, k, lift;
         Bitmap body, left, right, shadow;
         BitmapShader bodyShader, whiteShader;
         final Matrix m = new Matrix();
@@ -650,16 +713,9 @@ public final class BroadcastPop {
                 break;
             }
             case SUBS: {
-                int rows = Math.max(1, s.rows.size());
-                h = Math.max(124f, 38 + rows * 52f - 52 + 48) * k;
-                float most = 0;
-                for (String[] r : s.rows) most = Math.max(most, width(tp, t.semi, 36 * k, r[0]));
-                float discs = s.rowPics.isEmpty() ? 0 : 56 * k;
-                w = Math.max(470 * k, 34 * k + discs + most + 40 * k + 150 * k);
-                if (!s.foot.isEmpty()) {
-                    h += 40 * k;
-                    w = Math.max(w, Math.min(maxW * 0.7f, 68 * k + width(tp, t.regular, 24 * k, s.foot)));
-                }
+                float[] wh = subsSize(tp, t, s, k);
+                w = Math.min(maxW * 0.8f, wh[0]);
+                h = wh[1];
                 break;
             }
             case PANEL: {
@@ -696,7 +752,8 @@ public final class BroadcastPop {
         }
         // the end tabs: as high as the body, a crest's square, a photo's wider; an edge's thin
         float ltw = 0, rtw = 0;
-        if (s.left != null) ltw = s.leftPhoto ? h * 1.2f : Math.min(h, 110 * k);
+        // (a single substitution's crest tab square beside its taller bar, as its mock-up's)
+        if (s.left != null) ltw = s.leftPhoto ? h * 1.2f : single(s) ? h : Math.min(h, 110 * k);
         else if (s.accent != 0) ltw = (s.panel() ? 14 : 16) * k;
         if (s.right2 != null) rtw = Math.min(h, 110 * k);
         w = Math.min(w, maxW - ltw - rtw - 2 * TAB_GAP * k);
@@ -704,14 +761,16 @@ public final class BroadcastPop {
         f.rtw = rtw;
         f.gap = s.left != null ? TAB_GAP * k : 0f;
         float padX = PAD_X * k, padTop = PAD_TOP * k, padFoot = PAD_FOOT * k;
+        // a single substitution's label and its players' heads stand over the bar's top edge (drawn in the body's bitmap)
+        f.lift = single(s) ? Math.round(SUB_LIFT * k) : 0f;
         f.bx = padX + ltw + f.gap;
-        f.by = padTop;
+        f.by = padTop + f.lift;
         f.bw = Math.round(w);
         f.bh = Math.round(h);
         f.rx = f.bx + f.bw + (rtw > 0 ? TAB_GAP * k : 0);
         f.width = Math.round(f.rx + rtw + padX);
-        f.height = Math.round(padTop + f.bh + padFoot);
-        f.body = body(c, t, tp, s, (int) f.bw, (int) f.bh, k, why);
+        f.height = Math.round(padTop + f.lift + f.bh + padFoot);
+        f.body = body(c, t, tp, s, (int) f.bw, (int) f.bh, (int) f.lift, k, why);
         f.bodyShader = new BitmapShader(f.body, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         f.whiteShader = new BitmapShader(streaks(Math.max(40f * k, f.bh / 2f), f.bh, PALE_STREAK), Shader.TileMode.REPEAT, Shader.TileMode.CLAMP);
         float rad = RAD * k;
@@ -855,11 +914,14 @@ public final class BroadcastPop {
     }
 
     /** The coloured body w x h with its words: the competition's fall from dark to light, the streaks, the highlight, rounded. */
-    private static Bitmap body(Context c, Type t, Paint tp, Spec s, int w, int h, float k, List<String> why) {
+    private static Bitmap body(Context c, Type t, Paint tp, Spec s, int w, int h, int lift, float k, List<String> why) {
         w = Math.max(2, w);
         h = Math.max(2, h);
-        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        lift = Math.max(0, lift);
+        Bitmap b = Bitmap.createBitmap(w, h + lift, Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b);
+        // the body at lift down its bitmap: what stands over its top edge drawn above 0
+        cv.translate(0, lift);
         int[] sh = shades(s.slug, s.comp);
         int dark = sh[1], light = sh[0];
         float rad = (s.panel() ? 14 : RAD) * k;
@@ -914,42 +976,10 @@ public final class BroadcastPop {
                 }
                 break;
             }
-            case SUBS: {
-                Paint ap = new Paint(Paint.ANTI_ALIAS_FLAG);
-                ap.setColor(WHITE);
-                Path tri = new Path();
-                float nameX = s.rowPics.isEmpty() ? 34 * k : 34 * k + 66 * k;
-                for (int i = 0; i < s.rows.size(); i++) {
-                    String[] r = s.rows.get(i);
-                    float y = (38 + i * 52) * k;
-                    if (!s.rowPics.isEmpty()) {
-                        Bitmap pic = i < s.rowPics.size() ? s.rowPics.get(i) : null;
-                        txt.clearShadowLayer();
-                        // as tall as the row (52): his face as big as his name beside it
-                        if (pic != null) photoDisc(cv, pic, 34 * k + 26 * k, y, 26 * k);
-                        else disc(cv, s.crestA, 34 * k + 26 * k, y, 26 * k);
-                        txt.setShadowLayer(4 * k, 2 * k, 3 * k, 0x6E00001E);
-                    }
-                    say(cv, txt, t.semi, 36 * k, r[0], nameX, y + 13 * k, WHITE, Paint.Align.LEFT, w - nameX - 170 * k);
-                    boolean on = "ON".equals(r[1]);
-                    float ax = w - 150 * k;
-                    tri.reset();
-                    if (on) {
-                        tri.moveTo(ax, y + 8 * k);
-                        tri.lineTo(ax + 20 * k, y + 8 * k);
-                        tri.lineTo(ax + 10 * k, y - 6 * k);
-                    } else {
-                        tri.moveTo(ax, y - 8 * k);
-                        tri.lineTo(ax + 20 * k, y - 8 * k);
-                        tri.lineTo(ax + 10 * k, y + 6 * k);
-                    }
-                    tri.close();
-                    cv.drawPath(tri, ap);
-                    say(cv, txt, t.semi, 36 * k, r[1], w - 116 * k, y + 13 * k, WHITE, Paint.Align.LEFT, 100 * k);
-                }
-                if (!s.foot.isEmpty()) say(cv, txt, t.regular, 24 * k, s.foot, 34 * k, h - 24 * k, SECOND, Paint.Align.LEFT, w - 68 * k);
+            case SUBS:
+                if (single(s)) subsSplit(cv, t, txt, s, w, h, k);
+                else subsStack(cv, t, txt, s, w, h, k);
                 break;
-            }
             case PANEL: {
                 boolean discs = s.crestA != null || s.crestB != null;
                 if (discs) {
@@ -1029,6 +1059,307 @@ public final class BroadcastPop {
         }
         txt.clearShadowLayer();
         return b;
+    }
+
+    // ---- a substitution: one change split OFF | ON; two or more stacked a row each ------------------------------------------
+
+    /**
+     * Design px at 1080 lines (times k): the single change's bar, how far its label and heads stand over it, each half's
+     * least width; the stacked one's header, rows, each half's least width and the arrow's room between the halves.
+     */
+    static final float SUB_H = 176f, SUB_LIFT = 34f, SUB_HALF = 460f, STACK_HEAD = 60f, STACK_ROW = 96f, STACK_HALF = 400f,
+            STACK_ARROW = 60f;
+    /** The OFF badge's red, the ON badge's green, the faint shirt number's white. */
+    static final int OFF_RED = 0xFFE0182D, ON_GREEN = 0xFF1FB451, FAINT = 0x1EFFFFFF, SHADE = 0x30000820;
+    private static final Change NO_CHANGE = new Change();
+
+    /** Pure: whether s is one change of a substitution (the split bar), not two or more at once (the stacked one). */
+    static boolean single(Spec s) {
+        return s != null && s.type == SUBS && s.changes.size() <= 1;
+    }
+
+    private static Change change(Spec s, int i) {
+        return i < s.changes.size() && s.changes.get(i) != null ? s.changes.get(i) : NO_CHANGE;
+    }
+
+    /** The single change's label over the bar: "SUBSTITUTION · WHITEBROOK". */
+    static String subsLabel(Spec s) {
+        String club = nz(s.club).toUpperCase(Locale.ROOT);
+        return club.isEmpty() ? subsWord(1) : subsWord(1) + "  ·  " + club;
+    }
+
+    /** A substitution's body's size {w, h}: the split bar, or the header and a row a change. */
+    private static float[] subsSize(Paint tp, Type t, Spec s, float k) {
+        String extra = subsExtra(s.foot);
+        if (single(s)) {
+            Change ch = change(s, 0);
+            float h = SUB_H * k, textX = 18 * k + 0.9f * h + 16 * k;
+            float names = Math.max(Math.max(width(tp, t.bold, 0.26f * h, ch.offLast), width(tp, t.bold, 0.26f * h, ch.onLast)),
+                    Math.max(width(tp, t.regular, 0.15f * h, ch.offFirst), width(tp, t.regular, 0.15f * h, ch.onFirst)));
+            float half = Math.max(SUB_HALF * k, textX + names + 0.24f * h + 20 * k);
+            float label = wide(tp, t.bold, 17 * k, subsLabel(s), 0.12f)
+                    + (extra.isEmpty() ? 0 : wide(tp, t.regular, 17 * k, "  ·  " + extra.toUpperCase(Locale.ROOT), 0.12f)) + 28 * k;
+            return new float[]{Math.max(2 * half, label + 40 * k), h};
+        }
+        int n = s.changes.size();
+        float names = 0;
+        for (Change ch : s.changes) {
+            names = Math.max(names, Math.max(width(tp, t.semi, 34 * k, ch.offLast), width(tp, t.regular, 20 * k, ch.offFirst) + 20 * k));
+            names = Math.max(names, Math.max(width(tp, t.semi, 34 * k, ch.onLast), width(tp, t.regular, 20 * k, ch.onFirst) + 20 * k));
+        }
+        float half = Math.max(STACK_HALF * k, 116 * k + names + 24 * k);
+        float head = 70 * k + wide(tp, t.bold, 24 * k, subsWord(n), 0.1f) + 14 * k + width(tp, t.regular, 22 * k, s.club) + 30 * k
+                + (extra.isEmpty() ? 0 : width(tp, t.regular, 20 * k, extra) + 16 * k) + width(tp, t.bold, 28 * k, s.minute) + 24 * k;
+        return new float[]{Math.max(2 * half + STACK_ARROW * k, head), (STACK_HEAD + n * STACK_ROW) * k};
+    }
+
+    /**
+     * One change, the bar split in two (its mock-up A): OFF at the left, darker, ON at the right, each half his photo
+     * standing a little over the top edge (his club's crest on a white disc without one), a red ▼ OFF or a green ▲ ON
+     * badge, his first name over his surname, his shirt number big and faint behind; a white disc between them with the
+     * swap's arrows and the minute; a white label over the right end, "SUBSTITUTION · CLUB".
+     */
+    private static void subsSplit(Canvas cv, Type t, Paint txt, Spec s, int w, int h, float k) {
+        Change ch = change(s, 0);
+        float half = w / 2f, rad = RAD * k, textX = 18 * k + 0.9f * h + 16 * k;
+        txt.clearShadowLayer();
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        // the OFF half a shade darker
+        p.setColor(SHADE);
+        Path path = new Path();
+        path.addRoundRect(new RectF(0, 0, half, h), new float[]{rad, rad, 0, 0, 0, 0, rad, rad}, Path.Direction.CW);
+        cv.drawPath(path, p);
+        // each half's shirt number, big and faint behind it
+        for (int i = 0; i < 2; i++) {
+            String num = i == 0 ? ch.offNumber : ch.onNumber;
+            if (num.isEmpty()) continue;
+            int save = cv.save();
+            cv.clipRect(i * half, 0, (i + 1) * half, h);
+            say(cv, txt, t.bold, 0.92f * h, num, (i + 1) * half - 16 * k, h * 0.93f, FAINT, Paint.Align.RIGHT, half * 0.6f);
+            cv.restoreToCount(save);
+        }
+        // the line between the halves
+        p.setColor(0x3CFFFFFF);
+        p.setStrokeWidth(Math.max(1f, 2 * k));
+        cv.drawLine(half, h * 0.1f, half, h * 0.9f, p);
+        // the players, standing a little over the bar
+        for (int i = 0; i < 2; i++) {
+            float x0 = i * half + 18 * k;
+            player(cv, i == 0 ? ch.offPic : ch.onPic, s.crestA, x0, x0 + 0.9f * h, 0, h, 12 * k, k);
+        }
+        // the badges and the names
+        txt.setShadowLayer(4 * k, 2 * k, 3 * k, 0x6E00001E);
+        for (int i = 0; i < 2; i++) {
+            boolean on = i == 1;
+            float x = i * half + textX, room = half - textX - (on ? 18 * k : 0.24f * h + 14 * k);
+            txt.clearShadowLayer();
+            badge(cv, t, txt, on, x, 0.17f * h, 0.19f * h, k);
+            txt.setShadowLayer(4 * k, 2 * k, 3 * k, 0x6E00001E);
+            String first = on ? ch.onFirst : ch.offFirst, last = on ? ch.onLast : ch.offLast;
+            say(cv, txt, t.regular, 0.15f * h, first, x, 0.565f * h, SECOND, Paint.Align.LEFT, room);
+            say(cv, txt, t.bold, 0.26f * h, last, x, 0.84f * h, WHITE, Paint.Align.LEFT, room);
+        }
+        txt.clearShadowLayer();
+        // the disc between them: the swap's arrows, the minute
+        float r = 0.24f * h, cx = half, cy = h / 2f;
+        Paint d = new Paint(Paint.ANTI_ALIAS_FLAG);
+        d.setColor(0x50000014);
+        d.setMaskFilter(new BlurMaskFilter(Math.max(1f, 5 * k), BlurMaskFilter.Blur.NORMAL));
+        cv.drawCircle(cx, cy + 3 * k, r, d);
+        d.setMaskFilter(null);
+        d.setColor(WHITE);
+        cv.drawCircle(cx, cy, r, d);
+        boolean minute = !nz(s.minute).isEmpty();
+        float iy = minute ? cy - 0.36f * r : cy;
+        arrow(cv, cx - 0.4f * r, cx + 0.4f * r, iy - 0.17f * r, 0.09f * r, NAVY);
+        arrow(cv, cx + 0.4f * r, cx - 0.4f * r, iy + 0.17f * r, 0.09f * r, NAVY);
+        if (minute) say(cv, txt, t.bold, 0.44f * r, s.minute, cx, cy + 0.6f * r, NAVY, Paint.Align.CENTER, 1.5f * r);
+        // the label over the right end
+        String label = subsLabel(s), extra = subsExtra(s.foot).toUpperCase(Locale.ROOT);
+        if (!extra.isEmpty()) extra = "  ·  " + extra;
+        float size = 17 * k, lw = wide(txt, t.bold, size, label, 0.12f), ew = wide(txt, t.regular, size, extra, 0.12f);
+        float tabW = Math.min(w - 4 * k, lw + ew + 28 * k), tabH = (SUB_LIFT - 4) * k, right = w - 2 * k;
+        Paint tab = new Paint(Paint.ANTI_ALIAS_FLAG);
+        tab.setColor(WHITE);
+        Path tp = new Path();
+        tp.addRoundRect(new RectF(right - tabW, -tabH, right, 0), new float[]{4 * k, 4 * k, 4 * k, 4 * k, 0, 0, 0, 0}, Path.Direction.CW);
+        cv.drawPath(tp, tab);
+        float lx = right - tabW + 14 * k, base = -tabH / 2f + size * 0.36f;
+        sayWide(cv, txt, t.bold, size, label, lx, base, NAVY, tabW - 28 * k, 0.12f);
+        if (!extra.isEmpty() && lw + ew + 28 * k <= tabW + 0.5f) sayWide(cv, txt, t.regular, size, extra, lx + lw, base, 0xFF5A6A90, ew, 0.12f);
+    }
+
+    /**
+     * Two or more changes at once (its mock-up B): a header ("DOUBLE SUBSTITUTION  Club", the subs used where known, the
+     * minute), then a row a change: who goes off at the left, darker (his photo, a red ▼, his first name over his
+     * surname), a white arrow, who comes on at the right (a green ▲).
+     */
+    private static void subsStack(Canvas cv, Type t, Paint txt, Spec s, int w, int h, float k) {
+        int n = s.changes.size();
+        float rad = RAD * k, head = STACK_HEAD * k, row = STACK_ROW * k, arrowRoom = STACK_ARROW * k;
+        float half = (w - arrowRoom) / 2f, xr = half + arrowRoom;
+        txt.clearShadowLayer();
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        // the header a shade darker; the OFF side's rows too
+        p.setColor(SHADE);
+        Path path = new Path();
+        path.addRoundRect(new RectF(0, 0, w, head), new float[]{rad, rad, rad, rad, 0, 0, 0, 0}, Path.Direction.CW);
+        cv.drawPath(path, p);
+        path.reset();
+        path.addRoundRect(new RectF(0, head, half, h), new float[]{0, 0, 0, 0, 0, 0, rad, rad}, Path.Direction.CW);
+        cv.drawPath(path, p);
+        p.setColor(0x30FFFFFF);
+        p.setStrokeWidth(Math.max(1f, 2 * k));
+        for (int i = 1; i < n; i++) cv.drawLine(14 * k, head + i * row, w - 14 * k, head + i * row, p);
+        // the header: the swap's arrows, its words, the subs used, the minute
+        arrow(cv, 26 * k, 56 * k, head / 2f - 5 * k, 3 * k, WHITE);
+        arrow(cv, 56 * k, 26 * k, head / 2f + 5 * k, 3 * k, WHITE);
+        txt.setShadowLayer(4 * k, 2 * k, 3 * k, 0x6E00001E);
+        String extra = subsExtra(s.foot);
+        float right = w - 24 * k;
+        float mw = width(txt, t.bold, 28 * k, s.minute);
+        say(cv, txt, t.bold, 28 * k, s.minute, right, head / 2f + 10 * k, WHITE, Paint.Align.RIGHT, w * 0.2f);
+        float ew = extra.isEmpty() ? 0 : Math.min(w * 0.3f, width(txt, t.regular, 20 * k, extra));
+        if (ew > 0) say(cv, txt, t.regular, 20 * k, extra, right - mw - 16 * k, head / 2f + 7 * k, SECOND, Paint.Align.RIGHT, ew);
+        float x = 70 * k, room = right - mw - (ew > 0 ? ew + 16 * k : 0) - 24 * k - x;
+        String word = subsWord(n);
+        float ww = Math.min(room, wide(txt, t.bold, 24 * k, word, 0.1f));
+        sayWide(cv, txt, t.bold, 24 * k, word, x, head / 2f + 9 * k, WHITE, ww, 0.1f);
+        say(cv, txt, t.regular, 22 * k, s.club, x + ww + 14 * k, head / 2f + 8 * k, SECOND, Paint.Align.LEFT, room - ww - 14 * k);
+        // a row a change
+        for (int i = 0; i < n; i++) {
+            Change ch = change(s, i);
+            float top = head + i * row;
+            for (int side = 0; side < 2; side++) {
+                boolean on = side == 1;
+                float x0 = on ? xr : 0f;
+                txt.clearShadowLayer();
+                player(cv, on ? ch.onPic : ch.offPic, s.crestA, x0 + 14 * k, x0 + 14 * k + 0.92f * row, top + 6 * k, top + row, 0f, k);
+                float tx = x0 + 116 * k;
+                Path tri = new Path();
+                triangle(tri, tx + 7 * k, top + 30 * k, 15 * k, on);
+                p.setColor(on ? ON_GREEN : OFF_RED);
+                cv.drawPath(tri, p);
+                txt.setShadowLayer(4 * k, 2 * k, 3 * k, 0x6E00001E);
+                float nameRoom = half - 116 * k - 16 * k;
+                say(cv, txt, t.regular, 20 * k, on ? ch.onFirst : ch.offFirst, tx + 22 * k, top + 37 * k, SECOND, Paint.Align.LEFT, nameRoom - 22 * k);
+                say(cv, txt, t.semi, 34 * k, on ? ch.onLast : ch.offLast, tx, top + 76 * k, WHITE, Paint.Align.LEFT, nameRoom);
+            }
+            txt.clearShadowLayer();
+            arrow(cv, half + 14 * k, half + arrowRoom - 14 * k, top + row / 2f, 4 * k, WHITE);
+        }
+    }
+
+    /**
+     * A player's photo in his place (left to right, the bar's top to bottom): a cut-out (its corners see-through) as tall
+     * as the bar and rise over its top, standing on its bottom; a square photo in a rounded box inside it; without one his
+     * club's crest on a white disc, without that a plain figure. Never a broken picture.
+     */
+    private static void player(Canvas cv, Bitmap img, Bitmap crest, float left, float right, float top, float bottom, float rise, float k) {
+        float bw = right - left, bh = bottom - top, cx = (left + right) / 2f;
+        if (usable(img)) {
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            BitmapShader sh = new BitmapShader(img, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            Matrix mx = new Matrix();
+            if (cutOut(img)) {
+                float hh = bh + rise, sc = hh / img.getHeight(), iw = img.getWidth() * sc;
+                mx.setScale(sc, sc);
+                mx.postTranslate(cx - iw / 2f, top - rise);
+                sh.setLocalMatrix(mx);
+                p.setShader(sh);
+                cv.drawRect(Math.max(left, cx - iw / 2f), top - rise, Math.min(right, cx + iw / 2f), bottom, p);
+            } else {
+                float t0 = top + bh * 0.08f, sc = Math.max(bw / img.getWidth(), (bottom - t0) * 1.15f / img.getHeight());
+                float iw = img.getWidth() * sc;
+                mx.setScale(sc, sc);
+                mx.postTranslate(cx - iw / 2f, t0);
+                sh.setLocalMatrix(mx);
+                p.setShader(sh);
+                cv.drawRoundRect(new RectF(left, t0, right, bottom), 8 * k, 8 * k, p);
+            }
+            return;
+        }
+        float r = Math.min(bw, bh) * 0.34f;
+        if (usable(crest)) {
+            disc(cv, crest, cx, (top + bottom) / 2f, r);
+            return;
+        }
+        // a plain figure: head and shoulders
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0x38FFFFFF);
+        cv.drawCircle(cx, top + bh * 0.36f, bh * 0.17f, p);
+        cv.drawRoundRect(new RectF(cx - bw * 0.36f, top + bh * 0.58f, cx + bw * 0.36f, bottom + bh * 0.2f), bh * 0.2f, bh * 0.2f, p);
+    }
+
+    private static boolean usable(Bitmap b) {
+        return b != null && !b.isRecycled() && b.getWidth() > 0 && b.getHeight() > 0;
+    }
+
+    /** Whether a photo is a cut-out (its top corners see-through), so it may stand over the bar; a square one cannot. */
+    public static boolean cutOut(Bitmap b) {
+        try {
+            int w = b.getWidth(), h = b.getHeight();
+            if (w < 3 || h < 3 || !b.hasAlpha()) return false;
+            return (b.getPixel(1, 1) >>> 24) < 200 && (b.getPixel(w - 2, 1) >>> 24) < 200;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** The red ▼ OFF or green ▲ ON badge at (x, top), bh high (Lexend has no arrows: the triangle drawn). */
+    private static void badge(Canvas cv, Type t, Paint txt, boolean on, float x, float top, float bh, float k) {
+        String word = on ? "ON" : "OFF";
+        float size = bh * 0.6f, tri = bh * 0.44f, tw = wide(txt, t.bold, size, word, 0.06f);
+        float bw = 10 * k + tri + 7 * k + tw + 11 * k;
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(on ? ON_GREEN : OFF_RED);
+        cv.drawRoundRect(new RectF(x, top, x + bw, top + bh), 4 * k, 4 * k, p);
+        Path path = new Path();
+        triangle(path, x + 10 * k + tri / 2f, top + bh / 2f, tri, on);
+        p.setColor(WHITE);
+        cv.drawPath(path, p);
+        sayWide(cv, txt, t.bold, size, word, x + 10 * k + tri + 7 * k, top + bh / 2f + size * 0.36f, WHITE, tw + 2 * k, 0.06f);
+    }
+
+    /** An equilateral-ish triangle size wide centred at (cx, cy), pointing up (▲) or down (▼), into path. */
+    static void triangle(Path path, float cx, float cy, float size, boolean up) {
+        float hh = size * 0.8f, s = up ? 1f : -1f;
+        path.moveTo(cx - size / 2f, cy + s * hh / 2f);
+        path.lineTo(cx + size / 2f, cy + s * hh / 2f);
+        path.lineTo(cx, cy - s * hh / 2f);
+        path.close();
+    }
+
+    /** An arrow from x0 to its head at x1 (either way) at y, its stem thick, in colour. */
+    private static void arrow(Canvas cv, float x0, float x1, float y, float thick, int colour) {
+        float dir = Math.signum(x1 - x0), headLen = thick * 3.2f;
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(colour);
+        p.setStrokeWidth(thick);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        cv.drawLine(x0, y, x1 - dir * headLen * 0.6f, y, p);
+        Path head = new Path();
+        head.moveTo(x1, y);
+        head.lineTo(x1 - dir * headLen, y - headLen * 0.72f);
+        head.lineTo(x1 - dir * headLen, y + headLen * 0.72f);
+        head.close();
+        p.setStyle(Paint.Style.FILL);
+        cv.drawPath(head, p);
+    }
+
+    /** Words' width with their letters spaced out (spacing ems). */
+    private static float wide(Paint p, Typeface t, float size, String s, float spacing) {
+        p.setLetterSpacing(spacing);
+        float w = width(p, t, size, s);
+        p.setLetterSpacing(0f);
+        return w;
+    }
+
+    /** Words at (x, baseline y) from the left with their letters spaced out (say's shrinking and cutting). */
+    private static void sayWide(Canvas cv, Paint p, Typeface t, float size, String s, float x, float y, int colour, float max, float spacing) {
+        p.setLetterSpacing(spacing);
+        say(cv, p, t, size, s, x, y, colour, Paint.Align.LEFT, max + 0.5f);
+        p.setLetterSpacing(0f);
     }
 
     /** A crest on a white disc (its thin pale ring), centred at (cx, cy); none drawn without a crest. */
@@ -1142,19 +1473,21 @@ public final class BroadcastPop {
         float q = ease((t - BAR_END) / (WIPE_END - BAR_END));
         float edge = w * q;
         if (edge > 0f) {
+            // (its bitmap reaching lift over the body's top: a single substitution's label and heads wipe in with it)
+            float top = by - f.lift, all = h + f.lift;
             f.path.reset();
-            f.path.moveTo(bx, by);
-            f.path.lineTo(bx + edge + h * 0.35f, by);
+            f.path.moveTo(bx, top);
+            f.path.lineTo(bx + edge + all * 0.35f, top);
             f.path.lineTo(bx + edge, by + h);
             f.path.lineTo(bx, by + h);
             f.path.close();
-            f.m.setTranslate(bx, by);
+            f.m.setTranslate(bx, top);
             f.bodyShader.setLocalMatrix(f.m);
             fill.setShader(f.bodyShader);
             fill.setColor(0xFF000000);
             fill.setAlpha(255);
             cv.save();
-            cv.clipRect(bx, by, bx + w, by + h);
+            cv.clipRect(bx, top, bx + w, by + h);
             cv.drawPath(f.path, fill);
             cv.restore();
             fill.setShader(null);
