@@ -195,6 +195,11 @@ final class AheadReader implements SegmentTee.Sink {
         int toldBehind, toldRoom, toldTs;
         long toldAt;
         final Decoders dec = new Decoders(this);
+        /**
+         * The picture's and the sound's sample buffers, handed from one segment to the next (Samples.kept): a 4K
+         * keyframe's few MB are grown into once a run, not again from 16 KB for every segment (some 4 MB of garbage each).
+         */
+        byte[] pictureBuf, soundBuf;
 
         void stop() {
             on = false;
@@ -327,6 +332,8 @@ final class AheadReader implements SegmentTee.Sink {
             } finally {
                 bytes.close();
                 ts.release();
+                if (tracks.picture != null) pictureBuf = tracks.picture.kept();
+                if (tracks.sound != null) soundBuf = tracks.sound.kept();
             }
             return out;
         }
@@ -342,8 +349,8 @@ final class AheadReader implements SegmentTee.Sink {
             }
 
             @NonNull @Override public TrackOutput track(int id, int type) {
-                if (type == C.TRACK_TYPE_VIDEO && picture == null) return picture = new Picture(out);
-                if (type == C.TRACK_TYPE_AUDIO && sound == null) return sound = new Sound(out);
+                if (type == C.TRACK_TYPE_VIDEO && picture == null) return picture = new Picture(out, pictureBuf);
+                if (type == C.TRACK_TYPE_AUDIO && sound == null) return sound = new Sound(out, soundBuf);
                 return new DiscardingTrackOutput();
             }
 
@@ -367,7 +374,8 @@ final class AheadReader implements SegmentTee.Sink {
             Format format;
             long lastKey = Long.MIN_VALUE;
 
-            Picture(Segment out) {
+            Picture(Segment out, @Nullable byte[] start) {
+                super(start);
                 this.out = out;
             }
 
@@ -394,7 +402,8 @@ final class AheadReader implements SegmentTee.Sink {
             final Segment out;
             boolean aac;
 
-            Sound(Segment out) {
+            Sound(Segment out, @Nullable byte[] start) {
+                super(start);
                 this.out = out;
             }
 
@@ -555,9 +564,21 @@ final class AheadReader implements SegmentTee.Sink {
     // ---- a track's samples, whole -------------------------------------------------------------------------------------
 
     /** A track's samples gathered whole as TsExtractor writes them (its next sample's first bytes kept). */
-    private abstract static class Samples implements TrackOutput {
-        private byte[] buf = new byte[16 * 1024];
+    abstract static class Samples implements TrackOutput {
+        /** A buffer this big at most is handed on to the next segment's track (a larger one is let go). */
+        static final int KEEP_MOST = 4 << 20;
+        private byte[] buf;
         private int n;
+
+        /** start: the last segment's buffer (kept()), or null for a new one. */
+        Samples(@Nullable byte[] start) {
+            buf = start != null ? start : new byte[16 * 1024];
+        }
+
+        /** Its buffer for the next segment's track (what it holds doesn't matter), or null when it grew too big to keep. */
+        @Nullable byte[] kept() {
+            return buf.length <= KEEP_MOST ? buf : null;
+        }
 
         abstract void sample(long timeUs, int flags, byte[] b, int off, int size);
 

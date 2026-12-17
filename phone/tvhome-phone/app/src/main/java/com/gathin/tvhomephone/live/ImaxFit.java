@@ -56,8 +56,10 @@ final class ImaxFit implements ImaxScan.Host {
         apply(animate);
     }
 
+    /** The player closing: the scan stopped and its thread ended (one was left behind for every film otherwise). */
     void stop() {
-        if (scan != null) scan.stop();
+        if (scan != null) scan.release();
+        scan = null;
         if (anim != null) anim.cancel();
     }
 

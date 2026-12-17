@@ -56,6 +56,13 @@ final class PictureWatch {
     static final long FAILED_MS = 5_000L;
     /** A copy that hasn't come back in this long is let go (its bitmaps with it). */
     static final long LOST_MS = 5_000L;
+    /**
+     * A copy is made on the app's drawing thread (HWUI's RenderThread), however small the bitmap: on a TV whose decoder's
+     * frames must be untiled first (a 4K stream on the TCL: 600 to 1,000 ms a copy), nothing on the screen is drawn
+     * meanwhile. A copy this slow, SLOW_COPIES times in a row, and the picture isn't copied again for that size of picture.
+     */
+    static final long SLOW_MS = 250L;
+    static final int SLOW_COPIES = 2;
 
     private static HandlerThread thread;
     private static Handler worker;
@@ -65,9 +72,11 @@ final class PictureWatch {
     private final Sink sink;
     private Bitmap whole, spot;
     private int[] wholePx, spotPx;
-    private boolean running, busy;
+    private boolean running, busy, held;
     private long lastLogoAt, askedAt;
-    private int fails, generation;
+    /** The size of picture (width x height) whose copies proved too slow (SLOW_MS): not copied again. 0: none. */
+    private long slowPixels;
+    private int fails, slow, generation;
     private final Runnable step = this::step;
 
     PictureWatch(Source source, Sink sink) {
@@ -83,6 +92,8 @@ final class PictureWatch {
         if (running) return;
         running = true;
         fails = 0;
+        slow = 0;
+        held = false;
         lastLogoAt = 0;
         generation++;
         if (busy) {
@@ -108,7 +119,7 @@ final class PictureWatch {
 
     /** Main thread: what to copy now, asked for on the copies' own thread. */
     private void step() {
-        if (!running) return;
+        if (!running || held) return;
         long now = SystemClock.uptimeMillis();
         if (busy) {
             if (now - askedAt < LOST_MS) {
@@ -125,6 +136,11 @@ final class PictureWatch {
         Surface s = sv == null ? null : sv.getHolder().getSurface();
         if (s == null || !s.isValid() || vp == null || vp[0] <= 0 || vp[1] <= 0) {
             next(EVERY_MS * 2);
+            return;
+        }
+        long pixels = (long) vp[0] * vp[1];
+        if (pixels == slowPixels) {
+            hold("copies of this picture (" + vp[0] + " x " + vp[1] + ") were too slow before");
             return;
         }
         float[] region = now - lastLogoAt >= LOGO_MS ? source.logoRegion() : null;
@@ -147,23 +163,28 @@ final class PictureWatch {
         }
         busy = true;
         askedAt = now;
-        Job j = new Job(generation, s, from, region != null && region[4] > 0.5f, whole, wholePx, spot, spotPx);
+        Job j = new Job(generation, pixels, s, from, region != null && region[4] > 0.5f, whole, wholePx, spot, spotPx);
         worker().post(() -> askWhole(j));
     }
 
     /** One copy's work: what it reads into, and what it found. */
-    private static final class Job {
+    static final class Job {
         final int gen;
+        final long pixels;
         final Surface surface;
         final Rect logoFrom;
         final boolean spotLeft;
         final Bitmap whole, spot;
         final int[] wholePx, spotPx;
         long at;
+        /** How long the copies took (ms), the whole frame's and the spot's. */
+        long took;
         boolean black;
 
-        Job(int gen, Surface surface, Rect logoFrom, boolean spotLeft, Bitmap whole, int[] wholePx, Bitmap spot, int[] spotPx) {
+        Job(int gen, long pixels, Surface surface, Rect logoFrom, boolean spotLeft, Bitmap whole, int[] wholePx, Bitmap spot,
+                int[] spotPx) {
             this.gen = gen;
+            this.pixels = pixels;
             this.surface = surface;
             this.logoFrom = logoFrom;
             this.spotLeft = spotLeft;
@@ -222,14 +243,15 @@ final class PictureWatch {
 
     /** To the main thread with what a copy found. */
     private void hand(Job j, boolean ok, float[] measures, String why) {
+        j.took = SystemClock.uptimeMillis() - j.at;
         main.post(() -> landed(j, ok, measures, why));
     }
 
     /** Main thread: a copy's reading handed to the sink, and the next asked for. */
-    private void landed(Job j, boolean ok, float[] measures, String why) {
+    void landed(Job j, boolean ok, float[] measures, String why) {
         if (j.gen != generation) return;
         busy = false;
-        if (!running) return;
+        if (!running || held) return;
         if (!ok) {
             fails++;
             if (fails == FAILS) sink.unread(why == null ? "the copy failed" : why);
@@ -239,7 +261,29 @@ final class PictureWatch {
         fails = 0;
         sink.whole(j.black, j.at);
         if (j.logoFrom != null) sink.logo(measures, j.at);
+        slow = j.took >= SLOW_MS ? slow + 1 : 0;
+        if (slow >= SLOW_COPIES) {
+            // The screen would stall for each copy: this size of picture isn't copied again (the channel's cues only).
+            slowPixels = j.pixels;
+            hold("each copy held the screen's drawing for " + j.took + " ms");
+            return;
+        }
         next(j.black ? BLACK_MS : EVERY_MS);
+    }
+
+    /** No more copies until the watch starts again (the sink told why). */
+    private void hold(String why) {
+        held = true;
+        main.removeCallbacks(step);
+        sink.unread(why);
+    }
+
+    /** Tests: a copy as it lands (its size of picture, how long it took). */
+    Job landedForTest(long pixels, long took) {
+        Job j = new Job(generation, pixels, null, null, false, null, null, null, null);
+        j.took = took;
+        busy = true;
+        return j;
     }
 
     private static synchronized Handler worker() {

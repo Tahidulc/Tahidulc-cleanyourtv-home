@@ -138,6 +138,8 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Gla
     private ImaxStage.Tween tween;
     private ImaxStage.Tag imaxTag;
     private ImaxScan scan;
+    /** Waiting on the catalogue for this title (the app started afresh): removed when the player closes. */
+    private Runnable waitingForTitle;
     private float imaxShape;
     private boolean imaxAnimate;
     private int shapeSeen = -1;
@@ -358,21 +360,29 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Gla
                 error = own ? "Looking in your TorBox…" : "Finding it…";
                 int tries = cat.ownTries();
                 if (own) cat.ownTitles();
-                cat.addListener(new Runnable() {
+                if (waitingForTitle != null) cat.removeListener(waitingForTitle);
+                waitingForTitle = new Runnable() {
                     @Override public void run() {
+                        if (isDestroyed()) {
+                            cat.removeListener(this);
+                            return;
+                        }
                         if (cat.title(key) == null) {
                             // TorBox read (or tried) without it: said, not waited on for ever.
                             if (own && cat.ownTries() != tries) {
                                 cat.removeListener(this);
+                                waitingForTitle = null;
                                 error = "It isn't in your TorBox any more, or TorBox couldn't be asked.";
                                 overlay.invalidate();
                             }
                             return;
                         }
                         cat.removeListener(this);
+                        waitingForTitle = null;
                         open(key, episodeId);
                     }
-                });
+                };
+                cat.addListener(waitingForTitle);
                 cat.ensure();
             } else {
                 error = torbox ? "TorBox is turned off in Settings." : "That isn't in your playlist any more.";
@@ -842,7 +852,12 @@ public final class VodActivity extends Activity implements VodSubs.Listener, Gla
 
     @Override protected void onDestroy() {
         if (facts != null) facts.stop();
+        // A wait for the catalogue is not left on the singleton (it would hold this closed player and open the
+        // title in it later), and the picture scanner's own thread is ended, not left behind for every film.
+        if (waitingForTitle != null) Catalog.get(this).removeListener(waitingForTitle);
+        waitingForTitle = null;
         release();
+        if (scan != null) scan.release();
         subs.release();
         super.onDestroy();
     }
