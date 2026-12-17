@@ -105,7 +105,8 @@ final class TapoHomeTile {
         // The foot: "Tapo Camera" with the camera glyph, then the camera's name.
         android.widget.LinearLayout words = new android.widget.LinearLayout(a);
         words.setOrientation(android.widget.LinearLayout.VERTICAL);
-        words.addView(look.brand(15), new android.widget.LinearLayout.LayoutParams(-2, -2));
+        brand = look.brand(15);
+        words.addView(brand, new android.widget.LinearLayout.LayoutParams(-2, -2));
         android.widget.LinearLayout.LayoutParams nameAt = new android.widget.LinearLayout.LayoutParams(-1, -2);
         nameAt.topMargin = look.px(4);
         words.addView(name, nameAt);
@@ -154,7 +155,7 @@ final class TapoHomeTile {
         }
         if (cam != null) {
             loadStill();
-            name.setText(cam.name);
+            showName(cam.name);
             view.setContentDescription(cam.label() + ", live");
         }
         paintState();
@@ -232,6 +233,16 @@ final class TapoHomeTile {
             scheduled = true;
             main.postDelayed(startNow, retrying ? TapoRules.retryMs(fails) : TapoRules.START_DELAY_MS);
         }
+    }
+
+    private View brand;
+
+    /** The camera's name under "Tapo Camera", left out when it only says the same again (a camera named "Tapo Camera"). */
+    private void showName(String n) {
+        String plain = n == null ? "" : n.trim().replaceAll("\\s+", " ");
+        boolean same = plain.isEmpty() || plain.equalsIgnoreCase("Tapo Camera") || plain.equalsIgnoreCase("Tapo");
+        name.setText(plain);
+        name.setVisibility(same ? View.GONE : View.VISIBLE);
     }
 
     private void startNow() {
@@ -450,7 +461,7 @@ final class TapoHomeTile {
     void preview(TapoCameras.Cam c, Bitmap pic, boolean live) {
         cam = c;
         shows = true;
-        name.setText(c.name);
+        showName(c.name);
         still.setImageBitmap(pic);
         state = live ? LIVE : OFFLINE;
         paintState();

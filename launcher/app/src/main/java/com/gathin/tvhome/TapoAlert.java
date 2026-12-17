@@ -119,6 +119,8 @@ final class TapoAlert {
         col.addView(l.brand(14), new LinearLayout.LayoutParams(-2, -2));
         TextView name = l.text(24, true, Color.WHITE);
         name.setText(cam.name);
+        String plain = cam.name == null ? "" : cam.name.trim();
+        if (plain.isEmpty() || plain.equalsIgnoreCase("Tapo Camera") || plain.equalsIgnoreCase("Tapo")) name.setVisibility(View.GONE);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setShadowLayer(l.px(6), 0, l.px(1), 0xCC000000);
