@@ -142,6 +142,11 @@ final class CoverPage extends View {
     static final float CARD_W = 640f, CARD_H = 360f, CARD_X = POSTER_X + POSTER_W / 2f - CARD_W / 2f,
             CARD_Y = POSTER_Y + POSTER_H / 2f - CARD_H / 2f;
     static final long WIDEN_MS = 320;
+    /**
+     * The trailer's lift out of the page (TrailerVeil): its card's soft shadow (0 30 90 black 60 %) and a faint white glow
+     * (0 0 28 white 7 %) round the window at its lifted size, under it.
+     */
+    static final float[] LIFT_SHADOW = {30f, 90f, 0f, 153f}, LIFT_GLOW = {0f, 28f, 0f, 18f};
     /** How far the page under it rises (design px) before everything on it but the ground has faded away. */
     static final float FADE_SCROLL = 400f;
     /** Previews: the page as it is this many ms after opening (-1: settled, as tests see it). */
@@ -181,6 +186,21 @@ final class CoverPage extends View {
     private float scroll;
     /** The poster widened into the trailer's card (0: the poster, 1: the card with the trailer in it). */
     private final Glide wide = new Glide(WIDEN_MS, CARD_W);
+    /**
+     * The trailer shown in the card (TitleScreen: Trailer's showing), and whether the page behind it blurs then (Settings ›
+     * Appearance › Home › Blur behind trailer, read as it is shown).
+     */
+    private boolean trailerOn, blurOn;
+    /** The card's lift (its shadow and glow, with the window's own scale) and the page's blur, each 0 to 1 (TrailerVeil). */
+    private final TrailerVeil lift = new TrailerVeil(), veil = new TrailerVeil();
+    /** The blurred, dimmed picture of the page behind (an eighth of its size), or null; the one asked for last. */
+    private Bitmap blurred;
+    /** The picture asked for and not yet come (0: none), counted so one asked before can't land late. */
+    private int snapAsked, snapSeq;
+    private final Paint veilPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
+    private final RectF liftBox = new RectF();
+    /** Previews: the veil and the lift at this share (-1: as they are). */
+    static float previewVeil = -1f;
     private final RectF posterBox = new RectF(), cardBox = new RectF();
     // Laid out when given.
     private StaticLayout titleL, plotL, posterNameL;
@@ -223,6 +243,8 @@ final class CoverPage extends View {
         Shadows.prepare(SHADOW, POSTER_R);
         Shadows.prepare(Look07.SH_ROW, ROW_R);
         Shadows.prepare(Look07.SH_ROW, PILL_H / 2f);
+        Shadows.prepare(LIFT_SHADOW, Editorial.CARD_R * TrailerVeil.LIFT);
+        Shadows.prepare(LIFT_GLOW, Editorial.CARD_R * TrailerVeil.LIFT);
         line.setStyle(Paint.Style.STROKE);
         glyph.setStyle(Paint.Style.STROKE);
         glyph.setStrokeCap(Paint.Cap.ROUND);
@@ -556,7 +578,110 @@ final class CoverPage extends View {
     void trailerShown(boolean on) {
         if (Motion.lite()) wide.jump(on ? 1f : 0f);
         else wide.to(on ? 1f : 0f);
+        trailerOn = on;
+        if (on) blurOn = com.gathin.homefieldtv.prefs.TrailerPrefs.blur(getContext());
+        if (Motion.lite() || Exec.inline) lift.jump(on);
+        else lift.to(on, SystemClock.uptimeMillis());
+        veilCheck();
         invalidate();
+    }
+
+    /**
+     * Whether the page behind the trailer is blurred now: the trailer shown in the card with Blur behind trailer on, the
+     * page at its top and the remote on the rows (on the buttons it is sharp again: they are part of the page behind).
+     */
+    boolean veiled() {
+        return trailerOn && blurOn && open && scroll == 0f && active && focus >= 0;
+    }
+
+    /** Tests: the veil's and the lift's targets, and whether its blurred picture is made. */
+    boolean veilIn() {
+        return veil.target();
+    }
+
+    boolean liftIn() {
+        return lift.target();
+    }
+
+    boolean blurMade() {
+        return blurred != null;
+    }
+
+    /**
+     * The veil follows veiled(): going in, one picture of the page behind is made first (snapshot) and the veil fades in
+     * once it is blurred; going out, it fades away (the picture kept for the next time, made again then).
+     */
+    private void veilCheck() {
+        if (veiled()) {
+            // In already, or its picture on its way.
+            if (veil.target() || snapAsked != 0) return;
+            int ask = snapAsked = ++snapSeq;
+            if (Exec.inline) snapshot(ask);
+            else post(() -> snapshot(ask));
+        } else {
+            if (snapAsked == 0 && !veil.target()) return;
+            snapAsked = 0;
+            if (Motion.lite() || Exec.inline) veil.jump(false);
+            else veil.to(false, SystemClock.uptimeMillis());
+            invalidate();
+        }
+    }
+
+    /**
+     * The page behind drawn once at an eighth of its size on the main thread (a small software canvas: the ground, its
+     * glows, the words, the buttons and the cast; never the poster's card or anything from the rows down), then blurred
+     * and dimmed on a background thread, and the veil fading in when it comes back (unless it is no longer wanted).
+     */
+    private void snapshot(int ask) {
+        int w = getWidth(), h = getHeight();
+        if (ask != snapAsked || !veiled() || w <= 0 || h <= 0) {
+            if (ask == snapAsked) snapAsked = 0;
+            return;
+        }
+        if (!laid) layOut();
+        int sw = TrailerVeil.small(w), sh = TrailerVeil.small(h);
+        Bitmap b = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.scale(sw / (float) w, sh / (float) h);
+        shades(w, h);
+        c.drawRect(0, 0, w, h, ground);
+        if (!Motion.light()) {
+            glowPaint.setAlpha(255);
+            c.drawRect(0, 0, w, h, glowPaint);
+            footGlow.setAlpha(255);
+            c.drawRect(0, 0, w, h, footGlow);
+        }
+        if (flight != null) {
+            // Flown in from a card: the poster stays round the trailer's window, behind it.
+            Bitmap poster = posterUrl.isEmpty() ? null : Pics.get(posterUrl, Math.round(Ui.f(POSTER_W)), Math.round(Ui.f(POSTER_H)), Pics.CROP, redraw);
+            drawFlight(c, poster, elapsed(), false, Motion.light() ? 0f : 1f, 1f);
+        } else if (!Motion.light()) {
+            posterGlow.setAlpha(255);
+            float x = Ui.f(POSTER_X), y = Ui.f(POSTER_Y);
+            c.drawRect(x - Ui.f(300f), y - Ui.f(300f), x + Ui.f(POSTER_W + 300f), y + Ui.f(POSTER_H + 300f), posterGlow);
+        }
+        drawTitle(c, 1f);
+        drawFacts(c, 1f);
+        if (plotL != null) drawPlot(c, 1f);
+        if (castY > 0) drawCast(c, 1f);
+        int[] px = new int[sw * sh];
+        b.getPixels(px, 0, sw, 0, 0, sw, sh);
+        Exec.work(() -> {
+            TrailerVeil.blur(px, sw, sh, TrailerVeil.RADIUS, TrailerVeil.PASSES);
+            TrailerVeil.dim(px, TrailerVeil.DIM);
+            b.setPixels(px, 0, sw, 0, 0, sw, sh);
+            Runnable done = () -> {
+                if (ask != snapAsked) return;
+                snapAsked = 0;
+                if (!veiled()) return;
+                blurred = b;
+                if (Motion.lite() || Exec.inline) veil.jump(true);
+                else veil.to(true, SystemClock.uptimeMillis());
+                invalidate();
+            };
+            if (Exec.inline) done.run();
+            else post(done);
+        });
     }
 
     /** How far the poster has widened into the trailer's card (0 to 1). */
@@ -594,6 +719,11 @@ final class CoverPage extends View {
 
     void close() {
         open = false;
+        trailerOn = false;
+        snapAsked = 0;
+        blurred = null;
+        veil.jump(false);
+        lift.jump(false);
         setVisibility(GONE);
     }
 
@@ -868,18 +998,25 @@ final class CoverPage extends View {
             posterCame(poster);
         }
         shades(w, h);
+        veilCheck();
+        // The trailer's veil: the blurred page behind over all of it but the card and the rows (none: 0).
+        long now = SystemClock.uptimeMillis();
+        float veiled = blurred == null ? 0f : previewVeil >= 0f ? previewVeil : veil.value(now);
+        float lifted = previewVeil >= 0f ? previewVeil : lift.value(now);
+        boolean whole = veiled >= 0.999f;
         // T3: flying in, the ground fades in over the page it came from (and away again flying home).
         boolean back = flight != null && backDone != null;
         float under = flight == null ? 1f : back ? 1f - CoverFlight.ground((long) (backShare() * CoverFlight.GROUND_MS)) : CoverFlight.ground(t);
         ground.setAlpha(Math.round(255 * under));
-        c.drawRect(0, 0, w, h, ground);
+        // All under the veil: the page behind isn't drawn (the blurred picture is the whole of it).
+        if (!whole) c.drawRect(0, 0, w, h, ground);
         ground.setAlpha(255);
         float bloom = lite ? clamp(t / (float) LITE_MS) : clamp((t - (flight != null ? CoverFlight.FLY_MS * 4 / 5 : GLOW_FROM)) / (float) GLOW_MS);
         bloom *= under;
         if (Motion.light()) {
             // Light: the ground alone (one opaque fill): no full-screen glow or foot glow over it, no glow round the poster.
             bloom = 0f;
-        } else {
+        } else if (!whole) {
             glowPaint.setAlpha(Math.round(255 * bloom));
             c.drawRect(0, 0, w, h, glowPaint);
             footGlow.setAlpha(Math.round(255 * clamp(t / 400f) * under));
@@ -892,12 +1029,29 @@ final class CoverPage extends View {
         if (fade > 0f) {
             c.save();
             c.translate(0f, -Ui.f(scroll));
-            if (flight != null) drawFlight(c, poster, t, back, bloom * fade, fade);
-            else drawPoster(c, poster, t, lite, bloom * fade, fade);
-            drawTitle(c, partIn(t, part++, lite) * fade);
-            drawFacts(c, partIn(t, part++, lite) * fade);
-            if (plotL != null) drawPlot(c, partIn(t, part++, lite) * fade);
-            if (castY > 0) drawCast(c, partIn(t, part++, lite) * fade);
+            // The poster under the words (as it always was), but the trailer's card over the veil: the poster flown in from a
+            // card stays round the trailer's window and is part of the page behind (under the veil: in its picture).
+            boolean over = (veiled > 0f || lifted > 0f) && flight == null;
+            if (flight != null && !whole) drawFlight(c, poster, t, back, bloom * fade, fade);
+            else if (flight == null && !over) drawPoster(c, poster, t, lite, bloom * fade, fade);
+            if (whole) {
+                // Under the veil (and settled: a trailer plays only then): only counted.
+                part += 2 + (plotL != null ? 1 : 0) + (castY > 0 ? 1 : 0);
+            } else {
+                drawTitle(c, partIn(t, part++, lite) * fade);
+                drawFacts(c, partIn(t, part++, lite) * fade);
+                if (plotL != null) drawPlot(c, partIn(t, part++, lite) * fade);
+                if (castY > 0) drawCast(c, partIn(t, part++, lite) * fade);
+            }
+            if (veiled > 0f) {
+                // The page behind blurred and dimmed: one small picture stretched over it, fading in.
+                veilPaint.setAlpha(Math.round(255 * veiled));
+                r.set(0, Ui.f(scroll), w, h + Ui.f(scroll));
+                c.drawBitmap(blurred, null, r, veilPaint);
+            }
+            // The trailer's card over the veil, lifted out of it.
+            if (lifted > 0f) drawLift(c, lifted * fade);
+            if (over) drawPoster(c, poster, t, lite, bloom * fade * (1f - veiled), fade);
             part = drawSources(c, t, lite, part, fade);
             c.restore();
         }
@@ -912,7 +1066,19 @@ final class CoverPage extends View {
             post(d);
             return;
         }
-        if (busy && previewElapsed < 0 && !Exec.inline || art || widening) postInvalidateOnAnimation();
+        if (busy && previewElapsed < 0 && !Exec.inline || art || widening || veil.moving(now) || lift.moving(now)) postInvalidateOnAnimation();
+    }
+
+    /**
+     * The trailer lifting out of the page: a soft shadow and a white glow round its window at its lifted size (the window
+     * itself is scaled by Trailer.lift), under the card and the window.
+     */
+    private void drawLift(Canvas c, float k) {
+        float s = TrailerVeil.lift(k), cx = Ui.f(CARD_X + CARD_W / 2f), cy = Ui.f(CARD_Y + CARD_H / 2f);
+        float hw = Ui.f(CARD_W) * s / 2f, hh = Ui.f(CARD_H) * s / 2f, rad = Ui.f(Editorial.CARD_R) * s;
+        liftBox.set(cx - hw, cy - hh, cx + hw, cy + hh);
+        Shadows.draw(c, liftBox, rad, LIFT_SHADOW, k);
+        Shadows.glow(c, liftBox, rad, LIFT_GLOW, k);
     }
 
     /**
