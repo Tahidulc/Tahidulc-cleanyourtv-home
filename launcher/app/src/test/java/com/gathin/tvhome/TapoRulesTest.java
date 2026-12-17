@@ -143,6 +143,7 @@ public class TapoRulesTest {
         org.junit.Assert.assertEquals(24 / 64f, box[0], 0.02f);
         org.junit.Assert.assertEquals(16 / 36f, box[1], 0.02f);
         org.junit.Assert.assertFalse(TapoRules.cleanFrame(px));
+        org.junit.Assert.assertTrue(TapoRules.cleanFrame(TapoRules.corner(px, w, h, box[0], box[1])));
         java.util.Arrays.fill(px, real);
         float[] whole = TapoRules.pictureBox(px, w, h);
         org.junit.Assert.assertEquals(1f, whole[0], 0f);

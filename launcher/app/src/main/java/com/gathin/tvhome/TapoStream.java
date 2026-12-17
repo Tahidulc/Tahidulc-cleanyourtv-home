@@ -145,6 +145,12 @@ final class TapoStream {
             b.getPixels(px, 0, 64, 0, 0, 64, 36);
             if (TapoRules.cleanFrame(px)) return true;
             if (padX < 1f || padY < 1f) {
+                // Some TVs' copies of the picture leave the view's zoom out (the screen has it): still padded the same
+                // way, its real part is looked at on its own.
+                float[] again = TapoRules.pictureBox(px, 64, 36);
+                if (Math.abs(again[0] - padX) < 0.07f && Math.abs(again[1] - padY) < 0.07f) {
+                    return TapoRules.cleanFrame(TapoRules.corner(px, 64, 36, padX, padY));
+                }
                 padX = padY = 1f;
             } else {
                 float[] box = TapoRules.pictureBox(px, 64, 36);

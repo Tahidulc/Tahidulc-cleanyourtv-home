@@ -165,6 +165,14 @@ final class TapoRules {
         return new float[]{Math.min(1f, fx), Math.min(1f, fy)};
     }
 
+    /** The top-left part of a w x h frame, fx by fy of it (the real picture in a padded frame). */
+    static int[] corner(int[] px, int w, int h, float fx, float fy) {
+        int cw = Math.max(1, Math.min(w, Math.round(w * fx) - 1)), ch = Math.max(1, Math.min(h, Math.round(h * fy) - 1));
+        int[] out = new int[cw * ch];
+        for (int y = 0; y < ch; y++) System.arraycopy(px, y * w, out, y * cw, cw);
+        return out;
+    }
+
     static boolean cleanFrame(int[] px) {
         if (px == null || px.length == 0) return false;
         int green = 0, dark = 0;
