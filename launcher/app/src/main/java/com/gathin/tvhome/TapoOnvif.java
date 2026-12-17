@@ -521,8 +521,14 @@ final class TapoOnvif {
                     + "Content-Length: " + body.length + "\r\n"
                     + "Connection: close\r\n\r\n";
             OutputStream o = c.getOutputStream();
-            o.write(head.getBytes(StandardCharsets.ISO_8859_1));
-            o.write(body);
+            // Head and body in one write (one packet where it fits): a Tapo's small event server reads the first
+            // packet only, and a body that comes after it is answered with a 400 or the connection dropped.
+            byte[] headBytes = head.getBytes(StandardCharsets.ISO_8859_1);
+            byte[] all = new byte[headBytes.length + body.length];
+            System.arraycopy(headBytes, 0, all, 0, headBytes.length);
+            System.arraycopy(body, 0, all, headBytes.length, body.length);
+            c.setTcpNoDelay(true);
+            o.write(all);
             o.flush();
             InputStream in = new java.io.BufferedInputStream(c.getInputStream());
             String status = line(in);

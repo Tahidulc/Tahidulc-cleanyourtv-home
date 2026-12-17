@@ -267,6 +267,7 @@ final class TapoMotion {
             if (sub == null) throw new Refused(TapoRules.NO_EVENTS, "no subscription address");
             until = System.currentTimeMillis() + TapoRules.SUBSCRIPTION_S * 1000L;
             subscribed = true;
+            quickCloses = 0;
             Log.i(TAG, cam.host + ": watching for motion at " + TapoOnvif.masked(sub) + " (events " + TapoOnvif.masked(events) + ")");
             Thread.sleep(1_000L);
             while (!stopped) {
