@@ -306,8 +306,10 @@ final class TapoMotion {
                         way = TapoRules.nextPullWay(way);
                     }
                     quickCloses = quick ? quickCloses + 1 : 0;
-                    if (quickCloses >= TapoRules.PULL_WAYS.length + 2) throw e;
-                    if (quick) Thread.sleep(1_000L);
+                    // Once a way has been answered, a camera that turns the next pulls away at once is given a little
+                    // longer between them (it answers again after a pause), and only given up on after many in a row.
+                    if (quickCloses >= (wayFound ? 30 : TapoRules.PULL_WAYS.length + 2)) throw e;
+                    if (quick) Thread.sleep(wayFound ? 2_000L : 1_000L);
                     continue;
                 }
                 if (stopped) return;

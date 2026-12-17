@@ -128,9 +128,9 @@ final class TapoRules {
      * signed (2 compact, 1 full, 0 none), addressed (1/0), HTTP/1.0 (1/0)}. The first that the camera answers is kept.
      */
     static final int[][] PULL_WAYS = {
+            {PULL_S, 1, 1, 0},
             {10, 2, 0, 0},
             {PULL_S, 2, 0, 0},
-            {PULL_S, 1, 1, 0},
             {10, 1, 1, 0},
             {10, 1, 0, 0},
             {10, 0, 1, 0},
