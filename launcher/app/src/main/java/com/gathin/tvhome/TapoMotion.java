@@ -190,6 +190,7 @@ final class TapoMotion {
         }
 
         private final TapoOnvif.Holder holder = c -> waiting = c;
+        private int quickCloses;
 
         @Override public void run() {
             Workers.lower();
@@ -266,22 +267,29 @@ final class TapoMotion {
                     until = System.currentTimeMillis() + TapoRules.SUBSCRIPTION_S * 1000L;
                 }
                 long asked = System.currentTimeMillis();
-                TapoOnvif.Answer p = null;
-                // A camera that shuts a fresh pull without a word (a Tapo just after its subscription): asked again shortly.
-                for (int tries = 0; p == null; tries++) {
-                    try {
-                        p = TapoOnvif.post(sub, TapoOnvif.ACT_PULL,
-                                TapoOnvif.pullMessages(security(), sub, TapoRules.PULL_S, 10), (TapoRules.PULL_S + 20) * 1000, holder);
-                    } catch (IOException e) {
-                        if (stopped || tries >= 3 || !String.valueOf(e.getMessage()).contains("without an answer")) throw e;
-                        Thread.sleep(1_000L);
-                    }
+                TapoOnvif.Answer p;
+                try {
+                    p = TapoOnvif.post(sub, TapoOnvif.ACT_PULL,
+                            TapoOnvif.pullMessages(security(), sub, TapoRules.PULL_S, 10), (TapoRules.PULL_S + 20) * 1000, holder);
+                    quickCloses = 0;
+                } catch (IOException e) {
+                    // A Tapo ends a pull that found nothing by shutting the connection without an answer: that round had no
+                    // motion. Only a camera that keeps doing it at once is given up on (and subscribed to again).
+                    if (stopped || !String.valueOf(e.getMessage()).contains("without an answer")) throw e;
+                    boolean quick = System.currentTimeMillis() - asked < 1_500L;
+                    quickCloses = quick ? quickCloses + 1 : 0;
+                    if (quickCloses >= 4) throw e;
+                    if (quick) Thread.sleep(1_000L);
+                    continue;
                 }
                 if (stopped) return;
                 if (!p.ok()) throw new IOException("pull " + p.code);
                 List<TapoOnvif.Event> got = TapoOnvif.events(p.body);
                 String kind = TapoOnvif.motion(got);
-                if (kind != null) seen(cam.name, kind);
+                if (kind != null) {
+                    Log.i(TAG, cam.host + ": motion (" + kind + ")");
+                    seen(cam.name, kind);
+                }
                 // A camera that answers at once with nothing (ignoring the wait it was given): not round again at once.
                 if (got.isEmpty() && System.currentTimeMillis() - asked < 1_000L) Thread.sleep(2_000L);
             }
