@@ -65,6 +65,13 @@ public class WatchFragment extends Fragment {
         askSearch = search;
     }
 
+    /** Opens Watch (next time it shows) on Discover's My list (its second list, after Continue watching): the new Home's bar. */
+    public static void askMyList() {
+        section = 0;
+        chosen = 1;
+        askSearch = false;
+    }
+
     private AmbientView ambient;
     private FrameLayout top;
     private BlurBehind shade;
