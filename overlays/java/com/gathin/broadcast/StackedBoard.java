@@ -129,4 +129,28 @@ public final class StackedBoard {
     public static float tabWidth(Geo g, float content) {
         return Math.max(g.crestR - g.l, Math.min(g.tabMost, content + g.tabH * 0.7f));
     }
+
+    /**
+     * Pure: words' colour on a ground: white where it reads at min (white first, as the broadcasts set their words), else
+     * the near-black where that does, else pure black (a middling grey's: white or black always reads at 4.5 to 1).
+     */
+    public static int inkOn(int ground, double min) {
+        int g = 0xFF000000 | ground;
+        double w = BoardColours.contrast(TextInk.WHITE, g), k = BoardColours.contrast(TextInk.NEAR_BLACK, g);
+        if (w >= min) return TextInk.WHITE;
+        if (k >= min) return TextInk.NEAR_BLACK;
+        // a middling grey: pure black (one of white and black always reads at 4.5 to 1)
+        return BoardColours.contrast(0xFF000000, g) >= w ? 0xFF000000 : TextInk.WHITE;
+    }
+
+    /**
+     * Pure: the header's ground for a competition's colour (KitBoards.skyColour: the Premier League's Sky blue, the others
+     * their own): the colour itself, taken toward black only as far as its white name and icon need to read on it at 4.5 to
+     * 1 (LaLiga's coral a deeper red, a light colour a darker one of its hue); opaque.
+     */
+    public static int headGround(int colour) {
+        int base = 0xFF000000 | colour, c = base;
+        for (int i = 1; i <= 20 && BoardColours.contrast(TextInk.WHITE, c) < TextInk.MIN; i++) c = BoardColours.mix(base, 0xFF000000, i * 0.05f);
+        return c;
+    }
 }

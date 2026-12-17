@@ -98,4 +98,41 @@ public class StackedBoardTest {
         float mid = g.crestR - g.l + 40f;
         assertEquals(mid + g.tabH * 0.7f, StackedBoard.tabWidth(g, mid), 1e-3f);
     }
+
+    @Test public void wordsAreWhiteWhereWhiteReadsElseNearBlack() {
+        for (int ground : new int[]{0xFFC8102E, 0xFF6CABDD, 0xFFFFFFFF, 0xFFF5C518, 0xFF1B458F, 0xFF000000, 0xFF8FD400, 0xFFF0483E, 0xFF7A7A7A}) {
+            String what = Integer.toHexString(ground);
+            int ink = StackedBoard.inkOn(ground, TextInk.MIN);
+            assertTrue(what, ink == TextInk.WHITE || ink == TextInk.NEAR_BLACK || ink == 0xFF000000);
+            // whichever it is, it reads at 4.5 to 1 (a middling grey's pure black)
+            assertTrue(what, BoardColours.contrast(ink, ground) >= TextInk.MIN);
+            // white first: where white reads, white
+            if (BoardColours.contrast(TextInk.WHITE, ground) >= TextInk.MIN) assertEquals(what, TextInk.WHITE, ink);
+        }
+        assertEquals(TextInk.WHITE, StackedBoard.inkOn(0xFFC8102E, TextInk.MIN));
+        assertEquals(TextInk.NEAR_BLACK, StackedBoard.inkOn(0xFFFFFFFF, TextInk.MIN));
+        assertEquals(TextInk.NEAR_BLACK, StackedBoard.inkOn(0xFF6CABDD, TextInk.MIN));
+        // for large heavy words (3 to 1) a sky blue still takes white... only where white reads at 3
+        assertEquals(BoardColours.contrast(TextInk.WHITE, 0xFF8FD400) >= 3 ? TextInk.WHITE : TextInk.NEAR_BLACK,
+                StackedBoard.inkOn(0xFF8FD400, StackedBoard.LARGE));
+    }
+
+    @Test public void everyCompetitionsHeaderTakesItsWhiteNameAndIcon() {
+        for (CompBug.Kind k : CompBug.Kind.values()) {
+            int head = StackedBoard.headGround(KitBoards.skyColour(k, null, null));
+            assertEquals(k.name(), 0xFF, head >>> 24);
+            assertTrue(k.name(), BoardColours.contrast(TextInk.WHITE, head) >= TextInk.MIN);
+        }
+        for (String[] c : new String[][]{{"eng.1", "Premier League"}, {"uefa.champions", "UEFA Champions League"}, {"esp.1", "LaLiga"},
+                {"ita.1", "Serie A"}, {"eng.fa", "FA Cup"}, {"ger.1", "Bundesliga"}, {"", "Some Cup"}}) {
+            int head = StackedBoard.headGround(KitBoards.skyColour(null, c[0], c[1]));
+            assertTrue(c[1], BoardColours.contrast(TextInk.WHITE, head) >= TextInk.MIN);
+        }
+        // the Premier League keeps the Sky boards' royal blue as it is (white reads on it already)
+        assertEquals(KitBoards.SKY_PREMIER, StackedBoard.headGround(KitBoards.skyColour(CompBug.Kind.PL, "eng.1", "Premier League")));
+        // a deep colour kept, a light one deepened in its own hue
+        assertEquals(0xFF0A1A4F, StackedBoard.headGround(0xFF0A1A4F));
+        int coral = StackedBoard.headGround(0xFFF0483E);
+        assertTrue(((coral >> 16) & 0xFF) > ((coral >> 8) & 0xFF) * 2);
+    }
 }

@@ -66,7 +66,12 @@ public final class CompBug {
          * crest, its code, a glowing rule, the score), the clock in a tab under it at the bottom left; on an opaque ground,
          * the glass's layers drawn once for its size and colours. Laid out from its own width and height (StackedBoard).
          */
-        CYBER_GLASS("Holographic Cyber Glass", StackedBoard.TALL);
+        CYBER_GLASS("Holographic Cyber Glass", StackedBoard.TALL),
+        /**
+         * Swiss Minimalist (SwissBoard): the stacked layout in flat matte fills, one-pixel hairlines and a tight grotesque,
+         * words white or near-black by the contrast rule; no gradient, glow, shadow or bevel.
+         */
+        SWISS("Swiss Minimalist", StackedBoard.TALL);
 
         public final String label;
         /** How much taller than one row it is drawn. */
@@ -253,7 +258,7 @@ public final class CompBug {
             case DUO: return new int[]{0xFF080A10, INK, 0xFFB9BFCC, VIOLET};
             case LED: return new int[]{0xFF050505, AMBER, 0xFFC98A1A, LED_RED};
             case TILES: case TILES_V2: case STACK_CARD: case BROADCAST_BAR: case TEAM_CAPSULE: case SKY_STACK: case SKY_RIBBON:
-            case CYBER_GLASS:
+            case CYBER_GLASS: case SWISS:
                 return new int[]{0xFF14161F, INK, 0xFFB3B9C9, VIOLET};
             case LIGUE1: default: return new int[]{0xFF121418, INK, 0xFFB9BDC5, 0xFF2654D8};
         }
@@ -365,12 +370,13 @@ public final class CompBug {
         else text.setShadowLayer(radius, dx, dy, colour);
     }
 
-    /** The stacked boards' drawing (Holographic Cyber Glass), made when one is first drawn. */
-    private CyberGlass cyber;
+    /** The stacked boards' drawing (StackedPainter, one a look), each made when it is first drawn. */
+    private final StackedPainter[] stacked = new StackedPainter[Kind.values().length];
 
-    private CyberGlass cyber() {
-        if (cyber == null) cyber = new CyberGlass(this);
-        return cyber;
+    private StackedPainter stacked(Kind k) {
+        StackedPainter p = stacked[k.ordinal()];
+        if (p == null) stacked[k.ordinal()] = p = StackedLooks.painter(this, k);
+        return p;
     }
 
     /** Outfit's weight for the words drawn next (W760 back after). */
@@ -713,7 +719,7 @@ public final class CompBug {
             }
             case TILES: return new float[]{u * TILES_PAD, u, tilesPanel(d, u), u, u * TILES_PAD};
             case TILES_V2: case STACK_CARD: case BROADCAST_BAR: case TEAM_CAPSULE: case SKY_STACK: case SKY_RIBBON: return kitBoards().segs(k, d, u);
-            case CYBER_GLASS: return cyber().segs(d, u * tall(k));
+            case CYBER_GLASS: case SWISS: return stacked(k).segs(d, u * tall(k));
             case LED: {
                 float pad = u * 0.26f, gap = u * 0.3f;
                 float code = Math.max(lw(d.home, u * 0.44f, mono, W760, 0.12f), lw(d.away, u * 0.44f, mono, W760, 0.12f));
@@ -786,9 +792,9 @@ public final class CompBug {
     public void draw(Canvas cv, Kind k, Data d, float w, float h) {
         if (k == null || w <= 0 || h <= 0) return;
         drawing = k;
-        if (k == Kind.CYBER_GLASS) {
+        if (KitBoards.stacked(k)) {
             // laid out from its own width and height as drawn (StackedBoard), never stretched from its natural blocks
-            cyber().draw(cv, d, w, h, scores(d.score));
+            stacked(k).draw(cv, d, w, h, scores(d.score));
             return;
         }
         float u = row(k, h);
@@ -2081,6 +2087,35 @@ public final class CompBug {
     CompIcons.Icon compIcon(Data d) {
         return d.logo != null || d.logoLight != null && CompIcons.wantsLight(d.compSlug, d.comp) ? CompIcons.icon(d.logo, d.logoLight, d.compSlug, d.comp)
                 : CompIcons.icon(d.logoLight, null, null);
+    }
+
+    private PorterDuffColorFilter markInk;
+    private int markInkColour;
+
+    /**
+     * The competition's mark as compMark draws it, in one colour (ink: the stacked boards' header words'): its icon, or its
+     * monogram, in ink; the Premier League's lion in ink whatever its picture's own colours; any other whole logo as it is.
+     */
+    void compMark(Canvas cv, Data d, float cx, float cy, float hh, float maxW, float alpha, int ink) {
+        if (maxW <= 1f || hh <= 1f || alpha <= 0.01f) return;
+        CompIcons.Icon ic = compIcon(d);
+        Bitmap logo = ic == null ? null : ic.bitmap;
+        if (logo == null || logo.isRecycled() || logo.getHeight() <= 0) {
+            CompIcons.drawMonogram(cv, CompIcons.monogram(d.compSlug, d.comp), cx, cy, Math.min(hh, maxW) * 0.9f, ink, alpha, 0);
+            return;
+        }
+        boolean tint = ic.white || "eng.1".equals(CompIcons.slugOf(d.compSlug, d.comp));
+        if (tint && (markInk == null || markInkColour != ink)) {
+            markInk = new PorterDuffColorFilter(ink, PorterDuff.Mode.SRC_IN);
+            markInkColour = ink;
+        }
+        float ww = Math.min(hh * logo.getWidth() / logo.getHeight(), maxW), h2 = ww * logo.getHeight() / logo.getWidth();
+        r.set(cx - ww / 2f, cy - h2 / 2f, cx + ww / 2f, cy + h2 / 2f);
+        img.setColorFilter(tint ? markInk : null);
+        img.setAlpha(Math.round(255 * alpha));
+        cv.drawBitmap(logo, null, r, img);
+        img.setAlpha(255);
+        img.setColorFilter(null);
     }
 
     /**

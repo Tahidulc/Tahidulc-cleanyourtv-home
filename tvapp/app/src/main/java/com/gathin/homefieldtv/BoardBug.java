@@ -101,6 +101,8 @@ final class BoardBug extends View {
         SKY_STACK(CompBug.Kind.SKY_STACK), SKY_RIBBON(CompBug.Kind.SKY_RIBBON),
         /** The competition's header, a row a club in glass tinted by its kit, the clock in a tab under it (CyberGlass). */
         CYBER_GLASS(CompBug.Kind.CYBER_GLASS),
+        /** Swiss Minimalist: the stacked layout flat and matte, in a tight grotesque (SwissBoard). */
+        SWISS(CompBug.Kind.SWISS),
         /** Each game in its own competition's look, with its logo (CompBug); Classic for one with no look of its own. */
         COMPETITION("By competition"),
         PL_WORLD(CompBug.Kind.PL), PL_US(CompBug.Kind.PL_US), FA_CUP(CompBug.Kind.FACUP), EFL(CompBug.Kind.EFL),
@@ -1453,7 +1455,7 @@ final class BoardBug extends View {
         s.dim = c[2];
         s.block = c[3];
         s.light = c[1] == com.gathin.broadcast.TextInk.NEAR_BLACK || c[1] == com.gathin.broadcast.KitBoards.OBSIDIAN;
-        s.round = 0.14f;
+        s.round = com.gathin.broadcast.KitBoards.stripRound(kind());
         return s;
     }
 

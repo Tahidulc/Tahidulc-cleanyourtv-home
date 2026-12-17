@@ -128,6 +128,20 @@ public final class LineupsBar extends View {
         String s = style == null ? "" : style.toUpperCase(Locale.ROOT);
         int comp = KitBoards.compColour(watched, name);
         int compD = CompBug.darker(comp, 0.3f);
+        CompBug.Kind stack = StackedLooks.of(s);
+        if (stack != null && stack != CompBug.Kind.CYBER_GLASS) {
+            // the other stacked boards: their dark ground, the header's colour on the tab
+            StackedLooks.Pop p = StackedLooks.pop(stack);
+            int head = StackedLooks.head(watched, slug, name);
+            t.key = p.key;
+            t.radius = p.radius;
+            t.groundTop = BoardColours.mix(p.top, head, 0.1f);
+            t.groundFoot = p.foot;
+            t.tab = head;
+            t.end = BoardColours.mix(head, p.foot, 0.5f);
+            t.upper = true;
+            return t;
+        }
         switch (s) {
             case "TILES":
                 t.key = "tiles";

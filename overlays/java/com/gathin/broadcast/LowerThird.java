@@ -854,6 +854,11 @@ public final class LowerThird {
         String st = style == null ? "" : style.toUpperCase(Locale.ROOT);
         int comp = KitBoards.compColour(watched, name);
         int[] f = new int[2];
+        CompBug.Kind stacked = StackedLooks.of(st);
+        if (stacked != null && stacked != CompBug.Kind.CYBER_GLASS) {
+            stacked(s, f, StackedLooks.pop(stacked), StackedLooks.head(watched, slug, name));
+            return s;
+        }
         switch (st) {
             case "TILES": {
                 CompBug.Kind k = TilesBoard.compOf(watched, name);
@@ -1776,6 +1781,30 @@ public final class LowerThird {
         fill.setColor(BoardColours.withAlpha(WHITE, Math.round(255 * Math.min(1f, a * 2.2f))));
         cv.drawRect(-1000, top, 4000, top + 1.2f, fill);
         cv.restore();
+    }
+
+    /**
+     * The stacked boards' look (StackedLooks.Pop) for the lower third: their dark opaque ground, the header's colour on the
+     * tab (the Premier League's Sky blue), the kits at the end, their corners and their gloss.
+     */
+    private static void stacked(Skin s, int[] f, StackedLooks.Pop p, int head) {
+        s.key = p.key;
+        s.name = p.name;
+        s.radius = p.radius;
+        s.groundTop = BoardColours.mix(p.top, head, 0.08f);
+        s.groundFoot = p.foot;
+        fall(f, head, p.gloss > 0f ? 0.08f : 0f, p.gloss > 0f ? 0.14f : 0f);
+        s.tabTop = f[0];
+        s.tabFoot = f[1];
+        s.stripTop = BoardColours.mix(p.top, head, 0.16f);
+        s.stripFoot = p.foot;
+        s.stripMuted = p.dim;
+        s.muted = p.dim;
+        s.upper = true;
+        s.kitbar = 8f;
+        s.well = p.foot;
+        s.gloss = p.gloss;
+        s.endKit = true;
     }
 
     /**

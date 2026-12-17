@@ -217,10 +217,24 @@ public final class FullTimeSkin {
         return s;
     }
 
+    /** The other stacked boards (StackedLooks.Pop): their dark ground for the box, the header's colour, white words. */
+    private static Skin stacked(CompBug.Kind look, CompBug.Kind watched) {
+        StackedLooks.Pop p = StackedLooks.pop(look);
+        int head = StackedLooks.head(watched, null, null);
+        Skin s = make(p.key.replace('_', '-'), p.font, 800, Math.round(p.radius), p.foot & 0xFFFFFF, p.top & 0xFFFFFF, head & 0xFFFFFF, 0xFFFFFF,
+                0xFFFFFF, p.gloss > 0f ? "pop" : "wipe");
+        s.panelTop = BoardColours.mix(p.top, head, 0.12f);
+        s.panelFoot = p.foot;
+        s.grad = p.gloss > 0f;
+        s.mark = true;
+        s.kits = true;
+        return s;
+    }
+
     /** Pure: a look whose skin keeps its own colours whatever the competition (the Sky boards' blue). */
     private static boolean ownColours(String look) {
         String l = look == null ? "" : look.trim().toUpperCase(Locale.ROOT);
-        return "SKY_STACK".equals(l) || "SKY_RIBBON".equals(l) || "CYBER_GLASS".equals(l);
+        return "SKY_STACK".equals(l) || "SKY_RIBBON".equals(l) || StackedLooks.of(l) != null;
     }
 
     /** The default skin: the page as it was (its box rounded, in the default navy). */
@@ -289,6 +303,8 @@ public final class FullTimeSkin {
         if ("TILES_V2".equals(l) || "STACK_CARD".equals(l) || "BROADCAST_BAR".equals(l) || "TEAM_CAPSULE".equals(l)) return kitBoard(l, game != null && !game.lab() ? game : null);
         if ("SKY_STACK".equals(l) || "SKY_RIBBON".equals(l)) return sky(l);
         if ("CYBER_GLASS".equals(l)) return cyber(game != null && !game.lab() ? game : null);
+        CompBug.Kind stack = StackedLooks.of(l);
+        if (stack != null) return stacked(stack, game != null && !game.lab() ? game : null);
         Skin s = own(l);
         if (s != null) return s;
         CompBug.Kind k = BroadcastData.kindOf(l);

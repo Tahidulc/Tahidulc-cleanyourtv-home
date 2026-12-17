@@ -43,7 +43,7 @@ import java.util.Collections;
 import java.util.Locale;
 
 /**
- * The stacked boards on Homefield TV (Holographic Cyber Glass): offered by name with the kit boards, given the kit
+ * The stacked boards on Homefield TV (Holographic Cyber Glass, Swiss Minimalist): offered by name with the kit boards, given the kit
  * boards' data, as wide whatever the clock, the minutes added, a goal or a red card says, laid out from the width and
  * height they are drawn at (the menu's Width and Height), their glass drawn once and not again for a clock's tick.
  * With PREVIEW_OUT set, pictures for the family into a folder a style (made-up clubs, crests and competition icon):
@@ -56,9 +56,9 @@ import java.util.Locale;
 @Config(sdk = 34, qualifiers = "w1920dp-h1080dp-land-mdpi")
 public class StackedBoardsTest {
     /** The stacked boards, and the folder name each one's previews go in. */
-    static final BoardBug.Style[] STYLES = {BoardBug.Style.CYBER_GLASS};
-    static final String[] FOLDERS = {"cyber-glass"};
-    static final String[] LABELS = {"Holographic Cyber Glass"};
+    static final BoardBug.Style[] STYLES = {BoardBug.Style.CYBER_GLASS, BoardBug.Style.SWISS};
+    static final String[] FOLDERS = {"cyber-glass", "swiss"};
+    static final String[] LABELS = {"Holographic Cyber Glass", "Swiss Minimalist"};
     private static final int SW = 1920, SH = 1080;
 
     private ActivityController<TvActivity> tv;
