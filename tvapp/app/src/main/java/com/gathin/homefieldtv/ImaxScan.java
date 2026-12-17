@@ -32,6 +32,8 @@ final class ImaxScan {
     private float trackedFor, last;
     private Bitmap bmp;
     private boolean running, busy;
+    /** Copies in a row that held the screen's drawing too long (see PictureWatch.SLOW_MS). */
+    private int slowCopies;
 
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -62,6 +64,7 @@ final class ImaxScan {
 
     /** A new picture (channel, film, size): forgets what it saw. */
     void reset() {
+        slowCopies = 0;
         tracker.reset();
         trackedFor = 0f;
         last = 0f;
@@ -74,7 +77,7 @@ final class ImaxScan {
 
     private void look() {
         float va = host.videoAspect();
-        if (busy || !Imax.worthScanning(va) || surface.getWidth() < 16 || surface.getHeight() < 16
+        if (busy || slowCopies >= PictureWatch.SLOW_COPIES || !Imax.worthScanning(va) || surface.getWidth() < 16 || surface.getHeight() < 16
                 || !surface.getHolder().getSurface().isValid()) return;
         if (Math.abs(va - trackedFor) > 0.01f) {
             tracker = new Imax.Tracker(va);
@@ -83,8 +86,12 @@ final class ImaxScan {
         int w = Imax.SCAN_W, h = Math.max(8, Math.round(w * surface.getHeight() / (float) surface.getWidth()));
         if (bmp == null || bmp.getWidth() != w || bmp.getHeight() != h) bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         busy = true;
+        long asked = android.os.SystemClock.uptimeMillis();
         try {
             PixelCopy.request(surface, bmp, result -> {
+                // The copy is drawn on the app's drawing thread: SLOW_COPIES slow ones in a row (a 4K picture on a TV that
+                // untiles it first) and this picture isn't scanned again, rather than stall the screen every few seconds.
+                boolean slow = android.os.SystemClock.uptimeMillis() - asked >= PictureWatch.SLOW_MS;
                 int[] px = null;
                 if (result == PixelCopy.SUCCESS) {
                     px = new int[w * h];
@@ -93,6 +100,7 @@ final class ImaxScan {
                 int[] pixels = px;
                 main.post(() -> {
                     busy = false;
+                    slowCopies = slow ? slowCopies + 1 : 0;
                     if (!running || pixels == null) return;
                     float c = tracker.add(Imax.bars(pixels, w, h), h);
                     if (Math.abs(c - last) > 0.02f) {

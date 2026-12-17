@@ -81,6 +81,8 @@ final class ScrubFrames {
     private Bitmap copyInto;
     private boolean copying;
     private long lastCapture = Long.MIN_VALUE;
+    /** Copies in a row that held the screen's drawing too long (see PictureWatch.SLOW_MS). */
+    private int slowCopies;
     /** Grabbed frames by bucket, the buckets asked for (the knob's first), the one being read, the reader. */
     private final LinkedHashMap<Long, Bitmap> grabbed = new LinkedHashMap<>(GRABBED, 0.75f, true);
     private final ArrayDeque<Long> wanted = new ArrayDeque<>();
@@ -196,15 +198,20 @@ final class ScrubFrames {
 
     /** The playing picture copied (every CAPTURE_MS while it plays, not while scrubbing), at position pos. */
     void capture(SurfaceView sv, long pos) {
-        if (copying || scrubbing || dir == null || sv == null || !due(lastCapture, pos)) return;
+        if (copying || scrubbing || slowCopies >= PictureWatch.SLOW_COPIES || dir == null || sv == null
+                || !due(lastCapture, pos)) return;
         if (Exec.inline || !sv.getHolder().getSurface().isValid()) return;
         if (copyInto == null) copyInto = Bitmap.createBitmap(CAP_W, CAP_H, Bitmap.Config.ARGB_8888);
         copying = true;
         lastCapture = pos;
         int gen = generation;
+        long asked = android.os.SystemClock.uptimeMillis();
         try {
             PixelCopy.request(sv, copyInto, result -> {
                 copying = false;
+                // A copy is drawn on the app's drawing thread: on a TV that must untile 4K frames first it holds the
+                // screen for most of a second, so after SLOW_COPIES slow ones this picture isn't copied again.
+                slowCopies = android.os.SystemClock.uptimeMillis() - asked >= PictureWatch.SLOW_MS ? slowCopies + 1 : 0;
                 if (result != PixelCopy.SUCCESS || gen != generation || dark(copyInto)) return;
                 keep(pos, copyInto.copy(Bitmap.Config.RGB_565, false), true);
             }, main);
