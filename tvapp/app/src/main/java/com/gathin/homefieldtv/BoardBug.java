@@ -99,6 +99,18 @@ final class BoardBug extends View {
         TEAM_CAPSULE(CompBug.Kind.TEAM_CAPSULE),
         /** The Stacked card and the Broadcast Bar in a light palette of their own (KitBoards): a fixed blue, white panels. */
         SKY_STACK(CompBug.Kind.SKY_STACK), SKY_RIBBON(CompBug.Kind.SKY_RIBBON),
+        /** The competition's header, a row a club in glass tinted by its kit, the clock in a tab under it (CyberGlass). */
+        CYBER_GLASS(CompBug.Kind.CYBER_GLASS),
+        /** Swiss Minimalist: the stacked layout flat and matte, in a tight grotesque (SwissBoard). */
+        SWISS(CompBug.Kind.SWISS),
+        /** Sky Sports Studio: satin white rows, the codes in their kits' colours, navy figures (SkyStudioBoard). */
+        SKY_STUDIO(CompBug.Kind.SKY_STUDIO),
+        /** TNT Sports Primetime: matte obsidian, each kit falling into graphite behind its code (TntBoard). */
+        TNT_PRIME(CompBug.Kind.TNT_PRIME),
+        /** Apple tvOS Liquid Glass: frosted rounded panels a little apart, rims of light (LiquidGlassBoard). */
+        LIQUID_GLASS(CompBug.Kind.LIQUID_GLASS),
+        /** Official Broadcast Satin: the kits' own colours in satin, a silver-white frame (SatinBoard). */
+        BROADCAST_SATIN(CompBug.Kind.BROADCAST_SATIN),
         /** Each game in its own competition's look, with its logo (CompBug); Classic for one with no look of its own. */
         COMPETITION("By competition"),
         PL_WORLD(CompBug.Kind.PL), PL_US(CompBug.Kind.PL_US), FA_CUP(CompBug.Kind.FACUP), EFL(CompBug.Kind.EFL),
@@ -1451,7 +1463,7 @@ final class BoardBug extends View {
         s.dim = c[2];
         s.block = c[3];
         s.light = c[1] == com.gathin.broadcast.TextInk.NEAR_BLACK || c[1] == com.gathin.broadcast.KitBoards.OBSIDIAN;
-        s.round = 0.14f;
+        s.round = com.gathin.broadcast.KitBoards.stripRound(kind());
         return s;
     }
 

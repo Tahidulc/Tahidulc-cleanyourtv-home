@@ -60,7 +60,38 @@ public final class CompBug {
          */
         TILES_V2("Tiles V2", KitBoards.V2_TALL), STACK_CARD("Stacked card", KitBoards.STACK_TALL),
         BROADCAST_BAR("Broadcast Bar", KitBoards.BAR_TALL), TEAM_CAPSULE("Team Capsule", KitBoards.CAPSULE_TALL),
-        SKY_STACK("Sky Stack", KitBoards.STACK_TALL), SKY_RIBBON("Sky Ribbon", KitBoards.BAR_TALL);
+        SKY_STACK("Sky Stack", KitBoards.STACK_TALL), SKY_RIBBON("Sky Ribbon", KitBoards.BAR_TALL),
+        /**
+         * Holographic Cyber Glass (CyberGlass): the competition's header, a row a club in glass tinted by its kit (a large
+         * crest, its code, a glowing rule, the score), the clock in a tab under it at the bottom left; on an opaque ground,
+         * the glass's layers drawn once for its size and colours. Laid out from its own width and height (StackedBoard).
+         */
+        CYBER_GLASS("Holographic Cyber Glass", StackedBoard.TALL),
+        /**
+         * Swiss Minimalist (SwissBoard): the stacked layout in flat matte fills, one-pixel hairlines and a tight grotesque,
+         * words white or near-black by the contrast rule; no gradient, glow, shadow or bevel.
+         */
+        SWISS("Swiss Minimalist", StackedBoard.TALL),
+        /**
+         * Sky Sports Studio (SkyStudioBoard): the stacked layout on satin white rows, a block in each kit behind its crest, the
+         * codes in their kit's colour (darkened to read), the score in deep navy, the clock's tab navy.
+         */
+        SKY_STUDIO("Sky Sports Studio", StackedBoard.TALL),
+        /**
+         * TNT Sports Primetime (TntBoard): the stacked layout in matte obsidian, each kit's colour behind its crest falling
+         * into graphite, razor-sharp white words, the clock's tab obsidian.
+         */
+        TNT_PRIME("TNT Sports Primetime", StackedBoard.TALL),
+        /**
+         * Apple tvOS Liquid Glass (LiquidGlassBoard): the stacked layout in faked frosted glass on an opaque ground, its rows
+         * rounded panels apart in their kits' colours, rims and lines of light, the clock in a dark frosted tab.
+         */
+        LIQUID_GLASS("Apple tvOS Liquid Glass", StackedBoard.TALL),
+        /**
+         * Official Broadcast Satin (SatinBoard): the stacked layout in the kits' own colours with a faint satin sheen, a
+         * metallic silver-white frame, a white rule before the score, the clock's tab matte black.
+         */
+        BROADCAST_SATIN("Official Broadcast Satin", StackedBoard.TALL);
 
         public final String label;
         /** How much taller than one row it is drawn. */
@@ -247,6 +278,7 @@ public final class CompBug {
             case DUO: return new int[]{0xFF080A10, INK, 0xFFB9BFCC, VIOLET};
             case LED: return new int[]{0xFF050505, AMBER, 0xFFC98A1A, LED_RED};
             case TILES: case TILES_V2: case STACK_CARD: case BROADCAST_BAR: case TEAM_CAPSULE: case SKY_STACK: case SKY_RIBBON:
+            case CYBER_GLASS: case SWISS: case SKY_STUDIO: case TNT_PRIME: case LIQUID_GLASS: case BROADCAST_SATIN:
                 return new int[]{0xFF14161F, INK, 0xFFB3B9C9, VIOLET};
             case LIGUE1: default: return new int[]{0xFF121418, INK, 0xFFB9BDC5, 0xFF2654D8};
         }
@@ -337,6 +369,34 @@ public final class CompBug {
     /** Outfit, as the boards' words are set in. */
     static Typeface outfit() {
         return outfit;
+    }
+
+    /** Inter (600), the neutral grotesque of the broadcast fonts. */
+    static Typeface inter() {
+        return inter6;
+    }
+
+    /** Words' width in a face at a weight (Outfit's; any other face as it is) and letter spacing (em). */
+    float measure(String s, float size, Typeface tf, String weight, float em) {
+        return lw(s, size, tf, weight, em);
+    }
+
+    /**
+     * A soft shadow under the words drawn next (radius 0: none again). Laid on the words' own paint only, so it is set and
+     * taken off around them; nothing is made for it.
+     */
+    void textShadow(float radius, float dx, float dy, int colour) {
+        if (radius <= 0f) text.clearShadowLayer();
+        else text.setShadowLayer(radius, dx, dy, colour);
+    }
+
+    /** The stacked boards' drawing (StackedPainter, one a look), each made when it is first drawn. */
+    private final StackedPainter[] stacked = new StackedPainter[Kind.values().length];
+
+    private StackedPainter stacked(Kind k) {
+        StackedPainter p = stacked[k.ordinal()];
+        if (p == null) stacked[k.ordinal()] = p = StackedLooks.painter(this, k);
+        return p;
     }
 
     /** Outfit's weight for the words drawn next (W760 back after). */
@@ -679,6 +739,7 @@ public final class CompBug {
             }
             case TILES: return new float[]{u * TILES_PAD, u, tilesPanel(d, u), u, u * TILES_PAD};
             case TILES_V2: case STACK_CARD: case BROADCAST_BAR: case TEAM_CAPSULE: case SKY_STACK: case SKY_RIBBON: return kitBoards().segs(k, d, u);
+            case CYBER_GLASS: case SWISS: case SKY_STUDIO: case TNT_PRIME: case LIQUID_GLASS: case BROADCAST_SATIN: return stacked(k).segs(d, u * tall(k));
             case LED: {
                 float pad = u * 0.26f, gap = u * 0.3f;
                 float code = Math.max(lw(d.home, u * 0.44f, mono, W760, 0.12f), lw(d.away, u * 0.44f, mono, W760, 0.12f));
@@ -751,6 +812,11 @@ public final class CompBug {
     public void draw(Canvas cv, Kind k, Data d, float w, float h) {
         if (k == null || w <= 0 || h <= 0) return;
         drawing = k;
+        if (KitBoards.stacked(k)) {
+            // laid out from its own width and height as drawn (StackedBoard), never stretched from its natural blocks
+            stacked(k).draw(cv, d, w, h, scores(d.score));
+            return;
+        }
         float u = row(k, h);
         float[] s = segs(k, d, u);
         float sum = 0;
@@ -2041,6 +2107,35 @@ public final class CompBug {
     CompIcons.Icon compIcon(Data d) {
         return d.logo != null || d.logoLight != null && CompIcons.wantsLight(d.compSlug, d.comp) ? CompIcons.icon(d.logo, d.logoLight, d.compSlug, d.comp)
                 : CompIcons.icon(d.logoLight, null, null);
+    }
+
+    private PorterDuffColorFilter markInk;
+    private int markInkColour;
+
+    /**
+     * The competition's mark as compMark draws it, in one colour (ink: the stacked boards' header words'): its icon, or its
+     * monogram, in ink; the Premier League's lion in ink whatever its picture's own colours; any other whole logo as it is.
+     */
+    void compMark(Canvas cv, Data d, float cx, float cy, float hh, float maxW, float alpha, int ink) {
+        if (maxW <= 1f || hh <= 1f || alpha <= 0.01f) return;
+        CompIcons.Icon ic = compIcon(d);
+        Bitmap logo = ic == null ? null : ic.bitmap;
+        if (logo == null || logo.isRecycled() || logo.getHeight() <= 0) {
+            CompIcons.drawMonogram(cv, CompIcons.monogram(d.compSlug, d.comp), cx, cy, Math.min(hh, maxW) * 0.9f, ink, alpha, 0);
+            return;
+        }
+        boolean tint = ic.white || "eng.1".equals(CompIcons.slugOf(d.compSlug, d.comp));
+        if (tint && (markInk == null || markInkColour != ink)) {
+            markInk = new PorterDuffColorFilter(ink, PorterDuff.Mode.SRC_IN);
+            markInkColour = ink;
+        }
+        float ww = Math.min(hh * logo.getWidth() / logo.getHeight(), maxW), h2 = ww * logo.getHeight() / logo.getWidth();
+        r.set(cx - ww / 2f, cy - h2 / 2f, cx + ww / 2f, cy + h2 / 2f);
+        img.setColorFilter(tint ? markInk : null);
+        img.setAlpha(Math.round(255 * alpha));
+        cv.drawBitmap(logo, null, r, img);
+        img.setAlpha(255);
+        img.setColorFilter(null);
     }
 
     /**

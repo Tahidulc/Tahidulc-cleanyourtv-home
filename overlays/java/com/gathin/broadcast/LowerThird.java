@@ -770,6 +770,8 @@ public final class LowerThird {
         public int stripTop, stripFoot, stripInk = WHITE, stripMuted = 0xFF9AA1B2;
         public int well = 0xFF0B0C0E;
         public boolean upper, chevrons, seam, cells;
+        /** Holographic Cyber Glass: fine scanlines over the bar and an iridescent silver-cyan bevel round it. */
+        public boolean holo;
         public float italic, gloss = 0.1f, kitbar;
         public int shadow = 120;
         /** What it was made for: the board's style, its competition's look (kind), slug and name. */
@@ -852,6 +854,11 @@ public final class LowerThird {
         String st = style == null ? "" : style.toUpperCase(Locale.ROOT);
         int comp = KitBoards.compColour(watched, name);
         int[] f = new int[2];
+        CompBug.Kind stacked = StackedLooks.of(st);
+        if (stacked != null && stacked != CompBug.Kind.CYBER_GLASS) {
+            stacked(s, f, StackedLooks.pop(stacked), StackedLooks.head(watched, slug, name));
+            return s;
+        }
         switch (st) {
             case "TILES": {
                 CompBug.Kind k = TilesBoard.compOf(watched, name);
@@ -1051,6 +1058,30 @@ public final class LowerThird {
                 s.well = KitBoards.SKY_WELL_TOP;
                 s.gloss = 0f;
                 s.shadow = 80;
+                break;
+            }
+            case "CYBER_GLASS": {
+                // Holographic Cyber Glass: its dark opaque glass, the header's colour (Sky's blue for the Premier League)
+                // on the tab, the kits at the end, scanlines and an iridescent bevel (holo)
+                int head = KitBoards.skyColour(watched, slug, name);
+                s.key = "cyber_glass";
+                s.name = "Holographic Cyber Glass";
+                s.radius = 12f;
+                s.groundTop = BoardColours.mix(CyberGlass.BASE_TOP, head, 0.12f);
+                s.groundFoot = CyberGlass.BASE_FOOT;
+                fall(f, head, 0.1f, 0.2f);
+                s.tabTop = f[0];
+                s.tabFoot = f[1];
+                s.stripTop = BoardColours.mix(CyberGlass.BASE_TOP, head, 0.22f);
+                s.stripFoot = CyberGlass.BASE_FOOT;
+                s.stripMuted = 0xFFB8C6DA;
+                s.muted = 0xFFB8C6DA;
+                s.upper = true;
+                s.kitbar = 8f;
+                s.well = CyberGlass.BASE_FOOT;
+                s.gloss = 0.24f;
+                s.endKit = true;
+                s.holo = true;
                 break;
             }
             case "CLASSIC": case "CLUB": case "MINIMAL": case "CRESTS": case "KITS":
@@ -1752,6 +1783,57 @@ public final class LowerThird {
         cv.restore();
     }
 
+    /**
+     * The stacked boards' look (StackedLooks.Pop) for the lower third: their dark opaque ground, the header's colour on the
+     * tab (the Premier League's Sky blue), the kits at the end, their corners and their gloss.
+     */
+    private static void stacked(Skin s, int[] f, StackedLooks.Pop p, int head) {
+        s.key = p.key;
+        s.name = p.name;
+        s.radius = p.radius;
+        s.groundTop = BoardColours.mix(p.top, head, 0.08f);
+        s.groundFoot = p.foot;
+        fall(f, head, p.gloss > 0f ? 0.08f : 0f, p.gloss > 0f ? 0.14f : 0f);
+        s.tabTop = f[0];
+        s.tabFoot = f[1];
+        s.stripTop = BoardColours.mix(p.top, head, 0.16f);
+        s.stripFoot = p.foot;
+        s.stripMuted = p.dim;
+        s.muted = p.dim;
+        s.upper = true;
+        s.kitbar = 8f;
+        s.well = p.foot;
+        s.gloss = p.gloss;
+        s.endKit = true;
+    }
+
+    /**
+     * Holographic Cyber Glass's finish over a shape: fine dark scanlines (about 7 %), a prismatic sheen inside its rim, a soft
+     * cyan glow and a crisp iridescent silver-cyan bevel on its edge.
+     */
+    private void holo(Canvas cv, Path p, float x0, float y0, float x1, float y1) {
+        cv.save();
+        cv.clipPath(p);
+        fill.setShader(null);
+        fill.setColor(0x12000000);
+        for (float y = y0; y < y1; y += 3f) cv.drawRect(x0 - 40, y, x1 + 40, y + 1.2f, fill);
+        line.setColor(0xFFFFFFFF);
+        line.setShader(new LinearGradient(x0, y0, x1, y1, new int[]{0x5532E6FF, 0x55A46BFF, 0x55E9EEF6, 0x5532E6FF}, null, Shader.TileMode.CLAMP));
+        line.setStrokeWidth(5f);
+        cv.drawPath(p, line);
+        cv.restore();
+        line.setShader(null);
+        line.setColor(0x2E66E8FF);
+        line.setStrokeWidth(4.5f);
+        cv.drawPath(p, line);
+        line.setColor(0xFFFFFFFF);
+        line.setShader(new LinearGradient(x0, y0, x1, y1, new int[]{0xF0DDF8FF, 0xF07FE7FF, 0xF0CDBEFF, 0xF0F1F4FA, 0xF0A9F0FF}, null,
+                Shader.TileMode.CLAMP));
+        line.setStrokeWidth(1.4f);
+        cv.drawPath(p, line);
+        line.setShader(null);
+    }
+
     /** The Sky boards' faint sweep of '>' chevrons over their blue. */
     private void chevrons(Canvas cv, Path shape, float x0, float y0, float x1, float y1) {
         cv.save();
@@ -1888,6 +1970,7 @@ public final class LowerThird {
                 line.setStrokeWidth(1f);
                 line.setColor(s.light ? 0x280A1432 : 0x1AFFFFFF);
                 cv.drawPath(ot, line);
+                if (s.holo) holo(cv, ot, g.x0, s.card ? g.hy0 : g.y0, g.x1, g.y1);
             }
         }
         // -- the tab or the header: the competition's icon, the label, (the header) the minute and the score
