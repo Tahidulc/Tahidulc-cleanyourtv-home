@@ -1,6 +1,7 @@
 package com.gathin.tvhome;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Matrix;
 import android.os.Handler;
 import android.os.Looper;
@@ -44,6 +45,8 @@ final class TapoStream {
     private ExoPlayer player;
     private boolean tcp, pictured;
     private int videoW, videoH;
+    /** The share of the frame the picture really fills (a decoder that leaves green padding right and below). */
+    private float padX = 1f, padY = 1f;
     private final Runnable noPicture = this::noPicture;
     /** For the previews (tests): no player is ever made, so nothing tries to reach a camera. */
     static volatile boolean never;
@@ -71,6 +74,7 @@ final class TapoStream {
         release();
         if (never) return;
         pictured = false;
+        padX = padY = 1f;
         Log.i(TAG, who + " " + TapoCameras.logName(cam, false) + (tcp ? " tcp" : ""));
         DefaultLoadControl load = new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(500, 1_500, 250, 500)
@@ -86,6 +90,7 @@ final class TapoStream {
                 if (player != p || v.width <= 0 || v.height <= 0) return;
                 videoW = Math.round(v.width * (v.pixelWidthHeightRatio > 0 ? v.pixelWidthHeightRatio : 1f));
                 videoH = v.height;
+                padX = padY = 1f;
                 crop();
             }
 
@@ -120,8 +125,40 @@ final class TapoStream {
         float video = videoW / (float) videoH, box = w / (float) h;
         if (video > box) sx = video / box; else sy = box / video;
         Matrix m = new Matrix();
-        m.setScale(sx, sy, w / 2f, h / 2f);
+        m.setScale(1f / padX, 1f / padY, 0f, 0f);
+        m.postScale(sx, sy, w / 2f, h / 2f);
         view.setTransform(m);
+    }
+
+    /**
+     * A look at the picture as it shows now: true when it is clean. A frame with the decoder's green padding to its right
+     * and below (some TVs' decoders, a TCL's among them) is zoomed to its real picture for the next look; a padded look
+     * that is still not clean starts measuring again from the whole frame.
+     */
+    boolean look() {
+        if (player == null || !view.isAvailable()) return false;
+        Bitmap b = null;
+        try {
+            b = view.getBitmap(64, 36);
+            if (b == null) return false;
+            int[] px = new int[64 * 36];
+            b.getPixels(px, 0, 64, 0, 0, 64, 36);
+            if (TapoRules.cleanFrame(px)) return true;
+            if (padX < 1f || padY < 1f) {
+                padX = padY = 1f;
+            } else {
+                float[] box = TapoRules.pictureBox(px, 64, 36);
+                padX = box[0];
+                padY = box[1];
+                if (padX < 1f || padY < 1f) Log.i(TAG, who + ": padded frame, picture " + Math.round(padX * 100) + "% x " + Math.round(padY * 100) + "%");
+            }
+            crop();
+            return false;
+        } catch (RuntimeException e) {
+            return false;
+        } finally {
+            if (b != null) b.recycle();
+        }
     }
 
     private void noPicture() {

@@ -133,4 +133,21 @@ public class TapoRulesTest {
         assertTrue("a real scene, trees and all", TapoRules.cleanFrame(scene));
         assertFalse(TapoRules.cleanFrame(null));
     }
+
+    @org.junit.Test
+    public void aPaddedFrameIsZoomedToItsPicture() {
+        int w = 64, h = 36, green = 0xFF008700, real = 0xFF7A6B5C;
+        int[] px = new int[w * h];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) px[y * w + x] = (x < 24 && y < 16) ? real : green;
+        float[] box = TapoRules.pictureBox(px, w, h);
+        org.junit.Assert.assertEquals(24 / 64f, box[0], 0.02f);
+        org.junit.Assert.assertEquals(16 / 36f, box[1], 0.02f);
+        org.junit.Assert.assertFalse(TapoRules.cleanFrame(px));
+        java.util.Arrays.fill(px, real);
+        float[] whole = TapoRules.pictureBox(px, w, h);
+        org.junit.Assert.assertEquals(1f, whole[0], 0f);
+        org.junit.Assert.assertEquals(1f, whole[1], 0f);
+        java.util.Arrays.fill(px, green);
+        org.junit.Assert.assertEquals(1f, TapoRules.pictureBox(px, w, h)[0], 0f);
+    }
 }

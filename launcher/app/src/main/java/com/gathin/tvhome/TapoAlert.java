@@ -237,8 +237,18 @@ final class TapoAlert {
         View icon = card.findViewWithTag("icon");
         stream = new TapoStream(c, cam, picture, NO_PICTURE_MS, "motion card", new TapoStream.Listener() {
             @Override public void playing() {
-                picture.animate().alpha(1f).setDuration(250).start();
-                if (icon != null) icon.animate().alpha(0f).setDuration(250).start();
+                // shown once a look at it is clean (a decoder's green padding zoomed past first), then looked at again
+                // now and then: a picture that turns green fades back to the camera icon until it is clean
+                Runnable[] lookAgain = new Runnable[1];
+                lookAgain[0] = () -> {
+                    TapoStream s = stream;
+                    if (s == null || !s.running()) return;
+                    boolean clean = s.look();
+                    picture.animate().alpha(clean ? 1f : 0f).setDuration(250).start();
+                    if (icon != null) icon.animate().alpha(clean ? 0f : 1f).setDuration(250).start();
+                    main.postDelayed(lookAgain[0], clean ? 2_000 : 150);
+                };
+                main.postDelayed(lookAgain[0], 300);
             }
 
             @Override public void failed(int kind) {

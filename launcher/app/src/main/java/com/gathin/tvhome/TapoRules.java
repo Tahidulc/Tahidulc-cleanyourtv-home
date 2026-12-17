@@ -133,6 +133,38 @@ final class TapoRules {
      * frame: no strong green cast over most of it (a stream joined between key frames decodes as flat green), and not
      * all black.
      */
+    /** A pixel of a decoder's unused padding: its green (zeroed YUV) or plain black. */
+    static boolean padPixel(int c) {
+        int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
+        return (g > 60 && g > r * 1.6f && g > b * 1.6f) || (r < 8 && g < 8 && b < 8);
+    }
+
+    /**
+     * Where the real picture ends in a frame whose decoder left padding to its right and below (a frame bigger than the
+     * picture, shown whole: the picture in the top-left corner, the rest green). {width, height} as fractions of the
+     * frame, {1, 1} when the picture fills it or no clear corner is found.
+     */
+    static float[] pictureBox(int[] px, int w, int h) {
+        float[] whole = {1f, 1f};
+        if (px == null || w <= 0 || h <= 0 || px.length < w * h) return whole;
+        int lastCol = -1, lastRow = -1;
+        for (int x = 0; x < w; x++) {
+            int real = 0;
+            for (int y = 0; y < h; y++) if (!padPixel(px[y * w + x])) real++;
+            if (real * 5 >= h) lastCol = x; // a fifth of the column is picture
+        }
+        for (int y = 0; y < h; y++) {
+            int real = 0;
+            for (int x = 0; x < w; x++) if (!padPixel(px[y * w + x])) real++;
+            if (real * 5 >= w) lastRow = y;
+        }
+        if (lastCol < 0 || lastRow < 0) return whole;
+        float fx = (lastCol + 1) / (float) w, fy = (lastRow + 1) / (float) h;
+        // a padded frame: the picture at least a sixth of it, and clearly short of the whole on one side
+        if (fx < 0.16f || fy < 0.16f || (fx > 0.94f && fy > 0.94f)) return whole;
+        return new float[]{Math.min(1f, fx), Math.min(1f, fy)};
+    }
+
     static boolean cleanFrame(int[] px) {
         if (px == null || px.length == 0) return false;
         int green = 0, dark = 0;

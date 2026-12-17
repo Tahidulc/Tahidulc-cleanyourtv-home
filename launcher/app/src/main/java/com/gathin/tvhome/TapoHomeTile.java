@@ -248,6 +248,7 @@ final class TapoHomeTile {
                 // never the picture growing into place): then it fades over it
                 revealAt = SystemClock.uptimeMillis();
                 main.removeCallbacks(reveal);
+                main.removeCallbacks(watch);
                 main.postDelayed(reveal, REVEAL_FIRST_MS);
                 paintState();
             }
@@ -256,6 +257,7 @@ final class TapoHomeTile {
                 fails++;
                 showing = null;
                 main.removeCallbacks(reveal);
+                main.removeCallbacks(watch);
                 if (picture.getAlpha() > 0.99f) grab();
                 picture.animate().cancel();
                 picture.setAlpha(0f);
@@ -276,6 +278,7 @@ final class TapoHomeTile {
         showing = null;
         if (s == null) return;
         main.removeCallbacks(reveal);
+        main.removeCallbacks(watch);
         // only a picture that was on show is kept (never one still being checked)
         if (keep && s.pictured() && picture.getAlpha() > 0.99f) grab();
         s.release();
@@ -302,36 +305,52 @@ final class TapoHomeTile {
 
     // ---- the live picture shown only once it is clean -----------------------------------------------------------------
 
-    /** The first look at the live picture this long after its first frame; given up waiting (shown) after REVEAL_MAX_MS. */
-    static final long REVEAL_FIRST_MS = 300, REVEAL_EVERY_MS = 120, REVEAL_MAX_MS = 4_000;
+    /**
+     * The first look at the live picture this long after its first frame, then every REVEAL_EVERY_MS (every
+     * REVEAL_SLOW_MS after REVEAL_MAX_MS): never shown until a look is clean. Once shown, looked at every WATCH_MS; two
+     * unclean looks in a row and the last picture covers it again until it is clean.
+     */
+    static final long REVEAL_FIRST_MS = 300, REVEAL_EVERY_MS = 120, REVEAL_MAX_MS = 4_000, REVEAL_SLOW_MS = 600,
+            WATCH_MS = 2_000;
+    private int unclean;
+    private final Runnable watch = this::watchStep;
     private long revealAt;
     private final Runnable reveal = this::revealStep;
 
     private void revealStep() {
         if (stream == null || state != LIVE) return;
-        boolean clean = false;
-        try {
-            if (picture.isAvailable()) {
-                Bitmap b = picture.getBitmap(32, 18);
-                clean = b != null && TapoRules.cleanFrame(pixels(b));
-                if (b != null) b.recycle();
-            }
-        } catch (RuntimeException ignored) {
-            // looked at again
-        }
-        if (!clean && SystemClock.uptimeMillis() - revealAt < REVEAL_MAX_MS) {
-            main.postDelayed(reveal, REVEAL_EVERY_MS);
+        if (!stream.look()) {
+            main.postDelayed(reveal, SystemClock.uptimeMillis() - revealAt < REVEAL_MAX_MS ? REVEAL_EVERY_MS : REVEAL_SLOW_MS);
             return;
         }
         boolean had = still.getDrawable() != null;
         picture.animate().alpha(1f).setDuration(had ? 220 : 320).start();
+        unclean = 0;
+        main.removeCallbacks(watch);
+        main.postDelayed(watch, WATCH_MS);
     }
 
-    private static int[] pixels(Bitmap b) {
-        int[] px = new int[b.getWidth() * b.getHeight()];
-        b.getPixels(px, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
-        return px;
+    /** The shown picture looked at now and then: one that turns green is covered by the last clean one again. */
+    private void watchStep() {
+        if (stream == null || state != LIVE || picture.getAlpha() < 0.99f) return;
+        if (stream.look()) {
+            unclean = 0;
+            if (cam != null && SystemClock.uptimeMillis() - lastKept > 60_000) {
+                lastKept = SystemClock.uptimeMillis();
+                grab();
+            }
+        } else if (++unclean >= 2) {
+            picture.animate().cancel();
+            picture.setAlpha(0f);
+            revealAt = SystemClock.uptimeMillis();
+            main.postDelayed(reveal, REVEAL_EVERY_MS);
+            return;
+        }
+        main.postDelayed(watch, WATCH_MS);
     }
+
+    private long lastKept;
+
 
     // ---- the last picture kept on disk, so Home opens with it (never an empty tile) -------------------------------------
 
