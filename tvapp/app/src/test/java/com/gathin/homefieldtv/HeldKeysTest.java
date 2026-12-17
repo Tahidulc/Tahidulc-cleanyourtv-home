@@ -138,9 +138,12 @@ public class HeldKeysTest {
         Editorial.Row row = view.current();
         assertTrue("a long row: " + row.cards.size(), row.cards.size() > 12);
 
-        // The press: as ever (its backdrop, the page's picture).
+        // The press: as ever (its backdrop), the page's picture once the remote rests on it (Full: not a fade a press).
+        String before = view.previewGround();
         down(KeyEvent.KEYCODE_DPAD_RIGHT, 0);
         frames(3);
+        assertEquals("the page's picture waits for a rest", before, view.previewGround());
+        frames((int) (EditorialPage.GROUND_REST_MS / 16) + 2);
         String ground = view.previewGround();
         assertEquals(row.cards.get(1).wide, ground);
         int asked = view.widesAsked;
@@ -175,7 +178,7 @@ public class HeldKeysTest {
         frames(60);
         assertTrue("rows to go down", view.rows().size() > 5);
         down(KeyEvent.KEYCODE_DPAD_DOWN, 0);
-        frames(3);
+        frames((int) (EditorialPage.GROUND_REST_MS / 16) + 2);
         String ground = view.previewGround();
         for (int i = 1; i <= 3; i++) {
             down(KeyEvent.KEYCODE_DPAD_DOWN, i);

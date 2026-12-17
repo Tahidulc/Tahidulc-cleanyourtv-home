@@ -8,6 +8,7 @@ import android.widget.FrameLayout;
 
 import com.gathin.homefieldtv.engine.Catalog;
 import com.gathin.homefieldtv.engine.CategorySet;
+import com.gathin.homefieldtv.engine.CopiesAhead;
 import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Library;
 import com.gathin.homefieldtv.engine.MyList;
@@ -106,6 +107,7 @@ final class BrowseScreen extends Screen implements CineRows.Host {
     @Override void hidden() {
         h.removeCallbacks(fetch);
         h.removeCallbacks(extras);
+        CopiesAhead.restOff();
         if (editorial != null) editorial.hidden();
     }
 
@@ -499,6 +501,8 @@ final class BrowseScreen extends Screen implements CineRows.Host {
 
     @Override public void focused(CineRows.Row row, int index) {
         showHero();
+        // Its copies gathered once the remote rests on it (CopiesAhead.REST_MS; never for the posters only passed).
+        CopiesAhead.rest(tv, row != null && index >= 0 && index < row.tiles.size() ? row.tiles.get(index).title : null);
     }
 
     @Override public void chosen(CineRows.Row row, int index) {

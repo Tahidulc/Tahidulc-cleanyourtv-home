@@ -20,7 +20,8 @@ import java.util.Map;
  * from that either, its bitrate × length ("≈ 4.1 GB"). Each copy's size is kept for the app's life by Copies.id (never
  * its address); the address and the login in it are never logged or kept.
  *
- * <p>The copies are done one after another, off the main thread, each written on the main thread as it is known, so
+ * <p>Their pages are asked side by side (the first SIDE_BY_SIDE); the copies are then done one after another (one HEAD
+ * at a time), off the main thread, each written on the main thread as it is known, so
  * the cover shows what is known at once and the rest as it comes; then the playlists' copies are put in their order
  * again (rank: the best first by the real values, TorBox's left where they are).
  */
@@ -69,8 +70,30 @@ public final class CopyFacts {
      */
     public static Look fill(Context c, List<Catalog.Play> plays, Runnable changed) {
         Look look = new Look();
-        step(c.getApplicationContext(), new ArrayList<>(plays), 0, changed, look);
+        Context app = c.getApplicationContext();
+        ask(app, plays);
+        step(app, new ArrayList<>(plays), 0, changed, look);
         return look;
+    }
+
+    /** The first few copies' pages read now: the steps then find them read (ApiGate keeps them to its few at once). */
+    static final int SIDE_BY_SIDE = 3;
+
+    /**
+     * The playlists' copies' own pages (a film's get_vod_info) asked side by side, not one after another as each step
+     * comes to them; each is asked once however many wait for it (Catalog.details).
+     */
+    private static void ask(Context app, List<Catalog.Play> plays) {
+        Catalog cat = Catalog.get(app);
+        int asked = 0;
+        for (Catalog.Play p : plays) {
+            if (asked >= SIDE_BY_SIDE) return;
+            if (p.torbox || TorBox.ours(p.url) || p.info || p.key.isEmpty()) continue;
+            Catalog.Title t = cat.title(p.key);
+            if (t == null || t.series || cat.cachedDetails(t) != null) continue;
+            asked++;
+            cat.details(t, d -> { });
+        }
     }
 
     private static void step(Context app, List<Catalog.Play> plays, int i, Runnable changed, Look look) {
