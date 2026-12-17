@@ -2139,24 +2139,47 @@ public final class Catalog {
             Exec.main(() -> cb.got(d));
             return;
         }
+        // Asked already and not answered yet (a copy's facts asked side by side with its page's): told with the first.
+        synchronized (asking) {
+            List<DetailsCallback> waiting = asking.get(t.key);
+            if (waiting != null) {
+                waiting.add(cb);
+                return;
+            }
+            waiting = new ArrayList<>(2);
+            waiting.add(cb);
+            asking.put(t.key, waiting);
+        }
         Exec.io(() -> {
             Details d = null;
             try {
-                // One of the family's own TorBox titles: TMDB's page for it and its files' episodes.
-                d = t.torbox() ? TorBox.details(app, t) : fetchDetails(t);
-            } catch (IOException | JSONException | RuntimeException e) {
-                // the page shows what the list gave; never the address
-                android.util.Log.w("HomefieldTv", "details not read: " + e.getClass().getSimpleName());
+                try {
+                    // One of the family's own TorBox titles: TMDB's page for it and its files' episodes.
+                    d = t.torbox() ? TorBox.details(app, t) : fetchDetails(t);
+                } catch (IOException | JSONException | RuntimeException e) {
+                    // the page shows what the list gave; never the address
+                    android.util.Log.w("HomefieldTv", "details not read: " + e.getClass().getSimpleName());
+                }
+                // A playlist's series: its episodes that only the family's TorBox has, put in among the playlist's.
+                if (t.series && !t.torbox()) d = TorBox.withOwnEpisodes(app, t, d);
+                if (d != null) synchronized (details) {
+                    details.put(t.key, d);
+                }
+            } finally {
+                Details got = d;
+                List<DetailsCallback> told;
+                synchronized (asking) {
+                    told = asking.remove(t.key);
+                }
+                if (told != null) Exec.main(() -> {
+                    for (DetailsCallback w : told) w.got(got);
+                });
             }
-            // A playlist's series: its episodes that only the family's TorBox has, put in among the playlist's.
-            if (t.series && !t.torbox()) d = TorBox.withOwnEpisodes(app, t, d);
-            if (d != null) synchronized (details) {
-                details.put(t.key, d);
-            }
-            Details got = d;
-            Exec.main(() -> cb.got(got));
         });
     }
+
+    /** The titles whose details are being read now, and who waits for each. */
+    private final Map<String, List<DetailsCallback>> asking = new HashMap<>();
 
     /** An M3U series' episodes as its page reads them: held with the catalogue, or from its file by the lean store's index. */
     List<Episode> episodesOf(Title t) {

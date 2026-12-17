@@ -8,6 +8,7 @@ import android.widget.Toast;
 
 import com.gathin.homefieldtv.engine.Catalog;
 import com.gathin.homefieldtv.engine.CategorySet;
+import com.gathin.homefieldtv.engine.CopiesAhead;
 import com.gathin.homefieldtv.engine.DayRows;
 import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Library;
@@ -1022,11 +1023,14 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
             if (card != null && card.pick.item != null) soonVideos(card);
             return;
         }
-        if (Catalog.get(tv).cachedDetails(t) == null) {
+        Catalog.Details known = Catalog.get(tv).cachedDetails(t);
+        if (known == null) {
             Catalog.get(tv).details(t, d -> {
                 if (d != null) known(t);
             });
         }
+        // Its copies gathered now (a series': the episode its page would play first, its details known), so OK lists them at once.
+        CopiesAhead.want(tv, t, t.series ? firstEpisode(tv, t, known) : null);
         // An episode on Continue Watching: its season's own trailer looked for too.
         int season = seasonOf(card);
         if (season > 0) seasonVideos(t, season);
@@ -1034,6 +1038,16 @@ final class EditorialPage implements Editorial.Host, Trailer.Host, DialogCard.Ho
         if (looked.contains(t.key) && (had == null || !had.old)) return;
         // Its extras first of all (MarksAhead: kept ones at once, else TMDB asked), as the logos ahead are.
         MarksAhead.first(tv, t, got);
+    }
+
+    /** The episode a series' page plays first (the one to carry on with, else its first), as far as known; else null. */
+    static Catalog.Episode firstEpisode(TvActivity tv, Catalog.Title t, Catalog.Details d) {
+        if (d == null) return null;
+        Resume.Point p = Resume.latest(tv, t.key);
+        Catalog.Episode e = p == null ? null : d.episode(p.episode);
+        if (e != null) return e;
+        List<Catalog.Episode> all = d.episodes();
+        return all.isEmpty() ? null : all.get(0);
     }
 
     /** A Continue Watching card's season (an episode of a series to carry on), 0 for any other card. */

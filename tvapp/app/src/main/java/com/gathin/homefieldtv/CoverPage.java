@@ -171,6 +171,8 @@ final class CoverPage extends View {
      * sources); -1: on the buttons, the one at pillAt.
      */
     private int focus, first, pillAt;
+    /** The remote has been moved on the cover (else it is where the cover put it: on Resume, or on BEST). */
+    private boolean moved;
     /** Whether the remote is on the cover (false: up on the tab bar, or down the title page under it: nothing lit). */
     private boolean active = true;
     /** Whether it lists sources (a series' page doesn't: its episodes have theirs). */
@@ -399,9 +401,13 @@ final class CoverPage extends View {
         plays.addAll(copies);
         rows.clear();
         for (int i = 0; i < plays.size(); i++) rows.add(rowWords(plays.get(i), show));
-        if (focus >= 0) {
+        if (focus >= 0 && moved) {
             int was = on == null ? -1 : plays.indexOf(on);
             focus = was >= 0 ? actions.size() + was : Math.min(focus, actions.size());
+            first = Math.min(first, focus);
+        } else if (focus >= 0) {
+            // Not moved yet: the remote stays on its row (BEST stays BEST as more sources come, or their order changes).
+            focus = Math.max(0, Math.min(focus, actions.size() + Math.max(0, plays.size() - 1)));
             first = Math.min(first, focus);
         }
         status = "";
@@ -490,8 +496,18 @@ final class CoverPage extends View {
         return pillsBeside;
     }
 
+    /**
+     * The source the remote has been moved to (its place among them), or -1: on Resume, a button, or where the cover
+     * put it. The rows down to it stay where they are as more sources come (CopiesAhead.merge).
+     */
+    int sourceAt() {
+        int s = focus - actions.size();
+        return moved && focus >= 0 && s >= 0 && s < plays.size() ? s : -1;
+    }
+
     /** The remote on a row (counted down the whole list), or on a button (row -1, the button's place). */
     void focusRow(int row, int pill) {
+        if (row >= actions.size()) moved = true;
         if (row < 0 && !pills.isEmpty()) {
             focus = -1;
             pillAt = Math.max(0, Math.min(pills.size() - 1, pill));
@@ -1398,6 +1414,7 @@ final class CoverPage extends View {
     boolean move(int code) {
         if (!laid) layOut();
         int total = actions.size() + sourceRows();
+        if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) moved = true;
         switch (code) {
             case KeyEvent.KEYCODE_DPAD_UP:
                 if (focus < 0) {

@@ -12,6 +12,7 @@ import android.widget.Toast;
 import com.gathin.homefieldtv.engine.Catalog;
 import com.gathin.homefieldtv.engine.CopyFacts;
 import com.gathin.homefieldtv.engine.Copies;
+import com.gathin.homefieldtv.engine.CopiesAhead;
 import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.MyList;
 import com.gathin.homefieldtv.engine.Resume;
@@ -243,7 +244,12 @@ final class TitleScreen extends Screen implements TitlePage.Host, Trailer.Host {
         }
         resumeCopy(p);
         page.set(title, details, more, resumeEpisode(p));
+        // A series: the episode Resume or Play opens, its copies gathered now (OK then lists them at once).
+        if (title.series && playsFirst != null) CopiesAhead.want(tv, title, playsFirst);
     }
+
+    /** The episode the cover's first row plays (a series'), or null. */
+    private Catalog.Episode playsFirst;
 
     /**
      * More like this, as the page and the film player's More Like This have it: the titles of its own category (films or
@@ -273,6 +279,7 @@ final class TitleScreen extends Screen implements TitlePage.Host, Trailer.Host {
     private List<CoverPage.Action> actions(Resume.Point p) {
         List<CoverPage.Action> out = new ArrayList<>();
         rows.clear();
+        playsFirst = null;
         if (!title.series) {
             if (p != null && p.position > 0) {
                 long length = p.duration > 0 ? p.duration : details == null ? 0 : details.minutes * 60_000L;
@@ -293,6 +300,7 @@ final class TitleScreen extends Screen implements TitlePage.Host, Trailer.Host {
         List<Catalog.Episode> all = details.episodes();
         Catalog.Episode resume = p == null ? null : details.episode(p.episode);
         if (resume != null) {
+            playsFirst = resume;
             String code = "S" + resume.season + " E" + resume.number;
             if (p.position > 0) {
                 long length = p.duration > 0 ? p.duration : resume.minutes * 60_000L, at = p.position;
@@ -306,6 +314,7 @@ final class TitleScreen extends Screen implements TitlePage.Host, Trailer.Host {
             }
         } else if (!all.isEmpty()) {
             Catalog.Episode first = all.get(0);
+            playsFirst = first;
             out.add(new CoverPage.Action(CoverPage.PLAY_NAME, "S" + first.season + " E" + first.number, 0f, false));
             rows.add(() -> playing(() -> tv.play(title, first, 0, true)));
             return out;
@@ -360,30 +369,49 @@ final class TitleScreen extends Screen implements TitlePage.Host, Trailer.Host {
 
     // ---- a film's copies -------------------------------------------------------------------------------------------
 
-    /** A film's every copy on its cover, the best first, their facts filled in as they come. */
+    /**
+     * A film's every copy on its cover, the best first, their facts filled in as they come: at once what is known (the
+     * playlists', TorBox's as gathered ahead of OK), TorBox's put in as they come (CopiesAhead.gather), the rows down
+     * to the remote's never moving under it.
+     */
     private void findCopies() {
         if (title.series || copiesAsked) return;
         copiesAsked = true;
         if (TorBox.on(tv) && !TorBox.fresh(tv)) cover.status("Looking in your TorBox…");
         Catalog.Title want = title;
-        VodActivity.copies(tv, title, null, found -> {
+        CopiesAhead.gather(tv, title, null, (found, more) -> {
             if (page == null || title != want) return;
-            copies.clear();
-            copies.addAll(found);
-            if (copies.isEmpty()) {
+            if (found.isEmpty()) {
+                if (more) return;
+                copies.clear();
                 cover.status(title.torbox() ? "It isn't in your TorBox any more, or TorBox is turned off." : "Its playlist has gone from this TV.");
                 return;
             }
-            cover.sources(copies);
-            resumeCopy(point());
-            if (facts != null) facts.stop();
-            facts = CopyFacts.fill(tv, copies, this::factsCame);
+            List<Catalog.Play> merged = CopiesAhead.merge(copies, found, cover.sourceAt());
+            boolean changed = !CopiesAhead.same(copies, merged);
+            boolean firstTime = copies.isEmpty();
+            copies.clear();
+            copies.addAll(merged);
+            if (changed || firstTime) {
+                cover.sources(copies);
+                resumeCopy(point());
+            }
+            // The playlists' copies are the same objects in every answer (merge), and only theirs have facts to read:
+            // read once, from the first answer on.
+            if (firstTime) {
+                if (facts != null) facts.stop();
+                facts = CopyFacts.fill(tv, copies, this::factsCame);
+            }
         });
     }
 
-    /** More is known of the copies: their rows again, the best first by what they really are. */
+    /** More is known of the copies: their rows again, the best first by what they really are (none moved above the remote). */
     private void factsCame() {
-        CopyFacts.rank(copies);
+        List<Catalog.Play> ranked = new ArrayList<>(copies);
+        CopyFacts.rank(ranked);
+        List<Catalog.Play> merged = CopiesAhead.merge(copies, ranked, cover.sourceAt());
+        copies.clear();
+        copies.addAll(merged);
         cover.sources(copies);
         resumeCopy(point());
     }
