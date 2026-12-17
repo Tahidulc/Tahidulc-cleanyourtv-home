@@ -795,6 +795,8 @@ final class Editorial extends View {
 
     @Override protected void onDraw(Canvas c) {
         draws++;
+        missing = 0;
+        cardsDrawn = 0;
         int w = getWidth(), h = getHeight();
         boolean moving = ground.draw(c, w, h);
         moving |= y.step();
@@ -832,8 +834,19 @@ final class Editorial extends View {
             if (here) drawInfo(c, top, Math.min(words, Math.round(255 * fade)));
         }
         if (hero.isEmpty() && rows.isEmpty()) drawNote(c);
+        if (cardsDrawn > 0 && missing == 0 && allPictures != null) {
+            // Every card in sight drawn with its picture (RowClock: how long the family waited for the page whole).
+            Runnable r = allPictures;
+            allPictures = null;
+            r.run();
+        }
         if (moving) postInvalidateOnAnimation();
     }
+
+    /** Told once, the first frame every card in sight is drawn with its picture (RowClock). */
+    Runnable allPictures;
+    /** This frame: the cards drawn, and those drawn still waiting for their picture. */
+    private int cardsDrawn, missing;
 
     // ---- the carousel -------------------------------------------------------------------------------------------------
 
@@ -887,6 +900,8 @@ final class Editorial extends View {
         if (up > 0.001f) c.scale(1f + 0.018f * up, 1f + 0.018f * up, x + w / 2f, y + h / 2f);
         r.set(x, y, x + w, y + h);
         Bitmap b = card.wide.isEmpty() ? null : Pics.get(card.wide, Math.round(w), Math.round(h), Pics.FACE, redraw);
+        cardsDrawn++;
+        if (b == null && !card.wide.isEmpty() && !Pics.failed(card.wide)) missing++;
         float k = (here ? 0.7f + 0.3f * Math.min(1f, up) : 0.5f) * alpha / 255f;
         // Under a card drawn whole and opaque, the shadow's middle it hides is left out (only its foot shows past it).
         if (alpha >= 255) Shadows.underSolid(c, r, rad, Look07.SH_HERO, k);
@@ -1205,6 +1220,11 @@ final class Editorial extends View {
         }
         Bitmap poster = (g < 0.999f || wide == null) && !card.poster.isEmpty()
                 ? Pics.get(card.poster, Math.round(pw), Math.round(h), Pics.CROP, redraw) : null;
+        cardsDrawn++;
+        if (poster == null && wide == null && (!card.poster.isEmpty() && !Pics.failed(card.poster)
+                || !card.wide.isEmpty() && !Pics.failed(card.wide))) {
+            missing++;
+        }
         if ((poster != null || wide != null) && firstPicture != null) {
             // The page's first picture drawn (RowClock: how long the family waited for one).
             Runnable r = firstPicture;

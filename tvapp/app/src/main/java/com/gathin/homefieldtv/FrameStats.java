@@ -23,7 +23,9 @@ import java.util.Map;
  *
  * n: frames drawn that minute (the app draws only while something moves or changes); p50 and p95: the median and the
  * 95th percentile frame time, ms; over20: the share of frames over 20 ms (a frame missed at 50 a second); gpu95: the
- * graphics chip's 95th percentile (Android 12 and later). The first frames of moving also tell Motion whether Automatic
+ * graphics chip's 95th percentile (Android 12 and later). Frames drawn while a card's trailer is up (its WebView's video
+ * redraws the window each of its frames) are kept apart, under the screen's name and "Trailer" (HomeTrailer), so a
+ * page's own moving is read on its own. The first frames of moving also tell Motion whether Automatic
  * should be Lite on this TV. Frames are recorded off the main thread; nothing is made per frame on it.
  */
 final class FrameStats {
@@ -61,6 +63,8 @@ final class FrameStats {
     private static final Map<String, Stats> SCREENS = new LinkedHashMap<>();
     /** The screen on top's name (the main thread sets it as screens change). */
     private static volatile String screen = "Home";
+    /** A card's trailer window is up (Trailer, main thread): the frames go under the screen's name and "Trailer". */
+    private static volatile boolean trailer;
     private static HandlerThread thread;
     private static long startedAt;
     /** The first frames of moving, for Motion: their times, how many so far. */
@@ -86,6 +90,16 @@ final class FrameStats {
     /** The screen on top now (TvActivity, as screens change). */
     static void on(Screen s) {
         screen = nameOf(s);
+    }
+
+    /** A card's trailer window up or gone (Trailer). */
+    static void trailer(boolean up) {
+        trailer = up;
+    }
+
+    /** Pure: the name a frame is kept under: the screen's, and "Trailer" after it while a trailer's window is up. */
+    static String tagged(String screen, boolean trailerUp) {
+        return trailerUp ? screen + "Trailer" : screen;
     }
 
     /** The screen's name in the log: a tab's own name, else its class's without "Screen" (kept by the build's rules). */
@@ -130,8 +144,10 @@ final class FrameStats {
         float gpuMs = Build.VERSION.SDK_INT >= 31 ? m.getMetric(FrameMetrics.GPU_DURATION) / 1e6f : -1f;
         // A frame that waited for the chip shows in the next one's total; the slower of the two is the frame's time.
         float t = Math.max(ms, gpuMs);
-        add(screen, t, gpuMs);
-        if (Motion.measuring() && android.os.SystemClock.uptimeMillis() - startedAt > SETTLE_MS) {
+        boolean tr = trailer;
+        add(tagged(screen, tr), t, gpuMs);
+        // (A trailer's video frames say nothing of how the TV moves the pages: not told to Motion.)
+        if (!tr && Motion.measuring() && android.os.SystemClock.uptimeMillis() - startedAt > SETTLE_MS) {
             first[firstN++] = t;
             if (firstN == FIRST) {
                 float[] s = first.clone();
