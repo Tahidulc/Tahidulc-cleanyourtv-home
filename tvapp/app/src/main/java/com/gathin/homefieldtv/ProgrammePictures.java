@@ -771,7 +771,7 @@ final class ProgrammePictures {
         final long t0 = System.currentTimeMillis();
         final Set<Key> left = new HashSet<>();
         final int loads0 = Pics.loads, net0 = Pics.fetched;
-        final long bytes0 = Pics.fetchedBytes;
+        final long bytes0 = Pics.fetchedBytes, decode0 = Pics.decodeNs.get(), wait0 = Pics.decodeWaitNs.get();
         int total, atOnce;
         long knownMs = -1;
 
@@ -796,12 +796,20 @@ final class ProgrammePictures {
                         return;
                     }
                     long shown = System.currentTimeMillis() - t0;
-                    MemLog.note(app, String.format(Locale.ROOT, "pictures screen=%d at-once=%d found=%.2fs shown=%.2fs read=%d fetched=%d/%dKB %s",
-                            total, atOnce, knownMs / 1000.0, shown / 1000.0, Pics.loads - loads0, Pics.fetched - net0,
-                            (Pics.fetchedBytes - bytes0) / 1024, sources));
+                    int read = Pics.loads - loads0;
+                    // decode: each picture's decode on average (ms); waited: for a decode's place (Pics.DECODES at once).
+                    MemLog.note(app, String.format(Locale.ROOT, "pictures screen=%d at-once=%d found=%.2fs shown=%.2fs read=%d fetched=%d/%dKB decode=%dms waited=%dms %s",
+                            total, atOnce, knownMs / 1000.0, shown / 1000.0, read, Pics.fetched - net0,
+                            (Pics.fetchedBytes - bytes0) / 1024, perRead(Pics.decodeNs.get() - decode0, read),
+                            perRead(Pics.decodeWaitNs.get() - wait0, read), sources));
                 }
             }, 100);
         }
+    }
+
+    /** Pure: ns spent over n reads, as ms a read (0 for none). */
+    static long perRead(long ns, int n) {
+        return n <= 0 ? 0 : Math.max(0, ns) / n / 1_000_000L;
     }
 
     /**

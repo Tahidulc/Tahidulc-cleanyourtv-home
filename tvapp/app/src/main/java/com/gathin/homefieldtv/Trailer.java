@@ -576,6 +576,8 @@ final class Trailer {
         box.setAlpha(0f);
         box.setVisibility(View.VISIBLE);
         host.window(true);
+        // Its frames kept apart from the page's own (FrameStats: the video redraws the window each of its frames).
+        FrameStats.trailer(true);
     }
 
     private void fadeIn() {
@@ -590,6 +592,7 @@ final class Trailer {
         if (box == null || box.getVisibility() != View.VISIBLE) return;
         host.showing(false);
         host.window(false);
+        FrameStats.trailer(false);
         box.animate().cancel();
         if (fade && box.getAlpha() > 0.01f && !Motion.lite() && !Exec.inline) {
             box.animate().alpha(0f).setDuration(ms).withEndAction(() -> {

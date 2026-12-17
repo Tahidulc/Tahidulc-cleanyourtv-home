@@ -258,7 +258,29 @@ final class Pics {
         return Logos.mode();
     }
 
-    private static final int THREADS = 3, QUEUE = 48, PREFETCH = 24;
+    private static final int QUEUE = 48, PREFETCH = 24;
+    /**
+     * The picture threads, and how many of them may decode at once: a picture fetched from the network holds its thread
+     * while it waits on the server (no core), so the threads are more than the decodes (DECODES, a share of the cores);
+     * pictures on disk are read while others are still on their way, the fetches running side by side but bounded.
+     */
+    static final int THREADS = threads(Runtime.getRuntime().availableProcessors()),
+            DECODES = decodes(Runtime.getRuntime().availableProcessors());
+    private static final java.util.concurrent.Semaphore DECODING = new java.util.concurrent.Semaphore(DECODES);
+
+    /** Pure: the picture threads for a TV with this many cores: five (two more than the decodes), never fewer than four. */
+    static int threads(int cores) {
+        return decodes(cores) + 2;
+    }
+
+    /** Pure: the pictures decoded at once: a core left for the screen and the stream, two at least, three at most. */
+    static int decodes(int cores) {
+        return Math.max(2, Math.min(3, cores - 1));
+    }
+
+    /** For the memory log: the time spent decoding pictures (ns), all threads together, and waiting to (ns). */
+    static final java.util.concurrent.atomic.AtomicLong decodeNs = new java.util.concurrent.atomic.AtomicLong(),
+            decodeWaitNs = new java.util.concurrent.atomic.AtomicLong();
     /** Light: what a screen expects next is read a few ahead only (a card or two either side), not a whole row. */
     static final int PREFETCH_LIGHT = 8;
     /** Light: a poster or backdrop (CROP, at least LIGHT_MIN px across) read at this share of the size it is drawn. */
@@ -739,8 +761,20 @@ final class Pics {
         loads++;
         boolean timed = PerfMarks.pic();
         long t0 = timed ? System.nanoTime() : 0;
+        // The bytes are here (on disk or fetched): decoded once a decode's place is free (DECODES at once).
+        long w0 = System.nanoTime();
+        boolean gated = !Exec.inline;
+        if (gated) DECODING.acquireUninterruptibly();
+        long d0 = System.nanoTime();
+        decodeWaitNs.addAndGet(d0 - w0);
         try {
-            Bitmap b = decode(src, url, w, h, mode, strict, copyTo);
+            Bitmap b;
+            try {
+                b = decode(src, url, w, h, mode, strict, copyTo);
+            } finally {
+                decodeNs.addAndGet(System.nanoTime() - d0);
+                if (gated) DECODING.release();
+            }
             if (b == null && fromCopy != null && fromCopy.delete()) {
                 // A smaller copy that can't be read (cut short): gone, and the picture read as it came (once: no copy now).
                 return one(url, w, h, mode, strict);
