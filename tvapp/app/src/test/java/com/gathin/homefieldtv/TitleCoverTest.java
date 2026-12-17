@@ -604,4 +604,71 @@ public class TitleCoverTest {
         assertFalse(s.trailerCard().busy());
         assertEquals(0f, c.widened(), 0.01f);
     }
+
+    /** The cover drawn once (its veil looked at). */
+    private static void drawCover(CoverPage c) {
+        android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(1920, 1080, android.graphics.Bitmap.Config.ARGB_8888);
+        c.draw(new android.graphics.Canvas(b));
+        b.recycle();
+    }
+
+    @Test public void thePageBehindAPlayingTrailerBlursAndItsWindowLiftsOutOfIt() {
+        start(false);
+        TitleScreen s = open(LANTERN);
+        CoverPage c = s.cover();
+        rest(Trailer.REST_MS + 100);
+        assertFalse("nothing before it plays", c.veiled());
+        assertEquals(1f, s.trailerCard().windowScale(), 0f);
+        TrailerTest.plays(stub, 150f);
+        drawCover(c);
+        // Shown: lifted to 1.06 (its window and the card's shadow), the page behind blurred once, the rows kept sharp.
+        assertEquals(TrailerVeil.LIFT, s.trailerCard().windowScale(), 1e-4f);
+        assertTrue(c.liftIn());
+        assertTrue(c.veiled());
+        assertTrue(c.blurMade());
+        assertTrue(c.veilIn());
+        // Up on the buttons (part of the page behind) the page is sharp again, the trailer on.
+        press(KeyEvent.KEYCODE_DPAD_UP);
+        drawCover(c);
+        assertFalse(c.veiled());
+        assertFalse(c.veilIn());
+        assertTrue("still lifted while it plays", c.liftIn());
+        assertEquals(Trailer.SHOWN, s.trailerCard().state());
+        press(KeyEvent.KEYCODE_DPAD_DOWN);
+        drawCover(c);
+        assertTrue("back on the rows: blurred again", c.veilIn());
+        // It ends: the veil and the lift go back.
+        stub.l.ended();
+        drawCover(c);
+        assertFalse(c.veilIn());
+        assertFalse(c.liftIn());
+        assertEquals(1f, s.trailerCard().windowScale(), 0f);
+    }
+
+    @Test public void blurBehindTrailerOffKeepsThePageSharpAndStillLifts() {
+        start(false);
+        com.gathin.homefieldtv.prefs.TrailerPrefs.setBlur(app, false);
+        try {
+            TitleScreen s = open(LANTERN);
+            CoverPage c = s.cover();
+            rest(Trailer.REST_MS + 100);
+            TrailerTest.plays(stub, 150f);
+            drawCover(c);
+            assertFalse(c.veiled());
+            assertFalse(c.veilIn());
+            assertFalse(c.blurMade());
+            assertTrue(c.liftIn());
+            assertEquals(TrailerVeil.LIFT, s.trailerCard().windowScale(), 1e-4f);
+            // The setting's row, next to the trailers' own.
+            List<RowList.Row> rows = new ArrayList<>();
+            HomeSettings.rows(tv.get(), rows);
+            boolean found = false;
+            for (RowList.Row r : rows) found |= "home:blur".equals(r.tag);
+            assertTrue(found);
+            assertTrue(HomeSettings.chosen(tv.get(), "home:blur"));
+            assertTrue(com.gathin.homefieldtv.prefs.TrailerPrefs.blur(app));
+        } finally {
+            com.gathin.homefieldtv.prefs.TrailerPrefs.setBlur(app, true);
+        }
+    }
 }

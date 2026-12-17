@@ -52,7 +52,10 @@ import java.util.List;
  * again), the poster widens into a 16:9 card on its own middle and the trailer plays in it (Trailer, its one window over
  * the card, with the sound as Settings say), playing on while the remote goes along the rows and buttons. It stops and
  * the poster comes back when it ends, as anything is played, as the remote goes down the page, as the page goes and as
- * anything comes over it; it starts again only when the page is shown again.
+ * anything comes over it; it starts again only when the page is shown again. As it is shown its window lifts out of the
+ * page (to 1.06, a soft shadow and glow under it) and, with Blur behind trailer on, everything but the card and the rows
+ * from PLAY FROM down blurs and dims behind it over 320 ms (CoverPage's veil: one blurred picture, TrailerVeil); the
+ * remote up on the buttons, or the trailer going, brings the page back sharp.
  *
  * <p>TMDB's logo, cast and seasons' colours come when it has answered (kept on the TV after, so the page has them at
  * once next time).
@@ -124,6 +127,8 @@ final class TitleScreen extends Screen implements TitlePage.Host, Trailer.Host {
         page = new TitlePage(tv, this, cover);
         f.addView(page, new FrameLayout.LayoutParams(-1, -1));
         trailer = new Trailer(tv, f, this);
+        // Its window lifts out of the page as it is shown, the page behind blurring (CoverPage's veil, TrailerVeil).
+        trailer.lift(TrailerVeil.LIFT);
         details = Catalog.get(tv).cachedDetails(title);
         fill();
         if (details == null) ask();

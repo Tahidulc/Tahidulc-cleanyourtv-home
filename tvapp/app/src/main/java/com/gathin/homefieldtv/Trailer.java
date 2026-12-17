@@ -177,6 +177,9 @@ final class Trailer {
     private FrameLayout box;
     /** The view the window goes just under (the carousel's words over its trailer), or null: on top. */
     private View above;
+    /** How far the window lifts as it is shown (1: not at all; the title page's card: TrailerVeil.LIFT). */
+    private float lift = 1f;
+    private static final android.animation.TimeInterpolator EASE = TrailerVeil::ease;
     private Player player;
     private Object card;
     private List<String> keys;
@@ -345,6 +348,19 @@ final class Trailer {
         return box == null ? 0f : box.getAlpha();
     }
 
+    /**
+     * The window lifts to s of its size (about its middle) as it is shown and settles back as it goes (the title page's
+     * card: TrailerVeil.LIFT; 1, as it comes: not at all). Only the window's own view is scaled, never the video's surface.
+     */
+    void lift(float s) {
+        lift = Math.max(1f, s);
+    }
+
+    /** Tests: the window's size now (1: not lifted). */
+    float windowScale() {
+        return box == null ? 1f : box.getScaleX();
+    }
+
     // ---- playing --------------------------------------------------------------------------------------------------
 
     private void start() {
@@ -460,8 +476,12 @@ final class Trailer {
         if (player != null) player.sound(false, FADE_OUT_MS);
         if (box != null) {
             box.animate().cancel();
-            if (Motion.lite() || Exec.inline) box.setAlpha(0f);
-            else box.animate().alpha(0f).setDuration(FADE_OUT_MS).start();
+            if (Motion.lite() || Exec.inline) {
+                box.setAlpha(0f);
+                scale(1f);
+            } else {
+                box.animate().alpha(0f).scaleX(1f).scaleY(1f).setDuration(FADE_OUT_MS).start();
+            }
         }
         host.showing(false);
         h.removeCallbacks(timeout);
@@ -574,6 +594,7 @@ final class Trailer {
         p.fit(fit(w, ht, CROP, Ui.f(layout)), full ? 0f : host.corner());
         box.animate().cancel();
         box.setAlpha(0f);
+        scale(1f);
         box.setVisibility(View.VISIBLE);
         host.window(true);
         // Its frames kept apart from the page's own (FrameStats: the video redraws the window each of its frames).
@@ -584,8 +605,22 @@ final class Trailer {
         if (box == null) return;
         host.showing(true);
         box.animate().cancel();
-        if (Motion.lite() || Exec.inline) box.setAlpha(1f);
-        else box.animate().alpha(1f).setDuration(FADE_IN_MS).start();
+        if (Motion.lite() || Exec.inline) {
+            box.setAlpha(1f);
+            scale(lift);
+        } else if (lift != 1f) {
+            // Lifting out of the page as it fades in (TrailerVeil's ease, so the card's shadow under it keeps pace).
+            box.animate().alpha(1f).scaleX(lift).scaleY(lift).setInterpolator(EASE).setDuration(FADE_IN_MS).start();
+        } else {
+            box.animate().alpha(1f).setDuration(FADE_IN_MS).start();
+        }
+    }
+
+    /** The window's size (about its middle). */
+    private void scale(float s) {
+        if (box == null) return;
+        box.setScaleX(s);
+        box.setScaleY(s);
     }
 
     private void hide(boolean fade, long ms) {
@@ -595,11 +630,12 @@ final class Trailer {
         FrameStats.trailer(false);
         box.animate().cancel();
         if (fade && box.getAlpha() > 0.01f && !Motion.lite() && !Exec.inline) {
-            box.animate().alpha(0f).setDuration(ms).withEndAction(() -> {
+            box.animate().alpha(0f).scaleX(1f).scaleY(1f).setDuration(ms).withEndAction(() -> {
                 if (state != LOADING && state != SHOWN) box.setVisibility(View.INVISIBLE);
             }).start();
         } else {
             box.setAlpha(0f);
+            scale(1f);
             box.setVisibility(View.INVISIBLE);
         }
     }
