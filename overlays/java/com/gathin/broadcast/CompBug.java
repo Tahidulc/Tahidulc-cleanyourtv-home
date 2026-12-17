@@ -86,7 +86,12 @@ public final class CompBug {
          * Apple tvOS Liquid Glass (LiquidGlassBoard): the stacked layout in faked frosted glass on an opaque ground, its rows
          * rounded panels apart in their kits' colours, rims and lines of light, the clock in a dark frosted tab.
          */
-        LIQUID_GLASS("Apple tvOS Liquid Glass", StackedBoard.TALL);
+        LIQUID_GLASS("Apple tvOS Liquid Glass", StackedBoard.TALL),
+        /**
+         * Official Broadcast Satin (SatinBoard): the stacked layout in the kits' own colours with a faint satin sheen, a
+         * metallic silver-white frame, a white rule before the score, the clock's tab matte black.
+         */
+        BROADCAST_SATIN("Official Broadcast Satin", StackedBoard.TALL);
 
         public final String label;
         /** How much taller than one row it is drawn. */
@@ -273,7 +278,7 @@ public final class CompBug {
             case DUO: return new int[]{0xFF080A10, INK, 0xFFB9BFCC, VIOLET};
             case LED: return new int[]{0xFF050505, AMBER, 0xFFC98A1A, LED_RED};
             case TILES: case TILES_V2: case STACK_CARD: case BROADCAST_BAR: case TEAM_CAPSULE: case SKY_STACK: case SKY_RIBBON:
-            case CYBER_GLASS: case SWISS: case SKY_STUDIO: case TNT_PRIME: case LIQUID_GLASS:
+            case CYBER_GLASS: case SWISS: case SKY_STUDIO: case TNT_PRIME: case LIQUID_GLASS: case BROADCAST_SATIN:
                 return new int[]{0xFF14161F, INK, 0xFFB3B9C9, VIOLET};
             case LIGUE1: default: return new int[]{0xFF121418, INK, 0xFFB9BDC5, 0xFF2654D8};
         }
@@ -734,7 +739,7 @@ public final class CompBug {
             }
             case TILES: return new float[]{u * TILES_PAD, u, tilesPanel(d, u), u, u * TILES_PAD};
             case TILES_V2: case STACK_CARD: case BROADCAST_BAR: case TEAM_CAPSULE: case SKY_STACK: case SKY_RIBBON: return kitBoards().segs(k, d, u);
-            case CYBER_GLASS: case SWISS: case SKY_STUDIO: case TNT_PRIME: case LIQUID_GLASS: return stacked(k).segs(d, u * tall(k));
+            case CYBER_GLASS: case SWISS: case SKY_STUDIO: case TNT_PRIME: case LIQUID_GLASS: case BROADCAST_SATIN: return stacked(k).segs(d, u * tall(k));
             case LED: {
                 float pad = u * 0.26f, gap = u * 0.3f;
                 float code = Math.max(lw(d.home, u * 0.44f, mono, W760, 0.12f), lw(d.away, u * 0.44f, mono, W760, 0.12f));

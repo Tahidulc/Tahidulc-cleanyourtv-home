@@ -90,7 +90,8 @@ public final class KitBoards {
         return k == CompBug.Kind.CYBER_GLASS || k == CompBug.Kind.SWISS
                 || k == CompBug.Kind.SKY_STUDIO
                 || k == CompBug.Kind.TNT_PRIME
-                || k == CompBug.Kind.LIQUID_GLASS;
+                || k == CompBug.Kind.LIQUID_GLASS
+                || k == CompBug.Kind.BROADCAST_SATIN;
     }
 
     /**

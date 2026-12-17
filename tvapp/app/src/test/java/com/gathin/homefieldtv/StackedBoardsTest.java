@@ -56,9 +56,9 @@ import java.util.Locale;
 @Config(sdk = 34, qualifiers = "w1920dp-h1080dp-land-mdpi")
 public class StackedBoardsTest {
     /** The stacked boards, and the folder name each one's previews go in. */
-    static final BoardBug.Style[] STYLES = {BoardBug.Style.CYBER_GLASS, BoardBug.Style.SWISS, BoardBug.Style.SKY_STUDIO, BoardBug.Style.TNT_PRIME, BoardBug.Style.LIQUID_GLASS};
-    static final String[] FOLDERS = {"cyber-glass", "swiss", "styles4/sky-sports-studio", "styles4/tnt-sports-primetime", "styles4/apple-tvos-liquid-glass"};
-    static final String[] LABELS = {"Holographic Cyber Glass", "Swiss Minimalist", "Sky Sports Studio", "TNT Sports Primetime", "Apple tvOS Liquid Glass"};
+    static final BoardBug.Style[] STYLES = {BoardBug.Style.CYBER_GLASS, BoardBug.Style.SWISS, BoardBug.Style.SKY_STUDIO, BoardBug.Style.TNT_PRIME, BoardBug.Style.LIQUID_GLASS, BoardBug.Style.BROADCAST_SATIN};
+    static final String[] FOLDERS = {"cyber-glass", "swiss", "styles4/sky-sports-studio", "styles4/tnt-sports-primetime", "styles4/apple-tvos-liquid-glass", "styles4/official-broadcast-satin"};
+    static final String[] LABELS = {"Holographic Cyber Glass", "Swiss Minimalist", "Sky Sports Studio", "TNT Sports Primetime", "Apple tvOS Liquid Glass", "Official Broadcast Satin"};
     private static final int SW = 1920, SH = 1080;
 
     private ActivityController<TvActivity> tv;
@@ -161,6 +161,33 @@ public class StackedBoardsTest {
             save(onPitch(drawn(white, white.natural(bh), bh)), new File(out, "f-white-kit-two-figures.png"));
             // (d) a pop-up on screen in the board's look, and a pop-out from the board
             popUps(s, out);
+        }
+        overview(new File(dir, "styles4"));
+    }
+
+    /** One sheet of every stacked board side by side (the same game, 45:00 +6), each named under it. */
+    private void overview(File out) throws Exception {
+        assertTrue(out.isDirectory() || out.mkdirs());
+        int bh = 150, cols = 3, rows = (STYLES.length + cols - 1) / cols, cw = 560, ch = 300;
+        Bitmap sheet = Bitmap.createBitmap(cw * cols, ch * rows, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(sheet);
+        c.drawColor(0xFF2E7A38);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(0xFF2A7134);
+        for (int x = 0; x < sheet.getWidth(); x += 120) c.drawRect(x, 0, x + 60, sheet.getHeight(), p);
+        p.setColor(0xFFFFFFFF);
+        p.setTextSize(22f);
+        p.setFakeBoldText(true);
+        p.setShadowLayer(3f, 0f, 1f, 0xCC000000);
+        for (int i = 0; i < STYLES.length; i++) {
+            BoardBug b = premier(STYLES[i]);
+            Bitmap one = drawn(b, b.natural(bh), bh);
+            int x = (i % cols) * cw, y = (i / cols) * ch;
+            c.drawBitmap(one, x + (cw - one.getWidth()) / 2f, y + 30, null);
+            c.drawText(LABELS[i], x + (cw - p.measureText(LABELS[i])) / 2f, y + ch - 50, p);
+        }
+        try (FileOutputStream o = new FileOutputStream(new File(out, "overview.jpg"))) {
+            sheet.compress(Bitmap.CompressFormat.JPEG, 92, o);
         }
     }
 

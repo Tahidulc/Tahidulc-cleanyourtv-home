@@ -17,6 +17,7 @@ final class StackedLooks {
             case SKY_STUDIO: return new SkyStudioBoard(c);
             case TNT_PRIME: return new TntBoard(c);
             case LIQUID_GLASS: return new LiquidGlassBoard(c);
+            case BROADCAST_SATIN: return new SatinBoard(c);
             case CYBER_GLASS: default: return new CyberGlass(c);
         }
     }
@@ -54,6 +55,8 @@ final class StackedLooks {
                 return new Pop("tnt_prime", k.label, "Outfit", TntBoard.GRAPHITE_FOOT, TntBoard.OBSIDIAN, 0xFFB5B9C1, 4f, 0f);
             case LIQUID_GLASS:
                 return new Pop("liquid_glass", k.label, "Outfit", LiquidGlassBoard.BASE_TOP, LiquidGlassBoard.BASE_FOOT, 0xFFC3CAD6, 18f, 0.2f);
+            case BROADCAST_SATIN:
+                return new Pop("broadcast_satin", k.label, "Outfit", 0xFF16171A, SatinBoard.BLACK, 0xFFC9CED6, 4f, 0.12f);
             case CYBER_GLASS: default:
                 return new Pop("cyber_glass", k.label, "Outfit", CyberGlass.BASE_TOP, CyberGlass.BASE_FOOT, 0xFFB8C6DA, 12f, 0.24f);
         }

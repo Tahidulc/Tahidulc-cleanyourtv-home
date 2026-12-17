@@ -73,7 +73,7 @@ public class CompBugTest {
             }
             assertTrue(!k.label.isEmpty());
         }
-        assertEquals(37, CompBug.Kind.values().length);
+        assertEquals(38, CompBug.Kind.values().length);
     }
 
     @Test
