@@ -734,7 +734,10 @@ public final class TvActivity extends Activity {
         h.removeCallbacks(afterChannel);
         h.removeCallbacks(catalogueSleep);
         h.removeCallbacks(catalogueWake);
+        // A closed (or recreated) screen's sleep timer does not go off later, and its first-start check is let go.
+        h.removeCallbacks(sleep);
         FrameStats.stop(this);
+        Library.get(this).removeListener(quickCheck);
         Library.get(this).removeListener(channels);
         Catalog.get(this).removeListener(catalog);
         Updates.removeListener(updates);
