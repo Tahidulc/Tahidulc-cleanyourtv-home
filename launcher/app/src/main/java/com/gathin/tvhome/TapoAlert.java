@@ -248,7 +248,7 @@ final class TapoAlert {
                     boolean clean = s.look();
                     picture.animate().alpha(clean ? 1f : 0f).setDuration(250).start();
                     if (icon != null) icon.animate().alpha(clean ? 0f : 1f).setDuration(250).start();
-                    main.postDelayed(lookAgain[0], clean ? 2_000 : 150);
+                    main.postDelayed(lookAgain[0], clean ? 700 : 150);
                 };
                 main.postDelayed(lookAgain[0], 300);
             }

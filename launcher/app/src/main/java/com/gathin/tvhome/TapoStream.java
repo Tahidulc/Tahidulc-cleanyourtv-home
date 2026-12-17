@@ -131,9 +131,10 @@ final class TapoStream {
     }
 
     /**
-     * A look at the picture as it shows now: true when it is clean. A frame with the decoder's green padding to its right
-     * and below (some TVs' decoders, a TCL's among them) is zoomed to its real picture for the next look; a padded look
-     * that is still not clean starts measuring again from the whole frame.
+     * A look at the picture: true when its real part is clean. The copy a TextureView gives is the decoder's whole frame,
+     * without the view's zoom; some decoders (the Streamer's MediaTek one) hand frames bigger than the camera's picture,
+     * the picture in the top-left corner and the rest green, and only for a while. Each look measures where the picture
+     * ends and zooms the view to exactly that, so the zoom follows the frames back to whole as soon as they are.
      */
     boolean look() {
         if (player == null || !view.isAvailable()) return false;
@@ -143,28 +144,21 @@ final class TapoStream {
             if (b == null) return false;
             int[] px = new int[64 * 36];
             b.getPixels(px, 0, 64, 0, 0, 64, 36);
-            if (TapoRules.cleanFrame(px)) return true;
-            if (padX < 1f || padY < 1f) {
-                // Some TVs' copies of the picture leave the view's zoom out (the screen has it): still padded the same
-                // way, its real part is looked at on its own.
-                float[] again = TapoRules.pictureBox(px, 64, 36);
-                if (Math.abs(again[0] - padX) < 0.07f && Math.abs(again[1] - padY) < 0.07f) {
-                    return TapoRules.cleanFrame(TapoRules.corner(px, 64, 36, padX, padY));
-                }
-                padX = padY = 1f;
-            } else {
-                float[] box = TapoRules.pictureBox(px, 64, 36);
+            float[] box = TapoRules.pictureBox(px, 64, 36);
+            if (Math.abs(box[0] - padX) > 0.02f || Math.abs(box[1] - padY) > 0.02f) {
                 padX = box[0];
                 padY = box[1];
                 if (padX < 1f || padY < 1f) Log.i(TAG, who + ": padded frame, picture " + Math.round(padX * 100) + "% x " + Math.round(padY * 100) + "%");
+                else Log.i(TAG, who + ": whole frame again");
+                crop();
             }
-            crop();
-            return false;
+            return TapoRules.cleanFrame(padX < 1f || padY < 1f ? TapoRules.corner(px, 64, 36, padX, padY) : px);
         } catch (RuntimeException e) {
             return false;
         } finally {
             if (b != null) b.recycle();
         }
+    }
     }
 
     private void noPicture() {

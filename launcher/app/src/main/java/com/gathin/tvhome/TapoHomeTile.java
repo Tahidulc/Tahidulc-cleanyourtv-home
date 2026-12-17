@@ -322,7 +322,7 @@ final class TapoHomeTile {
      * unclean looks in a row and the last picture covers it again until it is clean.
      */
     static final long REVEAL_FIRST_MS = 300, REVEAL_EVERY_MS = 120, REVEAL_MAX_MS = 4_000, REVEAL_SLOW_MS = 600,
-            WATCH_MS = 2_000;
+            WATCH_MS = 700;
     private int unclean;
     private final Runnable watch = this::watchStep;
     private long revealAt;
