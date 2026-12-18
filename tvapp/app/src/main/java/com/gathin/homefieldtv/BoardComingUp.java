@@ -2,6 +2,9 @@ package com.gathin.homefieldtv;
 
 import com.gathin.broadcast.ComingUp;
 import com.gathin.broadcast.ComingUpArt;
+import com.gathin.broadcast.ComingUpCollage;
+import com.gathin.broadcast.ComingUpCollageArt;
+import com.gathin.broadcast.ComingUpCollageView;
 import com.gathin.broadcast.ComingUpPhotos;
 import com.gathin.broadcast.ComingUpView;
 import com.gathin.homefieldtv.engine.Channel;
@@ -9,6 +12,7 @@ import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.sports.Game;
 import com.gathin.homefieldtv.sports.SportsData;
 
+import java.time.ZoneId;
 import java.util.Collections;
 import java.util.List;
 
@@ -19,6 +23,10 @@ import java.util.List;
  * menu's "Coming up pop-ups"). Left and Right choose, OK sets a reminder (or watches a game on now), Back closes it; it
  * goes by itself after ComingUp.SHOW_MS. Its panels are read off the main thread (ComingUpTv), never as the stream starts.
  * In the poster look ("Coming up look") the first panels' photos are made ready there too, before it comes.
+ *
+ * <p>Once during the match (ComingUpCollage: from 20 minutes in), with the same switch, one game still to come as a
+ * collage poster (ComingUpCollageView) at the family's pop-up place: made off the main thread, only with both its
+ * players' match photos; OK sets its reminder, Back closes it.
  */
 final class BoardComingUp {
     /** What it asks of the board. */
@@ -34,9 +42,16 @@ final class BoardComingUp {
 
         /** The channel playing (its own, when it shows a panel's game). */
         Channel playing();
+
+        /** Where the collage poster goes: the family's pop-up place, clear of the board. */
+        ComingUpCollageView.Place place();
     }
 
     final ComingUpView view;
+    /** The collage poster, once a match. */
+    final ComingUpCollageView collage;
+    private final ComingUpCollage.Gate collageGate = new ComingUpCollage.Gate();
+    private boolean making;
     private final TvActivity tv;
     private final Host host;
     private final ComingUp.Gate gate = new ComingUp.Gate();
@@ -62,6 +77,17 @@ final class BoardComingUp {
                 // nothing to put back: the board's own moments carry on as they were
             }
         });
+        collage = new ComingUpCollageView(tv, true);
+        collage.setPlace(host.place());
+        collage.setHost(new ComingUpCollageView.Host() {
+            @Override public boolean isSet(ComingUp.Panel p) {
+                return ComingUpTv.isSet(tv, p);
+            }
+
+            @Override public void press(ComingUp.Panel p) {
+                ComingUpTv.press(tv, p);
+            }
+        });
     }
 
     /** The look chosen ("Coming up look", set here or synced from the phone): its panels drawn in it. */
@@ -79,12 +105,21 @@ final class BoardComingUp {
         view.setSound(BoardPrefs.swishOn(tv));
         view.setPopSound(BoardPrefs.popSound(tv));
         view.setStill(Motion.light());
+        collage.setSound(BoardPrefs.swishOn(tv));
+        collage.setPopSound(BoardPrefs.popSound(tv));
+        collage.setStill(Motion.light());
+        if (collage.isOut()) {
+            if (!host.clear()) collage.gone();
+            return;
+        }
         if (view.isOut()) {
             if (!host.clear()) view.gone();
             return;
         }
         Game g = host.game();
         if (g == null || reading) return;
+        collageTick(g, now);
+        if (making) return;
         int which = gate.due(g.id, g.state, g.kickoff, now, BoardPrefs.comingUpOn(tv), host.busy() || !host.clear());
         if (which == ComingUp.NONE) return;
         // Once each: nothing to show is shown too.
@@ -92,7 +127,7 @@ final class BoardComingUp {
         reading = true;
         Channel playing = host.playing();
         String watched = SportsData.FOOTBALL + ":" + g.id;
-        boolean poster = view.posterLook();
+        boolean poster = view.posterLook(), collageLook = view.collageLook();
         float k = view.panelK();
         Exec.io(() -> {
             List<ComingUp.Panel> all;
@@ -106,6 +141,8 @@ final class BoardComingUp {
             List<ComingUp.Panel> pick = ComingUp.pick(poster ? ComingUpPhotos.withPhotos(all) : all, Collections.singleton(watched),
                     System.currentTimeMillis(), ComingUp.MAX);
             if (poster && !pick.isEmpty()) ComingUpPhotos.warm(pick, pick.size(), k, ComingUpArt.RING * k);
+            // the collage look: the first panels' collages made here too (a panel whose can't be: in the poster look)
+            if (collageLook && !pick.isEmpty()) com.gathin.broadcast.ComingUpCollages.warm(tv, pick, ComingUp.ACROSS, k);
             Exec.main(() -> {
                 reading = false;
                 Game now2 = host.game();
@@ -115,28 +152,68 @@ final class BoardComingUp {
         });
     }
 
+    /** The collage poster when its time has come: made off the main thread, shown if all is still clear. */
+    private void collageTick(Game g, long now) {
+        if (making || !collageGate.due(g.id, g.state, g.kickoff, now, BoardPrefs.comingUpOn(tv), host.busy() || !host.clear())) return;
+        // Once a match: nothing to show is shown too.
+        collageGate.had(g.id);
+        ComingUpCollageView.Place place = host.place();
+        int fh = place == null ? 0 : place.frameHeight();
+        if (fh <= 0) return;
+        making = true;
+        Channel playing = host.playing();
+        String watched = SportsData.FOOTBALL + ":" + g.id;
+        int pw = ComingUpCollageView.posterWidth(fh);
+        ZoneId zone = ZoneId.systemDefault();
+        Exec.io(() -> {
+            ComingUp.Panel pick = null;
+            android.graphics.Bitmap poster = null;
+            try {
+                long at = System.currentTimeMillis();
+                pick = ComingUpCollage.pick(ComingUpTv.load(tv, playing), watched, at);
+                if (pick != null) poster = ComingUpCollageArt.make(tv, pick, pw, zone);
+            } catch (RuntimeException e) {
+                poster = null;
+            }
+            ComingUp.Panel p = pick;
+            android.graphics.Bitmap b = poster;
+            Exec.main(() -> {
+                making = false;
+                Game now2 = host.game();
+                if (b == null) return;
+                if (now2 == null || !g.id.equals(now2.id) || !host.clear() || host.busy() || view.isOut()
+                        || !collage.show(b, p, ComingUpCollage.label(p, System.currentTimeMillis(), zone))) {
+                    b.recycle();
+                }
+            });
+        });
+    }
+
     /** Up (or going): the rest of the board's moments wait. */
     boolean busy() {
-        return view.isOut();
+        return view.isOut() || collage.isOut();
     }
 
     /** The remote while it is up: Left, Right, Up, Down. */
     boolean key(int code) {
+        if (collage.isOut()) return collage.key(code);
         return view.isOut() && view.key(code);
     }
 
     /** OK while it is up. */
     boolean ok() {
+        if (collage.isOut()) return collage.ok();
         return view.isOut() && view.ok();
     }
 
     /** Back while it is up: away. */
     boolean dismiss() {
-        return view.back();
+        return collage.back() || view.back();
     }
 
     /** Away at once (another channel, the board gone). */
     void gone() {
         view.gone();
+        collage.gone();
     }
 }

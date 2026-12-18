@@ -43,8 +43,8 @@ import java.util.Map;
  */
 final class LoungeView extends View {
     /** Where the remote is: the spotlight, the rows (the shell's bar over the page is TabBar's, not this view's). */
-    static final int SPOT = 1, RESUME = 2, LIVE = 3, RECS = 4;
-    static final String[] LABELS = {"", "", "CONTINUE WATCHING", "LIVE NOW", "RECOMMENDED FOR YOU"};
+    static final int SPOT = 1, RESUME = 2, LIVE = 3, COMING = 4, RECS = 5;
+    static final String[] LABELS = {"", "", "CONTINUE WATCHING", "LIVE NOW", "COMING UP ON YOUR CHANNELS", "RECOMMENDED FOR YOU"};
 
     interface Host {
         /** OK on a card. */
@@ -66,6 +66,8 @@ final class LoungeView extends View {
         Resume.Point point;
         Channel channel;
         Guide.Schedule schedule;
+        /** Coming up on your channels: its game (ComingUp's panel, drawn by ComingUpRow in the look chosen). */
+        com.gathin.broadcast.ComingUp.Panel panel;
         int at = -1;
         String picture = "";
         /** Its picture is a poster (no landscape one known): drawn at the wide card's side on a dark ground. */
@@ -83,7 +85,7 @@ final class LoungeView extends View {
         String nameFit = "", genreFit = "", nextFit = "";
         /** Kept: what it stands for, so the remote keeps its place when the row is made again. */
         Object key() {
-            return channel != null ? channel.key : title != null ? title.key : picture;
+            return panel != null ? panel.key : channel != null ? channel.key : title != null ? title.key : picture;
         }
     }
 
@@ -99,6 +101,12 @@ final class LoungeView extends View {
     static final float SPOT_PIC_W = 1224f;
     static final float WIDE_W = 376f, WIDE_H = 168f, WIDE_GAP = 48f, WIDE_RADIUS = 20f;
     static final float POSTER_W = 276f, POSTER_H = 414f, POSTER_GAP = 40f, POSTER_RADIUS = 18f;
+    /**
+     * Coming up's posters: as tall as Recommended's (ComingUpPoster's shape at COMING_K a design px), the same gap; their
+     * corners the poster's own.
+     */
+    static final float COMING_K = POSTER_H / com.gathin.broadcast.ComingUpArt.H, COMING_W = com.gathin.broadcast.ComingUpArt.W * COMING_K,
+            COMING_RADIUS = com.gathin.broadcast.ComingUpArt.RAD * COMING_K;
     /** A row's label over its cards: from the foot of what is above to its baseline, then to its cards. */
     static final float LABEL_ABOVE = 54f, LABEL_BELOW = 22f;
     /** How much the remote's card grows, and its ring. */
@@ -111,16 +119,20 @@ final class LoungeView extends View {
     static final int RING_GOOD = 0xFF39D98A, RING_MID = 0xFFFFB547, RING_LOW = 0xFFFF5A6A;
 
     private Host host;
-    private final List<Item> spot = new ArrayList<>(), resume = new ArrayList<>(), live = new ArrayList<>(), recs = new ArrayList<>();
+    private final List<Item> spot = new ArrayList<>(), resume = new ArrayList<>(), live = new ArrayList<>(), coming = new ArrayList<>(),
+            recs = new ArrayList<>();
     private int area = SPOT, spotAt;
-    private final int[] rowAt = new int[5];
+    private final int[] rowAt = new int[6];
     private boolean active = true;
     private String note = "", noteWhy = "";
 
     // Motion: the spotlight's place (in cards), each row's slide (design px), the page's rise and the lift.
     private final Glide spotPos = new Glide(Look07.SCROLL_MS + 80, SPOT_W + SPOT_GAP), rise = new Glide(Look07.SCROLL_MS + 40),
             lift = new Glide(Look07.LIFT_MS, 100f);
-    private final Glide[] rowX = {null, null, new Glide(Look07.SCROLL_MS), new Glide(Look07.SCROLL_MS), new Glide(Look07.SCROLL_MS)};
+    private final Glide[] rowX = {null, null, new Glide(Look07.SCROLL_MS), new Glide(Look07.SCROLL_MS), new Glide(Look07.SCROLL_MS),
+            new Glide(Look07.SCROLL_MS)};
+    /** Coming up's panels drawn (the look chosen; as kept on the shelf the moment Home opens), made when first needed. */
+    private ComingUpRow comingRow;
     /** The card lifted now and the one before (its lift going down as the new one's comes up). */
     private Object liftedKey, droppedKey;
 
@@ -180,7 +192,16 @@ final class LoungeView extends View {
         invalidate();
     }
 
-    /** A row (SPOT, RESUME, LIVE, RECS) set anew, the remote kept on the same card where it still is. */
+    /** Coming up's drawing (ComingUpRow: Home's row on the shelf), made the first time it is needed. */
+    ComingUpRow comingRow() {
+        if (comingRow == null) comingRow = new ComingUpRow(getContext(), ComingUpTv.HOME_ROW, () -> {
+            if (comingRow != null) comingRow.picturesCame();
+            invalidate();
+        });
+        return comingRow;
+    }
+
+    /** A row (SPOT, RESUME, LIVE, COMING, RECS) set anew, the remote kept on the same card where it still is. */
     void set(int which, List<Item> items) {
         List<Item> list = list(which);
         Object was = list.isEmpty() ? null : list.get(Math.min(at(which), list.size() - 1)).key();
@@ -238,6 +259,7 @@ final class LoungeView extends View {
             case SPOT: return spot;
             case RESUME: return resume;
             case LIVE: return live;
+            case COMING: return coming;
             default: return recs;
         }
     }
@@ -345,8 +367,8 @@ final class LoungeView extends View {
 
     /** A row's slide (design px) with the remote on card i: still while it is among the first in sight, then along. */
     static float slide(int which, int i) {
-        int inSight = which == RECS ? 4 : 3;
-        float step = which == RECS ? POSTER_W + POSTER_GAP : WIDE_W + WIDE_GAP;
+        int inSight = which == RECS ? 4 : which == COMING ? 4 : 3;
+        float step = which == RECS ? POSTER_W + POSTER_GAP : which == COMING ? COMING_W + POSTER_GAP : WIDE_W + WIDE_GAP;
         return Math.max(0, i - (inSight - 1)) * step;
     }
 
@@ -363,7 +385,7 @@ final class LoungeView extends View {
     }
 
     static float rowH(int which) {
-        return which == RECS ? POSTER_H : WIDE_H;
+        return which == RECS || which == COMING ? POSTER_H : WIDE_H;
     }
 
     /** How far the page rises with the remote on a row: its cards whole above the panel's foot. */
@@ -384,6 +406,9 @@ final class LoungeView extends View {
                 break;
             case RECS:
                 it.nameFit = Ui.fit(it.name, posterNameP, Ui.f(POSTER_W - 32f));
+                break;
+            case COMING:
+                // its poster has its own words
                 break;
             case RESUME:
                 it.nameFit = Ui.fit(it.name.toUpperCase(Locale.getDefault()), spacedP, Ui.f(WIDE_W - 2 * 22f));
@@ -578,9 +603,11 @@ final class LoungeView extends View {
         if (Ui.f(top + h + 20f) < Ui.f(CLIP_T) || Ui.f(top - LABEL_BELOW - 30f) > Ui.f(PANEL_B)) return;
         labelP.setColor(area == which && active ? Look07.L2 : Look07.L3);
         OkKey.text(c, LABELS[which], Ui.f(SPOT_X), Ui.f(top - LABEL_BELOW), labelP);
+        if (which == COMING) comingHint(c, top);
         List<Item> l = list(which);
-        boolean posters = which == RECS;
-        float w = posters ? POSTER_W : WIDE_W, step = w + (posters ? POSTER_GAP : WIDE_GAP), x0 = SPOT_X - rowX[which].value();
+        boolean posters = which == RECS || which == COMING;
+        float w = which == COMING ? COMING_W : posters ? POSTER_W : WIDE_W, step = w + (posters ? POSTER_GAP : WIDE_GAP),
+                x0 = SPOT_X - rowX[which].value();
         int first = Math.max(0, (int) Math.floor((PANEL_L - x0) / step)), last = Math.min(l.size() - 1, (int) Math.ceil((PANEL_R - x0) / step));
         int lifted = -1;
         for (int i = first; i <= last; i++) {
@@ -594,6 +621,10 @@ final class LoungeView extends View {
     }
 
     private void card(Canvas c, int which, Item it, float x, float y) {
+        if (which == COMING) {
+            comingCard(c, it, x, y);
+            return;
+        }
         boolean posters = which == RECS;
         float bw = posters ? POSTER_W : WIDE_W, bh = posters ? POSTER_H : WIDE_H, grow = growOf(which, it);
         float w = bw * grow, h = bh * grow, l = x - (w - bw) / 2f, t = y - (h - bh) / 2f;
@@ -693,6 +724,47 @@ final class LoungeView extends View {
         }
         if (!it.right.isEmpty()) OkKey.text(c, it.right, bx + bw + Ui.f(12f), Type.centred(timeP, cy), timeP);
     }
+
+    /**
+     * A Coming up card: its panel's poster in the look chosen (ComingUpRow: drawn once a state, or as kept on the shelf
+     * till it can be), grown as the others grow, the violet ring round it.
+     */
+    private void comingCard(Canvas c, Item it, float x, float y) {
+        float grow = growOf(COMING, it), w = COMING_W * grow, h = POSTER_H * grow, l = x - (w - COMING_W) / 2f, t = y - (h - POSTER_H) / 2f;
+        r.set(Ui.f(l), Ui.f(t), Ui.f(l + w), Ui.f(t + h));
+        float rad = Ui.f(COMING_RADIUS) * grow;
+        Bitmap b = it.panel == null ? null : comingRow().bitmap(it.panel, BoardPrefs.comingUpLook(getContext()), Ui.f(1f) * COMING_K,
+                false, System.currentTimeMillis());
+        if (b == null || b.isRecycled()) {
+            fill.setColor(0xFF3A3A46);
+            c.drawRoundRect(r, rad, rad, fill);
+        } else {
+            // its bitmap has the ring's room round the poster (ComingUpRow.size): that room left outside the card
+            float pad = com.gathin.broadcast.ComingUpArt.RING / com.gathin.broadcast.ComingUpArt.W * r.width();
+            float padY = com.gathin.broadcast.ComingUpArt.RING / com.gathin.broadcast.ComingUpArt.H * r.height();
+            r2.set(r.left - pad, r.top - padY, r.right + pad, r.bottom + padY);
+            c.drawBitmap(b, null, r2, picP);
+        }
+        if (l + COMING_W < SPOT_X - 1f) {
+            fill.setColor(0x9915151B);
+            c.drawRoundRect(r, rad, rad, fill);
+        }
+        ring(c, COMING, it, r, rad);
+    }
+
+    /** Over Coming up's row at its right: what OK does on the card the remote is on (the OK key drawn as a key). */
+    private void comingHint(Canvas c, float top) {
+        if (!active || area != COMING) return;
+        Item it = current();
+        if (it == null || it.panel == null) return;
+        com.gathin.broadcast.ComingUp.Panel p = it.panel;
+        String hint = p.live ? "[OK]  Watch it on " + p.channel
+                : ComingUpTv.isSet(getContext(), p) ? "[OK]  Take the reminder off" : "[OK]  Remind me before it starts";
+        float gap = Ui.f(6f), hw = OkKey.width(hint, hintP, gap);
+        OkKey.line(c, hint, Ui.f(SPOT_X + SPOT_W) - hw, Ui.f(top - LABEL_BELOW), hintP, gap, 0xFFFFFFFF, 0, 0xFF2B2546);
+    }
+
+    private final TextPaint hintP = Type.paint(15f, Type.MEDIUM, Look07.L3);
 
     /** Continue watching's logo box (design px). */
     static final float LOGO_W = 210f, LOGO_H = 46f;
@@ -807,6 +879,7 @@ final class LoungeView extends View {
     /** The pictures' shaders let go (the page out of sight). */
     void forget() {
         shaders.clear();
+        if (comingRow != null) comingRow.forget();
     }
 
     // ---- what the tests and previews look at --------------------------------------------------------------------------

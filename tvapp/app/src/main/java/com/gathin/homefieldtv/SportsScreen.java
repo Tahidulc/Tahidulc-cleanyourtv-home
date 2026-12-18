@@ -151,11 +151,39 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         if (hub != null) hub.laidOut();
     }
 
-    /** The panels of list the row shows now: in the poster look the ones ready at the row's size (their halves asked for). */
+    /** The row's panels drawn (ComingUpRow: the look chosen, the shelf's at once), made the first time it is needed. */
+    private ComingUpRow comingRow;
+
+    ComingUpRow comingRow() {
+        if (comingRow == null) comingRow = new ComingUpRow(tv, ComingUpTv.SPORTS_ROW, () -> {
+            if (comingRow != null) comingRow.picturesCame();
+            if (hub != null) hub.invalidate();
+        });
+        return comingRow;
+    }
+
+    /**
+     * The panels of list the row shows now: in the poster and collage looks the ones that can be drawn at the row's size
+     * (their halves asked for) or are kept on Coming up's shelf (ComingUpRow.shown).
+     */
     private List<ComingUp.Panel> comingShownOf(List<ComingUp.Panel> list) {
-        if (!ComingUp.poster(BoardPrefs.comingUpLook(tv))) return new ArrayList<>(list);
-        float k = Ui.f(1f) * COMING_K;
-        return com.gathin.broadcast.ComingUpPhotos.ready(list, k, com.gathin.broadcast.ComingUpArt.RING * k);
+        return comingRow().shown(list, BoardPrefs.comingUpLook(tv), Ui.f(1f) * COMING_K);
+    }
+
+    /** Coming up's row at once as the page opens: the panels read a moment ago, else as kept last (ComingUpShelf). */
+    private void comingAtOnce() {
+        if (!comingAll.isEmpty()) {
+            comingAgain();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        List<ComingUp.Panel> had = ComingUpTv.kept(now);
+        if (had.isEmpty()) had = com.gathin.broadcast.ComingUpShelf.panels(tv, now);
+        if (had.isEmpty()) return;
+        comingAll = new ArrayList<>(had);
+        coming = comingShownOf(comingAll);
+        comingFocus = 0;
+        if (hub != null) hub.laidOut();
     }
 
     /** The row's panels shown again from those read (a photo came, or went): the remote kept on its game; true when changed. */
@@ -197,6 +225,10 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             List<ComingUp.Panel> list = got;
             Exec.main(() -> {
                 comingAsking = false;
+                // the panels' bitmaps of games gone let go (the others kept: drawn anew in their places only as they change)
+                java.util.Set<String> keys = new java.util.HashSet<>();
+                for (ComingUp.Panel p : list) keys.add(p.key);
+                comingRow().keepOnly(keys);
                 String was = comingFocus < coming.size() ? coming.get(comingFocus).key : "";
                 comingAll = new ArrayList<>(list);
                 coming = comingShownOf(comingAll);
@@ -257,6 +289,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             // What was shown last, at once (in order for now); then read again (TodayFeed).
             List<SportsData.Item> kept = TodayFeed.last();
             if (today.isEmpty() && !kept.isEmpty()) apply(kept, "memory", false);
+            comingAtOnce();
             load();
             if (section == TABLES) askTable();
             if (section == FORMULA) askF1();
@@ -267,6 +300,8 @@ final class SportsScreen extends Screen implements DialogCard.Host {
 
     @Override void hidden() {
         showing = false;
+        // the row's bitmaps let go (shown again at once from the shelf, ComingUpShelf, the next time)
+        if (comingRow != null) comingRow.forget();
         h.removeCallbacks(refresh);
         h.removeCallbacks(applyLater);
         h.removeCallbacks(askChannels);
@@ -1006,10 +1041,12 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         @Override protected void onAttachedToWindow() {
             super.onAttachedToWindow();
             com.gathin.broadcast.ComingUpPhotos.addListener(comingPhotos);
+            com.gathin.broadcast.ComingUpShelf.addListener(comingShelved);
         }
 
         @Override protected void onDetachedFromWindow() {
             com.gathin.broadcast.ComingUpPhotos.removeListener(comingPhotos);
+            com.gathin.broadcast.ComingUpShelf.removeListener(comingShelved);
             super.onDetachedFromWindow();
         }
 
@@ -1066,7 +1103,6 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             boolean row = comingShown();
             int at = comingAt(items);
             comingY = -1f;
-            forgetComing();
             for (int i = 0; i < items.size(); i++) {
                 if (row && i == at) {
                     if (y > 0) y += HEAD_GAP;
@@ -1105,21 +1141,16 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         private static final float COMING_HEAD = 50f;
         private int comingFirst;
         private com.gathin.broadcast.ComingUpArt comingArt;
-        /** The poster look's drawing ("Coming up look": Poster), made the first time it is needed. */
-        private com.gathin.broadcast.ComingUpPoster comingPoster;
-        /** A side's photo found or made ready (ComingUpPhotos): the row looks again, drawing again the panels it changes. */
+        /** A side's photo found or made ready (ComingUpPhotos), or a kept poster read (ComingUpShelf): the row looks again. */
         private final com.gathin.broadcast.ComingUpPhotos.Listener comingPhotos = () -> {
             if (!comingAgain()) invalidate();
         };
-        /** Each panel drawn (by its place in the row), and what for (focused, its reminder): drawn again when that changes. */
-        private final Map<Integer, Bitmap> comingDrawn = new HashMap<>();
-        private final Map<Integer, String> comingFor = new HashMap<>();
+        private final Runnable comingShelved = () -> {
+            if (comingAll.isEmpty()) comingAtOnce();
+            else if (!comingAgain()) invalidate();
+        };
         private final TextPaint comingHintP = Type.paint(17f, Type.MEDIUM, Look07.L3);
         private final Paint comingChev = Dark.line(0x99FFFFFF, 2.5f);
-        private final Runnable comingPics = () -> {
-            forgetComing();
-            invalidate();
-        };
         /** The row's first panel in sight and the remote's panel, gliding as Left and Right move (ComingUp.Slide). */
         private final ComingUp.Slide comingScroll = new ComingUp.Slide(0f), comingRing = new ComingUp.Slide(0f);
         /** The list the glides were set for (a new list: there at once). */
@@ -1130,11 +1161,6 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             return COMING_HEAD + (com.gathin.broadcast.ComingUpArt.H + 2f * com.gathin.broadcast.ComingUpArt.RING) * COMING_K + 12f;
         }
 
-        private void forgetComing() {
-            for (Bitmap b : comingDrawn.values()) b.recycle();
-            comingDrawn.clear();
-            comingFor.clear();
-        }
 
         /** The hub's own row for the panel the remote is on (its colours and words on the big card), else the list's. */
         private SportsData.Item comingItem() {
@@ -1175,10 +1201,8 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             float scroll = comingScroll.at(t), ringAt = comingRing.at(t);
             boolean moving = comingScroll.moving(t) || comingRing.moving(t);
             float k = x(1f) * COMING_K, ring = com.gathin.broadcast.ComingUpArt.RING * COMING_K;
-            boolean poster = ComingUp.poster(BoardPrefs.comingUpLook(tv));
-            if (poster && comingPoster == null) {
-                comingPoster = new com.gathin.broadcast.ComingUpPoster(getContext(), java.time.ZoneId.systemDefault());
-            }
+            String look = BoardPrefs.comingUpLook(tv);
+            ComingUpRow drawer = comingRow();
             float slot = (com.gathin.broadcast.ComingUpArt.W + 2f * com.gathin.broadcast.ComingUpArt.RING) * COMING_K;
             float spare = Math.max(0f, LIST_W - COMING_ACROSS * slot) / Math.max(1, COMING_ACROSS - 1);
             boolean lit = !onBar && zone == COMING;
@@ -1190,24 +1214,9 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             int from = Math.max(0, (int) Math.floor(scroll)), to = Math.min(n, (int) Math.ceil(scroll) + COMING_ACROSS);
             for (int i = from; i < to; i++) {
                 ComingUp.Panel p = coming.get(i);
-                boolean focused = lit && i == comingFocus, set = ComingUpTv.isSet(tv, p);
-                String want = focused + "|" + set + "|" + p.live + "|" + poster
-                        + (poster ? "|" + com.gathin.broadcast.ComingUpPhotos.state(p, k, com.gathin.broadcast.ComingUpArt.RING * k) : "");
-                Bitmap b = comingDrawn.get(i);
-                boolean redraw = b == null || !want.equals(comingFor.get(i));
-                if (redraw && poster && !com.gathin.broadcast.ComingUpPhotos.ready(p, k, com.gathin.broadcast.ComingUpArt.RING * k)) {
-                    // a player's half being made again: the poster as drawn kept till it is (never a crest in his place)
-                    if (b == null) continue;
-                    redraw = false;
-                }
-                if (redraw) {
-                    if (b != null) b.recycle();
-                    com.gathin.broadcast.ComingUpArt.Pics pics = (url, w, hh) -> Exec.inline ? null : Pics.get(url, w, hh, Pics.FIT, comingPics);
-                    b = poster ? comingPoster.panel(p, k, focused, set, true, now, pics, false)
-                            : comingArt.panel(p, k, focused, set, true, now, pics, false);
-                    comingDrawn.put(i, b);
-                    comingFor.put(i, want);
-                }
+                // drawn once a state (ComingUpRow), or as kept on the shelf until it can be: never a crest in a player's place
+                Bitmap b = drawer.bitmap(p, look, k, lit && i == comingFocus, now);
+                if (b == null) continue;
                 float px = x(LIST_X - ring + (i - scroll) * (slot + spare));
                 float lift = lit ? 1f + ComingUp.LIFT * ComingUp.lit(i, ringAt) : 1f;
                 if (lift != 1f) {

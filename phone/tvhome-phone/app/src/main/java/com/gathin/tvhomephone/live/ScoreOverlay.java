@@ -245,6 +245,8 @@ final class ScoreOverlay implements ScoreBoard.Source {
         root.addView(board.stories.view, root.indexOfChild(board.statsPop) + 1, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START));
         // Coming up's panels (before and after the match) over all of it, the whole picture
         root.addView(board.comingUp.view, root.indexOfChild(board.stories.view) + 1, new FrameLayout.LayoutParams(-1, -1));
+        // and its collage poster, once a match, where the notifications go
+        root.addView(board.comingUp.collage, root.indexOfChild(board.comingUp.view) + 1, new FrameLayout.LayoutParams(-1, -1));
         // the fixture poster in the match card's place (before kick-off, half time, full time), over the picture as the card is
         root.addView(board.poster, root.indexOfChild(board.comingUp.view) + 1, new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.START));
         // full time's card first, then the full-time table and stats

@@ -6,6 +6,7 @@ import android.widget.Toast;
 import com.gathin.broadcast.ComingUp;
 import com.gathin.broadcast.ComingUpPhotos;
 import com.gathin.homefieldtv.engine.Channel;
+import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Reminders;
 import com.gathin.homefieldtv.sports.F1;
 import com.gathin.homefieldtv.sports.Game;
@@ -69,6 +70,15 @@ final class ComingUpTv {
      * own look), live first then the soonest. Off the main thread.
      */
     static List<ComingUp.Panel> load(Context c, Channel playing) {
+        // one read at a time (Home's, Sports', the pop-up's, the start's): the second gets what the first read
+        synchronized (LOADING) {
+            return loadNow(c, playing);
+        }
+    }
+
+    private static final Object LOADING = new Object();
+
+    private static List<ComingUp.Panel> loadNow(Context c, Channel playing) {
         long now = System.currentTimeMillis();
         boolean poster = ComingUp.poster(BoardPrefs.comingUpLook(c));
         if (poster != ComingUpPhotos.isOn()) {
@@ -113,7 +123,57 @@ final class ComingUpTv {
             ComingUpPhotos.apply(c, out);
         }
         keep(out, rows, now);
+        // on the shelf too: there at once the next time a row of them opens, even after a restart (ComingUpShelf)
+        com.gathin.broadcast.ComingUpShelf.keep(c, out);
         return out;
+    }
+
+    /** The rows Coming up's posters are kept for on the TV (ComingUpShelf): Sports' and Home's. */
+    static final String SPORTS_ROW = "tv-sports", HOME_ROW = "tv-home";
+    /** The panels made ready ahead (those first in sight on Home's and Sports' rows). */
+    static final int PREBUILD = 5;
+
+    /**
+     * Coming up as kept last (ComingUpShelf) read in as the app starts: its panels (the games since finished left out),
+     * their sides' photos as found, and their posters for Sports' and Home's rows in the look chosen. Off the main thread;
+     * nothing from the network.
+     */
+    static void warmShelf(Context c) {
+        try {
+            com.gathin.broadcast.ComingUpShelf.read(c);
+            List<ComingUp.Panel> list = com.gathin.broadcast.ComingUpShelf.panels(c, System.currentTimeMillis());
+            String look = BoardPrefs.comingUpLook(c);
+            if (list.isEmpty() || !ComingUp.poster(look)) return;
+            ComingUpPhotos.apply(c, list);
+            List<String> names = new ArrayList<>();
+            for (ComingUp.Panel p : list) {
+                boolean set = isSet(c, p);
+                names.add(com.gathin.broadcast.ComingUpShelf.name(look, p, SPORTS_ROW, set));
+                names.add(com.gathin.broadcast.ComingUpShelf.name(look, p, HOME_ROW, set));
+            }
+            com.gathin.broadcast.ComingUpShelf.warm(c, names);
+        } catch (RuntimeException ignored) {
+            // read when a row opens
+        }
+    }
+
+    /**
+     * Coming up made ready in the background once the app has settled (StartQuiet; the quiet thread): the panels read
+     * (the network), and each poster's photo halves or collage made at Sports' and Home's sizes (ks), so the rows draw
+     * them at once. Never on the main thread.
+     */
+    static void prebuild(Context c, float... ks) {
+        try {
+            List<ComingUp.Panel> out = load(c, null);
+            String look = BoardPrefs.comingUpLook(c);
+            if (out.isEmpty() || !ComingUp.poster(look) || !ComingUpPhotos.isOn()) return;
+            for (float k : ks) {
+                if (ComingUp.collage(look)) com.gathin.broadcast.ComingUpCollages.warm(c, out, PREBUILD, k);
+                ComingUpPhotos.warm(out, PREBUILD, k, com.gathin.broadcast.ComingUpArt.RING * k);
+            }
+        } catch (RuntimeException | OutOfMemoryError ignored) {
+            // made as the rows ask
+        }
     }
 
     /** Pure: the games worth looking for on the channels: on now or to come within the week, each once, live first, soonest. */
@@ -178,6 +238,10 @@ final class ComingUpTv {
                 p.compSlug = it.game.slug == null ? "" : it.game.slug;
                 p.homeTeam = it.game.homeId == null ? "" : it.game.homeId;
                 p.awayTeam = it.game.awayId == null ? "" : it.game.awayId;
+                // its collage poster's label and ground (ComingUpCollage)
+                p.homeCode = it.game.home == null ? "" : it.game.home;
+                p.awayCode = it.game.away == null ? "" : it.game.away;
+                p.venue = it.game.venue == null ? "" : it.game.venue;
             }
         }
         crests(p, it);
@@ -340,7 +404,20 @@ final class ComingUpTv {
     static boolean press(TvActivity tv, ComingUp.Panel p) {
         if (p.live) {
             Matching.Row b = channelFor(rowsOf(p.key));
-            if (b != null && b.ch != null) tv.watch(b.ch);
+            if (b != null && b.ch != null) {
+                tv.watch(b.ch);
+            } else if (!Exec.inline) {
+                // shown as kept (ComingUpShelf) before its channels were looked up: looked up now, off the main thread
+                Exec.io(() -> {
+                    try {
+                        load(tv, null);
+                    } catch (RuntimeException ignored) {
+                        return;
+                    }
+                    Matching.Row r = channelFor(rowsOf(p.key));
+                    if (r != null && r.ch != null) Exec.main(() -> tv.watch(r.ch));
+                });
+            }
             return false;
         }
         if (p.start <= System.currentTimeMillis()) {

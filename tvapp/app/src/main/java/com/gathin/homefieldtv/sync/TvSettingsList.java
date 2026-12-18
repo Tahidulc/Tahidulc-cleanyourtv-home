@@ -57,7 +57,7 @@ final class TvSettingsList {
             {com.gathin.broadcast.Stories.SYNC_FT, "scoreboard", com.gathin.broadcast.Stories.KEY_FT, "b"},
             // Coming up's pop-ups: the games on the family's channels before and after a match (ComingUp), on unless off.
             {com.gathin.broadcast.ComingUp.SYNC, "scoreboard", com.gathin.broadcast.ComingUp.KEY, "b"},
-            // and their look: the posters with the players' photos (the default) or the compact panels with the crests.
+            // and their look: the collage (the default), the posters with the players' photos or the compact panels with the crests.
             {com.gathin.broadcast.ComingUp.LOOK_SYNC, "scoreboard", com.gathin.broadcast.ComingUp.LOOK_KEY, "s"},
             // Broadcast mode: the ad breaks around a match filled (the intro, highlights, the stats), on unless off. Its finer
             // switches (Break intros, Look ahead for breaks, Highlights in breaks, Stats in breaks) stay this TV's own.

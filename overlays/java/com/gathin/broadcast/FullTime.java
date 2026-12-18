@@ -587,6 +587,31 @@ public final class FullTime {
         return o;
     }
 
+    /** The box's size on the 1920 x 1080 stage as fulltime.html draws it, and its share there at the family's pop-up place. */
+    public static final int BOX_W = 1016;
+    public static final float BOX_SCALE = 0.85f;
+
+    /** Pure: the box's height on the stage for the page's settings (its rows: BOX_ROWS at least, as fulltime.js has it). */
+    public static int boxHeight(JSONObject cfg) {
+        JSONArray t = cfg == null ? null : cfg.optJSONArray("table");
+        int rows = Math.max(cfg == null ? BOX_ROWS : cfg.optInt("boxRows", BOX_ROWS), t == null ? 0 : t.length());
+        return 76 + 22 + rows * 31 + 10 + 16;
+    }
+
+    /**
+     * Pure: the box put where the family puts the pop-ups (place: PopUps' place) on a screen sw by sh with the board at bx,
+     * by, bw by bh (screen pixels), BOX_SCALE of its size: cfg.box {x, y, s} on the stage, which the page fits to the screen
+     * (scaled, centred). Nothing changes without a place or a screen.
+     */
+    public static void box(JSONObject cfg, String place, int sw, int sh, int bx, int by, int bw, int bh) throws JSONException {
+        if (cfg == null || place == null || sw <= 0 || sh <= 0) return;
+        float k = Math.min(sw / 1920f, sh / 1080f), ox = (sw - 1920 * k) / 2f, oy = (sh - 1080 * k) / 2f;
+        int w = Math.round(BOX_W * BOX_SCALE), h = Math.round(boxHeight(cfg) * BOX_SCALE);
+        int sbx = Math.round((bx - ox) / k), sby = Math.round((by - oy) / k), sbw = Math.round(bw / k), sbh = Math.round(bh / k);
+        int[] at = PopUps.at(place, 1920, 1080, sbx, sby, bw > 0 ? sbw : 0, bh > 0 ? sbh : 0, w, h);
+        cfg.put("box", new JSONObject().put("x", at[0]).put("y", at[1]).put("s", BOX_SCALE));
+    }
+
     private static JSONObject side(String name, String shortName, int colour, int alt) throws JSONException {
         JSONObject s = new JSONObject();
         s.put("name", name == null ? "" : name);

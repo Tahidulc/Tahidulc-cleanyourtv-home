@@ -210,6 +210,15 @@ public final class TvActivity extends Activity {
             com.gathin.homefieldtv.engine.StartQuiet.after(() -> Exec.main(afterChannel));
             if (lib.ready()) quickCheck.run();
         }
+        if (!Guard.underTest()) {
+            // Coming up's posters as kept last (ComingUpShelf) read in now, off the main thread, so Home's and Sports'
+            // rows of them are there the moment they open; then, once the picture has settled, the games read again and
+            // their photos and collages made ready in the background at those rows' sizes (ComingUpTv.prebuild).
+            android.content.Context app = getApplicationContext();
+            Exec.io(() -> ComingUpTv.warmShelf(app));
+            com.gathin.homefieldtv.engine.StartQuiet.after(() -> ComingUpTv.prebuild(app, Ui.f(1f) * SportsScreen.COMING_K,
+                    Ui.f(1f) * LoungeView.COMING_K));
+        }
         // A Kids profile in use: Kids Home over Home, and nothing it doesn't allow (ProfileFlow).
         ProfileFlow.kidsAtStart(this);
         // Homefield TV's own updates: the folder made (for one to be put in), a quiet look, What's new once after one.

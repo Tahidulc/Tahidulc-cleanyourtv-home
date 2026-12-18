@@ -35,7 +35,7 @@ public class ComingUpLookSyncTest {
         Context c = RuntimeEnvironment.getApplication();
         Map<String, JSONObject> said = SyncSettingsList.read(c);
         assertFalse("nothing said until it is chosen", said.containsKey(ComingUp.LOOK_SYNC));
-        assertEquals("the posters until another look is chosen", ComingUp.POSTER,
+        assertEquals("the collage until another look is chosen", ComingUp.COLLAGE,
                 com.gathin.tvhomephone.sports.ComingUpPhone.look(c));
         com.gathin.tvhomephone.sports.ComingUpPhone.setLook(c, ComingUp.COMPACT);
         said = SyncSettingsList.read(c);

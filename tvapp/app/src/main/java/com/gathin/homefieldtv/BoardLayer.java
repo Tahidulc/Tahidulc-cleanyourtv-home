@@ -207,6 +207,55 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private boolean kickSecond;
     /** ESPN's elevens and shapes, for the line-ups beside the board when FotMob has none. */
     private List<String[]> espnHome = new ArrayList<>(), espnAway = new ArrayList<>();
+    /** The football graphics (MatchGfx): the build-up's, a goal's, the summary's and the whistle's, where the pop-ups go. */
+    private final BoardGraphics graphics = new BoardGraphics(new BoardGraphics.Host() {
+        @Override public Context context() {
+            return getContext();
+        }
+
+        @Override public boolean wanted(String group) {
+            Context c = getContext();
+            return BoardPrefs.on(c) && BoardPrefs.dropsOn(c) && BoardPrefs.gfxOn(c, group);
+        }
+
+        @Override public List<String[]> lineup(boolean home) {
+            return home ? espnHome : espnAway;
+        }
+
+        @Override public String shape(boolean home) {
+            return home ? homeShape : awayShape;
+        }
+
+        @Override public Bitmap crest(boolean home) {
+            return home ? crestHome : crestAway;
+        }
+
+        @Override public Bitmap comp() {
+            return compPic;
+        }
+
+        @Override public com.gathin.broadcast.TilesBoard.Kit kit(boolean home) {
+            return bug.lineupsKit(home);
+        }
+
+        @Override public Bitmap photo(String name, String club, String espnId) {
+            if (noNetwork()) return com.gathin.broadcast.LineupPhotos.inMemory(espnId, name, club);
+            try {
+                return photoOf(getContext().getApplicationContext(), name, club, espnId);
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+
+        @Override public void show(com.gathin.broadcast.BroadcastPop.Spec sp, Game g, boolean quick) {
+            panelDrop(sp, g, false, quick);
+        }
+
+        @Override public void showAt(com.gathin.broadcast.BroadcastPop.Spec sp, Game g, boolean quick, long seen, String minute) {
+            if (g == null) return;
+            pending.add(g.id, stamp(g, seen, com.gathin.broadcast.AsSeen.minuteAt(minute)), () -> panelDrop(sp, game, false, quick));
+        }
+    });
     private String homeShape = "", awayShape = "";
 
     // ---- what the screen has shown -------------------------------------------------------------------------------------
@@ -333,6 +382,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         addView(stories.view, new LayoutParams(1, 1));
         comingUp = new BoardComingUp(tv, comingUpHost);
         addView(comingUp.view, new LayoutParams(-1, -1));
+        addView(comingUp.collage, new LayoutParams(-1, -1));
         card = new Card(tv);
         addView(card, new LayoutParams(-1, -1));
         // The score ticker, the Up next card and my team's marks (BoardTicker), under the board's cards
@@ -980,6 +1030,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         boolean first = firstSummary || summaryCatchUp;
         firstSummary = false;
         summaryCatchUp = false;
+        if (g0 != null) graphics.summarised(g0, s, seen, first);
         List<String[]> subs = new ArrayList<>();
         // Each substitution's count of its side's changes up to it (the quick line after it).
         java.util.Map<String[], Integer> subsUsed = new java.util.IdentityHashMap<>();
@@ -1829,6 +1880,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 }
             }
         }
+        // The football graphics: the build-up's in their windows before kick-off; the expected goals as half time and full
+        // time reach the picture (never one seen only now, stale).
+        if ("pre".equals(ph) && g.kickoff > 0) graphics.before(g, g.kickoff - screenNow, pop && !staleSinceStop(now));
+        if (!stale && was != null && !was.equals(ph) && ("ht".equals(ph) || "ft".equals(ph))) graphics.whistle(g, "ft".equals(ph));
         // The match card before kick-off, once, as the board is up in the last minutes before it on the picture.
         if (pop && "pre".equals(ph) && g.kickoff > 0 && matchCardWanted() && com.gathin.broadcast.MatchCard.preDue(g.kickoff - screenNow)) {
             matchCard(com.gathin.broadcast.MatchCard.PRE, g, null, now);
@@ -1927,6 +1982,13 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         if (d.making || d.cfg == null || !started || !clear() || popupShowing() || stories.holdsFullTime(d.g.id)) return;
         ftDue = null;
+        // at the family's pop-up place, a little smaller, as the other big panels
+        try {
+            com.gathin.broadcast.FullTime.box(d.cfg, BoardPrefs.notifyPlace(getContext(), boardAtTop()), getWidth(), getHeight(),
+                    boardRect.left, boardRect.top, boardRect.width(), boardRect.height());
+        } catch (org.json.JSONException ignored) {
+            // the lower third's left, as always
+        }
         ftView = BroadcastView.page(getContext(), "fulltime", d.cfg, this::fullTimeGone);
         addView(ftView, indexOfChild(card), new LayoutParams(-1, -1));
     }
@@ -1975,6 +2037,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         String scorer = Moments.scorer(goal), minute = goal == null || goal.length < 3 ? "" : BroadcastData.minute(goal[2]);
         statsGoal(goal, side, now);
         if (!staleSinceStop(now)) stories.goal(game, goal, side, now);
+        if (!staleSinceStop(now) && game != null) graphics.goal(game, goal, side);
         if (BoardPrefs.popupOn(c) && game != null) {
             // what its pop-up shows: the side, the scorer (his photo fetched now, kept for when it comes), the sound ready
             GoalInfo gi = new GoalInfo();
@@ -2259,6 +2322,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     /** quick: the quick line after a card or a substitution, a quick pop-up for its sound (the stats a detailed one). */
     private void panelDrop(com.gathin.broadcast.BroadcastPop.Spec s, Game g, boolean first, boolean quick) {
         BoardDrop.Drop d = new BoardDrop.Drop();
+        // the stats' panels a fifth smaller than they were, as the other big panels (the graphics have their own sizes)
+        if (s.panel()) s.size = com.gathin.broadcast.BroadcastPop.SMALLER_PANEL;
         d.panel = s;
         d.quick = quick;
         d.chip = "STATS";
@@ -3696,6 +3761,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return game;
         }
 
+        @Override public String popPlace() {
+            return BoardPrefs.notifyPlace(getContext(), boardAtTop());
+        }
+
         @Override public boolean boardUp() {
             return up && boardThere() && BoardPrefs.on(getContext()) && !bug.closing();
         }
@@ -3794,6 +3863,24 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
         @Override public Channel playing() {
             return ch;
+        }
+
+        @Override public com.gathin.broadcast.ComingUpCollageView.Place place() {
+            return collagePlace;
+        }
+    };
+
+    /** The collage poster's place: the family's pop-up place for the board where it is, clear of it (PopUps.at). */
+    private final com.gathin.broadcast.ComingUpCollageView.Place collagePlace = new com.gathin.broadcast.ComingUpCollageView.Place() {
+        @Override public int frameHeight() {
+            return getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
+        }
+
+        @Override public int[] at(int w, int h) {
+            int sw = getWidth(), sh = getHeight();
+            if (sw <= 0 || sh <= 0) return new int[]{0, 0};
+            return com.gathin.broadcast.PopUps.at(BoardPrefs.notifyPlace(getContext(), boardAtTop()), sw, sh, boardRect.left, boardRect.top,
+                    boardRect.width(), boardRect.height(), w, h);
         }
     };
 
@@ -5362,6 +5449,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.broadcast = BoardPrefs.broadcastOn(c);
             m.breakClips = BoardPrefs.breakClipsOn(c);
             m.breakStats = BoardPrefs.breakStatsOn(c);
+            m.gfxBefore = BoardPrefs.gfxOn(c, com.gathin.broadcast.MatchGfx.GROUP_BEFORE);
+            m.gfxDuring = BoardPrefs.gfxOn(c, com.gathin.broadcast.MatchGfx.GROUP_DURING);
+            m.gfxBreak = BoardPrefs.gfxOn(c, com.gathin.broadcast.MatchGfx.GROUP_BREAK);
             m.var = BoardPrefs.varExplainedOn(c);
             m.spotlight = BoardPrefs.spotlightOn(c);
             m.bans = BoardPrefs.bansOn(c);
@@ -5524,6 +5614,14 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     BoardPrefs.setBreakStatsOn(c, !BoardPrefs.breakStatsOn(c));
                     if (!BoardPrefs.breaksWanted(c) && intros != null) intros.off();
                     break;
+                case BoardMenu.M_GFX_BEFORE:
+                case BoardMenu.M_GFX_DURING:
+                case BoardMenu.M_GFX_BREAK: {
+                    String grp = line == BoardMenu.M_GFX_BEFORE ? com.gathin.broadcast.MatchGfx.GROUP_BEFORE
+                            : line == BoardMenu.M_GFX_DURING ? com.gathin.broadcast.MatchGfx.GROUP_DURING : com.gathin.broadcast.MatchGfx.GROUP_BREAK;
+                    BoardPrefs.setGfxOn(c, grp, !BoardPrefs.gfxOn(c, grp));
+                    break;
+                }
                 case BoardMenu.M_LOOK_AHEAD:
                     // off: the reading stops at once, and the channel plays as it would from its next start
                     BoardPrefs.setLookAheadOn(c, !BoardPrefs.lookAheadOn(c));

@@ -20,8 +20,8 @@ import java.util.Collections;
 import java.util.Map;
 
 /**
- * Coming up's look, shared as board.comingup_look: the posters until chosen, the phone's compact look coming to the TV
- * and the posters again after it, and anything not known read as the posters.
+ * Coming up's look, shared as board.comingup_style: the collage until chosen, the phone's compact look coming to the TV
+ * and the posters after it, and anything not known read as the collage.
  */
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34)
@@ -39,9 +39,9 @@ public class ComingUpLookSyncTest {
         board().edit().clear().commit();
     }
 
-    @Test public void thePosterUntilCompactComesFromThePhone() throws Exception {
+    @Test public void theCollageUntilCompactComesFromThePhone() throws Exception {
         Context c = RuntimeEnvironment.getApplication();
-        assertEquals(ComingUp.POSTER, look());
+        assertEquals(ComingUp.COLLAGE, look());
         Map<String, JSONObject> said = TvSettingsList.read(c);
         assertFalse("nothing said until it is set", said.containsKey(ComingUp.LOOK_SYNC));
         TvSettingsList.write(c, Collections.singletonList(new JSONObject().put("key", ComingUp.LOOK_SYNC)
@@ -55,6 +55,6 @@ public class ComingUpLookSyncTest {
                 .put("data", TvSettingsList.data(ComingUp.POSTER, "s"))));
         assertEquals(ComingUp.POSTER, look());
         board().edit().putString(ComingUp.LOOK_KEY, "something else").commit();
-        assertEquals(ComingUp.POSTER, look());
+        assertEquals(ComingUp.COLLAGE, look());
     }
 }

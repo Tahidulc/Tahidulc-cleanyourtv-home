@@ -77,6 +77,14 @@ final class LoungePage implements LoungeView.Host {
     private final Runnable rested = this::rested, liveKnown = this::liveAgain;
     private boolean liveAgainDue;
 
+    /** Coming up on your channels: the panels as read (or kept last: ComingUpShelf), and whether a read is under way. */
+    private List<com.gathin.broadcast.ComingUp.Panel> comingAll = new ArrayList<>();
+    private boolean comingAsking;
+    /** The keys shown last (the row set anew only when they change: the remote and the slide kept). */
+    private List<String> comingKeys = new ArrayList<>();
+    private final com.gathin.broadcast.ComingUpPhotos.Listener comingPhotos = this::showComing;
+    private final Runnable comingShelved = this::showComing;
+
     LoungePage(TvActivity tv) {
         this.tv = tv;
     }
@@ -91,6 +99,9 @@ final class LoungePage implements LoungeView.Host {
         view.setActive(tv.tabs() == null || !tv.tabs().active());
         fill();
         pickLive();
+        comingAtOnce();
+        listen(true);
+        askComing();
         return f;
     }
 
@@ -103,10 +114,14 @@ final class LoungePage implements LoungeView.Host {
         view.setActive(tv.tabs() == null || !tv.tabs().active());
         fill();
         pickLive();
+        listen(true);
+        comingAtOnce();
+        askComing();
     }
 
     void hidden() {
         h.removeCallbacks(rested);
+        listen(false);
         if (view != null) view.forget();
     }
 
@@ -116,6 +131,9 @@ final class LoungePage implements LoungeView.Host {
         long now = System.currentTimeMillis();
         if (now >= liveUntil || now - livePickedAt > 5 * 60_000L) pickLive();
         else showLive();
+        // Coming up: the games since finished let go, and read again once what was read is old (ComingUpTv.KEEP_MS)
+        showComing();
+        if (ComingUpTv.kept(now).isEmpty()) askComing();
         view.invalidate();
     }
 
@@ -441,6 +459,91 @@ final class LoungePage implements LoungeView.Host {
         }, 250);
     }
 
+    // ---- Coming up on your channels -----------------------------------------------------------------------------------
+
+    private void listen(boolean on) {
+        com.gathin.broadcast.ComingUpPhotos.removeListener(comingPhotos);
+        if (on) {
+            com.gathin.broadcast.ComingUpPhotos.addListener(comingPhotos);
+            com.gathin.broadcast.ComingUpShelf.addListener(comingShelved);
+        } else {
+            com.gathin.broadcast.ComingUpPhotos.removeListener(comingPhotos);
+            com.gathin.broadcast.ComingUpShelf.removeListener(comingShelved);
+        }
+    }
+
+    /** The row at once: the panels read a moment ago (ComingUpTv.kept), else as kept last (ComingUpShelf). */
+    private void comingAtOnce() {
+        showComing();
+    }
+
+    /** The panels read again (off the main thread, once the start has settled: StartQuiet), then shown. */
+    private void askComing() {
+        if (view == null || comingAsking || Exec.inline) return;
+        comingAsking = true;
+        StartQuiet.after(() -> {
+            List<com.gathin.broadcast.ComingUp.Panel> got;
+            try {
+                got = ComingUpTv.load(tv, null);
+            } catch (RuntimeException e) {
+                got = null;
+            }
+            List<com.gathin.broadcast.ComingUp.Panel> list = got;
+            Exec.main(() -> {
+                comingAsking = false;
+                if (list == null || view == null) return;
+                comingAll = new ArrayList<>(list);
+                java.util.Set<String> keys = new java.util.HashSet<>();
+                for (com.gathin.broadcast.ComingUp.Panel p : list) keys.add(p.key);
+                view.comingRow().keepOnly(keys);
+                showComing();
+            });
+        });
+    }
+
+    /**
+     * Coming up's cards from the panels: the games not finished (ComingUpShelf.fresh), those the look can draw now or has
+     * kept (ComingUpRow.shown); none: the row hidden. Set anew only when its games change.
+     */
+    private void showComing() {
+        if (view == null) return;
+        long now = System.currentTimeMillis();
+        if (comingAll.isEmpty()) {
+            // nothing read yet this run: as read a moment ago, else as kept last (the shelf tells when it is in)
+            List<com.gathin.broadcast.ComingUp.Panel> had = ComingUpTv.kept(now);
+            if (had.isEmpty()) had = com.gathin.broadcast.ComingUpShelf.panels(tv, now);
+            comingAll = new ArrayList<>(had);
+        }
+        List<com.gathin.broadcast.ComingUp.Panel> shown = view.comingRow().shown(com.gathin.broadcast.ComingUpShelf.fresh(comingAll, now),
+                BoardPrefs.comingUpLook(tv), Ui.f(1f) * LoungeView.COMING_K);
+        List<String> keys = new ArrayList<>();
+        for (com.gathin.broadcast.ComingUp.Panel p : shown) keys.add(p.key);
+        List<LoungeView.Item> had = view.list(LoungeView.COMING);
+        boolean same = keys.equals(comingKeys) && had.size() == shown.size();
+        for (int i = 0; same && i < shown.size(); i++) same = had.get(i).panel == shown.get(i);
+        if (same) {
+            view.invalidate();
+            return;
+        }
+        comingKeys = keys;
+        List<LoungeView.Item> out = new ArrayList<>();
+        for (com.gathin.broadcast.ComingUp.Panel p : shown) {
+            LoungeView.Item it = new LoungeView.Item();
+            it.panel = p;
+            it.name = p.title();
+            out.add(it);
+        }
+        view.set(LoungeView.COMING, out);
+        if (!out.isEmpty()) view.note("", "");
+    }
+
+    /** Previews and tests: Coming up's panels as if read. */
+    void previewComing(List<com.gathin.broadcast.ComingUp.Panel> list) {
+        comingAll = new ArrayList<>(list);
+        comingKeys = new ArrayList<>();
+        showComing();
+    }
+
     // ---- the remote ---------------------------------------------------------------------------------------------------
 
     @Override public void focused(int area, LoungeView.Item it) {
@@ -489,6 +592,13 @@ final class LoungePage implements LoungeView.Host {
     }
 
     @Override public void chosen(int area, LoungeView.Item it) {
+        if (it.panel != null) {
+            // Coming up: a game on now watched on its channel, else its reminder set or taken off (as on Sports' row)
+            ComingUpTv.press(tv, it.panel);
+            view.comingRow().changed(it.panel);
+            view.invalidate();
+            return;
+        }
         if (it.channel != null) {
             tv.watch(it.channel);
         } else if (it.point != null) {
@@ -499,6 +609,11 @@ final class LoungePage implements LoungeView.Host {
     }
 
     @Override public void held(int area, LoungeView.Item it) {
+        if (it.panel != null) {
+            // the same as OK (its reminder, or the game on now)
+            chosen(area, it);
+            return;
+        }
         if (it.channel != null) {
             // Live now's card held: Change picture for the programme on now (as Editorial's Live now).
             Guide.Schedule s = Library.get(tv).schedule(it.channel.key);

@@ -123,10 +123,10 @@ public final class ComingUpPhone {
 
     // ---- the look ---------------------------------------------------------------------------------------------------
 
-    /** The look chosen ("Coming up look", in the board's menu; synced to the TVs): ComingUp.POSTER, the default, or COMPACT. */
+    /** The look chosen ("Coming up look", in the board's menu; synced to the TVs): ComingUp.COLLAGE, the default, POSTER or COMPACT. */
     public static String look(Context c) {
         return ComingUp.look(c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(ComingUp.LOOK_KEY, ComingUp.POSTER));
+                .getString(ComingUp.LOOK_KEY, ComingUp.COLLAGE));
     }
 
     public static void setLook(Context c, String look) {
@@ -144,6 +144,41 @@ public final class ComingUpPhone {
     }
 
     // ---- which ------------------------------------------------------------------------------------------------------
+
+    /** The rows Coming up's posters are kept for on the phone (ComingUpShelf): Sports' and Home's. */
+    public static final String[] SHELF_ROWS = {"phone-row", "phone-home"};
+
+    /**
+     * Coming up as kept last (ComingUpShelf) read in: its panels (the games since finished left out), their sides' photos
+     * as found, and their posters for Sports' and Home's rows in the look chosen. Off the main thread (the app's start).
+     */
+    public static void warmShelf(Context c) {
+        try {
+            com.gathin.broadcast.ComingUpShelf.read(c);
+            List<ComingUp.Panel> list = com.gathin.broadcast.ComingUpShelf.panels(c, System.currentTimeMillis());
+            if (list.isEmpty()) return;
+            photos(c, list);
+            String look = look(c);
+            if (!ComingUp.poster(look)) return;
+            List<String> names = new ArrayList<>();
+            for (ComingUp.Panel p : list) {
+                boolean set = isSet(c, p);
+                for (String row : SHELF_ROWS) names.add(com.gathin.broadcast.ComingUpShelf.name(look, p, row, set));
+            }
+            com.gathin.broadcast.ComingUpShelf.warm(c, names);
+        } catch (RuntimeException ignored) {
+            // read when a row opens
+        }
+    }
+
+    /**
+     * Pure: the cards to show: those read once every part is in (all), else those kept last (ComingUpShelf) while there are
+     * any, else those read so far.
+     */
+    public static List<ComingUp.Panel> upNext(List<ComingUp.Panel> read, List<ComingUp.Panel> kept, boolean all) {
+        if (all || kept == null || kept.isEmpty()) return read == null ? new ArrayList<>() : read;
+        return kept;
+    }
 
     /**
      * The panels from what Sports read (its parts by name, as SportsFragment keeps them): today's football, the coming
@@ -318,6 +353,10 @@ public final class ComingUpPhone {
         p.compSlug = g.slug == null ? "" : g.slug;
         p.homeTeam = g.homeId == null ? "" : g.homeId;
         p.awayTeam = g.awayId == null ? "" : g.awayId;
+        // its collage poster's label and ground (ComingUpCollage)
+        p.homeCode = g.home == null ? "" : g.home;
+        p.awayCode = g.away == null ? "" : g.away;
+        p.venue = g.venue == null ? "" : g.venue;
         p.channel = channel == null ? "" : channel;
         p.tag = g;
         return p;

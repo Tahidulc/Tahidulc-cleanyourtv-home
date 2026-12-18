@@ -32,33 +32,48 @@ public final class ComingUp {
     // ---- its look ---------------------------------------------------------------------------------------------------
 
     /**
-     * How its panels look ("Coming up look", each app's scoreboard settings, synced from the phone): POSTER, the default,
-     * ComingUpPoster's: two players' faces either side of a centre column (the competition, the two crests on their kit
-     * colours, the day, the time, the channel's logo); or COMPACT, the light panels with the two crests.
+     * How its panels look ("Coming up look", each app's scoreboard settings, synced from the phone): COLLAGE, the default,
+     * ComingUpCollageArt's (the players' match photos in a black-and-white collage of the home ground, both crests, the
+     * day, the time and the channel's logo; a panel whose collage cannot be made, POSTER's instead); POSTER,
+     * ComingUpPoster's: two players' faces either side of a centre column; or COMPACT, the light panels with the two crests.
      */
-    public static final String COMPACT = "compact", POSTER = "poster";
-    public static final String[] LOOKS = {POSTER, COMPACT};
-    /** Its preference key (each app's scoreboard file) and the sync's setting name (SYNC.md). */
-    public static final String LOOK_KEY = "coming_up_look", LOOK_SYNC = "board.comingup_look";
+    public static final String COMPACT = "compact", POSTER = "poster", COLLAGE = "collage";
+    public static final String[] LOOKS = {COLLAGE, POSTER, COMPACT};
+    /**
+     * Its preference key (each app's scoreboard file) and the sync's setting name (SYNC.md). New keys with the collage:
+     * every device comes to it once, whatever it had (the old coming_up_look is no longer read), then keeps what is chosen.
+     */
+    public static final String LOOK_KEY = "coming_up_style", LOOK_SYNC = "board.comingup_style";
 
-    /** Pure: a look as saved (anything else: the default, POSTER). */
+    /** Pure: a look as saved (anything else: the default, COLLAGE). */
     public static String look(String v) {
-        return COMPACT.equals(v) ? COMPACT : POSTER;
+        if (COMPACT.equals(v)) return COMPACT;
+        return POSTER.equals(v) ? POSTER : COLLAGE;
     }
 
-    /** Pure: whether a look as saved is the poster's. */
+    /** Pure: whether a look as saved shows the players' photos (the poster's or the collage's). */
     public static boolean poster(String v) {
-        return POSTER.equals(look(v));
+        return !COMPACT.equals(look(v));
+    }
+
+    /** Pure: whether a look as saved is the collage's. */
+    public static boolean collage(String v) {
+        return COLLAGE.equals(look(v));
     }
 
     /** Pure: a look in the menus' words. */
     public static String lookWords(String v) {
-        return poster(v) ? "Poster" : "Compact";
+        switch (look(v)) {
+            case COMPACT: return "Compact";
+            case POSTER: return "Poster";
+            default: return "Collage";
+        }
     }
 
-    /** Pure: the look a step away (either way: there are two). */
+    /** Pure: the look step looks along (either way, round). */
     public static String stepLook(String v, int step) {
-        return step % 2 == 0 ? look(v) : poster(v) ? COMPACT : POSTER;
+        int i = java.util.Arrays.asList(LOOKS).indexOf(look(v)), n = LOOKS.length;
+        return LOOKS[((i + step) % n + n) % n];
     }
 
     /** A game's state, as both apps' Game has it. */
@@ -112,6 +127,8 @@ public final class ComingUp {
         public String status = "";
         /** Two sides (a team, a player, a fighter); a race's or a tournament's has none: away "" and its name in event. */
         public String home = "", away = "", event = "";
+        /** Each side's short code as its feed gives it ("LIV"; "" for none: its name's first letters) and the ground (the collage poster's). */
+        public String homeCode = "", awayCode = "", venue = "";
         /** Each side's colour (0: none): its crest's stand-in while it has no crest (a shield in it, the side's initials). */
         public int homeKit, awayKit;
         /**

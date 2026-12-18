@@ -103,6 +103,8 @@ public final class BroadcastPop {
 
     /** The kinds: the score strap, a goal's line, a player's card, a substitution, two lines, the stats panel, who is on top. */
     public static final int STRAP = 0, GOAL = 1, CARD = 2, SUBS = 3, LINES = 4, PANEL = 5, AREAS = 6;
+    /** A football broadcast graphic (MatchGfx: the formations, the officials, the Golden Boot race...), drawn by MatchGfxArt. */
+    public static final int GFX = 7;
 
     /** One pop-up as it is drawn: its kind, words, pictures and colours. */
     public static final class Spec {
@@ -136,6 +138,15 @@ public final class BroadcastPop {
         public String slug = "", comp = "";
         /** How long it is held once in, ms. */
         public long hold = HOLD_MS;
+        /** A football graphic's card (type GFX). */
+        public MatchGfx.Card gfx;
+        /** A share of its usual size (1: as always; Homefield TV's stats panels a fifth smaller: SMALLER_PANEL). */
+        public float size = 1f;
+
+        /** Whether it is a big graphic (drawn a little smaller: MatchGfx.BIG_K) with the panels' rounder corners. */
+        public boolean bigGfx() {
+            return type == GFX && gfx != null && MatchGfx.big(gfx.kind);
+        }
 
         public boolean panel() {
             return type == PANEL || type == AREAS;
@@ -615,6 +626,8 @@ public final class BroadcastPop {
     // ---- design pixels at 1080 lines --------------------------------------------------------------------------------------
 
     /** The lower thirds' share of the mock-ups' sizes, and the panels'; the room round it for its shadow. */
+    /** Homefield TV's stats panels (Spec.size): about a fifth smaller, so they cover less of the picture. */
+    public static final float SMALLER_PANEL = 0.8f;
     static final float STRIP = 0.84f, PANEL_K = 0.92f, PAD_X = 26f, PAD_TOP = 14f, PAD_FOOT = 32f, TAB_GAP = 8f, RAD = 10f;
 
     /** Pure: how much bigger than its design it is drawn for the family's Pop-up size (PopUps.SIZES). */
@@ -669,7 +682,7 @@ public final class BroadcastPop {
     }
 
     /** The lettering, made once. */
-    private static final class Type {
+    static final class Type {
         final Typeface semi, regular, bold;
 
         Type(Context c) {
@@ -682,7 +695,7 @@ public final class BroadcastPop {
     /** s drawn ready for a picture frameW x frameH at the Pop-up size's factor (sizeFactor): everything it draws is made now. */
     public static Frames render(Context c, Spec s, int frameW, int frameH, float factor) {
         Type t = new Type(c);
-        float k = scale(frameW, frameH, factor) * (s.panel() ? PANEL_K : STRIP);
+        float k = scale(frameW, frameH, factor) * (s.panel() ? PANEL_K : s.bigGfx() ? MatchGfx.BIG_K : STRIP) * (s.size > 0f ? s.size : 1f);
         Frames f = new Frames();
         f.spec = s;
         f.k = k;
@@ -730,6 +743,12 @@ public final class BroadcastPop {
                 h = (rows == 0 ? 116 : 132 + (rows - 1) * 48 + 52) * k;
                 break;
             }
+            case GFX: {
+                float[] wh = MatchGfxArt.size(tp, t, s.gfx, k);
+                w = wh[0];
+                h = wh[1];
+                break;
+            }
             case AREAS:
                 w = 520 * k;
                 h = 340 * k;
@@ -756,13 +775,20 @@ public final class BroadcastPop {
         if (s.left != null) ltw = s.leftPhoto ? h * 1.2f : single(s) ? h : Math.min(h, 110 * k);
         else if (s.accent != 0) ltw = (s.panel() ? 14 : 16) * k;
         if (s.right2 != null) rtw = Math.min(h, 110 * k);
+        // a graphic's own tabs: a photo, a crest or the competition's mark (a plain figure where a photo is missing)
+        if (s.type == GFX && s.gfx != null) {
+            float[] tw = MatchGfxArt.tabs(s.gfx, h, k);
+            if (tw[0] > 0 || s.accent == 0) ltw = tw[0];
+            rtw = tw[1];
+        }
         w = Math.min(w, maxW - ltw - rtw - 2 * TAB_GAP * k);
         f.ltw = ltw;
         f.rtw = rtw;
-        f.gap = s.left != null ? TAB_GAP * k : 0f;
+        boolean gfxLeft = s.type == GFX && s.gfx != null && s.gfx.leftTab != MatchGfx.TAB_NONE;
+        f.gap = s.left != null || gfxLeft ? TAB_GAP * k : 0f;
         float padX = PAD_X * k, padTop = PAD_TOP * k, padFoot = PAD_FOOT * k;
         // a single substitution's label and its players' heads stand over the bar's top edge (drawn in the body's bitmap)
-        f.lift = single(s) ? Math.round(SUB_LIFT * k) : 0f;
+        f.lift = single(s) || s.type == GFX && s.gfx != null && !s.gfx.label.isEmpty() ? Math.round(SUB_LIFT * k) : 0f;
         f.bx = padX + ltw + f.gap;
         f.by = padTop + f.lift;
         f.bw = Math.round(w);
@@ -777,12 +803,16 @@ public final class BroadcastPop {
         if (ltw > 0) f.left = s.left != null ? tab(s.left, (int) ltw, (int) f.bh, rad, s.leftPhoto ? s.leftGround : s.leftGround, s.leftPhoto)
                 : tab(null, (int) ltw, (int) f.bh, 6 * k, s.accent, false);
         if (rtw > 0) f.right = tab(s.right2, (int) rtw, (int) f.bh, rad, s.rightGround, false);
+        if (s.type == GFX && s.gfx != null) {
+            if (gfxLeft) f.left = MatchGfxArt.leftTab(s.gfx, (int) ltw, (int) f.bh, rad, k);
+            if (rtw > 0) f.right = MatchGfxArt.rightTab(c, t, s.gfx, (int) rtw, (int) f.bh, rad, k);
+        }
         f.shadow = shadow(k);
         f.streak.setShader(f.whiteShader);
         return f;
     }
 
-    private static float width(Paint p, Typeface t, float size, String s) {
+    static float width(Paint p, Typeface t, float size, String s) {
         if (s == null || s.isEmpty()) return 0f;
         p.setTypeface(t);
         p.setTextSize(size);
@@ -790,7 +820,7 @@ public final class BroadcastPop {
     }
 
     /** Pure but for measuring: words wrapped to lines at most w wide. */
-    private static List<String> wrap(Paint p, Typeface t, float size, String words, float w) {
+    static List<String> wrap(Paint p, Typeface t, float size, String words, float w) {
         List<String> out = new ArrayList<>();
         p.setTypeface(t);
         p.setTextSize(size);
@@ -924,7 +954,7 @@ public final class BroadcastPop {
         cv.translate(0, lift);
         int[] sh = shades(s.slug, s.comp);
         int dark = sh[1], light = sh[0];
-        float rad = (s.panel() ? 14 : RAD) * k;
+        float rad = (s.panel() || s.bigGfx() ? 14 : RAD) * k;
         RectF all = new RectF(0, 0, w, h);
         int save = cv.saveLayer(0, 0, w, h, null);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1015,6 +1045,10 @@ public final class BroadcastPop {
                 }
                 break;
             }
+            case GFX:
+                txt.clearShadowLayer();
+                MatchGfxArt.draw(cv, t, txt, s, s.gfx, w, h, k);
+                break;
             case AREAS: {
                 say(cv, txt, t.semi, 38 * k, s.title, 32 * k, 44 * k + 13 * k, WHITE, Paint.Align.LEFT, w - 64 * k);
                 say(cv, txt, t.regular, 24 * k, s.sub, 32 * k, 82 * k + 8 * k, SECOND, Paint.Align.LEFT, w - 64 * k);
@@ -1255,7 +1289,7 @@ public final class BroadcastPop {
      * as the bar and rise over its top, standing on its bottom; a square photo in a rounded box inside it; without one his
      * club's crest on a white disc, without that a plain figure. Never a broken picture.
      */
-    private static void player(Canvas cv, Bitmap img, Bitmap crest, float left, float right, float top, float bottom, float rise, float k) {
+    static void player(Canvas cv, Bitmap img, Bitmap crest, float left, float right, float top, float bottom, float rise, float k) {
         float bw = right - left, bh = bottom - top, cx = (left + right) / 2f;
         if (usable(img)) {
             Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
@@ -1291,7 +1325,7 @@ public final class BroadcastPop {
         cv.drawRoundRect(new RectF(cx - bw * 0.36f, top + bh * 0.58f, cx + bw * 0.36f, bottom + bh * 0.2f), bh * 0.2f, bh * 0.2f, p);
     }
 
-    private static boolean usable(Bitmap b) {
+    static boolean usable(Bitmap b) {
         return b != null && !b.isRecycled() && b.getWidth() > 0 && b.getHeight() > 0;
     }
 
@@ -1307,7 +1341,7 @@ public final class BroadcastPop {
     }
 
     /** The red ▼ OFF or green ▲ ON badge at (x, top), bh high (Lexend has no arrows: the triangle drawn). */
-    private static void badge(Canvas cv, Type t, Paint txt, boolean on, float x, float top, float bh, float k) {
+    static void badge(Canvas cv, Type t, Paint txt, boolean on, float x, float top, float bh, float k) {
         String word = on ? "ON" : "OFF";
         float size = bh * 0.6f, tri = bh * 0.44f, tw = wide(txt, t.bold, size, word, 0.06f);
         float bw = 10 * k + tri + 7 * k + tw + 11 * k;
@@ -1331,7 +1365,7 @@ public final class BroadcastPop {
     }
 
     /** An arrow from x0 to its head at x1 (either way) at y, its stem thick, in colour. */
-    private static void arrow(Canvas cv, float x0, float x1, float y, float thick, int colour) {
+    static void arrow(Canvas cv, float x0, float x1, float y, float thick, int colour) {
         float dir = Math.signum(x1 - x0), headLen = thick * 3.2f;
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(colour);
@@ -1348,7 +1382,7 @@ public final class BroadcastPop {
     }
 
     /** Words' width with their letters spaced out (spacing ems). */
-    private static float wide(Paint p, Typeface t, float size, String s, float spacing) {
+    static float wide(Paint p, Typeface t, float size, String s, float spacing) {
         p.setLetterSpacing(spacing);
         float w = width(p, t, size, s);
         p.setLetterSpacing(0f);
@@ -1356,7 +1390,7 @@ public final class BroadcastPop {
     }
 
     /** Words at (x, baseline y) from the left with their letters spaced out (say's shrinking and cutting). */
-    private static void sayWide(Canvas cv, Paint p, Typeface t, float size, String s, float x, float y, int colour, float max, float spacing) {
+    static void sayWide(Canvas cv, Paint p, Typeface t, float size, String s, float x, float y, int colour, float max, float spacing) {
         p.setLetterSpacing(spacing);
         say(cv, p, t, size, s, x, y, colour, Paint.Align.LEFT, max + 0.5f);
         p.setLetterSpacing(0f);
@@ -1364,7 +1398,7 @@ public final class BroadcastPop {
 
     /** A crest on a white disc (its thin pale ring), centred at (cx, cy); none drawn without a crest. */
     /** A player's photo in a white-rimmed circle at (cx, cy), r round: his face filling it from the top. */
-    private static void photoDisc(Canvas cv, Bitmap img, float cx, float cy, float r) {
+    static void photoDisc(Canvas cv, Bitmap img, float cx, float cy, float r) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         p.setColor(0xFFDDE6F7);
         cv.drawCircle(cx, cy, r, p);
@@ -1384,7 +1418,7 @@ public final class BroadcastPop {
         cv.drawCircle(cx, cy, r, p);
     }
 
-    private static void disc(Canvas cv, Bitmap img, float cx, float cy, float r) {
+    static void disc(Canvas cv, Bitmap img, float cx, float cy, float r) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         p.setColor(WHITE);
         cv.drawCircle(cx, cy, r, p);
@@ -1400,7 +1434,7 @@ public final class BroadcastPop {
     }
 
     /** Words at (x, baseline y), shrunk to fit max then cut with an ellipsis; nothing for none. */
-    private static void say(Canvas cv, Paint p, Typeface t, float size, String s, float x, float y, int colour, Paint.Align align, float max) {
+    static void say(Canvas cv, Paint p, Typeface t, float size, String s, float x, float y, int colour, Paint.Align align, float max) {
         if (s == null || s.isEmpty() || max <= 0) return;
         p.setTypeface(t);
         p.setTextSize(size);
@@ -1451,7 +1485,7 @@ public final class BroadcastPop {
         Paint fill = f.fill;
         float w = f.bw, h = f.bh, bx = f.bx, by = f.by, k = f.k;
         float ccx = bx + w / 2f, ccy = by + h / 2f, tw0 = Math.max(120f * k, w * 0.22f), th0 = Math.max(40f * k, h * 0.5f);
-        if (f.spec != null && f.spec.panel()) th0 = Math.min(th0, Math.max(40f * k, 96f * k));
+        if (f.spec != null && (f.spec.panel() || f.spec.bigGfx())) th0 = Math.min(th0, Math.max(40f * k, 96f * k));
         if (t < GLASS_END) {
             float a = ease(t / 0.12f), s = lerp(1.7f, 1f, ease(t / GLASS_END));
             glass(cv, f, ccx, ccy, tw0 * s, th0 * s, a, 0f);

@@ -2680,8 +2680,26 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                         || why.getVisibility() == View.VISIBLE || introBusy.getAsBoolean() || play.holding(System.currentTimeMillis())
                         || replayAway || view.getAlpha() < 1f || stories.busy();
             }
+
+            @Override public com.gathin.broadcast.ComingUpCollageView.Place place() {
+                return collagePlace;
+            }
         };
     }
+
+    /** The collage poster's place: where the notifications go for the board where it is, on the picture, clear of the board. */
+    private final com.gathin.broadcast.ComingUpCollageView.Place collagePlace = new com.gathin.broadcast.ComingUpCollageView.Place() {
+        @Override public int frameHeight() {
+            return frameH;
+        }
+
+        @Override public int[] at(int w, int h) {
+            if (frameW <= 0 || frameH <= 0) return new int[]{0, 0};
+            int[] at = com.gathin.broadcast.PopUps.at(notifyPlace(c, boardAtTop()), frameW, frameH, boardX - frameX, boardY - frameY, boardW(),
+                    boardH(), w, h);
+            return new int[]{frameX + at[0], frameY + at[1]};
+        }
+    };
 
     /** The stats out now, beside the board or popped up on screen. */
     boolean statsUp() {

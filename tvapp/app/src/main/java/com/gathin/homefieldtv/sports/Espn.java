@@ -336,6 +336,8 @@ public final class Espn {
         public final List<String[]> varLines = new ArrayList<>();
         /** The commentary's lines about penalties, and its latest line, {text, minute, sequence}, oldest first (Penalty). */
         public final List<String[]> penaltyLines = new ArrayList<>();
+        /** The commentary's lines about a delay for an injury and its end ({text, minute, sequence}, oldest first: MatchGfx.injuries). */
+        public final List<String[]> injuryLines = new ArrayList<>();
         /** Each side's chance of winning and the draw's as ESPN's prices before kick-off put them, {home %, draw %, away %}; null without. */
         public int[] win;
     }
@@ -481,6 +483,7 @@ public final class Espn {
             addedTime(root.optJSONArray("commentary"), s.added);
             varLines(root.optJSONArray("commentary"), s.varLines);
             penaltyLines(root.optJSONArray("commentary"), s.penaltyLines);
+            injuryLines(root.optJSONArray("commentary"), s.injuryLines);
             shootout(root.optJSONArray("shootout"), homeId, s);
             s.win = com.gathin.broadcast.SideStats.winChance(root.optJSONArray("odds"));
             if (s.win == null) s.win = com.gathin.broadcast.SideStats.winChance(root.optJSONArray("pickcenter"));
@@ -623,6 +626,43 @@ public final class Espn {
             if (i != n - 1 && !t.toLowerCase(java.util.Locale.ROOT).contains("penalty")) continue;
             JSONObject tm = x == null ? null : x.optJSONObject("time");
             into.add(new String[]{t, tm == null ? "" : tm.optString("displayValue", ""), x == null ? "" : String.valueOf(x.optInt("sequence", i))});
+        }
+    }
+
+    /** Pure: the commentary's lines of a delay for an injury and of a delay over, oldest first. */
+    static void injuryLines(JSONArray commentary, List<String[]> into) {
+        int n = commentary == null ? 0 : commentary.length();
+        List<String[]> all = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            JSONObject x = commentary.optJSONObject(i);
+            String t = x == null ? "" : x.optString("text", "");
+            String low = t.toLowerCase(java.util.Locale.ROOT);
+            if (!low.startsWith("delay")) continue;
+            JSONObject tm = x.optJSONObject("time");
+            all.add(new String[]{t, tm == null ? "" : tm.optString("displayValue", ""), String.valueOf(x.optInt("sequence", i))});
+        }
+        all.sort((a, b) -> Integer.compare(seq(a[2]), seq(b[2])));
+        into.addAll(all);
+    }
+
+    private static int seq(String s) {
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /**
+     * The competition's top scorers as ESPN has them now (its statistics' goalsLeaders), as given; null when not read.
+     * Off the main thread.
+     */
+    public static JSONObject scorers(String slug) {
+        if (slug == null || !slug.matches("[a-z0-9._]{1,40}")) return null;
+        try {
+            return new JSONObject(cached(SITE + slug + "/statistics", 30 * 60_000L));
+        } catch (Exception e) {
+            return null;
         }
     }
 

@@ -81,6 +81,8 @@ final class NewHomeScreen {
     static final int LOOPS = 1000;
     /** The spotlight's most cards; the rows' gap and content edge (dp). */
     static final int SPOT_MAX = 6, GAP = 12, EDGE = 20;
+    /** Coming up's poster cards' width (dp, before a tablet's scale): a poster big enough to read, the next peeking. */
+    static final float COMING_W = 172f;
     /** The bar's places, in its order. */
     static final int NAV_HOME = 0, NAV_SEARCH = 1, NAV_GUIDE = 2, NAV_SPORTS = 3, NAV_LIST = 4, NAV_SETTINGS = 5;
 
@@ -95,6 +97,9 @@ final class NewHomeScreen {
     final RecyclerView spot;
     final Graphite.Dots dots;
     final Section resumeS, liveS, recS, listS, freshS, newsS;
+    /** Coming up on your channels: its row (Sports' posters, in the look chosen) under its label; hidden with no games. */
+    final LinearLayout comingBox;
+    final com.gathin.broadcast.ComingUpView coming;
     final LinearLayout note;
     private final View fade;
     private final Spot spotAdapter;
@@ -237,6 +242,36 @@ final class NewHomeScreen {
         resumeS = section("Continue watching", watching);
         live = new Live();
         liveS = section("Live now", live);
+        // Coming up on your channels: the games on the family's channels as Sports' posters (the look chosen: Collage
+        // unless another), a tap a reminder or the game on now; shown at once as kept last (ComingUpShelf).
+        comingBox = column();
+        comingBox.addView(label("Coming up on your channels"), new LinearLayout.LayoutParams(-1, -2));
+        coming = new com.gathin.broadcast.ComingUpView(c, com.gathin.broadcast.ComingUpView.ROW, false);
+        coming.setLook(com.gathin.tvhomephone.sports.ComingUpPhone.look(c));
+        coming.setShelf("phone-home");
+        coming.setRowSizes(EDGE, GAP, COMING_W * scale);
+        coming.setPics(new com.gathin.tvhomephone.live.ComingUpPics(c, coming::picturesChanged));
+        coming.setHost(new com.gathin.broadcast.ComingUpView.Host() {
+            @Override public boolean isSet(com.gathin.broadcast.ComingUp.Panel p) {
+                return com.gathin.tvhomephone.sports.ComingUpPhone.isSet(c, p);
+            }
+
+            @Override public void press(com.gathin.broadcast.ComingUp.Panel p) {
+                com.gathin.tvhomephone.sports.ComingUpPhone.press(c, p);
+                coming.changed(p);
+            }
+
+            @Override public void closed() {
+                // a row: always there
+            }
+
+            @Override public void shown(int n) {
+                comingBox.setVisibility(n == 0 ? View.GONE : View.VISIBLE);
+            }
+        });
+        comingBox.addView(coming, new LinearLayout.LayoutParams(-1, -2));
+        col.addView(comingBox);
+        comingBox.setVisibility(View.GONE);
         rec = new Posters(true);
         recS = section("Recommended for you", rec);
         mine = new Posters(false);
@@ -317,14 +352,19 @@ final class NewHomeScreen {
         }
     }
 
-    private Section section(String title, RecyclerView.Adapter<?> adapter) {
-        LinearLayout box = column();
+    /** A row's label: small spaced capitals from the content edge. */
+    private TextView label(String title) {
         TextView label = text(11, Graphite.LABEL, Type.interSemi(c), 1);
         label.setText(title.toUpperCase(Locale.UK));
         label.setLetterSpacing(0.18f);
         androidx.core.view.ViewCompat.setAccessibilityHeading(label, true);
         label.setPadding(dp(EDGE), dp(26), dp(EDGE), dp(12));
-        box.addView(label, new LinearLayout.LayoutParams(-1, -2));
+        return label;
+    }
+
+    private Section section(String title, RecyclerView.Adapter<?> adapter) {
+        LinearLayout box = column();
+        box.addView(label(title), new LinearLayout.LayoutParams(-1, -2));
         RecyclerView r = new RecyclerView(c);
         r.setLayoutManager(new LinearLayoutManager(c, RecyclerView.HORIZONTAL, false));
         r.setPadding(dp(EDGE), 0, dp(EDGE - GAP), 0);
@@ -457,6 +497,13 @@ final class NewHomeScreen {
         live.set(l);
         liveS.box.setVisibility(anyLive ? View.VISIBLE : View.GONE);
         noteShown();
+    }
+
+    /** Coming up's games (none: the row hidden; the poster look shows a game once its poster can be drawn or is kept). */
+    void comingUp(List<com.gathin.broadcast.ComingUp.Panel> panels) {
+        coming.setLook(com.gathin.tvhomephone.sports.ComingUpPhone.look(c));
+        coming.setPanels(panels);
+        comingBox.setVisibility(coming.panels().isEmpty() ? View.GONE : View.VISIBLE);
     }
 
     /** My list's titles (none: the row hidden). */

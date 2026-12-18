@@ -48,6 +48,50 @@ public class SportsFragment extends Fragment implements SportsScreen.Host {
     /** What each part showed last (by its key), shown again at once when the page is made again. */
     private static final Map<String, Object> KEPT = new HashMap<>();
 
+    private static long keptAt;
+    /** The parts Coming up is made from (ComingUpPhone.from), read again for Home when older than this. */
+    static final long COMING_PARTS_MS = 5 * 60_000L;
+
+    /**
+     * Off the main thread: Coming up's panels now, for Home's row: from the parts Sports read when they are recent, else
+     * those parts read now (and kept, for Sports too); null when nothing could be read. Never on the main thread (the network).
+     */
+    public static List<com.gathin.broadcast.ComingUp.Panel> comingUp(Context app) {
+        long now = System.currentTimeMillis();
+        boolean fresh;
+        synchronized (KEPT) {
+            fresh = !KEPT.isEmpty() && now - keptAt < COMING_PARTS_MS;
+        }
+        if (!fresh) {
+            String[] keys = {"football", "coming", "f1", "tennis", "ufc", "nfl", "nba"};
+            for (String key : keys) {
+                Object got;
+                try {
+                    switch (key) {
+                        case "football": got = football(app); break;
+                        case "coming": got = new Object[]{britishOnly(app, weekend(app)), Clubs.starred(app)}; break;
+                        case "f1": got = f1(); break;
+                        case "tennis": got = tennis(); break;
+                        case "ufc": got = ufc(); break;
+                        case "nfl": got = teamSport(MoreSports.nfl(), OnTv.NFL); break;
+                        default: got = teamSport(MoreSports.nba(), OnTv.NBA); break;
+                    }
+                } catch (RuntimeException e) {
+                    got = null;
+                }
+                if (got == null) continue;
+                synchronized (KEPT) {
+                    KEPT.put(key, got);
+                    keptAt = System.currentTimeMillis();
+                }
+            }
+        }
+        Map<String, Object> parts = kept();
+        // nothing could be read (offline): null, what was kept stays
+        if (parts.isEmpty()) return null;
+        return ComingUpPhone.from(parts, ComingUpPhone.mine(app), System.currentTimeMillis());
+    }
+
     /** What each part read last this run, by its name (a copy: Coming up's panels are made from it, ComingUpPhone). Any thread. */
     static Map<String, Object> kept() {
         synchronized (KEPT) {
@@ -77,7 +121,8 @@ public class SportsFragment extends Fragment implements SportsScreen.Host {
         screen = new SportsScreen(c, this);
         screen.swipe.setOnRefreshListener(() -> load(true));
         for (Map.Entry<String, Object> e : kept().entrySet()) apply(e.getKey(), e.getValue());
-        upNextSoon();
+        // Coming up at once: as kept last (ComingUpShelf), till every part has been read again
+        upNext();
         return screen.view();
     }
 
@@ -134,6 +179,7 @@ public class SportsFragment extends Fragment implements SportsScreen.Host {
                 if (got == null) return;
                 synchronized (KEPT) {
                     KEPT.put(key, got);
+                    keptAt = System.currentTimeMillis();
                 }
                 apply(key, got);
                 upNextSoon();
@@ -204,16 +250,26 @@ public class SportsFragment extends Fragment implements SportsScreen.Host {
         App.main.postDelayed(upNext, 400L);
     }
 
-    /** The cards from every part read (the family's channels looked up off the main thread: ComingUpPhone). */
+    /**
+     * The cards from every part read (the family's channels looked up off the main thread: ComingUpPhone). While the parts
+     * are still being read, the cards as kept last (ComingUpShelf, the games since finished left out) stand in, so the
+     * row is there at once and doesn't change as each part lands; once all are in, those read are shown and kept.
+     */
     private void upNext() {
         if (!isAdded() || screen == null) return;
         Context app = requireContext().getApplicationContext();
         Map<String, Object> kept = kept();
         int my = gen;
+        boolean all = pending <= 0 && !kept.isEmpty();
         App.io.execute(() -> {
             List<com.gathin.broadcast.ComingUp.Panel> got;
             try {
-                got = ComingUpPhone.from(kept, ComingUpPhone.mine(app), System.currentTimeMillis());
+                long now = System.currentTimeMillis();
+                com.gathin.broadcast.ComingUpShelf.read(app);
+                List<com.gathin.broadcast.ComingUp.Panel> read = ComingUpPhone.from(kept, ComingUpPhone.mine(app), now);
+                List<com.gathin.broadcast.ComingUp.Panel> shelf = com.gathin.broadcast.ComingUpShelf.panels(app, now);
+                got = ComingUpPhone.upNext(read, shelf, all);
+                if (all) com.gathin.broadcast.ComingUpShelf.keep(app, read);
                 ComingUpPhone.photos(app, got);
             } catch (RuntimeException e) {
                 return;
