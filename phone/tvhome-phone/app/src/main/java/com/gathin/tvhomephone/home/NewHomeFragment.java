@@ -99,6 +99,7 @@ public class NewHomeFragment extends Fragment implements NewHomeScreen.Host {
         });
         picks(false);
         headlines(false);
+        comingUp();
         Library.get(c).ensure();
         return screen.view();
     }
@@ -134,6 +135,44 @@ public class NewHomeFragment extends Fragment implements NewHomeScreen.Host {
     }
 
     // ---- reading ------------------------------------------------------------------------------------------------
+
+    private int comingGen;
+
+    /**
+     * Coming up on your channels: as kept last at once (ComingUpShelf, the games since finished left out), then read again
+     * (Sports' parts when recent, else read now) and kept; all off the main thread.
+     */
+    private void comingUp() {
+        if (screen == null || !isAdded()) return;
+        Context app = requireContext().getApplicationContext();
+        int my = ++comingGen;
+        App.io.execute(() -> {
+            List<com.gathin.broadcast.ComingUp.Panel> kept;
+            try {
+                com.gathin.broadcast.ComingUpShelf.read(app);
+                kept = com.gathin.broadcast.ComingUpShelf.panels(app, System.currentTimeMillis());
+                com.gathin.tvhomephone.sports.ComingUpPhone.photos(app, kept);
+            } catch (RuntimeException e) {
+                kept = new ArrayList<>();
+            }
+            List<com.gathin.broadcast.ComingUp.Panel> first = kept;
+            if (!first.isEmpty()) App.main.post(() -> {
+                if (my == comingGen && screen != null && isAdded()) screen.comingUp(first);
+            });
+            List<com.gathin.broadcast.ComingUp.Panel> got;
+            try {
+                got = com.gathin.tvhomephone.sports.SportsFragment.comingUp(app);
+                if (got == null) return;
+                com.gathin.broadcast.ComingUpShelf.keep(app, got);
+                com.gathin.tvhomephone.sports.ComingUpPhone.photos(app, got);
+            } catch (RuntimeException e) {
+                return;
+            }
+            App.main.post(() -> {
+                if (my == comingGen && screen != null && isAdded()) screen.comingUp(got);
+            });
+        });
+    }
 
     /** Continue watching, at once; each title's backdrop and genre read after, one read each, kept while it stays. */
     private void resume() {

@@ -259,6 +259,59 @@ public class NewHomePreviewTest {
     // ---- the drawing ----------------------------------------------------------------------------------------------
 
     private void draw(String name, int w, int h) throws Exception {
+        draw(name, w, h, false);
+    }
+
+    /** A football game to come on a channel, its collage kept on Coming up's shelf for Home's row as an earlier run drew it. */
+    private static com.gathin.broadcast.ComingUp.Panel game(Activity a, File pics, int i, long start, String channel, boolean swap) {
+        com.gathin.broadcast.ComingUp.Panel p = new com.gathin.broadcast.ComingUp.Panel();
+        p.key = "football:home-preview-" + i;
+        p.sport = com.gathin.broadcast.ComingUp.FOOTBALL;
+        p.home = swap ? "Tottenham Hotspur" : "Liverpool";
+        p.away = swap ? "Liverpool" : "Tottenham Hotspur";
+        p.homeCode = swap ? "TOT" : "LIV";
+        p.awayCode = swap ? "LIV" : "TOT";
+        p.comp = "Premier League";
+        p.compSlug = "eng.1";
+        p.homeTeam = swap ? "367" : "364";
+        p.awayTeam = swap ? "364" : "367";
+        p.start = start;
+        p.channel = channel;
+        com.gathin.broadcast.ComingUpCollageArt.Inputs in = new com.gathin.broadcast.ComingUpCollageArt.Inputs();
+        // the players' match photos and the ground, when the folder has them (eyes as measured); else drawn without
+        Object[][] players = {{"wirtz-photo.jpg", 451f, 351f, 107f}, {"maddison-photo.jpg", 504f, 593f, 63f},
+                {"vandijk-photo.jpg", 511.5f, 307f, 85.2f}, {"udogie-photo.jpg", 559.6f, 310.2f, 86f}};
+        Object[] h = players[(i * 2) % 4], w = players[(i * 2 + 1) % 4];
+        in.homePhoto = pic(pics, (String) h[0]);
+        in.homeCx = (float) h[1];
+        in.homeCy = (float) h[2];
+        in.homeEd = (float) h[3];
+        in.awayPhoto = pic(pics, (String) w[0]);
+        in.awayCx = (float) w[1];
+        in.awayCy = (float) w[2];
+        in.awayEd = (float) w[3];
+        in.stadium = pic(pics, "anfield.jpg");
+        in.homeCrest = pic(pics, swap ? "crest-367.png" : "crest-364.png");
+        in.awayCrest = pic(pics, swap ? "crest-364.png" : "crest-367.png");
+        in.homeKit = swap ? 0xFFFFFF : 0xC8102E;
+        in.awayKit = swap ? 0xC8102E : 0xFFFFFF;
+        in.comp = p.comp;
+        in.channel = channel;
+        in.start = start;
+        float k = 1f;
+        int[] size = com.gathin.broadcast.ComingUpCollages.size(k);
+        Bitmap art = com.gathin.broadcast.ComingUpCollageArt.poster(a, in, size[0], com.gathin.broadcast.ComingUpCollageArt.PANEL);
+        Bitmap card = new com.gathin.broadcast.ComingUpPoster(a, java.time.ZoneId.systemDefault()).collageCard(art, p, k, false);
+        com.gathin.broadcast.ComingUpShelf.put(a, com.gathin.broadcast.ComingUpShelf.name(com.gathin.broadcast.ComingUp.COLLAGE, p, "phone-home", false), card);
+        return p;
+    }
+
+    private static Bitmap pic(File pics, String name) {
+        Bitmap b = android.graphics.BitmapFactory.decodeFile(new File(pics, name).getPath());
+        return b == null ? null : b.copy(Bitmap.Config.ARGB_8888, false);
+    }
+
+    private void draw(String name, int w, int h, boolean coming) throws Exception {
         String dir = System.getProperty("preview.out", "");
         assumeTrue("PREVIEW_OUT not set", !dir.isEmpty());
         File out = new File(dir);
@@ -277,6 +330,15 @@ public class NewHomePreviewTest {
         List<Pick> mine = new ArrayList<>(feed(pics).shows.picks.subList(1, 5));
         s.favourites(mine);
         s.news(news(pics));
+        if (coming) {
+            // Coming up on your channels: five games, shown at once from the shelf (the "pics" folder of the TV's
+            // collage previews, copied into PREVIEW_OUT, gives the players)
+            long t0 = System.currentTimeMillis() + 3 * 3_600_000L;
+            String[] chans = {"Sky Sports Main Event", "TNT Sports 1", "Sky Sports Premier League", "Sky Sports Main Event", "TNT Sports 2"};
+            List<com.gathin.broadcast.ComingUp.Panel> games = new ArrayList<>();
+            for (int i = 0; i < chans.length; i++) games.add(game(a, new File(out, "pics"), i, t0 + i * 86_400_000L, chans[i], i % 2 == 1));
+            s.comingUp(games);
+        }
         View root = a.getWindow().getDecorView();
         // Laid out, then the pictures given time to come (Glide reads them off the main thread), then laid out again.
         for (int round = 0; round < 30; round++) {
@@ -371,6 +433,11 @@ public class NewHomePreviewTest {
     @Test @Config(qualifiers = "w392dp-h850dp-port-xhdpi")
     public void upright() throws Exception {
         draw("new-home-upright", 784, 1700);
+    }
+
+    @Test @Config(qualifiers = "w392dp-h850dp-port-xhdpi")
+    public void uprightComingUp() throws Exception {
+        draw("new-home-coming-up", 784, 1700, true);
     }
 
     @Test @Config(qualifiers = "w850dp-h392dp-land-xhdpi")
