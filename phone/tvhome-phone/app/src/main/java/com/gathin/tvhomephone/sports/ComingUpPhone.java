@@ -123,10 +123,10 @@ public final class ComingUpPhone {
 
     // ---- the look ---------------------------------------------------------------------------------------------------
 
-    /** The look chosen ("Coming up look", in the board's menu; synced to the TVs): ComingUp.POSTER, the default, or COMPACT. */
+    /** The look chosen ("Coming up look", in the board's menu; synced to the TVs): ComingUp.COLLAGE, the default, POSTER or COMPACT. */
     public static String look(Context c) {
         return ComingUp.look(c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(ComingUp.LOOK_KEY, ComingUp.POSTER));
+                .getString(ComingUp.LOOK_KEY, ComingUp.COLLAGE));
     }
 
     public static void setLook(Context c, String look) {
@@ -318,6 +318,10 @@ public final class ComingUpPhone {
         p.compSlug = g.slug == null ? "" : g.slug;
         p.homeTeam = g.homeId == null ? "" : g.homeId;
         p.awayTeam = g.awayId == null ? "" : g.awayId;
+        // its collage poster's label and ground (ComingUpCollage)
+        p.homeCode = g.home == null ? "" : g.home;
+        p.awayCode = g.away == null ? "" : g.away;
+        p.venue = g.venue == null ? "" : g.venue;
         p.channel = channel == null ? "" : channel;
         p.tag = g;
         return p;

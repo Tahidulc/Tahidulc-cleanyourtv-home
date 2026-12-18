@@ -340,8 +340,11 @@ public class ComingUpTvTest {
         assertEquals("not two: the race on its own", "", q.homeWho);
     }
 
-    @Test public void theLookIsThePosterUntilChosen() {
-        assertEquals(ComingUp.POSTER, BoardPrefs.comingUpLook(app));
+    @Test public void theLookIsTheCollageUntilChosen() {
+        assertEquals(ComingUp.COLLAGE, BoardPrefs.comingUpLook(app));
+        // the old key's poster, chosen before the collage came, is no longer read: the collage once
+        app.getSharedPreferences("scoreboard", android.content.Context.MODE_PRIVATE).edit().putString("coming_up_look", ComingUp.POSTER).commit();
+        assertEquals(ComingUp.COLLAGE, BoardPrefs.comingUpLook(app));
         BoardPrefs.setComingUpLook(app, ComingUp.COMPACT);
         assertEquals(ComingUp.COMPACT, BoardPrefs.comingUpLook(app));
         BoardPrefs.setComingUpLook(app, ComingUp.POSTER);

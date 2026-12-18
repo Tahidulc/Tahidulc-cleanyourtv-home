@@ -180,7 +180,7 @@ public final class ComingUpPhotos {
         LISTENERS.remove(l);
     }
 
-    private static synchronized void tell() {
+    static synchronized void tell() {
         if (LISTENERS.isEmpty()) return;
         if (main == null) main = new Handler(Looper.getMainLooper());
         main.post(() -> {

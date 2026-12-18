@@ -76,7 +76,7 @@ public final class ComingUpView extends View {
     private final ComingUpArt art;
     /** The poster look's drawing (made the first time it is needed), and whether it is the look. */
     private ComingUpPoster poster;
-    private boolean posterLook;
+    private boolean posterLook, collageLook;
     private final ComingUpPhotos.Listener photos = this::photosCame;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Paint bmp = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG), dim = new Paint(Paint.DITHER_FLAG);
@@ -128,15 +128,21 @@ public final class ComingUpView extends View {
 
     /** The look (ComingUp.COMPACT or POSTER, each app's "Coming up look"): the panels drawn anew in it. */
     public void setLook(String look) {
-        boolean p = ComingUp.poster(look);
-        if (p == posterLook) return;
+        boolean p = ComingUp.poster(look), cl = ComingUp.collage(look);
+        if (p == posterLook && cl == collageLook) return;
         posterLook = p;
+        collageLook = cl;
         forget();
         if (mode == ROW) {
             refilter();
             requestLayout();
         }
         invalidate();
+    }
+
+    /** Whether it shows the collage look (ComingUp.COLLAGE: its panels' collages made where they can be). */
+    public boolean collageLook() {
+        return collageLook;
     }
 
     /** Whether it shows the poster look. */
@@ -486,11 +492,13 @@ public final class ComingUpView extends View {
         ComingUp.Panel p = panels.get(i);
         boolean set = host != null && host.isSet(p);
         float pk = mode == ROW ? cardK() : k(), pad = mode == ROW ? 0f : ComingUpArt.RING * pk;
+        // the collage look: the panel's collage once made (ComingUpCollages, off the main thread), the poster's till then
+        Bitmap collage = collageLook ? ComingUpCollages.get(getContext(), p, pk) : null;
         String state = focused + "|" + set + "|" + getWidth() + "x" + getHeight() + "|" + posterLook
-                + (posterLook ? "|" + ComingUpPhotos.state(p, pk, pad) : "");
+                + (posterLook ? "|" + ComingUpPhotos.state(p, pk, pad) : "") + "|" + (collage != null);
         Bitmap b = drawn.get(i);
         if (b != null && state.equals(drawnFor.get(i)) && !b.isRecycled()) return b;
-        if (posterLook && !ComingUpPhotos.ready(p, pk, pad)) {
+        if (posterLook && collage == null && !ComingUpPhotos.ready(p, pk, pad)) {
             // a player's half being made again (a new size): the poster as drawn kept till it is, else nothing yet
             return b != null && !b.isRecycled() ? b : null;
         }
@@ -504,7 +512,11 @@ public final class ComingUpView extends View {
         long now = System.currentTimeMillis();
         if (posterLook) {
             if (poster == null) poster = new ComingUpPoster(getContext(), ZoneId.systemDefault());
-            b = mode == ROW ? poster.card(p, pk, set, now, noted) : poster.panel(p, pk, focused, set, tv, now, noted, !tv);
+            if (collage != null) {
+                b = mode == ROW ? poster.collageCard(collage, p, pk, set) : poster.collagePanel(collage, p, pk, focused, set, tv, !tv);
+            } else {
+                b = mode == ROW ? poster.card(p, pk, set, now, noted) : poster.panel(p, pk, focused, set, tv, now, noted, !tv);
+            }
         } else {
             b = mode == ROW ? art.card(p, cardW, dp, set, now, noted) : art.panel(p, k(), focused, set, tv, now, noted, !tv);
         }

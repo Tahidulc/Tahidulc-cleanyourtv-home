@@ -153,6 +153,54 @@ public final class ComingUpPoster {
         return b;
     }
 
+    /**
+     * The panel in the collage look ("Coming up look": ComingUp.COLLAGE): its collage (ComingUpCollages, made off the main
+     * thread for W x H at k) as its body, then its bar, its ring, its corners as panel()'s.
+     */
+    public Bitmap collagePanel(Bitmap art, ComingUp.Panel d, float k, boolean focused, boolean set, boolean tv, boolean ring) {
+        int w = Math.round((W + RING * 2) * k), h = Math.round((H + RING * 2) * k);
+        Bitmap b = Bitmap.createBitmap(Math.max(1, w), Math.max(1, h), Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.scale(k, k);
+        c.translate(RING, RING);
+        collage(c, art, d, focused, set, tv);
+        if (focused && ring) {
+            p.setShader(null);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(5f);
+            p.setColor(0xFFFFFFFF);
+            r.set(-RING + 2.5f, -RING + 2.5f, W + RING - 2.5f, H + RING - 2.5f);
+            c.drawRoundRect(r, 26f, 26f, p);
+            p.setStyle(Paint.Style.FILL);
+        }
+        return b;
+    }
+
+    /** The phone's card in the collage look (W x H at k, no ring), a tap's words on its bar. */
+    public Bitmap collageCard(Bitmap art, ComingUp.Panel d, float k, boolean set) {
+        Bitmap b = Bitmap.createBitmap(Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k)), Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        c.scale(k, k);
+        collage(c, art, d, false, set, false);
+        return b;
+    }
+
+    private void collage(Canvas c, Bitmap art, ComingUp.Panel d, boolean focused, boolean set, boolean tv) {
+        c.save();
+        c.clipRect(0f, 0f, W, H);
+        r.set(0f, 0f, W, H);
+        c.drawBitmap(art, null, r, plain);
+        int[] col = colours(d);
+        bar(c, d.live, set && !d.live, focused, tv, mix(BASE_FOOT, col[0], 0.1f));
+        path.reset();
+        path.setFillType(Path.FillType.INVERSE_WINDING);
+        r.set(0f, 0f, W, H);
+        path.addRoundRect(r, RAD, RAD, Path.Direction.CW);
+        c.drawPath(path, clear);
+        path.setFillType(Path.FillType.WINDING);
+        c.restore();
+    }
+
     /** The phone's poster card at k px a design px (W x H, no ring), a tap's words on its bar. */
     public Bitmap card(ComingUp.Panel d, float k, boolean set, long now, ComingUpArt.Pics pics) {
         Bitmap b = Bitmap.createBitmap(Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k)), Bitmap.Config.ARGB_8888);

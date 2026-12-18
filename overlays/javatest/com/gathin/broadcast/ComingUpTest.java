@@ -172,30 +172,36 @@ public class ComingUpTest {
         assertTrue(back.over(1L));
     }
 
-    @Test public void theLookIsThePosterUnlessCompactIsChosen() {
-        // the posters are the default: nothing saved, or anything not known, is the poster look
-        assertEquals(ComingUp.POSTER, ComingUp.look(null));
-        assertEquals(ComingUp.POSTER, ComingUp.look(""));
-        assertEquals(ComingUp.POSTER, ComingUp.look("compacts"));
+    @Test public void theLookIsTheCollageUnlessAnotherIsChosen() {
+        // the collage is the default: nothing saved, or anything not known, is the collage look
+        assertEquals(ComingUp.COLLAGE, ComingUp.look(null));
+        assertEquals(ComingUp.COLLAGE, ComingUp.look(""));
+        assertEquals(ComingUp.COLLAGE, ComingUp.look("compacts"));
         assertEquals(ComingUp.POSTER, ComingUp.look("poster"));
         assertEquals(ComingUp.COMPACT, ComingUp.look("compact"));
         assertTrue(ComingUp.poster(null));
+        assertTrue(ComingUp.collage(null));
+        assertTrue(ComingUp.poster(ComingUp.POSTER));
+        assertFalse(ComingUp.collage(ComingUp.POSTER));
         assertFalse(ComingUp.poster(ComingUp.COMPACT));
-        assertEquals("Poster", ComingUp.lookWords(null));
+        assertEquals("Collage", ComingUp.lookWords(null));
+        assertEquals("Poster", ComingUp.lookWords(ComingUp.POSTER));
         assertEquals("Compact", ComingUp.lookWords(ComingUp.COMPACT));
-        assertArrayEquals(new String[]{"poster", "compact"}, ComingUp.LOOKS);
-        // the same key and sync name on both apps (SYNC.md: board.comingup_look)
-        assertEquals("coming_up_look", ComingUp.LOOK_KEY);
-        assertEquals("board.comingup_look", ComingUp.LOOK_SYNC);
+        assertArrayEquals(new String[]{"collage", "poster", "compact"}, ComingUp.LOOKS);
+        // the same key and sync name on both apps (SYNC.md: board.comingup_style), new with the collage: every device
+        // came to the collage once
+        assertEquals("coming_up_style", ComingUp.LOOK_KEY);
+        assertEquals("board.comingup_style", ComingUp.LOOK_SYNC);
     }
 
     @Test public void leftAndRightStepTheLook() {
-        assertEquals(ComingUp.POSTER, ComingUp.stepLook(ComingUp.COMPACT, 1));
+        assertEquals(ComingUp.POSTER, ComingUp.stepLook(ComingUp.COLLAGE, 1));
         assertEquals(ComingUp.COMPACT, ComingUp.stepLook(ComingUp.POSTER, 1));
+        assertEquals(ComingUp.COLLAGE, ComingUp.stepLook(ComingUp.COMPACT, 1));
         assertEquals(ComingUp.POSTER, ComingUp.stepLook(ComingUp.COMPACT, -1));
-        assertEquals(ComingUp.COMPACT, ComingUp.stepLook(ComingUp.POSTER, -1));
-        assertEquals(ComingUp.POSTER, ComingUp.stepLook(ComingUp.POSTER, 2));
-        assertEquals(ComingUp.COMPACT, ComingUp.stepLook(null, 1));
+        assertEquals(ComingUp.COMPACT, ComingUp.stepLook(ComingUp.COLLAGE, -1));
+        assertEquals(ComingUp.COLLAGE, ComingUp.stepLook(ComingUp.POSTER, 2));
+        assertEquals(ComingUp.POSTER, ComingUp.stepLook(null, 1));
     }
 
     @Test public void thePostersBigTimeIsTheClock() {

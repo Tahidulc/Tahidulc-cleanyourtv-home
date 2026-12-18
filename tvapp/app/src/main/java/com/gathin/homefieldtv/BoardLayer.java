@@ -382,6 +382,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         addView(stories.view, new LayoutParams(1, 1));
         comingUp = new BoardComingUp(tv, comingUpHost);
         addView(comingUp.view, new LayoutParams(-1, -1));
+        addView(comingUp.collage, new LayoutParams(-1, -1));
         card = new Card(tv);
         addView(card, new LayoutParams(-1, -1));
         // The score ticker, the Up next card and my team's marks (BoardTicker), under the board's cards
@@ -3862,6 +3863,24 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
         @Override public Channel playing() {
             return ch;
+        }
+
+        @Override public com.gathin.broadcast.ComingUpCollageView.Place place() {
+            return collagePlace;
+        }
+    };
+
+    /** The collage poster's place: the family's pop-up place for the board where it is, clear of it (PopUps.at). */
+    private final com.gathin.broadcast.ComingUpCollageView.Place collagePlace = new com.gathin.broadcast.ComingUpCollageView.Place() {
+        @Override public int frameHeight() {
+            return getHeight() > 0 ? getHeight() : getResources().getDisplayMetrics().heightPixels;
+        }
+
+        @Override public int[] at(int w, int h) {
+            int sw = getWidth(), sh = getHeight();
+            if (sw <= 0 || sh <= 0) return new int[]{0, 0};
+            return com.gathin.broadcast.PopUps.at(BoardPrefs.notifyPlace(getContext(), boardAtTop()), sw, sh, boardRect.left, boardRect.top,
+                    boardRect.width(), boardRect.height(), w, h);
         }
     };
 

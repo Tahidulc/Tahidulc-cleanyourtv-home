@@ -178,6 +178,10 @@ final class ComingUpTv {
                 p.compSlug = it.game.slug == null ? "" : it.game.slug;
                 p.homeTeam = it.game.homeId == null ? "" : it.game.homeId;
                 p.awayTeam = it.game.awayId == null ? "" : it.game.awayId;
+                // its collage poster's label and ground (ComingUpCollage)
+                p.homeCode = it.game.home == null ? "" : it.game.home;
+                p.awayCode = it.game.away == null ? "" : it.game.away;
+                p.venue = it.game.venue == null ? "" : it.game.venue;
             }
         }
         crests(p, it);
