@@ -63,6 +63,31 @@ final class BoardStories {
 
         /** The family's lighter tier: a plain fade. */
         boolean still();
+
+        /** Where the family puts the pop-ups (PopUps' place); null: the cards' own places beside the board and in the middle. */
+        default String popPlace() {
+            return null;
+        }
+    }
+
+    /**
+     * The cards' size on the screen, a share of Stories' own: about a fifth smaller, as the family asked of the big panels,
+     * so they cover less of the picture.
+     */
+    static final float SMALLER = 0.8f;
+
+    /** Pure: a size {w, h} made SMALLER. */
+    static int[] smaller(int[] wh) {
+        return new int[]{Math.round(wh[0] * SMALLER), Math.round(wh[1] * SMALLER)};
+    }
+
+    /**
+     * Pure: where a card w by h goes: where the family puts the pop-ups (place, PopUps.at), the board kept clear, as every
+     * other pop-up; without a place, Stories' own (beside the board, the summary in the middle).
+     */
+    static int[] where(String place, boolean middle, int sw, int sh, Rect bd, int w, int h) {
+        if (place != null) return com.gathin.broadcast.PopUps.at(place, sw, sh, bd.left, bd.top, bd.width(), bd.height(), w, h);
+        return Stories.at(middle, sw, sh, bd.left, bd.top, bd.width(), bd.height(), w, h);
     }
 
     final StoryView view;
@@ -232,20 +257,20 @@ final class BoardStories {
         StoryArt a = art;
         if (card instanceof Stories.Replay) {
             Stories.Replay d = (Stories.Replay) card;
-            int[] wh = Stories.size(Stories.REPLAY, sh);
+            int[] wh = smaller(Stories.size(Stories.REPLAY, sh));
             Consumer<Bitmap> draw = photo -> drawThen(kind, () -> a.replay(d, look, photo, d.home ? hc : ac, wh[0], wh[1]), false, wh);
             host.face(d.scorer, d.home ? name(g == null ? null : g.homeName, null) : name(g == null ? null : g.awayName, null), d.athlete, draw);
             return true;
         }
         if (card instanceof Stories.Table) {
             Stories.Table d = (Stories.Table) card;
-            int[] wh = {Math.round(Stories.TABLE_W * sh / 1080f), Stories.tableHeight(d.rows, sh)};
-            drawThen(kind, () -> a.table(d, look, hc, ac, wh[0], wh[1], sh / 1080f), false, wh);
+            int[] wh = smaller(new int[]{Math.round(Stories.TABLE_W * sh / 1080f), Stories.tableHeight(d.rows, sh)});
+            drawThen(kind, () -> a.table(d, look, hc, ac, wh[0], wh[1], sh / 1080f * SMALLER), false, wh);
             return true;
         }
         if (card instanceof Stories.Summary) {
             Stories.Summary d = (Stories.Summary) card;
-            int[] wh = Stories.size(Stories.FT, sh);
+            int[] wh = smaller(Stories.size(Stories.FT, sh));
             Consumer<Bitmap> draw = photo -> drawThen(kind, () -> a.fullTime(d, look, hc, ac, photo, wh[0], wh[1]), true, wh);
             if (d.motm.isEmpty()) draw.accept(null);
             else host.face(d.motm, d.motmHome ? name(g == null ? null : g.homeName, null) : name(g == null ? null : g.awayName, null), "", draw);
@@ -270,7 +295,7 @@ final class BoardStories {
                     return;
                 }
                 Rect bd = host.board();
-                int[] at = Stories.at(middle, host.width(), host.height(), bd.left, bd.top, bd.width(), bd.height(), wh[0], wh[1]);
+                int[] at = where(host.popPlace(), middle, host.width(), host.height(), bd, wh[0], wh[1]);
                 host.place(view, at[0], at[1], wh[0], wh[1]);
                 long hold = Stories.FT.equals(kind) ? Stories.FT_MS : Stories.TABLE.equals(kind) ? Stories.TABLE_MS : Stories.REPLAY_MS;
                 view.show(kind, got, hold, host.still(), run::closed);

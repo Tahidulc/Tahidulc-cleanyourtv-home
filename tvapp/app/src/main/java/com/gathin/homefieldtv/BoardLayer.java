@@ -1981,6 +1981,13 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         if (d.making || d.cfg == null || !started || !clear() || popupShowing() || stories.holdsFullTime(d.g.id)) return;
         ftDue = null;
+        // at the family's pop-up place, a little smaller, as the other big panels
+        try {
+            com.gathin.broadcast.FullTime.box(d.cfg, BoardPrefs.notifyPlace(getContext(), boardAtTop()), getWidth(), getHeight(),
+                    boardRect.left, boardRect.top, boardRect.width(), boardRect.height());
+        } catch (org.json.JSONException ignored) {
+            // the lower third's left, as always
+        }
         ftView = BroadcastView.page(getContext(), "fulltime", d.cfg, this::fullTimeGone);
         addView(ftView, indexOfChild(card), new LayoutParams(-1, -1));
     }
@@ -2314,6 +2321,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     /** quick: the quick line after a card or a substitution, a quick pop-up for its sound (the stats a detailed one). */
     private void panelDrop(com.gathin.broadcast.BroadcastPop.Spec s, Game g, boolean first, boolean quick) {
         BoardDrop.Drop d = new BoardDrop.Drop();
+        // the stats' panels a fifth smaller than they were, as the other big panels (the graphics have their own sizes)
+        if (s.panel()) s.size = com.gathin.broadcast.BroadcastPop.SMALLER_PANEL;
         d.panel = s;
         d.quick = quick;
         d.chip = "STATS";
@@ -3749,6 +3758,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private final BoardStories.Host storiesHost = new BoardStories.Host() {
         @Override public Game game() {
             return game;
+        }
+
+        @Override public String popPlace() {
+            return BoardPrefs.notifyPlace(getContext(), boardAtTop());
         }
 
         @Override public boolean boardUp() {

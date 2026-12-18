@@ -140,6 +140,8 @@ public final class BroadcastPop {
         public long hold = HOLD_MS;
         /** A football graphic's card (type GFX). */
         public MatchGfx.Card gfx;
+        /** A share of its usual size (1: as always; Homefield TV's stats panels a fifth smaller: SMALLER_PANEL). */
+        public float size = 1f;
 
         /** Whether it is a big graphic (drawn a little smaller: MatchGfx.BIG_K) with the panels' rounder corners. */
         public boolean bigGfx() {
@@ -624,6 +626,8 @@ public final class BroadcastPop {
     // ---- design pixels at 1080 lines --------------------------------------------------------------------------------------
 
     /** The lower thirds' share of the mock-ups' sizes, and the panels'; the room round it for its shadow. */
+    /** Homefield TV's stats panels (Spec.size): about a fifth smaller, so they cover less of the picture. */
+    public static final float SMALLER_PANEL = 0.8f;
     static final float STRIP = 0.84f, PANEL_K = 0.92f, PAD_X = 26f, PAD_TOP = 14f, PAD_FOOT = 32f, TAB_GAP = 8f, RAD = 10f;
 
     /** Pure: how much bigger than its design it is drawn for the family's Pop-up size (PopUps.SIZES). */
@@ -691,7 +695,7 @@ public final class BroadcastPop {
     /** s drawn ready for a picture frameW x frameH at the Pop-up size's factor (sizeFactor): everything it draws is made now. */
     public static Frames render(Context c, Spec s, int frameW, int frameH, float factor) {
         Type t = new Type(c);
-        float k = scale(frameW, frameH, factor) * (s.panel() ? PANEL_K : s.bigGfx() ? MatchGfx.BIG_K : STRIP);
+        float k = scale(frameW, frameH, factor) * (s.panel() ? PANEL_K : s.bigGfx() ? MatchGfx.BIG_K : STRIP) * (s.size > 0f ? s.size : 1f);
         Frames f = new Frames();
         f.spec = s;
         f.k = k;

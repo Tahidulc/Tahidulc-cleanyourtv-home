@@ -29,6 +29,10 @@
   .lt { position: absolute; left: 96px; bottom: 60px; width: 1016px; height: var(--boxh); visibility: hidden; will-change: transform;
     background: linear-gradient(180deg, var(--ptop), var(--pfoot)); border-radius: var(--pr); overflow: hidden; box-sizing: border-box;
     display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  /* Where the family puts the pop-ups (cfg.box: FullTime.box, the stage's x, y and scale): the box there, rising out of its
+     own foot (clipped there, its shadow kept round the other sides), never fixed to one corner; the box's own left and
+     bottom are set to the corner of it (fulltime.js). */
+  .box { position: absolute; width: 1016px; height: var(--boxh); transform-origin: 0 0; clip-path: inset(-80px -80px 0 -80px); }
   .hd { position: relative; display: flex; align-items: center; justify-content: center; flex: none; height: 76px; color: var(--ink-head); overflow: hidden; }
   .hd.split { background: linear-gradient(90deg, var(--ha) 50%, var(--hb) 50%); }
   .comp { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 0 20px; max-width: 100%; box-sizing: border-box; }

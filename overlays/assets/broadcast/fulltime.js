@@ -320,9 +320,20 @@
       applySkin(stage, cfg, colours);
       planSound(cfg);
       segs = [];
+      // at the family's pop-up place when the app gives it (cfg.box), else the lower third's left as always
+      let into = stage;
+      const bx = cfg.box;
+      if (bx && isFinite(bx.x) && isFinite(bx.y) && isFinite(bx.s) && bx.s > 0) {
+        into = el('div', 'box');
+        into.style.left = (+bx.x).toFixed(1) + 'px';
+        into.style.top = (+bx.y).toFixed(1) + 'px';
+        into.style.transform = 'scale(' + (+bx.s).toFixed(3) + ')';
+        stage.appendChild(into);
+      }
       (cfg.seq || []).forEach((s) => {
         const o = s.kind === 'table' ? table(cfg, colours) : stats(cfg, colours);
-        stage.appendChild(o.el);
+        if (into !== stage) { o.el.style.left = '0'; o.el.style.bottom = '0'; }
+        into.appendChild(o.el);
         segs.push(Object.assign({ at: s.at, show: s.show, out: s.out }, o));
       });
       len = cfg.length || (segs.length ? segs[segs.length - 1].at + segs[segs.length - 1].show + segs[segs.length - 1].out : 0);
