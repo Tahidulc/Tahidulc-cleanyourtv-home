@@ -685,6 +685,15 @@ final class BoardPrefs {
         prefs(c).edit().putBoolean("break_stats", on).apply();
     }
 
+    /** The match graphics (MatchGfx) of a group (MatchGfx.GROUP_*): on unless off. */
+    static boolean gfxOn(Context c, String group) {
+        return group != null && prefs(c).getBoolean(group, true);
+    }
+
+    static void setGfxOn(Context c, String group, boolean on) {
+        prefs(c).edit().putBoolean(group, on).apply();
+    }
+
     /** Whether a break gets anything: Broadcast mode on and one of intros, highlights or stats with it. */
     static boolean breaksWanted(Context c) {
         return broadcastOn(c) && (breakIntrosOn(c) || breakClipsOn(c) || breakStatsOn(c));

@@ -133,6 +133,15 @@ public final class FotMob {
         return m == null ? new ArrayList<>() : new ArrayList<>(m.lineup);
     }
 
+    /**
+     * The game's shots as FotMob has them, each with its xG (the xG graph at half time and full time), from the read the
+     * scoreboards share; empty when FotMob has none. Off the main thread.
+     */
+    public static List<com.gathin.broadcast.ShotMap.Shot> shotsFor(Game g) {
+        Match m = g == null ? null : forGame(g.id, g.homeName, g.awayName, g.kickoff);
+        return m == null ? new ArrayList<>() : new ArrayList<>(m.shots);
+    }
+
     /** The same, read again when the last read is freshMs old (near the end of a game: sooner, for its full time). */
     static Match forGame(String espnId, String home, String away, long kickoff, long freshMs) {
         if (espnId == null) return null;

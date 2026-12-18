@@ -2,6 +2,9 @@ package com.gathin.broadcast;
 
 import android.graphics.Bitmap;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -631,5 +634,107 @@ public final class MatchGfx {
         int s = 0;
         for (Integer i : k) if (i != null && i == 1) s++;
         return s;
+    }
+
+    // ---- reading the feeds --------------------------------------------------------------------------------------------
+
+    /**
+     * Pure: each player's season in the competition from ESPN's roster for it (athletes, flat or in groups of items, each
+     * with statistics.splits.categories[].stats[] by name: totalGoals, appearances); a player with no figures left out.
+     */
+    public static List<Season> seasons(JSONObject roster, String club, boolean home) {
+        List<Season> out = new ArrayList<>();
+        JSONArray as = roster == null ? null : roster.optJSONArray("athletes");
+        for (int i = 0; as != null && i < as.length(); i++) {
+            JSONObject a = as.optJSONObject(i);
+            if (a == null) continue;
+            JSONArray items = a.optJSONArray("items");
+            if (items != null) {
+                for (int j = 0; j < items.length(); j++) season(items.optJSONObject(j), club, home, out);
+            } else {
+                season(a, club, home, out);
+            }
+        }
+        return out;
+    }
+
+    private static void season(JSONObject a, String club, boolean home, List<Season> out) {
+        if (a == null || a.optString("id", "").isEmpty()) return;
+        int goals = stat(a, "totalGoals"), games = stat(a, "appearances");
+        if (goals < 0) return;
+        Season s = new Season();
+        s.id = a.optString("id", "");
+        s.name = a.optString("displayName", a.optString("fullName", ""));
+        s.club = club == null ? "" : club;
+        s.goals = goals;
+        s.games = Math.max(0, games);
+        s.home = home;
+        out.add(s);
+    }
+
+    /** A season's figure from a roster athlete's statistics by its name; -1 when it has none. */
+    static int stat(JSONObject a, String name) {
+        JSONObject st = a.optJSONObject("statistics");
+        JSONObject splits = st == null ? null : st.optJSONObject("splits");
+        JSONArray cats = splits == null ? null : splits.optJSONArray("categories");
+        for (int i = 0; cats != null && i < cats.length(); i++) {
+            JSONObject cat = cats.optJSONObject(i);
+            JSONArray stats = cat == null ? null : cat.optJSONArray("stats");
+            for (int j = 0; stats != null && j < stats.length(); j++) {
+                JSONObject one = stats.optJSONObject(j);
+                if (one != null && name.equals(one.optString("name")) && one.has("value")) return (int) Math.round(one.optDouble("value", -1));
+            }
+        }
+        return -1;
+    }
+
+    private static final Pattern GOALS_IN = Pattern.compile("Goals:\\s*([0-9]+)");
+
+    /**
+     * Pure: the competition's top scorers from ESPN's statistics (stats[] named goalsLeaders, its leaders[] each {value,
+     * displayValue "Matches: 15, Goals: 13", athlete {id, displayName, team {name}}}), most first; empty without.
+     */
+    public static List<Leader> leaders(JSONObject statistics) {
+        List<Leader> out = new ArrayList<>();
+        JSONArray stats = statistics == null ? null : statistics.optJSONArray("stats");
+        for (int i = 0; stats != null && i < stats.length(); i++) {
+            JSONObject st = stats.optJSONObject(i);
+            if (st == null || !"goalsLeaders".equals(st.optString("name"))) continue;
+            JSONArray ls = st.optJSONArray("leaders");
+            for (int j = 0; ls != null && j < ls.length(); j++) {
+                JSONObject l = ls.optJSONObject(j);
+                JSONObject a = l == null ? null : l.optJSONObject("athlete");
+                if (a == null) continue;
+                Matcher m = GOALS_IN.matcher(l.optString("displayValue", ""));
+                int goals = m.find() ? Integer.parseInt(m.group(1)) : (int) Math.round(l.optDouble("value", -1));
+                if (goals <= 0) continue;
+                JSONObject team = a.optJSONObject("team");
+                out.add(new Leader(a.optString("id"), a.optString("displayName"), team == null ? "" : team.optString("shortDisplayName", team.optString("name", "")), goals));
+            }
+        }
+        out.sort((x, y) -> Integer.compare(y.goals, x.goals));
+        return out;
+    }
+
+    /**
+     * Pure: a club's results in the competition before a game (schedule rows {id, date, home id, home name, home goals,
+     * away id, away name, away goals, state}, oldest first), the game itself and any not finished left out.
+     */
+    public static List<Result> results(List<String[]> schedule, String teamId, String gameId) {
+        List<Result> out = new ArrayList<>();
+        if (schedule == null || teamId == null) return out;
+        for (String[] r : schedule) {
+            if (r == null || r.length < 9 || !"post".equals(r[8]) || r[0].equals(gameId)) continue;
+            int hg, ag;
+            try {
+                hg = Integer.parseInt(r[4].trim());
+                ag = Integer.parseInt(r[7].trim());
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            if (teamId.equals(r[2])) out.add(new Result(hg, ag));
+            else if (teamId.equals(r[5])) out.add(new Result(ag, hg));
+        }
+        return out;
     }
 }

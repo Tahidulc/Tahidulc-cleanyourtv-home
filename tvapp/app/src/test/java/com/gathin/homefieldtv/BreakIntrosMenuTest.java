@@ -68,7 +68,7 @@ public class BreakIntrosMenuTest {
         assertEquals(BoardMenu.M_COMING_UP_LOOK + 1, BoardMenu.M_BROADCAST);
         assertEquals(BoardMenu.M_BROADCAST + 1, BoardMenu.M_BREAK_CLIPS);
         assertEquals(BoardMenu.M_BREAK_CLIPS + 1, BoardMenu.M_BREAK_STATS);
-        assertEquals(BoardMenu.M_BREAK_STATS + 1, BoardMenu.LINES);
+        assertEquals(BoardMenu.M_GFX_BREAK + 1, BoardMenu.LINES);
     }
 
     @Test public void lookAheadForBreaksIsOnUnlessSwitchedOff() {
