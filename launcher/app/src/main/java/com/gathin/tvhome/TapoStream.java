@@ -45,6 +45,7 @@ final class TapoStream {
     private ExoPlayer player;
     private boolean tcp, pictured;
     private int videoW, videoH;
+    private float[] seen;
     /** The share of the frame the picture really fills (a decoder that leaves green padding right and below). */
     private float padX = 1f, padY = 1f;
     private final Runnable noPicture = this::noPicture;
@@ -145,6 +146,11 @@ final class TapoStream {
             int[] px = new int[64 * 36];
             b.getPixels(px, 0, 64, 0, 0, 64, 36);
             float[] box = TapoRules.pictureBox(px, 64, 36);
+            // zoom in only when two looks in a row agree; back out to the whole picture at once
+            boolean zoomIn = box[0] < 1f || box[1] < 1f;
+            boolean same = seen != null && Math.abs(seen[0] - box[0]) <= 0.02f && Math.abs(seen[1] - box[1]) <= 0.02f;
+            seen = box;
+            if (zoomIn && !same) box = new float[]{padX, padY};
             if (Math.abs(box[0] - padX) > 0.02f || Math.abs(box[1] - padY) > 0.02f) {
                 padX = box[0];
                 padY = box[1];

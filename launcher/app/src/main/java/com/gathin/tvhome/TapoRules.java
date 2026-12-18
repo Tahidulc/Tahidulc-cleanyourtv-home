@@ -182,6 +182,16 @@ final class TapoRules {
         float fx = (lastCol + 1) / (float) w, fy = (lastRow + 1) / (float) h;
         // a padded frame: the picture at least a sixth of it, and clearly short of the whole on one side
         if (fx < 0.16f || fy < 0.16f || (fx > 0.94f && fy > 0.94f)) return whole;
+        // Only a real decoder pad counts: everything outside the corner nearly all the decoder's green. A dark car, a
+        // shadow or a green bin in the camera's own picture must never zoom the tile in.
+        int out = 0, green = 0;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            if (x <= lastCol && y <= lastRow) continue;
+            out++;
+            int c = px[y * w + x], r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, bl = c & 0xFF;
+            if (g > 60 && g > r * 1.6f && g > bl * 1.6f) green++;
+        }
+        if (out == 0 || green * 100 < out * 95) return whole;
         return new float[]{Math.min(1f, fx), Math.min(1f, fy)};
     }
 

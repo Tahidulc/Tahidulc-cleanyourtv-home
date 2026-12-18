@@ -151,4 +151,16 @@ public class TapoRulesTest {
         java.util.Arrays.fill(px, green);
         org.junit.Assert.assertEquals(1f, TapoRules.pictureBox(px, w, h)[0], 0f);
     }
+
+    @org.junit.Test
+    public void aDarkOrGreenCornerOfARealSceneNeverZooms() {
+        int w = 64, h = 36, real = 0xFF7A6B5C;
+        int[] px = new int[w * h];
+        // the camera's own picture with a dark car bottom-right and a green bin top-right
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+            px[y * w + x] = (x >= 40 && y >= 20) ? 0xFF040404 : (x >= 56 && y < 8) ? 0xFF10A020 : real;
+        float[] box = TapoRules.pictureBox(px, w, h);
+        org.junit.Assert.assertEquals(1f, box[0], 0f);
+        org.junit.Assert.assertEquals(1f, box[1], 0f);
+    }
 }
