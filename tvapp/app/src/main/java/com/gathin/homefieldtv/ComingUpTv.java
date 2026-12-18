@@ -204,7 +204,25 @@ final class ComingUpTv {
             if (r == null || r.ch == null || !r.shows) continue;
             if (best == null || sure(r) > sure(best)) best = r;
         }
+        // the same channel's 4K/UHD version whenever the playlist has it, for every poster
+        if (best != null && !best.uhd) {
+            String base = plainName(best.name);
+            for (Matching.Row r : rows) {
+                if (r == null || r.ch == null || !r.shows || !r.uhd || r.country != best.country) continue;
+                if (!base.isEmpty() && base.equals(plainName(r.name))) return r;
+            }
+        }
         return best;
+    }
+
+    /** Pure: a channel's name without its picture words and marks ("UK: Sky Sports Main Event UHD" -> "sky sports main event"). */
+    static String plainName(String name) {
+        if (name == null) return "";
+        String n = name.toLowerCase(java.util.Locale.ROOT).replaceAll("^[a-z]{2,3}\\s*[:|\\-]\\s*", " ");
+        n = n.replaceAll("[^a-z0-9]+", " ");
+        n = (" " + n + " ").replaceAll(" (4k|uhd|fhd|hd|sd|hdr|hevc|h265|x265|50fps|60fps|2160p|1080p|720p|raw|backup) ", " ");
+        n = (" " + n + " ").replaceAll(" (4k|uhd|fhd|hd|sd|hdr|hevc|h265|x265|50fps|60fps|2160p|1080p|720p|raw|backup) ", " ");
+        return n.trim().replaceAll("\\s+", " ");
     }
 
     /** Pure: how good a channel is for the panel (channelFor): Britain first, then how sure, English, 4K, playing now. */

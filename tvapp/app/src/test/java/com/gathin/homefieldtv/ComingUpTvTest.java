@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -366,5 +367,19 @@ public class ComingUpTvTest {
         st.teamId = team;
         st.season = 2026;
         return st;
+    }
+
+    @Test public void aPosterPrefersTheSameChannelsUhdVersion() {
+        Matching.Row hd = row("UK: Sports One HD", ""), uhd = row("UK: Sports One UHD", ""), other = row("Sports Two 4K", "");
+        hd.shows = uhd.shows = other.shows = true;
+        hd.score = 9;
+        uhd.score = 3;
+        uhd.uhd = true;
+        other.uhd = true;
+        other.score = 1;
+        assertEquals("sports one", ComingUpTv.plainName("UK: Sports One UHD"));
+        assertEquals("sports one", ComingUpTv.plainName("Sports One HD"));
+        assertSame(uhd, ComingUpTv.channelFor(new ArrayList<>(java.util.Arrays.asList(hd, other, uhd))));
+        assertSame(hd, ComingUpTv.channelFor(new ArrayList<>(java.util.Arrays.asList(hd, other))));
     }
 }

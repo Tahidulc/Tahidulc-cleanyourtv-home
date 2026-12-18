@@ -37,6 +37,11 @@ public final class ComingUpPhone {
 
         String logo(String channel);
 
+        /** The logo of the playlist's 4K/UHD version of the channel, null when there is none. */
+        default String uhdLogo(String channel) {
+            return null;
+        }
+
         /** The British channels Sky's guide has the game live on, best first (none when it isn't on one, or not read). */
         default List<String> ukOn(Game g) {
             return Collections.emptyList();
@@ -76,6 +81,11 @@ public final class ComingUpPhone {
         return new Mine() {
             @Override public boolean has(String channel) {
                 return LiveLinks.has(app, channel);
+            }
+
+            @Override public String uhdLogo(String channel) {
+                com.gathin.tvhomephone.live.Channel u = LiveLinks.uhd(app, channel);
+                return u == null || u.logo.isEmpty() ? null : u.logo;
             }
 
             @Override public String logo(String channel) {
@@ -229,6 +239,9 @@ public final class ComingUpPhone {
 
     private static void add(List<ComingUp.Panel> all, ComingUp.Panel p, Mine mine) {
         if (p == null || p.channel.isEmpty() || !mine.has(p.channel)) return;
+        // the channel's 4K/UHD version's logo whenever the playlist has one
+        String u = mine.uhdLogo(p.channel);
+        if (u != null && !u.isEmpty()) p.channelLogo = u;
         if (p.channelLogo.isEmpty()) p.channelLogo = mine.logo(p.channel);
         all.add(p);
     }

@@ -29,6 +29,14 @@ public final class LiveLinks {
         return ch == null || ch.logo.isEmpty() ? null : ch.logo;
     }
 
+    /** The playlist's 4K/UHD version of this broadcaster's channel (its name and logo), null when it has none. */
+    public static Channel uhd(Context c, String channelName) {
+        if (c == null || channelName == null || channelName.trim().isEmpty()) return null;
+        Library l = Library.get(c);
+        l.ensure();
+        return l.tiers(channelName)[1];
+    }
+
     /** Plays that channel in Live TV's player; false when there is none. */
     public static boolean open(Context c, String channelName) {
         if (c == null || channelName == null) return false;
