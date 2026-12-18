@@ -233,7 +233,7 @@ public final class ComingUpShelf {
      */
     public static String name(String look, ComingUp.Panel p, String row, boolean set) {
         String what = ComingUp.look(look) + "|" + p.key + "|" + p.start + "|" + p.channel + "|" + p.channelLogo + "|" + p.live
-                + "|" + set + "|" + row;
+                + "|" + set + "|" + row + "|" + ComingUpCollage.when(p.start, System.currentTimeMillis(), java.time.ZoneId.systemDefault());
         return row + "-" + Integer.toHexString(what.hashCode()) + "-"
                 + Integer.toHexString(Arrays.hashCode(what.getBytes(StandardCharsets.UTF_8)));
     }

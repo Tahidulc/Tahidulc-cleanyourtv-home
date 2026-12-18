@@ -34,7 +34,7 @@ public final class ComingUpCollages {
     static String key(ComingUp.Panel p, int w, int h) {
         ComingUpPhotos.Found a = ComingUpPhotos.found(p, false), b = ComingUpPhotos.found(p, true);
         return p.key + "|" + w + "x" + h + "|" + (a == null ? "" : a.file) + "|" + (b == null ? "" : b.file) + "|" + p.channelLogo + "|"
-                + p.channel + "|" + p.start;
+                + p.channel + "|" + p.start + "|" + ComingUpCollage.when(p.start, System.currentTimeMillis(), ZoneId.systemDefault());
     }
 
     /** Pure: a panel's collage size at k (ComingUpPoster's W x H): {w, h} px. */

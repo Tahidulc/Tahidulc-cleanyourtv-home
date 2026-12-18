@@ -123,12 +123,13 @@ public final class ComingUpCollage {
         return new String[]{"COMING UP " + day(p.start, now, zone), code(p.homeCode, p.home) + " v " + code(p.awayCode, p.away)};
     }
 
-    /** Pure: the pill's day and date: "SAT 19.12, ". */
-    public static String date(long start, ZoneId zone) {
+    /** Pure: the pill's day, no date: "TODAY", "TOMORROW", else the weekday short ("SAT"). */
+    public static String when(long start, long now, ZoneId zone) {
         ZonedDateTime at = Instant.ofEpochMilli(start).atZone(zone);
-        int d = at.getDayOfMonth(), m = at.getMonthValue();
-        return at.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.UK).toUpperCase(Locale.ROOT) + " " + (d < 10 ? "0" : "") + d
-                + "." + (m < 10 ? "0" : "") + m + ", ";
+        long days = at.toLocalDate().toEpochDay() - Instant.ofEpochMilli(now).atZone(zone).toLocalDate().toEpochDay();
+        if (days <= 0) return "TODAY";
+        if (days == 1) return "TOMORROW";
+        return at.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.UK).toUpperCase(Locale.ROOT);
     }
 
     /** Pure: the bar's words: "Press [OK] to set a reminder" (the TV's key drawn), "Tap to set a reminder", "Reminder set · 17:30". */

@@ -70,6 +70,8 @@ public class ComingUpCollagePreviewTest {
         in.channelLogo = logo ? channelLogo() : null;
         in.start = ZonedDateTime.of(2026, 12, 19, 17, 30, 0, 0, LONDON).toInstant().toEpochMilli();
         in.zone = LONDON;
+        // drawn the morning of the game, as the pop-up's label below says
+        in.now = in.start - 6 * 3_600_000L;
         return in;
     }
 
@@ -144,6 +146,35 @@ public class ComingUpCollagePreviewTest {
             Bitmap card = ComingUpCollageView.card(app(), poster, ComingUpCollage.label(p, in.start - 26 * 3_600_000L, LONDON),
                     ComingUpCollage.bar(false, false, in.start, LONDON), false, false, 1080);
             save(card, new File(out, "phone-card.png"));
+        }
+    }
+
+    /** The sky in each competition's colour (the same game and players, only its competition changed). */
+    @Test public void theSkyInEachCompetitionsColour() throws Exception {
+        String[][] comps = {{"eng.1", "Premier League"}, {"uefa.champions", "Champions League"}, {"esp.1", "LaLiga"},
+                {"ita.1", "Serie A"}, {"ger.1", "Bundesliga"}, {"eng.fa", "FA Cup"}, {"eng.league_cup", "Carabao Cup"},
+                {"uefa.europa", "Europa League"}};
+        // the free sky up at the top right: blue for the Premier League, red for LaLiga
+        int[] tint = new int[2];
+        for (int i = 0; i < 2; i++) {
+            ComingUpCollageArt.Inputs in = inputs(false);
+            in.compLogo = null;
+            in.compSlug = comps[i == 0 ? 0 : 2][0];
+            in.comp = comps[i == 0 ? 0 : 2][1];
+            Bitmap b = ComingUpCollageArt.poster(app(), in, 216);
+            tint[i] = b.getPixel(Math.round(b.getWidth() * 0.9f), Math.round(b.getHeight() * 0.04f));
+        }
+        assertTrue(Integer.toHexString(tint[0]), (tint[0] & 0xFF) > ((tint[0] >> 16) & 0xFF));
+        assertTrue(Integer.toHexString(tint[1]), ((tint[1] >> 16) & 0xFF) > (tint[1] & 0xFF));
+        String dir = System.getProperty("preview.out", "");
+        if (dir.isEmpty()) return;
+        File out = new File(dir);
+        for (String[] comp : comps) {
+            ComingUpCollageArt.Inputs in = inputs(true);
+            in.compLogo = null;
+            in.compSlug = comp[0];
+            in.comp = comp[1];
+            save(ComingUpCollageArt.poster(app(), in, 540), new File(out, "sky-" + comp[0].replace('.', '-') + ".png"));
         }
     }
 

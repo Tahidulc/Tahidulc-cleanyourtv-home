@@ -148,6 +148,7 @@ public class ComingUpRowsTest {
             in.awayKit = 0xC8102E;
         }
         in.start = start;
+        in.now = System.currentTimeMillis();
         in.channel = channel;
         return in;
     }

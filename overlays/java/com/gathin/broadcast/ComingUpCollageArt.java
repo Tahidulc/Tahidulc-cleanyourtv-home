@@ -44,8 +44,11 @@ public final class ComingUpCollageArt {
         /** Each player's eyes in his photo (its own px: the photo as decoded, inSample applied), from ComingUpPhotos. */
         public float homeCx, homeCy, homeEd, awayCx, awayCy, awayEd;
         public int homeKit, awayKit;
-        public String comp = "", channel = "";
-        public long start;
+        public String comp = "", compSlug = "", channel = "";
+        /** The competition's colour the free ground is tinted in (0: BroadcastPop.compColour of compSlug and comp). */
+        public int compColour;
+        /** The kick-off, and the moment the poster is drawn at (the pill's "TODAY" or "TOMORROW"). */
+        public long start, now = System.currentTimeMillis();
         public ZoneId zone = ZoneId.systemDefault();
     }
 
@@ -94,6 +97,7 @@ public final class ComingUpCollageArt {
             in.homeKit = p.homeKit;
             in.awayKit = p.awayKit;
             in.comp = p.comp;
+            in.compSlug = p.compSlug == null ? "" : p.compSlug;
             in.channel = p.channel;
             in.start = p.start;
             in.zone = zone;
@@ -163,9 +167,10 @@ public final class ComingUpCollageArt {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
         int homeLight = ComingUpCollage.light(in.homeKit), awayLight = ComingUpCollage.light(in.awayKit);
 
-        // 1. the sky: a grey haze, lighter up high
-        c.drawColor(0xFF0E0F12);
-        p.setShader(new LinearGradient(0, 0, 0, 1012 + mid, new int[]{0xFF7A7C80, 0xFF4A4B4E, 0xFF1A1B1E}, new float[]{0f, 0.45f, 1f},
+        // 1. the sky: the competition's colour, mid up high falling to dark (the free ground round the torn pieces)
+        int[] sky = sky(in.compColour != 0 ? in.compColour : BroadcastPop.compColour(in.compSlug, in.comp));
+        c.drawColor(sky[3]);
+        p.setShader(new LinearGradient(0, 0, 0, 1012 + mid, new int[]{sky[0], sky[1], sky[2]}, new float[]{0f, 0.45f, 1f},
                 Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, p);
         p.setShader(null);
@@ -189,7 +194,8 @@ public final class ComingUpCollageArt {
         beam(c, p, 980, -160, 116, 18, 0x46FFF2DC, H);
         beam(c, p, -80, -100, 62, 20, 0x3CFFF2DC, H);
         p.setMaskFilter(null);
-        p.setShader(oval(W * 0.5f, 702 + mid, W * 0.62f, 567 + mid * 0.5f, new int[]{0x40D2D2D2, 0x1CD2D2D2, 0x00D2D2D2}, new float[]{0f, 0.5f, 1f}));
+        int glow = sky[4] & 0x00FFFFFF;
+        p.setShader(oval(W * 0.5f, 702 + mid, W * 0.62f, 567 + mid * 0.5f, new int[]{0x40000000 | glow, 0x1C000000 | glow, glow}, new float[]{0f, 0.5f, 1f}));
         c.drawRect(0, 0, W, H, p);
         p.setXfermode(null);
         p.setShader(null);
@@ -301,6 +307,20 @@ public final class ComingUpCollageArt {
     }
 
     // ---- pieces ------------------------------------------------------------------------------------------------------
+
+    /**
+     * Pure: the sky's shades in a competition's colour: {top, middle, foot, under, haze}: a rich mid tone up high (the
+     * colour a little deepened) falling to near black, so the white words, crests and mark stay clear on it; the haze in
+     * the middle its colour lifted. A colour too pale to read as one (white, grey) is the royal blue's.
+     */
+    static int[] sky(int comp) {
+        int c = comp | 0xFF000000;
+        int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
+        int max = Math.max(r, Math.max(g, b)), min = Math.min(r, Math.min(g, b));
+        if (max - min < 30) c = BroadcastPop.SKY_TOP;
+        return new int[]{BoardColours.mix(c, 0xFF000000, 0.2f), BoardColours.mix(c, 0xFF000000, 0.5f), BoardColours.mix(c, 0xFF000000, 0.8f),
+                BoardColours.mix(c, 0xFF000000, 0.92f), BoardColours.mix(c, 0xFFFFFFFF, 0.55f)};
+    }
 
     static final boolean[] ALL = {true, true, true, true}, TOP_ONLY = {true, false, false, false};
 
@@ -555,34 +575,35 @@ public final class ComingUpCollageArt {
     }
 
     /**
-     * The pill: "SAT 19.12, 17:30" in navy on white, then the channel: its logo alone (the family's playlist's, as
-     * Coming up's posters show it), else, only where it has none, its name on navy. Too wide for the poster (a panel's
-     * bigger foot): the channel on a pill of its own under the day and time. Its foot at l.pillFoot; with c null only
-     * measured. Returns the top of the pills.
+     * The pill: the day and time only ("SAT 17:30", "TODAY 17:30", "TOMORROW 17:30"; no date) in navy on white, then
+     * the channel: its logo alone, big enough to read (the family's playlist's, as Coming up's posters show it), else,
+     * only where it has none, its name on navy. Too wide for the poster (a panel's bigger foot): the channel on a pill of
+     * its own under the day and time. Its foot at l.pillFoot, centred over the stripes; with c null only measured. Returns
+     * the top of the pills.
      */
     private static float pill(Context ctx, Canvas c, Paint p, Paint t, Inputs in, Layout l) {
         final float W = ComingUpCollage.W, f = l.foot;
         t.clearShadowLayer();
         Typeface heavy = Outfit.at(ctx, 800), bold = Outfit.at(ctx, 700), lex = Lexend.at(ctx, Lexend.SEMIBOLD);
-        String day = ComingUpCollage.date(in.start, in.zone), time = ComingUp.clock(in.start, in.zone);
+        String day = ComingUpCollage.when(in.start, in.now, in.zone) + " ", time = ComingUp.clock(in.start, in.zone);
         t.setTextAlign(Paint.Align.LEFT);
         t.setTypeface(bold);
-        t.setTextSize(25 * f);
+        t.setTextSize(DAY_PX * f);
         float wd = t.measureText(day);
         t.setTypeface(heavy);
-        t.setTextSize(34 * f);
+        t.setTextSize(TIME_PX * f);
         float wt = t.measureText(time);
-        float ph = 60f * f, most = W - 80f;
+        float ph = PILL_H * f, most = W - 80f;
         Bitmap logo = in.channelLogo;
-        float lh = 36f * f, lw = 0f;
+        float lh = LOGO_H * f, lw = 0f;
         String chan = in.channel == null ? "" : in.channel.trim();
         if (logo != null && logo.getWidth() > 0 && logo.getHeight() > 0) {
-            lw = Math.min(240f * f, lh * logo.getWidth() / logo.getHeight());
+            lw = Math.min(LOGO_W * f, lh * logo.getWidth() / logo.getHeight());
             lh = lw * logo.getHeight() / logo.getWidth();
         }
         t.setTypeface(lex);
-        t.setTextSize(22 * f);
-        float dateW = 28f * f + wd + wt + 24f * f;
+        t.setTextSize(24 * f);
+        float dateW = 32f * f + wd + wt + 28f * f;
         float nameW = chan.isEmpty() ? 0f : t.measureText(chan);
         float chanW = lw > 0 ? lw : nameW;
         boolean split = chanW > 0 && dateW + 24f * f + chanW + 26f * f > most;
@@ -591,24 +612,24 @@ public final class ComingUpCollageArt {
         if (c == null) return top;
         boolean light = lw > 0 && lightLogo(logo);
         // the day and time (with the channel at its end when it fits)
-        float pw = split || chanW <= 0 ? dateW + 4f * f : dateW + 24f * f + Math.min(chanW, most - dateW - 50f * f) + 26f * f;
+        float pw = split || chanW <= 0 ? dateW + 4f * f : dateW + 30f * f + Math.min(chanW, most - dateW - 62f * f) + 32f * f;
         float px = (W - pw) / 2f, py = top;
         box(c, p, px, py, pw, ph, f);
         float cy = py + ph / 2f;
         t.setColor(NAVY);
         t.setTypeface(bold);
-        t.setTextSize(25 * f);
+        t.setTextSize(DAY_PX * f);
         Paint.FontMetrics fm = t.getFontMetrics();
-        c.drawText(day, px + 28f * f, cy + f - (fm.ascent + fm.descent) / 2f, t);
+        c.drawText(day, px + 32f * f, cy + f - (fm.ascent + fm.descent) / 2f, t);
         t.setTypeface(heavy);
-        t.setTextSize(34 * f);
+        t.setTextSize(TIME_PX * f);
         fm = t.getFontMetrics();
-        c.drawText(time, px + 28f * f + wd, cy + f - (fm.ascent + fm.descent) / 2f, t);
+        c.drawText(time, px + 32f * f + wd, cy + f - (fm.ascent + fm.descent) / 2f, t);
         if (chanW > 0) {
             float sx, sw, sy = py;
             if (split) {
                 // the channel's own pill under it
-                sw = Math.min(most, chanW + 52f * f);
+                sw = Math.min(most, chanW + 64f * f);
                 float bx = (W - sw) / 2f;
                 sy = py + ph + 10f * f;
                 box(c, p, bx, sy, sw, ph, f);
@@ -631,7 +652,7 @@ public final class ComingUpCollageArt {
                 c.drawBitmap(logo, null, new RectF(lx, scy - lh / 2f, lx + lw, scy + lh / 2f), p);
             } else {
                 t.setTypeface(lex);
-                t.setTextSize(22 * f);
+                t.setTextSize(24 * f);
                 t.setColor(Color.WHITE);
                 fm = t.getFontMetrics();
                 String s = chan;
@@ -646,6 +667,9 @@ public final class ComingUpCollageArt {
         t.setShadowLayer(6, 0, 2, 0xC800000A);
         return top;
     }
+
+    /** The pill's sizes at the poster's 1080 wide: its height, the day's and time's type, the channel logo's most. */
+    static final float PILL_H = 72f, DAY_PX = 28f, TIME_PX = 38f, LOGO_H = 46f, LOGO_W = 300f;
 
     /** A white pill with its soft shadow. */
     private static void box(Canvas c, Paint p, float x, float y, float w, float h, float f) {

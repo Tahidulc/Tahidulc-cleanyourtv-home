@@ -106,7 +106,9 @@ public class ComingUpCollageTest {
         assertEquals("COMING UP TOMORROW", ComingUpCollage.label(p, NOW, LONDON)[0]);
         assertEquals("TUESDAY", ComingUpCollage.day(NOW + 3 * 24 * HOUR, NOW, LONDON));
         assertEquals("SAT 26 DEC", ComingUpCollage.day(NOW + 7 * 24 * HOUR, NOW, LONDON));
-        assertEquals("SAT 19.12, ", ComingUpCollage.date(NOW + 4 * HOUR, LONDON));
+        assertEquals("TODAY", ComingUpCollage.when(NOW + 4 * HOUR, NOW, LONDON));
+        assertEquals("TOMORROW", ComingUpCollage.when(NOW + 28 * HOUR, NOW, LONDON));
+        assertEquals("TUE", ComingUpCollage.when(NOW + 3 * 24 * HOUR, NOW, LONDON));
         assertEquals("Press [OK] to set a reminder", ComingUpCollage.bar(true, false, NOW, LONDON));
         assertEquals("Tap to set a reminder", ComingUpCollage.bar(false, false, NOW, LONDON));
         assertEquals("Reminder set \u00b7 17:30", ComingUpCollage.bar(true, true, NOW + 4 * HOUR + 30 * 60_000L, LONDON));
