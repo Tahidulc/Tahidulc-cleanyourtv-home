@@ -209,6 +209,8 @@ final class SportsScreen {
         Section next = section("upnext", "Coming up on your channels", null, null);
         upNext = new com.gathin.broadcast.ComingUpView(c, com.gathin.broadcast.ComingUpView.ROW, false);
         upNext.setLook(ComingUpPhone.look(c));
+        // its posters kept as drawn (ComingUpShelf): there the moment Sports opens, before anything is read
+        upNext.setShelf("phone-row");
         upNext.setPics(new com.gathin.tvhomephone.live.ComingUpPics(c, upNext::picturesChanged));
         upNext.setHost(new com.gathin.broadcast.ComingUpView.Host() {
             @Override public boolean isSet(com.gathin.broadcast.ComingUp.Panel p) {

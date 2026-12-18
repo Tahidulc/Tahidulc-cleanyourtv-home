@@ -145,6 +145,41 @@ public final class ComingUpPhone {
 
     // ---- which ------------------------------------------------------------------------------------------------------
 
+    /** The rows Coming up's posters are kept for on the phone (ComingUpShelf): Sports' and Home's. */
+    public static final String[] SHELF_ROWS = {"phone-row", "phone-home"};
+
+    /**
+     * Coming up as kept last (ComingUpShelf) read in: its panels (the games since finished left out), their sides' photos
+     * as found, and their posters for Sports' and Home's rows in the look chosen. Off the main thread (the app's start).
+     */
+    public static void warmShelf(Context c) {
+        try {
+            com.gathin.broadcast.ComingUpShelf.read(c);
+            List<ComingUp.Panel> list = com.gathin.broadcast.ComingUpShelf.panels(c, System.currentTimeMillis());
+            if (list.isEmpty()) return;
+            photos(c, list);
+            String look = look(c);
+            if (!ComingUp.poster(look)) return;
+            List<String> names = new ArrayList<>();
+            for (ComingUp.Panel p : list) {
+                boolean set = isSet(c, p);
+                for (String row : SHELF_ROWS) names.add(com.gathin.broadcast.ComingUpShelf.name(look, p, row, set));
+            }
+            com.gathin.broadcast.ComingUpShelf.warm(c, names);
+        } catch (RuntimeException ignored) {
+            // read when a row opens
+        }
+    }
+
+    /**
+     * Pure: the cards to show: those read once every part is in (all), else those kept last (ComingUpShelf) while there are
+     * any, else those read so far.
+     */
+    public static List<ComingUp.Panel> upNext(List<ComingUp.Panel> read, List<ComingUp.Panel> kept, boolean all) {
+        if (all || kept == null || kept.isEmpty()) return read == null ? new ArrayList<>() : read;
+        return kept;
+    }
+
     /**
      * The panels from what Sports read (its parts by name, as SportsFragment keeps them): today's football, the coming
      * days', the next Grand Prix, tennis, UFC, the NFL and the NBA; each only on a channel of the family's; live first,

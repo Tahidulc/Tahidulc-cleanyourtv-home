@@ -24,6 +24,10 @@ public final class SportsStartup {
         com.gathin.broadcast.ComingUpPhotos.setScale(com.gathin.broadcast.ComingUpView.CARD_MOST_DP
                 * c.getResources().getDisplayMetrics().density / com.gathin.broadcast.ComingUpArt.W);
         com.gathin.broadcast.ComingUpPhotos.setOn(com.gathin.broadcast.ComingUp.poster(ComingUpPhone.look(c)));
+        // Coming up's posters as kept last (ComingUpShelf) read into memory now, off the main thread: Sports and Home show
+        // them the moment they open.
+        Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
+        com.gathin.tvhomephone.App.io.execute(() -> ComingUpPhone.warmShelf(app));
         Constraints net = new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
         WorkManager w = WorkManager.getInstance(c);
         w.enqueueUniquePeriodicWork("sports-check", ExistingPeriodicWorkPolicy.KEEP,

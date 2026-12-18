@@ -77,6 +77,9 @@ public final class ComingUpView extends View {
     /** The poster look's drawing (made the first time it is needed), and whether it is the look. */
     private ComingUpPoster poster;
     private boolean posterLook, collageLook;
+    /** The look's name (ComingUp.LOOKS), and the row it is on Coming up's shelf as (null: not kept there; ComingUpShelf). */
+    private String lookName = ComingUp.COMPACT, shelfRow;
+    private final Runnable shelved = this::photosCame;
     private final ComingUpPhotos.Listener photos = this::photosCame;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Paint bmp = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG), dim = new Paint(Paint.DITHER_FLAG);
@@ -129,6 +132,7 @@ public final class ComingUpView extends View {
     /** The look (ComingUp.COMPACT or POSTER, each app's "Coming up look"): the panels drawn anew in it. */
     public void setLook(String look) {
         boolean p = ComingUp.poster(look), cl = ComingUp.collage(look);
+        lookName = ComingUp.look(look);
         if (p == posterLook && cl == collageLook) return;
         posterLook = p;
         collageLook = cl;
@@ -139,6 +143,26 @@ public final class ComingUpView extends View {
         }
         invalidate();
     }
+
+    /**
+     * A row whose posters are kept on Coming up's shelf as row ("phone-row", "phone-home"; ComingUpShelf): each drawn in
+     * its final look is kept, and shown from there the moment the row opens, until it is drawn anew (no jump: the same size).
+     */
+    public void setShelf(String row) {
+        shelfRow = row;
+    }
+
+    /** A row's first card's left and the gap between its cards (dp), and its poster cards' width (dp; 0: its own). */
+    public void setRowSizes(float leadDp, float gapDp, float posterDp) {
+        rowLeadDp = leadDp;
+        rowGapDp = gapDp;
+        rowCardDp = posterDp;
+        measuredCard = false;
+        forget();
+        requestLayout();
+    }
+
+    private float rowLeadDp = 16f, rowGapDp = 12f, rowCardDp;
 
     /** Whether it shows the collage look (ComingUp.COLLAGE: its panels' collages made where they can be). */
     public boolean collageLook() {
@@ -189,8 +213,21 @@ public final class ComingUpView extends View {
     /** Pure of the network: the panels of list that are shown now (the poster look: ready, their halves asked for). */
     private List<ComingUp.Panel> shown(List<ComingUp.Panel> list) {
         if (!posterLook) return new ArrayList<>(list);
-        float pk = panelK();
-        return ComingUpPhotos.ready(list, pk, mode == ROW ? 0f : ComingUpArt.RING * pk);
+        float pk = panelK(), pad = mode == ROW ? 0f : ComingUpArt.RING * pk;
+        List<ComingUp.Panel> out = new ArrayList<>();
+        // ready now, or kept on the shelf as last drawn (shown from there till it is ready)
+        for (ComingUp.Panel p : list) if (ComingUpPhotos.ready(p, pk, pad) || shelf(p, pk) != null) out.add(p);
+        return out;
+    }
+
+    /** A panel's poster as kept on the shelf at pk (null: none, or not a row kept there; read from disk when it is there). */
+    private Bitmap shelf(ComingUp.Panel p, float pk) {
+        if (shelfRow == null || !posterLook) return null;
+        boolean set = host != null && host.isSet(p);
+        float w = mode == ROW ? ComingUpPoster.W : ComingUpPoster.W + 2 * ComingUpPoster.RING;
+        float hh = mode == ROW ? ComingUpPoster.H : ComingUpPoster.H + 2 * ComingUpPoster.RING;
+        return ComingUpShelf.picture(getContext(), ComingUpShelf.name(lookName, p, shelfRow, set), Math.max(1, Math.round(w * pk)),
+                Math.max(1, Math.round(hh * pk)));
     }
 
     /** A side's photo found or its half made: the row takes in the games now ready (or lets go of one no longer); drawn again. */
@@ -426,16 +463,17 @@ public final class ComingUpView extends View {
 
     /** A poster card's width (dp) in a row w px wide: a little over half of it, between CARD_LEAST_DP and CARD_MOST_DP. */
     private float cardWide(int w) {
+        if (rowCardDp > 0f) return rowCardDp;
         return Math.max(CARD_LEAST_DP, Math.min(CARD_MOST_DP, w / dp * 0.56f));
     }
 
     private float gap() {
-        return mode == ROW ? 12f * dp : ComingUp.GAP * k();
+        return mode == ROW ? rowGapDp * dp : ComingUp.GAP * k();
     }
 
     /** The row's first card's left (px). */
     private float lead() {
-        if (mode == ROW) return 16f * dp;
+        if (mode == ROW) return rowLeadDp * dp;
         if (tv) return cornerBox()[0] - ComingUpArt.RING * k();
         // The phone's pop-up. Upright, the panel sits in the middle with its neighbours peeking; on its side,
         // as many as fit are centred, and when there are more they start at the margin and scroll in.
@@ -498,7 +536,13 @@ public final class ComingUpView extends View {
                 + (posterLook ? "|" + ComingUpPhotos.state(p, pk, pad) : "") + "|" + (collage != null);
         Bitmap b = drawn.get(i);
         if (b != null && state.equals(drawnFor.get(i)) && !b.isRecycled()) return b;
-        if (posterLook && collage == null && !ComingUpPhotos.ready(p, pk, pad)) {
+        boolean ready = !posterLook || ComingUpPhotos.ready(p, pk, pad), last = collageLook && ComingUpCollages.can(p) ? collage != null : ready;
+        if (!last && (b == null || b.isRecycled())) {
+            // not in its final look yet: as kept on the shelf (the row just opened), till it is drawn anew
+            Bitmap kept = shelf(p, pk);
+            if (kept != null) return kept;
+        }
+        if (posterLook && collage == null && !ready) {
             // a player's half being made again (a new size): the poster as drawn kept till it is, else nothing yet
             return b != null && !b.isRecycled() ? b : null;
         }
@@ -522,6 +566,10 @@ public final class ComingUpView extends View {
         }
         drawn.put(i, b);
         drawnFor.put(i, state);
+        // in its final look with every picture in: kept on the shelf for the next time the row opens
+        if (shelfRow != null && posterLook && last && !miss[0] && !focused) {
+            ComingUpShelf.put(getContext(), ComingUpShelf.name(lookName, p, shelfRow, set), b);
+        }
         if (miss[0]) missing.add(i);
         else missing.remove(i);
         return b;
@@ -742,11 +790,13 @@ public final class ComingUpView extends View {
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         ComingUpPhotos.addListener(photos);
+        ComingUpShelf.addListener(shelved);
     }
 
     @Override protected void onDetachedFromWindow() {
         h.removeCallbacks(check);
         ComingUpPhotos.removeListener(photos);
+        ComingUpShelf.removeListener(shelved);
         super.onDetachedFromWindow();
     }
 }
