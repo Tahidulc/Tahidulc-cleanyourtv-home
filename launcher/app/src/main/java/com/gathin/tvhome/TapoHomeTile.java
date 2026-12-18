@@ -279,6 +279,7 @@ final class TapoHomeTile {
                 update();
             }
         });
+        stream.window(a.getWindow());
         stream.start();
     }
 
@@ -305,6 +306,14 @@ final class TapoHomeTile {
             if (!picture.isAvailable() || picture.getWidth() <= 0) return;
             Bitmap b = picture.getBitmap(picture.getWidth(), picture.getHeight());
             if (b == null || cam == null) return;
+            // only the picture's own part of a padded decoder copy is kept
+            float[] box = stream == null ? new float[]{1f, 1f} : stream.decoderBox();
+            if (box[0] < 1f || box[1] < 1f) {
+                int cw = Math.max(1, Math.round(b.getWidth() * box[0]) - 1), ch = Math.max(1, Math.round(b.getHeight() * box[1]) - 1);
+                Bitmap part = Bitmap.createBitmap(b, 0, 0, Math.min(cw, b.getWidth()), Math.min(ch, b.getHeight()));
+                if (part != b) b.recycle();
+                b = part;
+            }
             still.setImageBitmap(b);
             lastFrame = b;
             lastFrameOf = cam.name;

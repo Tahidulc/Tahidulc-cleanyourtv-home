@@ -46,6 +46,9 @@ final class TapoStream {
     private boolean tcp, pictured;
     private int videoW, videoH;
     private float[] seen;
+    /** The window the view is shown in, to look at what is really on screen (Home's tile); null over apps. */
+    private android.view.Window window;
+    private boolean copying;
     /** The share of the frame the picture really fills (a decoder that leaves green padding right and below). */
     private float padX = 1f, padY = 1f;
     private final Runnable noPicture = this::noPicture;
@@ -59,6 +62,16 @@ final class TapoStream {
         this.noPictureMs = noPictureMs;
         this.who = who;
         this.listener = listener;
+    }
+
+    /** What is on screen is looked at in this window: the only measure some decoders don't lie about. */
+    void window(android.view.Window w) {
+        window = w;
+    }
+
+    /** The part of the decoder's own copy that is the picture, {width, height} as fractions; {1, 1} when whole. */
+    float[] decoderBox() {
+        return seen == null ? new float[]{1f, 1f} : seen.clone();
     }
 
     boolean running() {
@@ -76,6 +89,7 @@ final class TapoStream {
         if (never) return;
         pictured = false;
         padX = padY = 1f;
+        seen = null;
         Log.i(TAG, who + " " + TapoCameras.logName(cam, false) + (tcp ? " tcp" : ""));
         DefaultLoadControl load = new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(500, 1_500, 250, 500)
@@ -145,24 +159,66 @@ final class TapoStream {
             if (b == null) return false;
             int[] px = new int[64 * 36];
             b.getPixels(px, 0, 64, 0, 0, 64, 36);
+            // The decoder's own copy can be padded (the Streamer's MediaTek: the picture a third of a 1920 x 1080 buffer)
+            // while the screen shows the picture whole, so this copy never sets the zoom: it only says which part is
+            // the picture, for the clean test, and a change in it (a new decoder state) starts the zoom from whole again.
             float[] box = TapoRules.pictureBox(px, 64, 36);
-            // zoom in only when two looks in a row agree; back out to the whole picture at once
-            boolean zoomIn = box[0] < 1f || box[1] < 1f;
-            boolean same = seen != null && Math.abs(seen[0] - box[0]) <= 0.02f && Math.abs(seen[1] - box[1]) <= 0.02f;
-            seen = box;
-            if (zoomIn && !same) box = new float[]{padX, padY};
-            if (Math.abs(box[0] - padX) > 0.02f || Math.abs(box[1] - padY) > 0.02f) {
-                padX = box[0];
-                padY = box[1];
-                if (padX < 1f || padY < 1f) Log.i(TAG, who + ": padded frame, picture " + Math.round(padX * 100) + "% x " + Math.round(padY * 100) + "%");
-                else Log.i(TAG, who + ": whole frame again");
-                crop();
+            if (seen == null || Math.abs(seen[0] - box[0]) > 0.02f || Math.abs(seen[1] - box[1]) > 0.02f) {
+                if (seen != null || box[0] < 1f || box[1] < 1f) Log.i(TAG, who + ": decoder frame, picture " + Math.round(box[0] * 100) + "% x " + Math.round(box[1] * 100) + "%");
+                seen = box;
+                if (padX != 1f || padY != 1f) {
+                    padX = padY = 1f;
+                    crop();
+                }
             }
-            return TapoRules.cleanFrame(padX < 1f || padY < 1f ? TapoRules.corner(px, 64, 36, padX, padY) : px);
+            lookOnScreen();
+            boolean padded = box[0] < 1f || box[1] < 1f;
+            return TapoRules.cleanFrame(padded ? TapoRules.corner(px, 64, 36, box[0], box[1]) : px);
         } catch (RuntimeException e) {
             return false;
         } finally {
             if (b != null) b.recycle();
+        }
+    }
+
+    /**
+     * What the screen really shows in the view, copied from the window: green padding seen there (right and below) is
+     * zoomed past, by just that much. Nothing seen there, nothing zoomed. Only while the view is fully shown.
+     */
+    private void lookOnScreen() {
+        android.view.Window w = window;
+        if (w == null || copying || view.getAlpha() < 0.99f || !view.isAttachedToWindow() || view.getWidth() <= 0) return;
+        int[] at = new int[2];
+        view.getLocationInWindow(at);
+        android.graphics.Rect rect = new android.graphics.Rect(at[0], at[1], at[0] + view.getWidth(), at[1] + view.getHeight());
+        Bitmap shot;
+        try {
+            shot = Bitmap.createBitmap(64, 36, Bitmap.Config.ARGB_8888);
+        } catch (RuntimeException e) {
+            return;
+        }
+        copying = true;
+        try {
+            android.view.PixelCopy.request(w, rect, shot, result -> {
+                copying = false;
+                try {
+                    if (result != android.view.PixelCopy.SUCCESS || player == null) return;
+                    int[] px = new int[64 * 36];
+                    shot.getPixels(px, 0, 64, 0, 0, 64, 36);
+                    float[] box = TapoRules.pictureBox(px, 64, 36);
+                    if (box[0] < 1f || box[1] < 1f) {
+                        padX = Math.max(0.16f, padX * box[0]);
+                        padY = Math.max(0.16f, padY * box[1]);
+                        Log.i(TAG, who + ": green on screen, zoomed to " + Math.round(padX * 100) + "% x " + Math.round(padY * 100) + "%");
+                        crop();
+                    }
+                } finally {
+                    shot.recycle();
+                }
+            }, main);
+        } catch (RuntimeException e) {
+            copying = false;
+            shot.recycle();
         }
     }
 
