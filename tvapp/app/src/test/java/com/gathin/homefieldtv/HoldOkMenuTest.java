@@ -268,7 +268,10 @@ public class HoldOkMenuTest {
                 "Coming up look:  ‹  Poster  ›  ·  posters with the players, or compact panels with the crests",
                 "Broadcast mode:  ‹  On  ›  ·  fills a match's ad breaks: the intro, highlights, then the stats",
                 "Highlights in breaks:  ‹  On  ›  ·  official highlights in YouTube's own player, then the stats",
-                "Stats in breaks:  ‹  On  ›  ·  the match's facts and figures, with quiet music if the TV has it"},
+                "Stats in breaks:  ‹  On  ›  ·  the match's facts and figures, with quiet music if the TV has it",
+                "Graphics before kick-off:  ‹  On  ›  ·  formations, officials, the tunnel, milestones in reach",
+                "Graphics in the match:  ‹  On  ›  ·  penalties, milestones, Golden Boot, streaks, the table late on, injuries, shoot-outs",
+                "xG at half and full time:  ‹  On  ›  ·  the expected goals graph, where your pop-ups go"},
                 BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));
