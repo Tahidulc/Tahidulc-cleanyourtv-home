@@ -4853,8 +4853,19 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // The Up next card's ON NOW up: OK to that channel (only while it is up)
         if (ticker.ok()) return true;
         // Before kick-off with the line-ups in: OK on the facts' LINE-UPS IN tab opens them (hold-OK stays the menu's)
-        if (!popupShowing() && preKick.ok(() -> lineups(true))) return true;
+        // (a pop-up up at that moment: OK still taken here, and the line-ups follow as soon as it goes)
+        if (preKick.ok(() -> askLineups(30))) return true;
         return false;
+    }
+
+    /** OK on the LINE-UPS IN tab: the line-ups now, or as soon as the pop-up up goes (tried each second, tries times). */
+    private void askLineups(int tries) {
+        if (lineupsOut() || lineupsMaking) return;
+        if (popupShowing() && tries > 0) {
+            postDelayed(() -> askLineups(tries - 1), 1000L);
+            return;
+        }
+        lineups(true);
     }
 
     boolean key(int code) {
