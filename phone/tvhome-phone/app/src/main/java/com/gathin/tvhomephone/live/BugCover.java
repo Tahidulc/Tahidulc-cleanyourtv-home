@@ -203,12 +203,55 @@ final class BugCover {
         h.postDelayed(loop, ok ? 2_000L : 80L);
     }
 
+    /** The replay call made steady: no flicker from a cut, a flash or a graphic over the channel's scoreboard. */
+    final Steady steady = new Steady();
+
+    /**
+     * Pure: the board away in a replay only once the channel's scoreboard has been gone REPLAY_GONE_MS without a break,
+     * back once it has been there BACK_MS; and with it flipping FLAPS times in FLAP_WINDOW_MS (a channel whose scoreboard
+     * can't be read steadily), replays leave the board alone for QUIET_MS.
+     */
+    static final class Steady {
+        static final long GONE_MS = 3_000L, BACK_MS = 1_500L, FLAP_WINDOW_MS = 180_000L, QUIET_MS = 600_000L;
+        static final int FLAPS = 4;
+        private boolean out;
+        private long since = -1, quietUntil = Long.MIN_VALUE;
+        private final java.util.ArrayDeque<Long> flips = new java.util.ArrayDeque<>();
+
+        boolean step(boolean gone, long now) {
+            if (now < quietUntil) {
+                since = -1;
+                return out = false;
+            }
+            if (gone == out) {
+                since = -1;
+                return out;
+            }
+            if (since < 0) since = now;
+            if (now - since < (gone ? GONE_MS : BACK_MS)) return out;
+            out = gone;
+            since = -1;
+            if (out) {
+                flips.addLast(now);
+                while (!flips.isEmpty() && now - flips.peekFirst() > FLAP_WINDOW_MS) flips.removeFirst();
+                if (flips.size() >= FLAPS) {
+                    android.util.Log.i("BugCover", "the channel's scoreboard comes and goes too often: replays leave the board alone for 10 minutes");
+                    flips.clear();
+                    quietUntil = now + QUIET_MS;
+                    out = false;
+                }
+            }
+            return out;
+        }
+    }
+
     private void apply(BugWatch w, boolean aw, List<BugWatch.Rect> ex, String st) {
         if (!st.equals(said)) {
             said = st;
             android.util.Log.i("BugCover", st);
         }
-        boolean nowAway = aw && ScoreBoard.awayInReplays(c);
+        long now = SystemClock.uptimeMillis();
+        boolean nowAway = steady.step(aw && ScoreBoard.awayInReplays(c), now);
         if (nowAway != away) {
             away = nowAway;
             host.away(away);
