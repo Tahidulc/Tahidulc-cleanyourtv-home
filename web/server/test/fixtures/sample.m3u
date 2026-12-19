@@ -1,0 +1,16 @@
+﻿#EXTM3U url-tvg="http://example.invalid/guide.xml.gz,http://example.invalid/other.xml" catchup="default" catchup-days="2"
+#EXTINF:-1 tvg-id="news.one" tvg-name="News One" tvg-logo="http://example.invalid/logos/news1.png" group-title="News" tvg-chno="101",News One HD
+http://example.invalid/live/news1.ts
+#EXTINF:-1 tvg-id="" tvg-logo="http://example.invalid/logos/sport.png" group-title='Sport, Live',Sport Arena
+#EXTVLCOPT:http-user-agent=TestAgent/1.0
+#EXTVLCOPT:http-referrer=http://example.invalid/
+http://example.invalid/hls/sport/index.m3u8?token=abc
+#EXTINF:0,Bare Channel
+#EXTGRP:Misc
+http://192.168.1.50:8080/stream/7
+#EXTINF:-1 tvg-id="news.one" group-title="News",News One HD
+http://example.invalid/live/news1-backup.ts
+#EXTINF:-1 tvg-type="movie" tvg-logo="http://example.invalid/p.jpg" group-title="Films",A Film (2020)
+http://example.invalid/movie/u/p/55.mkv
+#EXTINF:-1 group-title="Series",Show S01E01
+http://example.invalid/series/u/p/77.mp4

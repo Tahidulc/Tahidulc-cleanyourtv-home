@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-mac/
+*.zip
+*.tsbuildinfo
+coverage/
+# A local data dir used for testing; the real one is ~/.homefield-web and never in the repo.
+.homefield-web/
+config.json
