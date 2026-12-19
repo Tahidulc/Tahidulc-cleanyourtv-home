@@ -1,0 +1,39 @@
+{
+  "name": "homefield-web",
+  "productName": "Homefield",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Homefield for web browsers and macOS: live TV, guide and player from your own IPTV playlist.",
+  "license": "MIT",
+  "main": "mac/main.cjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build:server": "tsc -p server/tsconfig.json",
+    "build:app": "vite build --config app/vite.config.mts",
+    "build": "npm run build:server && npm run build:app",
+    "start": "npm run build && node dist/server/server/src/main.js",
+    "serve": "node dist/server/server/src/main.js",
+    "dev": "vite --config app/vite.config.mts",
+    "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p app/tsconfig.json --noEmit",
+    "test": "vitest run",
+    "electron": "npm run build && electron .",
+    "mac": "npm run build && node scripts/package-mac.mjs",
+    "screenshots": "node --no-warnings scripts/screenshots.mjs"
+  },
+  "dependencies": {
+    "sax": "^1.4.1"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.3.6",
+    "@types/node": "^22.10.2",
+    "@types/sax": "^1.2.7",
+    "electron": "33.4.11",
+    "hls.js": "^1.5.17",
+    "mpegts.js": "^1.7.3",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11",
+    "vitest": "^2.1.9"
+  }
+}

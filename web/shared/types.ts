@@ -1,0 +1,103 @@
+/**
+ * The shapes the server and the UI exchange over /api. Imported by both (server/src and app/src), so a change here is
+ * checked on both sides by `npm run typecheck`.
+ *
+ * Nothing here ever carries a password or a stream address with a login in it: the UI plays a channel through
+ * /api/stream/<key>, and the server adds the provider's address.
+ */
+
+/** How the family's playlist is given: an M3U address (with its guide's, if any), or an Xtream Codes login. */
+export type SourceType = "m3u" | "xtream";
+
+/** What the sign-in screen sends (POST /api/source). */
+export interface SourceInput {
+  type: SourceType;
+  m3uUrl?: string;
+  guideUrl?: string;
+  server?: string;
+  username?: string;
+  password?: string;
+}
+
+/** What the UI may know about the source: its kind and host, never the login (GET /api/status). */
+export interface SourceSummary {
+  type: SourceType;
+  /** "Xtream Codes · example.invalid" or "M3U playlist · example.invalid". */
+  describe: string;
+  /** Whether a guide address is known (given, from the playlist header, or Xtream's xmltv.php). */
+  hasGuide: boolean;
+}
+
+export interface Status {
+  configured: boolean;
+  source: SourceSummary | null;
+  /** Channels loaded, or 0 while loading / on error. */
+  channels: number;
+  /** The last load's problem, in plain words, with any login taken out. */
+  error: string | null;
+  guide: { programmes: number; fetchedAt: number; loading: boolean; error: string | null };
+}
+
+/** How a channel's stream is played in the browser. */
+export type StreamKind = "ts" | "hls" | "file";
+
+/** One live channel as the UI sees it. */
+export interface ChannelInfo {
+  key: string;
+  name: string;
+  group: string;
+  /** The logo's own address (the UI loads it through /proxy), or "". */
+  logo: string;
+  number: number;
+  tvgId: string;
+  kind: StreamKind;
+  /** Whether /api/stream/<key>?alt=1 offers another format of the same stream (Xtream: HLS for a TS channel). */
+  hasAlt: boolean;
+  /** Catch-up days the provider keeps (0: none). For a later Catch-up screen. */
+  archiveDays: number;
+}
+
+export interface ChannelsResponse {
+  channels: ChannelInfo[];
+  /** The groups in the provider's order. */
+  groups: string[];
+}
+
+/** One programme of the guide (times in ms since 1970, UTC). */
+export interface Programme {
+  start: number;
+  stop: number;
+  title: string;
+  desc: string;
+  /** The programme's own picture (XMLTV icon), or "". */
+  icon: string;
+  /** XMLTV categories joined by " | ", or "". */
+  category: string;
+}
+
+/** POST /api/epg: the programmes of these channels between from and to. */
+export interface EpgRequest {
+  keys: string[];
+  from: number;
+  to: number;
+}
+
+export interface EpgResponse {
+  programmes: Record<string, Programme[]>;
+}
+
+/** GET /api/nownext: what is on now and next on every channel with a guide. */
+export interface NowNextResponse {
+  at: number;
+  /** key → [now or null, next or null]. */
+  items: Record<string, [Programme | null, Programme | null]>;
+}
+
+/** The family's own choices, kept by the server beside the config (GET/PUT /api/prefs). */
+export interface Prefs {
+  favourites: string[];
+  /** The channels watched, latest first (at most 20). */
+  recent: string[];
+  /** Live player: which engine to try first for a TS channel. */
+  preferHls: boolean;
+}

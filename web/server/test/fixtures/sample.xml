@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE tv SYSTEM "xmltv.dtd">
+<tv generator-info-name="test">
+  <channel id="News.One"><display-name>News One</display-name><icon src="http://example.invalid/n1.png"/></channel>
+  <channel id="arena"><display-name lang="en">Sport Arena HD</display-name></channel>
+  <channel id="unused"><display-name>Nobody Watches</display-name></channel>
+  <programme start="20261219100000 +0000" stop="20261219110000 +0000" channel="News.One">
+    <title lang="en">Morning News</title>
+    <desc>Headlines &amp; weather.
+      With   extra    spaces.</desc>
+    <category>News</category><category>Weather</category>
+    <icon src="http://example.invalid/morning.jpg"/>
+  </programme>
+  <programme start="20261219110000 +0000" stop="20261219120000 +0000" channel="News.One">
+    <title><![CDATA[Midday <Live>]]></title>
+  </programme>
+  <programme start="20261219123000 +0100" stop="20261219133000 +0100" channel="arena">
+    <title>Cup Final</title><desc>Kick-off at noon.</desc>
+  </programme>
+  <programme start="20261219090000 +0000" stop="20261219100000 +0000" channel="unused"><title>Nothing</title></programme>
+  <programme start="20251219090000 +0000" stop="20251219100000 +0000" channel="News.One"><title>Last year</title></programme>
+</tv>
