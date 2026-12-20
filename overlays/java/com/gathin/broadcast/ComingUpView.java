@@ -79,6 +79,7 @@ public final class ComingUpView extends View {
     private boolean posterLook, collageLook;
     /** The look's name (ComingUp.LOOKS), and the row it is on Coming up's shelf as (null: not kept there; ComingUpShelf). */
     private String lookName = ComingUp.COMPACT, shelfRow;
+    private final MatchdayMotion light = new MatchdayMotion();
     private final Paint matchdayFocus = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Runnable shelved = this::photosCame;
     private final ComingUpPhotos.Listener photos = this::photosCame;
@@ -669,6 +670,9 @@ public final class ComingUpView extends View {
         boolean glide = mode == POPUP && tv && !going;
         float ringA = 0f, ringDy = 0f;
         boolean themed = PosterTheme.active(lookName);
+        int cue = focus >= 0 ? focus : Math.round(offset / Math.max(1f,step));
+        boolean settled = themed && !still && !going && !dragging && !moving && isShown() && hasWindowFocus();
+        if (!settled) light.reset();
         for (int i = 0; i < panels.size(); i++) {
             float x = lead + i * step - offset;
             if (x > getWidth() || x + slotW() < 0) continue;
@@ -690,6 +694,11 @@ public final class ComingUpView extends View {
                 c.scale(lift, lift, x + b.getWidth() / 2f, top + dy + ComingUpArt.RING * k());
             }
             c.drawBitmap(b, x, top + dy, bmp);
+            if (settled && i == cue && a >= 1f) {
+                float edge = mode == ROW ? 0 : Math.round(ComingUpArt.RING * k());
+                moving |= light.draw(c,panels.get(i),lookName,t,x+edge,top+dy+edge,
+                        b.getWidth()-2*edge,b.getHeight()-2*edge);
+            }
             if (themed && selected) {
                 // Keep focus outside the bitmap cache as the remote moves between cards.
                 float pad = mode == ROW ? 0 : Math.round(ComingUpArt.RING * k());

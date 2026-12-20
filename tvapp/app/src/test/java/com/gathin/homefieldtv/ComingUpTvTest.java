@@ -66,6 +66,13 @@ public class ComingUpTvTest {
         Exec.inline = false;
     }
 
+    @Test public void lateLiveUpdateWinsBeforeChannelLookup() {
+        long now = 100000000L;
+        SportsData.Item pre = item("7",now+HOUR,Game.PRE);
+        SportsData.Item live = item("7",now-MIN,Game.LIVE);
+        assertEquals(Collections.singletonList(live), ComingUpTv.candidates(Arrays.asList(pre,live),now,1));
+    }
+
     private static SportsData.Item item(String id, long kickoff, int state) {
         Game g = new Game();
         g.id = id;

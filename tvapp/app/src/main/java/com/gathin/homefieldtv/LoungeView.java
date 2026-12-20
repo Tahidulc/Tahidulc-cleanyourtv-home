@@ -435,6 +435,8 @@ final class LoungeView extends View {
         for (int w = RESUME; w <= RECS; w++) moving |= rowX[w].step();
         c.save();
         c.clipRect(Ui.f(PANEL_L), Ui.f(CLIP_T), Ui.f(PANEL_R), Ui.f(PANEL_B));
+        settledPoster = !moving && active && area == COMING && !Motion.light() && isShown() && hasWindowFocus();
+        if (!settledPoster) matchLight.reset();
         float up = rise.value();
         drawSpot(c, -up);
         for (int w = RESUME; w <= RECS; w++) if (!list(w).isEmpty()) drawRow(c, w, -up);
@@ -729,6 +731,9 @@ final class LoungeView extends View {
      * A Coming up card: its panel's poster in the look chosen (ComingUpRow: drawn once a state, or as kept on the shelf
      * till it can be), grown as the others grow, the violet ring round it.
      */
+    private final com.gathin.broadcast.MatchdayMotion matchLight = new com.gathin.broadcast.MatchdayMotion();
+    private boolean settledPoster;
+
     private void comingCard(Canvas c, Item it, float x, float y) {
         float grow = growOf(COMING, it), w = COMING_W * grow, h = POSTER_H * grow, l = x - (w - COMING_W) / 2f, t = y - (h - POSTER_H) / 2f;
         r.set(Ui.f(l), Ui.f(t), Ui.f(l + w), Ui.f(t + h));
@@ -751,6 +756,11 @@ final class LoungeView extends View {
             }
             r2.set(r.left - pad, r.top - padY, r.right + pad, r.bottom + padY);
             c.drawBitmap(b, null, r2, picP);
+            if (settledPoster && it == current()) {
+                String look = BoardPrefs.comingUpLook(getContext());
+                if (com.gathin.broadcast.PosterTheme.active(look) && matchLight.draw(c,it.panel,look,
+                        android.os.SystemClock.uptimeMillis(),r.left,r.top,r.width(),r.height())) postInvalidateOnAnimation();
+            }
         }
         if (l + COMING_W < SPOT_X - 1f) {
             fill.setColor(0x9915151B);

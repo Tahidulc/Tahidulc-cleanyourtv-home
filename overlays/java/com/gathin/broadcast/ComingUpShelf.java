@@ -161,6 +161,9 @@ public final class ComingUpShelf {
                         .put("live", p.live).put("over", p.over).put("status", p.status).put("home", p.home).put("away", p.away)
                         .put("event", p.event).put("homeCode", p.homeCode).put("awayCode", p.awayCode).put("venue", p.venue)
                         .put("city", p.city).put("fixtureId", p.fixtureId).put("half", p.half)
+                        .put("fullHome", p.fullHome).put("fullAway", p.fullAway)
+                        .put("constructorA", p.constructorA).put("constructorB", p.constructorB)
+                        .put("familyA", p.familyA).put("familyB", p.familyB)
                         .put("scoreA", p.scoreA).put("scoreB", p.scoreB)
                         .put("homeKit", p.homeKit).put("awayKit", p.awayKit).put("homeCrest", p.homeCrest).put("awayCrest", p.awayCrest)
                         .put("channel", p.channel).put("channelLogo", p.channelLogo).put("compSlug", p.compSlug)
@@ -200,6 +203,12 @@ public final class ComingUpShelf {
                 p.city = o.optString("city");
                 p.fixtureId = o.optString("fixtureId");
                 p.half = o.optBoolean("half");
+                p.fullHome = o.optString("fullHome");
+                p.fullAway = o.optString("fullAway");
+                p.constructorA = o.optString("constructorA");
+                p.constructorB = o.optString("constructorB");
+                p.familyA = o.optString("familyA");
+                p.familyB = o.optString("familyB");
                 p.scoreA = o.optInt("scoreA", -1);
                 p.scoreB = o.optInt("scoreB", -1);
                 p.homeKit = o.optInt("homeKit");

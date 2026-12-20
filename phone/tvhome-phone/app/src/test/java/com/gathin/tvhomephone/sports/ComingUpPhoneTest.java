@@ -56,6 +56,18 @@ public class ComingUpPhoneTest {
         }
     };
 
+    @Test public void liveUpdateKeepsThePreviouslyMappedChannel() {
+        long now = 100000000L;
+        Game pre = game("7",now+HOUR,Game.PRE);
+        Game live = game("7",now-MIN,Game.LIVE);
+        List<ComingUp.Panel> out = new java.util.ArrayList<>();
+        ComingUpPhone.football(out, Arrays.asList(new Object[]{pre,"Northgate Sports 1"},
+                new Object[]{live,""}),MINE,now);
+        assertEquals(1,out.size());
+        assertTrue(out.get(0).live);
+        assertEquals("Northgate Sports 1",out.get(0).channel);
+    }
+
     private static Game game(String id, long kickoff, int state) {
         Game g = new Game();
         g.id = id;

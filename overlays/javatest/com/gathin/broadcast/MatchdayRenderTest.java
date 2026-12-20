@@ -16,6 +16,29 @@ import static org.junit.Assert.*;
 @Config(sdk = 34, application = Application.class, manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class MatchdayRenderTest {
+    @Test public void lightingStopsOffscreenAndRestartsOnlyOnNewPhases() {
+        Bitmap frame = Bitmap.createBitmap(200,300,Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(frame);
+        for (PosterTheme theme : PosterTheme.values()) {
+            MatchdayMotion cue = new MatchdayMotion();
+            ComingUp.Panel p = new ComingUp.Panel();
+            p.key = "fixture";
+            String style = theme.name();
+            assertFalse(cue.draw(canvas,p,style,0,250,0,200,300));
+            assertTrue(cue.draw(canvas,p,style,2000,0,0,200,300));
+            assertTrue(cue.draw(canvas,p,style,2700,0,0,200,300));
+            assertFalse(cue.draw(canvas,p,style,3500,0,0,200,300));
+            p.half = true;
+            assertTrue(cue.draw(canvas,p,style,4000,0,0,200,300));
+            p.scoreA = 1;
+            assertFalse(cue.draw(canvas,p,style,6000,0,0,200,300));
+            p.over = true;
+            assertTrue(cue.draw(canvas,p,style,7000,0,0,200,300));
+            assertFalse(cue.draw(canvas,p,style,9000,0,0,200,300));
+        }
+        frame.recycle();
+    }
+
     @Test public void fullTimeDoesNotStartAnotherPosterJob() {
         FixturePosters.Inputs in = new FixturePosters.Inputs();
         in.gameId = "finished";

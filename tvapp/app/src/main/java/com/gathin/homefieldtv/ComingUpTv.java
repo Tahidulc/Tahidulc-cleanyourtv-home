@@ -179,11 +179,17 @@ final class ComingUpTv {
     /** Pure: the games worth looking for on the channels: on now or to come within the week, each once, live first, soonest. */
     static List<SportsData.Item> candidates(List<SportsData.Item> all, long now, int most) {
         List<SportsData.Item> out = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
+        Map<String, Integer> positions = new HashMap<>();
         for (SportsData.Item it : all) {
             if (it == null || it.over || it.game == null || it.key.isEmpty()) continue;
             if (!it.live && (it.start <= now || it.start > now + ComingUp.AHEAD_MS)) continue;
-            if (seen.add(it.key)) out.add(it);
+            Integer prior = positions.get(it.key);
+            if (prior == null) {
+                positions.put(it.key, out.size());
+                out.add(it);
+            } else if (it.live && !out.get(prior).live) {
+                out.set(prior, it);
+            }
         }
         out.sort((a, b) -> a.live != b.live ? (a.live ? -1 : 1) : Long.compare(a.start, b.start));
         return out.size() > most ? new ArrayList<>(out.subList(0, most)) : out;

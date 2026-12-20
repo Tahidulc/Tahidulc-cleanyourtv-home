@@ -1141,6 +1141,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         private static final float COMING_HEAD = 50f;
         private int comingFirst;
         private com.gathin.broadcast.ComingUpArt comingArt;
+        private final com.gathin.broadcast.MatchdayMotion matchLight = new com.gathin.broadcast.MatchdayMotion();
         private final Paint matchdayOutline = new Paint(Paint.ANTI_ALIAS_FLAG);
         /** A side's photo found or made ready (ComingUpPhotos), or a kept poster read (ComingUpShelf): the row looks again. */
         private final com.gathin.broadcast.ComingUpPhotos.Listener comingPhotos = () -> {
@@ -1208,6 +1209,8 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             float slot = (com.gathin.broadcast.ComingUpArt.W + 2f * com.gathin.broadcast.ComingUpArt.RING) * COMING_K;
             float spare = Math.max(0f, LIST_W - COMING_ACROSS * slot) / Math.max(1, COMING_ACROSS - 1);
             boolean lit = !onBar && zone == COMING;
+            boolean cue = themed && lit && !moving && !Motion.light() && !Exec.inline && hasWindowFocus() && isShown();
+            if (!cue) matchLight.reset();
             long now = System.currentTimeMillis();
             float py = x(y + COMING_HEAD - ring);
             // The panels in sight as the row slides (one more either side while it moves), clipped at the list's edges.
@@ -1228,6 +1231,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 c.drawBitmap(b, px, py, bmp);
                 if (themed && lit && i == comingFocus) {
                     float pad = Math.round(com.gathin.broadcast.ComingUpArt.RING * k);
+                    if (cue) moving |= matchLight.draw(c,p,look,t,px+pad,py+pad,b.getWidth()-2*pad,b.getHeight()-2*pad);
                     matchdayOutline.setColor(0xffffffff);
                     matchdayOutline.setStyle(Paint.Style.STROKE);
                     matchdayOutline.setStrokeWidth(x(3f));

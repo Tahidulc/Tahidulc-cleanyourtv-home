@@ -16,10 +16,9 @@ import org.json.JSONObject;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -255,11 +254,25 @@ public final class ComingUpPhone {
      * first then the soonest, LOOK_AT at most.
      */
     static void football(List<ComingUp.Panel> all, List<Object[]> games, Mine mine, long now) {
-        Set<String> seen = new HashSet<>();
-        List<Object[]> look = new ArrayList<>();
+        Map<String, Object[]> unique = new LinkedHashMap<>();
         for (Object[] x : games) {
             Game g = (Game) x[0];
-            if (g == null || g.id == null || !seen.add(g.id)) continue;
+            if (g == null || g.id == null || g.id.isEmpty() || g.state == Game.POST) continue;
+            Object[] old = unique.get(g.id);
+            if (old == null) {
+                unique.put(g.id, x);
+                continue;
+            }
+            boolean newer = g.state == Game.LIVE && ((Game) old[0]).state != Game.LIVE;
+            Object[] selected = newer ? x : old;
+            Object[] other = newer ? old : x;
+            String given = (String) selected[1];
+            if (given == null || given.trim().isEmpty()) given = (String) other[1];
+            unique.put(g.id, new Object[]{selected[0], given});
+        }
+        List<Object[]> look = new ArrayList<>();
+        for (Object[] x : unique.values()) {
+            Game g = (Game) x[0];
             String[] ch = channel(g, (String) x[1], mine, false);
             if (ch != null) {
                 addOn(all, g, ch, mine);

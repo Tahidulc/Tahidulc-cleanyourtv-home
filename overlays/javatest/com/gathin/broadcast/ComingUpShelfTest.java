@@ -60,9 +60,15 @@ public class ComingUpShelfTest {
         ComingUp.Panel p = game("football:1", NOW + 90 * MIN);
         p.live = true;
         p.status = "67'";
+        p.fullHome = "Harbour Town";
+        p.constructorB = "West Racing";
+        p.familyA = "Example";
         List<ComingUp.Panel> back = ComingUpShelf.unpack(ComingUpShelf.pack(Collections.singletonList(p)));
         assertEquals(1, back.size());
         ComingUp.Panel q = back.get(0);
+        assertEquals(p.fullHome,q.fullHome);
+        assertEquals(p.constructorB,q.constructorB);
+        assertEquals(p.familyA,q.familyA);
         assertEquals(p.key, q.key);
         assertEquals(p.start, q.start);
         assertTrue(q.live);
