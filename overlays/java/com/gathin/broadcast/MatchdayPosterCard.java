@@ -345,44 +345,47 @@ public final class MatchdayPosterCard {
             String one=league.substring(0,space), two=league.substring(space+1);
             font(29,BOLD,-.035f,WHITE);
             float lw=pen.measureText(one), rw=pen.measureText(two);
-            float mid=441.5f+(Math.min(325,lw)-Math.min(325,rw))/2;
-            text(cv,one,mid-25-Math.min(325,lw)/2,121f/1152,325,29,WHITE,BOLD,-.035f);
+            float mid=438.5f+(Math.min(325,lw)-Math.min(325,rw))/2;
+            text(cv,one,mid-25-Math.min(325,lw)/2,121f/h,325,29,WHITE,BOLD,-.035f);
             image(cv,mark,mid,111,40,46,WHITE);
-            text(cv,two,mid+25+Math.min(325,rw)/2,121f/1152,325,29,WHITE,BOLD,-.035f);
+            text(cv,two,mid+25+Math.min(325,rw)/2,121f/h,325,29,WHITE,BOLD,-.035f);
         } else {
             if(mark!=null) image(cv,mark,441.5f,110,180,46,WHITE);
-            else text(cv,league,441.5f,121f/1152,730,29,WHITE,BOLD,-.035f);
+            else text(cv,league,441.5f,121f/h,730,29,WHITE,BOLD,-.035f);
         }
         if(home.isEmpty() || away.isEmpty()) {
-            text(cv,versus,441.5f,220f/1152,800,34,WHITE,BOLD,0);
+            text(cv,versus,441.5f,220f/h,800,34,WHITE,BOLD,0);
         } else {
             font(34,BOLD,0,WHITE);
             float lw=pen.measureText(home), rw=pen.measureText(away);
-            float scale=Math.min(1f,754f/(lw+rw));
+            float scale=Math.min(1f,664f/(lw+rw));
             lw*=scale;
             rw*=scale;
-            float mid=441.5f+(lw-rw)/2;
-            float gap=pre?52:104;
+            float mid=438.5f+(lw-rw)/2;
+            float gap=104;
             int ca=bright(a), cb=bright(b);
-            pen.setShadowLayer(14,0,0,a);
-            text(cv,home,mid-gap/2-lw/2,220f/1152,lw,34,ca,BOLD,0);
-            pen.setShadowLayer(14,0,0,b);
-            text(cv,away,mid+gap/2+rw/2,220f/1152,rw,34,cb,BOLD,0);
+            pen.setShadowLayer(9,0,0,a);
+            text(cv,home,mid-gap/2-lw/2,220f/h,lw,34,ca,BOLD,0);
+            pen.setShadowLayer(9,0,0,b);
+            text(cv,away,mid+gap/2+rw/2,220f/h,rw,34,cb,BOLD,0);
             pen.setShadowLayer(13,0,0,0x80ffffff);
-            text(cv,pre?"V":score,mid,224f/1152,gap-8,pre?45:32,WHITE,ITALIC,0);
+            text(cv,pre?"V":score,mid,224f/h,gap-8,pre?45:32,WHITE,ITALIC,0);
         }
         pen.clearShadowLayer();
         if(pre) {
-            font(18,Typeface.DEFAULT,0,WHITE);
+            font(19,Typeface.DEFAULT,0,WHITE);
             float dayW=pen.measureText(day+", ");
-            font(18,BOLD,0,WHITE);
+            font(19,BOLD,0,WHITE);
             float dateW=pen.measureText(date);
-            float shrink=Math.min(1,360/(dayW+dateW));
+            float shrink=Math.min(1,334/Math.max(1f,dayW+dateW));
             dayW*=shrink;
             dateW*=shrink;
-            text(cv,day+", ",322-dateW/2,296f/1152,dayW,18,WHITE,Typeface.DEFAULT,0);
-            text(cv,date,322+dayW/2,296f/1152,dateW,18,WHITE,BOLD,0);
-            text(cv,when+" "+label,602,296f/1152,188,19,WHITE,Typeface.DEFAULT,0);
+            cv.save();
+            cv.scale(1.06f,1,322,296);
+            text(cv,day+", ",322-dateW/2,296f/h,dayW,19,WHITE,Typeface.DEFAULT,0);
+            text(cv,date,322+dayW/2,296f/h,dateW,19,WHITE,BOLD,0);
+            cv.restore();
+            text(cv,when+" "+label,602,296f/h,188,19,WHITE,Typeface.DEFAULT,0);
         } else {
             cv.save();
             cv.scale(.883f,.883f);

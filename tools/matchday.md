@@ -1,6 +1,10 @@
 # Homefield Matchday
 
-The apps retain the old default. Change Coming up look in the scoreboard menu to one of the eight new choices or Rotate per competition. Both apps use the existing board.comingup_style sync path. For the football broadcast animation, leave Match card on and Card reveal on Fixture poster. Other sports use the same poster renderer on the rails. The existing scoreboard trigger is still football-specific. Ended events continue to leave Coming Up.
+The apps retain the old default. Change Coming up look in the scoreboard menu to one of the nine new choices or Rotate per competition. Both apps use the existing board.comingup_style sync path. For the football broadcast animation, leave Match card on and Card reveal on Fixture poster. Other sports use the same poster renderer on the rails. The existing scoreboard trigger is still football-specific. Ended events continue to leave Coming Up.
+
+## Stadium rivalry
+
+Select Stadium rivalry on the TV or phone. The STADIUM_RIVALRY template uses an 883 by 1152 reference grid. Supply the reviewed artwork at 1766 by 2304 pixels or a larger whole multiple of the grid. Keep the upper 29% clear and leave room between the athletes for three marks. Use a transparent standalone competition symbol for the optional mark. The app supplies the competition name, full team names, local start time, date, crests and score. The pre-match view keeps the channel hidden while retaining the guide binding. The test preview uses rings to measure the crest positions.
 
 ## Artwork workflow
 

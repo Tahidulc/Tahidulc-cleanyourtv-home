@@ -187,7 +187,8 @@ public class ComingUpTest {
         assertEquals("Collage", ComingUp.lookWords(null));
         assertEquals("Poster", ComingUp.lookWords(ComingUp.POSTER));
         assertEquals("Compact", ComingUp.lookWords(ComingUp.COMPACT));
-        assertEquals(12, ComingUp.LOOKS.length);
+        assertEquals(13, ComingUp.LOOKS.length);
+        assertEquals("Stadium rivalry", ComingUp.lookWords("STADIUM_RIVALRY"));
         // the same key and sync name on both apps (SYNC.md: board.comingup_style), new with the collage: every device
         // came to the collage once
         assertEquals("coming_up_style", ComingUp.LOOK_KEY);
@@ -199,7 +200,8 @@ public class ComingUpTest {
         assertEquals(ComingUp.COMPACT, ComingUp.stepLook(ComingUp.POSTER, 1));
         assertEquals(PosterTheme.ROTATE, ComingUp.stepLook(ComingUp.COMPACT, 1));
         assertEquals(ComingUp.POSTER, ComingUp.stepLook(ComingUp.COMPACT, -1));
-        assertEquals(PosterTheme.EDITORIAL_CHESTERFIELD.name(), ComingUp.stepLook(ComingUp.COLLAGE, -1));
+        assertEquals(PosterTheme.STADIUM_RIVALRY.name(), ComingUp.stepLook(ComingUp.COLLAGE, -1));
+        assertEquals(PosterTheme.EDITORIAL_CHESTERFIELD.name(), ComingUp.stepLook(PosterTheme.STADIUM_RIVALRY.name(), -1));
         assertEquals(PosterTheme.ROTATE, ComingUp.stepLook(ComingUp.POSTER, 2));
         assertEquals(ComingUp.POSTER, ComingUp.stepLook(null, 1));
     }

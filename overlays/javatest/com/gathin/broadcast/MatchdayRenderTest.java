@@ -77,6 +77,8 @@ public class MatchdayRenderTest {
         pen.setStyle(android.graphics.Paint.Style.STROKE);
         pen.setStrokeWidth(6);
         new android.graphics.Canvas(marker).drawCircle(53,53,49,pen);
+        android.provider.Settings.System.putString(RuntimeEnvironment.getApplication().getContentResolver(),
+                android.provider.Settings.System.TIME_12_24, "24");
         Bitmap poster = MatchdayPosterCard.card(RuntimeEnvironment.getApplication(),p,
                 PosterTheme.STADIUM_RIVALRY.name(),883f/ComingUpArt.W,0,false,(url,w,h)->marker);
         assertEquals(883,poster.getWidth());
@@ -89,8 +91,22 @@ public class MatchdayRenderTest {
         try (FileOutputStream out = new FileOutputStream(new File(dir,"stadium-layout-probe.png"))) {
             assertTrue(poster.compress(Bitmap.CompressFormat.PNG,100,out));
         }
+        assertInk(poster,275,98,405,122);
+        assertInk(poster,50,195,410,220);
+        assertInk(poster,515,195,820,220);
+        assertInk(poster,200,282,445,296);
+        assertInk(poster,530,282,670,296);
         marker.recycle();
         poster.recycle();
+    }
+
+    private static void assertInk(Bitmap b,int l,int t,int r,int bottom) {
+        int count=0;
+        for(int y=t;y<bottom;y++) for(int x=l;x<r;x++) {
+            int pixel=b.getPixel(x,y);
+            if(Math.max(android.graphics.Color.red(pixel),android.graphics.Color.blue(pixel))>175) count++;
+        }
+        assertTrue("Missing text at "+l+","+t,count>100);
     }
 
     private static Bitmap render(ComingUp.Panel p, PosterTheme theme) {
