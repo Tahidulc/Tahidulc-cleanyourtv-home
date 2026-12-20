@@ -51,12 +51,46 @@ public class MatchdayRenderTest {
                 }
                 p.channel = "";
                 Bitmap unbound = render(p, theme);
-                assertEquals(theme.name()+" "+phase, p.over, card.sameAs(unbound));
+                boolean badgeHidden = p.over || (theme == PosterTheme.STADIUM_RIVALRY && phase.equals("pre"));
+                assertEquals(theme.name()+" "+phase, badgeHidden, card.sameAs(unbound));
                 unbound.recycle();
                 previous = card;
             }
             previous.recycle();
         }
+    }
+
+    @Test public void stadiumRivalryReferenceGeometry() throws Exception {
+        ComingUp.Panel p = new ComingUp.Panel();
+        p.key = "preview:reference";
+        p.comp = "Premier League";
+        p.fullHome = "Manchester United";
+        p.fullAway = "Manchester City";
+        p.homeKit = 0xffdf1225;
+        p.awayKit = 0xff6cabdd;
+        p.start = java.time.Instant.parse("2026-12-05T13:30:00Z").toEpochMilli();
+        p.homeCrest = "home";
+        p.awayCrest = "away";
+        p.compLogo = "league";
+        Bitmap marker = Bitmap.createBitmap(106,106,Bitmap.Config.ARGB_8888);
+        android.graphics.Paint pen = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        pen.setStyle(android.graphics.Paint.Style.STROKE);
+        pen.setStrokeWidth(6);
+        new android.graphics.Canvas(marker).drawCircle(53,53,49,pen);
+        Bitmap poster = MatchdayPosterCard.card(RuntimeEnvironment.getApplication(),p,
+                PosterTheme.STADIUM_RIVALRY.name(),883f/ComingUpArt.W,0,false,(url,w,h)->marker);
+        assertEquals(883,poster.getWidth());
+        assertEquals(1152,poster.getHeight());
+        for (int[] anchor : new int[][]{{447,438,49},{447,542,22},{447,649,49}}) {
+            assertTrue(android.graphics.Color.red(poster.getPixel(anchor[0]+anchor[2],anchor[1]))>200);
+        }
+        File dir = new File("build/matchday-previews");
+        assertTrue(dir.isDirectory() || dir.mkdirs());
+        try (FileOutputStream out = new FileOutputStream(new File(dir,"stadium-layout-probe.png"))) {
+            assertTrue(poster.compress(Bitmap.CompressFormat.PNG,100,out));
+        }
+        marker.recycle();
+        poster.recycle();
     }
 
     private static Bitmap render(ComingUp.Panel p, PosterTheme theme) {

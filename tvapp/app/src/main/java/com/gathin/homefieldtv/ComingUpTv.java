@@ -260,6 +260,8 @@ final class ComingUpTv {
             p.awayKit = it.board.b.colour;
         } else if (it.game != null && SportsData.FOOTBALL.equals(it.kind)) {
             p.city = it.game.city;
+            p.fullHome = it.game.homeFull;
+            p.fullAway = it.game.awayFull;
             p.homeKit = BoardLayer.hex(it.game.homeColor);
             p.awayKit = BoardLayer.hex(it.game.awayColor);
             p.half = it.game.halftime;
@@ -331,10 +333,14 @@ final class ComingUpTv {
             int kit = F1.colour(st.teamId);
             if (i == 0) {
                 p.homeWho = st.name;
+                p.constructorA = st.team;
+                p.familyA = st.family;
                 p.homeCrest = logo == null ? "" : logo;
                 p.homeKit = kit;
             } else {
                 p.awayWho = st.name;
+                p.constructorB = st.team;
+                p.familyB = st.family;
                 p.awayCrest = logo == null ? "" : logo;
                 p.awayKit = kit;
             }

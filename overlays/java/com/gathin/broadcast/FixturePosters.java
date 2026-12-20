@@ -394,6 +394,7 @@ public final class FixturePosters {
     public static final class Inputs {
         public BroadcastData.Match match = new BroadcastData.Match();
         public String gameId = "";
+        public String fullHome = "", fullAway = "";
         public String look = "", city = "", channel = "", channelLogo = "";
         public long start;
         /** ESPN's league path ("soccer/eng.1") for the clubs' rosters. */
@@ -455,6 +456,8 @@ public final class FixturePosters {
             ComingUp.Panel panel = new ComingUp.Panel();
             panel.key = "game:" + in.gameId;
             panel.fixtureId = in.gameId;
+            panel.fullHome = in.fullHome;
+            panel.fullAway = in.fullAway;
             panel.comp = m.compName;
             panel.compSlug = m.compId;
             panel.home = m.homeName;
@@ -470,7 +473,8 @@ public final class FixturePosters {
             md.panel = panel;
         }
         JSONObject fm = null;
-        boolean needsPeople = md.panel == null || MatchdayPlates.theme(md.look,md.panel) == PosterTheme.SPLIT_PANEL_CHIAROSCURO;
+        boolean needsPeople = md.panel == null || MatchdayPlates.theme(md.look,md.panel) == PosterTheme.SPLIT_PANEL_CHIAROSCURO
+                || MatchdayPlates.theme(md.look,md.panel) == PosterTheme.STADIUM_RIVALRY;
         if (needsPeople && md.confirmed && in.fotmob != null) {
             try {
                 fm = in.fotmob.call();

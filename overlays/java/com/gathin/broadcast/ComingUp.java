@@ -124,6 +124,8 @@ public final class ComingUp {
     /** One panel: a game, a race, a match or a fight on one of the family's channels. */
     public static final class Panel {
         public String fixtureId = "", city = "";
+        public String fullHome = "", fullAway = "";
+        public String constructorA = "", constructorB = "", familyA = "", familyB = "";
 
         public void teams(String venueName, String place, String colorA, String colorB, String altB, String x, String y) {
             venue = venueName;

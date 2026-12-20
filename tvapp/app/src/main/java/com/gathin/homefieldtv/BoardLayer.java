@@ -3941,6 +3941,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (com.gathin.broadcast.FixturePosters.buildDue(pre, toKick)) {
             in = new com.gathin.broadcast.FixturePosters.Inputs();
             in.gameId = g.id;
+            in.fullHome = g.homeFull;
+            in.fullAway = g.awayFull;
             in.look = BoardPrefs.comingUpLook(c);
             in.city = g.city;
             in.start = g.kickoff;

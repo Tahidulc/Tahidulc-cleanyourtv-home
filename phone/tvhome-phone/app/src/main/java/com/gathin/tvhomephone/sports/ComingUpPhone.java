@@ -339,10 +339,14 @@ public final class ComingUpPhone {
             int kit = F1.colour(st.teamId);
             if (i == 0) {
                 p.homeWho = st.name;
+                p.constructorA = st.team;
+                p.familyA = st.family;
                 p.homeCrest = logo == null ? "" : logo;
                 p.homeKit = kit;
             } else {
                 p.awayWho = st.name;
+                p.constructorB = st.team;
+                p.familyB = st.family;
                 p.awayCrest = logo == null ? "" : logo;
                 p.awayKit = kit;
             }
@@ -366,6 +370,8 @@ public final class ComingUpPhone {
         p.homeKit = hex(g.homeColor);
         p.awayKit = hex(g.awayColor);
         p.city = g.city;
+        p.fullHome = g.homeFull;
+        p.fullAway = g.awayFull;
         p.half = g.halftime;
         p.scoreA = g.homeScore;
         p.scoreB = g.awayScore;

@@ -2200,6 +2200,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             if (com.gathin.broadcast.FixturePosters.buildDue(pre, toKick)) {
                 in = new com.gathin.broadcast.FixturePosters.Inputs();
                 in.gameId = g.id;
+                in.fullHome = g.homeFull;
+                in.fullAway = g.awayFull;
                 in.look = com.gathin.tvhomephone.sports.ComingUpPhone.look(c);
                 in.city = g.city;
                 in.start = g.kickoff;

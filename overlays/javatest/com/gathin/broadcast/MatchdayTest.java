@@ -16,7 +16,7 @@ public class MatchdayTest {
         assertEquals(PosterTheme.resolve(PosterTheme.ROTATE,"Sample"),PosterTheme.resolve(PosterTheme.ROTATE," sample "));
         for (PosterTheme t : PosterTheme.values()) {
             assertEquals(t, PosterTheme.resolve(t.name(),""));
-            assertEquals(t==PosterTheme.MONOCHROME_FACEOFF ? 1.5f : 1.25f,t.height(),0f);
+            assertEquals(t==PosterTheme.STADIUM_RIVALRY ? 1152f/883f : t==PosterTheme.MONOCHROME_FACEOFF ? 1.5f : 1.25f,t.height(),0f);
         }
     }
 

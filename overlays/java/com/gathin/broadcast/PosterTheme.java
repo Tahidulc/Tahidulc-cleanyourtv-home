@@ -11,7 +11,8 @@ public enum PosterTheme {
     BOKEH_TIERED_COLLAGE("Bokeh collage"),
     DIAGONAL_SIX_SLICE("Six slices"),
     ARENA_SPOTLIGHT_DUEL("Arena duel"),
-    EDITORIAL_CHESTERFIELD("Chesterfield");
+    EDITORIAL_CHESTERFIELD("Chesterfield"),
+    STADIUM_RIVALRY("Stadium rivalry");
 
     public static final String ROTATE = "rotate_competition";
     private static final PosterTheme[] ALL = values();
@@ -38,7 +39,7 @@ public enum PosterTheme {
     }
 
     public static boolean active(String key) { return resolve(key, "") != null; }
-    public float height() { return this == MONOCHROME_FACEOFF ? 1.5f : 1.25f; }
+    public float height() { return this == STADIUM_RIVALRY ? 1152f / 883f : this == MONOCHROME_FACEOFF ? 1.5f : 1.25f; }
 
     static String start(String sport, String comp) {
         String id = sport.toLowerCase(Locale.ROOT);

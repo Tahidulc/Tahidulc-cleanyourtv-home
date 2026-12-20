@@ -58,11 +58,12 @@ public final class MatchdayPosterCard {
         race=label.equals("LIGHTS OUT");
         fight=label.equals("RINGWALKS") || label.equals("MAIN CARD");
         boolean drivers=race && t==SPLIT_GRUNGE_PROFILE;
-        String l=upper(drivers ? p.homeWho : first(art.left,p.home));
-        String r=upper(drivers ? p.awayWho : first(art.right,p.away));
-        home=fight || drivers ? surname(l) : l;
-        away=fight || drivers ? surname(r) : r;
-        versus=away.isEmpty() ? upper(first(p.event,home)) : home+" v "+away;
+        boolean full=t==STADIUM_RIVALRY;
+        String l=race ? first(art.left,p.constructorA) : full ? first(p.fullHome,first(art.left,p.home)) : first(art.left,p.home);
+        String r=race ? first(art.right,p.constructorB) : full ? first(p.fullAway,first(art.right,p.away)) : first(art.right,p.away);
+        home=upper(drivers ? first(p.familyA,surname(clean(p.homeWho))) : fight ? surname(clean(l)) : l);
+        away=upper(drivers ? first(p.familyB,surname(clean(p.awayWho))) : fight ? surname(clean(r)) : r);
+        versus=home.isEmpty() || away.isEmpty() ? upper(first(p.event,home)) : home+" v "+away;
         title=upper(first(art.title,race ? first(p.event,p.comp) : p.comp));
         city=upper(first(p.city,art.city));
         venue=upper(first(p.venue,art.venue));
@@ -80,7 +81,7 @@ public final class MatchdayPosterCard {
         if(t==null) return "";
         return look+"|"+p.key+"|"+p.start+"|"+p.live+"|"+p.over+"|"+p.half+"|"+p.channel+"|"+p.city+"|"+p.status+"|"+p.scoreA+"|"+p.scoreB+"|"+p.channelLogo+"|"
                 +p.homeKit+"|"+p.awayKit+"|"+p.venue+"|"+p.home+"|"+p.away+"|"+p.homeWho+"|"+p.awayWho+"|"
-                +p.event+"|"+p.comp+"|"+p.compLogo+"|"+p.homeCrest+"|"+p.awayCrest+"|"+t+"|"
+                +p.constructorA+"|"+p.constructorB+"|"+p.familyA+"|"+p.familyB+"|"+p.fullHome+"|"+p.fullAway+"|"+p.event+"|"+p.comp+"|"+p.compLogo+"|"+p.homeCrest+"|"+p.awayCrest+"|"+t+"|"
                 +System.identityHashCode(MatchdayPlates.peek(p,t));
     }
 
@@ -212,12 +213,19 @@ public final class MatchdayPosterCard {
             cv.drawBitmap(art.base,null,box,pen);
             return;
         }
+        boolean derby=theme==STADIUM_RIVALRY;
+        if(derby && m!=null && m.stadium!=null) portrait(cv,m.stadium,0,h*.38f,1000,h*.62f,a);
         boolean mono=theme==MONOCHROME_FACEOFF, sofa=theme==EDITORIAL_CHESTERFIELD;
         java.util.Random seed=new java.util.Random(51);
         for(int i=0;i<2;i++) {
             int color=i==0?a:b;
             int x=i*500;
-            grad(cv,x,0,x+500,h,0xff080b11,mono ? 0xff513d30 : color,0xff0c1017);
+            if(derby) {
+                boolean ground=m!=null && m.stadium!=null;
+                grad(cv,x,0,x+500,h,0xff090a0c,0xff0c0e13,ground?0x660b1017:0xff11141a,ground?0x6004050a:0xff06080c);
+                glow(cv,x+250,h*.51f,560,(color&0xffffff)|0xad000000);
+                for(int j=0;j<9;j++) glow(cv,x+seed.nextInt(500),h*(.29f+seed.nextFloat()*.2f),12+seed.nextInt(27),(color&0xffffff)|0x85000000);
+            } else grad(cv,x,0,x+500,h,0xff080b11,mono ? 0xff513d30 : color,0xff0c1017);
             if(sofa) fill(cv,0xfff2f0ec,x,0,x+500,.62f*h);
             if(theme==BOKEH_TIERED_COLLAGE) for(int j=0;j<24;j++)
                 glow(cv,x+seed.nextInt(500),seed.nextInt(880),24+seed.nextInt(115),0x55fff4df);
@@ -227,7 +235,7 @@ public final class MatchdayPosterCard {
                 glow(cv,x+250,980,290,0x55fffbee);
             }
             Bitmap crest=i==0?left:right;
-            image(cv,crest,x+250,h*(sofa?.775f:.44f),sofa?260:410,sofa?260:410,0x48ffffff);
+            if(!derby) image(cv,crest,x+250,h*(sofa?.775f:.44f),sofa?260:410,sofa?260:410,0x48ffffff);
             FixturePoster.Side side=m==null?null:i==0?m.home:m.away;
             Object photo=i==0?p.homePhoto:p.awayPhoto;
             Bitmap v=side!=null?side.players[0].photo:null;
@@ -245,6 +253,8 @@ public final class MatchdayPosterCard {
                     }
                     portrait(cv,j==0?v:side==null?null:side.players[1].photo,u,0,200,.7f*h,color);
                 }
+            } else if(derby) {
+                portrait(cv,v,x,h*.306f,500,h*.694f,color);
             } else if(!sofa && !mono && theme!=SPLIT_GRUNGE_PROFILE) {
                 portrait(cv,v,x,h*.12f,500,h*.64f,color);
             }
@@ -325,6 +335,75 @@ public final class MatchdayPosterCard {
         }
     }
 
+    // The reference is 883 x 1152. Draw in those coordinates before scaling to the card.
+    private void rivalry(Canvas cv, boolean pre, boolean ft, String score, String result) {
+        cv.save();
+        cv.scale(1000f/883f,1000f/883f);
+        String league=clean(p.comp);
+        int space=league.indexOf(' ');
+        if(mark!=null && space>0) {
+            String one=league.substring(0,space), two=league.substring(space+1);
+            font(29,BOLD,-.035f,WHITE);
+            float lw=pen.measureText(one), rw=pen.measureText(two);
+            float mid=441.5f+(Math.min(325,lw)-Math.min(325,rw))/2;
+            text(cv,one,mid-25-Math.min(325,lw)/2,121f/1152,325,29,WHITE,BOLD,-.035f);
+            image(cv,mark,mid,111,40,46,WHITE);
+            text(cv,two,mid+25+Math.min(325,rw)/2,121f/1152,325,29,WHITE,BOLD,-.035f);
+        } else {
+            if(mark!=null) image(cv,mark,441.5f,110,180,46,WHITE);
+            else text(cv,league,441.5f,121f/1152,730,29,WHITE,BOLD,-.035f);
+        }
+        if(home.isEmpty() || away.isEmpty()) {
+            text(cv,versus,441.5f,220f/1152,800,34,WHITE,BOLD,0);
+        } else {
+            font(34,BOLD,0,WHITE);
+            float lw=pen.measureText(home), rw=pen.measureText(away);
+            float scale=Math.min(1f,754f/(lw+rw));
+            lw*=scale;
+            rw*=scale;
+            float mid=441.5f+(lw-rw)/2;
+            float gap=pre?52:104;
+            int ca=bright(a), cb=bright(b);
+            pen.setShadowLayer(14,0,0,a);
+            text(cv,home,mid-gap/2-lw/2,220f/1152,lw,34,ca,BOLD,0);
+            pen.setShadowLayer(14,0,0,b);
+            text(cv,away,mid+gap/2+rw/2,220f/1152,rw,34,cb,BOLD,0);
+            pen.setShadowLayer(13,0,0,0x80ffffff);
+            text(cv,pre?"V":score,mid,224f/1152,gap-8,pre?45:32,WHITE,ITALIC,0);
+        }
+        pen.clearShadowLayer();
+        if(pre) {
+            font(18,Typeface.DEFAULT,0,WHITE);
+            float dayW=pen.measureText(day+", ");
+            font(18,BOLD,0,WHITE);
+            float dateW=pen.measureText(date);
+            float shrink=Math.min(1,360/(dayW+dateW));
+            dayW*=shrink;
+            dateW*=shrink;
+            text(cv,day+", ",322-dateW/2,296f/1152,dayW,18,WHITE,Typeface.DEFAULT,0);
+            text(cv,date,322+dayW/2,296f/1152,dateW,18,WHITE,BOLD,0);
+            text(cv,when+" "+label,602,296f/1152,188,19,WHITE,Typeface.DEFAULT,0);
+        } else {
+            cv.save();
+            cv.scale(.883f,.883f);
+            channel(cv,result,296f/1152,22,WHITE,ft,true);
+            cv.restore();
+        }
+        pen.setShadowLayer(6,0,2,0xaa000000);
+        image(cv,left,447,438,106,106,WHITE);
+        image(cv,mark,447,542,48,55,WHITE);
+        image(cv,right,447,649,106,106,WHITE);
+        pen.clearShadowLayer();
+        cv.restore();
+    }
+
+    private static int bright(int rgb) {
+        float mix=Color.luminance(rgb)<.12f?.42f:.25f;
+        return Color.rgb(Math.round(Color.red(rgb)*(1-mix)+255*mix),
+                Math.round(Color.green(rgb)*(1-mix)+255*mix),
+                Math.round(Color.blue(rgb)*(1-mix)+255*mix));
+    }
+
     private void labels(Canvas cv,String moment,int x,int y) {
         boolean pre="pre".equals(moment), ft="ft".equals(moment), ht="ht".equals(moment);
         String state=ft?"FULL TIME":ht?"HALF TIME":pre?"":"LIVE";
@@ -332,9 +411,12 @@ public final class MatchdayPosterCard {
         String result=pre ? when : (score.isEmpty()?"":score+"  •  ")+(ft?"FT":ht?"HT":first(p.status,"LIVE"));
         String schedule=pre ? day+", "+date+"   •   "+when+" "+label : state;
         if(ft && x>=0 && y>=0 && x!=y) glow(cv,x>y?150:850,h*.52f,400,0x42ffcc6a);
-        if(theme!=EDITORIAL_CHESTERFIELD) grad(cv,0,h*.78f,1000,h,0x00000000,0xb0000000);
+        if(theme!=EDITORIAL_CHESTERFIELD && theme!=STADIUM_RIVALRY) grad(cv,0,h*.78f,1000,h,0x00000000,0xb0000000);
         pen.setShadowLayer(6,0,2,0x66000000);
         switch(theme) {
+            case STADIUM_RIVALRY:
+                rivalry(cv,pre,ft,score,result);
+                break;
             case SPLIT_PANEL_CHIAROSCURO:
                 pen.clearShadowLayer();
                 grad(cv,400,0,600,h*.72f,INK,0xff16173a,0xff242646,0xffedf1ff);

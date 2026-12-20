@@ -10,6 +10,7 @@ import time
 from PIL import Image
 
 LAYOUT = {
+    "STADIUM_RIVALRY": "Portrait 883:1152 cinematic football poster. Dark charcoal negative space over upper 29%. Dim left/right kit-colour bokeh, actual floodlit host stadium, stands behind shoulders at 50-74% height, dark pitch below. Two giant back-to-back three-quarter upper-body portraits facing slightly out, looking back at camera. Natural dramatic skin lighting and split rim highlights. Heads start at 31%, eyes at 45%, faces near x=20% and 80%, shoulders overlap near x=50% y=73%, bodies bleed through bottom. Leave x=44-56% clear from y=33-61% for native crest stack. No graphic elements.",
     "SPLIT_PANEL_CHIAROSCURO": "Upper 70% five equal vertical columns. Two eye-aligned half faces in each outer pair of columns, bronze skin midtones, directional chiaroscuro, diagonal streaks, light film grain. Empty middle fifth. White mist near 69%, actual host venue floodlit night aerial below.",
     "SPLIT_GRUNGE_PROFILE": "Cracked concrete split down exact centre, distressed peeling seam. Huge back-to-back profiles flush to seam, left faces LEFT, right faces RIGHT. Deep shadows, intense corresponding kit duotone including hair, skin and collar. Visors and visible eyes on helmets.",
     "MONOCHROME_FACEOFF": "Inward-facing giant profiles on edges. Monochrome charcoal, burnt amber rim, torn edges. Two smaller supporting teammates behind flanking centre gap, or octagon haze only for combat. Leave central tenth clear for overlay, lower third dark, no spine drawn.",
@@ -66,15 +67,16 @@ def plan(f):
                   and p["teamId"] == side["id"] and p["role"] in ("player", "driver", "fighter")]
         require(len({p["id"] for p in roster[:n]}) == n, "insufficient active athletes")
         desc.append(dict(side=side["name"], kit=kit, subjects=roster[:n]))
-    if theme == "SPLIT_PANEL_CHIAROSCURO":
+    if theme in ("SPLIT_PANEL_CHIAROSCURO", "STADIUM_RIVALRY"):
         require(f.get("venue") and f.get("venueReference"), "verified host venue image required")
-    ratio = (2, 3) if theme == "MONOCHROME_FACEOFF" else (4, 5)
+    ratio = (883, 1152) if theme == "STADIUM_RIVALRY" else (
+        (2, 3) if theme == "MONOCHROME_FACEOFF" else (4, 5))
     prompt = (f"Static {ratio[0]}:{ratio[1]} sports photograph, {season}. " + LAYOUT[theme]
               + " Use current season likenesses, hairstyles and uniform cuts from supplied references."
               + " NFL helmets with eyes visible. For motorsport grunge use outward-facing helmets."
               + " No lettering, numbers, marks, sponsors, crests, logos, trophies, badges, watermarks or UI anywhere."
               + " Respect these left and right references: " + json.dumps(desc, sort_keys=True, ensure_ascii=False))
-    if theme == "SPLIT_PANEL_CHIAROSCURO":
+    if theme in ("SPLIT_PANEL_CHIAROSCURO", "STADIUM_RIVALRY"):
         prompt += " Venue: " + f["venue"] + " " + f["venueReference"]
     meta = {k: f.get(k, "") for k in ("city", "venue", "round", "title", "start", "expires")}
     meta.update(season=season, left=left["name"], right=right["name"],
