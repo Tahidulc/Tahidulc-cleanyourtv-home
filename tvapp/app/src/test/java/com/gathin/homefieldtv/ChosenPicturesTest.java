@@ -130,6 +130,17 @@ public class ChosenPicturesTest {
         assertEquals(mine, first(shown(hd, game)));
     }
 
+    @Test public void rapidChangesKeepTheLastPictureAcrossRestart() throws Exception {
+        String url = "https://img.invalid/choice-";
+        for (int i = 0; i < 40; i++) {
+            ProgrammePictures.choose(app, hd, game, 0, url + i + ".jpg", PicChoice.GUIDE, PicChoice.THIS_AIRING);
+        }
+        PicturePrefs.forgetForTests();
+        ProgrammePictures.newSessionForTests(app);
+        assertEquals(url + "39.jpg", first(shown(uhd, game)));
+        assertFalse(new File(app.getFilesDir(), "live/picture-choices.tsv.tmp").exists());
+    }
+
     @Test public void everyTimeTheShowIsOnAppliesOnOtherChannels() throws Exception {
         String mine = "https://img.invalid/gogglebox-mine.jpg";
         assertEquals(autoShow, shown(more4, showLater));

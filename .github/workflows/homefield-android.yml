@@ -6,32 +6,6 @@ on:
 permissions:
   contents: read
 jobs:
-  scoreboard:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        revision: ["${{ github.sha }}", 15ac46c6452892f465c5e1348a77d67bcaa7f575]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ matrix.revision }}
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - name: Measure idle scoreboard redraws
-        working-directory: tvapp
-        run: |
-          gradle --no-daemon testDebugUnitTest --tests '*BoardFramesTest.everyLookStillWhenNothingHappens' || {
-            grep -E 'failure message=|FRAMES ' app/build/test-results/testDebugUnitTest/*BoardFramesTest.xml
-            exit 1
-          }
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -65,10 +39,18 @@ jobs:
           path: |
             ${{ matrix.project }}/app/build/matchday-previews/
           retention-days: 7
+      - name: Test TV picture persistence
+        if: matrix.project == 'tvapp'
+        working-directory: tvapp
+        run: gradle --no-daemon testDebugUnitTest --tests '*ChosenPicturesTest'
       - name: Run unit tests
         if: '!cancelled()'
         working-directory: ${{ matrix.project }}
-        run: gradle --no-daemon testDebugUnitTest
+        run: |
+          gradle --no-daemon testDebugUnitTest || {
+            grep -h 'failure message=' app/build/test-results/testDebugUnitTest/*FramesTest.xml || true
+            exit 1
+          }
       - name: Lint
         if: always()
         working-directory: ${{ matrix.project }}

@@ -7,6 +7,8 @@ import com.gathin.broadcast.PicChoice;
 import com.gathin.homefieldtv.engine.Exec;
 
 import java.io.File;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Settings › Appearance › Programme pictures, and the pictures chosen by hand (Change picture), kept on this TV:
@@ -20,6 +22,8 @@ public final class PicturePrefs {
     private static volatile PicChoice.Prefs prefs;
     private static final PicChoice.Choices choices = new PicChoice.Choices();
     private static volatile boolean loaded;
+    private static final Object writer = new Object();
+    private static volatile CountDownLatch latest = new CountDownLatch(0);
 
     /** Which pictures the family prefers (read once). */
     public static PicChoice.Prefs prefs(Context c) {
@@ -59,15 +63,29 @@ public final class PicturePrefs {
     /** The chosen pictures written to their file, off the main thread. */
     public static void save(Context c) {
         Context app = c.getApplicationContext();
-        if (Exec.inline) {
-            choices.save(file(app));
-            return;
-        }
-        Exec.io(() -> choices.save(file(app)));
+        CountDownLatch request = new CountDownLatch(1);
+        latest = request;
+        Exec.io(() -> {
+            // IO is a pool. Only one writer may own the temporary file at a time.
+            // A newer request includes all choices, so skip superseded queued writes.
+            synchronized (writer) {
+                try {
+                    if (latest == request) choices.save(file(app));
+                } finally {
+                    request.countDown();
+                }
+            }
+        });
     }
 
     /** Tests: as a new start has it (nothing chosen read yet, the preference read again). */
     public static void forgetForTests() {
+        try {
+            if (!latest.await(5, TimeUnit.SECONDS)) throw new AssertionError("Picture save timed out");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
         prefs = null;
         loaded = false;
         choices.clear();
