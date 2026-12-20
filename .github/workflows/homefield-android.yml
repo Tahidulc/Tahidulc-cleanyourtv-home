@@ -34,3 +34,11 @@ jobs:
         if: always()
         working-directory: ${{ matrix.project }}
         run: gradle --no-daemon lintDebug
+      - name: Save synthetic fallback previews
+        if: always() && matrix.project == 'phone/tvhome-phone'
+        uses: actions/upload-artifact@v4
+        with:
+          name: matchday-previews
+          path: |
+            ${{ matrix.project }}/app/build/matchday-previews/
+          retention-days: 7
