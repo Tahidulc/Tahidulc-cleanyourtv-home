@@ -336,7 +336,7 @@ public final class MatchdayPosterCard {
     }
 
     // The reference is 883 x 1152. Draw in those coordinates before scaling to the card.
-    private void rivalry(Canvas cv, boolean pre, boolean ft, String score, String result) {
+    private void rivalry(Canvas cv, boolean pre, boolean ft, String score, String result, String phase) {
         cv.save();
         cv.scale(1000f/883f,1000f/883f);
         String league=clean(p.comp);
@@ -389,7 +389,9 @@ public final class MatchdayPosterCard {
         } else {
             cv.save();
             cv.scale(.883f,.883f);
-            channel(cv,result,296f/1152,22,WHITE,ft,true);
+            // The score replaces the V for two-sided fixtures. An event-only heading has no score slot.
+            String detail = home.isEmpty() || away.isEmpty() ? result : phase;
+            channel(cv,detail,296f/1152,22,WHITE,ft,true);
             cv.restore();
         }
         pen.setShadowLayer(6,0,2,0xaa000000);
@@ -418,7 +420,7 @@ public final class MatchdayPosterCard {
         pen.setShadowLayer(6,0,2,0x66000000);
         switch(theme) {
             case STADIUM_RIVALRY:
-                rivalry(cv,pre,ft,score,result);
+                rivalry(cv,pre,ft,score,result,ht || ft ? state : first(p.status,state));
                 break;
             case SPLIT_PANEL_CHIAROSCURO:
                 pen.clearShadowLayer();

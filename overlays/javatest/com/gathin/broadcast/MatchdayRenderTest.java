@@ -76,6 +76,16 @@ public class MatchdayRenderTest {
                 Bitmap unbound = render(p, theme);
                 boolean badgeHidden = p.over || (theme == PosterTheme.STADIUM_RIVALRY && phase.equals("pre"));
                 assertEquals(theme.name()+" "+phase, badgeHidden, card.sameAs(unbound));
+                if (theme == PosterTheme.STADIUM_RIVALRY && (p.half || p.over)) {
+                    p.scoreA++;
+                    Bitmap corrected = render(p,theme);
+                    p.scoreA--;
+                    assertFalse(unbound.sameAs(corrected));
+                    // The phase row must stay unchanged when the score between the clubs changes.
+                    for (int y=148; y<=164; y++) for (int x=120; x<360; x++)
+                        assertEquals(unbound.getPixel(x,y),corrected.getPixel(x,y));
+                    corrected.recycle();
+                }
                 unbound.recycle();
                 previous = card;
             }
