@@ -33,7 +33,7 @@ import java.util.List;
  * (BoardInbox), for the same apps only (checked in call: Android checks no permission there).
  */
 public final class ChannelCardsProvider extends ContentProvider {
-    public static final String AUTHORITY = "com.gathin.homefieldtv.cards";
+    public static final String AUTHORITY = BuildConfig.APPLICATION_ID + ".cards";
     static final String FILE = "channel_cards.json";
     public static final String[] COLUMNS = {"section", "position", "channel_key", "channel_name", "channel_number", "logo_url",
             "logo_colour", "logo_colour_foot", "now_title", "now_start", "now_end", "now_picture", "now_description", "next_title",
@@ -143,7 +143,7 @@ public final class ChannelCardsProvider extends ContentProvider {
     }
 
     /** The two apps' signature permission (the launcher declares it too): who may read the cards and hand the board an alert. */
-    static final String PERMISSION = "com.gathin.homefieldtv.permission.READ_CHANNEL_CARDS";
+    static final String PERMISSION = BuildConfig.APPLICATION_ID + ".permission.READ_CHANNEL_CARDS";
 
     /**
      * call("board_alert"): the TV launcher's football alert for the scoreboard over the player (BoardInbox), answered at

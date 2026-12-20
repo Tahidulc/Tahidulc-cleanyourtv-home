@@ -2,15 +2,21 @@ plugins {
     id 'com.android.application'
 }
 
+// Opt-in parallel installation. Existing builds retain their identity and label.
+def parallelInstall = providers.gradleProperty('matchdayInstall').orNull == 'true'
+def appLabel = parallelInstall ? 'Homefield Matchday' : '@string/app_name'
+
 android {
+    buildFeatures { buildConfig true }
     namespace 'com.gathin.homefieldtv'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.gathin.homefieldtv'
+        applicationId (parallelInstall ? 'com.gathin.homefieldtv.matchday' : 'com.gathin.homefieldtv')
+        manifestPlaceholders = [homefieldLabel: appLabel]
         minSdk 26
         targetSdk 34
-        versionCode 137
+        versionCode (parallelInstall ? providers.gradleProperty('matchdayCode').getOrElse('1').toInteger() : 137)
         versionName '4.98'
         // TVs: the ARM builds of the sound decoder only.
         ndk {
@@ -23,7 +29,7 @@ android {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             // Sideloaded onto the family's own TVs, never published: the debug key, as the phone app.
-            signingConfig signingConfigs.debug
+            if (!parallelInstall) signingConfig signingConfigs.debug
         }
     }
 
