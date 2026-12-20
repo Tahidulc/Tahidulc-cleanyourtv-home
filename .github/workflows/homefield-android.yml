@@ -27,7 +27,12 @@ jobs:
       - name: Compile debug app
         working-directory: ${{ matrix.project }}
         run: gradle --no-daemon assembleDebug
+      - name: Check Matchday rendering and fixture rules
+        if: matrix.project == 'phone/tvhome-phone'
+        working-directory: ${{ matrix.project }}
+        run: gradle --no-daemon testDebugUnitTest --tests 'com.gathin.broadcast.Matchday*'
       - name: Run unit tests
+        if: '!cancelled()'
         working-directory: ${{ matrix.project }}
         run: gradle --no-daemon testDebugUnitTest
       - name: Lint

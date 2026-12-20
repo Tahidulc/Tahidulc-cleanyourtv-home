@@ -79,6 +79,7 @@ public final class ComingUpView extends View {
     private boolean posterLook, collageLook;
     /** The look's name (ComingUp.LOOKS), and the row it is on Coming up's shelf as (null: not kept there; ComingUpShelf). */
     private String lookName = ComingUp.COMPACT, shelfRow;
+    private final Paint matchdayFocus = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Runnable shelved = this::photosCame;
     private final ComingUpPhotos.Listener photos = this::photosCame;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -667,6 +668,7 @@ public final class ComingUpView extends View {
         float rise = still ? 0f : ComingUp.RISE * (mode == ROW ? 0f : tv ? k() : k());
         boolean glide = mode == POPUP && tv && !going;
         float ringA = 0f, ringDy = 0f;
+        boolean themed = PosterTheme.active(lookName);
         for (int i = 0; i < panels.size(); i++) {
             float x = lead + i * step - offset;
             if (x > getWidth() || x + slotW() < 0) continue;
@@ -674,7 +676,8 @@ public final class ComingUpView extends View {
             if (mode == POPUP && e < 1f) moving = true;
             float a = Math.min(e, fade);
             if (a <= 0f) continue;
-            Bitmap b = bitmap(i, tv && i == focus && !going);
+            boolean selected = tv && i == focus && !going;
+            Bitmap b = bitmap(i, !themed && selected);
             if (b == null) continue;
             bmp.setAlpha(Math.round(255 * a));
             float dy = going ? (1f - fade) * rise * 0.5f : (1f - e) * rise;
@@ -685,17 +688,27 @@ public final class ComingUpView extends View {
                 c.save();
                 // Grown from its top edge, so it never reaches up into the line over the panels.
                 c.scale(lift, lift, x + b.getWidth() / 2f, top + dy + ComingUpArt.RING * k());
-                c.drawBitmap(b, x, top + dy, bmp);
-                c.restore();
-            } else {
-                c.drawBitmap(b, x, top + dy, bmp);
             }
+            c.drawBitmap(b, x, top + dy, bmp);
+            if (themed && selected) {
+                // Keep focus outside the bitmap cache as the remote moves between cards.
+                float pad = mode == ROW ? 0 : Math.round(ComingUpArt.RING * k());
+                float stroke = Math.max(1f, (b.getWidth() - 2 * pad) * .01f);
+                float inset = pad + stroke / 2;
+                matchdayFocus.setColor(0xffffffff);
+                matchdayFocus.setAlpha(bmp.getAlpha());
+                matchdayFocus.setStyle(Paint.Style.STROKE);
+                matchdayFocus.setStrokeWidth(stroke);
+                c.drawRect(x + inset, top + dy + inset, x + b.getWidth() - inset,
+                        top + dy + b.getHeight() - inset, matchdayFocus);
+            }
+            if (lift != 1f) c.restore();
             if (i == focus) {
                 ringA = a;
                 ringDy = dy;
             }
         }
-        if (!PosterTheme.active(lookName) && glide && focus >= 0 && ringA > 0f) {
+        if (!themed && glide && focus >= 0 && ringA > 0f) {
             // The ring, gliding from the panel it was on to the remote's.
             float rx = lead + ring * step - offset, s = 1f + ComingUp.LIFT;
             float bw = (ComingUpArt.W + 2 * ComingUpArt.RING) * k();

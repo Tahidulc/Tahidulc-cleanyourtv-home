@@ -79,7 +79,9 @@ public final class MatchdayPosterCard {
         PosterTheme t=MatchdayPlates.theme(look,p);
         if(t==null) return "";
         return look+"|"+p.key+"|"+p.start+"|"+p.live+"|"+p.over+"|"+p.half+"|"+p.channel+"|"+p.city+"|"+p.status+"|"+p.scoreA+"|"+p.scoreB+"|"+p.channelLogo+"|"
-                +p.homeKit+"|"+p.awayKit+"|"+System.identityHashCode(MatchdayPlates.peek(p,t));
+                +p.homeKit+"|"+p.awayKit+"|"+p.venue+"|"+p.home+"|"+p.away+"|"+p.homeWho+"|"+p.awayWho+"|"
+                +p.event+"|"+p.comp+"|"+p.compLogo+"|"+p.homeCrest+"|"+p.awayCrest+"|"+t+"|"
+                +System.identityHashCode(MatchdayPlates.peek(p,t));
     }
 
     public static Bitmap card(Context c, ComingUp.Panel p, String look, float k, float pad,
