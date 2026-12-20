@@ -132,8 +132,8 @@ public final class ComingUpView extends View {
     /** The look (ComingUp.COMPACT or POSTER, each app's "Coming up look"): the panels drawn anew in it. */
     public void setLook(String look) {
         boolean p = ComingUp.poster(look), cl = ComingUp.collage(look);
+        if (lookName.equals(ComingUp.look(look)) && p == posterLook && cl == collageLook) return;
         lookName = ComingUp.look(look);
-        if (p == posterLook && cl == collageLook) return;
         posterLook = p;
         collageLook = cl;
         forget();
@@ -171,7 +171,7 @@ public final class ComingUpView extends View {
 
     /** Whether it shows the poster look. */
     public boolean posterLook() {
-        return posterLook;
+        return posterLook && !PosterTheme.active(lookName);
     }
 
     /** The swish as it comes and goes (the board's swishes' switch). */
@@ -212,7 +212,8 @@ public final class ComingUpView extends View {
 
     /** Pure of the network: the panels of list that are shown now (the poster look: ready, their halves asked for). */
     private List<ComingUp.Panel> shown(List<ComingUp.Panel> list) {
-        if (!posterLook) return new ArrayList<>(list);
+        MatchdayPlates.prefetch(getContext(), lookName, list, this::invalidate);
+        if (PosterTheme.active(lookName) || !posterLook) return new ArrayList<>(list);
         float pk = panelK(), pad = mode == ROW ? 0f : ComingUpArt.RING * pk;
         List<ComingUp.Panel> out = new ArrayList<>();
         // ready now, or kept on the shelf as last drawn (shown from there till it is ready)
@@ -496,7 +497,7 @@ public final class ComingUpView extends View {
                 measuredCard = true;
                 // the cards' size known (or changed): the games ready at it
                 if (first || was != cardW) refilter();
-                setMeasuredDimension(w, Math.round(cardW * ComingUpPoster.H / ComingUpPoster.W * dp));
+                setMeasuredDimension(w, Math.round(cardW * rowRatio() * dp));
                 return;
             }
             cardW = Math.max(220f, Math.min(380f, w / dp * 0.76f));
@@ -526,17 +527,25 @@ public final class ComingUpView extends View {
 
     // ---- drawing ----------------------------------------------------------------------------------------------------
 
+    private float rowRatio() {
+        if (!PosterTheme.active(lookName)) return ComingUpPoster.H / ComingUpPoster.W;
+        float ratio = 1.25f;
+        for (ComingUp.Panel item : panels) ratio = Math.max(ratio, MatchdayPlates.theme(lookName, item).height());
+        return ratio;
+    }
+
     private Bitmap bitmap(int i, boolean focused) {
         ComingUp.Panel p = panels.get(i);
         boolean set = host != null && host.isSet(p);
         float pk = mode == ROW ? cardK() : k(), pad = mode == ROW ? 0f : ComingUpArt.RING * pk;
         // the collage look: the panel's collage once made (ComingUpCollages, off the main thread), the poster's till then
         Bitmap collage = collageLook ? ComingUpCollages.get(getContext(), p, pk) : null;
-        String state = focused + "|" + set + "|" + getWidth() + "x" + getHeight() + "|" + posterLook
+        boolean themed = PosterTheme.active(lookName);
+        String state = MatchdayPosterCard.state(p, lookName) + focused + "|" + set + "|" + getWidth() + "x" + getHeight() + "|" + posterLook
                 + (posterLook ? "|" + ComingUpPhotos.state(p, pk, pad) : "") + "|" + (collage != null);
         Bitmap b = drawn.get(i);
         if (b != null && state.equals(drawnFor.get(i)) && !b.isRecycled()) return b;
-        boolean ready = !posterLook || ComingUpPhotos.ready(p, pk, pad), last = collageLook && ComingUpCollages.can(p) ? collage != null : ready;
+        boolean ready = themed || !posterLook || ComingUpPhotos.ready(p, pk, pad), last = collageLook && ComingUpCollages.can(p) ? collage != null : ready;
         if (!last && (b == null || b.isRecycled())) {
             // not in its final look yet: as kept on the shelf (the row just opened), till it is drawn anew
             Bitmap kept = shelf(p, pk);
@@ -554,7 +563,9 @@ public final class ComingUpView extends View {
             return got;
         };
         long now = System.currentTimeMillis();
-        if (posterLook) {
+        if (themed) {
+            b = MatchdayPosterCard.card(getContext(), p, lookName, pk, pad, focused, noted);
+        } else if (posterLook) {
             if (poster == null) poster = new ComingUpPoster(getContext(), ZoneId.systemDefault());
             if (collage != null) {
                 b = mode == ROW ? poster.collageCard(collage, p, pk, set) : poster.collagePanel(collage, p, pk, focused, set, tv, !tv);
@@ -567,7 +578,7 @@ public final class ComingUpView extends View {
         drawn.put(i, b);
         drawnFor.put(i, state);
         // in its final look with every picture in: kept on the shelf for the next time the row opens
-        if (shelfRow != null && posterLook && last && !miss[0] && !focused) {
+        if (!themed && shelfRow != null && posterLook && last && !miss[0] && !focused) {
             ComingUpShelf.put(getContext(), ComingUpShelf.name(lookName, p, shelfRow, set), b);
         }
         if (miss[0]) missing.add(i);
@@ -684,7 +695,7 @@ public final class ComingUpView extends View {
                 ringDy = dy;
             }
         }
-        if (glide && focus >= 0 && ringA > 0f) {
+        if (!PosterTheme.active(lookName) && glide && focus >= 0 && ringA > 0f) {
             // The ring, gliding from the panel it was on to the remote's.
             float rx = lead + ring * step - offset, s = 1f + ComingUp.LIFT;
             float bw = (ComingUpArt.W + 2 * ComingUpArt.RING) * k();

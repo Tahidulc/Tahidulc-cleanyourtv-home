@@ -4,6 +4,9 @@ import android.content.Context;
 import android.graphics.Bitmap;
 
 import com.gathin.broadcast.ComingUp;
+import com.gathin.broadcast.MatchdayPosterCard;
+import com.gathin.broadcast.PosterTheme;
+import com.gathin.broadcast.MatchdayPlates;
 import com.gathin.broadcast.ComingUpArt;
 import com.gathin.broadcast.ComingUpCollages;
 import com.gathin.broadcast.ComingUpPhotos;
@@ -41,9 +44,12 @@ final class ComingUpRow {
     private final ComingUpArt.Pics pics;
 
     /** changed: run when a picture the panels need comes (they are drawn again). */
+    private final Runnable onPlate;
+
     ComingUpRow(Context c, String row, Runnable changed) {
         this.c = c;
         this.row = row;
+        onPlate = changed;
         pics = (url, w, h) -> Exec.inline ? null : Pics.get(url, w, h, Pics.FIT, changed);
     }
 
@@ -58,7 +64,8 @@ final class ComingUpRow {
      * those that can be drawn in it (ComingUpPhotos.ready: their halves asked for) or are kept on the shelf.
      */
     List<ComingUp.Panel> shown(List<ComingUp.Panel> list, String look, float k) {
-        if (!ComingUp.poster(look)) return new ArrayList<>(list);
+        MatchdayPlates.prefetch(c, look, list, onPlate);
+        if (PosterTheme.active(look) || !ComingUp.poster(look)) return new ArrayList<>(list);
         List<ComingUp.Panel> out = new ArrayList<>();
         float pad = ComingUpArt.RING * k;
         for (ComingUp.Panel p : list) {
@@ -80,12 +87,13 @@ final class ComingUpRow {
         boolean set = ComingUpTv.isSet(c, p), posterLook = ComingUp.poster(look), collageLook = ComingUp.collage(look);
         float pad = ComingUpArt.RING * k;
         Bitmap collage = collageLook ? ComingUpCollages.get(c, p, k) : null;
-        String state = ComingUp.look(look) + "|" + focused + "|" + set + "|" + p.live + "|" + p.start + "|" + p.channel + "|"
+        boolean themed = PosterTheme.active(look);
+        String state = MatchdayPosterCard.state(p, look) + ComingUp.look(look) + "|" + focused + "|" + set + "|" + p.live + "|" + p.start + "|" + p.channel + "|"
                 + Math.round(k * 1000f) + (posterLook ? "|" + ComingUpPhotos.state(p, k, pad) : "") + "|" + (collage != null);
         Bitmap b = drawn.get(p.key);
         if (b != null && b.isRecycled()) b = null;
         if (b != null && state.equals(drawnFor.get(p.key))) return b;
-        boolean ready = !posterLook || ComingUpPhotos.ready(p, k, pad);
+        boolean ready = themed || !posterLook || ComingUpPhotos.ready(p, k, pad);
         boolean last = collageLook && ComingUpCollages.can(p) ? collage != null : ready;
         if (!last && b == null) {
             // not in its final look yet: as kept on the shelf (the row just opened), till it can be drawn here
@@ -103,7 +111,9 @@ final class ComingUpRow {
             if (got == null) miss[0] = true;
             return got;
         };
-        if (posterLook) {
+        if (themed) {
+            b = MatchdayPosterCard.card(c, p, look, k, pad, focused, noted);
+        } else if (posterLook) {
             if (poster == null) poster = new ComingUpPoster(c, ZoneId.systemDefault());
             b = collage != null ? poster.collagePanel(collage, p, k, focused, set, true, false)
                     : poster.panel(p, k, focused, set, true, now, noted, false);
@@ -116,7 +126,7 @@ final class ComingUpRow {
         if (miss[0]) missing.add(p.key);
         else missing.remove(p.key);
         // in its final look with every picture in: kept on the shelf for the next time a row of them opens
-        if (posterLook && last && !miss[0] && !focused) ComingUpShelf.put(c, ComingUpShelf.name(look, p, row, set), b);
+        if (!themed && posterLook && last && !miss[0] && !focused) ComingUpShelf.put(c, ComingUpShelf.name(look, p, row, set), b);
         return b;
     }
 

@@ -160,6 +160,8 @@ public final class ComingUpShelf {
                 o.put("key", p.key).put("sport", p.sport).put("comp", p.comp).put("compLogo", p.compLogo).put("start", p.start)
                         .put("live", p.live).put("over", p.over).put("status", p.status).put("home", p.home).put("away", p.away)
                         .put("event", p.event).put("homeCode", p.homeCode).put("awayCode", p.awayCode).put("venue", p.venue)
+                        .put("city", p.city).put("fixtureId", p.fixtureId).put("half", p.half)
+                        .put("scoreA", p.scoreA).put("scoreB", p.scoreB)
                         .put("homeKit", p.homeKit).put("awayKit", p.awayKit).put("homeCrest", p.homeCrest).put("awayCrest", p.awayCrest)
                         .put("channel", p.channel).put("channelLogo", p.channelLogo).put("compSlug", p.compSlug)
                         .put("homeTeam", p.homeTeam).put("awayTeam", p.awayTeam).put("homeWho", p.homeWho).put("awayWho", p.awayWho)
@@ -195,6 +197,11 @@ public final class ComingUpShelf {
                 p.homeCode = o.optString("homeCode");
                 p.awayCode = o.optString("awayCode");
                 p.venue = o.optString("venue");
+                p.city = o.optString("city");
+                p.fixtureId = o.optString("fixtureId");
+                p.half = o.optBoolean("half");
+                p.scoreA = o.optInt("scoreA", -1);
+                p.scoreB = o.optInt("scoreB", -1);
                 p.homeKit = o.optInt("homeKit");
                 p.awayKit = o.optInt("awayKit");
                 p.homeCrest = o.optString("homeCrest");
@@ -280,6 +287,14 @@ public final class ComingUpShelf {
             if (got) tell();
         });
         return null;
+    }
+
+    /** Release memory under pressure without deleting saved panels or their disk copies. */
+    public static void trimPictures() {
+        synchronized (PICS) {
+            PICS.clear();
+            bytes = 0;
+        }
     }
 
     /** Whether the poster of that name is in memory now (nothing asked for). Any thread. */

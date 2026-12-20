@@ -32,6 +32,7 @@ public final class MoreSports {
     public static final class Match {
         public String id = "", league = "", leagueLogo = "";
         public String home = "", away = "", homeShort = "", awayShort = "", homeLogo = "", awayLogo = "";
+        public String city = "", venue = "", homeColor = "", awayColor = "", awayAlt = "";
         public String homeScore = "", awayScore = "", homeRecord = "", awayRecord = "";
         /** pre, in or post, as ESPN has them; its short detail ("Q3 4:12", "Final", "Halftime"). */
         public String state = "pre", detail = "";
@@ -159,6 +160,12 @@ public final class MoreSports {
             JSONObject c = comps == null || comps.length() == 0 ? null : comps.optJSONObject(0);
             if (c == null) continue;
             Match m = new Match();
+            JSONObject arena = c.optJSONObject("venue");
+            if (arena != null) {
+                m.venue = arena.optString("fullName", "");
+                JSONObject place = arena.optJSONObject("address");
+                if (place != null) m.city = place.optString("city", "");
+            }
             m.id = e.optString("id");
             m.league = league;
             m.leagueLogo = logo;
@@ -184,6 +191,7 @@ public final class MoreSports {
                 if (home) {
                     m.home = name;
                     m.homeShort = shortName;
+                    m.homeColor = t.optString("color", "");
                     m.homeLogo = logoUrl;
                     m.homeScore = score;
                     m.homeWin = x.optBoolean("winner");
@@ -191,6 +199,8 @@ public final class MoreSports {
                 } else {
                     m.away = name;
                     m.awayShort = shortName;
+                    m.awayColor = t.optString("color", "");
+                    m.awayAlt = t.optString("alternateColor", "");
                     m.awayLogo = logoUrl;
                     m.awayScore = score;
                     m.awayWin = x.optBoolean("winner");

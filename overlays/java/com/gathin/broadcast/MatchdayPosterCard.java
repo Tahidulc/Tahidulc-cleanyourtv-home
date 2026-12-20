@@ -1,0 +1,443 @@
+package com.gathin.broadcast;
+
+import android.content.Context;
+import android.graphics.*;
+import android.text.format.DateFormat;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+import static com.gathin.broadcast.PosterTheme.*;
+
+/** Native display list in 1000 design units. Base art and UI are always separate. */
+public final class MatchdayPosterCard {
+    private static final int WHITE = Color.WHITE, INK = 0xff0d1526, CREAM = 0xfffff7e8;
+    private static final Typeface BOLD = Typeface.create("sans-serif", Typeface.BOLD);
+    private static final Typeface TALL = Typeface.create("sans-serif-condensed", Typeface.BOLD);
+    private static final Typeface ITALIC = Typeface.create("sans-serif", Typeface.ITALIC);
+    private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final RectF box = new RectF();
+    private final Path path = new Path();
+    private final ComingUp.Panel p;
+    private final PosterTheme theme;
+    private final float h;
+    private final int a,b;
+    private final Bitmap left,right,mark,badge;
+    private final String home,away,versus,title,city,venue,round,when,date,shortDate,day,zone,label;
+    private final boolean fight,race;
+    private final MatchdayPlates.Plate art;
+    private Bitmap base, overlay;
+    private final int width,height;
+    private final Paint frame = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+
+    private static String clean(String s) { return s == null ? "" : s.trim(); }
+    private static String upper(String s) { return clean(s).toUpperCase(Locale.getDefault()); }
+    private static String first(String s,String fallback) { return clean(s).isEmpty() ? clean(fallback) : clean(s); }
+    private static String format(String pattern, Date d) {
+        return upper(new SimpleDateFormat(pattern,Locale.getDefault()).format(d));
+    }
+    private static Bitmap pic(ComingUpArt.Pics pics,String url,int w,int h) {
+        return pics == null || clean(url).isEmpty() ? null : pics.get(url,w,h);
+    }
+    private static String surname(String name) { return name.substring(name.lastIndexOf(' ')+1); }
+
+    private MatchdayPosterCard(Context ctx, ComingUp.Panel p, PosterTheme t, int width,
+            MatchdayPlates.Plate plate, Bitmap left, Bitmap right, Bitmap mark, Bitmap badge) {
+        this.p=p;
+        theme=t;
+        this.width=width;
+        h=1000*t.height();
+        height=Math.round(width*t.height());
+        art=plate == null ? new MatchdayPlates.Plate() : plate;
+        this.left=left;
+        this.right=right;
+        this.mark=art.mark == null ? mark : art.mark;
+        this.badge=badge;
+        a=art.home!=0 ? art.home : p.homeKit==0 ? 0xff55667c : p.homeKit|0xff000000;
+        b=art.away!=0 ? art.away : p.awayKit==0 ? 0xff414557 : p.awayKit|0xff000000;
+        label=PosterTheme.start(clean(p.sport),clean(p.comp));
+        race=label.equals("LIGHTS OUT");
+        fight=label.equals("RINGWALKS") || label.equals("MAIN CARD");
+        boolean drivers=race && t==SPLIT_GRUNGE_PROFILE;
+        String l=upper(drivers ? p.homeWho : first(art.left,p.home));
+        String r=upper(drivers ? p.awayWho : first(art.right,p.away));
+        home=fight || drivers ? surname(l) : l;
+        away=fight || drivers ? surname(r) : r;
+        versus=away.isEmpty() ? upper(first(p.event,home)) : home+" v "+away;
+        title=upper(first(art.title,race ? first(p.event,p.comp) : p.comp));
+        city=upper(first(p.city,art.city));
+        venue=upper(first(p.venue,art.venue));
+        round=upper(first(art.round,race ? p.event : ""));
+        Date start=new Date(p.start);
+        when=p.start<=0 ? "" : DateFormat.getTimeFormat(ctx).format(start).toUpperCase(Locale.getDefault());
+        date=p.start<=0 ? "" : format("MMMM dd",start);
+        shortDate=p.start<=0 ? "" : format("MMM dd",start);
+        day=p.start<=0 ? "" : format("EEEE",start);
+        zone=p.start<=0 ? "" : format("z",start);
+    }
+
+    public static String state(ComingUp.Panel p,String look) {
+        PosterTheme t=MatchdayPlates.theme(look,p);
+        if(t==null) return "";
+        return look+"|"+p.key+"|"+p.start+"|"+p.live+"|"+p.over+"|"+p.half+"|"+p.channel+"|"+p.city+"|"+p.status+"|"+p.scoreA+"|"+p.scoreB+"|"+p.channelLogo+"|"
+                +p.homeKit+"|"+p.awayKit+"|"+System.identityHashCode(MatchdayPlates.peek(p,t));
+    }
+
+    public static Bitmap card(Context c, ComingUp.Panel p, String look, float k, float pad,
+                              boolean focused, ComingUpArt.Pics pics) {
+        PosterTheme t=MatchdayPlates.theme(look,p);
+        int w=Math.max(4,Math.round(ComingUpArt.W*k));
+        MatchdayPosterCard card=new MatchdayPosterCard(c,p,t,w,MatchdayPlates.peek(p,t),
+                pic(pics,p.homeCrest,256,256),pic(pics,p.awayCrest,256,256),
+                pic(pics,p.compLogo,240,240),pic(pics,p.channelLogo,360,120));
+        int edge=Math.round(pad);
+        Bitmap out=Bitmap.createBitmap(w+edge*2,card.height+edge*2,Bitmap.Config.ARGB_8888);
+        Canvas cv=new Canvas(out);
+        cv.translate(edge,edge);
+        cv.scale(w/1000f,w/1000f);
+        card.background(cv,null,pics);
+        card.labels(cv,p.over ? "ft" : p.half || "HT".equalsIgnoreCase(p.status) ? "ht" : p.live ? "live" : "pre",p.scoreA,p.scoreB);
+        if(focused) {
+            Paint pen=card.pen;
+            pen.reset();
+            pen.setColor(WHITE);
+            pen.setStyle(Paint.Style.STROKE);
+            pen.setStrokeWidth(10);
+            cv.drawRect(4,4,996,card.h-4,pen);
+        }
+        return out;
+    }
+
+    /** Called on FixturePosters' worker. Flatten borrowed cutouts before their owner can release them. */
+    static MatchdayPosterCard movie(Context ctx, FixturePoster.Model model, int w,int h) {
+        ComingUp.Panel data=model.panel;
+        PosterTheme t=MatchdayPlates.theme(model.look,data);
+        int width=Math.max(4,Math.round(Math.min(1440f,Math.min(w,h/t.height()))));
+        MatchdayPosterCard m=new MatchdayPosterCard(ctx,data,t,width,MatchdayPlates.read(ctx,data,t),
+                copy(model.home.crest),copy(model.away.crest),copy(model.compLogo),copy(model.channel));
+        m.base=m.layer();
+        m.overlay=m.layer();
+        m.background(m.canvas(m.base),model,null);
+        return m;
+    }
+
+    private static Bitmap copy(Bitmap b) { return b==null ? null : b.copy(Bitmap.Config.ARGB_8888,false); }
+    private Bitmap layer() { return Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888); }
+    private Canvas canvas(Bitmap bitmap) {
+        Canvas cv=new Canvas(bitmap);
+        cv.scale(width/1000f,width/1000f);
+        return cv;
+    }
+    void moment(String state,int x,int y) {
+        if(overlay==null) overlay=layer();
+        overlay.eraseColor(0);
+        labels(canvas(overlay),state,x,y);
+    }
+    long bytes() { return (long)width*height*8; }
+    void recycle() {
+        for(Bitmap image:new Bitmap[]{base,overlay,left,right,badge}) if(image!=null) image.recycle();
+        if(mark!=null && mark!=art.mark) mark.recycle();
+    }
+    void draw(Canvas cv,long ms,int w,int hh) {
+        float alpha=Math.max(0f,Math.min(1f,Math.min(ms/360f,(FixturePoster.DURATION_MS-ms)/550f)));
+        cv.save();
+        cv.translate((w-width)*.5f,(hh-height)*.5f);
+        frame.setColor(WHITE);
+        frame.setAlpha(Math.round(alpha*255));
+        cv.drawBitmap(base,0,0,frame);
+        // Only light and UI move. No per-frame allocation or photo transforms.
+        float x=(ms/3500f*1.6f-.3f)*width;
+        frame.setColor(0x0cfff4dc);
+        frame.setAlpha(Math.round(12*alpha));
+        cv.clipRect(0,0,width,height);
+        for(int i=1;i<=5;i++) cv.drawCircle(x,height*.69f,width*.025f*i,frame);
+        frame.setColor(WHITE);
+        frame.setAlpha(Math.round(255*Math.max(0f,Math.min(alpha,(ms-140)/370f))));
+        if(overlay!=null) cv.drawBitmap(overlay,0,0,frame);
+        cv.restore();
+    }
+
+    private void fill(Canvas cv,int color,float x,float y,float r,float bot) {
+        pen.setShader(null);
+        pen.setColor(color);
+        cv.drawRect(x,y,r,bot,pen);
+    }
+    private void grad(Canvas cv,float x,float y,float r,float bot,int... colors) {
+        pen.setColor(WHITE);
+        pen.setShader(new LinearGradient(0,y,0,bot,colors,null,Shader.TileMode.CLAMP));
+        cv.drawRect(x,y,r,bot,pen);
+        pen.setShader(null);
+    }
+    private void glow(Canvas cv,float x,float y,float radius,int color) {
+        pen.setColor(WHITE);
+        pen.setShader(new RadialGradient(x,y,radius,color,color&0xffffff,Shader.TileMode.CLAMP));
+        cv.drawCircle(x,y,radius,pen);
+        pen.setShader(null);
+    }
+    private void image(Canvas cv,Bitmap v,float x,float y,float w,float ht,int tint) {
+        if(v==null || v.isRecycled()) return;
+        float s=Math.min(w/v.getWidth(),ht/v.getHeight());
+        float dx=v.getWidth()*s/2,dy=v.getHeight()*s/2;
+        box.set(x-dx,y-dy,x+dx,y+dy);
+        pen.setColor(WHITE);
+        if(tint!=0) pen.setColorFilter(new PorterDuffColorFilter(tint,PorterDuff.Mode.SRC_IN));
+        cv.drawBitmap(v,null,box,pen);
+        pen.setColorFilter(null);
+    }
+    private void portrait(Canvas cv,Bitmap v,float x,float y,float w,float ht,int color) {
+        if(v==null || v.isRecycled()) return;
+        float scale=Math.max(w/v.getWidth(),ht/v.getHeight());
+        float half=v.getWidth()*scale/2;
+        box.set(x+w/2-half,y,x+w/2+half,y+v.getHeight()*scale);
+        cv.save();
+        cv.clipRect(x,y,x+w,y+ht);
+        pen.setColor(WHITE);
+        ColorMatrix cm=new ColorMatrix();
+        boolean mono=theme==MONOCHROME_FACEOFF, duo=theme==SPLIT_GRUNGE_PROFILE;
+        cm.setSaturation(mono || duo ? 0 : .82f);
+        float red=duo ? .32f+Color.red(color)/225f : 1.18f;
+        float green=duo ? .32f+Color.green(color)/225f : 1.06f;
+        float blue=duo ? .32f+Color.blue(color)/225f : .92f;
+        cm.postConcat(new ColorMatrix(new float[]{red,0,0,0,-16, 0,green,0,0,-19, 0,0,blue,0,-20, 0,0,0,1,0}));
+        pen.setColorFilter(new ColorMatrixColorFilter(cm));
+        cv.drawBitmap(v,null,box,pen);
+        pen.setColorFilter(null);
+        cv.restore();
+    }
+
+    private void background(Canvas cv,FixturePoster.Model m,ComingUpArt.Pics pics) {
+        if(art.base!=null) {
+            box.set(0,0,1000,h);
+            cv.drawBitmap(art.base,null,box,pen);
+            return;
+        }
+        boolean mono=theme==MONOCHROME_FACEOFF, sofa=theme==EDITORIAL_CHESTERFIELD;
+        java.util.Random seed=new java.util.Random(51);
+        for(int i=0;i<2;i++) {
+            int color=i==0?a:b;
+            int x=i*500;
+            grad(cv,x,0,x+500,h,0xff080b11,mono ? 0xff513d30 : color,0xff0c1017);
+            if(sofa) fill(cv,0xfff2f0ec,x,0,x+500,.62f*h);
+            if(theme==BOKEH_TIERED_COLLAGE) for(int j=0;j<24;j++)
+                glow(cv,x+seed.nextInt(500),seed.nextInt(880),24+seed.nextInt(115),0x55fff4df);
+            if(theme==ARENA_SPOTLIGHT_DUEL) {
+                fill(cv,0xbb030508,x,0,x+500,h);
+                glow(cv,x+250,110,450,0x99fffbee);
+                glow(cv,x+250,980,290,0x55fffbee);
+            }
+            Bitmap crest=i==0?left:right;
+            image(cv,crest,x+250,h*(sofa?.775f:.44f),sofa?260:410,sofa?260:410,0x48ffffff);
+            FixturePoster.Side side=m==null?null:i==0?m.home:m.away;
+            Object photo=i==0?p.homePhoto:p.awayPhoto;
+            Bitmap v=side!=null?side.players[0].photo:null;
+            if(v==null && photo instanceof ComingUpPhotos.Found && !mono && theme!=SPLIT_GRUNGE_PROFILE && !sofa) {
+                ComingUpPhotos.Found f=(ComingUpPhotos.Found)photo;
+                if(!f.opaque && ComingUpPhotos.usable(ComingUpPhotos.sideKey(p,i==1),f)) v=pic(pics,f.url,480,640);
+            }
+            if(theme==SPLIT_PANEL_CHIAROSCURO) {
+                for(int j=0;j<2;j++) {
+                    float u=(i==0?0:600)+200*j;
+                    for(int z=0;z<5;z++) {
+                        pen.setColor(0x30000000);
+                        pen.setStrokeWidth(36);
+                        cv.drawLine(u,130+z*145,u+200,20+z*145,pen);
+                    }
+                    portrait(cv,j==0?v:side==null?null:side.players[1].photo,u,0,200,.7f*h,color);
+                }
+            } else if(!sofa && !mono && theme!=SPLIT_GRUNGE_PROFILE) {
+                portrait(cv,v,x,h*.12f,500,h*.64f,color);
+            }
+        }
+        if(theme==SPLIT_PANEL_CHIAROSCURO && m!=null && m.stadium!=null)
+            portrait(cv,m.stadium,0,h*.7f,1000,h*.3f,a);
+        if(theme==NEON_ENERGY_BEAM || theme==DIAGONAL_SIX_SLICE) {
+            boolean neon=theme==NEON_ENERGY_BEAM;
+            pen.setColor(WHITE);
+            pen.setStrokeWidth(neon?8:5);
+            if(neon) {
+                cv.drawLine(500,0,500,h,pen);
+                for(int n=0;n<8;n++) glow(cv,500,n*140,108,0x88ffffff);
+            } else {
+                for(int n=1;n<=5;n++) cv.drawLine(n*167+110,0,n*167-110,h,pen);
+            }
+        }
+        if(theme==SPLIT_GRUNGE_PROFILE || mono || sofa) {
+            for(int j=0;j<220;j++) {
+                int x=seed.nextInt(1000),y=seed.nextInt((int)h);
+                pen.setColor(j%2==0?0x22ffffff:0x22000000);
+                cv.drawCircle(x,y,seed.nextInt(6)+1,pen);
+            }
+            float x=500;
+            for(int y=0;y<h;y+=12) {
+                float end=495+seed.nextInt(11);
+                pen.setStrokeWidth(1+seed.nextInt(5));
+                pen.setColor(0x77635b51);
+                cv.drawLine(x,y,end,y+12,pen);
+                x=end;
+            }
+        }
+    }
+
+    private void font(float size,Typeface font,float tracking,int color) {
+        pen.setTypeface(font);
+        pen.setTextSize(size);
+        pen.setLetterSpacing(tracking);
+        pen.setTextScaleX(font==TALL ? .76f : 1f);
+        pen.setTextAlign(Paint.Align.CENTER);
+        pen.setColor(color);
+    }
+    private void text(Canvas cv,String s,float x,float y,float max,float size,int color,Typeface face,float tracking) {
+        if(s.isEmpty()) return;
+        font(size,face,tracking,color);
+        float w=pen.measureText(s);
+        if(w>max) pen.setTextScaleX(pen.getTextScaleX()*max/w);
+        cv.drawText(s,x,y*h,pen);
+    }
+    private void line(Canvas cv,String s,float y,float max,float size,int color) {
+        text(cv,s,500,y,max,size,color,BOLD,.02f);
+    }
+    private void channel(Canvas cv,String lead,float y,float size,int color,boolean finalScore,boolean square) {
+        boolean show=!finalScore && (badge!=null || !clean(p.channel).isEmpty());
+        if(!show) {
+            if(!lead.equals("LIVE ON")) line(cv,lead,y,900,size,color);
+            return;
+        }
+        font(size,BOLD,.01f,color);
+        float th=size*.86f;
+        float w=badge==null ? Math.min(340,pen.measureText(upper(p.channel))+24)
+                : Math.min(380,th*badge.getWidth()/badge.getHeight());
+        float gap=lead.isEmpty()?0:square?size*1.1f:size*.55f;
+        float tw=Math.min(500,pen.measureText(lead)), x=(1000-tw-gap-w)/2;
+        text(cv,lead,x+tw/2,y,tw,size,color,BOLD,.01f);
+        float mid=y*h-size*.36f;
+        x+=tw;
+        if(square && gap>0) fill(cv,color,x+gap*.4f,mid-size*.1f,x+gap*.6f,mid+size*.1f);
+        x+=gap;
+        if(badge!=null) image(cv,badge,x+w/2,mid,w,th,0);
+        else {
+            pen.setColor(color);
+            pen.setStrokeWidth(2);
+            pen.setStyle(Paint.Style.STROKE);
+            cv.drawRect(x,mid-th*.62f,x+w,mid+th*.62f,pen);
+            pen.setStyle(Paint.Style.FILL);
+            text(cv,upper(p.channel),x+w/2,y-.002f,w-12,size*.84f,color,BOLD,0);
+        }
+    }
+
+    private void labels(Canvas cv,String moment,int x,int y) {
+        boolean pre="pre".equals(moment), ft="ft".equals(moment), ht="ht".equals(moment);
+        String state=ft?"FULL TIME":ht?"HALF TIME":pre?"":"LIVE";
+        String score=x<0 || y<0 ? "" : x+" - "+y;
+        String result=pre ? when : (score.isEmpty()?"":score+"  •  ")+(ft?"FT":ht?"HT":first(p.status,"LIVE"));
+        String schedule=pre ? day+", "+date+"   •   "+when+" "+label : state;
+        if(ft && x>=0 && y>=0 && x!=y) glow(cv,x>y?150:850,h*.52f,400,0x42ffcc6a);
+        if(theme!=EDITORIAL_CHESTERFIELD) grad(cv,0,h*.78f,1000,h,0x00000000,0xb0000000);
+        pen.setShadowLayer(6,0,2,0x66000000);
+        switch(theme) {
+            case SPLIT_PANEL_CHIAROSCURO:
+                pen.clearShadowLayer();
+                grad(cv,400,0,600,h*.72f,INK,0xff16173a,0xff242646,0xffedf1ff);
+                fill(cv,0x77ffffff,499,0,501,h*.122f);
+                fill(cv,0x77ffffff,499,h*.45f,501,h*.595f);
+                if(fight || left==null) text(cv,home,500,.23f,176,49,WHITE,TALL,0);
+                else image(cv,left,500,h*.207f,112,110,WHITE);
+                if(fight || right==null) text(cv,away,500,.38f,176,49,WHITE,TALL,0);
+                else image(cv,right,500,h*.37f,112,110,WHITE);
+                line(cv,pre?"VS":score,.296f,184,29,fight?0xffd82237:WHITE);
+                grad(cv,0,h*.595f,1000,h*.759f,0x00ffffff,0xaff0f4ff,0xf8ffffff,0x00ffffff);
+                image(cv,mark,500,h*.645f,140,65,0);
+                line(cv,schedule,.697f,910,22,INK);
+                channel(cv,"LIVE ON",.726f,19,INK,ft,false);
+                text(cv,venue,245,.961f,440,17,WHITE,BOLD,0);
+                text(cv,upper(versus),755,.961f,440,17,WHITE,BOLD,0);
+                break;
+            case SPLIT_GRUNGE_PROFILE:
+                image(cv,mark,500,h*.426f,fight?290:185,149,0);
+                if(race) {
+                    int split=title.lastIndexOf(" GRAND PRIX");
+                    line(cv,split<0?title:title.substring(0,split),.5f,516,39,WHITE);
+                    if(split>=0) line(cv,title.substring(split+1),.53f,516,39,WHITE);
+                } else if(!title.isEmpty()) {
+                    font(28,BOLD,.02f,INK);
+                    float half=Math.min(302,Math.max(137,pen.measureText(title)/2+18));
+                    path.reset();
+                    path.moveTo(508-half,h*.497f);
+                    path.lineTo(508+half,h*.497f);
+                    path.lineTo(492+half,h*.527f);
+                    path.lineTo(492-half,h*.527f);
+                    path.close();
+                    pen.setColor(WHITE);
+                    cv.drawPath(path,pen);
+                    pen.clearShadowLayer();
+                    line(cv,title,.52f,2*half-22,28,INK);
+                }
+                text(cv,city,500,.551f,530,22,WHITE,BOLD,.14f);
+                text(cv,pre?date:state,500,.914f,875,82,WHITE,TALL,-.035f);
+                text(cv,versus,500,.941f,910,25,WHITE,BOLD,.16f);
+                channel(cv,result,.966f,23,WHITE,ft,true);
+                break;
+            case MONOCHROME_FACEOFF:
+                pen.clearShadowLayer();
+                grad(cv,451,0,549,h*.688f,0x00000000,0x3519110d,0xad997d65,0xffffe9c2);
+                line(cv,ht?"HALF":shortDate,.226f,97,22,CREAM);
+                line(cv,ht?"TIME":ft?"FULL TIME":day,.249f,98,21,CREAM);
+                if(!ft && (!clean(p.channel).isEmpty() || badge!=null)) {
+                    line(cv,"LIVE ON",.271f,98,21,CREAM);
+                    if(badge!=null) image(cv,badge,500,.284f*h,97,24,0);
+                    else text(cv,upper(p.channel),500,.288f,97,17,CREAM,TALL,0);
+                }
+                glow(cv,500,h*.774f,358,0xad9e5015);
+                text(cv,upper(p.comp)+(round.isEmpty()?"":" • "+round),500,.71f,810,24,CREAM,TALL,.09f);
+                pen.setShadowLayer(20,0,0,0xffffa34a);
+                text(cv,home.isEmpty()?versus:home,500,.78f,835,123,CREAM,TALL,-.04f);
+                if(!away.isEmpty()) {
+                    font(123,TALL,-.04f,CREAM);
+                    float span=Math.min(760,pen.measureText(away));
+                    text(cv,"VS",467-span/2,.82f,50,41,CREAM,TALL,0);
+                    text(cv,away,500,.855f,760,123,CREAM,TALL,-.04f);
+                }
+                pen.clearShadowLayer();
+                image(cv,mark,500,h*.905f,160,79,CREAM);
+                text(cv,pre?when+" "+zone:result,500,.955f,310,25,CREAM,TALL,0);
+                font(23,TALL,0,CREAM);
+                String anchor=venue+(city.isEmpty()?"":venue.isEmpty()?city:" / "+city);
+                float span=Math.min(307,pen.measureText(anchor));
+                text(cv,anchor,26+span/2,.955f,307,23,CREAM,TALL,0);
+                break;
+            case EDITORIAL_CHESTERFIELD:
+                pen.clearShadowLayer();
+                font(32,BOLD,.02f,INK);
+                float titleWidth=Math.min(722,pen.measureText(upper(p.comp)));
+                image(cv,mark,465-titleWidth/2,h*.104f,58,53,0);
+                text(cv,upper(p.comp),mark==null?500:534,.114f,722,32,INK,BOLD,.02f);
+                if(!pre) {
+                    line(cv,versus,.218f,860,46,INK);
+                    line(cv,result,.302f,860,72,INK);
+                }
+                else if(race || away.isEmpty()) text(cv,title,500,.29f,885,115,INK,TALL,0);
+                else if(fight || left==null || right==null) text(cv,versus,500,.27f,900,118,INK,TALL,0);
+                else {
+                    image(cv,left,290,h*.24f,277,222,0);
+                    image(cv,right,710,h*.24f,277,222,0);
+                    line(cv,"V",.27f,87,76,0xffbe152f);
+                }
+                line(cv,schedule,.373f,895,30,INK);
+                text(cv,venue,500,.405f,888,30,0xff9e1932,ITALIC,.01f);
+                channel(cv,"LIVE ON",.454f,24,INK,ft,false);
+                break;
+            default:
+                boolean top=theme==ARENA_SPOTLIGHT_DUEL || theme==NEON_ENERGY_BEAM;
+                grad(cv,0,h*.59f,1000,h,0x00000000,0xd4080c15);
+                image(cv,mark,500,h*(top?.066f:.646f),140,92,0);
+                line(cv,title,top?.14f:.708f,825,29,WHITE);
+                if(top) {
+                    image(cv,left,139,h*.11f,104,104,0);
+                    image(cv,right,861,h*.11f,104,104,0);
+                }
+                text(cv,upper(versus),500,.793f,912,88,WHITE,TALL,-.016f);
+                line(cv,pre?shortDate+"  •  "+when+" "+label:result,.845f,895,32,WHITE);
+                text(cv,venue,500,.884f,840,25,WHITE,BOLD,.1f);
+                channel(cv,"LIVE ON",.943f,29,WHITE,ft,false);
+        }
+        pen.clearShadowLayer();
+    }
+}

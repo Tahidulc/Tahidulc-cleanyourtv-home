@@ -1141,6 +1141,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         private static final float COMING_HEAD = 50f;
         private int comingFirst;
         private com.gathin.broadcast.ComingUpArt comingArt;
+        private final Paint matchdayOutline = new Paint(Paint.ANTI_ALIAS_FLAG);
         /** A side's photo found or made ready (ComingUpPhotos), or a kept poster read (ComingUpShelf): the row looks again. */
         private final com.gathin.broadcast.ComingUpPhotos.Listener comingPhotos = () -> {
             if (!comingAgain()) invalidate();
@@ -1203,6 +1204,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             float k = x(1f) * COMING_K, ring = com.gathin.broadcast.ComingUpArt.RING * COMING_K;
             String look = BoardPrefs.comingUpLook(tv);
             ComingUpRow drawer = comingRow();
+            boolean themed = com.gathin.broadcast.PosterTheme.active(look);
             float slot = (com.gathin.broadcast.ComingUpArt.W + 2f * com.gathin.broadcast.ComingUpArt.RING) * COMING_K;
             float spare = Math.max(0f, LIST_W - COMING_ACROSS * slot) / Math.max(1, COMING_ACROSS - 1);
             boolean lit = !onBar && zone == COMING;
@@ -1215,20 +1217,25 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             for (int i = from; i < to; i++) {
                 ComingUp.Panel p = coming.get(i);
                 // drawn once a state (ComingUpRow), or as kept on the shelf until it can be: never a crest in a player's place
-                Bitmap b = drawer.bitmap(p, look, k, lit && i == comingFocus, now);
+                Bitmap b = drawer.bitmap(p, look, k, !themed && lit && i == comingFocus, now);
                 if (b == null) continue;
                 float px = x(LIST_X - ring + (i - scroll) * (slot + spare));
                 float lift = lit ? 1f + ComingUp.LIFT * ComingUp.lit(i, ringAt) : 1f;
                 if (lift != 1f) {
                     c.save();
                     c.scale(lift, lift, px + b.getWidth() / 2f, py + x(ring));
-                    c.drawBitmap(b, px, py, bmp);
-                    c.restore();
-                } else {
-                    c.drawBitmap(b, px, py, bmp);
                 }
+                c.drawBitmap(b, px, py, bmp);
+                if (themed && lit && i == comingFocus) {
+                    float pad = Math.round(com.gathin.broadcast.ComingUpArt.RING * k);
+                    matchdayOutline.setColor(0xffffffff);
+                    matchdayOutline.setStyle(Paint.Style.STROKE);
+                    matchdayOutline.setStrokeWidth(x(3f));
+                    c.drawRect(px + pad, py + pad, px + b.getWidth() - pad, py + b.getHeight() - pad, matchdayOutline);
+                }
+                if (lift != 1f) c.restore();
             }
-            if (lit && n > 0) {
+            if (lit && n > 0 && !themed) {
                 // The ring, gliding from the panel it was on to the remote's.
                 float rx = x(LIST_X - ring + (ringAt - scroll) * (slot + spare)), s = 1f + ComingUp.LIFT;
                 float bw = x(slot);

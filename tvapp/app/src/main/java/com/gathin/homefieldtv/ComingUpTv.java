@@ -202,7 +202,7 @@ final class ComingUpTv {
         Matching.Row best = null;
         for (Matching.Row r : rows) {
             if (r == null || r.ch == null || !r.shows) continue;
-            if (best == null || sure(r) > sure(best)) best = r;
+            if (best == null || priority(r) > priority(best)) best = r;
         }
         // the same channel's 4K/UHD version whenever the playlist has it, for every poster
         if (best != null && !best.uhd) {
@@ -226,6 +226,10 @@ final class ComingUpTv {
     }
 
     /** Pure: how good a channel is for the panel (channelFor): Britain first, then how sure, English, 4K, playing now. */
+    private static long priority(Matching.Row r) {
+        return sure(r) * 2 + (r.name != null && r.name.toLowerCase(java.util.Locale.ROOT).contains("main event") ? 1 : 0);
+    }
+
     static long sure(Matching.Row r) {
         int where = r.country >= 2 ? 2 : r.country == 1 ? 1 : 0;
         return where * 1_000_000L + r.english * 10_000L + r.score * 10L + (r.uhd ? 2 : 0) + (r.now ? 1 : 0);
@@ -248,19 +252,28 @@ final class ComingUpTv {
             p.home = it.home;
             p.away = it.away;
         }
-        if (it.game != null) {
+        if (it.match != null) {
+            p.teams(it.match.venue, it.match.city, it.match.homeColor, it.match.awayColor, it.match.awayAlt,
+                    it.match.homeScore, it.match.awayScore);
+        } else if (it.board != null) {
+            p.homeKit = it.board.a.colour;
+            p.awayKit = it.board.b.colour;
+        } else if (it.game != null && SportsData.FOOTBALL.equals(it.kind)) {
+            p.city = it.game.city;
             p.homeKit = BoardLayer.hex(it.game.homeColor);
             p.awayKit = BoardLayer.hex(it.game.awayColor);
-            if (SportsData.FOOTBALL.equals(it.kind)) {
-                // The clubs as ESPN knows them, and the competition: the poster's players and their photos (ComingUpPhotos).
-                p.compSlug = it.game.slug == null ? "" : it.game.slug;
-                p.homeTeam = it.game.homeId == null ? "" : it.game.homeId;
-                p.awayTeam = it.game.awayId == null ? "" : it.game.awayId;
-                // its collage poster's label and ground (ComingUpCollage)
-                p.homeCode = it.game.home == null ? "" : it.game.home;
-                p.awayCode = it.game.away == null ? "" : it.game.away;
-                p.venue = it.game.venue == null ? "" : it.game.venue;
-            }
+            p.half = it.game.halftime;
+            p.scoreA = it.game.homeScore;
+            p.scoreB = it.game.awayScore;
+            p.venue = it.game.venue == null ? "" : it.game.venue;
+            com.gathin.broadcast.FixtureKitResolver.bind(p, it.game.id, it.game.homeAlt, it.game.awayAlt);
+            // The clubs as ESPN knows them, and the competition: the poster's players and their photos (ComingUpPhotos).
+            p.compSlug = it.game.slug == null ? "" : it.game.slug;
+            p.homeTeam = it.game.homeId == null ? "" : it.game.homeId;
+            p.awayTeam = it.game.awayId == null ? "" : it.game.awayId;
+            // its collage poster's label and ground (ComingUpCollage)
+            p.homeCode = it.game.home == null ? "" : it.game.home;
+            p.awayCode = it.game.away == null ? "" : it.game.away;
         }
         crests(p, it);
         if (best != null && best.ch != null) {

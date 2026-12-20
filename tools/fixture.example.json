@@ -1,0 +1,94 @@
+{
+  "id": "123",
+  "sport": "football",
+  "theme": "SPLIT_GRUNGE_PROFILE",
+  "start": 0,
+  "verified": 0,
+  "expires": 0,
+  "season": "sample-season",
+  "city": "Sample",
+  "venue": "Sample venue",
+  "venueReference": "replace with approved source",
+  "title": "Sample competition",
+  "round": "Sample round",
+  "sides": [
+    {
+      "id": "A",
+      "name": "Sample A",
+      "primary": {
+        "id": "strip-A",
+        "season": "sample-season",
+        "primary": "#006788",
+        "description": "replace with verified strip"
+      },
+      "roster": [
+        {
+          "id": "A0",
+          "teamId": "A",
+          "name": "Sample athlete 0",
+          "season": "sample-season",
+          "role": "player",
+          "active": true,
+          "reference": "replace with approved source"
+        },
+        {
+          "id": "A1",
+          "teamId": "A",
+          "name": "Sample athlete 1",
+          "season": "sample-season",
+          "role": "player",
+          "active": true,
+          "reference": "replace with approved source"
+        },
+        {
+          "id": "A2",
+          "teamId": "A",
+          "name": "Sample athlete 2",
+          "season": "sample-season",
+          "role": "player",
+          "active": true,
+          "reference": "replace with approved source"
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "name": "Sample B",
+      "primary": {
+        "id": "strip-B",
+        "season": "sample-season",
+        "primary": "#bd3201",
+        "description": "replace with verified strip"
+      },
+      "roster": [
+        {
+          "id": "B0",
+          "teamId": "B",
+          "name": "Sample athlete 0",
+          "season": "sample-season",
+          "role": "player",
+          "active": true,
+          "reference": "replace with approved source"
+        },
+        {
+          "id": "B1",
+          "teamId": "B",
+          "name": "Sample athlete 1",
+          "season": "sample-season",
+          "role": "player",
+          "active": true,
+          "reference": "replace with approved source"
+        },
+        {
+          "id": "B2",
+          "teamId": "B",
+          "name": "Sample athlete 2",
+          "season": "sample-season",
+          "role": "player",
+          "active": true,
+          "reference": "replace with approved source"
+        }
+      ]
+    }
+  ]
+}

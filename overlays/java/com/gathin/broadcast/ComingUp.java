@@ -38,7 +38,7 @@ public final class ComingUp {
      * ComingUpPoster's: two players' faces either side of a centre column; or COMPACT, the light panels with the two crests.
      */
     public static final String COMPACT = "compact", POSTER = "poster", COLLAGE = "collage";
-    public static final String[] LOOKS = {COLLAGE, POSTER, COMPACT};
+    public static final String[] LOOKS = PosterTheme.choices();
     /**
      * Its preference key (each app's scoreboard file) and the sync's setting name (SYNC.md). New keys with the collage:
      * every device comes to it once, whatever it had (the old coming_up_look is no longer read), then keeps what is chosen.
@@ -47,6 +47,7 @@ public final class ComingUp {
 
     /** Pure: a look as saved (anything else: the default, COLLAGE). */
     public static String look(String v) {
+        if (PosterTheme.active(v)) return v;
         if (COMPACT.equals(v)) return COMPACT;
         return POSTER.equals(v) ? POSTER : COLLAGE;
     }
@@ -63,6 +64,9 @@ public final class ComingUp {
 
     /** Pure: a look in the menus' words. */
     public static String lookWords(String v) {
+        if (PosterTheme.ROTATE.equals(v)) return "Rotate per competition";
+        PosterTheme theme = PosterTheme.resolve(v, "");
+        if (theme != null) return theme.label;
         switch (look(v)) {
             case COMPACT: return "Compact";
             case POSTER: return "Poster";
@@ -119,6 +123,21 @@ public final class ComingUp {
 
     /** One panel: a game, a race, a match or a fight on one of the family's channels. */
     public static final class Panel {
+        public String fixtureId = "", city = "";
+
+        public void teams(String venueName, String place, String colorA, String colorB, String altB, String x, String y) {
+            venue = venueName;
+            city = place;
+            homeKit = Worn.hex(colorA);
+            awayKit = FixtureKitResolver.select(homeKit, Worn.hex(colorB), Worn.hex(altB), 0);
+            half = "HT".equalsIgnoreCase(status) || "halftime".equalsIgnoreCase(status) || "half time".equalsIgnoreCase(status);
+            try {
+                scoreA = Integer.parseInt(x);
+                scoreB = Integer.parseInt(y);
+            } catch (NumberFormatException ignored) { scoreA = scoreB = -1; }
+        }
+        public boolean half;
+        public int scoreA = -1, scoreB = -1;
         /** Its key (the reminder's: "football:704321", "f1:2026-22"), its sport, its competition and that's logo's address. */
         public String key = "", sport = FOOTBALL, comp = "", compLogo = "";
         public long start;

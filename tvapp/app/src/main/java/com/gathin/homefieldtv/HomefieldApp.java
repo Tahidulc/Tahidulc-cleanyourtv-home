@@ -9,6 +9,13 @@ import android.app.Application;
  * behind its debug flag.
  */
 public final class HomefieldApp extends Application {
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            com.gathin.broadcast.MatchdayPlates.trim();
+        }
+    }
+
     @Override public void onCreate() {
         super.onCreate();
         Guard.install(this);

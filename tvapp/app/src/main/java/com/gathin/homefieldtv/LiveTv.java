@@ -1394,9 +1394,15 @@ final class LiveTv {
 
     /** Steady for a while below the best allowed: one step back up (back down at once if it stalls). */
     private void tryUp() {
+        h.removeCallbacks(upCheck);
+        if (player == null || cur == null || state == FAILED || state == IDLE || arc != null) return;
         if (!adaptive() || !ladder.canUp()) return;
         long now = System.currentTimeMillis();
         long last = stallCount > 0 ? stalls[stalls.length - 1] : 0;
+        if (held || stepping) {
+            h.postDelayed(upCheck, 10_000L);
+            return;
+        }
         if (state != PLAYING || now - last < Abr.upAfter(failedUps)) {
             long wait = state != PLAYING ? 10_000L : Abr.upAfter(failedUps) - (now - last);
             h.postDelayed(upCheck, wait);
@@ -1578,6 +1584,14 @@ final class LiveTv {
     private void set(int s) {
         if (s == state) return;
         state = s;
+        if (s == FAILED) {
+            h.removeCallbacks(retry);
+            h.removeCallbacks(upCheck);
+            h.removeCallbacks(stallStep);
+            h.removeCallbacks(stallCheck);
+            h.removeCallbacks(bufferTick);
+            h.removeCallbacks(steady);
+        }
         // The channels either side are made ready only while this one plays (a stall or a try again pauses it).
         ZapAhead.playing(s == PLAYING);
         if (s == PLAYING) {
@@ -1637,7 +1651,9 @@ final class LiveTv {
     private final Player.Listener listener = new Player.Listener() {
         @Override public void onPlaybackStateChanged(int s) {
             if (player == null) return;
+            if (s != Player.STATE_READY) h.removeCallbacks(steady);
             if (s == Player.STATE_READY) {
+                h.removeCallbacks(retry);
                 // Its tries start from the first again only once it has played steadily for a while: a stream that
                 // drops as soon as it starts waits longer each time (1, 2, 4, 8, 10 s), never a loop of quick tries.
                 h.removeCallbacks(steady);

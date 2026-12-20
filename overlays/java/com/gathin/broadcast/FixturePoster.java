@@ -72,6 +72,9 @@ public final class FixturePoster {
     /** What the poster shows: both sides, the ground (its name and picture: null for the night sky), the competition. */
     public static final class Model {
         public String gameId = "";
+        String look = "";
+        ComingUp.Panel panel;
+        Bitmap channel;
         public final Side home = new Side(), away = new Side();
         public String venue = "";
         public Bitmap stadium;
@@ -91,6 +94,7 @@ public final class FixturePoster {
                     p.photo = null;
                 }
             }
+            free(channel);
             free(stadium);
             stadium = null;
             free(compLogo);
@@ -501,6 +505,7 @@ public final class FixturePoster {
     private final Rect src = new Rect();
     private final RectF dst = new RectF();
     private final int[] skyShade = {0xFF0A0E28, 0xFF283C78};
+    private MatchdayPosterCard matchday;
     private boolean recycled;
 
     private FixturePoster(Layout l) {
@@ -519,7 +524,7 @@ public final class FixturePoster {
 
     /** Its bitmaps' bytes, for the memory log. */
     public long bytes() {
-        long n = 0;
+        long n = matchday == null ? 0 : matchday.bytes();
         for (Bitmap b : new Bitmap[]{grain, column, homeCrest, awayCrest, vs, logo, left, right, ground, htLabel, ftLabel, score}) n += size(b);
         for (int i = 0; i < 4; i++) n += size(people[i]) + size(arrows[i]);
         return n;
@@ -532,6 +537,8 @@ public final class FixturePoster {
     /** Every bitmap let go (main thread, once it is off the screen). */
     public void recycle() {
         recycled = true;
+        if (matchday != null) matchday.recycle();
+        matchday = null;
         for (int i = 0; i < 4; i++) {
             free(people[i]);
             free(arrows[i]);
@@ -557,6 +564,11 @@ public final class FixturePoster {
     public static FixturePoster prepare(Context c, Model md, int w, int h) {
         Layout lay = new Layout(w, h);
         // four perfect photos, sharp at this size, or no poster at all: the classic card
+        if (md != null && md.panel != null) {
+            FixturePoster themed = new FixturePoster(lay);
+            themed.matchday = MatchdayPosterCard.movie(c, md, w, h);
+            return themed;
+        }
         if (!sharpAt(md, lay.sw)) return null;
         FixturePoster p = new FixturePoster(lay);
         try {
@@ -615,6 +627,11 @@ public final class FixturePoster {
      */
     public void setMoment(Context c, String slot, int home, int away) {
         if (recycled) return;
+        if (matchday != null) {
+            moment = slot;
+            matchday.moment(slot, home, away);
+            return;
+        }
         String[] mid = middle(slot, home, away);
         free(score);
         score = null;
@@ -969,6 +986,7 @@ public final class FixturePoster {
     /** The poster at ms into it, over whatever the canvas has (the picture): only what is made, moved and blended. */
     public void draw(Canvas cv, long ms) {
         if (recycled) return;
+        if (matchday != null) { matchday.draw(cv, ms, l.w, l.h); return; }
         float t = ms / 1000f;
         float out = outK(t);
         // the night sky and the ground

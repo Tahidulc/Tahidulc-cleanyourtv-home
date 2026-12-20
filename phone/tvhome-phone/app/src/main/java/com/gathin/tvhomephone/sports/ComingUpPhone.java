@@ -302,6 +302,12 @@ public final class ComingUpPhone {
             if (!sports.isEmpty() && mine.british(sports) && !british.contains(sports)) british.add(sports);
             for (String n : mine.rights(g)) if (!british.contains(n)) british.add(n);
         }
+        for (String n : british) {
+            if (n == null) continue;
+            String name = n.toLowerCase(java.util.Locale.ROOT);
+            if ((name.contains("uhd") || name.contains("4k") || name.contains("main event")) && mine.has(n))
+                return new String[]{n, ""};
+        }
         for (String n : british) if (mine.has(n)) return new String[]{n, ""};
         // No British channel of the family's shows it: one abroad that does.
         if (g.broadcasts != null) for (String n : g.broadcasts) if (!mine.british(n) && mine.has(n)) return new String[]{n, ""};
@@ -359,6 +365,11 @@ public final class ComingUpPhone {
         p.away = g.awayName == null ? "" : g.awayName;
         p.homeKit = hex(g.homeColor);
         p.awayKit = hex(g.awayColor);
+        p.city = g.city;
+        p.half = g.halftime;
+        p.scoreA = g.homeScore;
+        p.scoreB = g.awayScore;
+        com.gathin.broadcast.FixtureKitResolver.bind(p, g.id, g.homeAlt, g.awayAlt);
         // Each club's crest (the picture on the panel), never a player's photo.
         p.homeCrest = g.homeLogo == null ? "" : g.homeLogo;
         p.awayCrest = g.awayLogo == null ? "" : g.awayLogo;
@@ -420,6 +431,7 @@ public final class ComingUpPhone {
         p.live = m.live();
         p.over = m.over();
         p.status = p.live ? m.detail : "";
+        p.teams(m.venue, m.city, m.homeColor, m.awayColor, m.awayAlt, m.homeScore, m.awayScore);
         p.home = m.homeShort.isEmpty() ? m.home : m.homeShort;
         p.away = m.awayShort.isEmpty() ? m.away : m.awayShort;
         // Each team's logo (the picture on the panel), never a player's photo.

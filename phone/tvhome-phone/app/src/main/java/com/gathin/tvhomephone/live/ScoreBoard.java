@@ -2200,6 +2200,14 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             if (com.gathin.broadcast.FixturePosters.buildDue(pre, toKick)) {
                 in = new com.gathin.broadcast.FixturePosters.Inputs();
                 in.gameId = g.id;
+                in.look = com.gathin.tvhomephone.sports.ComingUpPhone.look(c);
+                in.city = g.city;
+                in.start = g.kickoff;
+                Channel feed = src.channel();
+                if (feed != null) {
+                    in.channel = feed.name;
+                    in.channelLogo = feed.logo;
+                }
                 in.match = PlayerIntro.match(g);
                 in.espnLeague = g.slug == null || g.slug.isEmpty() ? "" : "soccer/" + g.slug;
                 in.kind = com.gathin.broadcast.CompBug.forGame(g.slug, g.leagueName);

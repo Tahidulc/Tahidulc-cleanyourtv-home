@@ -118,7 +118,16 @@ final class Playback {
     private Timeshift.Snapshot replaySnap;
     private final Runnable stallCheck = this::stallCheck;
     private final Runnable upCheck = this::tryUp;
-    private int state = IDLE, retries;
+    private int state = IDLE, retries, behindLive;
+    // A brief READY between failures must not reset the backoff or trap us on a bad feed.
+    private final Runnable steady = this::steadyPlayback;
+
+    private void steadyPlayback() {
+        if (player != null && state == PLAYING && !replaying && player.isPlaying()) {
+            retries = 0;
+            behindLive = 0;
+        }
+    }
     private boolean asHls, firstFrame;
     private Host front, standby;
     /** The Wi-Fi held while it plays (PlayLock); made with the player. */
@@ -253,6 +262,8 @@ final class Playback {
         h.removeCallbacks(retry);
         if (cur != null && !cur.key.equals(ch.key)) previous = cur;
         cur = ch;
+        behindLive = 0;
+        replaySnap = null;
         fourK = false;
         failedUps = 0;
         replaying = false;
@@ -341,6 +352,8 @@ final class Playback {
 
     /** Stops and lets the stream go; the channel stays the last one. */
     void stop() {
+        h.removeCallbacks(steady);
+        replaySnap = null;
         if (lock != null) lock.release();
         h.removeCallbacks(retry);
         h.removeCallbacks(orphan);
@@ -422,6 +435,8 @@ final class Playback {
     }
 
     private void prepare() {
+        h.removeCallbacks(steady);
+        h.removeCallbacks(retry);
         if (player == null || cur == null) return;
         if (replaying && front != null) front.onReplay(false);
         replaying = false;
@@ -455,6 +470,14 @@ final class Playback {
 
     private void set(int s) {
         state = s;
+        if (s == FAILED) {
+            h.removeCallbacks(bufferTick);
+            h.removeCallbacks(upCheck);
+            h.removeCallbacks(retry);
+            h.removeCallbacks(watchTick);
+            h.removeCallbacks(recentTick);
+            watchPosted = recentPosted = false;
+        }
         hold();
         if (s == PLAYING && !watchPosted) {
             watchPosted = true;
@@ -628,7 +651,12 @@ final class Playback {
 
     /** Steady for a while below the best allowed: one step back up (back down at once if it stalls). */
     private void tryUp() {
+        h.removeCallbacks(upCheck);
         if (!adaptive() || rung <= top || !live()) return;
+        if (state != PLAYING || stepping || !player.isPlaying()) {
+            h.postDelayed(upCheck, 10_000L);
+            return;
+        }
         long now = System.currentTimeMillis();
         long last = stallCount > 0 ? stalls[stalls.length - 1] : 0;
         if (now - last < Quality.upAfter(failedUps)) {
@@ -683,6 +711,7 @@ final class Playback {
         h.removeCallbacks(retry);
         h.removeCallbacks(stallCheck);
         h.removeCallbacks(upCheck);
+        h.removeCallbacks(steady);
         replaying = true;
         replaySnap = snap;
         replayStart = snap.startWall;
@@ -711,6 +740,9 @@ final class Playback {
      * the exact stream picked tried again, the same way.
      */
     private void dropped() {
+        h.removeCallbacks(steady);
+        h.removeCallbacks(stallCheck);
+        bufferingSince = 0;
         // The replay at the end of what was kept: live again.
         if (replaying) {
             backToLive();
@@ -767,8 +799,9 @@ final class Playback {
     private final Player.Listener listener = new Player.Listener() {
         @Override public void onPlaybackStateChanged(int s) {
             if (player == null) return;
+            if (s != Player.STATE_READY) h.removeCallbacks(steady);
             if (s == Player.STATE_READY) {
-                retries = 0;
+                h.removeCallbacks(retry);
                 stepDone();
                 if (bufferingSince > 0) stallEnded();
                 set(PLAYING);
@@ -792,7 +825,9 @@ final class Playback {
                 backToLive();
                 return;
             }
-            if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
+            h.removeCallbacks(steady);
+            if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && behindLive < 3) {
+                behindLive++;
                 player.seekToDefaultPosition();
                 player.prepare();
                 return;
@@ -805,6 +840,11 @@ final class Playback {
                 return;
             }
             dropped();
+        }
+
+        @Override public void onIsPlayingChanged(boolean playing) {
+            h.removeCallbacks(steady);
+            if (playing && !replaying) h.postDelayed(steady, 10_000L);
         }
 
         @Override public void onPlayWhenReadyChanged(boolean playWhenReady, int reason) {

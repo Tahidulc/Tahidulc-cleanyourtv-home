@@ -13,6 +13,14 @@ public class App extends Application {
     public static final ExecutorService io = Executors.newFixedThreadPool(4);
     public static App app;
 
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            com.gathin.broadcast.MatchdayPlates.trim();
+            com.gathin.tvhomephone.live.ComingUpPics.trim();
+        }
+    }
+
     @Override public void onCreate() {
         super.onCreate();
         app = this;

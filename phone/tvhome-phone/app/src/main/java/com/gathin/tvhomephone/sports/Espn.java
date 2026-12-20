@@ -183,6 +183,8 @@ public final class Espn {
         // away side's second when they clash.
         wornOn(g);
         JSONObject ground = c.optJSONObject("venue");
+        if (ground != null && ground.optJSONObject("address") != null)
+            g.city = ground.optJSONObject("address").optString("city", "");
         if (ground != null && !ground.optString("fullName").isEmpty()) g.venue = ground.optString("fullName");
         JSONArray details = c.optJSONArray("details");
         for (int d = 0; details != null && d < details.length(); d++) {

@@ -742,6 +742,13 @@ final class LoungeView extends View {
             // its bitmap has the ring's room round the poster (ComingUpRow.size): that room left outside the card
             float pad = com.gathin.broadcast.ComingUpArt.RING / com.gathin.broadcast.ComingUpArt.W * r.width();
             float padY = com.gathin.broadcast.ComingUpArt.RING / com.gathin.broadcast.ComingUpArt.H * r.height();
+            if (com.gathin.broadcast.PosterTheme.active(BoardPrefs.comingUpLook(getContext()))) {
+                float ht = b.getHeight() * (r.width() + 2 * pad) / b.getWidth();
+                float mid = r.centerY();
+                padY = pad;
+                r.top = mid - ht / 2 + padY;
+                r.bottom = mid + ht / 2 - padY;
+            }
             r2.set(r.left - pad, r.top - padY, r.right + pad, r.bottom + padY);
             c.drawBitmap(b, null, r2, picP);
         }

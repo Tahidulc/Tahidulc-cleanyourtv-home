@@ -394,6 +394,8 @@ public final class FixturePosters {
     public static final class Inputs {
         public BroadcastData.Match match = new BroadcastData.Match();
         public String gameId = "";
+        public String look = "", city = "", channel = "", channelLogo = "";
+        public long start;
         /** ESPN's league path ("soccer/eng.1") for the clubs' rosters. */
         public String espnLeague = "";
         public CompBug.Kind kind;
@@ -436,6 +438,7 @@ public final class FixturePosters {
         BroadcastData.Match m = in.match;
         FixturePoster.Model md = new FixturePoster.Model();
         md.gameId = in.gameId;
+        md.look = in.look;
         Object[] k = kits(Worn.get(in.gameId), m.homeColor, m.homeAlt, m.awayColor, m.awayAlt);
         String[] types = (String[]) k[0];
         int[] cols = (int[]) k[1];
@@ -448,8 +451,27 @@ public final class FixturePosters {
         md.home.kit = types[0];
         md.away.kit = types[1];
         md.confirmed = in.confirmed();
+        if (PosterTheme.active(in.look)) {
+            ComingUp.Panel panel = new ComingUp.Panel();
+            panel.key = "game:" + in.gameId;
+            panel.fixtureId = in.gameId;
+            panel.comp = m.compName;
+            panel.compSlug = m.compId;
+            panel.home = m.homeName;
+            panel.away = m.awayName;
+            panel.start = in.start;
+            panel.city = in.city;
+            panel.venue = m.venue;
+            panel.homeKit = cols[0];
+            panel.awayKit = FixtureKitResolver.select(cols[0], cols[2], m.awayAlt, 0);
+            panel.channel = in.channel;
+            panel.channelLogo = in.channelLogo;
+            if (in.channelLogo != null && !in.channelLogo.isEmpty()) md.channel = w.picture(in.channelLogo, MARK_PX);
+            md.panel = panel;
+        }
         JSONObject fm = null;
-        if (md.confirmed && in.fotmob != null) {
+        boolean needsPeople = md.panel == null || MatchdayPlates.theme(md.look,md.panel) == PosterTheme.SPLIT_PANEL_CHIAROSCURO;
+        if (needsPeople && md.confirmed && in.fotmob != null) {
             try {
                 fm = in.fotmob.call();
             } catch (Exception ignored) {
@@ -462,12 +484,12 @@ public final class FixturePosters {
             String club = away ? m.awayName : m.homeName, clubId = away ? m.awayId : m.homeId;
             List<Starter> roster = new ArrayList<>();
             String url = rosterUrl(in.espnLeague, clubId);
-            if (!url.isEmpty()) roster = roster(w.json(url));
+            if (needsPeople && !url.isEmpty()) roster = roster(w.json(url));
             // the players in their order (never the goalkeeper), each tried until two have a perfect photo
             List<Starter> picks = choose(away ? in.awayLineup : in.homeLineup, captains(fm, away), roster, TRIES);
             int got = 0;
             for (Starter who : picks) {
-                if (got >= 2) break;
+                if (!needsPeople || got >= 2) break;
                 FixturePoster.Player p = side.players[got];
                 for (String[] f : preferKit(w.photos(who, club, clubId), side.kit)) {
                     Bitmap b = w.picture(f[0], PHOTO_PX);
@@ -493,7 +515,7 @@ public final class FixturePosters {
         md.compLogo = logo;
         md.comp = FixturePoster.compShades(in.kind, m.compId, m.compName);
         md.venue = m.venue == null ? "" : m.venue;
-        md.stadium = w.stadium(md.venue, m.homeName, m.homeId);
+        if (needsPeople) md.stadium = w.stadium(md.venue, m.homeName, m.homeId);
         return md;
     }
 
@@ -671,7 +693,7 @@ public final class FixturePosters {
         private final Maker maker;
         /** Run on the main thread as a poster is made (its sound warmed: Sfx.warm); null for none. */
         private Runnable onMade;
-        private String gameId;
+        private String gameId, appearance;
         private FixturePoster.Model model;
         private FixturePoster ready;
         private boolean building, making;
@@ -715,7 +737,10 @@ public final class FixturePosters {
                 if (!wanted) gone();
                 return;
             }
-            if (!in.gameId.equals(gameId)) {
+            String style = PosterTheme.active(in.look) ? in.look + "|" + in.channel + "|" + in.channelLogo
+                    + "|" + in.start + "|" + in.match.homeColor + "|" + in.match.awayColor : "";
+            if (!in.gameId.equals(gameId) || !style.equals(appearance)) {
+                appearance = style;
                 gone();
                 gameId = in.gameId;
             }
@@ -757,7 +782,7 @@ public final class FixturePosters {
                         return;
                     }
                     // not four perfect photos: no poster (the classic card), asked again a while later
-                    if (!FixturePoster.complete(got)) {
+                    if (got.panel == null && !FixturePoster.complete(got)) {
                         got.recycle();
                         failedAt = now;
                         wait = SHORT_RETRY_MS;
