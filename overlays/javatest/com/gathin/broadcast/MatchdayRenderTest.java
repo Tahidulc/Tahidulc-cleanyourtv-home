@@ -16,6 +16,29 @@ import static org.junit.Assert.*;
 @Config(sdk = 34, application = Application.class, manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class MatchdayRenderTest {
+    @Test public void fullTimeDoesNotStartAnotherPosterJob() {
+        FixturePosters.Inputs in = new FixturePosters.Inputs();
+        in.gameId = "finished";
+        in.look = PosterTheme.SPLIT_GRUNGE_PROFILE.name();
+        in.match.homeName = "Home";
+        in.match.awayName = "Away";
+        FixturePosters.World offline = (FixturePosters.World) java.lang.reflect.Proxy.newProxyInstance(
+                FixturePosters.World.class.getClassLoader(),new Class<?>[]{FixturePosters.World.class},
+                (obj,method,args) -> null);
+        FixturePosters.Run runner = new FixturePosters.Run(offline,
+                (m,w,h) -> FixturePoster.prepare(RuntimeEnvironment.getApplication(),m,w,h),
+                Runnable::run,Runnable::run);
+        runner.tick(in,true,false,0,false,true,2,90,1280,720,100);
+        FixturePoster card = runner.take(in.gameId,FixturePosters.FT,1280,720);
+        assertNotNull(card);
+        card.setMoment(RuntimeEnvironment.getApplication(),FixturePosters.FT,2,1);
+        card.recycle();
+        runner.tick(in,true,false,0,false,true,2,90,1280,720,1100);
+        assertEquals(1,runner.builds);
+        assertNull(runner.model());
+        runner.gone();
+    }
+
     @Test public void nativeFallbackAcrossMatchStates() throws Exception {
         File dir = new File("build/matchday-previews");
         assertTrue(dir.isDirectory() || dir.mkdirs());

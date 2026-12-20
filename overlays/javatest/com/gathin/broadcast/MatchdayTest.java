@@ -4,6 +4,34 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class MatchdayTest {
+    @Test public void delayedBuildCannotUnlockAnotherMatch() {
+        java.util.ArrayDeque<Runnable> jobs = new java.util.ArrayDeque<>();
+        FixturePosters.Run runner = new FixturePosters.Run(null,null,jobs::add,Runnable::run);
+        FixturePosters.Inputs old = new FixturePosters.Inputs(), next = new FixturePosters.Inputs();
+        old.gameId = "old";
+        next.gameId = "next";
+        runner.tick(old,true,true,1000,false,false,0,0,1280,720,100);
+        runner.tick(next,true,true,1000,false,false,0,0,1280,720,200);
+        jobs.remove().run();
+        runner.tick(next,true,true,1000,false,false,0,0,1280,720,300);
+        assertEquals(2,runner.builds);
+        assertEquals(1,jobs.size());
+        runner.gone();
+    }
+
+    @Test public void halftimeFromPaddedFeed() {
+        ComingUp.Panel p = new ComingUp.Panel();
+        p.status = " Half-Time ";
+        p.teams("Arena","City","112233","aabbcc",""," 2 ", " 1");
+        assertTrue(p.half);
+        assertEquals(2,p.scoreA);
+        assertEquals(1,p.scoreB);
+        p.status="2nd";
+        p.teams("Arena","City","112233","aabbcc","",null,"1");
+        assertFalse(p.half);
+        assertEquals(-1,p.scoreA);
+        assertEquals(-1,p.scoreB);
+    }
     @Test public void everyThemeRoundTripsOnBothMenus() {
         String current = ComingUp.COLLAGE;
         for (String key : ComingUp.LOOKS) {

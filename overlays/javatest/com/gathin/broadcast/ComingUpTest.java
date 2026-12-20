@@ -57,6 +57,16 @@ public class ComingUpTest {
         assertEquals(Arrays.asList(live, soon, later), got);
     }
 
+    @Test public void duplicatesPreferLiveBeforeQualityAndKeepTheirOwnChannel() {
++        ComingUp.Panel scheduled = panel("k", 2000, "Main Event UHD");
+        ComingUp.Panel live = panel("k", 500, "Sport HD");
+        live.live = true;
+        ComingUp.Panel best = panel("k", 500, "Sport UHD");
+        best.live = true;
+        org.junit.Assert.assertSame(live, ComingUp.pick(Arrays.asList(scheduled,live),null,1000,1).get(0));
+        org.junit.Assert.assertSame(best, ComingUp.pick(Arrays.asList(live,best,scheduled),null,1000,1).get(0));
+    }
+
     @Test public void theWatchedGameIsLeftOutAndAtMostMax() {
         long now = at(2026, 12, 12, 12, 0);
         List<ComingUp.Panel> all = new ArrayList<>();

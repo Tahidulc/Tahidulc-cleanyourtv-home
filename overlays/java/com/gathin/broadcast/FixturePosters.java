@@ -741,8 +741,11 @@ public final class FixturePosters {
                 if (!wanted) gone();
                 return;
             }
+            if (in.gameId.equals(gameId) && played.contains(FT) && over) return;
             String style = PosterTheme.active(in.look) ? in.look + "|" + in.channel + "|" + in.channelLogo
-                    + "|" + in.start + "|" + in.match.homeColor + "|" + in.match.awayColor : "";
+                    + "|" + in.start + "|" + in.match.homeColor + "|" + in.match.awayColor
+                    + "|" + in.city + "|" + in.match.venue + "|" + in.fullHome + "|" + in.fullAway
+                    + "|" + in.match.homeAlt + "|" + in.match.awayAlt : "";
             if (!in.gameId.equals(gameId) || !style.equals(appearance)) {
                 appearance = style;
                 gone();
@@ -775,11 +778,11 @@ public final class FixturePosters {
                 }
                 FixturePoster.Model got = m;
                 main.execute(() -> {
-                    building = false;
                     if (gen != generation) {
                         if (got != null) got.recycle();
                         return;
                     }
+                    building = false;
                     if (got == null) {
                         failedAt = now;
                         wait = RETRY_MS;
@@ -793,7 +796,7 @@ public final class FixturePosters {
                         incomplete++;
                         return;
                     }
-                    if (model != null) model.recycle();
+                    releaseModel();
                     model = got;
                     // made from the older one: made again from this
                     if (ready != null) {
@@ -818,11 +821,12 @@ public final class FixturePosters {
                 }
                 FixturePoster got = p;
                 main.execute(() -> {
-                    making = false;
                     if (gen != generation || m != model) {
                         if (got != null) got.recycle();
+                        m.recycle();
                         return;
                     }
+                    making = false;
                     if (ready != null) ready.recycle();
                     ready = got;
                     if (got == null) {
@@ -859,12 +863,20 @@ public final class FixturePosters {
             ready = null;
             played.add(slot);
             // full time's was the last: the pictures let go
-            if (FT.equals(slot) && model != null) {
-                model.recycle();
-                model = null;
+            if (FT.equals(slot)) {
+                generation++;
+                releaseModel();
                 building = false;
             }
             return p;
+        }
+
+        // An in-flight render owns the bitmaps until its callback, even after a channel change.
+        private void releaseModel() {
+            if (model != null && !making) model.recycle();
+            model = null;
+            making = false;
+            unmade = null;
         }
 
         /** Everything let go (another game, the poster switched off, the host gone). */
@@ -872,12 +884,10 @@ public final class FixturePosters {
             generation++;
             if (ready != null) ready.recycle();
             ready = null;
-            if (model != null) model.recycle();
-            model = null;
-            building = making = false;
+            releaseModel();
+            building = false;
             failedAt = -1;
             played.clear();
-            unmade = null;
             gameId = null;
         }
 

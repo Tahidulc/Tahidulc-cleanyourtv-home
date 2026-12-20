@@ -8,11 +8,9 @@ import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Coming up: the games and events still to come (or on now) on the family's own channels, as panels side by side, the
@@ -132,10 +130,11 @@ public final class ComingUp {
             city = place;
             homeKit = Worn.hex(colorA);
             awayKit = FixtureKitResolver.select(homeKit, Worn.hex(colorB), Worn.hex(altB), 0);
-            half = "HT".equalsIgnoreCase(status) || "halftime".equalsIgnoreCase(status) || "half time".equalsIgnoreCase(status);
+            String phase = status == null ? "" : status.trim().replace("-", "").replace(" ", "");
+            half = "HT".equalsIgnoreCase(phase) || "halftime".equalsIgnoreCase(phase);
             try {
-                scoreA = Integer.parseInt(x);
-                scoreB = Integer.parseInt(y);
+                scoreA = Integer.parseInt(x == null ? "" : x.trim());
+                scoreB = Integer.parseInt(y == null ? "" : y.trim());
             } catch (NumberFormatException ignored) { scoreA = scoreB = -1; }
         }
         public boolean half;
@@ -202,17 +201,30 @@ public final class ComingUp {
      */
     public static List<Panel> pick(List<Panel> all, Collection<String> exclude, long now, int max) {
         List<Panel> out = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
+        Map<String, Integer> position = new HashMap<>();
         if (all == null) return out;
         for (Panel p : all) {
             if (p == null || p.key == null || p.key.isEmpty() || p.channel == null || p.channel.trim().isEmpty() || p.over) continue;
             if (exclude != null && exclude.contains(p.key)) continue;
             if (!p.live && (p.start <= now || p.start > now + AHEAD_MS)) continue;
-            if (!seen.add(p.key)) continue;
+            Integer index = position.get(p.key);
+            if (index != null) {
+                Panel prior = out.get(index);
+                if (p.live && !prior.live || p.live == prior.live && feedRank(p) > feedRank(prior))
+                    out.set(index, p);
+                continue;
+            }
+            position.put(p.key, out.size());
             out.add(p);
         }
         out.sort((a, b) -> a.live != b.live ? (a.live ? -1 : 1) : Long.compare(a.start, b.start));
         return out.size() > max ? new ArrayList<>(out.subList(0, Math.max(0, max))) : out;
+    }
+
+    private static int feedRank(Panel p) {
+        String name = p.channel.toLowerCase(Locale.ROOT);
+        return (name.contains("uhd") || name.contains("4k") || name.contains("2160p") ? 2 : 0)
+                + (name.contains("main event") ? 1 : 0);
     }
 
     // ---- the words --------------------------------------------------------------------------------------------------
