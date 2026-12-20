@@ -1,11 +1,11 @@
 """Prepare art jobs and publish visually approved PNGs for both apps. See --help."""
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import re
-import shutil
 import time
 from PIL import Image
 
@@ -87,19 +87,31 @@ def plan(f):
 
 def publish(f, out, png, mark, approval):
     index, stem, meta, prompt, ratio = plan(f)
-    digest = hashlib.sha256(prompt.encode() + png.read_bytes()).hexdigest()
+    plate = png.read_bytes()
+    badge = mark.read_bytes() if mark else None
+    review = hashlib.sha256(prompt.encode() + plate)
+    if badge is not None:
+        review.update(hashlib.sha256(badge).digest())
+    digest = review.hexdigest()
     if approval != digest:
         raise ValueError(f"Check the art, identity, kit and absence of text/logos. Then pass --approve {digest}")
-    with Image.open(png) as im:
+    with Image.open(io.BytesIO(plate)) as im:
         require(im.format == "PNG" and im.width >= 1000 and im.height <= 8192, "PNG dimensions")
         require(im.width*ratio[1] == im.height*ratio[0], "wrong aspect ratio")
         im.verify()
+    if badge is not None:
+        with Image.open(io.BytesIO(badge)) as im:
+            require(im.format == "PNG" and max(im.size) <= 8192, "invalid badge PNG")
+            im.verify()
     out.mkdir(parents=True, exist_ok=True)
-    for src, suffix in ((png, ".png"), (mark, ".mark.png")):
-        if src:
+    for data, suffix in ((plate, ".png"), (badge, ".mark.png")):
+        if data is not None:
             tmp = out / (stem + suffix + ".tmp")
-            shutil.copyfile(src, tmp)
+            tmp.write_bytes(data)
             os.replace(tmp, out / (stem+suffix))
+        else:
+            (out / (stem+suffix)).unlink(missing_ok=True)
+    meta["hasMark"] = badge is not None
     tmp = out / (index+".json.tmp")
     tmp.write_text(json.dumps(meta), encoding="utf8")
     os.replace(tmp, out / (index+".json"))

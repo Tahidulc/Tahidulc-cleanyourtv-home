@@ -31,14 +31,6 @@ jobs:
         if: matrix.project == 'phone/tvhome-phone'
         working-directory: ${{ matrix.project }}
         run: gradle --no-daemon testDebugUnitTest --tests 'com.gathin.broadcast.Matchday*'
-      - name: Run unit tests
-        if: '!cancelled()'
-        working-directory: ${{ matrix.project }}
-        run: gradle --no-daemon testDebugUnitTest
-      - name: Lint
-        if: always()
-        working-directory: ${{ matrix.project }}
-        run: gradle --no-daemon lintDebug
       - name: Save synthetic fallback previews
         if: always() && matrix.project == 'phone/tvhome-phone'
         uses: actions/upload-artifact@v4
@@ -47,3 +39,11 @@ jobs:
           path: |
             ${{ matrix.project }}/app/build/matchday-previews/
           retention-days: 7
+      - name: Run unit tests
+        if: '!cancelled()'
+        working-directory: ${{ matrix.project }}
+        run: gradle --no-daemon testDebugUnitTest
+      - name: Lint
+        if: always()
+        working-directory: ${{ matrix.project }}
+        run: gradle --no-daemon lintDebug

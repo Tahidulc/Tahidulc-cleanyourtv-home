@@ -137,7 +137,7 @@ public final class MatchdayPlates {
             a.right = j.optString("right");
             a.until = Math.min(j.getLong("expires"), now + 900000L);
             File mark = new File(dir,stem+".mark.png");
-            if (mark.isFile()) a.mark = decode(mark,320);
+            if (j.optBoolean("hasMark", true) && mark.isFile()) a.mark = decode(mark,320);
             a.base = decode(new File(dir,stem+".png"),1024);
             if (a.base != null && Math.abs(a.base.getHeight() - a.base.getWidth()*theme.height()) < 2) {
                 memory.put(key(p,theme), a);
