@@ -58,7 +58,7 @@ public class ComingUpTest {
     }
 
     @Test public void duplicatesPreferLiveBeforeQualityAndKeepTheirOwnChannel() {
-+        ComingUp.Panel scheduled = panel("k", 2000, "Main Event UHD");
+        ComingUp.Panel scheduled = panel("k", 2000, "Main Event UHD");
         ComingUp.Panel live = panel("k", 500, "Sport HD");
         live.live = true;
         ComingUp.Panel best = panel("k", 500, "Sport UHD");
