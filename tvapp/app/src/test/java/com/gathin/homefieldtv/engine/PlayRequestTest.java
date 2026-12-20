@@ -76,7 +76,11 @@ public class PlayRequestTest {
         assertNull(PlayRequest.of(PlayRequest.ACTION, "p0|42", "", 0, NOW - PlayRequest.FRESH_MS - 1, NOW));
         assertNotNull(PlayRequest.of(PlayRequest.ACTION, "p0|42", "", 0, NOW - PlayRequest.FRESH_MS + 1_000L, NOW));
         // The names the launcher sends, as the manifest has them.
-        assertEquals("com.gathin.homefieldtv.action.PLAY_CHANNEL", PlayRequest.ACTION);
+        String original = "com.gathin.homefieldtv.action.PLAY_CHANNEL";
+        String standalone = "com.gathin.homefieldtv.matchday.action.PLAY_CHANNEL";
+        boolean separate = com.gathin.homefieldtv.BuildConfig.APPLICATION_ID.endsWith(".matchday");
+        assertEquals(separate ? standalone : original, PlayRequest.ACTION);
+        assertNull(PlayRequest.of(separate ? original : standalone, "p0|42", "", 101, 0, NOW));
         assertEquals("com.gathin.homefieldtv.extra.CHANNEL_KEY", PlayRequest.EXTRA_KEY);
         assertEquals("com.gathin.homefieldtv.extra.CHANNEL_NAME", PlayRequest.EXTRA_NAME);
         assertEquals("com.gathin.homefieldtv.extra.CHANNEL_NUMBER", PlayRequest.EXTRA_NUMBER);

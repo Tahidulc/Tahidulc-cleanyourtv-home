@@ -20,7 +20,7 @@ import java.util.List;
  * </pre>
  */
 public final class PlayRequest {
-    public static final String ACTION = "com.gathin.homefieldtv.action.PLAY_CHANNEL";
+    public static final String ACTION = com.gathin.homefieldtv.BuildConfig.APPLICATION_ID + ".action.PLAY_CHANNEL";
     public static final String EXTRA_KEY = "com.gathin.homefieldtv.extra.CHANNEL_KEY";
     public static final String EXTRA_NAME = "com.gathin.homefieldtv.extra.CHANNEL_NAME";
     /** The names to try in turn (a String array), the first the one wanted. */
