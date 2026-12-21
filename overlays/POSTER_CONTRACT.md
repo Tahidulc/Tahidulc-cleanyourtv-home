@@ -100,7 +100,7 @@ the same colours/venue share one plate.
 21:9 tv 2048x878, phone 1440x617 | 16:9 tv 1920x1080, phone 1280x720
 
 ## Kit clash
-CIELAB (D65) CIE76 Delta-E between home team's home kit primary and away team's home kit primary.
+CIELAB (D65) CIEDE2000 Delta-E between home team's home kit primary and away team's home kit primary.
 deltaE < 28 => away team switches to its away kit; if that also clashes (deltaE < 28 vs the home
 primary) => third kit; if no third kit, pick whichever of away/third has the larger deltaE.
 F1: constructor livery colours. Boxing/MMA: corners (red #C8102E vs blue #0A3D91) unless a fighter

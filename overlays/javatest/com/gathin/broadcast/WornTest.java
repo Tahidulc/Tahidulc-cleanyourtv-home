@@ -85,11 +85,16 @@ public class WornTest {
         int[] c = Worn.pick(null, 0xFFEF0107, 0xFFFFFFFF, 0xFFDA291C, 0xFF0047AB);
         assertEquals(0xFF0047AB, c[2]);
         assertArrayEquals(new String[]{"home", "away"}, Worn.types(null, 0xFFEF0107, 0xFFFFFFFF, 0xFFDA291C, 0xFF0047AB));
+        // Liverpool's red against a pure red: the same red on a TV too.
+        assertTrue(Worn.deltaE(0xFFC8102E, 0xFFE70000) < Worn.KIT_CLASH_DE);
         // Red against royal blue, and white against black: far apart, no change.
-        assertTrue(Worn.deltaE(0xFFEF0107, 0xFF0047AB) > 60);
+        assertTrue(Worn.deltaE(0xFFEF0107, 0xFF0047AB) > 40);
         assertTrue(Worn.deltaE(0xFFFFFFFF, 0xFF000000) > 99);
         // White against off-white: a clash.
         assertTrue(Worn.deltaE(0xFFFFFFFF, 0xFFF8F8FF) < 5);
+        // The published CIEDE2000 test pair (Sharma, Wu and Dalal 2005, pair 1).
+        assertEquals(2.0425, Worn.deltaE2000(new double[]{50, 2.6772, -79.7751}, new double[]{50, 0, -82.7485}), 0.0001);
+        assertEquals(100, Worn.deltaE(0xFFFFFFFF, 0xFF000000), 0.01);
         // CIELAB of white is L 100, a 0, b 0.
         double[] w = Worn.lab(0xFFFFFFFF);
         assertEquals(100, w[0], 0.01);
