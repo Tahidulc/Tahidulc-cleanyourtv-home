@@ -180,3 +180,65 @@ class ArtworkOrigin(unittest.TestCase):
             self.assertIsNone(resolve(folder,request["stem"]+".mark.png"))
             b["primary"]["branding"][0]["reference"] = "different.svg"
             self.assertNotEqual(job, prepare(root,f)[0])
+
+
+class PhotoRenderer(unittest.TestCase):
+    def test_multipart_selected_references_and_all_output_grids(self):
+        from email.parser import BytesParser
+        from email.policy import default
+        import io
+        import json
+        from pathlib import Path
+        import tempfile
+        from PIL import Image
+        from matchday_service import prepare
+        from matchday_render import GRIDS, render
+
+        case = PosterJobs()
+        case.setUp()
+        fixture = case.fixture
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            refs = root / "references"
+            refs.mkdir()
+            for team in fixture["sides"]:
+                for player in team["roster"]:
+                    player["reference"] = player["id"]+".png"
+                    Image.new("RGB", (20,20)).save(refs/player["reference"])
+            for kit in (case.a["primary"], case.b["third"]):
+                kit["branding"][0]["reference"] = kit["id"]+"-brand.png"
+                Image.new("RGB", (20,20)).save(refs/kit["uniformReference"])
+                Image.new("RGB", (20,20)).save(refs/kit["branding"][0]["reference"])
+            Image.new("RGB", (20,20)).save(refs/"arena.jpg")
+
+            def fake(kind, body):
+                message = BytesParser(policy=default).parsebytes(
+                    ("Content-Type: "+kind+"\r\n\r\n").encode()+body)
+                parts = list(message.iter_parts())
+                fields = {x.get_param("name", header="content-disposition"): x.get_payload(decode=True)
+                          for x in parts if not x.get_filename()}
+                names = [x.get_filename() for x in parts if x.get_filename()]
+                self.assertIn("third.jpg", names)
+                self.assertNotIn("right.jpg", names)
+                self.assertIn("left0.png", names)
+                self.assertEqual("arena.jpg" in names, theme in ("STADIUM_RIVALRY","SPLIT_PANEL_CHIAROSCURO"))
+                self.assertIn(b"Image 1 = left athlete 1", fields["prompt"])
+                size = GRIDS[tuple(job["ratio"])]
+                self.assertEqual(fields["size"], ("%dx%d" % size).encode())
+                buf = io.BytesIO()
+                Image.new("RGB",size).save(buf, format="PNG")
+                return buf.getvalue()
+
+            for theme in LAYOUT:
+                fixture["theme"] = theme
+                path, _ = prepare(root, fixture)
+                job = json.loads((path/"request.json").read_text())
+                render(job, refs, path/"art.png", fake)
+                with Image.open(path/"art.png") as im:
+                    w,h = job["ratio"]
+                    self.assertEqual(im.width*h, im.height*w)
+                self.assertIn("--approve", prepare(root,fixture)[1])
+                self.assertFalse((root/"published").exists())
+            job["sides"][0]["subjects"][0]["reference"] = "../private.png"
+            with self.assertRaises(ValueError):
+                render(job, refs, root/"rejected.png", fake)

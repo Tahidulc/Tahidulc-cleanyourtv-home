@@ -72,9 +72,12 @@ def prepare(root, fixture, renderer=None):
             os.replace(manifest, root / "retired" / manifest.name)
     spec = job / "request.json"
     request = dict(index=index, stem=stem, ratio=ratio, prompt=prompt)
+    request["sides"] = subjects(fixture)
+    if fixture["theme"] in ("SPLIT_PANEL_CHIAROSCURO", "STADIUM_RIVALRY"):
+        request["venueReference"] = fixture["venueReference"]
     if fixture["theme"] == "EDITORIAL_CHESTERFIELD":
         request["seats"] = seated_keys(fixture)
-    if not spec.exists() or ("seats" in request and "seats" not in json.loads(spec.read_text())):
+    if not spec.exists() or "sides" not in json.loads(spec.read_text()):
         atomic_json(spec, request)
     image, mark = job / "art.png", job / "emblem.png"
     if "seats" in request and not image.exists():

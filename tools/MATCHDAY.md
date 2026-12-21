@@ -47,3 +47,15 @@ The filename identifies the side, sport, season, selected athlete record, kit an
 The next scan assembles a draft only if both files are present. A complete art.png already in the job directory takes precedence. If a seat needs correction, update its versioned reference and review the new draft. Check that the couch, floor and lighting align at the seam before approving. The same approval and expiry rules apply to assembled images.
 
 The roster selector accepts the JSON boolean true for active. Use fighter for combat, driver for motorsport and player for team sports and tennis. Duplicate IDs count once. A stale alternate strip cannot override an available current third strip.
+
+## Optional photographic renderer
+
+The off-device worker can send a job to the OpenAI Images edits API. This mode requires Python 3.10+, Pillow, a separate billed API account with gpt-image-2 access, and permission to send the selected photos and fixture metadata. Keep OPENAI_API_KEY in the worker environment only. Never put it in an APK, prompt, fixture, or source.txt.
+
+Use a private studio with a references/ directory containing only approved static PNG, JPEG or WebP inputs. Give each selected athlete a reference filename. Use local filenames for uniformReference, each branding reference and the venueReference for the two stadium layouts. Use unique immutable filenames for new photos or revised sponsor assets. Several placements can cite the same full kit photo. A job accepts up to 16 distinct files and 40 MiB combined. Use plain letters, numbers, underscores, hyphens and dots. URLs and nested paths are rejected.
+
+Start with one fixture and specify its theme. Omitting the theme can request nine billed images. Run the normal scan without a renderer first to inspect the private job. After authorising the cost and inputs, run:
+
+    python tools/matchday_service.py /path/to/studio --once --renderer tools/matchday_render.py
+
+The renderer writes a private candidate only. A failed request leaves renderer.failed in the job folder. Check billing and the failure before clearing that flag for another attempt. Inspect the image, especially sponsor lettering, faces, edges and header clearance. Follow the approval process above before serving it. A public HTTPS mirror and a maintained fixture source remain separate requirements. No API call is made by the offline tests.
