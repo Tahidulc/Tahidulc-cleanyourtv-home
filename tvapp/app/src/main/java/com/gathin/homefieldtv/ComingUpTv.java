@@ -270,8 +270,7 @@ final class ComingUpTv {
             p.teams(it.match.venue, it.match.city, it.match.homeColor, it.match.awayColor, it.match.awayAlt,
                     it.match.homeScore, it.match.awayScore);
         } else if (it.board != null) {
-            p.homeKit = it.board.a.colour;
-            p.awayKit = it.board.b.colour;
+            p.board(it.board);
         } else if (it.game != null && SportsData.FOOTBALL.equals(it.kind)) {
             p.city = it.game.city;
             p.fullHome = it.game.homeFull;

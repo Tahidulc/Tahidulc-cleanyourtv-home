@@ -19,6 +19,37 @@ public class MatchdayTest {
         runner.gone();
     }
 
+    @Test public void tennisAndFightUpdatesDoNotInheritStaleScores() {
+        SportBoard board=new SportBoard();
+        board.state="in";
+        board.sport=SportBoard.TENNIS;
+        board.set=2;
+        board.a.games=new int[]{6,1};
+        board.b.games=new int[]{4,2};
+        ComingUp.Panel p=new ComingUp.Panel();
+        p.sport=ComingUp.TENNIS;
+        p.board(board);
+        assertEquals(1,p.scoreA);
+        assertEquals(0,p.scoreB);
+        assertEquals("Set 2",p.status);
+        board.state="post";
+        p.board(board);
+        assertEquals(-1,p.scoreA);
+        board.b.games=new int[]{4};
+        p.board(board);
+        assertEquals(-1,p.scoreB);
+        board.sport=SportBoard.UFC;
+        p.sport=ComingUp.FIGHT;
+        board.round=3;
+        board.state="in";
+        p.board(board);
+        assertEquals("Round 3",p.status);
+        assertEquals(-1,p.scoreA);
+        board.resting=true;
+        p.board(board);
+        assertEquals("End of round 3",p.status);
+    }
+
     @Test public void halftimeFromPaddedFeed() {
         ComingUp.Panel p = new ComingUp.Panel();
         p.status = " Half-Time ";

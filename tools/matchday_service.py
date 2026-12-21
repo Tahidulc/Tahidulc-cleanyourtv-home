@@ -12,7 +12,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from matchday import LAYOUT, plan, publish
+from matchday import LAYOUT, plan, publish, subjects
 
 NAME = re.compile(r"[A-Za-z0-9_-]{1,240}")
 KINDS = {"json": "application/json", "png": "image/png"}
@@ -23,6 +23,38 @@ def atomic_json(path, value):
     with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf8", delete=False) as tmp:
         json.dump(value, tmp, ensure_ascii=False)
     os.replace(tmp.name, path)
+
+
+def seated_keys(fixture):
+    # A different opponent, channel or kick-off does not change an individual seat.
+    result = []
+    for position, side in zip(("left", "right"), subjects(fixture)):
+        body = json.dumps(["chesterfield-v1", fixture["sport"], fixture["season"],
+                           position, side], sort_keys=True, ensure_ascii=False).encode()
+        result.append(position + "-" + hashlib.sha256(body).hexdigest() + ".png")
+    return result
+
+
+def pair_seats(root, names, output):
+    """Assemble matching full-height studio halves without mirroring kit lettering."""
+    from PIL import Image
+    import io
+    sources = [root / "seats" / name for name in names]
+    if not all(path.is_file() for path in sources):
+        return False
+    # Standard studio crop. Refuse incompatible framing rather than distort players.
+    poster = Image.new("RGB", (1600, 2000))
+    for i, path in enumerate(sources):
+        with Image.open(io.BytesIO(read_file(path, 8 << 20))) as seat:
+            if (seat.format != "PNG" or seat.mode != "RGB" or seat.size != (800, 2000)
+                    or getattr(seat, "is_animated", False) or "transparency" in seat.info):
+                raise ValueError("expected an opaque 800 x 2000 RGB seat PNG")
+            poster.paste(seat, (800*i, 0))
+    with tempfile.TemporaryDirectory(dir=output.parent) as work:
+        draft = Path(work) / "pair.png"
+        poster.save(draft)
+        os.replace(draft, output)
+    return True
 
 
 def prepare(root, fixture, renderer=None):
@@ -39,9 +71,14 @@ def prepare(root, fixture, renderer=None):
             (root / "retired").mkdir(parents=True, exist_ok=True)
             os.replace(manifest, root / "retired" / manifest.name)
     spec = job / "request.json"
-    if not spec.exists():
-        atomic_json(spec, dict(index=index, stem=stem, ratio=ratio, prompt=prompt))
+    request = dict(index=index, stem=stem, ratio=ratio, prompt=prompt)
+    if fixture["theme"] == "EDITORIAL_CHESTERFIELD":
+        request["seats"] = seated_keys(fixture)
+    if not spec.exists() or ("seats" in request and "seats" not in json.loads(spec.read_text())):
+        atomic_json(spec, request)
     image, mark = job / "art.png", job / "emblem.png"
+    if "seats" in request and not image.exists():
+        pair_seats(root, request["seats"], image)
     if not image.is_file() and renderer:
         # The operator selects an executable. A fixture can supply data only.
         # Keep partial/failed renders private and avoid re-running a failed job every minute.

@@ -59,6 +59,63 @@ class PosterJobs(unittest.TestCase):
         with self.assertRaises(ValueError):
             plan(self.fixture)
 
+    def test_seated_pair_reuse_and_branding_change(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from PIL import Image
+        from matchday_service import prepare, resolve, seated_keys
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            seats = root / "seats"
+            seats.mkdir()
+            job, status = prepare(root, self.fixture)
+            request = json.loads((job / "request.json").read_text())
+            left, right = request["seats"]
+            Image.new("RGB", (800, 2000), "red").save(seats / left)
+            self.assertEqual("awaiting artwork", prepare(root, self.fixture)[1])
+            Image.new("RGB", (800, 1999), "blue").save(seats / right)
+            with self.assertRaises(ValueError):
+                prepare(root, self.fixture)
+            self.assertFalse((job / "art.png").exists())
+            Image.new("RGB", (800, 2000), "blue").save(seats / right)
+            _, status = prepare(root, self.fixture)
+            self.assertIn("--approve ", status)
+            self.assertIsNone(resolve(root / "published", request["index"] + ".json"))
+            with Image.open(job / "art.png") as im:
+                self.assertEqual((1600, 2000), im.size)
+                self.assertEqual((255, 0, 0), im.getpixel((799, 1030)))
+                self.assertEqual((0, 0, 255), im.getpixel((800, 1030)))
+            self.fixture["id"] = "18"
+            self.fixture["start"] += 40000
+            self.assertEqual([left, right], seated_keys(self.fixture))
+            self.assertIn("--approve ", prepare(root, self.fixture)[1])
+            self.b["third"]["branding"][0]["reference"] = "new.svg"
+            self.assertEqual(left, seated_keys(self.fixture)[0])
+            self.assertNotEqual(right, seated_keys(self.fixture)[1])
+            self.assertEqual("awaiting artwork", prepare(root, self.fixture)[1])
+
+    def test_skip_stale_away_duplicate_and_inactive_records(self):
+        from matchday import subjects
+        self.b["away"].update(season="old", primary="#0000FF")
+        self.fixture["theme"] = "DIAGONAL_SIX_SLICE"
+        self.a["roster"][:0] = [dict(self.a["roster"][0], id="inactive", active="false"),
+                                dict(self.a["roster"][0])]
+        a, b = subjects(self.fixture)
+        self.assertEqual(["left0","left1","left2"],[p["id"] for p in a["subjects"]])
+        self.assertEqual("third",b["kit"]["id"])
+
+    def test_sport_specific_subjects(self):
+        for sport, role in (("f1","driver"), ("ufc","fighter")):
+            self.fixture["sport"] = sport
+            with self.assertRaises(ValueError):
+                plan(self.fixture)
+            for side_data in self.fixture["sides"]:
+                side_data["roster"][0]["role"] = role
+            self.assertIn(role, plan(self.fixture)[3])
+
+
 class ArtworkOrigin(unittest.TestCase):
     def test_queue_and_live_http_delivery(self):
         import json

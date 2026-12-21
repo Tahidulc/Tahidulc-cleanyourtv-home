@@ -20,6 +20,18 @@ public final class FixtureKitResolver {
         return scheduled;
     }
 
+    // A late lineup can change the strip after the fixture was added to the rail.
+    static String reported(String id) {
+        Worn.Kit[] kits = Worn.get(id);
+        if (kits == null) return "";
+        StringBuilder key = new StringBuilder();
+        for (Worn.Kit k : kits) {
+            key.append('|');
+            if (k != null) key.append(k.type).append(':').append(k.body).append(':').append(k.trim);
+        }
+        return key.toString();
+    }
+
     public static void bind(ComingUp.Panel p, String id, String altA, String altB) {
         p.fixtureId = id;
         Worn.Kit[] kits = Worn.get(id);

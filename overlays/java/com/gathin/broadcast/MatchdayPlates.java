@@ -60,7 +60,8 @@ public final class MatchdayPlates {
     }
 
     static String key(ComingUp.Panel p, PosterTheme theme) {
-        return theme + "_" + id(p) + "_" + p.start + "_" + p.homeKit + "_" + p.awayKit;
+        return theme + "_" + id(p) + "_" + p.start + "_" + p.homeKit + "_" + p.awayKit
+                + (ComingUp.FOOTBALL.equals(p.sport) ? FixtureKitResolver.reported(p.fixtureId) : "");
     }
 
     static Plate peek(ComingUp.Panel p, PosterTheme t) {
@@ -189,7 +190,7 @@ public final class MatchdayPlates {
             a.home = Worn.hex(j.getString("home"));
             a.away = Worn.hex(j.getString("away"));
             if (a.home == 0 || a.away == 0) return new Plate();
-            Worn.Kit[] reported = Worn.get(p.fixtureId);
+            Worn.Kit[] reported = ComingUp.FOOTBALL.equals(p.sport) ? Worn.get(p.fixtureId) : null;
             if (reported != null && reported.length >= 2) {
                 if (reported[0] != null && reported[0].body != 0 && reported[0].body != a.home) return new Plate();
                 if (reported[1] != null && reported[1].body != 0 && reported[1].body != a.away) return new Plate();
@@ -205,10 +206,16 @@ public final class MatchdayPlates {
             String markName=remote ? j.optString("markSha256") : stem+".mark";
             if(remote && (!baseName.matches("[0-9a-f]{64}") || !markName.matches("([0-9a-f]{64})?"))) return new Plate();
             File mark = new File(dir,markName+".png");
+            File base = new File(dir,baseName+".png");
+            // Worker thread only. Do not display swapped, truncated or partially copied art.
+            if ((remote || j.has("plateSha256")) &&
+                    !MatchdayFeed.valid(base,j.getString("plateSha256"),16<<20)) return new Plate();
+            if (j.optBoolean("hasMark",true) && (remote || j.has("markSha256")) &&
+                    !MatchdayFeed.valid(mark,j.getString("markSha256"),2<<20)) return new Plate();
             if (j.optBoolean("hasMark", true) && mark.isFile()) a.mark = decode(mark,rail?144:320);
             // Fit the whole eight-card rail within the device budget. Video reads the full plate separately.
             int limit=(int)Math.sqrt(memory.maxSize()*1024d/(4*ComingUp.MAX)*.70);
-            a.base = decode(new File(dir,baseName+".png"),rail ? (int)(limit/1.55f) : 1024);
+            a.base = decode(base,rail ? (int)(limit/1.55f) : 1024);
             if (a.base != null && Math.abs(a.base.getHeight() - a.base.getWidth()*theme.height()) < 2) {
 
                 return a;

@@ -37,3 +37,13 @@ Review each result and put only its printed approval digest in `approved.txt` be
 Both apps can use their existing Coming Up photo cache without configuring source.txt. The rail reads eye-aligned match photos from memory and queues cold crops on the existing photo worker. Missing photos leave the crest or background in place. Football match cards can also request the roster cut-outs on their background builder. A complete approved fixture plate takes priority. Chesterfield requires a seated composition and never substitutes a headshot for a seated athlete.
 
 These local compositions are fallbacks. A match photo alone cannot confirm that a player faces the requested direction, is wearing the scheduled strip or has exactly the right sponsor marks. The same applies to poses, supporting players and venue scenes. Use reviewed artwork for those guarantees.
+
+### Reusable Chesterfield seats
+
+The studio can assemble Chesterfield posters without an image generation service when a matching library is available. Its request.json lists the two exact names in seats. Store each matching full-height crop in the studio root's seats directory. Use opaque 800 × 2000 RGB PNGs up to 8 MiB each, with identical studio framing, a level floor, the sofa meeting the inner edge and the top 48% reserved for the app. Keep each person inside their own half. The worker combines them at x = 800 without mirroring lettering or rescaling kit details.
+
+The filename identifies the side, sport, season, selected athlete record, kit and branding references. A change in opponent or start time can reuse the same crop. Changing an athlete, kit or sponsor reference requests a different file. Use versioned references when a source changes. Source photos are supplied separately. Never substitute a headshot for a missing seat.
+
+The next scan assembles a draft only if both files are present. A complete art.png already in the job directory takes precedence. If a seat needs correction, update its versioned reference and review the new draft. Check that the couch, floor and lighting align at the seam before approving. The same approval and expiry rules apply to assembled images.
+
+The roster selector accepts the JSON boolean true for active. Use fighter for combat, driver for motorsport and player for team sports and tennis. Duplicate IDs count once. A stale alternate strip cannot override an available current third strip.

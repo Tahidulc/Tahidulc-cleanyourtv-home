@@ -107,6 +107,30 @@ public class MatchdayRenderTest {
         frame.recycle();
     }
 
+    @Test public void changingChannelCannotReplayTheSameReveal() {
+        FixturePosters.Inputs in = new FixturePosters.Inputs();
+        in.gameId = "switch-test";
+        in.look = PosterTheme.SPLIT_GRUNGE_PROFILE.name();
+        FixturePosters.World offline = (FixturePosters.World) java.lang.reflect.Proxy.newProxyInstance(
+                FixturePosters.World.class.getClassLoader(),new Class<?>[]{FixturePosters.World.class},
+                (obj,method,args) -> null);
+        FixturePosters.Run runner = new FixturePosters.Run(offline,
+                (m,w,h) -> FixturePoster.prepare(RuntimeEnvironment.getApplication(),m,w,h),
+                Runnable::run,Runnable::run);
+        runner.tick(in,true,true,1000,false,false,0,0,1280,720,100);
+        FixturePoster card=runner.take(in.gameId,FixturePosters.PRE,1280,720);
+        assertNotNull(card);
+        card.recycle();
+        in.channel="Changed";
+        runner.tick(in,true,true,1000,false,false,0,0,1280,720,200);
+        assertNull(runner.take(in.gameId,FixturePosters.PRE,1280,720));
+        runner.tick(in,true,false,0,true,false,1,45,1280,720,300);
+        card=runner.take(in.gameId,FixturePosters.HT,1280,720);
+        assertNotNull(card);
+        card.recycle();
+        runner.gone();
+    }
+
     @Test public void fullTimeDoesNotStartAnotherPosterJob() {
         FixturePosters.Inputs in = new FixturePosters.Inputs();
         in.gameId = "finished";

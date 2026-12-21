@@ -137,6 +137,35 @@ public final class ComingUp {
                 scoreB = Integer.parseInt(y == null ? "" : y.trim());
             } catch (NumberFormatException ignored) { scoreA = scoreB = -1; }
         }
+        /** Use the same verified sides and completed sets as the live scoreboard. */
+        public void board(SportBoard board) {
+            homeKit = board.a.colour;
+            awayKit = board.b.colour;
+            live = board.live();
+            over = board.over();
+            half = false;
+            scoreA = scoreB = -1;
+            status = "";
+            if (board.sport == SportBoard.TENNIS || TENNIS.equals(sport)) {
+                if (live && board.set > 0) status = "Set " + board.set;
+                if ((live || over) && board.a.games.length > 0 &&
+                        board.a.games.length == board.b.games.length) {
+                    // A retirement or a partial feed must not turn an unfinished set into a win.
+                    for (int i = 0; i < board.a.games.length; i++) {
+                        int x = board.a.games[i], y = board.b.games[i];
+                        if (x < 0 || y < 0) return;
+                    }
+                    int n = board.a.games.length;
+                    if (over && !SportBoard.setDone(board.a.games, board.b.games, n-1, n)) return;
+                    int[] sets = board.sets();
+                    scoreA = sets[0];
+                    scoreB = sets[1];
+                }
+            } else if (live && board.round > 0) {
+                status = (board.resting ? "End of round " : "Round ") + board.round;
+            }
+        }
+
         public boolean half;
         public int scoreA = -1, scoreB = -1;
         /** Its key (the reminder's: "football:704321", "f1:2026-22"), its sport, its competition and that's logo's address. */

@@ -759,10 +759,11 @@ public final class FixturePosters {
             String style = PosterTheme.active(in.look) ? in.look + "|" + in.channel + "|" + in.channelLogo
                     + "|" + in.start + "|" + in.match.homeColor + "|" + in.match.awayColor
                     + "|" + in.city + "|" + in.match.venue + "|" + in.fullHome + "|" + in.fullAway
-                    + "|" + in.match.homeAlt + "|" + in.match.awayAlt : "";
+                    + "|" + in.match.homeAlt + "|" + in.match.awayAlt + FixtureKitResolver.reported(in.gameId) : "";
             if (!in.gameId.equals(gameId) || !style.equals(appearance)) {
+                boolean sameFixture = in.gameId.equals(gameId);
                 appearance = style;
-                gone();
+                reset(sameFixture);
                 gameId = in.gameId;
             }
             if (!buildDue(pre, toKickoffMs)) return;
@@ -894,14 +895,16 @@ public final class FixturePosters {
         }
 
         /** Everything let go (another game, the poster switched off, the host gone). */
-        public void gone() {
+        public void gone() { reset(false); }
+
+        private void reset(boolean keepMoments) {
             generation++;
             if (ready != null) ready.recycle();
             ready = null;
             releaseModel();
             building = false;
             failedAt = -1;
-            played.clear();
+            if (!keepMoments) played.clear();
             gameId = null;
         }
 

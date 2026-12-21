@@ -50,10 +50,26 @@ final class MatchdayFeed {
         }
     }
 
+    static boolean valid(File file, String hash, int limit) {
+        if (!file.isFile() || file.length() == 0 || file.length() > limit ||
+                !hash.matches("[0-9a-f]{64}")) return false;
+        try (InputStream in = new FileInputStream(file)) {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] block = new byte[16384];
+            for (int n; (n = in.read(block)) != -1;) {
+                if ((limit -= n) < 0) return false;
+                digest.update(block, 0, n);
+            }
+            return new java.math.BigInteger(1, digest.digest()).equals(new java.math.BigInteger(hash, 16));
+        } catch (IOException | java.security.NoSuchAlgorithmException ignored) {
+            return false;
+        }
+    }
+
     private static void asset(Fetch fetch,File dir,String name,String hash,int limit) throws Exception {
         if (!hash.matches("[0-9a-f]{64}")) throw new IOException("Invalid digest");
         File file = new File(dir,hash+".png");
-        if (file.isFile()) return;
+        if (valid(file, hash, limit)) return;
         File tmp = File.createTempFile("asset-", ".tmp",dir);
         try {
             MessageDigest sha = MessageDigest.getInstance("SHA-256");
@@ -63,7 +79,7 @@ final class MatchdayFeed {
             }
             if (!new java.math.BigInteger(1,sha.digest()).equals(new java.math.BigInteger(hash,16)))
                 throw new IOException("Artwork changed during download");
-            Files.move(tmp.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE);
+            Files.move(tmp.toPath(),file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         } finally { tmp.delete(); }
     }
 

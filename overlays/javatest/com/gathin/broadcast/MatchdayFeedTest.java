@@ -48,6 +48,14 @@ public class MatchdayFeedTest {
         MatchdayFeed.refresh(dir,key,p.start,source);
         assertEquals(1,pictures);
         assertNotNull(MatchdayPlates.read(app,p,theme).base);
+        MatchdayPlates.trim();
+        File cached=new File(dir,hash+".png");
+        Files.write(cached.toPath(),new byte[]{1,2,3});
+        assertNull(MatchdayPlates.read(app,p,theme).base);
+        MatchdayFeed.refresh(dir,key,p.start,source);
+        assertEquals(2,pictures);
+        assertArrayEquals(png,Files.readAllBytes(cached.toPath()));
+        assertNotNull(MatchdayPlates.read(app,p,theme).base);
         p.half=true; p.scoreA=1; p.scoreB=0;
         assertNotNull(MatchdayPlates.peek(p,theme));
         p.over=true;
@@ -56,6 +64,11 @@ public class MatchdayFeedTest {
         try { MatchdayFeed.refresh(dir,key,p.start,source); fail(); } catch(IOException expected) {}
         MatchdayPlates.trim();
         assertNotNull(MatchdayPlates.read(app,p,theme).base);
+        try {
+            Worn.note(p.fixtureId,new Worn.Kit[]{null,new Worn.Kit("third",0xff234500,0)});
+            assertNull(MatchdayPlates.peek(p,theme));
+            assertNull(MatchdayPlates.read(app,p,theme).base);
+        } finally { Worn.forget(); }
         p.start++;
         assertNull(MatchdayPlates.read(app,p,theme).base);
         try { MatchdayFeed.refresh(dir,key,p.start,source); fail(); } catch(IOException expected) {}

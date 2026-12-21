@@ -57,18 +57,14 @@ def check_branding(kit, combat):
                 for k in ("name", "placement", "reference")), "each mark needs name, placement and reference")
 
 
-def plan(f):
-    season, sport, event = (token(f[k]) for k in ("season", "sport", "id"))
-    theme = f["theme"]
-    now = int(time.time()*1000)
-    require(f["verified"] <= now < f["expires"] <= f["verified"]+86400000, "refresh provider snapshot")
-    require(f["start"] > 0, "start must be a UTC epoch in milliseconds")
+def subjects(f):
+    season, sport, theme = token(f["season"]), token(f["sport"]), f["theme"]
     left, right = f["sides"]
     home = left.get("scheduled") or left["primary"]
     away = right.get("scheduled") or right["primary"]
     if clash(home, away):
         away = next((kit for kit in (right.get("away"), right.get("third"))
-                     if kit and not clash(home, kit)), None)
+                     if kit and kit.get("season") == season and not clash(home, kit)), None)
         require(away, "no verified contrasting strip")
     combat = sport in ("mma", "ufc", "fight", "boxing")
     n = 3 if theme in ("BOKEH_TIERED_COLLAGE", "DIAGONAL_SIX_SLICE") else (
@@ -77,10 +73,26 @@ def plan(f):
     for side, kit in ((left, home), (right, away)):
         require(kit["season"] == season, "stale strip")
         check_branding(kit, combat)
-        roster = [p for p in side["roster"] if p["active"] and p["season"] == season
-                  and p["teamId"] == side["id"] and p["role"] in ("player", "driver", "fighter")]
-        require(len({p["id"] for p in roster[:n]}) == n, "insufficient active athletes")
-        desc.append(dict(side=side["name"], kit=kit, subjects=roster[:n]))
+        role = "fighter" if combat else "driver" if sport in ("f1", "motogp", "motorsport") else "player"
+        roster = {}
+        for person in side["roster"]:
+            if (person.get("active") is True and person.get("season") == season and
+                    person.get("teamId") == side["id"] and person.get("role") == role):
+                roster.setdefault(token(person["id"]), person)
+        require(len(roster) >= n, "insufficient active athletes")
+        desc.append(dict(side=side["name"], kit=kit, subjects=list(roster.values())[:n]))
+    return desc
+
+
+def plan(f):
+    season, sport, event = (token(f[k]) for k in ("season", "sport", "id"))
+    theme = f["theme"]
+    now = int(time.time()*1000)
+    require(f["verified"] <= now < f["expires"] <= f["verified"]+86400000, "refresh provider snapshot")
+    require(f["start"] > 0, "start must be a UTC epoch in milliseconds")
+    desc = subjects(f)
+    left, right = f["sides"]
+    home, away = (entry["kit"] for entry in desc)
     if theme in ("SPLIT_PANEL_CHIAROSCURO", "STADIUM_RIVALRY"):
         require(f.get("venue") and f.get("venueReference"), "verified host venue image required")
     ratio = (883, 1152) if theme == "STADIUM_RIVALRY" else (

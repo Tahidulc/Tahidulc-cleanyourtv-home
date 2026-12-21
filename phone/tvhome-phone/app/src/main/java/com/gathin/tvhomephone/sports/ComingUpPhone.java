@@ -432,8 +432,7 @@ public final class ComingUpPhone {
         p.over = b.over();
         p.home = b.a.shortName.isEmpty() ? b.a.name : b.a.shortName;
         p.away = b.b.shortName.isEmpty() ? b.b.name : b.b.shortName;
-        p.homeKit = b.a.colour;
-        p.awayKit = b.b.colour;
+        p.board(b);
         p.channel = channel == null ? "" : channel;
         return p;
     }
