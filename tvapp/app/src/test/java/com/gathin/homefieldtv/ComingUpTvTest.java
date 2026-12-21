@@ -66,6 +66,18 @@ public class ComingUpTvTest {
         Exec.inline = false;
     }
 
+    @Test public void missingGuideLogoUsesMatchedPlaylistLogo() {
+        Matching.Row row = new Matching.Row();
+        row.ch = new Channel("test","Sports","","playlist.png","","","","",1);
+        SportsData.Item fixture = item("7",100000000L,Game.PRE);
+        row.logo = null;
+        assertEquals("playlist.png",ComingUpTv.panel(fixture,row).channelLogo);
+        row.logo = "   ";
+        assertEquals("playlist.png",ComingUpTv.panel(fixture,row).channelLogo);
+        row.logo = "guide.png";
+        assertEquals("guide.png",ComingUpTv.panel(fixture,row).channelLogo);
+    }
+
     @Test public void lateLiveUpdateWinsBeforeChannelLookup() {
         long now = 100000000L;
         SportsData.Item pre = item("7",now+HOUR,Game.PRE);

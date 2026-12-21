@@ -1,0 +1,23 @@
+# Matchday artwork
+
+Both Android apps can load approved fixture artwork. Without a configured mirror or a local pack, the apps draw the native fallback. No generation service, roster provider, artwork host or credentials are bundled.
+
+## Studio inputs
+
+Run `python tools/matchday.py fixture.json` with Python 3 and Pillow to prepare the studio prompt. See `tools/test_matchday.py` for the fixture structure. Times are UTC milliseconds. Use the app's exact event ID and sport key, with the same start instant in both apps. Each competing side supplies its active season roster in editorial priority order. Supply the scheduled strip where available, otherwise the primary strip, and verified away and third alternatives.
+
+Each strip needs a current uniformReference and a branding list. Each entry specifies name, placement and reference. Include the real crest, manufacturer, chest and sleeve sponsors, league patches, and applicable helmet, equipment or race-suit marks. Reference the correct season and competition variant. For genuinely unbranded uniforms use an empty list and unbranded set to true. Do not attach sponsor marks to bare skin. Review printed numbers and names against the individual subject references.
+
+A studio must supply the finished PNG. Inspect it at full size against the kit and layout references, including lettering, fabric perspective, visible patches, and which logos should be hidden by the pose. Keep fixture details, free-standing crests, broadcaster and competition graphics out of the photograph. The app draws those. Keep the top 48% of Chesterfield plates clear. A prompt and a digest cannot certify visual accuracy.
+
+Run `python tools/matchday.py fixture.json --png art.png --mark emblem.png --out matchday`. Review the inputs before repeating with the printed approval digest using `--approve`. The separate competition mark is optional. The worker writes the manifest last. Publish the PNGs before the JSON when mirroring a directory. Refresh verified inputs before expiry. The approval is tied to the artwork and fixture, so changing the uniform requires a new review.
+
+## Android delivery
+
+Local packs belong in the app-specific external files directory under `matchday/`. To enable background downloads put a trusted static HTTPS directory URL alone in `matchday/source.txt` there on each device. No redirects, credentials or query parameters are supported. The URL must serve the worker output unchanged. The host receives the requested theme, sport, fixture and asset identifiers. It does not need access to playlists or stream URLs.
+
+The Coming Up rail tries installed files and cached packs first. A miss can request the manifest and content-addressed assets in the background. The app checks start time, expiry, image hashes and reported colours. Remove source.txt to stop future downloads. The Android cache may retain previously fetched artwork until expiry. Clearing the app cache removes downloaded packs. Keep local packs separate from this cache.
+
+## Checks
+
+Run `python -B -m unittest discover -s tools -p test_matchday.py`. In each Android project run `gradle testDebugUnitTest --tests '*Matchday*'`. A real provider, device and fixture feed are needed to check live athlete selection, actual broadcast mappings, visual quality and frame pacing.

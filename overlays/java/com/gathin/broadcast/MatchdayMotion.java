@@ -23,7 +23,7 @@ public final class MatchdayMotion {
                         float x, float y, float width, float height) {
         if (width <= 0 || height <= 0 || p.key == null || !ValueAnimator.areAnimatorsEnabled()
                 || canvas.quickReject(x,y,x+width,y+height,Canvas.EdgeType.AA)) return false;
-        int next = p.over ? 3 : p.half ? 2 : p.live ? 1 : 0;
+        int next = p.over ? 3 : (p.half || "HT".equalsIgnoreCase(p.status)) ? 2 : p.live ? 1 : 0;
         if (!p.key.equals(key) || next != phase || !style.equals(look)) {
             key = p.key;
             phase = next;

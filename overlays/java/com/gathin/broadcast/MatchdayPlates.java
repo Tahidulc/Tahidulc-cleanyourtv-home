@@ -21,6 +21,11 @@ public final class MatchdayPlates {
         thread.setPriority(Thread.NORM_PRIORITY - 1);
         return thread;
     });
+    private static final java.util.concurrent.Executor downloads = Executors.newSingleThreadExecutor(job -> {
+        Thread thread = new Thread(job, "matchday-feed");
+        thread.setDaemon(true);
+        return thread;
+    });
     private static final Map<String, Set<Runnable>> pending = new HashMap<>();
     private static final LruCache<String, Plate> memory = new LruCache<String, Plate>((int)Math.min(24576L, Math.max(4096L, Runtime.getRuntime().maxMemory()/12288L))) {
         @Override protected int sizeOf(String key, Plate p) {
@@ -45,7 +50,8 @@ public final class MatchdayPlates {
     }
 
     static String id(ComingUp.Panel p) {
-        String id = p.fixtureId == null || p.fixtureId.isEmpty() ? p.key.substring(p.key.lastIndexOf(':') + 1) : p.fixtureId;
+        String key = p.key == null ? "" : p.key;
+        String id = p.fixtureId == null || p.fixtureId.isEmpty() ? key.substring(key.lastIndexOf(':') + 1) : p.fixtureId;
         return p.sport + "_" + id;
     }
 
@@ -77,15 +83,41 @@ public final class MatchdayPlates {
                 pending.put(k,waiting);
             }
             IO.execute(() -> {
-                Plate result = read(app,p,t);
-                memory.put(k,result);
-                Set<Runnable> callbacks;
-                synchronized (pending) { callbacks = pending.remove(k); }
-                if (result.base != null) {
-                    Handler main = new Handler(Looper.getMainLooper());
-                    for (Runnable callback : callbacks) main.post(callback);
+                Plate result = local(app,p,t,true);
+                if (result.base == null) {
+                    try {
+                        File root=app.getExternalFilesDir(null);
+                        java.net.URL source=root==null ? null : MatchdayFeed.source(new File(root,"matchday"));
+                        if(source!=null) {
+                            downloads.execute(() -> {
+                                Plate remote = new Plate();
+                                try {
+                                    MatchdayFeed.refresh(MatchdayFeed.cache(app),t+"_"+id(p),p.start,
+                                            name -> MatchdayFeed.open(new java.net.URL(source,name)));
+                                    remote=local(app,p,t,true);
+                                } catch(Exception ignored) {
+                                    // Keep the native fallback, retry on the next refresh.
+                                } finally { complete(k,remote); }
+                            });
+                            return;
+                        }
+                    } catch(Exception ignored) { /* optional feed unavailable */ }
                 }
+                complete(k,result);
             });
+        }
+    }
+
+    private static void complete(String k,Plate result) {
+        Set<Runnable> callbacks;
+        synchronized (pending) {
+            callbacks=pending.remove(k);
+            Plate old=memory.get(k);
+            if(result.base!=null || old==null || old.until<=System.currentTimeMillis()) memory.put(k,result);
+        }
+        if(result.base!=null && callbacks!=null) {
+            Handler main=new Handler(Looper.getMainLooper());
+            for(Runnable callback:callbacks) if(callback!=null) main.post(callback);
         }
     }
 
@@ -102,12 +134,30 @@ public final class MatchdayPlates {
 
     /** Worker thread only. The descriptor points at a versioned, immutable season/theme/event/kit pair. */
     static Plate read(Context app, ComingUp.Panel p, PosterTheme theme) {
-        Plate hit = peek(p,theme);
-        if (hit != null && hit.base != null) return hit;
+        Plate hit=peek(p,theme);
+        if(hit!=null && hit.base!=null && hit.base.getWidth()>=800) return hit;
+        Plate full=local(app,p,theme,false);
+        if(full.base!=null) {
+            if(hit==null || hit.base==null) memory.put(key(p,theme),full);
+            return full;
+        }
+        return hit==null ? full : hit;
+    }
+
+    private static Plate local(Context app, ComingUp.Panel p, PosterTheme theme,boolean rail) {
         try {
-            File root = app.getExternalFilesDir(null);
-            if (root == null || !id(p).matches("[a-zA-Z0-9_-]+")) return new Plate();
-            File dir = new File(root,"matchday");
+            if (!id(p).matches("[a-zA-Z0-9_-]+")) return new Plate();
+            File root=app.getExternalFilesDir(null);
+            if(root!=null) {
+                Plate installed=load(new File(root,"matchday"),p,theme,rail,false);
+                if(installed.base!=null) return installed;
+            }
+            return load(MatchdayFeed.cache(app),p,theme,rail,true);
+        } catch(RuntimeException ignored) { return new Plate(); }
+    }
+
+    private static Plate load(File dir,ComingUp.Panel p,PosterTheme theme,boolean rail,boolean remote) {
+        try {
             File file = new File(dir,theme + "_" + id(p) + ".json");
             if (!file.isFile() || file.length() > 16384) return new Plate();
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -136,11 +186,16 @@ public final class MatchdayPlates {
             a.left = j.optString("left");
             a.right = j.optString("right");
             a.until = Math.min(j.getLong("expires"), now + 900000L);
-            File mark = new File(dir,stem+".mark.png");
-            if (j.optBoolean("hasMark", true) && mark.isFile()) a.mark = decode(mark,320);
-            a.base = decode(new File(dir,stem+".png"),1024);
+            String baseName=remote ? j.getString("plateSha256") : stem;
+            String markName=remote ? j.optString("markSha256") : stem+".mark";
+            if(remote && (!baseName.matches("[0-9a-f]{64}") || !markName.matches("([0-9a-f]{64})?"))) return new Plate();
+            File mark = new File(dir,markName+".png");
+            if (j.optBoolean("hasMark", true) && mark.isFile()) a.mark = decode(mark,rail?144:320);
+            // Fit the whole eight-card rail within the device budget. Video reads the full plate separately.
+            int limit=(int)Math.sqrt(memory.maxSize()*1024d/(4*ComingUp.MAX)*.70);
+            a.base = decode(new File(dir,baseName+".png"),rail ? (int)(limit/1.55f) : 1024);
             if (a.base != null && Math.abs(a.base.getHeight() - a.base.getWidth()*theme.height()) < 2) {
-                memory.put(key(p,theme), a);
+
                 return a;
             }
         } catch (Exception | OutOfMemoryError ignored) {

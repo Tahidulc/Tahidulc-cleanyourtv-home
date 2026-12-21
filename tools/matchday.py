@@ -18,7 +18,7 @@ LAYOUT = {
     "BOKEH_TIERED_COLLAGE": "Dual colour stadium bokeh, three tiers of three stars per side, leads largest, two teammates receding each side, quiet lower third.",
     "DIAGONAL_SIX_SLICE": "Six angled editorial slices, three players per side on team-tinted grounds, crisp white diagonal dividers, quiet lower third.",
     "ARENA_SPOTLIGHT_DUEL": "Moody arena, duel of two full-body opposing stars, overhead volumetric spotlights, hazy court reflections, quiet top and bottom.",
-    "EDITORIAL_CHESTERFIELD": "Weathered off-white plaster wall with hairline cracks. Upper 48% empty. Two athletes seated on tufted leather Chesterfield split exactly in half by kit colours. Realistic shadows and feet.",
+    "EDITORIAL_CHESTERFIELD": "Weathered off-white plaster wall with hairline cracks. Upper 48% completely empty, including hair. Heads begin at 49% height. Two athletes seated on tufted leather Chesterfield split exactly in half by kit colours. Realistic shadows and feet.",
 }
 
 
@@ -44,6 +44,19 @@ def clash(home, away):
     return (2+mean/256)*r*r + 4*g*g + (3-mean/256)*blue*blue < 14400
 
 
+def check_branding(kit, combat):
+    # Attached to each strip rather than to a club. Switching to the third
+    # strip can change sponsor, colourway, sleeve patches and manufacturer.
+    reference = kit.get("uniformReference")
+    require(isinstance(reference, str) and reference.strip(), "verified uniform or equipment reference required")
+    marks = kit.get("branding")
+    require(isinstance(marks, list), "supply the verified visible branding list")
+    require(marks or combat or kit.get("unbranded") is True, "missing uniform branding")
+    for mark in marks:
+        require(isinstance(mark, dict) and all(isinstance(mark.get(k), str) and mark[k].strip()
+                for k in ("name", "placement", "reference")), "each mark needs name, placement and reference")
+
+
 def plan(f):
     season, sport, event = (token(f[k]) for k in ("season", "sport", "id"))
     theme = f["theme"]
@@ -63,6 +76,7 @@ def plan(f):
     desc = []
     for side, kit in ((left, home), (right, away)):
         require(kit["season"] == season, "stale strip")
+        check_branding(kit, combat)
         roster = [p for p in side["roster"] if p["active"] and p["season"] == season
                   and p["teamId"] == side["id"] and p["role"] in ("player", "driver", "fighter")]
         require(len({p["id"] for p in roster[:n]}) == n, "insufficient active athletes")
@@ -74,7 +88,13 @@ def plan(f):
     prompt = (f"Static {ratio[0]}:{ratio[1]} sports photograph, {season}. " + LAYOUT[theme]
               + " Use current season likenesses, hairstyles and uniform cuts from supplied references."
               + " NFL helmets with eyes visible. For motorsport grunge use outward-facing helmets."
-              + " No lettering, numbers, marks, sponsors, crests, logos, trophies, badges, watermarks or UI anywhere."
+              + " Match each selected uniformReference exactly. Reproduce every visible original team crest,"
+              + " kit maker, shirt and sleeve sponsor, league patch, player name, number, helmet or race-suit"
+              + " partner from that side's verified branding and subject references at its real placement."
+              + " Preserve letterforms, proportions, colourway, fabric folds, lighting and occlusion."
+              + " Grade the marks with the garment. Never move hidden logos into view or invent sponsors."
+              + " Bare skin stays unbranded. No floating sponsor credits, corner graphics, watermarks,"
+              + " competition lockups, broadcaster overlays, scores, dates, fixture titles or UI."
               + " Respect these left and right references: " + json.dumps(desc, sort_keys=True, ensure_ascii=False))
     if theme in ("SPLIT_PANEL_CHIAROSCURO", "STADIUM_RIVALRY"):
         prompt += " Venue: " + f["venue"] + " " + f["venueReference"]
@@ -91,15 +111,18 @@ def publish(f, out, png, mark, approval):
     index, stem, meta, prompt, ratio = plan(f)
     plate = png.read_bytes()
     badge = mark.read_bytes() if mark else None
-    review = hashlib.sha256(prompt.encode() + plate)
+    # A review covers a particular fixture, kit, artwork and competition mark.
+    review = hashlib.sha256(json.dumps([index, stem, meta["start"], prompt],
+                                      ensure_ascii=False).encode() + plate)
     if badge is not None:
         review.update(hashlib.sha256(badge).digest())
     digest = review.hexdigest()
     if approval != digest:
-        raise ValueError(f"Check the art, identity, kit and absence of text/logos. Then pass --approve {digest}")
+        raise ValueError(f"Compare every visible sponsor, crest, number and patch with both selected kit references. Reject misspellings, missing marks and baked-in overlays. Then pass --approve {digest}")
+    require(len(plate) <= 16 << 20 and (badge is None or len(badge) <= 2 << 20), "asset exceeds app download limit")
     with Image.open(io.BytesIO(plate)) as im:
         require(im.format == "PNG" and im.width >= 1000 and im.height <= 8192, "PNG dimensions")
-        require(im.width*ratio[1] == im.height*ratio[0], "wrong aspect ratio")
+        require(abs(im.width*ratio[1] - im.height*ratio[0]) < 2*ratio[0], "wrong aspect ratio")
         im.verify()
     if badge is not None:
         with Image.open(io.BytesIO(badge)) as im:
@@ -114,6 +137,9 @@ def publish(f, out, png, mark, approval):
         else:
             (out / (stem+suffix)).unlink(missing_ok=True)
     meta["hasMark"] = badge is not None
+    meta["plateSha256"] = hashlib.sha256(plate).hexdigest()
+    if badge:
+        meta["markSha256"] = hashlib.sha256(badge).hexdigest()
     tmp = out / (index+".json.tmp")
     tmp.write_text(json.dumps(meta), encoding="utf8")
     os.replace(tmp, out / (index+".json"))
@@ -123,7 +149,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("fixture", type=Path, help="verified JSON, timestamps in UTC milliseconds")
     parser.add_argument("--out", type=Path, default=Path("matchday"))
-    parser.add_argument("--png", type=Path, help="approved text-free plate from an external studio")
+    parser.add_argument("--png", type=Path, help="approved branded athlete photo without UI overlays")
     parser.add_argument("--mark", type=Path, help="separate competition badge PNG")
     parser.add_argument("--approve", help="review digest for this exact art and prompt")
     args = parser.parse_args()

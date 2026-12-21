@@ -241,6 +241,14 @@ final class ComingUpTv {
         return where * 1_000_000L + r.english * 10_000L + r.score * 10L + (r.uhd ? 2 : 0) + (r.now ? 1 : 0);
     }
 
+    private static String channelLogo(Matching.Row row, String fallback) {
+        if (row != null) {
+            if (row.logo != null && !row.logo.trim().isEmpty()) return row.logo.trim();
+            if (row.ch != null && !row.ch.logo.trim().isEmpty()) return row.ch.logo.trim();
+        }
+        return fallback == null ? "" : fallback;
+    }
+
     /** Pure: a hub item as a panel on the channel found for it (best: null, none: its channel left "" and it isn't shown). */
     static ComingUp.Panel panel(SportsData.Item it, Matching.Row best) {
         ComingUp.Panel p = new ComingUp.Panel();
@@ -286,7 +294,7 @@ final class ComingUpTv {
         crests(p, it);
         if (best != null && best.ch != null) {
             p.channel = best.name == null || best.name.isEmpty() ? best.ch.name : best.name;
-            p.channelLogo = best.logo == null ? "" : best.logo;
+            p.channelLogo = channelLogo(best, "");
         }
         p.tag = it;
         return p;
@@ -391,7 +399,7 @@ final class ComingUpTv {
         Matching.Row b = channelFor(rowsOf(p.key));
         SportsData.Item it = p.tag instanceof SportsData.Item ? (SportsData.Item) p.tag : null;
         String match = it != null && it.game != null ? it.game.json().toString() : "";
-        String logo = b != null && !b.logo.isEmpty() ? b.logo : p.channelLogo;
+        String logo = channelLogo(b, p.channelLogo);
         Reminders.Reminder r = Reminders.Reminder.forGame(p.key, p.sport, p.comp, match, p.title(), p.start, b == null ? "" : b.ch.key,
                 b == null ? p.channel : b.name, logo);
         // Its card a few minutes before the start ("Starting in 5 min"), as a reminder's card put off comes.

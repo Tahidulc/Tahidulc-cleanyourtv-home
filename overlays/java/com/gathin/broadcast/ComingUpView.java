@@ -105,6 +105,7 @@ public final class ComingUpView extends View {
     private final ComingUp.Slide ringAt = new ComingUp.Slide(0f);
     private Bitmap header;
     private int headerW = -1;
+    private final Runnable plateChanged = this::invalidate;
     private final Runnable check = this::check;
     /** The phone card's width (dp) and the px a dp; a TV panel's px a design px. */
     private float cardW = 300f, dp;
@@ -142,6 +143,8 @@ public final class ComingUpView extends View {
         if (mode == ROW) {
             refilter();
             requestLayout();
+        } else if (PosterTheme.active(lookName)) {
+            MatchdayPlates.prefetch(getContext(), lookName, panels, plateChanged);
         }
         invalidate();
     }
@@ -214,7 +217,7 @@ public final class ComingUpView extends View {
 
     /** Pure of the network: the panels of list that are shown now (the poster look: ready, their halves asked for). */
     private List<ComingUp.Panel> shown(List<ComingUp.Panel> list) {
-        MatchdayPlates.prefetch(getContext(), lookName, list, this::invalidate);
+        MatchdayPlates.prefetch(getContext(), lookName, list, plateChanged);
         if (PosterTheme.active(lookName) || !posterLook) return new ArrayList<>(list);
         float pk = panelK(), pad = mode == ROW ? 0f : ComingUpArt.RING * pk;
         List<ComingUp.Panel> out = new ArrayList<>();
