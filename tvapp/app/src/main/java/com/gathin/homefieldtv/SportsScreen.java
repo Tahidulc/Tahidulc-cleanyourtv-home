@@ -1231,7 +1231,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 c.drawBitmap(b, px, py, bmp);
                 if (themed && lit && i == comingFocus) {
                     float pad = Math.round(com.gathin.broadcast.ComingUpArt.RING * k);
-                    if (cue) moving |= matchLight.draw(c,p,look,t,px+pad,py+pad,b.getWidth()-2*pad,b.getHeight()-2*pad);
+                    if (cue) moving |= matchLight.draw(c,p,look,t,px+pad,py+pad,b.getWidth()-2*pad,b.getHeight()-2*pad,tv,b,drawer.pics);
                     matchdayOutline.setColor(0xffffffff);
                     matchdayOutline.setStyle(Paint.Style.STROKE);
                     matchdayOutline.setStrokeWidth(x(3f));

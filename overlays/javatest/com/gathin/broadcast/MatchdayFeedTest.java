@@ -63,6 +63,44 @@ public class MatchdayFeedTest {
         try { MatchdayFeed.refresh(dir,key,1234,source); fail(); } catch(IOException expected) {}
     }
 
+    @Test public void brandedRailReusesPhotoAndRefreshesOnlyTheOverlay() throws Exception {
+        File pack=new File(app.getExternalFilesDir(null),"matchday");
+        pack.mkdirs();
+        for (PosterTheme t:PosterTheme.values()) {
+            ComingUp.Panel panel=new ComingUp.Panel();
+            panel.sport="nba"; panel.fixtureId="demo"; panel.key="nba:demo"; panel.start=1234;
+            panel.home="West"; panel.away="East"; panel.comp="League"; panel.channel="Test feed";
+            String index=t+"_nba_demo";
+            JSONObject json=new JSONObject().put("start",panel.start).put("expires",System.currentTimeMillis()+120000)
+                    .put("season","s").put("homeKit","a").put("awayKit","b")
+                    .put("home","#cc0000").put("away","#0044ff");
+            Files.write(new File(pack,index+".json").toPath(),json.toString().getBytes("UTF-8"));
+            int w=240,h=Math.round(w*t.height());
+            Bitmap photo=Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888);
+            photo.eraseColor(0xff385888);
+            try(FileOutputStream out=new FileOutputStream(new File(pack,"s_"+index+"_a_b.png"))) {
+                photo.compress(Bitmap.CompressFormat.PNG,100,out);
+            }
+            Bitmap shared=MatchdayPlates.forVideo(app,panel,t).base;
+            assertNotNull(shared);
+            MatchdayMotion motion=new MatchdayMotion();
+            Bitmap prev=null;
+            for(int i=0;i<3;i++) {
+                panel.live=i==1; panel.half=i==1; panel.over=i==2;
+                panel.scoreA=i;panel.scoreB=1;
+                Bitmap still=MatchdayPosterCard.card(app,panel,t.name(),(float)w/ComingUpArt.W,0,false,null);
+                Bitmap frame=still.copy(Bitmap.Config.ARGB_8888,true);
+                android.graphics.Canvas cv=new android.graphics.Canvas(frame);
+                assertTrue(motion.draw(cv,panel,t.name(),2000L*i,0,0,w,h,app,still,null));
+                assertTrue(motion.draw(cv,panel,t.name(),2000L*i+700,0,0,w,h,app,still,null));
+                assertFalse(motion.draw(cv,panel,t.name(),2000L*i+1500,0,0,w,h,app,still,null));
+                assertSame(shared,MatchdayPlates.peek(panel,t).base);
+                if(prev!=null) assertFalse(t.toString(),prev.sameAs(frame));
+                prev=frame;
+            }
+        }
+    }
+
     @Test public void requiresOptInAndNoCleartextOrEmbeddedCredentials() throws Exception {
         File folder=Files.createTempDirectory(app.getCacheDir().toPath(),"source").toFile();
         assertNull(MatchdayFeed.source(folder));

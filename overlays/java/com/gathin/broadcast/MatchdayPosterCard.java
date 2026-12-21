@@ -85,6 +85,20 @@ public final class MatchdayPosterCard {
                 +System.identityHashCode(MatchdayPlates.peek(p,t));
     }
 
+    static String phase(ComingUp.Panel p) {
+        return p.over ? "ft" : p.half || "HT".equalsIgnoreCase(p.status) ? "ht" : p.live ? "live" : "pre";
+    }
+
+    // Cache just the focused card's UI during the reveal. Logo bitmaps belong to the image loader.
+    static Bitmap railOverlay(Context c,ComingUp.Panel p,PosterTheme t,MatchdayPlates.Plate plate,
+                              int width,ComingUpArt.Pics pics) {
+        MatchdayPosterCard card=new MatchdayPosterCard(c,p,t,width,plate,
+                pic(pics,p.homeCrest,256,256),pic(pics,p.awayCrest,256,256),
+                pic(pics,p.compLogo,240,240),pic(pics,p.channelLogo,360,120));
+        card.moment(phase(p),p.scoreA,p.scoreB);
+        return card.overlay;
+    }
+
     public static Bitmap card(Context c, ComingUp.Panel p, String look, float k, float pad,
                               boolean focused, ComingUpArt.Pics pics) {
         PosterTheme t=MatchdayPlates.theme(look,p);
@@ -98,7 +112,7 @@ public final class MatchdayPosterCard {
         cv.translate(edge,edge);
         cv.scale(w/1000f,w/1000f);
         card.background(cv,null,pics);
-        card.labels(cv,p.over ? "ft" : p.half || "HT".equalsIgnoreCase(p.status) ? "ht" : p.live ? "live" : "pre",p.scoreA,p.scoreB);
+        card.labels(cv,phase(p),p.scoreA,p.scoreB);
         if(focused) {
             Paint pen=card.pen;
             pen.reset();

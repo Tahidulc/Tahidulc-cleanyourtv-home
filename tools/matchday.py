@@ -107,7 +107,7 @@ def plan(f):
     return index, stem, meta, prompt, ratio
 
 
-def publish(f, out, png, mark, approval):
+def publish(f, out, png, mark, approval, *, job_id=None):
     index, stem, meta, prompt, ratio = plan(f)
     plate = png.read_bytes()
     badge = mark.read_bytes() if mark else None
@@ -136,6 +136,8 @@ def publish(f, out, png, mark, approval):
             os.replace(tmp, out / (stem+suffix))
         else:
             (out / (stem+suffix)).unlink(missing_ok=True)
+    if job_id:
+        meta["job"] = job_id
     meta["hasMark"] = badge is not None
     meta["plateSha256"] = hashlib.sha256(plate).hexdigest()
     if badge:

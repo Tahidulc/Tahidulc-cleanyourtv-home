@@ -759,7 +759,7 @@ final class LoungeView extends View {
             if (settledPoster && it == current()) {
                 String look = BoardPrefs.comingUpLook(getContext());
                 if (com.gathin.broadcast.PosterTheme.active(look) && matchLight.draw(c,it.panel,look,
-                        android.os.SystemClock.uptimeMillis(),r.left,r.top,r.width(),r.height())) postInvalidateOnAnimation();
+                        android.os.SystemClock.uptimeMillis(),r.left,r.top,r.width(),r.height(),getContext(),b,comingRow().pics)) postInvalidateOnAnimation();
             }
         }
         if (l + COMING_W < SPOT_X - 1f) {

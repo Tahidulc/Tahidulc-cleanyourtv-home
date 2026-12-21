@@ -21,3 +21,13 @@ The Coming Up rail tries installed files and cached packs first. A miss can requ
 ## Checks
 
 Run `python -B -m unittest discover -s tools -p test_matchday.py`. In each Android project run `gradle testDebugUnitTest --tests '*Matchday*'`. A real provider, device and fixture feed are needed to check live athlete selection, actual broadcast mappings, visual quality and frame pacing.
+
+## Private studio job queue and origin
+
+Run `python tools/matchday_service.py /path/to/studio --once` for a single scan. Omit `--once` to rescan every minute and listen on loopback port 8765. This process serves approved files only. It does not publish the folder to the internet. For device use, point an HTTPS reverse proxy at this loopback port on a trusted host and set source.txt to the resulting directory URL. Do not expose the working directory itself.
+
+Place one current fixture snapshot per JSON file under `fixtures/`. Omit the theme field to request all nine layouts. Each unique set of visual inputs produces a private `studio/<job>/request.json`. Match scores and channel changes do not affect the job identity. The job changes for new athlete references, a new uniform or a new fixture time.
+
+A studio can return `art.png` and an optional `emblem.png` to the job directory. For automatic rendering, supply `--renderer /absolute/path/to/executable`. The process receives two arguments, the absolute request JSON path and the output PNG path. It runs in a temporary working directory with a 15-minute timeout. The executable is selected by the operator, never by the fixture. After a failed render, correct the problem and clear the job's renderer.failed file to retry. No generation model, subscription or live sports data account is included.
+
+Review each result and put only its printed approval digest in `approved.txt` beside the artwork. The next scan publishes the approved pack locally. New marks or artwork invalidate approval. The origin returns 404 for expired packs and assets whose bytes no longer match the manifest. Remove expired snapshots from the queue and retire obsolete job directories according to your storage policy.

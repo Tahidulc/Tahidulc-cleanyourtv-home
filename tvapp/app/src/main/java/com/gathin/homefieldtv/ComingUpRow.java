@@ -41,7 +41,7 @@ final class ComingUpRow {
     private final Map<String, String> drawnFor = new HashMap<>();
     /** The panels drawn without one of their pictures (a crest, a logo): drawn again when pictures come (picturesCame). */
     private final Set<String> missing = new HashSet<>();
-    private final ComingUpArt.Pics pics;
+    final ComingUpArt.Pics pics;
 
     /** changed: run when a picture the panels need comes (they are drawn again). */
     private final Runnable onPlate;

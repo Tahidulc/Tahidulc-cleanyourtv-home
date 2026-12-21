@@ -414,6 +414,9 @@ public final class FixturePosters {
         /** A JSON body (ESPN's roster), null when it does not come. */
         String json(String url);
 
+        /** Worker only. A complete studio plate already includes the people and ground. */
+        default Boolean hasPlate(ComingUp.Panel panel, String look) { return false; }
+
         /** A player's photos for the poster, best first, {address, kit}: empty for none. */
         List<String[]> photos(Starter who, String club, String clubId);
 
@@ -473,8 +476,10 @@ public final class FixturePosters {
             md.panel = panel;
         }
         JSONObject fm = null;
-        boolean needsPeople = md.panel == null || MatchdayPlates.theme(md.look,md.panel) == PosterTheme.SPLIT_PANEL_CHIAROSCURO
-                || MatchdayPlates.theme(md.look,md.panel) == PosterTheme.STADIUM_RIVALRY;
+        PosterTheme style = md.panel == null ? null : MatchdayPlates.theme(md.look,md.panel);
+        boolean supplied = md.panel != null && Boolean.TRUE.equals(w.hasPlate(md.panel,md.look));
+        boolean needsPeople = !supplied && (style == null || style == PosterTheme.SPLIT_PANEL_CHIAROSCURO
+                || style == PosterTheme.STADIUM_RIVALRY);
         if (needsPeople && md.confirmed && in.fotmob != null) {
             try {
                 fm = in.fotmob.call();
@@ -662,6 +667,10 @@ public final class FixturePosters {
                 }
                 kept.edit().putString(key, url + "\t" + now).apply();
                 return url;
+            }
+
+            @Override public Boolean hasPlate(ComingUp.Panel panel, String look) {
+                return MatchdayPlates.forVideo(app,panel,MatchdayPlates.theme(look,panel)).base!=null;
             }
 
             @Override public Bitmap picture(String url, int px) {

@@ -700,7 +700,7 @@ public final class ComingUpView extends View {
             if (settled && i == cue && a >= 1f) {
                 float edge = mode == ROW ? 0 : Math.round(ComingUpArt.RING * k());
                 moving |= light.draw(c,panels.get(i),lookName,t,x+edge,top+dy+edge,
-                        b.getWidth()-2*edge,b.getHeight()-2*edge);
+                        b.getWidth()-2*edge,b.getHeight()-2*edge,getContext(),b,pics);
             }
             if (themed && selected) {
                 // Keep focus outside the bitmap cache as the remote moves between cards.

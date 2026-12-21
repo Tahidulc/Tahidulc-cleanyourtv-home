@@ -132,6 +132,21 @@ public final class MatchdayPlates {
         return BitmapFactory.decodeFile(f.getPath(),o);
     }
 
+    /** The player can open directly, without the row ever being bound. */
+    static Plate forVideo(Context app, ComingUp.Panel p, PosterTheme t) {
+        Plate available=read(app,p,t);
+        if(available.base!=null || peek(p,t)!=null) return available;
+        try {
+            File root=app.getExternalFilesDir(null);
+            if(root==null) return available;
+            java.net.URL source=MatchdayFeed.source(new File(root,"matchday"));
+            if(source==null) return available;
+            MatchdayFeed.refresh(MatchdayFeed.cache(app),t+"_"+id(p),p.start,
+                    name -> MatchdayFeed.open(new java.net.URL(source,name)));
+            return read(app,p,t);
+        } catch(Exception ignored) { return available; }
+    }
+
     /** Worker thread only. The descriptor points at a versioned, immutable season/theme/event/kit pair. */
     static Plate read(Context app, ComingUp.Panel p, PosterTheme theme) {
         Plate hit=peek(p,theme);
