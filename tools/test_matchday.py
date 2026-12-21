@@ -16,6 +16,37 @@ def side(key):
 
 
 class PosterJobs(unittest.TestCase):
+    def test_visual_guide_and_separate_competition_credit(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from matchday_service import prepare
+        from matchday_render import references
+        self.fixture["styleReferences"] = {t: t+".jpg" for t in LAYOUT}
+        self.fixture["competitionSponsors"] = ["Partner A", "Partner B"]
+        for team in self.fixture["sides"]:
+            for player in team["roster"]:
+                player["reference"]=player["id"]+".png"
+        with tempfile.TemporaryDirectory() as folder:
+            for theme in LAYOUT:
+                self.fixture["theme"]=theme
+                _,_,meta,prompt,ratio=plan(self.fixture)
+                job,_=prepare(Path(folder),self.fixture)
+                spec=json.loads((job/"request.json").read_text())
+                self.assertIn(theme+".jpg",[name for _,name in references(spec)])
+                self.assertNotIn("Partner A",prompt)
+                if theme=="MONOCHROME_FACEOFF":
+                    self.assertEqual("Partner A • Partner B",meta["sponsorLine"])
+                else:
+                    self.assertNotIn("sponsorLine",meta)
+                if theme=="EDITORIAL_CHESTERFIELD":
+                    self.assertEqual((4,5),ratio)
+                    self.assertIn("one sofa",prompt)
+                    self.assertEqual([1,1],[len(x["subjects"]) for x in spec["sides"]])
+        self.fixture["styleReferences"][theme]="../bad.png"
+        with self.assertRaises(ValueError):
+            plan(self.fixture)
+
     def setUp(self):
         now = int(time.time()*1000)
         self.a, self.b = side("left"), side("right")

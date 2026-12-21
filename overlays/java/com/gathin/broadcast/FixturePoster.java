@@ -67,6 +67,7 @@ public final class FixturePoster {
         public String kit = "home";
         public Bitmap crest;
         public final Player[] players = {new Player(), new Player()};
+        public final Player third = new Player(); // Optional collage slot, outside legacy four-player checks.
     }
 
     /** What the poster shows: both sides, the ground (its name and picture: null for the night sky), the competition. */
@@ -87,6 +88,8 @@ public final class FixturePoster {
         /** Its own pictures let go (the poster made from it keeps copies of what it needs). */
         public void recycle() {
             for (Side s : new Side[]{home, away}) {
+                free(s.third.photo);
+                s.third.photo = null;
                 free(s.crest);
                 s.crest = null;
                 for (Player p : s.players) {

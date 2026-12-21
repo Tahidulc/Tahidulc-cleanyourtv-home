@@ -483,7 +483,7 @@ public final class FixturePosters {
         boolean needsPeople = !supplied && style != PosterTheme.EDITORIAL_CHESTERFIELD;
         boolean ground = style == null || style == PosterTheme.SPLIT_PANEL_CHIAROSCURO
                 || style == PosterTheme.STADIUM_RIVALRY;
-        int count = style == null || style == PosterTheme.SPLIT_PANEL_CHIAROSCURO
+        int count = style == PosterTheme.DIAGONAL_SIX_SLICE ? 3 : style == null || style == PosterTheme.SPLIT_PANEL_CHIAROSCURO
                 || style == PosterTheme.MONOCHROME_FACEOFF ? 2 : 1;
         if (needsPeople && md.confirmed && in.fotmob != null) {
             try {
@@ -499,12 +499,12 @@ public final class FixturePosters {
             List<Starter> roster = new ArrayList<>();
             String url = rosterUrl(in.espnLeague, clubId);
             if (needsPeople && !url.isEmpty()) roster = roster(w.json(url));
-            // the players in their order (never the goalkeeper), each tried until two have a perfect photo
+            // the players in their order (never the goalkeeper), each tried until all requested slots have a usable photo
             List<Starter> picks = choose(away ? in.awayLineup : in.homeLineup, captains(fm, away), roster, TRIES);
             int got = 0;
             for (Starter who : picks) {
                 if (!needsPeople || got >= count) break;
-                FixturePoster.Player p = side.players[got];
+                FixturePoster.Player p = got==2 ? side.third : side.players[got];
                 for (String[] f : preferKit(w.photos(who, club, clubId), side.kit)) {
                     Bitmap b = w.picture(f[0], PHOTO_PX);
                     if (b == null) continue;

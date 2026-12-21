@@ -16,6 +16,33 @@ import static org.junit.Assert.*;
 @Config(sdk = 34, application = Application.class, manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class MatchdayRenderTest {
+    @Test public void diagonalBadgesAndLocalizedFixtureBlock() {
+        ComingUp.Panel p=new ComingUp.Panel();
+        p.key="fixture:six";
+        p.start=1800000000000L;
+        p.home="A"; p.away="B";
+        p.homeCrest="home"; p.awayCrest="away"; p.compLogo="league";
+        Bitmap square=Bitmap.createBitmap(50,50,Bitmap.Config.ARGB_8888);
+        square.eraseColor(0xff00ff00);
+        for(int phase=0;phase<3;phase++) {
+            p.half=phase==1; p.over=phase==2;
+            p.channel="First feed";
+            Bitmap a=MatchdayPosterCard.card(RuntimeEnvironment.getApplication(),p,
+                    "DIAGONAL_SIX_SLICE",1000f/ComingUpArt.W,0,false,(url,w,h)->square);
+            assertEquals(0xff00ff00,a.getPixel(110,114));
+            assertEquals(0xff00ff00,a.getPixel(913,81));
+            assertEquals(0xff00ff00,a.getPixel(879,1150));
+            p.channel="Second feed";
+            Bitmap b=MatchdayPosterCard.card(RuntimeEnvironment.getApplication(),p,
+                    "DIAGONAL_SIX_SLICE",1000f/ComingUpArt.W,0,false,(url,w,h)->square);
+            assertEquals(p.over,a.sameAs(b));
+            for(int y=0;y<1198;y+=7) for(int x=0;x<1000;x+=7)
+                assertEquals(a.getPixel(x,y),b.getPixel(x,y));
+            a.recycle(); b.recycle();
+        }
+        square.recycle();
+        assertEquals(1.25f,PosterTheme.EDITORIAL_CHESTERFIELD.height(),0);
+    }
     @Test public void referenceAnchorsAndInlineLogo() {
         Application app=RuntimeEnvironment.getApplication();
         ComingUp.Panel p=new ComingUp.Panel();

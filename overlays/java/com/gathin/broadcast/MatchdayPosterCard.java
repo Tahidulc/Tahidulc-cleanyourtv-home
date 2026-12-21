@@ -263,13 +263,51 @@ public final class MatchdayPosterCard {
         cv.restore();
     }
 
+    private void diagonal(Canvas cv,FixturePoster.Model m,float k,float pad) {
+        // The dividing line runs from (0, .69) to (1, .31). Side B leads from the right.
+        grad(cv,0,0,1000,h,0xffefeeeb,0xffd4d4d4,0xfff6f5f3);
+        for(int side=0;side<2;side++) {
+            int color=side==0?a:b;
+            float sign=side==0?1:-1;
+            FixturePoster.Side team=m==null?null:side==0?m.home:m.away;
+            Bitmap lead=team==null?null:team.players[0].photo;
+            if(team==null) {
+                ComingUpPhotos.Found photo=ComingUpPhotos.found(p,side==1);
+                if(ComingUpPhotos.usable(ComingUpPhotos.sideKey(p,side==1),photo))
+                    lead=ComingUpPhotos.half(photo,side==1,k,pad);
+            }
+            cv.save();
+            if(side==1) cv.rotate(180,500,h/2);
+            path.reset();
+            path.moveTo(0,0); path.lineTo(1000,0); path.lineTo(1000,h*.31f); path.lineTo(0,h*.69f); path.close();
+            cv.clipPath(path);
+            grad(cv,0,0,1000,h*.69f,0x00ffffff,(color&0xffffff)|0x77000000,color);
+            pen.setColor(0xddffffff);
+            pen.setStrokeWidth(6);
+            for(int n=0;n<3;n++) cv.drawLine(215+238*n,0,620+238*n,860,pen);
+            cv.restore();
+            for(int slot=2;slot>=0;slot--) {
+                Bitmap photo=slot==0?lead:team==null?null:slot==1?team.players[1].photo:team.third.photo;
+                float centre=500+sign*(slot==0?-275:slot==1?-45:140);
+                float w=slot==0?462:300;
+                float y=side==0?(slot==0?.09f:slot==1?.123f:.046f):(slot==0?.23f:slot==1?.52f:.55f);
+                float bottom=side==0?(slot==0?.79f:slot==1?.52f:.43f):.94f;
+                portrait(cv,photo,centre-w/2,h*y,w,h*(bottom-y),color);
+            }
+        }
+        pen.setStrokeWidth(6);
+        pen.setColor(WHITE);
+        cv.drawLine(0,h*.69f,1000,h*.31f,pen);
+    }
+
     private void background(Canvas cv,FixturePoster.Model m,float k,float pad) {
         if(art.base!=null) {
             box.set(0,0,1000,h);
             cv.drawBitmap(art.base,null,box,pen);
-            if(theme==EDITORIAL_CHESTERFIELD) {
-                grad(cv,0,0,1000,h*.425f,0xbdf2f0ec,0xb0f2f0ec,0xb0f2f0ec,0xa6f2f0ec,0x00f2f0ec);
-            }
+            return;
+        }
+        if(theme==DIAGONAL_SIX_SLICE) {
+            diagonal(cv,m,k,pad);
             return;
         }
         boolean derby=theme==STADIUM_RIVALRY;
@@ -331,16 +369,11 @@ public final class MatchdayPosterCard {
         }
         if(theme==SPLIT_PANEL_CHIAROSCURO && m!=null && m.stadium!=null)
             portrait(cv,m.stadium,0,h*.7f,1000,h*.3f,a);
-        if(theme==NEON_ENERGY_BEAM || theme==DIAGONAL_SIX_SLICE) {
-            boolean neon=theme==NEON_ENERGY_BEAM;
+        if(theme==NEON_ENERGY_BEAM) {
             pen.setColor(WHITE);
-            pen.setStrokeWidth(neon?8:5);
-            if(neon) {
-                cv.drawLine(500,0,500,h,pen);
-                for(int n=0;n<8;n++) glow(cv,500,n*140,108,0x88ffffff);
-            } else {
-                for(int n=1;n<=5;n++) cv.drawLine(n*167+110,0,n*167-110,h,pen);
-            }
+            pen.setStrokeWidth(8);
+            cv.drawLine(500,0,500,h,pen);
+            for(int n=0;n<8;n++) glow(cv,500,n*140,108,0x88ffffff);
         }
         if(theme==SPLIT_GRUNGE_PROFILE || mono || sofa) {
             for(int j=0;j<220;j++) {
@@ -527,9 +560,30 @@ public final class MatchdayPosterCard {
         String result=pre ? when : (score.isEmpty()?"":score+"  •  ")+(ft?"FT":ht?"HT":first(p.status,"LIVE"));
         String schedule=pre ? day+", "+date+"   •   "+when+" "+label : state;
         if(ft && x>=0 && y>=0 && x!=y) glow(cv,x>y?150:850,h*.52f,400,0x42ffcc6a);
-        if(theme!=EDITORIAL_CHESTERFIELD && theme!=STADIUM_RIVALRY) grad(cv,0,h*.78f,1000,h,0x00000000,0xb0000000);
+        if(theme!=EDITORIAL_CHESTERFIELD && theme!=STADIUM_RIVALRY && theme!=DIAGONAL_SIX_SLICE) grad(cv,0,h*.78f,1000,h,0x00000000,0xb0000000);
         pen.setShadowLayer(6,0,2,0x66000000);
         switch(theme) {
+            case DIAGONAL_SIX_SLICE:
+                pen.clearShadowLayer();
+                glow(cv,230,h*.966f,390,0xeff6f4f0);
+                grad(cv,0,h*.887f,495,h,0x00f2f0ed,0xe0f2f0ed,0xfff2f0ed);
+                image(cv,left,110,h*.091f,88,114,0);
+                image(cv,mark,913,h*.065f,86,86,0);
+                image(cv,right,879,h*.92f,99,103,0);
+                String pair=home.isEmpty() || away.isEmpty()?versus:home+" — "+away;
+                text(cv,pair,251,.943f,380,22,INK,BOLD,.055f);
+                fill(cv,INK,61,h*.947f,441,h*.947f+1.4f);
+                String timing=pre?(day+", "+date+(when.isEmpty()?"":"  •  "+when+" "+zone)):result;
+                text(cv,timing,251,.96f,370,14,INK,BOLD,.04f);
+                String feed=ft?"":upper(p.channel);
+                if(badge!=null && !ft && feed.isEmpty()) {
+                    text(cv,venue,207,.971f,260,12,INK,BOLD,.055f);
+                    image(cv,badge,389,h*.968f,81,15,contrastTint(badge,INK));
+                } else {
+                    text(cv,venue+(venue.isEmpty() || feed.isEmpty()?"":"  •  ")+feed,
+                            251,.971f,370,12,INK,BOLD,.055f);
+                }
+                break;
             case STADIUM_RIVALRY:
                 rivalry(cv,pre,ft,score,result,ht || ft ? state : first(p.status,state));
                 break;
@@ -544,9 +598,9 @@ public final class MatchdayPosterCard {
                 else image(cv,right,500,h*.37f,112,110,WHITE);
                 line(cv,pre?"VS":score.isEmpty()?state:score,.296f,184,29,fight?0xffd82237:WHITE);
                 grad(cv,0,h*.595f,1000,h*.759f,0x00ffffff,0xaff0f4ff,0xf8ffffff,0x00ffffff);
-                image(cv,mark,500,h*.645f,140,65,0);
-                line(cv,schedule,.693f,940,27,INK);
-                channel(cv,"LIVE ON",.725f,24,INK,ft,false);
+                image(cv,mark,500,h*.65f,100,46,0);
+                line(cv,schedule,.699f,930,22,INK);
+                channel(cv,"LIVE ON",.724f,17,INK,ft,false);
                 font(16,BOLD,0,WHITE);
                 float venueWidth=Math.min(405,pen.measureText(venue));
                 text(cv,venue,76+venueWidth/2,.956f,405,16,WHITE,BOLD,0);
@@ -588,8 +642,8 @@ public final class MatchdayPosterCard {
                 text(cv,ht?"TIME":ft?"FULL TIME":day,500,.249f,98,33,CREAM,tall,0);
                 if(!ft && (!clean(p.channel).isEmpty() || badge!=null)) {
                     text(cv,"LIVE ON",500,.271f,98,34,CREAM,tall,0);
-                    if(badge!=null) image(cv,badge,500,.284f*h,97,24,contrastTint(badge,WHITE));
-                    else text(cv,upper(p.channel),500,.288f,97,17,CREAM,tall,0);
+                    if(!clean(p.channel).isEmpty()) text(cv,upper(p.channel),500,.287f,98,21,CREAM,tall,0);
+                    else image(cv,badge,500,.282f*h,97,24,CREAM);
                 }
                 glow(cv,500,h*.774f,358,0xad9e5015);
                 text(cv,upper(p.comp)+(round.isEmpty()?"":" • "+round),500,.71f,810,24,CREAM,tall,.09f);
@@ -603,22 +657,29 @@ public final class MatchdayPosterCard {
                 }
                 pen.clearShadowLayer();
                 image(cv,mark,500,h*.905f,160,79,CREAM);
-                text(cv,pre?when+" "+zone:result,500,.955f,310,25,CREAM,tall,0);
+                text(cv,pre?when+" "+zone:result,500,.949f,310,25,CREAM,tall,0);
                 font(23,tall,0,CREAM);
                 String anchor=venue+(city.isEmpty()?"":venue.isEmpty()?city:" / "+city);
                 float span=Math.min(307,pen.measureText(anchor));
-                text(cv,anchor,26+span/2,.955f,307,23,CREAM,tall,0);
+                text(cv,anchor,26+span/2,.949f,307,23,CREAM,tall,0);
+                String partners=upper(art.sponsors);
+                font(23,tall,0,CREAM);
+                float partnerWidth=Math.min(307,pen.measureText(partners));
+                text(cv,partners,974-partnerWidth/2,.949f,307,23,CREAM,tall,0);
                 break;
             case EDITORIAL_CHESTERFIELD:
                 pen.clearShadowLayer();
                 // Keep the full editorial header above the seated subjects at 49%.
+                boolean football="football".equals(p.sport) || "soccer".equals(p.sport);
+                grad(cv,0,0,1000,h*.46f,0x98f2f0ec,0xaaf2f0ec,0x91f2f0ec,0x00f2f0ec);
                 String competition=upper(p.comp);
                 font(41,BOLD,.005f,INK);
                 float titleWidth=Math.min(745,pen.measureText(competition));
-                float iconWidth=mark==null?0:Math.min(130,46f*mark.getWidth()/mark.getHeight());
+                float iconHeight=football?55:46;
+                float iconWidth=mark==null?0:Math.min(130,iconHeight*mark.getWidth()/mark.getHeight());
                 float gap=iconWidth>0 && titleWidth>0?17:0;
-                image(cv,mark,500-(titleWidth+gap)/2,h*.105f,iconWidth,46,0);
-                text(cv,competition,500+(iconWidth+gap)/2,.118f,745,41,INK,BOLD,.005f);
+                image(cv,mark,500-(titleWidth+gap)/2,h*(football?.112f:.105f),iconWidth,iconHeight,football?INK:0);
+                text(cv,competition,500+(iconWidth+gap)/2,football?.124f:.118f,745,41,INK,BOLD,.005f);
                 if(!pre) {
                     line(cv,versus,.207f,860,48,INK);
                     line(cv,result,.294f,860,76,INK);
@@ -632,8 +693,8 @@ public final class MatchdayPosterCard {
                     text(cv,"V",500,.266f,90,86,0xffbe152f,BOLD,0);
                 }
                 text(cv,schedule,500,.369f,915,35,INK,Typeface.DEFAULT,0);
-                text(cv,venue,500,.401f,888,33,0xff9e1932,ITALIC,.01f);
-                channel(cv,"LIVE ON",.429f,25,INK,ft,false);
+                text(cv,venue,500,.401f,888,football?36:33,0xff9e1932,ITALIC,.01f);
+                channel(cv,"LIVE ON",.433f,football?28:25,INK,ft,false);
                 break;
             default:
                 boolean top=theme==ARENA_SPOTLIGHT_DUEL || theme==NEON_ENERGY_BEAM;

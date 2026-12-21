@@ -45,7 +45,7 @@ public final class MatchdayPlates {
     static final class Plate {
         Bitmap base, mark;
         int home, away;
-        String city = "", round = "", title = "", venue = "", left = "", right = "";
+        String sponsors = "", city = "", round = "", title = "", venue = "", left = "", right = "";
         long until = System.currentTimeMillis() + 60000L;
     }
 
@@ -199,6 +199,7 @@ public final class MatchdayPlates {
             a.venue = j.optString("venue");
             a.title = j.optString("title");
             a.round = j.optString("round");
+            a.sponsors = j.optString("sponsorLine");
             a.left = j.optString("left");
             a.right = j.optString("right");
             a.until = Math.min(j.getLong("expires"), now + 900000L);

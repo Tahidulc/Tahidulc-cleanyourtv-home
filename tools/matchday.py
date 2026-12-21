@@ -11,14 +11,14 @@ from PIL import Image
 
 LAYOUT = {
     "STADIUM_RIVALRY": "Portrait 883:1152 cinematic football poster. Dark charcoal negative space over upper 29%. Dim left/right kit-colour bokeh, actual floodlit host stadium, stands behind shoulders at 50-74% height, dark pitch below. Two giant back-to-back three-quarter upper-body portraits facing slightly out, looking back at camera. Natural dramatic skin lighting and split rim highlights. Heads start at 31%, eyes at 45%, faces near x=20% and 80%, shoulders overlap near x=50% y=73%, bodies bleed through bottom. Leave x=44-56% clear from y=33-61% for native crest stack. No graphic elements.",
-    "SPLIT_PANEL_CHIAROSCURO": "Upper 70% five equal vertical columns. Two eye-aligned half faces in each outer pair of columns, bronze skin midtones, directional chiaroscuro, diagonal streaks, light film grain. Empty middle fifth. White mist near 69%, actual host venue floodlit night aerial below.",
-    "SPLIT_GRUNGE_PROFILE": "Cracked concrete split down exact centre, distressed peeling seam. Huge back-to-back profiles flush to seam, left faces LEFT, right faces RIGHT. Deep shadows, intense corresponding kit duotone including hair, skin and collar. Visors and visible eyes on helmets.",
-    "MONOCHROME_FACEOFF": "Inward-facing giant profiles on edges. Monochrome charcoal, burnt amber rim, torn edges. Two smaller supporting teammates behind flanking centre gap, or octagon haze only for combat. Leave central tenth clear for overlay, lower third dark, no spine drawn.",
+    "SPLIT_PANEL_CHIAROSCURO": "Upper 70% five equal vertical columns. Two eye-aligned half faces in each outer pair of columns, bronze skin midtones, directional chiaroscuro, diagonal streaks, light film grain. Empty middle fifth. Eyes align at 24% height, shoulders through 65%. White mist near 69%, actual host venue floodlit night aerial at 75-100%, dark bottom margin for labels.",
+    "SPLIT_GRUNGE_PROFILE": "Cracked concrete split down exact centre, distressed peeling seam. Huge back-to-back profiles flush to seam, left faces LEFT, right faces RIGHT. Deep shadows, intense corresponding kit duotone including hair, skin and collar. Eyes level at 40%, hair starts near 14%, necks meet the seam, mouths near 54%. Leave the central lockup and footer to the app. Visors and visible eyes on helmets.",
+    "MONOCHROME_FACEOFF": "Inward-facing giant profiles on edges. Monochrome charcoal, burnt amber rim, torn edges. Two smaller supporting teammates behind flanking centre gap, or octagon haze only for combat. Leave central tenth clear for overlay, eyes at 26%, noses terminate at x36% and x64%, supporting heads begin at y45%, lower third dark, no spine drawn.",
     "NEON_ENERGY_BEAM": "Two intense torso action poses flanking luminous vertical blended centre beam, angled metallic bars in side colours. Clear dark upper and lower margins.",
     "BOKEH_TIERED_COLLAGE": "Dual colour stadium bokeh, three tiers of three stars per side, leads largest, two teammates receding each side, quiet lower third.",
-    "DIAGONAL_SIX_SLICE": "Six angled editorial slices, three players per side on team-tinted grounds, crisp white diagonal dividers, quiet lower third.",
+    "DIAGONAL_SIX_SLICE": "Single 4:5 editorial collage. Distressed off-white paper, subtle halftone and angled speed lines. White dividing seam rises from left y69% to right y31%. Above the seam the three home players have face centres (22%,20%), (46%,21%), (62%,11%), the largest shouting on the left. Below it the away trio have face centres (77%,34%), (44%,59%), (27%,65%), largest celebrating on the right. Two white down-right sloping dividers per side pass BEHIND heads and hands. Leave upper corners and bottom right clear for crests, fade the lower left to ivory paper at 91% height for the fixture block.",
     "ARENA_SPOTLIGHT_DUEL": "Moody arena, duel of two full-body opposing stars, overhead volumetric spotlights, hazy court reflections, quiet top and bottom.",
-    "EDITORIAL_CHESTERFIELD": "Weathered off-white plaster wall with hairline cracks. Upper 48% completely empty, including hair. Heads begin at 49% height. Two athletes seated on tufted leather Chesterfield split exactly in half by kit colours. Realistic shadows and feet.",
+    "EDITORIAL_CHESTERFIELD": "Weathered off-white plaster wall with hairline cracks. Exactly ONE 4:5 poster, one continuous room, one sofa, two people. Never a triptych, contact sheet, or split into separate cards. Use just one pairing even when the style guide compares several. Upper 49% empty, heads begin at 51%, shoe soles at 92%, centre seam x50%, seat arms at x4% and x96%. Two athletes seated on tufted leather Chesterfield split exactly in half by kit colours. Realistic shadows and feet.",
 }
 
 
@@ -110,7 +110,22 @@ def plan(f):
               + " Respect these left and right references: " + json.dumps(desc, sort_keys=True, ensure_ascii=False))
     if theme in ("SPLIT_PANEL_CHIAROSCURO", "STADIUM_RIVALRY"):
         prompt += " Venue: " + f["venue"] + " " + f["venueReference"]
+    guides = f.get("styleReferences", {})
+    require(isinstance(guides, dict), "expected styleReferences object")
+    style = guides.get(theme)
+    if style:
+        require(isinstance(style,str) and re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,140}\.(png|jpg|jpeg|webp)",style), "invalid style reference")
+        prompt += (" Layout guide " + style + " controls lighting, framing, pose and negative space only. "
+                   "Replace every pictured subject, kit and venue using the selected fixture inputs. "
+                   "Do not reproduce the guide's lettering, free-standing emblems, central graphics, "
+                   "scores, captions or channel badges. Render exactly one full-bleed artwork plate.")
+    credits = f.get("competitionSponsors", []) if theme=="MONOCHROME_FACEOFF" else []
+    require(isinstance(credits,list) and len(credits)<=4 and all(
+        isinstance(x,str) and x.isprintable() and 0<len(x.strip())<=40 for x in credits),
+        "expected a verified list of competition sponsors")
     meta = {k: f.get(k, "") for k in ("city", "venue", "round", "title", "start", "expires")}
+    if credits:
+        meta["sponsorLine"] = " • ".join(dict.fromkeys(x.strip() for x in credits))
     meta.update(season=season, left=left["name"], right=right["name"],
                 homeKit=token(home["id"]), awayKit=token(away["id"]),
                 home=home["primary"], away=away["primary"])

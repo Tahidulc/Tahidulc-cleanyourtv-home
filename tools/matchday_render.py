@@ -23,6 +23,8 @@ def references(job):
         yield position + " uniform", side["kit"]["uniformReference"]
         for mark in side["kit"]["branding"]:
             yield position + " " + mark["placement"] + " " + mark["name"], mark["reference"]
+    if job.get("styleReference"):
+        yield "composition guide only, exclude all overlays", job["styleReference"]
     if "venueReference" in job:
         yield "host venue", job["venueReference"]
 

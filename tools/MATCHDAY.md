@@ -59,3 +59,11 @@ Start with one fixture and specify its theme. Omitting the theme can request nin
     python tools/matchday_service.py /path/to/studio --once --renderer tools/matchday_render.py
 
 The renderer writes a private candidate only. A failed request leaves renderer.failed in the job folder. Check billing and the failure before clearing that flag for another attempt. Inspect the image, especially sponsor lettering, faces, edges and header clearance. Follow the approval process above before serving it. A public HTTPS mirror and a maintained fixture source remain separate requirements. No API call is made by the offline tests.
+
+## Fixture-specific reference layouts
+
+An optional private studio file styles.json maps each theme enum to one immutable local image filename in references/. The queue selects one guide for the requested theme. A fixture can override this map with styleReferences or disable guides with an empty object. Update the filename when replacing a guide. The configured renderer sends the selected guide along with the photos to the image provider when enabled. Keep approved source material private, outside the published directory and APKs.
+
+The sofa comparison board shows three alternative pairings. Each job produces one 4:5 card, one sofa and one pair of athletes. Review drafts for extra panels and lettering. The diagonal collage uses three athletes on each side. Its top-left home crest, top-right competition emblem, bottom-right away crest and lower-left match details are native overlays. The bronze layout accepts an optional competitionSponsors array of verified display names. The Android footer omits this line when the fixture has no supplied credits. Changing credits alone reuses the artwork.
+
+Run a local preview with no generation or publishing credentials by running python tools/matchday_service.py studio --once after adding fresh verified fixture JSON to studio/fixtures/. The private job description records the guide filename. A new job still requires current player, kit and venue inputs and review before publication.

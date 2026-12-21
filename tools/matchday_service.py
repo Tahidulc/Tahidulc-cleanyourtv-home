@@ -73,6 +73,9 @@ def prepare(root, fixture, renderer=None):
     spec = job / "request.json"
     request = dict(index=index, stem=stem, ratio=ratio, prompt=prompt)
     request["sides"] = subjects(fixture)
+    style = fixture.get("styleReferences", {}).get(fixture["theme"])
+    if style:
+        request["styleReference"] = style
     if fixture["theme"] in ("SPLIT_PANEL_CHIAROSCURO", "STADIUM_RIVALRY"):
         request["venueReference"] = fixture["venueReference"]
     if fixture["theme"] == "EDITORIAL_CHESTERFIELD":
@@ -112,11 +115,20 @@ def prepare(root, fixture, renderer=None):
 
 def scan(root, renderer=None):
     # Only locally provisioned snapshots can create jobs. The HTTP origin has no write endpoint.
+    defaults = root / "styles.json"
+    try:
+        guides = json.loads(read_file(defaults, 16384)) if defaults.exists() else {}
+        if not isinstance(guides, dict) or set(guides) - set(LAYOUT):
+            raise ValueError("expected theme names in styles.json")
+    except (OSError, ValueError) as error:
+        print("styles.json", error, file=sys.stderr)
+        return
     for path in sorted((root / "fixtures").glob("*.json")):
         try:
             fixture = json.loads(path.read_text(encoding="utf8"))
             if not isinstance(fixture, dict):
                 raise ValueError("expected fixture object")
+            fixture.setdefault("styleReferences", guides)
             styles = [fixture["theme"]] if "theme" in fixture else LAYOUT
             for style in styles:
                 try:
