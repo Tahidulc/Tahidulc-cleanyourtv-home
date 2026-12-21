@@ -1,5 +1,6 @@
 package com.gathin.broadcast;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -74,6 +75,26 @@ public class WornTest {
         int[] apart = Worn.pick(null, 0xFFC8102E, 0, 0xFF144992, 0xFFFFFFFF);
         assertEquals(0xFF144992, apart[2]);
         assertEquals(0xFFFFFFFF, apart[3]);
+    }
+
+    @Test
+    public void kitClashIsJudgedByHowTheColoursLook() {
+        // Arsenal's red against Manchester United's red: the same colour on a TV (delta E under 28), so United change,
+        // into their royal blue second colour.
+        assertTrue(Worn.deltaE(0xFFEF0107, 0xFFDA291C) < Worn.KIT_CLASH_DE);
+        int[] c = Worn.pick(null, 0xFFEF0107, 0xFFFFFFFF, 0xFFDA291C, 0xFF0047AB);
+        assertEquals(0xFF0047AB, c[2]);
+        assertArrayEquals(new String[]{"home", "away"}, Worn.types(null, 0xFFEF0107, 0xFFFFFFFF, 0xFFDA291C, 0xFF0047AB));
+        // Red against royal blue, and white against black: far apart, no change.
+        assertTrue(Worn.deltaE(0xFFEF0107, 0xFF0047AB) > 60);
+        assertTrue(Worn.deltaE(0xFFFFFFFF, 0xFF000000) > 99);
+        // White against off-white: a clash.
+        assertTrue(Worn.deltaE(0xFFFFFFFF, 0xFFF8F8FF) < 5);
+        // CIELAB of white is L 100, a 0, b 0.
+        double[] w = Worn.lab(0xFFFFFFFF);
+        assertEquals(100, w[0], 0.01);
+        assertEquals(0, w[1], 0.01);
+        assertEquals(0, w[2], 0.01);
     }
 
     @Test

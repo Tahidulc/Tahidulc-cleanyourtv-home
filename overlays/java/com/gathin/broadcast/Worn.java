@@ -174,8 +174,15 @@ public final class Worn {
 
     // ---- the colours to show ----------------------------------------------------------------------------------------
 
-    /** How near two colours may be before the away side changes (0 to 441, as the line-ups' kit rule). */
+    /** How near two colours may be before a second colour is used for contrast (0 to 441, as the line-ups' kit rule). */
     static final int CLASH = 120;
+
+    /**
+     * How near the two sides' kits may look before the away side changes (CIELAB delta E, CIE76): under 28 they read as
+     * the same colour on a TV (Arsenal's red and Manchester United's red), so the away side wears its change kit. The
+     * same rule as the poster worker's FixtureKitResolver, so the posters and the boards agree.
+     */
+    public static final double KIT_CLASH_DE = 28;
 
     /** Pure: how far apart two colours are, straight across red, green and blue (0 to 441). */
     public static double distance(int a, int b) {
@@ -183,18 +190,43 @@ public final class Worn {
         return Math.sqrt(dr * dr + dg * dg + db * db);
     }
 
+    /** Pure: CIELAB (D65) of an opaque sRGB colour, {L, a, b}. */
+    public static double[] lab(int c) {
+        double r = linear(((c >> 16) & 0xFF) / 255.0), g = linear(((c >> 8) & 0xFF) / 255.0), b = linear((c & 0xFF) / 255.0);
+        double x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047;
+        double y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b;
+        double z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883;
+        double fx = labF(x), fy = labF(y), fz = labF(z);
+        return new double[]{116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)};
+    }
+
+    private static double linear(double v) {
+        return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    }
+
+    private static double labF(double t) {
+        return t > 216.0 / 24389 ? Math.cbrt(t) : (24389.0 / 27 * t + 16) / 116;
+    }
+
+    /** Pure: how different two colours look, CIELAB delta E (CIE76): about 2 is just visible, over 28 clearly apart. */
+    public static double deltaE(int a, int b) {
+        double[] p = lab(a), q = lab(b);
+        double dl = p[0] - q[0], da = p[1] - q[1], db = p[2] - q[2];
+        return Math.sqrt(dl * dl + da * da + db * db);
+    }
+
     /**
      * Pure: each side's {colour, second colour} for the game, {homeFirst, homeSecond, awayFirst, awaySecond}: the kit it
      * wears when ESPN names one (its second colour, else the club's), else the club's colours; when neither side's kit
-     * is named and the away club's colour clashes with the home one's, its second colour (else white, or navy against a
-     * light home side). 0 stays 0 (unknown).
+     * is named and the away club's colour clashes with the home one's (delta E under KIT_CLASH_DE), its second colour
+     * (else white, or navy against a light home side). 0 stays 0 (unknown).
      */
     public static int[] pick(Kit[] kits, int homeClub, int homeAlt, int awayClub, int awayAlt) {
         Kit h = kits == null ? null : kits[0], a = kits == null ? null : kits[1];
         int hf = h != null ? h.body : homeClub, hs = h != null ? (h.trim != 0 ? h.trim : homeAlt) : homeAlt;
         int af = a != null ? a.body : awayClub, as = a != null ? (a.trim != 0 ? a.trim : awayAlt) : awayAlt;
-        if (a == null && hf != 0 && af != 0 && distance(hf, af) < CLASH) {
-            if (awayAlt != 0 && distance(hf, awayAlt) >= CLASH) {
+        if (a == null && hf != 0 && af != 0 && deltaE(hf, af) < KIT_CLASH_DE) {
+            if (awayAlt != 0 && deltaE(hf, awayAlt) >= KIT_CLASH_DE) {
                 af = awayAlt;
                 as = awayClub;
             } else {
