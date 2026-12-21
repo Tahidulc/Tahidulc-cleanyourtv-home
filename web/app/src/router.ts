@@ -15,6 +15,9 @@ import { player } from "./screens/player";
 import { settings } from "./screens/settings";
 import { search } from "./screens/search";
 import { comingSoon } from "./screens/placeholder";
+import { sports } from "./screens/sports";
+import { game } from "./screens/game";
+import { team } from "./screens/team";
 import { store } from "./data/store";
 import { inMini } from "./player/mini";
 
@@ -28,7 +31,9 @@ const SCREENS: Record<string, ScreenDef> = {
   search,
   movies: comingSoon("movies", "Movies", "Films from your playlist and your sources, with posters and details."),
   shows: comingSoon("shows", "TV Shows", "Series from your playlist and your sources, by season and episode."),
-  sports: comingSoon("sports", "Sports", "Today's games, scores and the channels showing them."),
+  sports,
+  game,
+  team,
   mylist: comingSoon("mylist", "My List", "The films and shows you keep for later."),
 };
 

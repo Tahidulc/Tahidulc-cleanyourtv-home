@@ -136,6 +136,38 @@ Nothing is remuxed or transcoded: a codec the browser can't decode (some HEVC, A
   other host names (against DNS rebinding), so a web page you visit can't use it as a proxy.
 - Tests and fixtures use made-up hosts only (`example.invalid`, `192.168.1.50`, and a fake provider on 127.0.0.1).
 
+### Sports and the scoreboard
+
+The Sports tab, the match centre and a club's page, and the TV app's scoreboard over live TV (its `BoardLayer` with the
+graphics of `overlays/java/com/gathin/broadcast/`), drawn in canvases over the video wherever it plays: the player, the
+Mac mini player and the picture-in-picture window (a browser's own video PiP can't carry anything over it).
+
+```
+shared/sports.ts        the games, the match centre, a club's page and the board's settings, as the UI sees them
+server/src/sports/      espn.ts (ESPN's scoreboards, summaries, tables, schedules, rosters; read and cached),
+                        matching.ts (a game's channels in the family's list, 4K first; the game on a channel),
+                        sky.ts (Sky's guide, as tvapp sports/Channels.java), feed.ts (today), routes.ts
+app/src/screens/        sports.ts (#/sports), game.ts (#/game/<league>/<id>), team.ts (#/team/<league>/<id>)
+app/src/sports/         overlay.ts (the game on the channel in step with the picture, pop-ups, line-ups, the strip
+                        before kick-off, half and full time, Coming up), board.ts (the six stacked looks, Sky Ribbon,
+                        Broadcast Bar), gfx.ts (pop-ups, line-ups bar, strip, cards, poster), clock.ts, geometry.ts
+                        and colours.ts (pure, tested in app/test), sfx.ts (the TV's own sounds, overlays/src/sfx),
+                        panel.ts (the settings: M or Board in the player), cards.ts (Home's row, Search's source)
+```
+
+| Route | |
+|---|---|
+| `GET /api/sports/today` | Today's games across sports, live first, each with the family's channels; Coming up |
+| `GET /api/sports/game?league=&id=` | A game's match centre: events, line-ups with ESPN's photos, stats, the table |
+| `GET /api/sports/team?league=&id=` | A club's results, fixtures, table and squad |
+| `GET /api/sports/channel/<key>` | The game a channel shows now (by its name, its guide or Sky's), and why |
+| `GET /api/sports/faces?league=&home=&away=` | A player's ESPN headshot a side, for Coming up's poster |
+| `GET/PUT /api/sports/prefs` | The scoreboard's settings (`sports.json`, mode 600) |
+
+Logos and photos are ESPN's, fetched at run time through `/proxy` as the TV app fetches them; none is in the
+repository. The cover over a channel's own logo is not ported. `npm run screenshots:sports -- /some/folder` checks it
+all in Chromium against a made-up ESPN (`server/test/fakeEspn.ts`: invented clubs, players and pictures).
+
 ## Checks
 
 ```sh

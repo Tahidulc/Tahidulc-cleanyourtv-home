@@ -17,6 +17,8 @@ import { minutes, range } from "../ui/time";
 import { bar, logo, progress } from "../ui/widgets";
 import type { ScreenDef } from "./screen";
 import { canGoBack } from "../router";
+import { board } from "../sports/overlay";
+import { closePanel, openPanel, panelKey, panelOpen } from "../sports/panel";
 
 const BANNER_MS = 5000;
 
@@ -34,6 +36,7 @@ export const player: ScreenDef = {
     const pipBtn = h("button.round", { title: "Picture-in-picture (P)", "data-action": "pip", hidden: !pipSupported(), onclick: () => pip() }, "PiP");
     const miniBtn = h("button.round", { title: "Mini player", "data-action": "mini", hidden: !miniSupported(), onclick: () => mini() }, "Mini");
     const muteBtn = h("button.round", { title: "Mute (U)", onclick: () => live.toggleMute() }, "Mute");
+    const boardBtn = h("button.round", { title: "Scoreboard (M)", "data-action": "scoreboard", onclick: () => openPanel(page) }, "Board");
     const controls = h(
       "div.player-controls",
       null,
@@ -42,6 +45,7 @@ export const player: ScreenDef = {
       h("button.round", { title: "Channel down", onclick: () => live.step(-1) }, "CH−"),
       h("button.round", { title: "Channel up", onclick: () => live.step(1) }, "CH+"),
       muteBtn,
+      boardBtn,
       pipBtn,
       miniBtn,
     );
@@ -141,6 +145,8 @@ export const player: ScreenDef = {
 
     const c = store.byKey.get(key);
     live.attach(stage);
+    // the scoreboard over a match on this channel (sports/overlay.ts follows the video into the mini player and PiP)
+    board.start();
     const off = live.on(drawState);
     const offStore = store.on(drawState);
     if (c) live.play(c, group ? store.list(group) : undefined);
@@ -166,11 +172,18 @@ export const player: ScreenDef = {
         off();
         offStore();
         window.clearTimeout(hideTimer);
+        closePanel();
         if (inMini()) return;
         if (inPip()) document.getElementById("video-dock")?.prepend(live.video);
         else live.stop();
       },
       onKey(k) {
+        if (panelOpen()) return panelKey(k);
+        if (k === "menu") {
+          openPanel(page);
+          return true;
+        }
+        if (board.key(k)) return true;
         if (k.startsWith("digit")) {
           typed = (typed + k.slice(5)).slice(-4);
           digits.textContent = typed;
