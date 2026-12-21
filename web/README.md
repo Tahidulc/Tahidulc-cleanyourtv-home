@@ -75,6 +75,52 @@ Guide tab has two views, the **Guide** grid and the **Channels** list.
 
 A tab playing in the background keeps playing.
 
+## Live TV
+
+Around the channel list, the guide and the player, the rest of the TV app's live side: several playlists, a channel's
+versions, channel edits, the parents' PIN, catch-up, reminders, recordings, programme pictures, profiles and Kids. The
+Guide tab's views are **Guide**, **Channels**, **Recordings**, **Reminders** and **Edit channels**; Settings has a
+**Live TV** section (with **Playlists** and **Profiles**) and **Parental control**.
+
+**M** (or the keyboard's menu key) is the remote's menu button: the options of what the remote is on. On a programme
+in the guide: Remind me, Record, Start over or Play from the archive, the programme archive, Change picture and the
+channel's options. On a channel: favourite, Record now, Quality, Rename, Hide, Merge into another channel, Lock with
+the PIN. In the player, **M** or the **⋯** button.
+
+- **Several playlists** (Settings › Playlists): more M3U or Xtream sources beside the one signed in with, listed
+  together; the same channel in two of them is one row, the other's stream standing in when one drops (the TV app's
+  `Sources`, `MergeScreen`). Show them all together or one at a time; rename one, leave it out, remove it.
+- **A channel's versions**: its SD, HD, FHD and UHD copies are one row named after the best (`Versions`). Settings
+  chooses which plays (the best there is, or the best up to UHD, FHD, HD or SD); a channel's own choice is under
+  **Quality** in its menu. One row per channel can be turned off.
+- **Edit channels**: rename (the playlist's own name kept beside it), hide, move within its category, merge, choose
+  the version that plays, change the logo; rename, hide, lock and order the categories. The channel order follows the
+  playlist, or A–Z, or the channel numbers.
+- **The guide** marks reminders (bell), recordings (red dot) and what the archive keeps (‹). Its band and the info
+  banner show the programme's picture: the guide's own, else the show's on TVMaze by its title (only the title is sent;
+  a setting turns it off), or the one chosen with **Change picture**. A guide whose times are off by a time zone can be
+  shifted. Xtream's own now and next fill in for channels the XMLTV guide has nothing for (`ShortEpg`).
+- **Catch-up** where the provider keeps an archive (Xtream `tv_archive`, M3U `catchup`, `catchup-source`,
+  `catchup-days`): OK on a programme gone by plays it; **Start over** plays the one on now from its beginning; the
+  **programme archive** lists the days kept. ← and → go back 10 s and on 30 s, CH− and CH+ five minutes. The archive's
+  address and the login stay on the server (`/api/catchup/<key>`).
+- **Reminders**: **Remind me** on a programme to come. A minute before, a card comes up over any screen: **Watch now**
+  switches to its channel, **In 5 min**, **Dismiss**. When Homefield is hidden or in the background, a notification
+  comes too (the browser's, once allowed; the Mac app's own), and clicking it switches channel. The server keeps them.
+- **Recordings**: **Record** a programme to come (from a few minutes before to a few after; Settings), or **Record now**.
+  The server records the live stream into its data folder (`recordings/<id>.ts`, mode 600) as it comes, without
+  remuxing, and plays it back as HLS of byte ranges of that file, so a recording can be watched while it is made. It
+  records while Homefield is running (the Mac app: while it is open); one whose time passed is marked missed. The TV app
+  records from the provider's archive; here a recording takes a second connection, which some providers refuse.
+- **Parental control**: a four-digit PIN (kept as a salted scrypt hash) locks channels and categories, and Settings if
+  wanted. Locked channels ask for the PIN, or are left out of the lists until it is entered. The PIN opens what is
+  locked for a while (four hours at most); **Lock now** closes it again. The server refuses a locked channel's stream
+  without it, whatever the page does.
+- **Profiles** (Who's watching?): up to five, each with its own favourites and recent channels, colour and picture.
+  With more than one, Homefield asks at the start (Settings can turn that off). A **Kids** profile gets the children's
+  categories (by their names, or chosen in its editor) on a Kids Home of its own, and nothing else: no guide, settings
+  or other tabs, and the server refuses other channels. Leaving it, and making a Kids profile, take the PIN.
+
 ## Movies and TV Shows
 
 The films and series in your own playlist (Xtream Codes' film and series catalogues, or an M3U's film and episode
@@ -133,6 +179,8 @@ web/
     sources/xtream.ts    Xtream Codes, as tvapp engine/Xtream.java and Library.xtream
     sources/xmltv.ts     XMLTV (streamed, windowed), as tvapp engine/Guide.java
     sources/names.ts     channel names matched to guide names (a short tvapp engine/Names.java)
+    live/                Live TV's state and routes (routes.ts lists them): playlists, versions, lineup (the lists as
+                         the family edited them), catchup, reminders, recorder + tsindex, pictures, shortepg
     vod/                 Movies and TV Shows (routes.ts lists them): catalog (Xtream and M3U films and series, as
                          tvapp engine/Catalog.java), names (titles, years, quality from names), tmdb, torbox, subs
                          (OpenSubtitles, SRT to WebVTT), state (keys, resume, My List), vod.ts (the cache, the rows)
@@ -142,13 +190,16 @@ web/
     screens/             one file a screen: signin, home, guide, channels, player, search, settings, placeholder
     data/                api.ts (the server), store.ts (channels, now/next, favourites, recent), epg.ts (the grid's)
     player/              live.ts (one <video>, mpegts.js / hls.js, CH±, last), pip.ts, mini.ts
+    live/                Live TV's menus (actions.ts, M), layers and PIN pad, reminders' cards, Settings › Live TV,
+                         and its screens (screens/: catch-up and recordings' player, archive, recordings, reminders,
+                         edit channels, playlists, profiles and Kids Home)
     vod/                 Movies and TV Shows: api.ts, player.ts (the film player and its PiP), art.ts (posters at
                          the size shown, lazily), cards.ts, sources.ts (PLAY FROM), trailer.ts, settings.ts, home.ts
                          and search.ts (Home's row, Search's source), vod.css; screens/ browse, title, vodplayer, mylist
     ui/                  dom.ts (h()), focus.ts (spatial navigation), keys.ts, topbar.ts, widgets.ts, time.ts
     styles.css           the 07 look: near-black, amber, the white focus pill
   mac/                   Electron: main.cjs (server in-process, the window, the mini player), preload.cjs
-  scripts/               package-mac.mjs, screenshots.mjs (a browser check with screenshots)
+  scripts/               package-mac.mjs, screenshots.mjs and screenshots-live.mjs (browser checks with screenshots)
 ```
 
 ### The server's API
@@ -166,6 +217,7 @@ web/
 | `GET /api/stream/<key>[?alt=1]` | The channel's stream (alt: its HLS when it is a TS channel with one) |
 | `GET /proxy?url=…` | Any http(s) address: logos now, posters and sports data later |
 | `GET /proxy?s=…` | An address the server sealed (a channel's HLS segments) |
+| `/api/live/…`, `/api/catchup/<key>` | Live TV: playlists, channel edits, settings, the PIN, profiles, reminders, recordings, catch-up, programme pictures (listed in `server/src/live/routes.ts`) |
 | `/api/vod/…` | Movies and TV Shows: lists, rows, title pages, sources (newline-delimited, as they answer), play and stream, resume, My List, keys, subtitles (listed in `server/src/vod/routes.ts`) |
 
 ### Playing
@@ -184,6 +236,38 @@ Nothing is remuxed or transcoded: a codec the browser can't decode (some HEVC, A
   other host names (against DNS rebinding), so a web page you visit can't use it as a proxy.
 - Tests and fixtures use made-up hosts only (`example.invalid`, `192.168.1.50`, and a fake provider on 127.0.0.1).
 
+### Sports and the scoreboard
+
+The Sports tab, the match centre and a club's page, and the TV app's scoreboard over live TV (its `BoardLayer` with the
+graphics of `overlays/java/com/gathin/broadcast/`), drawn in canvases over the video wherever it plays: the player, the
+Mac mini player and the picture-in-picture window (a browser's own video PiP can't carry anything over it).
+
+```
+shared/sports.ts        the games, the match centre, a club's page and the board's settings, as the UI sees them
+server/src/sports/      espn.ts (ESPN's scoreboards, summaries, tables, schedules, rosters; read and cached),
+                        matching.ts (a game's channels in the family's list, 4K first; the game on a channel),
+                        sky.ts (Sky's guide, as tvapp sports/Channels.java), feed.ts (today), routes.ts
+app/src/screens/        sports.ts (#/sports), game.ts (#/game/<league>/<id>), team.ts (#/team/<league>/<id>)
+app/src/sports/         overlay.ts (the game on the channel in step with the picture, pop-ups, line-ups, the strip
+                        before kick-off, half and full time, Coming up), board.ts (the six stacked looks, Sky Ribbon,
+                        Broadcast Bar), gfx.ts (pop-ups, line-ups bar, strip, cards, poster), clock.ts, geometry.ts
+                        and colours.ts (pure, tested in app/test), sfx.ts (the TV's own sounds, overlays/src/sfx),
+                        panel.ts (the settings: B, the Board button or Scoreboard and channel logo in the M menu), cards.ts (Home's row, Search's source)
+```
+
+| Route | |
+|---|---|
+| `GET /api/sports/today` | Today's games across sports, live first, each with the family's channels; Coming up |
+| `GET /api/sports/game?league=&id=` | A game's match centre: events, line-ups with ESPN's photos, stats, the table |
+| `GET /api/sports/team?league=&id=` | A club's results, fixtures, table and squad |
+| `GET /api/sports/channel/<key>` | The game a channel shows now (by its name, its guide or Sky's), and why |
+| `GET /api/sports/faces?league=&home=&away=` | A player's ESPN headshot a side, for Coming up's poster |
+| `GET/PUT /api/sports/prefs` | The scoreboard's settings (`sports.json`, mode 600) |
+
+Logos and photos are ESPN's, fetched at run time through `/proxy` as the TV app fetches them; none is in the
+repository. The cover over a channel's own logo is not ported. `npm run screenshots:sports -- /some/folder` checks it
+all in Chromium against a made-up ESPN (`server/test/fakeEspn.ts`: invented clubs, players and pictures).
+
 ## Checks
 
 ```sh
@@ -191,12 +275,15 @@ npm test               # vitest: M3U, Xtream, XMLTV parsers; the server against 
 npm run typecheck
 npm run build
 npm run screenshots -- /some/folder   # Playwright: sign-in, guide, channels, Home, player, PiP, CH±, last channel
+npm run screenshots:live -- /some/folder   # Live TV: pictures, catch-up, reminders, recordings, edits, PIN, profiles
 npm run screenshots:vod -- /some/folder    # Movies and TV Shows against a made-up provider, TMDB, TorBox, OpenSubtitles
 ```
 
 `screenshots` needs Playwright and its Chromium (`require('playwright')`; with a global install, set
 `NODE_PATH=$(npm root -g)`), and uses ffmpeg, when it is there, to make a playable test clip. It asserts that the PiP
 button and the P key ask the video for picture-in-picture (headless Chromium may refuse to open the window itself).
+`screenshots:live` needs ffmpeg: its clip is served as a live stream, recorded and played back. It sets the page's clock
+a minute before a programme to see a reminder's card come up.
 `screenshots:vod` needs ffmpeg for its five-minute test film (`server/test/fakeVod.ts` answers as the provider, TMDB,
 TorBox, OpenSubtitles and YouTube's embed, all made up); it also reads every answer from `/api` for the made-up keys.
 
@@ -239,13 +326,10 @@ What the TV app has and this doesn't yet, by the parts that can be built side by
    overlays over live TV, Coming up posters. Read: `sports/` (ESPN, FotMob, F1, `Matching.java`, `Channels.java`,
    `TodayFeed.java`, `ScoreStore.java`), `SportsScreen.java`, `GameScreen.java`, `TeamScreen.java`, `KickOffs.java`,
    `Board*.java`, `ComingUp*.java`, and `overlays/java/com/gathin/broadcast/` (the graphics themselves).
-3. **Live TV, more** — several playlists and merged channels, versions of a channel (HD/FHD), catch-up and the archive,
-   reminders and recordings, guide shelves and the guide's own pictures, channel edits and hidden groups, parental PIN,
-   profiles and Kids. Read: `engine/Sources.java`, `Lists.java`, `Versions.java`, `Names.java`, `Catchup.java`,
-   `Reminders.java`, `Recordings.java`, `GuideShift.java`, `ShortEpg.java`, `ProgrammePictures.java`; screens
-   `GuideScreen.java`, `GuideGrid.java`, `GuideBand.java`, `ChannelListScreen.java`, `CatchupScreen.java`,
-   `ArchiveScreen.java`, `ReminderScreen.java`, `RecordingsScreen.java`, `MergeScreen.java`, `PinScreen.java`,
-   `ProfileFlow.java`, `prefs/`.
+3. **Live TV, more** — ported (see [Live TV](#live-tv)). Still to do: the tv-logo project's logos matched to channel
+   names (`engine/LogoPack.java`, `LogoMatch.java`; here a logo is the playlist's own or an address typed in Edit
+   channels), recording from the provider's archive as the TV app does (here a recording takes a second connection),
+   and pausing live TV and moving back in the live stream's own window (`LiveTv.java`, "behind live").
 4. **Home and the shell** — Home's carousel and day rows, the hero and billboard, What's new, Settings pages, backups
    and sync with the phone. Read: `HomeScreen.java`, `EditorialPage.java`, `engine/DayRows.java`, `Rows.java`,
    `PlaylistRows.java`, `Hero07.java`, `Billboard.java`, `HomeCard.java`, `LiveNowRow.java`, `HighlightsRow.java`,

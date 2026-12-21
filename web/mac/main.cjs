@@ -1,9 +1,11 @@
 // Homefield for macOS (Electron): starts the same local server in-process on a free port on 127.0.0.1, and opens a
 // window on it. The mini player (app/src/player/mini.ts) asks over IPC for this same window to become small,
 // always on top, on every Space and over full-screen apps, resizable at 16:9 — the same page and the same <video>,
-// so the channel never reconnects. The app is unsigned: the first time, right-click it and choose Open.
+// so the channel never reconnects. Reminders (app/src/live/reminders.ts) come as the Mac's own notifications; a click
+// on one brings the window forward and switches channel. The app is unsigned: the first time, right-click it and
+// choose Open.
 
-const { app, BrowserWindow, ipcMain, Menu, screen, shell } = require("electron");
+const { app, BrowserWindow, ipcMain, Menu, Notification, screen, shell } = require("electron");
 const path = require("node:path");
 
 const isMac = process.platform === "darwin";
@@ -71,6 +73,26 @@ ipcMain.handle("homefield:mini", (_e, on) => {
     saved = null;
     win.focus();
   }
+});
+
+// A reminder's notification: plain words only (no HTML, no addresses), kept until it is clicked or closed.
+const shown = new Set();
+ipcMain.handle("homefield:notify", (_e, n) => {
+  if (!win || !Notification.isSupported()) return;
+  const text = (v, max) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").slice(0, max);
+  const id = text(n && n.id, 400);
+  const note = new Notification({ title: text(n && n.title, 120) || "Homefield", body: text(n && n.body, 240), silent: false });
+  shown.add(note);
+  note.on("click", () => {
+    shown.delete(note);
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    win.webContents.send("homefield:notification-click", id);
+  });
+  note.on("close", () => shown.delete(note));
+  note.show();
 });
 
 Menu.setApplicationMenu(

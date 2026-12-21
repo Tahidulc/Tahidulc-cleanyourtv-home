@@ -4,7 +4,9 @@
  *
  * Engines, as the TV app now plays: MPEG-TS through mpegts.js (Media Source Extensions), HLS through hls.js (or the
  * browser's own HLS, as in Safari), a plain file by the <video> itself. A TS channel that fails falls back to the
- * provider's HLS of it (Xtream's .m3u8, /api/stream/<key>?alt=1) when there is one.
+ * provider's HLS of it (Xtream's .m3u8, /api/stream/<key>?alt=1) when there is one, then to its backups (another
+ * playlist's copy of it, a channel merged into it). A channel in several qualities plays its preferred version
+ * (ChannelInfo.stream); a channel locked by the parents' PIN waits ("locked") until the player screen opens it.
  *
  * Also here: channel up/down within the list playback started from, the last channel, the recent list, and Media
  * Session (the system's media keys, and the PiP window's next/previous buttons, change channel).
@@ -23,7 +25,7 @@ import { streamUrl, viaProxy } from "../data/api";
 import { store } from "../data/store";
 
 type Engine = { destroy(): void };
-export type PlayState = "idle" | "loading" | "playing" | "error";
+export type PlayState = "idle" | "loading" | "playing" | "error" | "locked";
 
 class LivePlayer {
   readonly video: HTMLVideoElement;
@@ -84,24 +86,46 @@ class LivePlayer {
   async play(c: ChannelInfo, list?: ChannelInfo[]): Promise<void> {
     if (list && list.length) this.list = list;
     else if (!this.list.some((x) => x.key === c.key)) this.list = store.channels;
-    if (this.current?.key === c.key && this.state !== "error" && this.engine) return;
+    const same = this.current?.key === c.key && (this.current.stream ?? this.current.key) === (c.stream ?? c.key);
+    if (same && this.engine && this.state !== "error" && this.state !== "locked") {
+      this.current = c;
+      return;
+    }
     if (this.current && this.current.key !== c.key) this.previous = this.current;
     this.current = c;
+    if (c.locked) {
+      this.token++;
+      this.teardown();
+      this.set("locked");
+      return;
+    }
     store.watched(c.key);
     this.mediaSession();
     await this.start(c, store.prefs.preferHls && c.hasAlt);
   }
 
-  private async start(c: ChannelInfo, useAlt: boolean): Promise<void> {
+  /** Plays c's stream (its preferred version), its HLS form (useAlt), or its backup number `backup`. */
+  private async start(c: ChannelInfo, useAlt: boolean, backup = -1): Promise<void> {
     const token = ++this.token;
     this.teardown();
     this.set("loading");
-    const kind = useAlt ? "hls" : c.kind;
-    const url = streamUrl(c.key, useAlt);
-    const fail = (why: string) => {
+    const b = backup >= 0 ? c.backups?.[backup] : undefined;
+    const kind = b ? b.kind : useAlt ? "hls" : c.kind;
+    const url = b ? streamUrl(b.key) : streamUrl(c.stream ?? c.key, useAlt);
+    const fail = (why: string, status = 0) => {
       if (token !== this.token) return;
-      if (!useAlt && c.kind === "ts" && c.hasAlt) {
+      // The server's word that the parents' PIN is needed (locked meanwhile): the player screen asks for it.
+      if (status === 423) {
+        this.teardown();
+        this.set("locked");
+        return;
+      }
+      if (!b && !useAlt && c.kind === "ts" && c.hasAlt) {
         this.start(c, true);
+        return;
+      }
+      if (c.backups && backup + 1 < c.backups.length) {
+        this.start(c, false, backup + 1);
         return;
       }
       this.teardown();
@@ -122,7 +146,7 @@ class LivePlayer {
     }
   }
 
-  private async playTs(url: string, fail: (why: string) => void, token: number): Promise<void> {
+  private async playTs(url: string, fail: (why: string, status?: number) => void, token: number): Promise<void> {
     const mpegts = (await import("mpegts.js")).default;
     if (token !== this.token) return;
     if (!mpegts.getFeatureList().mseLivePlayback) throw new Error("This browser can't play MPEG-TS");
@@ -139,7 +163,7 @@ class LivePlayer {
         autoCleanupSourceBuffer: true,
       },
     );
-    p.on(mpegts.Events.ERROR, (_type: string, detail: string) => fail(`The stream stopped (${detail})`));
+    p.on(mpegts.Events.ERROR, (_type: string, detail: string, info?: { code?: number }) => fail(`The stream stopped (${detail})`, info?.code));
     p.attachMediaElement(this.video);
     p.load();
     this.engineName = "mpegts";
@@ -157,7 +181,7 @@ class LivePlayer {
     };
   }
 
-  private async playHls(url: string, fail: (why: string) => void, token: number): Promise<void> {
+  private async playHls(url: string, fail: (why: string, status?: number) => void, token: number): Promise<void> {
     const Hls = (await import("hls.js")).default;
     if (token !== this.token) return;
     if (!Hls.isSupported()) {
@@ -172,7 +196,7 @@ class LivePlayer {
     }
     const hls = new Hls({ lowLatencyMode: false, liveSyncDurationCount: 3, backBufferLength: 30 });
     hls.on(Hls.Events.ERROR, (_e, data) => {
-      if (data.fatal) fail(`The stream stopped (${data.details})`);
+      if (data.fatal) fail(`The stream stopped (${data.details})`, data.response?.code);
     });
     hls.loadSource(url);
     hls.attachMedia(this.video);

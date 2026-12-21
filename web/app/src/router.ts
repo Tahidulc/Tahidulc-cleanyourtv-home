@@ -14,13 +14,16 @@ import { channels } from "./screens/channels";
 import { player } from "./screens/player";
 import { settings } from "./screens/settings";
 import { search } from "./screens/search";
-import { comingSoon } from "./screens/placeholder";
 import { browse } from "./screens/browse";
 import { titleScreen } from "./screens/title";
 import { myList } from "./screens/mylist";
 import { vodPlayer } from "./screens/vodplayer";
+import { sports } from "./screens/sports";
+import { game } from "./screens/game";
+import { team } from "./screens/team";
 import { store } from "./data/store";
 import { inMini } from "./player/mini";
+import { LIVE_SCREENS, liveGuard } from "./live";
 
 const SCREENS: Record<string, ScreenDef> = {
   signin: signIn,
@@ -32,12 +35,16 @@ const SCREENS: Record<string, ScreenDef> = {
   search,
   movies: browse(false),
   shows: browse(true),
-  sports: comingSoon("sports", "Sports", "Today's games, scores and the channels showing them."),
+  sports,
+  game,
+  team,
   mylist: myList,
   // Movies and TV Shows: a title's page (#/film/<key>, #/show/<key>[/<episode>]) and the film player (#/play/...).
   film: titleScreen("movies"),
   show: titleScreen("shows"),
   play: vodPlayer,
+  // Live TV's own: archive, replay, recordings, reminders, edit, playlists, profiles, kids (live/index.ts).
+  ...LIVE_SCREENS,
 };
 
 export class Router {
@@ -76,6 +83,14 @@ export class Router {
     const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
     let name = parts[0] || "home";
     if (!store.status?.configured && name !== "signin") name = "signin";
+    // Who's watching?, Kids, Settings locked (live/index.ts): another route instead, or on.
+    const hash = location.hash;
+    const instead = await liveGuard(name);
+    if (location.hash !== hash) return; // moved on meanwhile: that route() has it
+    if (instead && instead !== hash) {
+      history.replaceState(null, "", instead);
+      return this.route();
+    }
     const def = SCREENS[name] ?? SCREENS.home;
     const token = ++this.mounting;
     routed++;

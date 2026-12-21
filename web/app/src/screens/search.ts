@@ -9,6 +9,7 @@ import { clear, h } from "../ui/dom";
 import { bar, logo, progress } from "../ui/widgets";
 import { vodSearch } from "../vod/search";
 import type { ScreenDef } from "./screen";
+import { sportsSearch } from "../sports/cards";
 
 export interface SearchResult {
   title: string;
@@ -47,7 +48,7 @@ const channelsSource: SearchSource = {
   },
 };
 
-export const SOURCES: SearchSource[] = [channelsSource, vodSearch];
+export const SOURCES: SearchSource[] = [channelsSource, vodSearch, sportsSearch];
 
 export const search: ScreenDef = {
   tab: "search",

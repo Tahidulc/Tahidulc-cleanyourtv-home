@@ -8,6 +8,7 @@ import { api } from "../data/api";
 import { forgetGuide } from "../data/epg";
 import { store } from "../data/store";
 import { live } from "../player/live";
+import { liveSettings } from "../live/settings";
 import { clear, h } from "../ui/dom";
 import { day, time } from "../ui/time";
 import { vodSettings } from "../vod/settings";
@@ -82,6 +83,7 @@ export const settings: ScreenDef = {
           ),
           message,
         ),
+        liveSettings(),
         h(
           "section.settings-group",
           null,

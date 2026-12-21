@@ -23,6 +23,9 @@ export function defaultDataDir(): string {
 }
 
 export class DataDir {
+  /** The favourites and recent channels of the profile in use (live/state.ts: prefs.p<id>.json for the others). */
+  prefsFile = "prefs.json";
+
   constructor(readonly dir: string) {}
 
   ensure(): void {
@@ -74,7 +77,7 @@ export class DataDir {
   }
 
   loadPrefs(): Prefs {
-    const p = this.readJson<Partial<Prefs>>("prefs.json") ?? {};
+    const p = this.readJson<Partial<Prefs>>(this.prefsFile) ?? {};
     return {
       favourites: Array.isArray(p.favourites) ? p.favourites.map(String) : [],
       recent: Array.isArray(p.recent) ? p.recent.map(String).slice(0, 20) : [],
@@ -83,7 +86,7 @@ export class DataDir {
   }
 
   savePrefs(p: Prefs): void {
-    this.writeJson("prefs.json", p);
+    this.writeJson(this.prefsFile, p);
   }
 }
 

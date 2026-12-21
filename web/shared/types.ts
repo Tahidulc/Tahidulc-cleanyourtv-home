@@ -53,8 +53,18 @@ export interface ChannelInfo {
   kind: StreamKind;
   /** Whether /api/stream/<key>?alt=1 offers another format of the same stream (Xtream: HLS for a TS channel). */
   hasAlt: boolean;
-  /** Catch-up days the provider keeps (0: none). For a later Catch-up screen. */
+  /** Catch-up days the provider keeps (0: none). */
   archiveDays: number;
+  /** Live TV's own (server/src/live/lineup.ts): the parental PIN is needed before it plays. */
+  locked?: boolean;
+  /** Its quality versions, best first ({key, label: "FHD"}), when it comes in more than one. */
+  versions?: Array<{ key: string; label: string }>;
+  /** The key to stream (its preferred version), when not its own. */
+  stream?: string;
+  /** Other channels whose streams stand in when its own drops (another playlist's copy, one merged into it). */
+  backups?: Array<{ key: string; kind: StreamKind }>;
+  /** The playlist it comes from ("p0" the first). */
+  playlist?: string;
 }
 
 export interface ChannelsResponse {
