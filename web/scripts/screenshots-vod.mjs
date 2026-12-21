@@ -45,7 +45,8 @@ console.log(videoFile ? "made a five-minute test film" : "");
 const fake = await startFakeVod({ videoFile });
 Object.assign(endpoints, fakeEndpoints(fake.base));
 const dataDir = path.join(tmp, "data");
-const app = await startServer({ port: 0, dataDir, quiet: true });
+// TVMaze (Live TV's programme pictures) asks the made-up server too, which has none.
+const app = await startServer({ port: 0, dataDir, quiet: true, tvmaze: fake.base + "/tvmaze" });
 const at = (hash) => new URL(hash, app.url).toString();
 const api = async (method, p, body) => {
   const r = await fetch(at(p), { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });

@@ -31,6 +31,7 @@ import type {
 } from "../../../shared/vod";
 import type { DataDir } from "../config";
 import type { Library } from "../library";
+import { live } from "../live/context";
 import { proxyTo } from "../proxy";
 import { redact } from "../redact";
 import { card, sorted, Title } from "./catalog";
@@ -118,6 +119,11 @@ async function titleFor(v: Vod, u: URL, res: ServerResponse): Promise<Title | nu
 
 /** Answers an /api/vod/ request; false when it isn't one of these routes. */
 export async function handleVod(req: IncomingMessage, res: ServerResponse, u: URL, lib: Library, data: DataDir): Promise<boolean> {
+  // A Kids profile has its own channels and nothing else (Live TV's profiles): no films or series, whatever the page asks.
+  if (live(lib).state.activeProfile()?.kids) {
+    fail(res, 403, "Films and TV shows aren't on this profile");
+    return true;
+  }
   const v = vodOf(lib, data);
   const route = `${req.method} ${u.pathname}`;
   const series = u.searchParams.get("series") === "1";

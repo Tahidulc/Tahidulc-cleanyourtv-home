@@ -9,6 +9,7 @@ import crypto from "node:crypto";
 import type { VodCard, VodExtras, VodPlay, VodResume, VodRow, VodSource, VodTitle } from "../../../shared/vod";
 import type { DataDir } from "../config";
 import type { Library } from "../library";
+import { live } from "../live/context";
 import { redact } from "../redact";
 import { parseM3u } from "../sources/m3u";
 import * as xtream from "../sources/xtream";
@@ -60,7 +61,18 @@ export class Vod {
   private targets = new Map<string, { at: number; target: { url: string; ua: string; ref: string } }>();
 
   constructor(readonly lib: Library, readonly data: DataDir) {
-    this.state = new VodState(data);
+    // Resume points and My List are the profile in use's (Live TV's profiles); a profile removed takes its own along.
+    const profiles = live(lib).state;
+    this.state = new VodState(data, () => profiles.activeProfile()?.id ?? 0);
+    let ids = "";
+    const tidy = () => {
+      const now = profiles.profilesState().list.map((p) => p.id);
+      if (now.join() === ids) return;
+      ids = now.join();
+      this.state.keepProfiles(now);
+    };
+    tidy();
+    profiles.on(tidy);
     this.tmdb = new Tmdb(data, () => this.state.get().tmdb);
     this.torbox = new tb.TorBox(() => this.state.get().torbox);
     this.subs = new OpenSubtitles(() => {

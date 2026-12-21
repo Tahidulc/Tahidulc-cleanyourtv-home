@@ -1,7 +1,8 @@
 /**
  * Movies and TV Shows' side of the server (/api/vod: server/src/vod/routes.ts lists the routes), with what the pages
  * keep while the app is open so going back and forth is instant: the cards seen (a title's page draws its poster and
- * name at once), titles' pages for a short while, TMDB's extras and pictures for the session.
+ * name at once), titles' pages for a short while (the profile in use's: its own Resume and My List), TMDB's extras and
+ * pictures for the session.
  *
  * No key or address ever comes this way: a film plays through /api/vod/stream, and Settings are only told which keys
  * are set.
@@ -22,6 +23,7 @@ import type {
   VodSubtitle,
   VodTitle,
 } from "../../../shared/vod";
+import { liveData } from "../live/api";
 
 async function call<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const r = await fetch(path, {
@@ -53,6 +55,8 @@ const PAGE_MS = 60_000;
 let keysNow: { at: number; p: Promise<VodKeysStatus> } | null = null;
 /** Resume points on their way to the server, by title. */
 const saving = new Map<string, Promise<void>>();
+/** The profile the pages were kept for: another one's Resume, Up next and My List are its own (Live TV's profiles). */
+let keptFor = -1;
 
 export function remember(list: VodCard[]): VodCard[] {
   for (const c of list) {
@@ -93,6 +97,10 @@ export const vodApi = {
   },
   /** A title's page (kept a minute; forget() after playing). */
   title(key: string): Promise<VodTitle> {
+    if (liveData.profiles.active !== keptFor) {
+      keptFor = liveData.profiles.active;
+      pages.clear();
+    }
     const had = pages.get(key);
     if (had && Date.now() - had.at < PAGE_MS) return had.p;
     // Where it was just left goes to the server first, so the page coming back from the player has Resume on it.

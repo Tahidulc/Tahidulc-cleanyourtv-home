@@ -205,7 +205,7 @@ describe("Movies and TV Shows on the server", () => {
     fake = await startFakeVod();
     Object.assign(endpoints, fakeEndpoints(fake.base));
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "homefield-vod-test-"));
-    app = await startServer({ port: 0, dataDir: dir, quiet: true, staticDir: path.join(dir, "no-ui") });
+    app = await startServer({ port: 0, dataDir: dir, quiet: true, staticDir: path.join(dir, "no-ui"), tvmaze: fake.base + "/tvmaze" });
     const r = await send("/api/source", { type: "xtream", server: fake.base, username: USER, password: PASS });
     expect(r.configured).toBe(true);
   });
@@ -401,6 +401,36 @@ describe("Movies and TV Shows on the server", () => {
     expect(vtt.startsWith("WEBVTT")).toBe(true);
     expect(vtt).toContain("00:00:00.500 --> 00:00:04.000");
     expect(vtt).not.toContain("{\\an8}");
+  });
+
+  it("keeps each profile's own resume points and My List", async () => {
+    type Mine = { items: Array<{ key: string }>; continue: Array<{ key: string }> };
+    const family = await json<Mine>("/api/vod/mylist");
+    const made = await send("/api/live/profiles", { name: "Sam" });
+    const sam = made.list.find((p: { name: string }) => p.name === "Sam");
+    await send("/api/live/profiles/use", { id: sam.id });
+    expect(await json<Mine>("/api/vod/mylist")).toMatchObject({ items: [], continue: [] });
+    await send("/api/vod/mylist", { key: "m:104", on: true }, "PUT");
+    await send("/api/vod/resume", { key: "m:104", episode: "", position: 5 * 60_000, duration: 90 * 60_000, copy: "" });
+    const file = path.join(dir, `vod-state.p${sam.id}.json`);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    await send("/api/live/profiles/use", { id: 0 });
+    const back = await json<Mine>("/api/vod/mylist");
+    expect(back.items.map((c) => c.key)).toEqual(family.items.map((c) => c.key));
+    expect(back.continue.map((c) => c.key)).toEqual(family.continue.map((c) => c.key));
+    await json("/api/live/profiles/" + sam.id, { method: "DELETE" });
+    expect(fs.existsSync(file)).toBe(false);
+  });
+
+  it("has nothing for a Kids profile", async () => {
+    await send("/api/live/parental", { newPin: "1234" });
+    const made = await send("/api/live/profiles", { name: "Little ones", kids: true });
+    const kids = made.list.find((p: { kids: boolean }) => p.kids);
+    await send("/api/live/profiles/use", { id: kids.id });
+    for (const p of ["/api/vod/browse?series=0", "/api/vod/stream?key=" + encodeURIComponent("m:101"), "/api/vod/keys"]) expect((await api(p)).status, p).toBe(403);
+    await send("/api/live/profiles/use", { id: 0, pin: "1234" });
+    expect((await api("/api/vod/browse?series=0")).status).toBe(200);
+    await send("/api/live/parental", { newPin: "" });
   });
 
   it("says why a key isn't accepted, without the key", async () => {

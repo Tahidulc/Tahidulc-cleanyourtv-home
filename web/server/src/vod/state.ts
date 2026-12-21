@@ -4,8 +4,12 @@
  *   vod-keys.json    the keys the family entered in Settings (TMDB, TorBox, OpenSubtitles and its account), the
  *                    subtitles' languages and whether TorBox's copies come first. The UI is only told which are set.
  *   vod-state.json   resume points (tvapp engine/Resume.java), My List (MyList.java), and which copy each film or
- *                    episode was started on (Copies.java): title keys and source ids only, never an address.
+ *                    episode was started on (Copies.java): title keys and source ids only, never an address. Each
+ *                    profile has its own (Live TV's profiles, as the TV app's Profiles.key): vod-state.json for the
+ *                    first, vod-state.p<id>.json for the others, removed with the profile.
  */
+
+import fs from "node:fs";
 
 import type { VodKeysInput, VodKeysStatus, VodResume } from "../../../shared/vod";
 import type { DataDir } from "../config";
@@ -39,11 +43,18 @@ export function finished(p: { position: number; duration: number }): boolean {
   return p.duration > 0 && (p.position >= p.duration * FINISHED || p.duration - p.position < 30_000);
 }
 
+/** The file a profile's resume points and My List are kept in. */
+export function stateFile(profile: number): string {
+  return profile === 0 ? "vod-state.json" : `vod-state.p${profile}.json`;
+}
+
 export class VodState {
   private keys: VodKeys;
-  private state: StateFile;
+  /** Each profile's, read when first asked for. */
+  private states = new Map<number, StateFile>();
 
-  constructor(private data: DataDir) {
+  /** profile: the profile in use (0 when there is only the first). */
+  constructor(private data: DataDir, private profile: () => number = () => 0) {
     const k = data.readJson<Partial<VodKeys>>("vod-keys.json") ?? {};
     const str = (v: unknown) => (typeof v === "string" ? v : "");
     this.keys = {
@@ -55,12 +66,40 @@ export class VodState {
       osPass: str(k.osPass),
       subLanguages: Array.isArray(k.subLanguages) && k.subLanguages.length ? k.subLanguages.map(String).slice(0, 6) : NO_KEYS.subLanguages,
     };
-    const s = data.readJson<Partial<StateFile>>("vod-state.json") ?? {};
-    this.state = {
-      resume: Array.isArray(s.resume) ? s.resume.filter((p) => p && typeof p.key === "string") : [],
-      list: Array.isArray(s.list) ? s.list.map(String) : [],
-    };
     this.secrets();
+  }
+
+  /** The profile in use's resume points and My List. */
+  private get state(): StateFile {
+    const id = this.profile();
+    let st = this.states.get(id);
+    if (!st) {
+      const s = this.data.readJson<Partial<StateFile>>(stateFile(id)) ?? {};
+      st = {
+        resume: Array.isArray(s.resume) ? s.resume.filter((p) => p && typeof p.key === "string") : [],
+        list: Array.isArray(s.list) ? s.list.map(String) : [],
+      };
+      this.states.set(id, st);
+    }
+    return st;
+  }
+
+  /** Profiles gone: their resume points and My List go too (a new profile may be given a removed one's number). */
+  keepProfiles(ids: number[]): void {
+    const keep = new Set(ids);
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(this.data.dir);
+    } catch {
+      return;
+    }
+    for (const n of names) {
+      const m = /^vod-state\.p(\d+)\.json$/.exec(n);
+      if (m && !keep.has(Number(m[1]))) {
+        this.data.remove(n);
+        this.states.delete(Number(m[1]));
+      }
+    }
   }
 
   /** Every key is taken out of any message that might be shown (redact). */
@@ -155,7 +194,7 @@ export class VodState {
   }
 
   private flush(): void {
-    this.data.writeJson("vod-state.json", this.state);
+    this.data.writeJson(stateFile(this.profile()), this.state);
   }
 }
 

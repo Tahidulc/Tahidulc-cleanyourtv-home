@@ -142,9 +142,11 @@ entries), dressed with TMDB's pictures and words, with your TorBox's own copies 
 - **A series**: its seasons and episodes (TMDB's stills and stories where the provider has none), **UP NEXT** on the one
   to carry on with, and the episodes only your TorBox has added with its cloud. An episode opens its own card with its
   sources.
-- **Resume and Continue watching**: where a film or episode was left is kept by the server (`vod-state.json`) from a
-  minute in until it is nearly over (95 %, or the last 30 s); an episode watched to the end leaves the next one waiting.
-  Continue watching is on Home, My List, Movies and TV Shows; **M** on a card in My List takes it off.
+- **Resume and Continue watching**: where a film or episode was left is kept by the server from a minute in until it is
+  nearly over (95 %, or the last 30 s); an episode watched to the end leaves the next one waiting. Continue watching is
+  on Home, My List, Movies and TV Shows; **M** on a card in My List takes it off. Each profile has its own resume points
+  and My List (`vod-state.json`, `vod-state.p<id>.json`, removed with the profile); a Kids profile has no films or
+  shows, and the server refuses them to it.
 - **The player** (`#/play/…`): ← → back 10 s and on 10 s (30 s and a minute as the key is held), OK plays and pauses,
   ↑ the sources, **P** picture-in-picture as the live player's (Document PiP in Chrome and Edge), **U** mute, Esc back.
   Its buttons: Sources (another copy carries on from the same moment; one that fails gives way to the next), Subtitles
@@ -232,6 +234,9 @@ Nothing is remuxed or transcoded: a codec the browser can't decode (some HEVC, A
 
 - Your login is kept only in `~/.homefield-web/config.json` (folder 700, file 600), never in this repository, never
   logged, never sent to the page. Error messages have logins and query strings taken out.
+- The TMDB, TorBox and OpenSubtitles keys are kept the same way, in `vod-keys.json` (file 600), entered in Settings and
+  never read from anywhere else; the page is only told whether each is set, and messages have them taken out. The
+  catalogue (`vod-catalog.json`) and TMDB's answers (`tmdb-cache.json`) are kept there too, so a list opens at once.
 - The server listens on 127.0.0.1. It refuses requests sent by other web sites (`Sec-Fetch-Site`) and requests for
   other host names (against DNS rebinding), so a web page you visit can't use it as a proxy.
 - Tests and fixtures use made-up hosts only (`example.invalid`, `192.168.1.50`, and a fake provider on 127.0.0.1).
