@@ -478,8 +478,13 @@ public final class FixturePosters {
         JSONObject fm = null;
         PosterTheme style = md.panel == null ? null : MatchdayPlates.theme(md.look,md.panel);
         boolean supplied = md.panel != null && Boolean.TRUE.equals(w.hasPlate(md.panel,md.look));
-        boolean needsPeople = !supplied && (style == null || style == PosterTheme.SPLIT_PANEL_CHIAROSCURO
-                || style == PosterTheme.STADIUM_RIVALRY);
+        // The seated composition requires a studio plate. Other looks can use the
+        // existing background roster picker when the fixture has no approved plate.
+        boolean needsPeople = !supplied && style != PosterTheme.EDITORIAL_CHESTERFIELD;
+        boolean ground = style == null || style == PosterTheme.SPLIT_PANEL_CHIAROSCURO
+                || style == PosterTheme.STADIUM_RIVALRY;
+        int count = style == null || style == PosterTheme.SPLIT_PANEL_CHIAROSCURO
+                || style == PosterTheme.MONOCHROME_FACEOFF ? 2 : 1;
         if (needsPeople && md.confirmed && in.fotmob != null) {
             try {
                 fm = in.fotmob.call();
@@ -498,7 +503,7 @@ public final class FixturePosters {
             List<Starter> picks = choose(away ? in.awayLineup : in.homeLineup, captains(fm, away), roster, TRIES);
             int got = 0;
             for (Starter who : picks) {
-                if (!needsPeople || got >= 2) break;
+                if (!needsPeople || got >= count) break;
                 FixturePoster.Player p = side.players[got];
                 for (String[] f : preferKit(w.photos(who, club, clubId), side.kit)) {
                     Bitmap b = w.picture(f[0], PHOTO_PX);
@@ -524,7 +529,7 @@ public final class FixturePosters {
         md.compLogo = logo;
         md.comp = FixturePoster.compShades(in.kind, m.compId, m.compName);
         md.venue = m.venue == null ? "" : m.venue;
-        if (needsPeople) md.stadium = w.stadium(md.venue, m.homeName, m.homeId);
+        if (needsPeople && ground) md.stadium = w.stadium(md.venue, m.homeName, m.homeId);
         return md;
     }
 

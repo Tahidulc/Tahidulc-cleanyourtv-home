@@ -111,7 +111,7 @@ public final class MatchdayPosterCard {
         Canvas cv=new Canvas(out);
         cv.translate(edge,edge);
         cv.scale(w/1000f,w/1000f);
-        card.background(cv,null,pics);
+        card.background(cv,null,k,pad);
         card.labels(cv,phase(p),p.scoreA,p.scoreB);
         if(focused) {
             Paint pen=card.pen;
@@ -133,7 +133,7 @@ public final class MatchdayPosterCard {
                 copy(model.home.crest),copy(model.away.crest),copy(model.compLogo),copy(model.channel));
         m.base=m.layer();
         m.overlay=m.layer();
-        m.background(m.canvas(m.base),model,null);
+        m.background(m.canvas(m.base),model,0,0);
         return m;
     }
 
@@ -221,7 +221,7 @@ public final class MatchdayPosterCard {
         cv.restore();
     }
 
-    private void background(Canvas cv,FixturePoster.Model m,ComingUpArt.Pics pics) {
+    private void background(Canvas cv,FixturePoster.Model m,float k,float pad) {
         if(art.base!=null) {
             box.set(0,0,1000,h);
             cv.drawBitmap(art.base,null,box,pen);
@@ -251,11 +251,13 @@ public final class MatchdayPosterCard {
             Bitmap crest=i==0?left:right;
             if(!derby) image(cv,crest,x+250,h*(sofa?.775f:.44f),sofa?260:410,sofa?260:410,0x48ffffff);
             FixturePoster.Side side=m==null?null:i==0?m.home:m.away;
-            Object photo=i==0?p.homePhoto:p.awayPhoto;
             Bitmap v=side!=null?side.players[0].photo:null;
-            if(v==null && photo instanceof ComingUpPhotos.Found && !mono && theme!=SPLIT_GRUNGE_PROFILE && !sofa) {
-                ComingUpPhotos.Found f=(ComingUpPhotos.Found)photo;
-                if(!f.opaque && ComingUpPhotos.usable(ComingUpPhotos.sideKey(p,i==1),f)) v=pic(pics,f.url,480,640);
+            // Use the already eye-aligned local crop. The half cache schedules a cold
+            // decode off the UI thread and notifies the rail when the photo is ready.
+            if(m==null && !sofa) {
+                ComingUpPhotos.Found f=ComingUpPhotos.found(p,i==1);
+                if(ComingUpPhotos.usable(ComingUpPhotos.sideKey(p,i==1),f))
+                    v=ComingUpPhotos.half(f,i==1,k,pad);
             }
             if(theme==SPLIT_PANEL_CHIAROSCURO) {
                 for(int j=0;j<2;j++) {
@@ -265,11 +267,20 @@ public final class MatchdayPosterCard {
                         pen.setStrokeWidth(36);
                         cv.drawLine(u,130+z*145,u+200,20+z*145,pen);
                     }
-                    portrait(cv,j==0?v:side==null?null:side.players[1].photo,u,0,200,.7f*h,color);
+                    if(side!=null && side.players[1].photo!=null)
+                        portrait(cv,j==0?v:side.players[1].photo,u,0,200,.7f*h,color);
+                }
+                // A single verified photo spans the pair instead of duplicating an athlete.
+                if(side==null || side.players[1].photo==null)
+                    portrait(cv,v,i==0?0:600,0,400,.7f*h,color);
+            } else if(mono || theme==SPLIT_GRUNGE_PROFILE) {
+                portrait(cv,v,x,0,500,h,color);
+                if(mono && !fight && side!=null) {
+                    portrait(cv,side.players[1].photo,i==0?260:540,h*.44f,200,h*.26f,color);
                 }
             } else if(derby) {
                 portrait(cv,v,x,h*.306f,500,h*.694f,color);
-            } else if(!sofa && !mono && theme!=SPLIT_GRUNGE_PROFILE) {
+            } else if(!sofa) {
                 portrait(cv,v,x,h*.12f,500,h*.64f,color);
             }
         }

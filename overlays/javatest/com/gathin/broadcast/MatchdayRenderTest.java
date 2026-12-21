@@ -16,6 +16,74 @@ import static org.junit.Assert.*;
 @Config(sdk = 34, application = Application.class, manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class MatchdayRenderTest {
+    @Test public void moviesOnlyRequestMissingAssets() {
+        FixturePosters.Inputs in=new FixturePosters.Inputs();
+        in.gameId="art-test";
+        in.match.homeId="101";
+        in.match.awayId="102";
+        in.espnLeague="soccer/test";
+        for(boolean available:new boolean[]{false,true}) {
+            for(PosterTheme style:PosterTheme.values()) {
+                in.look=style.name();
+                java.util.List<String> calls=new java.util.ArrayList<>();
+                FixturePosters.World world=(FixturePosters.World)java.lang.reflect.Proxy.newProxyInstance(
+                        FixturePosters.World.class.getClassLoader(),new Class<?>[]{FixturePosters.World.class},
+                        (obj,method,args)->{
+                            calls.add(method.getName());
+                            if(method.getName().equals("hasPlate")) return available;
+                            return null;
+                        });
+                FixturePosters.build(in,world);
+                boolean fallback=!available && style!=PosterTheme.EDITORIAL_CHESTERFIELD;
+                assertEquals(style.name(),fallback?2:0,java.util.Collections.frequency(calls,"json"));
+                assertEquals(style.name(),fallback && (style==PosterTheme.STADIUM_RIVALRY ||
+                        style==PosterTheme.SPLIT_PANEL_CHIAROSCURO),calls.contains("stadium"));
+            }
+        }
+    }
+
+    @Test public void localMatchPhotosWorkWithoutAnArtworkHost() throws Exception {
+        Application ctx=RuntimeEnvironment.getApplication();
+        File file=File.createTempFile("fixture",".png",ctx.getCacheDir());
+        Bitmap source=Bitmap.createBitmap(380,1096,Bitmap.Config.ARGB_8888);
+        source.eraseColor(0xffaaaaaa);
+        try(FileOutputStream out=new FileOutputStream(file)) {
+            assertTrue(source.compress(Bitmap.CompressFormat.PNG,100,out));
+        }
+        source.recycle();
+        ComingUp.Panel p=new ComingUp.Panel();
+        p.key="club-fixture";
+        p.sport=ComingUp.FOOTBALL;
+        p.homeTeam="123";
+        p.compSlug="test";
+        p.homeKit=0xffbe0011;
+        ComingUpPhotos.Found match=new ComingUpPhotos.Found(file.getPath(),"","starter",
+                ComingUpPhotos.MATCH,168,190,74,380,1096,true,System.currentTimeMillis());
+        try {
+            for(float pad:new float[]{0f,ComingUpArt.RING}) {
+                p.homePhoto=match;
+                ComingUpPhotos.warm(java.util.Collections.singletonList(p),1,1f,pad);
+                assertNotNull(ComingUpPhotos.peek(match,false,1f,pad));
+                for(PosterTheme t:PosterTheme.values()) {
+                    p.homePhoto=null;
+                    Bitmap blank=MatchdayPosterCard.card(ctx,p,t.name(),1,pad,false,null);
+                    p.homePhoto=match;
+                    Bitmap loaded=MatchdayPosterCard.card(ctx,p,t.name(),1,pad,false,null);
+                    assertEquals(t.name(),t==PosterTheme.EDITORIAL_CHESTERFIELD,blank.sameAs(loaded));
+                    if(t==PosterTheme.SPLIT_GRUNGE_PROFILE) {
+                        int c=loaded.getPixel((int)pad+85,(int)pad+95);
+                        assertTrue(android.graphics.Color.red(c)>android.graphics.Color.blue(c)+70);
+                    }
+                    blank.recycle();
+                    loaded.recycle();
+                }
+            }
+        } finally {
+            ComingUpPhotos.forgetHalves();
+            file.delete();
+        }
+    }
+
     @Test public void lightingStopsOffscreenAndRestartsOnlyOnNewPhases() {
         Bitmap frame = Bitmap.createBitmap(200,300,Bitmap.Config.ARGB_8888);
         android.graphics.Canvas canvas = new android.graphics.Canvas(frame);
