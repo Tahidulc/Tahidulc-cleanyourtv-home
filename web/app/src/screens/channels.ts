@@ -12,6 +12,8 @@ import { focus } from "../ui/focus";
 import { minutes, range } from "../ui/time";
 import { bar, empty, groupChips, loading, logo, progress } from "../ui/widgets";
 import type { ScreenDef } from "./screen";
+import { channelMenu } from "../live/actions";
+import { liveIcon } from "../live/layer";
 
 let lastGroup = ALL;
 
@@ -47,7 +49,7 @@ export const channels: ScreenDef = {
             )
           : h("div.detail-now", null, h("div.label", null, "On now"), h("h2.muted", null, store.status?.guide.loading ? "Loading the guide…" : "No guide for this channel")),
         next ? h("div.detail-next", null, h("div.label", null, "Next"), h("div", null, h("b", null, next.title), " · ", range(next.start, next.stop))) : null,
-        h("div.detail-keys", null, "OK  Watch     F  Favourite     G  Guide"),
+        h("div.detail-keys", null, "OK  Watch     F  Favourite     M  Options     G  Guide"),
       ]);
     };
 
@@ -70,7 +72,7 @@ export const channels: ScreenDef = {
         h(
           "div.row-words",
           null,
-          h("div.row-name", null, c.name),
+          h("div.row-name", null, c.locked ? liveIcon("lock", 14) : null, c.name),
           h("div.row-now", null, now ? now.title : ""),
           now ? bar(progress(now)) : null,
         ),
@@ -130,18 +132,25 @@ export const channels: ScreenDef = {
           store.toggleFavourite(focusedKey);
           return true;
         }
+        const c = store.byKey.get(focusedKey);
+        if (k === "menu" && c) {
+          channelMenu(c, { group });
+          return true;
+        }
         return false;
       },
     };
   },
 };
 
-/** Guide / Channels, the two views of the Guide tab. */
-export function viewSwitch(on: "guide" | "channels"): HTMLElement {
-  return h(
-    "div.view-switch",
-    null,
-    h("a.switch" + (on === "guide" ? ".on" : ""), { href: "#/guide", "data-nav": "" }, "Guide"),
-    h("a.switch" + (on === "channels" ? ".on" : ""), { href: "#/channels", "data-nav": "" }, "Channels"),
-  );
+/** The views of the Guide tab: Guide, Channels, and Live TV's Recordings, Reminders and Edit channels. */
+export function viewSwitch(on: "guide" | "channels" | "recordings" | "reminders" | "edit"): HTMLElement {
+  const views: Array<[typeof on, string]> = [
+    ["guide", "Guide"],
+    ["channels", "Channels"],
+    ["recordings", "Recordings"],
+    ["reminders", "Reminders"],
+    ["edit", "Edit channels"],
+  ];
+  return h("div.view-switch", null, views.map(([v, words]) => h("a.switch" + (on === v ? ".on" : ""), { href: "#/" + v, "data-nav": "" }, words)));
 }

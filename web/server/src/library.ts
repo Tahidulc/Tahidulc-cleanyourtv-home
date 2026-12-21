@@ -14,6 +14,7 @@ import { nameKey } from "./sources/names";
 import { nowNext, parseXmltv } from "./sources/xmltv";
 import * as xtream from "./sources/xtream";
 import * as up from "./upstream";
+import { playlists } from "./live/sources";
 
 /** The guide's window around now, and how often it is read again. */
 export const GUIDE_BEHIND_MS = 3 * 3600_000;
@@ -24,6 +25,8 @@ interface GuideCache {
   fingerprint: string;
   fetchedAt: number;
   byKey: Record<string, Programme[]>;
+  /** Channel logos the guide gave (its <channel><icon>), for channels whose playlist has none. */
+  logos?: Record<string, string>;
 }
 
 export class Library {
@@ -32,6 +35,13 @@ export class Library {
   byKey = new Map<string, Channel>();
   groups: string[] = [];
   guideUrl = "";
+  /** Every playlist's guide (several playlists: live/sources.ts), the first's first. */
+  guideUrls: string[] = [];
+  /** Logos from the guides, by channel key. */
+  guideLogos = new Map<string, string>();
+  /** Settings › Guide › time shift (live/state.ts): every programme moved by this into the real time. */
+  guideShiftMs = 0;
+  private rawGuide = new Map<string, Programme[]>();
   error: string | null = null;
   loading: Promise<void> | null = null;
 
@@ -68,7 +78,11 @@ export class Library {
     const loaded = await loadChannels(s);
     this.data.saveSource(s);
     this.source = s;
-    this.apply(loaded);
+    // With the other playlists added before, if any (each tried; one failing leaves it out).
+    const all = await playlists(this.data)
+      .loadAll(s, loadChannels, loaded)
+      .catch(() => ({ ...loaded, guideUrls: loaded.guideUrl ? [loaded.guideUrl] : [] }));
+    this.apply(all);
     this.guide = new Map();
     this.guideFetchedAt = 0;
     this.guideCount = 0;
@@ -79,12 +93,16 @@ export class Library {
   signOut(): void {
     this.data.remove("config.json");
     this.data.remove("guide-cache.json");
+    playlists(this.data).clear();
     this.source = null;
     this.channels = [];
     this.byKey = new Map();
     this.groups = [];
     this.guideUrl = "";
+    this.guideUrls = [];
+    this.guideLogos = new Map();
     this.guide = new Map();
+    this.rawGuide = new Map();
     this.guideCount = 0;
     this.guideFetchedAt = 0;
     this.error = null;
@@ -95,7 +113,8 @@ export class Library {
     if (!this.source) return Promise.resolve();
     if (this.loading) return this.loading;
     const s = this.source;
-    this.loading = loadChannels(s)
+    this.loading = playlists(this.data)
+      .loadAll(s, loadChannels)
       .then((l) => {
         this.apply(l);
         this.error = null;
@@ -115,7 +134,7 @@ export class Library {
     return this.loading;
   }
 
-  private apply(l: Loaded): void {
+  private apply(l: Loaded & { guideUrls?: string[] }): void {
     this.channels = l.channels;
     this.byKey = new Map(l.channels.map((c) => [c.key, c]));
     const seen = new Set<string>();
@@ -127,6 +146,7 @@ export class Library {
       }
     }
     this.guideUrl = l.guideUrl;
+    this.guideUrls = l.guideUrls ?? (l.guideUrl ? [l.guideUrl] : []);
   }
 
   summary(): SourceSummary | null {
@@ -174,7 +194,7 @@ export class Library {
     if (!s) return "";
     return crypto
       .createHash("sha256")
-      .update([s.type, s.m3uUrl, s.guideUrl, s.server, s.username, s.password, this.guideUrl].join("\n"))
+      .update([s.type, s.m3uUrl, s.guideUrl, s.server, s.username, s.password, ...this.guideUrls].join("\n"))
       .digest("hex")
       .slice(0, 16);
   }
@@ -182,23 +202,29 @@ export class Library {
   /** Loads the guide in the background (from the disk cache when it is fresh and force is false). */
   loadGuide(force: boolean): Promise<void> {
     if (this.guideLoading) return this.guideLoading;
-    if (!this.guideUrl) return Promise.resolve();
+    if (!this.guideUrls.length) return Promise.resolve();
     const fp = this.fingerprint();
     if (!force && this.guideFetchedAt === 0) {
       const cache = this.data.readJson<GuideCache>("guide-cache.json");
       if (cache && cache.fingerprint === fp && this.now() - cache.fetchedAt < GUIDE_REFRESH_MS) {
+        this.guideLogos = new Map(Object.entries(cache.logos ?? {}));
         this.setGuide(new Map(Object.entries(cache.byKey)), cache.fetchedAt);
         return Promise.resolve();
       }
     }
     if (!force && this.now() - this.guideFetchedAt < GUIDE_REFRESH_MS) return Promise.resolve();
-    const url = this.guideUrl;
-    this.guideLoading = this.readGuide(url)
+    const urls = [...this.guideUrls];
+    this.guideLoading = this.readGuides(urls)
       .then((byKey) => {
         const at = this.now();
         this.setGuide(byKey, at);
         this.guideError = null;
-        this.data.writeJson("guide-cache.json", { fingerprint: fp, fetchedAt: at, byKey: Object.fromEntries(byKey) } satisfies GuideCache);
+        this.data.writeJson("guide-cache.json", {
+          fingerprint: fp,
+          fetchedAt: at,
+          byKey: Object.fromEntries(byKey),
+          logos: Object.fromEntries(this.guideLogos),
+        } satisfies GuideCache);
       })
       .catch((e: Error) => {
         this.guideError = redact(e.message);
@@ -210,15 +236,51 @@ export class Library {
   }
 
   private setGuide(byKey: Map<string, Programme[]>, at: number): void {
-    this.guide = byKey;
+    this.rawGuide = byKey;
+    this.guide = shifted(byKey, this.guideShiftMs);
     this.guideFetchedAt = at;
     let n = 0;
     for (const l of byKey.values()) n += l.length;
     this.guideCount = n;
   }
 
+  /** Moves every programme by ms (Settings › Guide › time shift). */
+  setGuideShift(ms: number): void {
+    if (ms === this.guideShiftMs) return;
+    this.guideShiftMs = ms;
+    this.guide = shifted(this.rawGuide, ms);
+  }
+
+  /**
+   * How far back the guide is kept: three hours, or as far as the channels' catch-up goes (a week at most), so a past
+   * programme can be found and played from the archive.
+   */
+  behindMs(): number {
+    let days = 0;
+    for (const c of this.channels) if (c.archiveDays > days || (c.catchup && days < 1)) days = Math.max(c.archiveDays, 1);
+    return Math.max(GUIDE_BEHIND_MS, Math.min(days, 7) * 86_400_000);
+  }
+
+  /** Every guide read, in turn: a channel takes the first guide's programmes that has it. */
+  async readGuides(urls: string[]): Promise<Map<string, Programme[]>> {
+    const out = new Map<string, Programme[]>();
+    const logos = new Map<string, string>();
+    let firstError: Error | null = null;
+    for (const url of urls) {
+      try {
+        const got = await this.readGuide(url, logos);
+        for (const [k, v] of got) if (!out.has(k)) out.set(k, v);
+      } catch (e) {
+        firstError ??= e as Error;
+      }
+    }
+    if (!out.size && firstError) throw firstError;
+    this.guideLogos = logos;
+    return out;
+  }
+
   /** The guide read and matched to the channels: by tvg-id (any case), else by name. */
-  async readGuide(url: string): Promise<Map<string, Programme[]>> {
+  async readGuide(url: string, logos?: Map<string, string>): Promise<Map<string, Programme[]>> {
     const byId = new Map<string, string[]>();
     const byName = new Map<string, string[]>();
     for (const c of this.channels) {
@@ -230,7 +292,7 @@ export class Library {
     const r = await up.get(url, { timeoutMs: 120_000 });
     if (!r.ok) throw new Error(redact(`The guide at ${url} answered ${r.status}`));
     const parsed = await parseXmltv(up.bodyStream(r), {
-      from: now - GUIDE_BEHIND_MS,
+      from: now - this.behindMs(),
       to: now + GUIDE_AHEAD_MS,
       keep: (lid, names) => {
         const keys = [...(byId.get(lid) ?? [])];
@@ -242,6 +304,12 @@ export class Library {
     const out = new Map<string, Programme[]>();
     for (const [lid, list] of parsed.programmes) {
       for (const k of keysOf.get(lid) ?? []) if (!out.has(k)) out.set(k, list);
+    }
+    if (logos) {
+      for (const [lid, ch] of parsed.channels) {
+        if (!ch.icon) continue;
+        for (const k of keysOf.get(lid) ?? []) if (!logos.has(k)) logos.set(k, ch.icon);
+      }
     }
     return out;
   }
@@ -263,6 +331,14 @@ export class Library {
     }
     return out;
   }
+}
+
+/** A guide with every programme moved by ms (the same guide for none). */
+function shifted(g: Map<string, Programme[]>, ms: number): Map<string, Programme[]> {
+  if (!ms) return g;
+  const out = new Map<string, Programme[]>();
+  for (const [k, list] of g) out.set(k, list.map((p) => ({ ...p, start: p.start + ms, stop: p.stop + ms })));
+  return out;
 }
 
 function push(m: Map<string, string[]>, k: string, v: string): void {
@@ -300,6 +376,8 @@ export async function loadChannels(s: StoredSource): Promise<Loaded> {
   ]);
   const acct = xtream.account(acctJson);
   const channels = xtream.channels(xtream.liveRows(liveJson), xtream.categories(catsJson), login, xtream.pickFormat(acct.formats));
+  // Its archive's addresses read the start in the server's own time zone (live/catchup.ts).
+  if (acct.zone) for (const c of channels) c.zone = acct.zone;
   if (channels.length === 0) throw new Error("No live channels in that account");
   return { channels, guideUrl: s.guideUrl || xtream.xmltv(b, s.username, s.password) };
 }

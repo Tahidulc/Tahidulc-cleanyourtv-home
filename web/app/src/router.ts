@@ -17,6 +17,7 @@ import { search } from "./screens/search";
 import { comingSoon } from "./screens/placeholder";
 import { store } from "./data/store";
 import { inMini } from "./player/mini";
+import { LIVE_SCREENS, liveGuard } from "./live";
 
 const SCREENS: Record<string, ScreenDef> = {
   signin: signIn,
@@ -30,6 +31,8 @@ const SCREENS: Record<string, ScreenDef> = {
   shows: comingSoon("shows", "TV Shows", "Series from your playlist and your sources, by season and episode."),
   sports: comingSoon("sports", "Sports", "Today's games, scores and the channels showing them."),
   mylist: comingSoon("mylist", "My List", "The films and shows you keep for later."),
+  // Live TV's own: archive, replay, recordings, reminders, edit, playlists, profiles, kids (live/index.ts).
+  ...LIVE_SCREENS,
 };
 
 export class Router {
@@ -68,6 +71,14 @@ export class Router {
     const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
     let name = parts[0] || "home";
     if (!store.status?.configured && name !== "signin") name = "signin";
+    // Who's watching?, Kids, Settings locked (live/index.ts): another route instead, or on.
+    const hash = location.hash;
+    const instead = await liveGuard(name);
+    if (location.hash !== hash) return; // moved on meanwhile: that route() has it
+    if (instead && instead !== hash) {
+      history.replaceState(null, "", instead);
+      return this.route();
+    }
     const def = SCREENS[name] ?? SCREENS.home;
     const token = ++this.mounting;
     routed++;
