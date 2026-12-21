@@ -112,8 +112,8 @@ try {
   await bannerGone();
   await shot("06-player-cyber-glass");
 
-  // the settings: M opens them, Right on Look steps through the looks (the board follows at once)
-  await page.keyboard.press("m");
+  // the settings: B opens them, Right on Look steps through the looks (the board follows at once)
+  await page.keyboard.press("b");
   await page.waitForSelector(".sb-panel");
   await page.waitForTimeout(400);
   check(await page.evaluate(() => document.activeElement?.dataset.row === "style"), "the settings open on Look");
@@ -135,14 +135,14 @@ try {
   await page.waitForFunction(() => !document.querySelector(".sb-layer")?.dataset.pop, null, { timeout: 15000 });
 
   // back to the stacked look, pop-ups at the lower third, a red card
-  await page.keyboard.press("m");
+  await page.keyboard.press("b");
   await page.waitForSelector(".sb-panel");
   for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("Escape");
   await waitLayer("board", "cyber_glass", 5000);
   espn.red("away");
   // the pop-ups' place, through the settings (the page keeps its own copy of them)
-  await page.keyboard.press("m");
+  await page.keyboard.press("b");
   await page.waitForSelector(".sb-panel");
   await page.focus(".sb-row[data-row=pops]");
   await page.keyboard.press("ArrowRight");
@@ -153,7 +153,7 @@ try {
   await page.waitForFunction(() => !document.querySelector(".sb-layer")?.dataset.pop, null, { timeout: 15000 });
 
   // the line-ups bar, from the settings' row
-  await page.keyboard.press("m");
+  await page.keyboard.press("b");
   await page.waitForSelector(".sb-panel");
   await page.click(".sb-row[data-row=lineupsNow]");
   await waitLayer("pop", "lineups", 5000);

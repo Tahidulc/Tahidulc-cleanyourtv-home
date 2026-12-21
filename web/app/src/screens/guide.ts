@@ -3,7 +3,10 @@
  * (title, time, how long is left, description), the half-hours along a ruler, the channels down the left and their
  * programmes across, with a line at now. Left and Right go programme by programme (the grid scrolls by time as they
  * pass its edges), Up and Down channel by channel, CH+ and CH− a page at a time; OK on what is on now plays the
- * channel, on a later programme shows it in the band. The groups' chips are above, as on the channel list.
+ * channel, on a past one the provider's archive keeps plays it from there (catch-up), on one to come offers to remind
+ * or record (M offers everything for any programme: live/actions.ts). Marks show reminders, recordings and what the
+ * archive keeps; the band shows the programme's picture. The grid goes back as far as the channels' archives (a week
+ * at most). The groups' chips are above, as on the channel list.
  *
  * The rows on screen are the only ones drawn, so a playlist of tens of thousands of channels scrolls as quickly as one
  * of ten. Their programmes come from the server (POST /api/epg) for the channels and hours on screen.
@@ -18,6 +21,10 @@ import { day, floorHalfHour, HALF_HOUR, minutes, range, time } from "../ui/time"
 import { empty, groupChips, loading, logo, progress, bar } from "../ui/widgets";
 import { viewSwitch } from "./channels";
 import type { ScreenDef } from "./screen";
+import { liveData } from "../live/api";
+import { inArchive, programmeMenu, replay } from "../live/actions";
+import { liveIcon } from "../live/layer";
+import { pictureInto } from "../live/pictures";
 
 const SPAN = 3 * 3600_000;
 const ROW_H = 76;
@@ -50,7 +57,15 @@ export const guide: ScreenDef = {
     shell.append(band, chipsHolder, grid);
 
     const rowsShown = () => Math.max(3, Math.floor((rows.clientHeight || 600) / ROW_H));
-    const minStart = () => floorHalfHour(Date.now()) - 2 * 3600_000;
+    /** How far back the grid goes: two hours, or as far as the archives of the channels listed keep (a week at most). */
+    let back = 2 * 3600_000;
+    const reach = () => {
+      let days = 0;
+      for (const c of items) if (c.archiveDays > days) days = c.archiveDays;
+      back = Math.max(2 * 3600_000, Math.min(7, days) * 86_400_000);
+    };
+    const minStart = () => floorHalfHour(Date.now()) - back;
+    const picture = h("div.band-picture");
 
     const drawChips = () => {
       clear(chipsHolder);
@@ -58,6 +73,7 @@ export const guide: ScreenDef = {
         groupChips(group, (g) => {
           group = lastGroup = g;
           items = store.list(group);
+          reach();
           rowIndex = top = 0;
           draw();
           focus(chipsHolder.querySelector<HTMLElement>(".chip.on"));
@@ -88,6 +104,7 @@ export const guide: ScreenDef = {
       if (!c) return;
       const p = picked ?? at(rowIndex, cursorT);
       const now = Date.now();
+      pictureInto(picture, c.key, p);
       band.append(
         h(
           "div.band-words",
@@ -102,12 +119,25 @@ export const guide: ScreenDef = {
                 range(p.start, p.stop),
                 p.start <= now && p.stop > now ? ` · ${minutes(p.stop - now)} left` : p.start > now ? ` · in ${minutes(p.start - now)}` : "",
                 p.category ? ` · ${p.category.split(" | ")[0]}` : "",
+                p.stop <= now && inArchive(c, p, now) ? " · Catch-up: OK plays it" : "",
+                p.start > now && liveData.reminder(c.key, p.start) ? " · Reminder set" : "",
+                p.stop > now && liveData.recording(c.key, p.start) ? " · Recording" : "",
               )
             : h("div.band-meta", null, store.status?.guide.loading ? "Loading the guide…" : "No guide for this channel"),
           p && p.start <= now && p.stop > now ? bar(progress(p)) : null,
           p?.desc ? h("p.band-desc", null, p.desc) : null,
         ),
+        picture,
       );
+    };
+
+    /** A programme's marks: a reminder set, being recorded or set to be, kept by the archive. */
+    const marks = (c: ChannelInfo, p: Programme, now: number) => {
+      const out: SVGElement[] = [];
+      if (p.start > now && liveData.reminder(c.key, p.start)) out.push(liveIcon("bell", 13));
+      if (p.stop > now && liveData.recording(c.key, p.start)) out.push(liveIcon("rec", 11));
+      if (p.stop <= now && inArchive(c, p, now)) out.push(liveIcon("replay", 13));
+      return out.length ? h("span.prog-marks", null, out) : null;
     };
 
     const draw = (fetch = true) => {
@@ -155,7 +185,7 @@ export const guide: ScreenDef = {
                 else draw();
               },
             },
-            h("span.prog-title", null, p.start < viewStart ? "‹ " + p.title : p.title),
+            h("span.prog-title", null, marks(c, p, now), p.start < viewStart ? "‹ " + p.title : p.title),
             h("span.prog-time", null, time(p.start)),
           );
           line.append(cell);
@@ -181,6 +211,7 @@ export const guide: ScreenDef = {
               h("span.num", null, String(c.number)),
               logo(c, "grid-logo"),
               h("span.grid-name", null, c.name),
+              c.locked ? liveIcon("lock", 14) : null,
             ),
             line,
           ),
@@ -200,8 +231,10 @@ export const guide: ScreenDef = {
       const p = at(rowIndex, cursorT);
       const now = Date.now();
       if (!p || (p.start <= now && p.stop > now)) play(c);
+      else if (p.stop <= now && inArchive(c, p, now)) replay(c, p);
+      else if (p.start > now) programmeMenu(c, p, { group, changed: () => draw(false) });
       else {
-        // A programme still to come (or gone): its details in the band. Reminders and catch-up plug in here.
+        // Gone, and not in the archive: its details in the band.
         picked = p;
         drawBand();
       }
@@ -264,20 +297,25 @@ export const guide: ScreenDef = {
     window.addEventListener("resize", onResize);
 
     items = store.list(group);
+    reach();
     drawChips();
     draw();
     focus(grid);
     const offStore = store.on(() => {
       items = store.list(group);
+      reach();
       drawChips();
       draw();
     });
+    // A reminder or a recording set: its mark.
+    const offLive = liveData.on(() => draw(false));
     // The now line and "left" move on.
     const tick = window.setInterval(() => draw(false), 30_000);
 
     return {
       unmount() {
         offStore();
+        offLive();
         window.clearInterval(tick);
         window.removeEventListener("resize", onResize);
       },
@@ -301,6 +339,9 @@ export const guide: ScreenDef = {
             return true;
           case "fav":
             if (items[rowIndex]) store.toggleFavourite(items[rowIndex].key);
+            return true;
+          case "menu":
+            if (items[rowIndex]) programmeMenu(items[rowIndex], picked ?? at(rowIndex, cursorT), { group, changed: () => draw(false) });
             return true;
           case "back":
             if (picked) {

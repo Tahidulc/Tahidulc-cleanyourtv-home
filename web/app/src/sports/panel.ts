@@ -215,7 +215,7 @@ export function openPanel(host: HTMLElement, onClose?: () => void): void {
   }
 
   const key = (k: RemoteKey): boolean => {
-    if (k === "back" || k === "menu") {
+    if (k === "back" || k === "menu" || k === "board") {
       close();
       return true;
     }

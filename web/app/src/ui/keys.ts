@@ -1,12 +1,12 @@
 /**
  * The remote, from a keyboard: the arrow keys are the D-pad, Enter is OK, Escape (or Backspace outside a text field)
  * is Back, PageUp/PageDown (or + and -) are CH+ and CH−, I is Info, L the last channel, F favourite, digits tune a
- * channel number, M (or the context-menu key) Menu, P picture-in-picture, U mute, G the guide, and / opens Search. Screens get these names, never key codes.
+ * channel number, M (or the context-menu key) Menu, B the scoreboard, P picture-in-picture, U mute, G the guide, and / opens Search. Screens get these names, never key codes.
  */
 
 export type RemoteKey =
   | "up" | "down" | "left" | "right" | "ok" | "back"
-  | "chup" | "chdown" | "info" | "last" | "fav" | "menu" | "search" | "guide" | "pip" | "mute"
+  | "chup" | "chdown" | "info" | "last" | "fav" | "menu" | "board" | "search" | "guide" | "pip" | "mute"
   | `digit${0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}`;
 
 export function isTextField(el: Element | null): boolean {
@@ -42,6 +42,7 @@ export function remoteKey(e: KeyboardEvent): RemoteKey | null {
     case "l": case "L": return "last";
     case "f": case "F": return "fav";
     case "m": case "M": return "menu";
+    case "b": case "B": return "board";
     case "g": case "G": return "guide";
     case "p": case "P": return "pip";
     case "u": case "U": return "mute";

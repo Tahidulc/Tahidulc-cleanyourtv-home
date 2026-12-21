@@ -16,6 +16,8 @@
  *                               (sports/routes.ts)
  *   /proxy?url=…[&ch=<key>]     any http(s) address (logos, posters, sports pictures)
  *   /proxy?s=…[&ch=<key>]       an address the server sealed (a channel's HLS segments: the login stays here)
+ *   /api/live/…, /api/catchup/… Live TV's playlists, channel edits, PIN, profiles, reminders, recordings, catch-up and
+ *                               programme pictures: live/routes.ts, asked first (it also checks /api/stream/<key>)
  *
  * To add a route for a new feature, add a handler to `routes` below (see web/README.md, "Adding a feature").
  */
@@ -26,6 +28,9 @@ import type { AddressInfo } from "node:net";
 import type { ChannelsResponse, EpgRequest, NowNextResponse, Prefs, SourceInput } from "../../shared/types";
 import { DataDir, defaultDataDir } from "./config";
 import { Library } from "./library";
+import { attachLive, live } from "./live/context";
+import { lineup } from "./live/lineup";
+import { handleLive } from "./live/routes";
 import { proxyTo, unseal } from "./proxy";
 import { redact } from "./redact";
 import { serveStatic } from "./static";
@@ -39,6 +44,8 @@ export interface ServerOptions {
   /** Extra host names the server answers to (besides localhost, 127.0.0.1, ::1 and the bound host). */
   allowedHosts?: string[];
   quiet?: boolean;
+  /** Where programme pictures are looked up by title (live/pictures.ts; tests: a made-up one). */
+  tvmaze?: string;
 }
 
 export interface Running {
@@ -109,7 +116,8 @@ const routes: Record<string, Handler> = {
 
   "GET /api/channels": async (_req, res, _u, lib) => {
     if (lib.loading) await lib.loading.catch(() => undefined);
-    const body: ChannelsResponse = { channels: lib.channels.map((c, i) => lib.channelInfo(c, i)), groups: lib.groups };
+    // As the family edited them, a Kids profile's only, one row per channel (live/lineup.ts).
+    const body: ChannelsResponse = lineup(lib, live(lib).state).response;
     sendJson(res, 200, body);
   },
 
@@ -168,6 +176,7 @@ export function startServer(o: ServerOptions = {}): Promise<Running> {
   const data = new DataDir(o.dataDir ?? defaultDataDir());
   data.ensure();
   const lib = new Library(data);
+  const liveTv = attachLive(lib, { tvmaze: o.tvmaze });
   const staticDir = o.staticDir ?? path.resolve(__dirname, "../../../app");
   const host = o.host ?? "127.0.0.1";
   const hosts = new Set(["localhost", "127.0.0.1", "::1", host.toLowerCase(), ...(o.allowedHosts ?? []).map((h) => h.toLowerCase())]);
@@ -180,6 +189,8 @@ export function startServer(o: ServerOptions = {}): Promise<Running> {
       }
       const url = new URL(req.url ?? "/", "http://local");
       const p = url.pathname;
+      // Live TV's own routes, and its checks on a channel's stream (locked, a Kids profile's): live/routes.ts.
+      if (await handleLive(req, res, url, lib)) return;
       const route = routes[`${req.method} ${p}`];
       if (route) return await route(req, res, url, lib, data);
       if (p.startsWith("/api/stream/") && (req.method === "GET" || req.method === "HEAD")) {
@@ -223,12 +234,15 @@ export function startServer(o: ServerOptions = {}): Promise<Running> {
         library: lib,
         url,
         port,
-        close: () =>
-          new Promise<void>((r) => {
-            lib.stop();
+        close: async () => {
+          lib.stop();
+          // Recordings being made are finished (what was kept so far is the recording).
+          await liveTv.stop().catch(() => undefined);
+          await new Promise<void>((r) => {
             server.closeAllConnections?.();
             server.close(() => r());
-          }),
+          });
+        },
       });
     });
   });
