@@ -12,7 +12,22 @@ import static com.gathin.broadcast.PosterTheme.*;
 public final class MatchdayPosterCard {
     private static final int WHITE = Color.WHITE, INK = 0xff0d1526, CREAM = 0xfffff7e8;
     private static final Typeface BOLD = Typeface.create("sans-serif", Typeface.BOLD);
-    private static final Typeface TALL = Typeface.create("sans-serif-condensed", Typeface.BOLD);
+    private static volatile Typeface displayFont;
+    private final Typeface tall;
+
+    private static Typeface display(Context context) {
+        if (displayFont == null) synchronized (MatchdayPosterCard.class) {
+            if (displayFont == null) {
+                try {
+                    displayFont = Typeface.createFromAsset(context.getAssets(),
+                            "broadcast/fonts/BarlowCondensed-800.ttf");
+                } catch (RuntimeException missing) {
+                    displayFont = Typeface.create("sans-serif-condensed", Typeface.BOLD);
+                }
+            }
+        }
+        return displayFont;
+    }
     private static final Typeface ITALIC = Typeface.create("sans-serif", Typeface.ITALIC);
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF box = new RectF();
@@ -22,6 +37,31 @@ public final class MatchdayPosterCard {
     private final float h;
     private final int a,b;
     private final Bitmap left,right,mark,badge;
+    private static Bitmap lion, cup;
+
+    // Owned by the app, shared across rail rebinds and video frames.
+    private static synchronized Bitmap symbol(Context ctx, String slug, PosterTheme theme) {
+        try {
+            if ("eng.1".equals(slug) && (theme==SPLIT_GRUNGE_PROFILE ||
+                    theme==MONOCHROME_FACEOFF || theme==STADIUM_RIVALRY)) {
+                if (lion==null) lion=asset(ctx,"lion");
+                return lion;
+            }
+            if ("uefa.champions".equals(slug) && theme==SPLIT_GRUNGE_PROFILE) {
+                if (cup==null) cup=asset(ctx,"cup");
+                return cup;
+            }
+        } catch (java.io.IOException ignored) {
+            // A build without the supplemental art can still use the supplied competition logo.
+        }
+        return null;
+    }
+
+    private static Bitmap asset(Context ctx,String name) throws java.io.IOException {
+        try (java.io.InputStream in=ctx.getAssets().open("broadcast/matchday/"+name+".png")) {
+            return BitmapFactory.decodeStream(in);
+        }
+    }
     private final String home,away,versus,title,city,venue,round,when,date,shortDate,day,zone,label;
     private final boolean fight,race;
     private final MatchdayPlates.Plate art;
@@ -43,6 +83,7 @@ public final class MatchdayPosterCard {
     private MatchdayPosterCard(Context ctx, ComingUp.Panel p, PosterTheme t, int width,
             MatchdayPlates.Plate plate, Bitmap left, Bitmap right, Bitmap mark, Bitmap badge) {
         this.p=p;
+        tall=display(ctx);
         theme=t;
         this.width=width;
         h=1000*t.height();
@@ -50,7 +91,8 @@ public final class MatchdayPosterCard {
         art=plate == null ? new MatchdayPlates.Plate() : plate;
         this.left=left;
         this.right=right;
-        this.mark=art.mark == null ? mark : art.mark;
+        Bitmap symbol=symbol(ctx,CompIcons.slugOf(p.compSlug,p.comp),t);
+        this.mark=symbol!=null ? symbol : art.mark!=null ? art.mark : mark;
         this.badge=badge;
         a=art.home!=0 ? art.home : p.homeKit==0 ? 0xff55667c : p.homeKit|0xff000000;
         b=art.away!=0 ? art.away : p.awayKit==0 ? 0xff414557 : p.awayKit|0xff000000;
@@ -152,7 +194,7 @@ public final class MatchdayPosterCard {
     long bytes() { return (long)width*height*8; }
     void recycle() {
         for(Bitmap image:new Bitmap[]{base,overlay,left,right,badge}) if(image!=null) image.recycle();
-        if(mark!=null && mark!=art.mark) mark.recycle();
+        if(mark!=null && mark!=art.mark && mark!=lion && mark!=cup) mark.recycle();
     }
     void draw(Canvas cv,long ms,int w,int hh) {
         float alpha=Math.max(0f,Math.min(1f,Math.min(ms/360f,(FixturePoster.DURATION_MS-ms)/550f)));
@@ -225,6 +267,9 @@ public final class MatchdayPosterCard {
         if(art.base!=null) {
             box.set(0,0,1000,h);
             cv.drawBitmap(art.base,null,box,pen);
+            if(theme==EDITORIAL_CHESTERFIELD) {
+                grad(cv,0,0,1000,h*.425f,0xbdf2f0ec,0xb0f2f0ec,0xb0f2f0ec,0xa6f2f0ec,0x00f2f0ec);
+            }
             return;
         }
         boolean derby=theme==STADIUM_RIVALRY;
@@ -318,7 +363,7 @@ public final class MatchdayPosterCard {
         pen.setTypeface(font);
         pen.setTextSize(size);
         pen.setLetterSpacing(tracking);
-        pen.setTextScaleX(font==TALL ? .76f : 1f);
+        pen.setTextScaleX(font==tall ? .84f : 1f);
         pen.setTextAlign(Paint.Align.CENTER);
         pen.setColor(color);
     }
@@ -332,6 +377,20 @@ public final class MatchdayPosterCard {
     private void line(Canvas cv,String s,float y,float max,float size,int color) {
         text(cv,s,500,y,max,size,color,BOLD,.02f);
     }
+    static int contrastTint(Bitmap logo,int foreground) {
+        if(!logo.hasAlpha() || logo.getConfig()==Bitmap.Config.HARDWARE) return 0;
+        int transparent=0, faint=0, ink=0;
+        // Sample a small grid once when composing the overlay, never per movie frame.
+        for(int row=0;row<8;row++) for(int col=0;col<16;col++) {
+            int pixel=logo.getPixel((2*col+1)*logo.getWidth()/32,(2*row+1)*logo.getHeight()/16);
+            if(Color.alpha(pixel)<60) { transparent++; continue; }
+            ink++;
+            float light=Color.luminance(pixel);
+            if(foreground==WHITE ? light<.13f : light>.78f) faint++;
+        }
+        return transparent>24 && ink>0 && faint*3>=ink ? foreground : 0;
+    }
+
     private void channel(Canvas cv,String lead,float y,float size,int color,boolean finalScore,boolean square) {
         boolean show=!finalScore && (badge!=null || !clean(p.channel).isEmpty());
         if(!show) {
@@ -339,7 +398,7 @@ public final class MatchdayPosterCard {
             return;
         }
         font(size,BOLD,.01f,color);
-        float th=size*(badge==null?.94f:1.08f);
+        float th=size*(badge==null?.94f:theme==SPLIT_GRUNGE_PROFILE?1f:1.1f);
         float w=badge==null ? Math.min(340,pen.measureText(upper(p.channel))+24)
                 : Math.min(380,th*badge.getWidth()/badge.getHeight());
         float gap=lead.isEmpty()?0:square?size*1.1f:size*.55f;
@@ -349,7 +408,10 @@ public final class MatchdayPosterCard {
         x+=tw;
         if(square && gap>0) fill(cv,color,x+gap*.4f,mid-size*.1f,x+gap*.6f,mid+size*.1f);
         x+=gap;
-        if(badge!=null) image(cv,badge,x+w/2,mid,w,th,0);
+        if(badge!=null) {
+            // Transparent wordmarks need contrast on dark shirts or light plaster.
+            image(cv,badge,x+w/2,mid,w,th,contrastTint(badge,color));
+        }
         else {
             pen.setColor(color);
             pen.setStrokeWidth(2);
@@ -434,6 +496,30 @@ public final class MatchdayPosterCard {
                 Math.round(Color.blue(rgb)*(1-mix)+255*mix));
     }
 
+    private void twoTone(Canvas cv,String value,String split,float y,float size) {
+        int pos=split.isEmpty()?-1:value.lastIndexOf(split);
+        if(pos<1) {
+            text(cv,value,500,y,902,size,INK,tall,0);
+            return;
+        }
+        boolean raceTitle=split.equals(" GRAND PRIX");
+        String first=value.substring(0,pos);
+        String accent=raceTitle?split:" V ";
+        String last=raceTitle?"":value.substring(pos+split.length());
+        font(size,tall,0,INK);
+        float l=pen.measureText(first), r=pen.measureText(last);
+        float middleSize=raceTitle?size:size*.67f;
+        font(middleSize,tall,0,INK);
+        float m=pen.measureText(accent), total=l+m+r;
+        cv.save();
+        cv.scale(Math.min(1,902/total),1,500,0);
+        float start=500-total/2;
+        text(cv,first,start+l/2,y,l,size,INK,tall,0);
+        text(cv,accent,start+l+m/2,raceTitle?y:y-.013f,m,middleSize,0xffbe152f,tall,0);
+        text(cv,last,start+l+m+r/2,y,r,size,INK,tall,0);
+        cv.restore();
+    }
+
     private void labels(Canvas cv,String moment,int x,int y) {
         boolean pre="pre".equals(moment), ft="ft".equals(moment), ht="ht".equals(moment);
         String state=ft?"FULL TIME":ht?"HALF TIME":pre?"":"LIVE";
@@ -452,20 +538,26 @@ public final class MatchdayPosterCard {
                 grad(cv,400,0,600,h*.72f,INK,0xff16173a,0xff242646,0xffedf1ff);
                 fill(cv,0x77ffffff,499,0,501,h*.122f);
                 fill(cv,0x77ffffff,499,h*.45f,501,h*.595f);
-                if(fight || left==null) text(cv,home,500,.23f,176,49,WHITE,TALL,0);
+                if(fight || left==null) text(cv,home,500,.23f,176,49,WHITE,tall,0);
                 else image(cv,left,500,h*.207f,112,110,WHITE);
-                if(fight || right==null) text(cv,away,500,.38f,176,49,WHITE,TALL,0);
+                if(fight || right==null) text(cv,away,500,.38f,176,49,WHITE,tall,0);
                 else image(cv,right,500,h*.37f,112,110,WHITE);
-                line(cv,pre?"VS":score,.296f,184,29,fight?0xffd82237:WHITE);
+                line(cv,pre?"VS":score.isEmpty()?state:score,.296f,184,29,fight?0xffd82237:WHITE);
                 grad(cv,0,h*.595f,1000,h*.759f,0x00ffffff,0xaff0f4ff,0xf8ffffff,0x00ffffff);
                 image(cv,mark,500,h*.645f,140,65,0);
                 line(cv,schedule,.693f,940,27,INK);
                 channel(cv,"LIVE ON",.725f,24,INK,ft,false);
-                text(cv,venue,245,.961f,440,17,WHITE,BOLD,0);
-                text(cv,upper(versus),755,.961f,440,17,WHITE,BOLD,0);
+                font(16,BOLD,0,WHITE);
+                float venueWidth=Math.min(405,pen.measureText(venue));
+                text(cv,venue,76+venueWidth/2,.956f,405,16,WHITE,BOLD,0);
+                font(16,BOLD,0,WHITE);
+                float matchWidth=Math.min(405,pen.measureText(upper(versus)));
+                text(cv,upper(versus),924-matchWidth/2,.956f,405,16,WHITE,BOLD,0);
                 break;
             case SPLIT_GRUNGE_PROFILE:
-                image(cv,mark,500,h*.426f,fight?290:185,149,0);
+                // The belt and series marks have a much shallower silhouette than a trophy.
+                image(cv,mark,500,h*(race?.451f:fight?.445f:.427f),
+                        race?203:fight?290:185,race?59:fight?118:157,0);
                 if(race) {
                     int split=title.lastIndexOf(" GRAND PRIX");
                     line(cv,split<0?title:title.substring(0,split),.5f,516,39,WHITE);
@@ -484,59 +576,64 @@ public final class MatchdayPosterCard {
                     pen.clearShadowLayer();
                     line(cv,title,.52f,2*half-22,28,INK);
                 }
-                text(cv,city,500,.554f,575,27,WHITE,BOLD,.14f);
-                text(cv,pre?date:state,500,.902f,890,88,WHITE,TALL,-.035f);
-                text(cv,versus,500,.937f,925,32,WHITE,BOLD,.16f);
-                channel(cv,result,.971f,30,WHITE,ft,true);
+                text(cv,city,500,.549f,575,22,WHITE,BOLD,.155f);
+                text(cv,pre?date:state,500,.916f,870,87,WHITE,tall,-.018f);
+                text(cv,versus,500,.942f,914,27,WHITE,BOLD,.175f);
+                channel(cv,result,.965f,24,WHITE,ft,true);
                 break;
             case MONOCHROME_FACEOFF:
                 pen.clearShadowLayer();
                 grad(cv,451,0,549,h*.688f,0x00000000,0x3519110d,0xad997d65,0xffffe9c2);
-                line(cv,ht?"HALF":shortDate,.226f,97,22,CREAM);
-                line(cv,ht?"TIME":ft?"FULL TIME":day,.249f,98,21,CREAM);
+                text(cv,ht?"HALF":shortDate,500,.227f,97,39,CREAM,tall,0);
+                text(cv,ht?"TIME":ft?"FULL TIME":day,500,.249f,98,33,CREAM,tall,0);
                 if(!ft && (!clean(p.channel).isEmpty() || badge!=null)) {
-                    line(cv,"LIVE ON",.271f,98,21,CREAM);
-                    if(badge!=null) image(cv,badge,500,.284f*h,97,24,0);
-                    else text(cv,upper(p.channel),500,.288f,97,17,CREAM,TALL,0);
+                    text(cv,"LIVE ON",500,.271f,98,34,CREAM,tall,0);
+                    if(badge!=null) image(cv,badge,500,.284f*h,97,24,contrastTint(badge,WHITE));
+                    else text(cv,upper(p.channel),500,.288f,97,17,CREAM,tall,0);
                 }
                 glow(cv,500,h*.774f,358,0xad9e5015);
-                text(cv,upper(p.comp)+(round.isEmpty()?"":" • "+round),500,.71f,810,24,CREAM,TALL,.09f);
+                text(cv,upper(p.comp)+(round.isEmpty()?"":" • "+round),500,.71f,810,24,CREAM,tall,.09f);
                 pen.setShadowLayer(20,0,0,0xffffa34a);
-                text(cv,home.isEmpty()?versus:home,500,.78f,835,123,CREAM,TALL,-.04f);
+                text(cv,home.isEmpty()?versus:home,500,.78f,830,136,CREAM,tall,-.024f);
                 if(!away.isEmpty()) {
-                    font(123,TALL,-.04f,CREAM);
+                    font(136,tall,-.024f,CREAM);
                     float span=Math.min(760,pen.measureText(away));
-                    text(cv,"VS",467-span/2,.82f,50,41,CREAM,TALL,0);
-                    text(cv,away,500,.855f,760,123,CREAM,TALL,-.04f);
+                    text(cv,"VS",467-span/2,.82f,50,41,CREAM,tall,0);
+                    text(cv,away,500,.855f,760,136,CREAM,tall,-.024f);
                 }
                 pen.clearShadowLayer();
                 image(cv,mark,500,h*.905f,160,79,CREAM);
-                text(cv,pre?when+" "+zone:result,500,.955f,310,25,CREAM,TALL,0);
-                font(23,TALL,0,CREAM);
+                text(cv,pre?when+" "+zone:result,500,.955f,310,25,CREAM,tall,0);
+                font(23,tall,0,CREAM);
                 String anchor=venue+(city.isEmpty()?"":venue.isEmpty()?city:" / "+city);
                 float span=Math.min(307,pen.measureText(anchor));
-                text(cv,anchor,26+span/2,.955f,307,23,CREAM,TALL,0);
+                text(cv,anchor,26+span/2,.955f,307,23,CREAM,tall,0);
                 break;
             case EDITORIAL_CHESTERFIELD:
                 pen.clearShadowLayer();
-                font(32,BOLD,.02f,INK);
-                float titleWidth=Math.min(722,pen.measureText(upper(p.comp)));
-                image(cv,mark,465-titleWidth/2,h*.079f,58,53,0);
-                text(cv,upper(p.comp),mark==null?500:534,.09f,722,36,INK,BOLD,.02f);
+                // Keep the full editorial header above the seated subjects at 49%.
+                String competition=upper(p.comp);
+                font(41,BOLD,.005f,INK);
+                float titleWidth=Math.min(745,pen.measureText(competition));
+                float iconWidth=mark==null?0:Math.min(130,46f*mark.getWidth()/mark.getHeight());
+                float gap=iconWidth>0 && titleWidth>0?17:0;
+                image(cv,mark,500-(titleWidth+gap)/2,h*.105f,iconWidth,46,0);
+                text(cv,competition,500+(iconWidth+gap)/2,.118f,745,41,INK,BOLD,.005f);
                 if(!pre) {
-                    line(cv,versus,.19f,860,48,INK);
-                    line(cv,result,.267f,860,76,INK);
+                    line(cv,versus,.207f,860,48,INK);
+                    line(cv,result,.294f,860,76,INK);
+                } else if(race || away.isEmpty()) {
+                    twoTone(cv,title,race?" GRAND PRIX":"",.31f,142);
+                } else if(fight || left==null || right==null) {
+                    twoTone(cv,versus," v ",.27f,144);
+                } else {
+                    image(cv,left,283,h*.236f,282,236,0);
+                    image(cv,right,717,h*.236f,282,236,0);
+                    text(cv,"V",500,.266f,90,86,0xffbe152f,BOLD,0);
                 }
-                else if(race || away.isEmpty()) text(cv,title,500,.25f,885,115,INK,TALL,0);
-                else if(fight || left==null || right==null) text(cv,versus,500,.242f,900,118,INK,TALL,0);
-                else {
-                    image(cv,left,290,h*.21f,277,208,0);
-                    image(cv,right,710,h*.21f,277,208,0);
-                    line(cv,"V",.24f,87,76,0xffbe152f);
-                }
-                line(cv,schedule,.328f,914,35,INK);
-                text(cv,venue,500,.363f,888,34,0xff9e1932,ITALIC,.01f);
-                channel(cv,"LIVE ON",.406f,30,INK,ft,false);
+                text(cv,schedule,500,.369f,915,35,INK,Typeface.DEFAULT,0);
+                text(cv,venue,500,.401f,888,33,0xff9e1932,ITALIC,.01f);
+                channel(cv,"LIVE ON",.429f,25,INK,ft,false);
                 break;
             default:
                 boolean top=theme==ARENA_SPOTLIGHT_DUEL || theme==NEON_ENERGY_BEAM;
@@ -547,7 +644,7 @@ public final class MatchdayPosterCard {
                     image(cv,left,139,h*.11f,104,104,0);
                     image(cv,right,861,h*.11f,104,104,0);
                 }
-                text(cv,upper(versus),500,.793f,912,88,WHITE,TALL,-.016f);
+                text(cv,upper(versus),500,.793f,912,88,WHITE,tall,-.016f);
                 line(cv,pre?shortDate+"  •  "+when+" "+label:result,.845f,895,32,WHITE);
                 text(cv,venue,500,.884f,840,25,WHITE,BOLD,.1f);
                 channel(cv,"LIVE ON",.943f,29,WHITE,ft,false);

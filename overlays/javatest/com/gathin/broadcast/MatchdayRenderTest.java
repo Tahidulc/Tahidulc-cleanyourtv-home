@@ -16,6 +16,53 @@ import static org.junit.Assert.*;
 @Config(sdk = 34, application = Application.class, manifest = Config.NONE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class MatchdayRenderTest {
+    @Test public void referenceAnchorsAndInlineLogo() {
+        Application app=RuntimeEnvironment.getApplication();
+        ComingUp.Panel p=new ComingUp.Panel();
+        p.key="fixture:preview";
+        p.comp="Test League";
+        p.home="North";
+        p.away="South";
+        p.start=1800000000000L;
+        p.homeCrest="a";
+        p.awayCrest="b";
+        p.channelLogo="feed";
+        p.channel="Sport HD";
+        Bitmap crest=Bitmap.createBitmap(60,60,Bitmap.Config.ARGB_8888);
+        Bitmap logo=Bitmap.createBitmap(160,40,Bitmap.Config.ARGB_8888);
+        crest.eraseColor(0xff00ff00);
+        logo.eraseColor(0xffff00ff);
+        ComingUpArt.Pics pics=(url,w,h)->url.equals("feed")?logo:crest;
+        for(PosterTheme theme:new PosterTheme[]{PosterTheme.EDITORIAL_CHESTERFIELD,
+                PosterTheme.SPLIT_GRUNGE_PROFILE}) {
+            boolean sofa=theme==PosterTheme.EDITORIAL_CHESTERFIELD;
+            for(int phase=0;phase<3;phase++) {
+                p.half=phase==1;
+                p.over=phase==2;
+                Bitmap b=MatchdayPosterCard.card(app,p,theme.name(),1000f/ComingUpArt.W,0,false,pics);
+                if(sofa && phase==0) {
+                    assertEquals(0xff00ff00,b.getPixel(283,295));
+                    assertEquals(0xff00ff00,b.getPixel(717,295));
+                }
+                int count=0;
+                for(int y=0;y<b.getHeight();y+=3) for(int x=0;x<b.getWidth();x+=3) {
+                    if(b.getPixel(x,y)!=0xffff00ff) continue;
+                    count++;
+                    assertTrue(sofa ? y>515 && y<565 : y>1170 && y<1220);
+                    assertTrue(x>350 && x<830);
+                }
+                assertEquals(!p.over,count>0);
+                b.recycle();
+            }
+        }
+        logo.eraseColor(0);
+        new android.graphics.Canvas(logo).drawRect(0,10,160,30,new android.graphics.Paint());
+        assertEquals(android.graphics.Color.WHITE,MatchdayPosterCard.contrastTint(logo,android.graphics.Color.WHITE));
+        assertEquals(0,MatchdayPosterCard.contrastTint(logo,android.graphics.Color.BLACK));
+        crest.recycle();
+        logo.recycle();
+    }
+
     @Test public void moviesOnlyRequestMissingAssets() {
         FixturePosters.Inputs in=new FixturePosters.Inputs();
         in.gameId="art-test";
@@ -231,9 +278,12 @@ public class MatchdayRenderTest {
                 PosterTheme.STADIUM_RIVALRY.name(),883f/ComingUpArt.W,0,false,(url,w,h)->marker);
         assertEquals(883,poster.getWidth());
         assertEquals(1152,poster.getHeight());
-        for (int[] anchor : new int[][]{{447,438,49},{447,542,22},{447,649,49}}) {
+        for (int[] anchor : new int[][]{{447,438,49},{447,649,49}}) {
             assertTrue(android.graphics.Color.red(poster.getPixel(anchor[0]+anchor[2],anchor[1]))>200);
         }
+        // The centre now draws the bundled lion. Check its silhouette at both anchors.
+        assertInk(poster,428,517,466,567);
+        assertInk(poster,420,88,457,135);
         File dir = new File("build/matchday-previews");
         assertTrue(dir.isDirectory() || dir.mkdirs());
         try (FileOutputStream out = new FileOutputStream(new File(dir,"stadium-layout-probe.png"))) {
