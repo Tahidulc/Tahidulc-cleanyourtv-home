@@ -7,6 +7,7 @@ import type { ChannelInfo } from "../../../shared/types";
 import { ALL, store } from "../data/store";
 import { clear, h } from "../ui/dom";
 import { bar, logo, progress } from "../ui/widgets";
+import { vodSearch } from "../vod/search";
 import type { ScreenDef } from "./screen";
 import { sportsSearch } from "../sports/cards";
 
@@ -47,7 +48,7 @@ const channelsSource: SearchSource = {
   },
 };
 
-export const SOURCES: SearchSource[] = [channelsSource, sportsSearch];
+export const SOURCES: SearchSource[] = [channelsSource, vodSearch, sportsSearch];
 
 export const search: ScreenDef = {
   tab: "search",
