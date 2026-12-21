@@ -101,3 +101,51 @@ export interface Prefs {
   /** Live player: which engine to try first for a TS channel. */
   preferHls: boolean;
 }
+
+// ---- Settings, backups and sync (Home and the shell) ------------------------------------------------------------
+
+/** What syncs with the family's TVs and phones (each a switch in Settings › General › Sync). */
+export type SyncKind = "playlists" | "picks" | "resume" | "settings";
+
+/** One of the family's playlists as the page may see it: never its login. */
+export interface SyncPlaylist {
+  key: string;
+  name: string;
+  kind: SourceType;
+  host: string;
+  /** The one this computer is signed in to. */
+  inUse: boolean;
+}
+
+/** GET /api/sync: the TV paired (its name only: never its address or token), when it last synced, the switches. */
+export interface SyncStatus {
+  paired: boolean;
+  tv: string;
+  /** Waiting for the code shown on this TV ("" when not pairing). */
+  pairing: string;
+  busy: boolean;
+  synced: number;
+  error: string;
+  kinds: Record<SyncKind, boolean>;
+  /** Playlists sync was switched off by Remove everything. */
+  offByRemove: boolean;
+  playlists: SyncPlaylist[];
+  /** Raised when a sync changed favourites, recents or settings here (the page reads them again). */
+  rev: number;
+}
+
+/** GET /api/about: the version and where the data is kept (the home folder shown as ~). */
+export interface AboutInfo {
+  version: string;
+  dataDir: string;
+  /** Bytes kept in the data folder, by file. */
+  files: Record<string, number>;
+}
+
+/** POST /api/backup's answer: what was put back. */
+export interface RestoreResult {
+  made: number;
+  version: string;
+  favourites: number;
+  settings: number;
+}

@@ -1,7 +1,15 @@
-/** Times as the screens show them: the family's own clock (12 or 24 hour as their locale has it). */
+/**
+ * Times as the screens show them: the family's own clock (12 or 24 hour as their locale has it), or as Settings ›
+ * Appearance › Programme times sets it (setTimes).
+ */
 
-const clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+let clock = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
+
+/** "auto": the computer's own; "24" or "12": always that. */
+export function setTimes(mode: "auto" | "24" | "12"): void {
+  clock = new Intl.DateTimeFormat(undefined, mode === "auto" ? { hour: "numeric", minute: "2-digit" } : { hour: mode === "24" ? "2-digit" : "numeric", minute: "2-digit", hour12: mode === "12" });
+}
 
 export const time = (ms: number) => clock.format(ms);
 export const day = (ms: number) => dayFmt.format(ms);

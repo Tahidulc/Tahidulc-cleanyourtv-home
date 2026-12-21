@@ -49,11 +49,20 @@ export class TopBar {
     const tick = () => (this.clock.textContent = time(Date.now()));
     tick();
     window.setInterval(tick, 10_000);
+    // Where the bar ends in this window (--bar-h), for the panels drawn under it (Home's, Settings').
+    if ("ResizeObserver" in window) new ResizeObserver(() => this.foot()).observe(this.el);
+    window.addEventListener("resize", () => this.foot());
+  }
+
+  private foot(): void {
+    const bottom = this.el.hidden ? 0 : Math.round(this.el.getBoundingClientRect().bottom);
+    document.documentElement.style.setProperty("--bar-h", `${bottom}px`);
   }
 
   set(tab: Tab | null): void {
     this.el.hidden = tab === null;
     for (const [id, el] of this.items) el.classList.toggle("on", id === tab);
+    this.foot();
   }
 
   item(tab: Tab): HTMLElement | undefined {

@@ -2,8 +2,13 @@
 // window on it. The mini player (app/src/player/mini.ts) asks over IPC for this same window to become small,
 // always on top, on every Space and over full-screen apps, resizable at 16:9 — the same page and the same <video>,
 // so the channel never reconnects. The app is unsigned: the first time, right-click it and choose Open.
+//
+// The window's title is the page's (the screen on, or the channel while watching: app/src/shell.ts). Where the window
+// was and how big (and whether it filled the screen) is kept in the app's own folder (window.json) and put back at
+// the next start, if a screen is still there.
 
 const { app, BrowserWindow, ipcMain, Menu, screen, shell } = require("electron");
+const fs = require("node:fs");
 const path = require("node:path");
 
 const isMac = process.platform === "darwin";
@@ -11,14 +16,46 @@ let win = null;
 let server = null;
 let saved = null; // the full window's bounds while the mini player is on
 
+const MIN_W = 900;
+const MIN_H = 560;
+const placeFile = () => path.join(app.getPath("userData"), "window.json");
+
+/** Where the window was last time, if that place is still on a screen (by at least 120 x 80 px of it). */
+function lastPlace() {
+  try {
+    const p = JSON.parse(fs.readFileSync(placeFile(), "utf8"));
+    if (![p.x, p.y, p.width, p.height].every(Number.isFinite)) return null;
+    const b = { x: Math.round(p.x), y: Math.round(p.y), width: Math.max(MIN_W, Math.round(p.width)), height: Math.max(MIN_H, Math.round(p.height)) };
+    const area = screen.getDisplayMatching(b).workArea;
+    const across = Math.min(b.x + b.width, area.x + area.width) - Math.max(b.x, area.x);
+    const down = Math.min(b.y + b.height, area.y + area.height) - Math.max(b.y, area.y);
+    return across >= 120 && down >= 80 ? { ...b, maximized: p.maximized === true, fullScreen: p.fullScreen === true } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Where the full window is now (its place before the mini player, while that is on). */
+function keepPlace() {
+  if (!win) return;
+  try {
+    const p = saved
+      ? { ...saved.bounds, maximized: false, fullScreen: saved.fullScreen }
+      : { ...win.getNormalBounds(), maximized: win.isMaximized(), fullScreen: win.isFullScreen() };
+    fs.writeFileSync(placeFile(), JSON.stringify(p));
+  } catch {
+    // not kept: the window opens at its usual size next time
+  }
+}
+
 async function start() {
   const { startServer } = require(path.join(__dirname, "..", "dist", "server", "server", "src", "server.js"));
   server = await startServer({ port: 0, host: "127.0.0.1", quiet: true });
+  const place = lastPlace();
   win = new BrowserWindow({
-    width: 1440,
-    height: 860,
-    minWidth: 900,
-    minHeight: 560,
+    ...(place ? { x: place.x, y: place.y, width: place.width, height: place.height } : { width: 1440, height: 860 }),
+    minWidth: MIN_W,
+    minHeight: MIN_H,
     backgroundColor: "#0b0b0f",
     title: "Homefield",
     titleBarStyle: isMac ? "hiddenInset" : "default",
@@ -32,7 +69,21 @@ async function start() {
       backgroundThrottling: false,
     },
   });
-  win.once("ready-to-show", () => win.show());
+  win.once("ready-to-show", () => {
+    if (place?.maximized) win.maximize();
+    win.show();
+    if (place?.fullScreen) win.setFullScreen(true);
+  });
+  let keepTimer = null;
+  const keepSoon = () => {
+    clearTimeout(keepTimer);
+    keepTimer = setTimeout(keepPlace, 600);
+  };
+  for (const e of ["resize", "move", "maximize", "unmaximize", "enter-full-screen", "leave-full-screen"]) win.on(e, keepSoon);
+  win.on("close", () => {
+    clearTimeout(keepTimer);
+    keepPlace();
+  });
   // Links out of the app open in the browser; the window itself never leaves Homefield.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) shell.openExternal(url);
@@ -64,7 +115,7 @@ ipcMain.handle("homefield:mini", (_e, on) => {
     win.setAlwaysOnTop(false);
     win.setVisibleOnAllWorkspaces(false);
     win.setAspectRatio(0);
-    win.setMinimumSize(900, 560);
+    win.setMinimumSize(MIN_W, MIN_H);
     if (isMac) win.setWindowButtonVisibility(true);
     win.setBounds(saved.bounds, true);
     if (saved.fullScreen) win.setFullScreen(true);

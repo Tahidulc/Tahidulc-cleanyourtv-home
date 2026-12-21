@@ -51,7 +51,15 @@ function stamp(ms: number): string {
   return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}00 +0000`;
 }
 
-export function guideXml(now: number): string {
+/** A made-up programme picture (a landscape in the group's colours), for the guide's <icon> and Home's cards. */
+function art(group: string, n: number): string {
+  const hues: Record<string, number> = { News: 210, Sport: 140, Movies: 330, Documentary: 95, Kids: 45, Music: 175 };
+  const h = ((hues[group] ?? 260) + n * 23) % 360;
+  const sun = 260 + ((n * 211) % 760);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${h},55%,22%)"/><stop offset="1" stop-color="hsl(${(h + 40) % 360},70%,58%)"/></linearGradient></defs><rect width="1280" height="720" fill="url(#s)"/><circle cx="${sun}" cy="300" r="${90 + (n % 3) * 30}" fill="hsl(${(h + 180) % 360},90%,75%)" opacity=".85"/><path d="M0 520 Q320 ${400 + (n % 4) * 30} 640 500 T1280 470 V720 H0Z" fill="hsl(${h},45%,16%)"/><path d="M0 600 Q400 540 820 610 T1280 590 V720 H0Z" fill="hsl(${h},40%,9%)"/></svg>`;
+}
+
+export function guideXml(now: number, base = ""): string {
   const start = Math.floor(now / 1800_000) * 1800_000 - 2 * 3600_000;
   const out = [`<?xml version="1.0" encoding="UTF-8"?>`, `<tv generator-info-name="fake">`];
   for (const c of CHANNELS) out.push(`<channel id="${c.tvg || "weather.hf"}"><display-name>${c.name}</display-name></channel>`);
@@ -63,7 +71,7 @@ export function guideXml(now: number): string {
       const len = [30, 60, 90, 45, 120][(i + ci) % 5] * 60_000;
       const title = titles[i % titles.length];
       out.push(
-        `<programme start="${stamp(t)}" stop="${stamp(t + len)}" channel="${c.tvg || "weather.hf"}"><title>${title}</title><desc>${title} on ${c.name}: a made-up programme for testing Homefield's guide, with a description long enough to fill two lines of the info banner.</desc><category>${c.group}</category></programme>`,
+        `<programme start="${stamp(t)}" stop="${stamp(t + len)}" channel="${c.tvg || "weather.hf"}"><title>${title}</title><desc>${title} on ${c.name}: a made-up programme for testing Homefield's guide, with a description long enough to fill two lines of the info banner.</desc><category>${c.group}</category>${base ? `<icon src="${base}/art/${c.group}/${i % titles.length}.svg"/>` : ""}</programme>`,
       );
       t += len;
       i++;
@@ -108,9 +116,13 @@ export function startFakeProvider(now = Date.now(), o: { tsFile?: string } = {})
       lines.push(`#EXTINF:-1 tvg-type="movie" group-title="Films",A Film`, `${base}/movie/x/y/1.mp4`);
       res.writeHead(200, { "content-type": "audio/x-mpegurl" }).end(lines.join("\n"));
     } else if (p === "/guide.xml.gz") {
-      res.writeHead(200, { "content-type": "application/gzip" }).end(zlib.gzipSync(guideXml(now)));
+      res.writeHead(200, { "content-type": "application/gzip" }).end(zlib.gzipSync(guideXml(now, base)));
     } else if (p === "/guide.xml") {
-      res.writeHead(200, { "content-type": "text/xml" }).end(guideXml(now));
+      res.writeHead(200, { "content-type": "text/xml" }).end(guideXml(now, base));
+    } else if (p.startsWith("/art/")) {
+      const m = /^\/art\/(\w+)\/(\d+)\.svg$/.exec(p);
+      if (!m) return void res.writeHead(404).end();
+      res.writeHead(200, { "content-type": "image/svg+xml" }).end(art(m[1], Number(m[2])));
     } else if (p.startsWith("/logo/")) {
       const c = CHANNELS.find((x) => `/logo/${x.id}.svg` === p);
       if (!c) return void res.writeHead(404).end();
@@ -137,7 +149,7 @@ export function startFakeProvider(now = Date.now(), o: { tsFile?: string } = {})
       else body = [];
       res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(body));
     } else if (p === "/xmltv.php") {
-      res.writeHead(200, { "content-type": "text/xml" }).end(guideXml(now));
+      res.writeHead(200, { "content-type": "text/xml" }).end(guideXml(now, base));
     } else if (/^\/live\/.*\.ts$/.test(p)) {
       res.writeHead(200, { "content-type": "video/mp2t" });
       if (o.tsFile) fs.createReadStream(o.tsFile).pipe(res);

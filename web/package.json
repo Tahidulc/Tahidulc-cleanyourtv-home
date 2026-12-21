@@ -1,7 +1,7 @@
 {
   "name": "homefield-web",
   "productName": "Homefield",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Homefield for web browsers and macOS: live TV, guide and player from your own IPTV playlist.",
   "license": "MIT",
@@ -20,7 +20,9 @@
     "test": "vitest run",
     "electron": "npm run build && electron .",
     "mac": "npm run build && node scripts/package-mac.mjs",
-    "screenshots": "node --no-warnings scripts/screenshots.mjs"
+    "screenshots": "node --no-warnings scripts/screenshots.mjs",
+    "screenshots:home": "node --no-warnings scripts/screenshots-home.mjs",
+    "icon": "node scripts/make-icon.mjs"
   },
   "dependencies": {
     "sax": "^1.4.1"

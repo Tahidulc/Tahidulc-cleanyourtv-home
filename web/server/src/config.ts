@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Prefs, SourceInput } from "../../shared/types";
+import { clean as cleanSettings, Settings } from "../../shared/settings";
 
 export interface StoredSource {
   type: "m3u" | "xtream";
@@ -84,6 +85,15 @@ export class DataDir {
 
   savePrefs(p: Prefs): void {
     this.writeJson("prefs.json", p);
+  }
+
+  /** Settings' values (shared/settings.ts), each checked against its spec, the rest as Homefield comes. */
+  loadSettings(): Settings {
+    return cleanSettings(this.readJson<unknown>("settings.json"));
+  }
+
+  saveSettings(s: Settings): void {
+    this.writeJson("settings.json", cleanSettings(s));
   }
 }
 

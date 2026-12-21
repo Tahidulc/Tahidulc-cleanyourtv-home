@@ -108,11 +108,11 @@ try {
   await shot("03-channels");
 
   await page.goto(app.url + "#/home");
-  await page.waitForSelector(".card");
-  await page.waitForTimeout(300);
-  const rowsNow = await page.locator(".row-title").allTextContents();
+  await page.waitForSelector(".lc-live", { timeout: 20000 });
+  await page.waitForTimeout(600);
+  const rowsNow = await page.locator(".lr-label").allTextContents();
   console.log("home rows:", rowsNow, await page.evaluate(async () => Object.keys((await (await fetch("/api/nownext")).json()).items).length));
-  check(rowsNow.includes("On now"), "Home has an On now row");
+  check(rowsNow.includes("Live now"), "Home has a Live now row");
   await shot("04-home");
 
   // The player: open the first channel, then CH+ and the last channel.

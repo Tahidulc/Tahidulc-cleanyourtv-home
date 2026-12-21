@@ -2,7 +2,7 @@
 
 import type { ChannelsResponse, EpgResponse, NowNextResponse, Prefs, SourceInput, Status } from "../../../shared/types";
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const r = await fetch(path, {
     method,
     headers: body === undefined ? undefined : { "content-type": "application/json" },

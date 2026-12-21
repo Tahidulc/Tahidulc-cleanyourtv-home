@@ -14,6 +14,7 @@ import { channels } from "./screens/channels";
 import { player } from "./screens/player";
 import { settings } from "./screens/settings";
 import { search } from "./screens/search";
+import { whatsNew } from "./screens/whatsnew";
 import { comingSoon } from "./screens/placeholder";
 import { store } from "./data/store";
 import { inMini } from "./player/mini";
@@ -26,6 +27,7 @@ const SCREENS: Record<string, ScreenDef> = {
   watch: player,
   settings,
   search,
+  whatsnew: whatsNew,
   movies: comingSoon("movies", "Movies", "Films from your playlist and your sources, with posters and details."),
   shows: comingSoon("shows", "TV Shows", "Series from your playlist and your sources, by season and episode."),
   sports: comingSoon("sports", "Sports", "Today's games, scores and the channels showing them."),
@@ -35,6 +37,8 @@ const SCREENS: Record<string, ScreenDef> = {
 export class Router {
   readonly bar = new TopBar();
   readonly page: HTMLElement;
+  /** Told after each screen opens (the shell: the window's title, the page Homefield was on). */
+  readonly opened = new Set<(name: string) => void>();
   private screen: Screen | null = null;
   private name = "";
   private mounting = 0;
@@ -83,7 +87,10 @@ export class Router {
       return;
     }
     this.screen = s;
-    if (!this.page.contains(document.activeElement)) focusFirst(this.page) || focusFirst(this.bar.el);
+    // The remote onto the new screen, unless a card over it (What's new, a question) has it.
+    const at = document.activeElement;
+    if (!this.page.contains(at) && !at?.closest("[data-nav-scope]")) focusFirst(this.page) || focusFirst(this.bar.el);
+    for (const fn of this.opened) fn(name);
   }
 
   private key(e: KeyboardEvent): void {
