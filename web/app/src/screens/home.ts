@@ -11,6 +11,7 @@ import { focus } from "../ui/focus";
 import { minutes } from "../ui/time";
 import { bar, empty, loading, logo, progress } from "../ui/widgets";
 import type { ScreenDef } from "./screen";
+import { sportsHomeRow } from "../sports/cards";
 
 /** One card on Home. */
 export interface HomeCard {
@@ -55,6 +56,7 @@ export const HOME_ROWS: HomeRow[] = [
         .slice(0, 30)
         .map((c) => channelCard(c, ALL)),
   },
+  sportsHomeRow,
 ];
 
 export const home: ScreenDef = {

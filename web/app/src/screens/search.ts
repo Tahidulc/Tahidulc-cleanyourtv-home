@@ -8,6 +8,7 @@ import { ALL, store } from "../data/store";
 import { clear, h } from "../ui/dom";
 import { bar, logo, progress } from "../ui/widgets";
 import type { ScreenDef } from "./screen";
+import { sportsSearch } from "../sports/cards";
 
 export interface SearchResult {
   title: string;
@@ -46,7 +47,7 @@ const channelsSource: SearchSource = {
   },
 };
 
-export const SOURCES: SearchSource[] = [channelsSource];
+export const SOURCES: SearchSource[] = [channelsSource, sportsSearch];
 
 export const search: ScreenDef = {
   tab: "search",

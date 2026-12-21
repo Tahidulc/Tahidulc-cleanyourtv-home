@@ -12,7 +12,9 @@
  *   POST /api/epg               EpgRequest → EpgResponse
  *   /api/prefs, PUT /api/prefs  Prefs (favourites, recent channels)
  *   /api/stream/<key>[?alt=1]   the channel's stream, through the proxy (the login stays here)
- *   /proxy?url=…[&ch=<key>]     any http(s) address (logos, later: posters, sports data)
+ *   /api/sports/…               Sports: today's games, a game, a club, the game on a channel, the scoreboard's settings
+ *                               (sports/routes.ts)
+ *   /proxy?url=…[&ch=<key>]     any http(s) address (logos, posters, sports pictures)
  *   /proxy?s=…[&ch=<key>]       an address the server sealed (a channel's HLS segments: the login stays here)
  *
  * To add a route for a new feature, add a handler to `routes` below (see web/README.md, "Adding a feature").
@@ -27,6 +29,7 @@ import { Library } from "./library";
 import { proxyTo, unseal } from "./proxy";
 import { redact } from "./redact";
 import { serveStatic } from "./static";
+import { channelGame, sportsRoutes } from "./sports/routes";
 
 export interface ServerOptions {
   port?: number;
@@ -145,6 +148,9 @@ const routes: Record<string, Handler> = {
       fail(res, 400, (e as Error).message);
     }
   },
+
+  // Sports: today's games, a game, a club, the scoreboard's settings (sports/routes.ts).
+  ...sportsRoutes,
 };
 
 /** Requests from another web site (a page the family has open) or to another host name are refused. */
@@ -183,6 +189,9 @@ export function startServer(o: ServerOptions = {}): Promise<Running> {
         if (!c) return fail(res, 404, "No such channel");
         const target = url.searchParams.get("alt") === "1" && c.altUrl ? c.altUrl : c.url;
         return await proxyTo(req, res, target, { userAgent: c.userAgent, referrer: c.referrer, channelKey: c.key });
+      }
+      if (p.startsWith("/api/sports/channel/") && req.method === "GET") {
+        return await channelGame(decodeURIComponent(p.slice("/api/sports/channel/".length)), res, lib, data);
       }
       if (p === "/proxy") {
         const s = url.searchParams.get("s");
