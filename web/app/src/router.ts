@@ -15,6 +15,10 @@ import { player } from "./screens/player";
 import { settings } from "./screens/settings";
 import { search } from "./screens/search";
 import { comingSoon } from "./screens/placeholder";
+import { browse } from "./screens/browse";
+import { titleScreen } from "./screens/title";
+import { myList } from "./screens/mylist";
+import { vodPlayer } from "./screens/vodplayer";
 import { store } from "./data/store";
 import { inMini } from "./player/mini";
 
@@ -26,10 +30,14 @@ const SCREENS: Record<string, ScreenDef> = {
   watch: player,
   settings,
   search,
-  movies: comingSoon("movies", "Movies", "Films from your playlist and your sources, with posters and details."),
-  shows: comingSoon("shows", "TV Shows", "Series from your playlist and your sources, by season and episode."),
+  movies: browse(false),
+  shows: browse(true),
   sports: comingSoon("sports", "Sports", "Today's games, scores and the channels showing them."),
-  mylist: comingSoon("mylist", "My List", "The films and shows you keep for later."),
+  mylist: myList,
+  // Movies and TV Shows: a title's page (#/film/<key>, #/show/<key>[/<episode>]) and the film player (#/play/...).
+  film: titleScreen("movies"),
+  show: titleScreen("shows"),
+  play: vodPlayer,
 };
 
 export class Router {

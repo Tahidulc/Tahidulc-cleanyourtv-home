@@ -75,6 +75,47 @@ Guide tab has two views, the **Guide** grid and the **Channels** list.
 
 A tab playing in the background keeps playing.
 
+## Movies and TV Shows
+
+The films and series in your own playlist (Xtream Codes' film and series catalogues, or an M3U's film and episode
+entries), dressed with TMDB's pictures and words, with your TorBox's own copies beside the playlist's when you use one
+(the TV app's `Catalog`, `Tmdb`, `TorBox`, `BrowseScreen`, `TitleScreen`, `SourcePicker`, `VodActivity`).
+
+- **Movies and TV Shows**: the lists at the top (All, Recently added, **Your TorBox** for what only your TorBox has,
+  then the provider's categories) with the sort at the right (as listed, A–Z, newest, top rated); the big card follows
+  the remote. Under the list: **Continue Watching**, **My List**, TMDB's **Top 10 Today** (only when at least three of
+  them are in your playlist) and **Trending This Week**, matched to what the playlist has. The last card of a list is
+  **See all**: every title in a grid.
+- **A title's page** (`#/film/<key>`, `#/show/<key>`): the poster, TMDB's logo, the facts, the story and the cast. When
+  the remote rests on the page its trailer plays in the poster's place, muted, the rest of the page blurred and dimmed
+  behind it (PLAY FROM stays sharp); **Trailer** plays it full screen with its sound. Trailers are YouTube's own embed
+  (youtube-nocookie.com) and nothing else: nothing is downloaded. Settings can turn them off.
+- **PLAY FROM**: every copy, shown as each answers: the playlist's at once (copies of the same film in other categories,
+  4K, …), your TorBox's finished files once its library has been read (green, TorBox's first unless Settings say
+  otherwise). Each says its picture, HDR, sound, kind and size; the best is marked **BEST** and the remote starts there.
+- **A series**: its seasons and episodes (TMDB's stills and stories where the provider has none), **UP NEXT** on the one
+  to carry on with, and the episodes only your TorBox has added with its cloud. An episode opens its own card with its
+  sources.
+- **Resume and Continue watching**: where a film or episode was left is kept by the server (`vod-state.json`) from a
+  minute in until it is nearly over (95 %, or the last 30 s); an episode watched to the end leaves the next one waiting.
+  Continue watching is on Home, My List, Movies and TV Shows; **M** on a card in My List takes it off.
+- **The player** (`#/play/…`): ← → back 10 s and on 10 s (30 s and a minute as the key is held), OK plays and pauses,
+  ↑ the sources, **P** picture-in-picture as the live player's (Document PiP in Chrome and Edge), **U** mute, Esc back.
+  Its buttons: Sources (another copy carries on from the same moment; one that fails gives way to the next), Subtitles
+  (the copy's own, or OpenSubtitles' in your languages, their timing moved half a second at a time), Sound (the copy's
+  tracks), Speed, Next episode. **Up next** comes 20 s before an episode ends.
+
+**Keys.** TMDB, TorBox and OpenSubtitles each need your own key, entered in **Settings › Movies and TV Shows** (TMDB:
+an API key or read access token; TorBox: the API key; OpenSubtitles: an API key, and your account to download more a
+day). They are kept only in the data folder's `vod-keys.json` (mode 600), never sent back to the page (Settings shows
+**Set** or **Not set**), never logged, and **Check** tries each. Without keys the lists still come from the playlist.
+TMDB is sent titles, years and ids; OpenSubtitles a title's IMDb or TMDB id, season, episode and your languages; TorBox
+only your key. The playlist's film addresses and TorBox's download links stay on the server (`/api/vod/stream`).
+
+**Limits.** A copy plays only if the browser can decode it: MP4 (H.264, AAC) plays everywhere, HLS through hls.js;
+many MKV files, HEVC, AC-3, E-AC-3 and DTS sound do not play in Chrome (Safari does more), and nothing is transcoded.
+Choosing among sound tracks needs HLS (or Safari). The Mac app's mini player is for live TV; a film uses PiP.
+
 ## How it fits together
 
 ```
@@ -92,12 +133,18 @@ web/
     sources/xtream.ts    Xtream Codes, as tvapp engine/Xtream.java and Library.xtream
     sources/xmltv.ts     XMLTV (streamed, windowed), as tvapp engine/Guide.java
     sources/names.ts     channel names matched to guide names (a short tvapp engine/Names.java)
+    vod/                 Movies and TV Shows (routes.ts lists them): catalog (Xtream and M3U films and series, as
+                         tvapp engine/Catalog.java), names (titles, years, quality from names), tmdb, torbox, subs
+                         (OpenSubtitles, SRT to WebVTT), state (keys, resume, My List), vod.ts (the cache, the rows)
   server/test/           vitest: the parsers, and the server against a made-up provider (fakeProvider.ts)
   app/src/               the UI: TypeScript + Vite, no framework
     main.ts, router.ts   boot, hash routes (#/guide, #/watch/<key>/<group>), the remote's keys
     screens/             one file a screen: signin, home, guide, channels, player, search, settings, placeholder
     data/                api.ts (the server), store.ts (channels, now/next, favourites, recent), epg.ts (the grid's)
     player/              live.ts (one <video>, mpegts.js / hls.js, CH±, last), pip.ts, mini.ts
+    vod/                 Movies and TV Shows: api.ts, player.ts (the film player and its PiP), art.ts (posters at
+                         the size shown, lazily), cards.ts, sources.ts (PLAY FROM), trailer.ts, settings.ts, home.ts
+                         and search.ts (Home's row, Search's source), vod.css; screens/ browse, title, vodplayer, mylist
     ui/                  dom.ts (h()), focus.ts (spatial navigation), keys.ts, topbar.ts, widgets.ts, time.ts
     styles.css           the 07 look: near-black, amber, the white focus pill
   mac/                   Electron: main.cjs (server in-process, the window, the mini player), preload.cjs
@@ -119,6 +166,7 @@ web/
 | `GET /api/stream/<key>[?alt=1]` | The channel's stream (alt: its HLS when it is a TS channel with one) |
 | `GET /proxy?url=…` | Any http(s) address: logos now, posters and sports data later |
 | `GET /proxy?s=…` | An address the server sealed (a channel's HLS segments) |
+| `/api/vod/…` | Movies and TV Shows: lists, rows, title pages, sources (newline-delimited, as they answer), play and stream, resume, My List, keys, subtitles (listed in `server/src/vod/routes.ts`) |
 
 ### Playing
 
@@ -143,11 +191,14 @@ npm test               # vitest: M3U, Xtream, XMLTV parsers; the server against 
 npm run typecheck
 npm run build
 npm run screenshots -- /some/folder   # Playwright: sign-in, guide, channels, Home, player, PiP, CH±, last channel
+npm run screenshots:vod -- /some/folder    # Movies and TV Shows against a made-up provider, TMDB, TorBox, OpenSubtitles
 ```
 
 `screenshots` needs Playwright and its Chromium (`require('playwright')`; with a global install, set
 `NODE_PATH=$(npm root -g)`), and uses ffmpeg, when it is there, to make a playable test clip. It asserts that the PiP
 button and the P key ask the video for picture-in-picture (headless Chromium may refuse to open the window itself).
+`screenshots:vod` needs ffmpeg for its five-minute test film (`server/test/fakeVod.ts` answers as the provider, TMDB,
+TorBox, OpenSubtitles and YouTube's embed, all made up); it also reads every answer from `/api` for the made-up keys.
 
 ## Adding a feature
 
@@ -180,12 +231,10 @@ on the web they become HTML/CSS (or canvas) components drawn over `.player-stage
 
 What the TV app has and this doesn't yet, by the parts that can be built side by side.
 
-1. **Movies and TV Shows** — catalogues from the playlist (Xtream `get_vod_streams`, `get_series`, `get_series_info`;
-   M3U `vod`), TMDB details and posters, title pages, seasons and episodes, resume, My List, Continue watching, a VOD
-   player with seeking and subtitles. Read: `engine/Catalog.java`, `CatalogCache.java`, `Tmdb.java`, `TmdbLists.java`,
-   `TitleStore.java`, `TitleIndex.java`, `Resume.java`, `Continuing.java`, `MyList.java`, `Shelves.java`, `TopTen.java`,
-   `Copies.java`, `TorBox.java`; screens `BrowseScreen.java`, `PosterGrid.java`, `TitleScreen.java`, `TitlePage.java`,
-   `MyListScreen.java`, `VodActivity.java`, `Vod*.java`, `subs/`.
+1. **Movies and TV Shows** — ported (see [Movies and TV Shows](#movies-and-tv-shows)). Still to do: a title's copies in
+   several playlists merged into one (`Catalog.merge`, with Live TV's playlists), Skip Intro, Skip Recap and Skip
+   Credits (`SkipTimes.java`, `Chapters.java`, `SkipDb.java`), and the phone's sync of resume points and My List
+   (`sync/`).
 2. **Sports** — today's games, scores, the channels showing them, game and team pages, scoreboard and broadcast
    overlays over live TV, Coming up posters. Read: `sports/` (ESPN, FotMob, F1, `Matching.java`, `Channels.java`,
    `TodayFeed.java`, `ScoreStore.java`), `SportsScreen.java`, `GameScreen.java`, `TeamScreen.java`, `KickOffs.java`,

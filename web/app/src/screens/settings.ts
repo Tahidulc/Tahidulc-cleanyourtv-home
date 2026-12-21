@@ -10,6 +10,7 @@ import { store } from "../data/store";
 import { live } from "../player/live";
 import { clear, h } from "../ui/dom";
 import { day, time } from "../ui/time";
+import { vodSettings } from "../vod/settings";
 import type { ScreenDef } from "./screen";
 
 export const settings: ScreenDef = {
@@ -89,6 +90,7 @@ export const settings: ScreenDef = {
             store.prefs = await api.savePrefs({ preferHls: on });
           }),
         ),
+        vodSettings(),
         h(
           "section.settings-group",
           null,

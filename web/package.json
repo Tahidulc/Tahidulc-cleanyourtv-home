@@ -20,7 +20,8 @@
     "test": "vitest run",
     "electron": "npm run build && electron .",
     "mac": "npm run build && node scripts/package-mac.mjs",
-    "screenshots": "node --no-warnings scripts/screenshots.mjs"
+    "screenshots": "node --no-warnings scripts/screenshots.mjs",
+    "screenshots:vod": "node --no-warnings scripts/screenshots-vod.mjs"
   },
   "dependencies": {
     "sax": "^1.4.1"

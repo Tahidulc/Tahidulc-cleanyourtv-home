@@ -10,6 +10,7 @@ import { clear, h } from "../ui/dom";
 import { focus } from "../ui/focus";
 import { minutes } from "../ui/time";
 import { bar, empty, loading, logo, progress } from "../ui/widgets";
+import { vodHomeRow } from "../vod/home";
 import type { ScreenDef } from "./screen";
 
 /** One card on Home. */
@@ -55,6 +56,7 @@ export const HOME_ROWS: HomeRow[] = [
         .slice(0, 30)
         .map((c) => channelCard(c, ALL)),
   },
+  vodHomeRow,
 ];
 
 export const home: ScreenDef = {

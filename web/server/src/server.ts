@@ -14,6 +14,7 @@
  *   /api/stream/<key>[?alt=1]   the channel's stream, through the proxy (the login stays here)
  *   /proxy?url=…[&ch=<key>]     any http(s) address (logos, later: posters, sports data)
  *   /proxy?s=…[&ch=<key>]       an address the server sealed (a channel's HLS segments: the login stays here)
+ *   /api/vod/*                  Movies and TV Shows (vod/routes.ts lists them)
  *
  * To add a route for a new feature, add a handler to `routes` below (see web/README.md, "Adding a feature").
  */
@@ -27,6 +28,7 @@ import { Library } from "./library";
 import { proxyTo, unseal } from "./proxy";
 import { redact } from "./redact";
 import { serveStatic } from "./static";
+import { handleVod } from "./vod/routes";
 
 export interface ServerOptions {
   port?: number;
@@ -189,8 +191,10 @@ export function startServer(o: ServerOptions = {}): Promise<Running> {
         const target = s ? unseal(s) ?? "" : url.searchParams.get("url") ?? "";
         const ch = url.searchParams.get("ch");
         const c = ch ? lib.byKey.get(ch) : undefined;
-        return await proxyTo(req, res, target, { userAgent: c?.userAgent, referrer: c?.referrer, channelKey: c?.key });
+        // "vod": a film's HLS (vod/routes.ts), whose nested playlists are sealed as a channel's are.
+        return await proxyTo(req, res, target, { userAgent: c?.userAgent, referrer: c?.referrer, channelKey: c?.key ?? (ch === "vod" ? ch : undefined) });
       }
+      if (p.startsWith("/api/vod/") && (await handleVod(req, res, url, lib, data))) return;
       if (p.startsWith("/api/")) return fail(res, 404, "No such route");
       if (req.method === "GET" || req.method === "HEAD") return serveStatic(staticDir, req, res, p);
       res.writeHead(405).end();
