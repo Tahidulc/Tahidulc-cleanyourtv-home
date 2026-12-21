@@ -26,6 +26,7 @@ import * as homeCache from "../data/homecache";
 import { settings } from "../data/settings";
 import { Lounge, LoungeRow } from "./lounge";
 import type { ScreenDef } from "./screen";
+import { sportsHomeRow } from "../sports/cards";
 
 /** How a row's cards are drawn (LoungeView's areas). */
 export type HomeShape = "spot" | "wide" | "live" | "resume" | "poster" | "coming";
@@ -84,15 +85,50 @@ export const HOME_ROWS: HomeRow[] = [
   // Filled by Movies and TV Shows (where each film and episode is up to).
   { id: "continue", title: "Continue watching", shape: "resume", cards: () => [] },
   { id: "live", title: "Live now", shape: "live", cards: () => liveNow() },
-  // Filled by Sports (the games on the family's channels).
+  // Filled by Sports: the games on the family's channels, on now and to come, as Coming up's posters (sports/cards.ts).
   { id: "coming", title: "Coming up on your channels", shape: "coming", cards: () => [] },
+  sportsHomeRow,
   // Filled by Movies and TV Shows (posters).
   { id: "recs", title: "Recommended for you", shape: "poster", cards: () => [] },
   { id: "day", title: "", shape: "live", cards: () => [], expand: () => liveDayRows() },
 ];
 
-/** HOME_ROWS made into the rows to draw: slots filled, the day's rows expanded, a failing row left out. */
-export async function collect(rows: HomeRow[] = HOME_ROWS): Promise<LoungeRow[]> {
+type Got = Array<{ r: HomeRow; cards: HomeCard[]; shape: HomeShape }>;
+
+/** A row's cards (a row that expands: each of its rows'). */
+async function rowCards(r: HomeRow): Promise<Got> {
+  if (r.expand) return Promise.all((await r.expand()).map(async (x) => ({ r: x, cards: await x.cards(), shape: x.shape ?? "wide" })));
+  return [{ r, cards: await r.cards(), shape: r.shape ?? "wide" }];
+}
+
+/** Each row's cards as last collected (a slow row drawn as it was meanwhile). */
+const lastGot = new Map<HomeRow, Got>();
+
+/**
+ * HOME_ROWS made into the rows to draw: slots filled, the day's rows expanded, a failing row left out. The rows are
+ * asked together; one that hasn't answered within waitMs (a feed read from far away) is drawn as it was last time, or
+ * as the kept copy had it (before), and late() is called once it has answered, to draw again.
+ */
+export async function collect(rows: HomeRow[] = HOME_ROWS, o: { waitMs?: number; late?: () => void; before?: LoungeRow[] | null } = {}): Promise<LoungeRow[]> {
+  const got = new Map<HomeRow, Got>();
+  const asked = rows.map((r) =>
+    rowCards(r).then(
+      (g) => void got.set(r, g),
+      // one row's trouble never takes Home down
+      () => void got.set(r, []),
+    ),
+  );
+  const all = Promise.all(asked);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([all, new Promise<void>((ok) => (timer = setTimeout(ok, o.waitMs ?? 400)))]);
+  clearTimeout(timer);
+  if (got.size < rows.length) {
+    // The late rows kept for the next draw (which late() asks for).
+    all.then(() => {
+      for (const [r, g] of got) lastGot.set(r, g);
+      o.late?.();
+    });
+  }
   const out: LoungeRow[] = [];
   const at = new Map<string, number>();
   const add = (r: HomeRow, cards: HomeCard[], shape: HomeShape) => {
@@ -106,13 +142,17 @@ export async function collect(rows: HomeRow[] = HOME_ROWS): Promise<LoungeRow[]>
     }
   };
   for (const r of rows) {
-    try {
-      if (r.expand) {
-        for (const x of await r.expand()) add(x, await x.cards(), x.shape ?? "wide");
-      } else add(r, await r.cards(), r.shape ?? "wide");
-    } catch {
-      // one row's trouble never takes Home down
+    let g = got.get(r);
+    if (g) lastGot.set(r, g);
+    else {
+      g = lastGot.get(r);
+      if (!g) {
+        // Not answered yet, never drawn: as the kept copy had its row.
+        const kept = o.before?.find((k) => k.id === r.id && k.cards.length);
+        g = kept && !r.expand ? [{ r, cards: kept.cards, shape: kept.shape }] : [];
+      }
     }
+    for (const x of g) add(x.r, x.cards, x.shape);
   }
   return out;
 }
@@ -129,7 +169,8 @@ export const home: ScreenDef = {
     let again = false;
     // Until the channels are read (or couldn't be), the kept copy stays: a draw before then would have less in it.
     let ready = false;
-    const draw = async () => {
+    // late: drawn again for rows that answered after the last draw (which asks for no further draw).
+    const draw = async (late = false) => {
       if (!alive || (kept && !ready)) return;
       if (drawing) {
         again = true;
@@ -137,7 +178,7 @@ export const home: ScreenDef = {
       }
       drawing = true;
       try {
-        const rows = await collect();
+        const rows = await collect(HOME_ROWS, { before: kept, late: late ? undefined : () => draw(true) });
         if (!alive) return;
         view.show(rows);
         if (!rows.some((r) => r.cards.length)) {

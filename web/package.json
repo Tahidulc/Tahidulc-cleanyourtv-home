@@ -22,6 +22,8 @@
     "mac": "npm run build && node scripts/package-mac.mjs",
     "screenshots": "node --no-warnings scripts/screenshots.mjs",
     "screenshots:home": "node --no-warnings scripts/screenshots-home.mjs",
+    "screenshots:sports": "node --no-warnings scripts/sports-screenshots.mjs",
+    "screenshots:live": "node --no-warnings scripts/screenshots-live.mjs",
     "icon": "node scripts/make-icon.mjs"
   },
   "dependencies": {

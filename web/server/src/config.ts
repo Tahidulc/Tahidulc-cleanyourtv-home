@@ -24,6 +24,9 @@ export function defaultDataDir(): string {
 }
 
 export class DataDir {
+  /** The favourites and recent channels of the profile in use (live/state.ts: prefs.p<id>.json for the others). */
+  prefsFile = "prefs.json";
+
   constructor(readonly dir: string) {}
 
   ensure(): void {
@@ -75,7 +78,16 @@ export class DataDir {
   }
 
   loadPrefs(): Prefs {
-    const p = this.readJson<Partial<Prefs>>("prefs.json") ?? {};
+    return this.loadPrefsOf(this.prefsFile);
+  }
+
+  savePrefs(p: Prefs): void {
+    this.savePrefsOf(p, this.prefsFile);
+  }
+
+  /** One profile's favourites and recent channels by its file (prefs.json: the first profile's, which Sync swaps). */
+  loadPrefsOf(file: string): Prefs {
+    const p = this.readJson<Partial<Prefs>>(file) ?? {};
     return {
       favourites: Array.isArray(p.favourites) ? p.favourites.map(String) : [],
       recent: Array.isArray(p.recent) ? p.recent.map(String).slice(0, 20) : [],
@@ -83,8 +95,17 @@ export class DataDir {
     };
   }
 
-  savePrefs(p: Prefs): void {
-    this.writeJson("prefs.json", p);
+  savePrefsOf(p: Prefs, file: string): void {
+    this.writeJson(file, p);
+  }
+
+  /** Every profile's prefs file there is (prefs.json, prefs.p<id>.json). */
+  prefsFiles(): string[] {
+    try {
+      return fs.readdirSync(this.dir).filter((f) => /^prefs(\.p\d+)?\.json$/.test(f));
+    } catch {
+      return [];
+    }
   }
 
   /** Settings' values (shared/settings.ts), each checked against its spec, the rest as Homefield comes. */

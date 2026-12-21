@@ -174,8 +174,15 @@ public final class Worn {
 
     // ---- the colours to show ----------------------------------------------------------------------------------------
 
-    /** How near two colours may be before the away side changes (0 to 441, as the line-ups' kit rule). */
+    /** How near two colours may be before a second colour is used for contrast (0 to 441, as the line-ups' kit rule). */
     static final int CLASH = 120;
+
+    /**
+     * How near the two sides' kits may look before the away side changes (CIELAB delta E, CIEDE2000): under 28 they read as
+     * the same colour on a TV (Arsenal's red and Manchester United's red), so the away side wears its change kit. The
+     * same rule as the poster worker's FixtureKitResolver, so the posters and the boards agree.
+     */
+    public static final double KIT_CLASH_DE = 28;
 
     /** Pure: how far apart two colours are, straight across red, green and blue (0 to 441). */
     public static double distance(int a, int b) {
@@ -183,18 +190,77 @@ public final class Worn {
         return Math.sqrt(dr * dr + dg * dg + db * db);
     }
 
+    /** Pure: CIELAB (D65) of an opaque sRGB colour, {L, a, b}. */
+    public static double[] lab(int c) {
+        double r = linear(((c >> 16) & 0xFF) / 255.0), g = linear(((c >> 8) & 0xFF) / 255.0), b = linear((c & 0xFF) / 255.0);
+        double x = (0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047;
+        double y = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b;
+        double z = (0.0193339 * r + 0.1191920 * g + 0.9503041 * b) / 1.08883;
+        double fx = labF(x), fy = labF(y), fz = labF(z);
+        return new double[]{116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)};
+    }
+
+    private static double linear(double v) {
+        return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    }
+
+    private static double labF(double t) {
+        return t > 216.0 / 24389 ? Math.cbrt(t) : (24389.0 / 27 * t + 16) / 116;
+    }
+
+    /** Pure: how different two colours look, CIELAB delta E (CIEDE2000): about 2 is just visible, over 28 clearly apart. */
+    public static double deltaE(int a, int b) {
+        return deltaE2000(lab(a), lab(b));
+    }
+
+    /** Pure: CIEDE2000 between two CIELAB colours {L, a, b} (Sharma, Wu and Dalal's formula, kL = kC = kH = 1). */
+    public static double deltaE2000(double[] p, double[] q) {
+        double l1 = p[0], a1 = p[1], b1 = p[2], l2 = q[0], a2 = q[1], b2 = q[2];
+        double cBar = (Math.hypot(a1, b1) + Math.hypot(a2, b2)) / 2, cBar7 = Math.pow(cBar, 7);
+        double g = 0.5 * (1 - Math.sqrt(cBar7 / (cBar7 + 6103515625.0)));
+        double a1p = (1 + g) * a1, a2p = (1 + g) * a2;
+        double c1p = Math.hypot(a1p, b1), c2p = Math.hypot(a2p, b2);
+        double h1p = hue(b1, a1p), h2p = hue(b2, a2p);
+        double dLp = l2 - l1, dCp = c2p - c1p, dhp = 0;
+        if (c1p * c2p != 0) {
+            dhp = h2p - h1p;
+            if (dhp > 180) dhp -= 360;
+            else if (dhp < -180) dhp += 360;
+        }
+        double dHp = 2 * Math.sqrt(c1p * c2p) * Math.sin(Math.toRadians(dhp / 2));
+        double lBarP = (l1 + l2) / 2, cBarP = (c1p + c2p) / 2, hBarP;
+        if (c1p * c2p == 0) hBarP = h1p + h2p;
+        else if (Math.abs(h1p - h2p) <= 180) hBarP = (h1p + h2p) / 2;
+        else hBarP = (h1p + h2p + (h1p + h2p < 360 ? 360 : -360)) / 2;
+        double t = 1 - 0.17 * Math.cos(Math.toRadians(hBarP - 30)) + 0.24 * Math.cos(Math.toRadians(2 * hBarP))
+                + 0.32 * Math.cos(Math.toRadians(3 * hBarP + 6)) - 0.20 * Math.cos(Math.toRadians(4 * hBarP - 63));
+        double dTheta = 30 * Math.exp(-Math.pow((hBarP - 275) / 25, 2));
+        double cBarP7 = Math.pow(cBarP, 7), rc = 2 * Math.sqrt(cBarP7 / (cBarP7 + 6103515625.0));
+        double l50 = (lBarP - 50) * (lBarP - 50);
+        double sl = 1 + 0.015 * l50 / Math.sqrt(20 + l50), sc = 1 + 0.045 * cBarP, sh = 1 + 0.015 * cBarP * t;
+        double rt = -Math.sin(Math.toRadians(2 * dTheta)) * rc;
+        double x = dLp / sl, y = dCp / sc, z = dHp / sh;
+        return Math.sqrt(x * x + y * y + z * z + rt * y * z);
+    }
+
+    private static double hue(double b, double a) {
+        if (a == 0 && b == 0) return 0;
+        double h = Math.toDegrees(Math.atan2(b, a));
+        return h < 0 ? h + 360 : h;
+    }
+
     /**
      * Pure: each side's {colour, second colour} for the game, {homeFirst, homeSecond, awayFirst, awaySecond}: the kit it
      * wears when ESPN names one (its second colour, else the club's), else the club's colours; when neither side's kit
-     * is named and the away club's colour clashes with the home one's, its second colour (else white, or navy against a
-     * light home side). 0 stays 0 (unknown).
+     * is named and the away club's colour clashes with the home one's (delta E under KIT_CLASH_DE), its second colour
+     * (else white, or navy against a light home side). 0 stays 0 (unknown).
      */
     public static int[] pick(Kit[] kits, int homeClub, int homeAlt, int awayClub, int awayAlt) {
         Kit h = kits == null ? null : kits[0], a = kits == null ? null : kits[1];
         int hf = h != null ? h.body : homeClub, hs = h != null ? (h.trim != 0 ? h.trim : homeAlt) : homeAlt;
         int af = a != null ? a.body : awayClub, as = a != null ? (a.trim != 0 ? a.trim : awayAlt) : awayAlt;
-        if (a == null && hf != 0 && af != 0 && distance(hf, af) < CLASH) {
-            if (awayAlt != 0 && distance(hf, awayAlt) >= CLASH) {
+        if (a == null && hf != 0 && af != 0 && deltaE(hf, af) < KIT_CLASH_DE) {
+            if (awayAlt != 0 && deltaE(hf, awayAlt) >= KIT_CLASH_DE) {
                 af = awayAlt;
                 as = awayClub;
             } else {

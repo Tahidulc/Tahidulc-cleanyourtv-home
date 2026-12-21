@@ -1,14 +1,17 @@
-// Home, What's new and Settings in a real browser, against a made-up provider and a made-up TV launcher on 127.0.0.1
-// (server/test/fakeProvider.ts, fakeLauncher.ts): signed in with the provider's M3U, Home drawn and walked with the
-// keys, then What's new (its page, and the card after an update), each Settings page and their keys, a backup and its
-// restore, pairing with the made-up TV, and where Homefield opens. Each saved as a screenshot; the checks print ok or
-// FAIL.
+// Home, What's new and Settings in a real browser, against a made-up provider, a made-up ESPN and a made-up TV
+// launcher on 127.0.0.1 (server/test/fakeProvider.ts, fakeEspn.ts, fakeLauncher.ts): signed in with the provider's M3U
+// (and a second playlist of sports channels, so Coming up has the made-up games), Home drawn and walked with the keys,
+// then What's new (its page, and the card after an update), each Settings page and their keys (Live TV's sections
+// too: the guide's time shift, a switch, a link to Edit channels and back, a PIN set and removed, a recording margin),
+// a backup and its restore, pairing with the made-up TV, and where Homefield opens. Each saved as a screenshot; the
+// checks print ok or FAIL.
 //
 //   npm run build && npm run screenshots:home -- [output folder]
 //
 // Needs Playwright with its Chromium (require('playwright'); NODE_PATH=$(npm root -g) for a global one).
 
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -22,12 +25,20 @@ fs.mkdirSync(out, { recursive: true });
 
 const { startFakeProvider } = await import(path.join(web, "server/test/fakeProvider.ts"));
 const { startFakeLauncher, CODE } = await import(path.join(web, "server/test/fakeLauncher.ts"));
+const { startFakeEspn, sportsM3u } = await import(path.join(web, "server/test/fakeEspn.ts"));
 const { startServer } = require(path.join(web, "dist/server/server/src/server.js"));
+const { setHosts } = require(path.join(web, "dist/server/server/src/sports/espn.js"));
+const { skyHost } = require(path.join(web, "dist/server/server/src/sports/sky.js"));
 const { chromium } = require("playwright");
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "homefield-home-"));
 const fake = await startFakeProvider(Date.now());
 const tv = await startFakeLauncher();
+const espn = await startFakeEspn(Date.now());
+setHosts({ site: espn.base, web: espn.base, cdn: espn.base });
+skyHost.base = espn.base;
+const sportsList = http.createServer((_q, r) => r.writeHead(200, { "content-type": "audio/x-mpegurl" }).end(sportsM3u(fake.base, espn.base)));
+await new Promise((r) => sportsList.listen(0, "127.0.0.1", r));
 const app = await startServer({ port: 0, dataDir: path.join(tmp, "data"), quiet: true, syncTimers: false });
 const browser = await chromium.launch();
 const context = await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1, acceptDownloads: true });
@@ -64,6 +75,8 @@ try {
   }
   // A favourite, so Live now starts with it; and this version's notes as seen (signed in before the page first opened
   // would look like an update from 0.1, and What's new would come over Home).
+  // The sports channels as a second playlist (Live TV's), so the made-up games are on the family's channels.
+  await api("POST", "/api/live/playlists", { type: "m3u", name: "Sports", m3uUrl: `http://127.0.0.1:${sportsList.address().port}/list.m3u` });
   const chans = await api("GET", "/api/channels");
   await api("PUT", "/api/prefs", { favourites: [chans.channels[3].key] });
   const version = JSON.parse(fs.readFileSync(path.join(web, "package.json"), "utf8")).version;
@@ -93,10 +106,20 @@ try {
   await shot("02-home-live-now");
   check(await page.evaluate(() => document.querySelectorAll(".lr.on-row .lc.passed").length > 0), "the row slides, the cards passed dimmed");
 
-  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+  // Coming up on your channels: Sports' games as Coming up's posters, under Live now (the TV's order).
+  await page.waitForSelector('.lr[data-row="coming"] .lc-coming canvas.lc-fill', { timeout: 10000 }).catch(() => undefined);
+  const order = await page.locator(".lr-label").allTextContents();
+  check(order.indexOf("Coming up on your channels") === order.indexOf("Live now") + 1, "Coming up on your channels comes under Live now");
+  check((await page.locator('.lr[data-row="coming"] .lc-coming canvas.lc-fill').count()) >= 2, "its games are drawn as Coming up's posters");
+  await page.keyboard.press("ArrowDown");
+  await page.waitForTimeout(900);
+  check((await focused()).cls.includes("lc-coming"), "Down comes onto Coming up");
+  await shot("03-home-coming-up");
+
+  for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowDown");
   await page.waitForTimeout(700);
   check(await page.evaluate(() => document.querySelector(".lounge-panel")?.classList.contains("risen")), "the page rises for the rows below");
-  await shot("03-home-day-rows");
+  await shot("04-home-day-rows");
   for (let i = 0; i < 8; i++) {
     await page.keyboard.press("ArrowUp");
     await page.waitForTimeout(60);
@@ -119,6 +142,7 @@ try {
     () => check(true, "Home is drawn from its copy before the channels come"),
     () => check(false, "Home is drawn from its copy before the channels come"),
   );
+  check((await page.locator('.lr[data-row="coming"] .lc-coming img.lc-pic').count()) >= 2, "Coming up's posters too, kept as pictures");
   await page.unroute("**/api/channels");
   check((await page.title()) === "Homefield", "the window's title on Home is Homefield");
 
@@ -130,7 +154,7 @@ try {
   check((await page.locator(".page-whatsnew .dialog-notes li").count()) >= 3, "What's new lists the version's notes");
   check((await focused()).text === "OK", "the remote is on OK");
   check((await page.title()) === "What's new — Homefield", "the window's title says What's new");
-  await shot("04-whatsnew");
+  await shot("05-whatsnew");
   await page.keyboard.press("Enter");
   await page.waitForTimeout(400);
   check(await page.evaluate(() => location.hash === "#/home"), "OK goes back to the page before");
@@ -142,7 +166,7 @@ try {
   check(!!card, "after an update, What's new comes once over Home");
   if (card) {
     await page.waitForTimeout(400);
-    await shot("05-whatsnew-after-update");
+    await shot("06-whatsnew-after-update");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(300);
     check((await page.locator(".dialog").count()) === 0 && (await focused()).cls.includes("lc-spot"), "OK closes it, the remote back on Home");
@@ -159,11 +183,18 @@ try {
     await page.waitForSelector(".st-rows > *");
     await page.waitForTimeout(450);
     if (title) check((await page.locator(".st-title").textContent()) === title, `Settings opens on ${title}`);
+    // A toast from the step before (The PIN is set) gone first, so that the shot is of the page.
+    await page.waitForFunction(() => !document.querySelector(".toast"), null, { timeout: 8000 }).catch(() => undefined);
     await shot(name);
   };
-  await settingsPage("#/settings/general", "06-settings-general", "General");
+  await settingsPage("#/settings/general", "07-settings-general", "General");
   check((await focused()).cls.includes("st-section") && (await focused()).text === "General", "the remote starts on the sections, on General");
   check((await page.title()) === "Settings — Homefield", "the window's title says Settings");
+  const sections = await page.locator(".st-section span").allTextContents();
+  check(
+    sections.join("|") === "General|Playlists|EPG|Appearance|Channels & categories|Playback|Remote control|Parental controls|Profiles|Other|Data and cache|About",
+    "the sections are the TV's, in its order: " + sections.join(", "),
+  );
   await page.keyboard.press("ArrowDown");
   await page.waitForTimeout(300);
   check((await page.locator(".st-title").textContent()) === "Playlists", "Down the sections shows each section's page beside them");
@@ -187,7 +218,7 @@ try {
   await page.keyboard.press("Enter");
   await page.waitForTimeout(350);
   check((await page.locator(".st-title").textContent()) === "Start on" && (await focused()).text.startsWith("Where you left off"), "OK on Start on opens its choices, on the one in use");
-  await shot("07-settings-start-on");
+  await shot("08-settings-start-on");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await page.waitForTimeout(350);
@@ -200,7 +231,7 @@ try {
   await page.waitForSelector(".dialog-card");
   await page.waitForTimeout(250);
   check((await focused()).text === "Cancel", "Remove everything asks first, the remote on Cancel");
-  await shot("08-settings-question");
+  await shot("09-settings-question");
   await page.keyboard.press("Escape");
   await page.waitForTimeout(250);
   check((await page.locator(".dialog").count()) === 0 && (await api("GET", "/api/status")).configured, "Back answers no: nothing removed");
@@ -214,31 +245,62 @@ try {
   check(made.kind === "backup" && made.prefs.favourites.includes(chans.channels[3].key), "Back up data saves the favourites and settings in a file");
   check(!backupText.includes(fake.base) && !/password|list\.m3u/i.test(backupText), "the backup has no login or playlist address in it");
   await page.waitForTimeout(300);
-  await shot("09-settings-backed-up");
+  await shot("10-settings-backed-up");
 
   // Restore: what changed since put back from the file.
   await api("PUT", "/api/prefs", { favourites: [] });
   await api("PUT", "/api/settings", { "look.clock": false });
-  await settingsPage("#/settings/general/general.restore", "10-settings-restore", "Restore data");
+  await settingsPage("#/settings/general/general.restore", "11-settings-restore", "Restore data");
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.locator('[data-row-id="Choose a backup file"]').click()]);
   await chooser.setFiles(backupFile);
   await page.waitForFunction(() => /Put back/.test(document.querySelector('[data-row-id="Choose a backup file"] .st-value')?.textContent ?? ""), null, { timeout: 5000 }).catch(() => undefined);
   await page.waitForTimeout(300);
   check((await api("GET", "/api/prefs")).favourites.includes(chans.channels[3].key), "Restore data puts the favourites back");
   check((await api("GET", "/api/settings"))["look.clock"] === true && (await page.evaluate(() => !document.body.classList.contains("no-clock"))), "and the settings, applied at once");
-  await shot("11-settings-restored");
+  await shot("12-settings-restored");
 
-  await settingsPage("#/settings/playlists", "12-settings-playlists", "Playlists");
-  await settingsPage("#/settings/appearance", "13-settings-appearance", "Appearance");
-  await settingsPage("#/settings/appearance/look.home", "14-settings-appearance-home", "Home");
-  await settingsPage("#/settings/playback", "15-settings-playback", "Playback");
+  await settingsPage("#/settings/playlists", "13-settings-playlists", "Playlists");
+  check((await page.locator('[data-row-id="link:#/playlists"]').count()) === 1, "Playlists has Your playlists ›");
+
+  // EPG: the guide's time shift, a choice of Live TV's (kept by the server), then put back.
+  await settingsPage("#/settings/epg", "14-settings-epg", "EPG");
+  await page.locator('[data-row-id="live.guideShiftMin"]').click();
+  await page.waitForTimeout(400);
+  check((await page.locator(".st-title").textContent()) === "Guide time shift" && (await focused()).text.startsWith("None"), "Guide time shift opens its choices, on None");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(700);
+  check((await api("GET", "/api/live/settings")).guideShiftMin === 30, "choosing +30 min shifts the guide");
+  check((await page.locator(".st-title").textContent()) === "EPG" && (await focused()).text.includes("+30 min"), "and comes back to EPG, on the time shift");
+  await api("POST", "/api/live/settings", { guideShiftMin: 0 });
+
+  await settingsPage("#/settings/appearance", "15-settings-appearance", "Appearance");
+  check((await page.locator('[data-row-id="live.pictureLookup"]').count()) === 1, "Appearance has Live TV's programme pictures");
+  await settingsPage("#/settings/appearance/look.home", "16-settings-appearance-home", "Home");
+
+  // Channels & categories: a switch of Live TV's, and a link to Edit channels that Back comes back from.
+  await settingsPage("#/settings/channels", "17-settings-channels", "Channels & categories");
+  const merged = (await api("GET", "/api/live/settings")).mergeVersions;
+  await page.locator('[data-row-id="live.mergeVersions"]').click();
+  await page.waitForTimeout(600);
+  check((await api("GET", "/api/live/settings")).mergeVersions === !merged, "One row per channel switches");
+  await api("POST", "/api/live/settings", { mergeVersions: merged });
+  await page.locator('[data-row-id="link:#/edit"]').click();
+  await page.waitForTimeout(900);
+  check(await page.evaluate(() => location.hash === "#/edit"), "Edit channels › opens Edit channels");
+  check((await page.title()) === "Edit channels — Homefield", "the window's title says Edit channels");
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(700);
+  check(await page.evaluate(() => location.hash === "#/settings/channels") && (await focused()).text.startsWith("Edit channels"), "Back comes back to Settings, on Edit channels");
+
+  await settingsPage("#/settings/playback", "18-settings-playback", "Playback");
 
   // Remote control: a button given a key of its own, then the keys put back.
-  await settingsPage("#/settings/remote", "16-settings-remote", "Remote control");
+  await settingsPage("#/settings/remote", "19-settings-remote", "Remote control");
   await page.locator('[data-row-id="key:info"]').click();
   await page.waitForTimeout(200);
   check(await page.locator('[data-row-id="key:info"].capturing').count() === 1, "OK on a button waits for its key");
-  await shot("17-settings-remote-capture");
+  await shot("20-settings-remote-capture");
   await page.keyboard.press("k");
   await page.waitForTimeout(400);
   check((await api("GET", "/api/settings"))["remote.key.info"] === "k" && /\bK\b/.test(await page.locator('[data-row-id="key:info"] .st-value').textContent()), "the key pressed is the button's now");
@@ -246,9 +308,51 @@ try {
   await page.waitForTimeout(400);
   check((await api("GET", "/api/settings"))["remote.key.info"] === "", "Reset keys puts the keys back");
 
-  await settingsPage("#/settings/data", "18-settings-data", "Data and cache");
-  await settingsPage("#/settings/about", "19-settings-about", "About");
-  await settingsPage("#/settings/about/about.whatsnew", "20-settings-about-whatsnew", "What's new");
+  // Parental controls: a PIN chosen on the pad (twice), the page then the PIN's, and the PIN removed again.
+  await settingsPage("#/settings/parental", "21-settings-parental", "Parental controls");
+  await page.locator('[data-row-id="pin.set"]').click();
+  await page.waitForSelector(".layer .pin");
+  await page.keyboard.type("1357", { delay: 40 });
+  await page.waitForSelector(".layer .pin h2:text-is('Enter it again')");
+  await page.keyboard.type("1357", { delay: 40 });
+  await page.waitForSelector('[data-row-id="pin.change"]', { timeout: 5000 }).catch(() => undefined);
+  await page.waitForTimeout(500);
+  check((await api("GET", "/api/live/parental")).hasPin, "a PIN is set from Parental controls");
+  check(await page.evaluate(() => !!document.activeElement?.closest(".st-rows")), "the remote is back on the page, on its rows");
+  await shot("22-settings-parental-pin");
+  await page.locator('[data-row-id="pin.remove"]').click();
+  await page.waitForSelector(".dialog-card");
+  await page.locator(".dialog-card button", { hasText: "Remove the PIN" }).click();
+  if (await page.waitForSelector(".layer .pin", { timeout: 1500 }).catch(() => null)) await page.keyboard.type("1357", { delay: 40 });
+  await page.waitForSelector('[data-row-id="pin.set"]', { timeout: 5000 }).catch(() => undefined);
+  check(!(await api("GET", "/api/live/parental")).hasPin, "and removed again");
+
+  await settingsPage("#/settings/profiles", "23-settings-profiles", "Profiles");
+  check(/Family/.test(await page.locator('[data-row-id="Who\'s watching"]').textContent()), "Profiles says who's watching");
+  await settingsPage("#/settings/other", "24-settings-other", "Other");
+  await settingsPage("#/settings/other/other.recording", "25-settings-other-recording", "Recording");
+  await page.locator('[data-row-id="live.recordBefore"]').click();
+  await page.waitForTimeout(400);
+  await shot("26-settings-recording-before");
+  await page.locator('[data-row-id="5"]').click();
+  await page.waitForTimeout(600);
+  check((await api("GET", "/api/live/settings")).recordBefore === 5 && (await page.locator(".st-title").textContent()) === "Recording", "a recording margin is chosen, back on Recording");
+  await api("POST", "/api/live/settings", { recordBefore: 0 });
+
+  // Every section fits, or the column scrolls to the one the remote is on.
+  await page.goto(app.url + "#/settings/general");
+  await page.waitForSelector(".st-rows > *");
+  await page.waitForTimeout(300);
+  for (let i = 0; i < 11; i++) await page.keyboard.press("ArrowDown");
+  await page.waitForTimeout(400);
+  check(
+    (await focused()).text === "About" && (await page.evaluate(() => document.activeElement.getBoundingClientRect().bottom <= innerHeight)),
+    "Down the sections reaches About, on the screen",
+  );
+
+  await settingsPage("#/settings/data", "27-settings-data", "Data and cache");
+  await settingsPage("#/settings/about", "28-settings-about", "About");
+  await settingsPage("#/settings/about/about.whatsnew", "29-settings-about-whatsnew", "What's new");
   check(await page.evaluate(() => document.activeElement?.classList.contains("st-rows")), "a page of notes has the remote itself");
   await page.keyboard.press("ArrowDown");
   await page.waitForTimeout(500);
@@ -258,7 +362,7 @@ try {
   check((await page.locator(".st-title").textContent()) === "About" && (await focused()).text.startsWith("What's new"), "Back comes back to About, on What's new");
 
   // Sync: paired with the made-up TV by its address and the code it shows.
-  await settingsPage("#/settings/general/general.sync", "21-settings-sync", "Sync");
+  await settingsPage("#/settings/general/general.sync", "30-settings-sync", "Sync");
   await page.locator('input[data-row="tv"]').fill("127.0.0.1:" + tv.port);
   await page.locator('input[data-row="tv"]').press("Enter");
   await page.waitForSelector('input[data-row="code"]', { timeout: 5000 });
@@ -276,7 +380,7 @@ try {
   await page.goto(app.url + "#/settings/general/general.sync");
   await page.waitForSelector('[data-row-id="Paired with"]');
   await page.waitForTimeout(400);
-  await shot("22-settings-sync-paired");
+  await shot("31-settings-sync-paired");
 
   // Where it left off: opened with no page named, Homefield opens where it was (Start on: Where you left off).
   await page.goto(app.url + "#/guide");
@@ -305,6 +409,8 @@ try {
   await app.close();
   await tv.close();
   await fake.close();
+  await espn.close?.();
+  sportsList.close();
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 

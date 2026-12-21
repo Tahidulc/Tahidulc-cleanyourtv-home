@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Prefs, RestoreResult, Status, SyncStatus } from "../../shared/types";
 import { clean, defaults, SPEC } from "../../shared/settings";
-import { startServer, Running } from "../src/server";
+import { appVersion, startServer, Running } from "../src/server";
 import { homeAddress, placeOwn, resolveTv, wins } from "../src/sync/sync";
 import { playlistKey, titleKey } from "../src/sync/keys";
 import { FakeProvider, PASS, startFakeProvider, USER } from "./fakeProvider";
@@ -91,6 +91,23 @@ describe("the shell's server", () => {
     await fake.close();
     await tv.close();
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("notes a new data folder's version as seen, never an earlier version's folder", async () => {
+    const s = (await (await api("/api/settings")).json()) as Record<string, unknown>;
+    expect(appVersion()).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(s["shell.seenVersion"]).toBe(appVersion());
+    // 0.1 kept the login and the favourites, and noted no version: What's new is then the app's to show (whatsnew.ts).
+    const old = fs.mkdtempSync(path.join(os.tmpdir(), "homefield-old-"));
+    fs.writeFileSync(path.join(old, "prefs.json"), JSON.stringify({ favourites: [], recent: [] }));
+    const other = await startServer({ port: 0, dataDir: old, quiet: true, staticDir: path.join(old, "no-ui"), syncTimers: false });
+    try {
+      const t = (await (await fetch(other.url.replace(/\/$/, "") + "/api/settings")).json()) as Record<string, unknown>;
+      expect(t["shell.seenVersion"]).toBe("");
+    } finally {
+      await other.close();
+      fs.rmSync(old, { recursive: true, force: true });
+    }
   });
 
   it("keeps settings, refusing what a setting can't be", async () => {

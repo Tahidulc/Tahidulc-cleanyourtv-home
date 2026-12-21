@@ -6,11 +6,14 @@
  *
  * While the remote is on the sections, the page beside them is the section it is on; OK or Right goes into it, Left
  * or Back comes back. OK on a row with a value opens its choices as a page of radio rows (OK keeps one and goes back),
- * OK on a "›" row opens its page (sliding in from the right), OK on a switch flips it. Back goes back a page. A
- * question (Remove everything, Sign out) comes as a card in the middle. The address is #/settings/<section>/<page>.
+ * OK on a "›" row opens its page (sliding in from the right) or the screen it names (Edit channels), OK on a switch
+ * flips it. Back goes back a page. A question (Remove everything, Sign out) comes as a card in the middle. The address
+ * is #/settings/<section>/<page>.
  *
- * SETTINGS_SECTIONS is where a feature adds its section, or a row to one (see web/README.md); the values are
- * shared/settings.ts's, kept by the server.
+ * The sections are the TV's, in its order: General, Playlists, EPG, Appearance, Channels & categories, Playback,
+ * Remote control, Parental controls, Profiles, Other, then Data and cache and About. Live TV's (EPG, Channels &
+ * categories, Parental controls, Profiles, Other) are live/settings.ts's. SETTINGS_SECTIONS is where a feature adds
+ * its section, or a row to one (see web/README.md); the values are shared/settings.ts's, kept by the server.
  */
 
 import { api } from "../data/api";
@@ -23,6 +26,7 @@ import { h, icon } from "../ui/dom";
 import { ask, cardOpen } from "../ui/dialog";
 import { focus as focusNav } from "../ui/focus";
 import { isTextField, keyName, keysOf, FIXED_KEYS, RemoteKey } from "../ui/keys";
+import { LIVE_SECTIONS, liveAppearanceRows, livePlaylistsRow } from "../live/settings";
 import { day, time } from "../ui/time";
 import { LATEST, RELEASES } from "../whatsnew";
 import { router } from "../router";
@@ -32,7 +36,7 @@ import type { ScreenDef } from "./screen";
 
 // ---- rows and pages -------------------------------------------------------------------------------------------------
 
-export type RowKind = "item" | "switch" | "pick" | "page" | "radio" | "header" | "note" | "field";
+export type RowKind = "item" | "switch" | "pick" | "page" | "link" | "radio" | "header" | "note" | "field";
 
 export interface Row {
   kind: RowKind;
@@ -49,6 +53,8 @@ export interface Row {
   ok?(view: PageHost): void | Promise<void>;
   /** "page" and "pick": the page OK opens. */
   page?: Page;
+  /** "link": the screen OK opens (Back there comes back to this row). */
+  href?: string;
   /** "field": what is typed, and OK (Enter) on it. */
   field?: { placeholder: string; mode?: "text" | "url" | "numeric"; max?: number; submit(words: string, view: PageHost): void | Promise<void> };
 }
@@ -60,6 +66,8 @@ export interface Page {
   /** The line under its name. */
   about?: string;
   rows(): Row[] | Promise<Row[]>;
+  /** For a page whose rows change by themselves (the PIN's state): fn is called as they do; returns the way to stop. */
+  on?(fn: () => void): () => void;
 }
 
 export interface Section {
@@ -127,7 +135,7 @@ const POSTER_NAMES: Array<[string, string]> = [["portrait", "Portrait"], ["lands
 const INFO_NAMES: Array<[string, string]> = [["3", "3 seconds"], ["5", "5 seconds"], ["8", "8 seconds"], ["12", "12 seconds"]];
 export const ACTION_NAMES: Record<RemoteAction, string> = {
   ok: "OK", back: "Back", chup: "Channel up", chdown: "Channel down", info: "Information", last: "Last channel", fav: "Favourite",
-  menu: "Menu (OK held)", guide: "TV guide", search: "Search", pip: "Picture-in-picture", mute: "Mute",
+  menu: "Menu (OK held)", board: "Scoreboard", guide: "TV guide", search: "Search", pip: "Picture-in-picture", mute: "Mute",
 };
 const KIND_NAMES: Record<SyncKind, [string, string]> = {
   playlists: ["Playlists", "The family's playlists, to sign in with here"],
@@ -456,7 +464,8 @@ function keysHelp(): string {
   const k = (a: RemoteAction) => keysOf(a).filter((x) => !(x in FIXED_KEYS)).map(keyName).join(" or ");
   return (
     `Arrows move · Enter is OK · Esc is Back · ${k("chup")} / ${k("chdown")} change channel · ${k("last")} last channel · ${k("info")} information · ` +
-    `${k("fav")} favourite · ${k("pip")} picture-in-picture · ${k("mute")} mute · ${k("guide")} guide · ${k("search")} search · digits tune a number`
+    `${k("fav")} favourite · ${k("menu")} menu · ${k("board")} scoreboard · ${k("pip")} picture-in-picture · ${k("mute")} mute · ${k("guide")} guide · ` +
+    `${k("search")} search · digits tune a number`
   );
 }
 
@@ -500,6 +509,7 @@ export const SETTINGS_SECTIONS: Section[] = [
           info("Signed in to", s?.source?.describe ?? "Nothing yet"),
           info("Channels", s?.error ? s.error : `${(s?.channels ?? 0).toLocaleString()} channels in ${store.groups.length} groups`),
           info("Guide", guideLine(s)),
+          livePlaylistsRow(),
           item("Reload channels and guide", "Read your playlist and its guide again now", (view) => reloadAll(view, "reload"), { id: "reload" }),
           item("Change provider", "Sign in with another playlist or Xtream Codes login", () => {
             location.hash = "#/signin";
@@ -517,6 +527,7 @@ export const SETTINGS_SECTIONS: Section[] = [
       },
     },
   },
+  LIVE_SECTIONS.epg,
   {
     id: "appearance",
     name: "Appearance",
@@ -525,7 +536,7 @@ export const SETTINGS_SECTIONS: Section[] = [
       id: "appearance",
       title: "Appearance",
       about: "How Homefield looks, and how much it moves.",
-      rows: () => [
+      rows: async () => [
         pick("look.times", "Programme times", TIMES_NAMES),
         toggle("look.clock", "Clock", (on) => (on ? "The time at the top right" : "Not shown")),
         toggle("look.progress", "Progress bars", (on) => (on ? "How far through a programme is, on Home and in the guide" : "Not shown")),
@@ -533,9 +544,11 @@ export const SETTINGS_SECTIONS: Section[] = [
         pick("look.posters", "Posters", POSTER_NAMES, "How films and shows are shown. Shared with your TV when Sync is on."),
         toggle("look.whatsNew", "What's new after updates", (on) => (on ? "A card with the new version's notes, once" : "Not shown")),
         pageRow("Home", !values.bool("home.trailers") ? "Trailers off" : values.bool("home.trailerSound") ? "Trailers on, with sound" : "Trailers on, muted", homePage),
+        ...(await liveAppearanceRows()),
       ],
     },
   },
+  LIVE_SECTIONS.channels,
   {
     id: "playback",
     name: "Playback",
@@ -582,6 +595,9 @@ export const SETTINGS_SECTIONS: Section[] = [
       ],
     },
   },
+  LIVE_SECTIONS.parental,
+  LIVE_SECTIONS.profiles,
+  LIVE_SECTIONS.other,
   {
     id: "data",
     name: "Data and cache",
@@ -648,6 +664,8 @@ export const SETTINGS_SECTIONS: Section[] = [
 
 /** Every page by its id, sub-pages found from their rows as they are drawn. */
 const known = new Map<string, Page>();
+/** The row a link left from (another screen opened from Settings): Back from that screen comes back onto it. */
+let leftFrom: { section: string; page: string; row: string } | null = null;
 
 class SettingsView implements PageHost {
   readonly el: HTMLElement;
@@ -670,6 +688,9 @@ class SettingsView implements PageHost {
   private drawing = 0;
   private capturing: ((e: KeyboardEvent) => void) | null = null;
   private off: () => void;
+  /** The page on top's own changes listened to (Page.on). */
+  private listening: Page | null = null;
+  private stopListening: (() => void) | null = null;
 
   constructor(root: HTMLElement) {
     const nav = h("nav.st-sections", { "aria-label": "Settings" });
@@ -677,7 +698,7 @@ class SettingsView implements PageHost {
     nav.append(h("div.st-brand", null, h("span.brand-mark", null, "H"), h("span", null, "Settings")));
     SETTINGS_SECTIONS.forEach((s, i) => {
       const b = h(
-        "button.st-section",
+        "button.st-section" + (s.name.length > 18 ? ".long" : ""),
         { type: "button", "data-nav": "", "data-section": s.id, onclick: () => this.pickSection(i, true) },
         s.icon ? glyph(s.icon) : icon("cog", 24),
         h("span", null, s.name),
@@ -702,6 +723,7 @@ class SettingsView implements PageHost {
 
   unmount(): void {
     this.off();
+    this.stopListening?.();
     this.stopCapture();
   }
 
@@ -711,13 +733,19 @@ class SettingsView implements PageHost {
     this.section = i;
     this.stack = [SETTINGS_SECTIONS[i].page];
     this.sectionEls.forEach((el, j) => el.classList.toggle("on", j === i));
+    // Back from a screen a link opened: onto the link's row again.
+    const back = leftFrom && leftFrom.section === SETTINGS_SECTIONS[i].id && (leftFrom.page === (pageId ?? SETTINGS_SECTIONS[i].page.id)) ? leftFrom : null;
+    leftFrom = null;
     await this.draw();
     const sub = pageId && (known.get(pageId) ?? this.rows.find((r) => r.page?.id === pageId)?.page);
     if (sub) {
       this.stack.push(sub);
       await this.draw("in");
-      // The remote on the sub-page (never on the sections: that would show the section's own page).
-      const first = this.rowEls.map((el) => this.target(el)).find((x) => x) ?? this.rowsEl;
+    }
+    if (sub || back) {
+      // The remote on the page (never on the sections: that would show the section's own page).
+      const named = back ? this.rowEls.find((el) => el.dataset.rowId === back.row) : undefined;
+      const first = (named && this.target(named)) ?? this.rowEls.map((el) => this.target(el)).find((x) => x) ?? this.rowsEl;
       first.setAttribute("data-autofocus", "");
     } else this.sectionEls[i].setAttribute("data-autofocus", "");
   }
@@ -732,6 +760,8 @@ class SettingsView implements PageHost {
   /** The remote on a section (focusIt: put it there): its page beside the sections. */
   private pickSection(i: number, focusIt: boolean): void {
     if (focusIt) this.sectionEls[i].focus({ preventScroll: true });
+    // In a short window the column scrolls to the section the remote is on.
+    this.sectionEls[i].scrollIntoView({ block: "nearest" });
     if (i === this.section && this.stack.length === 1) return;
     this.section = i;
     this.sectionEls.forEach((el, j) => el.classList.toggle("on", j === i));
@@ -744,9 +774,18 @@ class SettingsView implements PageHost {
   private async draw(slide?: "in" | "back", focus?: (rows: Row[]) => string | null): Promise<void> {
     const token = ++this.drawing;
     const p = this.stack[this.stack.length - 1];
+    if (this.listening !== p) {
+      this.stopListening?.();
+      this.listening = p;
+      this.stopListening = p.on ? p.on(() => this.redraw()) : null;
+    }
     const rows = await (async () => p.rows())().catch((e): Row[] => [note((e as Error).message)]);
     if (token !== this.drawing) return;
-    const hadFocus = this.pageEl.contains(document.activeElement);
+    // The remote was on this page and nothing has it now (a PIN pad over it closed while its row was drawn again):
+    // it comes back to its row.
+    const active = document.activeElement;
+    const lost = (!active || active === document.body) && this.at.has(p.id) && !document.querySelector("[data-nav-scope]");
+    const hadFocus = this.pageEl.contains(active) || lost;
     const focusedId = hadFocus ? this.rowIdOf(document.activeElement) : null;
     // What was being typed stays.
     for (const el of this.rowsEl.querySelectorAll<HTMLInputElement>("input[data-row]")) this.typed.set(el.dataset.row!, el.value);
@@ -814,7 +853,7 @@ class SettingsView implements PageHost {
         "data-row-id": id,
         "data-i": i,
         tabindex: -1,
-        role: r.kind === "switch" ? "switch" : r.kind === "radio" ? "radio" : "button",
+        role: r.kind === "switch" ? "switch" : r.kind === "radio" ? "radio" : r.kind === "link" ? "link" : "button",
         "aria-checked": r.kind === "switch" || r.kind === "radio" ? String(!!r.on) : undefined,
         onclick: () => {
           el.focus({ preventScroll: true });
@@ -824,7 +863,7 @@ class SettingsView implements PageHost {
       h("span.st-words", null, h("b", null, r.title), value ? h("span.st-value", null, value) : null),
       r.kind === "switch" ? h("span.st-switch" + (r.on ? ".on" : "")) : null,
       r.kind === "radio" && r.on ? h("span.st-tick", { "aria-hidden": "true" }) : null,
-      r.kind === "page" || r.kind === "pick" ? h("span.st-more", { "aria-hidden": "true" }, "›") : null,
+      r.kind === "page" || r.kind === "pick" || r.kind === "link" ? h("span.st-more", { "aria-hidden": "true" }, "›") : null,
     );
     el.addEventListener("focus", () => this.at.set(this.stack[this.stack.length - 1].id, id));
     return el;
@@ -904,6 +943,11 @@ class SettingsView implements PageHost {
     const r = this.rows[i];
     if (!r) return;
     if (r.page) return this.open(r.page);
+    if (r.href) {
+      leftFrom = { section: SETTINGS_SECTIONS[this.section].id, page: this.stack[this.stack.length - 1].id, row: this.idOf(r) };
+      router.openFrom(r.href);
+      return;
+    }
     if (r.kind === "field") {
       const input = this.rowEls[i].querySelector("input");
       r.field!.submit(input?.value ?? "", this);

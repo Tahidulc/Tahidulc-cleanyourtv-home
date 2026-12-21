@@ -1,6 +1,7 @@
 /**
  * Home's copy kept for a fast start: the rows as last drawn (their words, pictures' addresses, where each card goes,
- * and a card's own picture element as its HTML), kept in this browser. The next time Home opens it is drawn from this
+ * and a card's own picture element as its HTML, or as a small JPEG when it is drawn on a canvas: Coming up's
+ * posters), kept in this browser. The next time Home opens it is drawn from this
  * at once, before the server has read the channels and guide again; the live rows replace it as they come.
  * Settings › Data and cache can let it go.
  */
@@ -31,7 +32,10 @@ export function save(rows: LoungeRow[]): void {
           id: r.id,
           title: r.title,
           shape: r.shape,
-          cards: r.cards.slice(0, 20).map(({ art, open: _o, held: _h, ...c }) => ({ ...c, artHtml: art?.outerHTML })),
+          cards: r.cards.slice(0, 20).map(({ art, open: _o, held: _h, ...c }) => {
+            const shot = art && !c.picture ? snapshot(art) : undefined;
+            return shot ? { ...c, picture: shot } : { ...c, artHtml: art?.outerHTML };
+          }),
         })),
     };
     const text = JSON.stringify(kept);
@@ -57,6 +61,30 @@ export function load(now = Date.now()): LoungeRow[] | null {
     }));
   } catch {
     return null;
+  }
+}
+
+/** A canvas's picture as a small JPEG (made again at most every 20 s while it may still be drawing its pictures). */
+const shots = new WeakMap<HTMLCanvasElement, { at: number; url: string }>();
+const SHOT_W = 240;
+
+function snapshot(art: HTMLElement): string | undefined {
+  const c = (art.tagName === "CANVAS" ? art : art.querySelector?.("canvas")) as HTMLCanvasElement | null;
+  if (!c || c.width < 20 || c.height < 20) return undefined;
+  const had = shots.get(c);
+  if (had && Date.now() - had.at < 20_000) return had.url;
+  try {
+    const k = Math.min(1, SHOT_W / c.width);
+    const small = document.createElement("canvas");
+    small.width = Math.round(c.width * k);
+    small.height = Math.round(c.height * k);
+    small.getContext("2d")!.drawImage(c, 0, 0, small.width, small.height);
+    const url = small.toDataURL("image/jpeg", 0.8);
+    shots.set(c, { at: Date.now(), url });
+    return url;
+  } catch {
+    // a picture from elsewhere on it: not kept
+    return undefined;
   }
 }
 

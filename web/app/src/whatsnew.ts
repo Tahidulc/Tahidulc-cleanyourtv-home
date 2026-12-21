@@ -1,7 +1,8 @@
 /**
  * What's new (tvapp Updates.whatsNew, WhatsNewScreen): each version's notes, the latest first. The card with the
- * latest's notes shows once, on the first start after an update (never on the very first start, and not with
- * Settings › Appearance › What's new after updates off); every version's notes stay in Settings › About › What's new.
+ * latest's notes shows once, on the first start after an update (never on the very first start: the server notes a
+ * data folder it starts afresh as seen; and not with Settings › Appearance › What's new after updates off); every
+ * version's notes stay in Settings › About › What's new.
  *
  * A new version adds its notes at the top of RELEASES; its number is package.json's (app/test checks they agree).
  */
@@ -15,8 +16,10 @@ export const RELEASES: Release[] = [
   {
     version: "0.2.0",
     notes: [
-      "Home is the TV's new Home: the spotlight, Live now and the day's rows, with Continue watching, Coming up and Recommended for you as those parts arrive.",
-      "Settings in two panes, as on the TV: General, Playlists, Appearance, Playback, Remote control, Data and cache, and About.",
+      "Home is the TV's new Home: the spotlight, Live now, the games coming up on your channels and the day's rows, with Continue watching and Recommended for you as those parts arrive.",
+      "Sports: today's games with the channels that show them, a match centre and each club's page, and the TV's scoreboard over live TV (B for its settings).",
+      "Live TV: several playlists, a channel's versions as one row, Edit channels, catch-up, reminders, recordings, the parents' PIN, and profiles with Kids.",
+      "Settings in two panes, as on the TV: General, Playlists, EPG, Appearance, Channels & categories, Playback, Remote control, Parental controls, Profiles, Other, Data and cache, and About.",
       "Back up your favourites, recent channels and settings to a file, and put them back. Your provider's login never goes in it.",
       "Sync with Homefield on your TV: pair once with the code it shows, and favourites, recent channels, playlists and settings stay the same on both.",
       "Button sounds, your own keys for the remote's buttons, and Homefield opens where you left off.",

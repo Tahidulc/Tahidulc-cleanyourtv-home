@@ -5,7 +5,23 @@
 
 import { TABS } from "./ui/topbar";
 
-const OWN_NAMES: Record<string, string> = { channels: "Channels", signin: "Sign in", whatsnew: "What's new" };
+const OWN_NAMES: Record<string, string> = {
+  channels: "Channels",
+  signin: "Sign in",
+  whatsnew: "What's new",
+  // Sports' pages (screens/game.ts, team.ts)
+  game: "Match centre",
+  team: "Club",
+  // Live TV's (live/index.ts)
+  archive: "Programme archive",
+  replay: "Catch-up",
+  recordings: "Recordings",
+  reminders: "Reminders",
+  edit: "Edit channels",
+  playlists: "Playlists",
+  profiles: "Who's watching?",
+  kids: "Kids",
+};
 
 /** Pure: the window's title on a screen ("Guide — Homefield"); while watching, the channel's name. */
 export function titleFor(screen: string, channel?: string | null): string {
@@ -14,9 +30,13 @@ export function titleFor(screen: string, channel?: string | null): string {
   return what ? `${what} — Homefield` : "Homefield";
 }
 
-/** Pure: whether a page is one to come back to (not sign in, What's new, or no page). */
+/**
+ * Pure: whether a page is one to come back to: not sign in, What's new, Who's watching? (asked at the start when it
+ * should be), Kids Home (a Kids profile goes there anyway), a programme from the archive or a recording playing, or no
+ * page.
+ */
 export function keptRoute(hash: string): boolean {
-  return /^#\/[a-z]/.test(hash) && !/^#\/(signin|whatsnew)(\/|$)/.test(hash);
+  return /^#\/[a-z]/.test(hash) && !/^#\/(signin|whatsnew|profiles|kids|replay)(\/|$)/.test(hash);
 }
 
 /** Pure: where Homefield opens when no page is asked for (Settings › General › Start on). */

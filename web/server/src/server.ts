@@ -12,7 +12,9 @@
  *   POST /api/epg               EpgRequest → EpgResponse
  *   /api/prefs, PUT /api/prefs  Prefs (favourites, recent channels)
  *   /api/stream/<key>[?alt=1]   the channel's stream, through the proxy (the login stays here)
- *   /proxy?url=…[&ch=<key>]     any http(s) address (logos, later: posters, sports data)
+ *   /api/sports/…               Sports: today's games, a game, a club, the game on a channel, the scoreboard's settings
+ *                               (sports/routes.ts)
+ *   /proxy?url=…[&ch=<key>]     any http(s) address (logos, posters, sports pictures)
  *   /proxy?s=…[&ch=<key>]       an address the server sealed (a channel's HLS segments: the login stays here)
  *   /api/settings, PUT          Settings' values (shared/settings.ts), checked against their spec
  *   /api/about                  the version, the data folder (as ~/…) and its files' sizes
@@ -23,6 +25,8 @@
  *   POST /api/sync/pair|confirm pair with a TV's launcher (it shows a code), then its code (sync/sync.ts)
  *   POST /api/sync/now          one sync; PUT /api/sync/kinds {kind, on}; POST /api/sync/use {key} signs in with one
  *                               of the family's playlists (its login stays on the server)
+ *   /api/live/…, /api/catchup/… Live TV's playlists, channel edits, PIN, profiles, reminders, recordings, catch-up and
+ *                               programme pictures: live/routes.ts, asked first (it also checks /api/stream/<key>)
  *
  * To add a route for a new feature, add a handler to `routes` below (see web/README.md, "Adding a feature").
  */
@@ -33,9 +37,13 @@ import type { AddressInfo } from "node:net";
 import type { ChannelsResponse, EpgRequest, NowNextResponse, Prefs, SourceInput } from "../../shared/types";
 import { DataDir, defaultDataDir } from "./config";
 import { Library } from "./library";
+import { attachLive, live } from "./live/context";
+import { lineup } from "./live/lineup";
+import { handleLive } from "./live/routes";
 import { proxyTo, unseal } from "./proxy";
 import { redact } from "./redact";
 import { serveStatic } from "./static";
+import { channelGame, sportsRoutes } from "./sports/routes";
 import * as backup from "./backup";
 import { Sync } from "./sync/sync";
 import type { AboutInfo, SyncKind } from "../../shared/types";
@@ -82,6 +90,8 @@ export interface ServerOptions {
   quiet?: boolean;
   /** Timed syncs with the paired TV (off in tests). */
   syncTimers?: boolean;
+  /** Where programme pictures are looked up by title (live/pictures.ts; tests: a made-up one). */
+  tvmaze?: string;
 }
 
 export interface Running {
@@ -152,7 +162,8 @@ const routes: Record<string, Handler> = {
 
   "GET /api/channels": async (_req, res, _u, lib) => {
     if (lib.loading) await lib.loading.catch(() => undefined);
-    const body: ChannelsResponse = { channels: lib.channels.map((c, i) => lib.channelInfo(c, i)), groups: lib.groups };
+    // As the family edited them, a Kids profile's only, one row per channel (live/lineup.ts).
+    const body: ChannelsResponse = lineup(lib, live(lib).state).response;
     sendJson(res, 200, body);
   },
 
@@ -261,7 +272,8 @@ const routes: Record<string, Handler> = {
   "POST /api/everything/remove": (_req, res, _u, lib, data) => {
     // This computer only: the provider and its login, the guide, favourites and recents; Playlists sync switched off.
     lib.signOut();
-    data.savePrefs({ ...data.loadPrefs(), favourites: [], recent: [] });
+    // Every profile's favourites and recents.
+    for (const f of data.prefsFiles()) data.savePrefsOf({ ...data.loadPrefsOf(f), favourites: [], recent: [] }, f);
     syncs.get(lib)?.removedEverything();
     sendJson(res, 200, lib.status());
   },
@@ -317,6 +329,9 @@ const routes: Record<string, Handler> = {
       fail(res, 400, (e as Error).message);
     }
   },
+
+  // Sports: today's games, a game, a club, the scoreboard's settings (sports/routes.ts).
+  ...sportsRoutes,
 };
 
 /** Requests from another web site (a page the family has open) or to another host name are refused. */
@@ -332,8 +347,13 @@ function allowed(req: IncomingMessage, hosts: Set<string>): boolean {
 
 export function startServer(o: ServerOptions = {}): Promise<Running> {
   const data = new DataDir(o.dataDir ?? defaultDataDir());
+  // A data folder this version starts afresh is a first start, never an update: its notes are noted as seen, so What's
+  // new waits for the next version (app/src/whatsnew.ts). An earlier version's folder has its login, prefs or settings.
+  const fresh = !["config.json", "settings.json", "prefs.json"].some((f) => fs.existsSync(data.file(f)));
   data.ensure();
+  if (fresh && appVersion()) data.saveSettings({ ...data.loadSettings(), "shell.seenVersion": appVersion() });
   const lib = new Library(data);
+  const liveTv = attachLive(lib, { tvmaze: o.tvmaze });
   const sync = new Sync(data, lib, { timers: o.syncTimers ?? true });
   syncs.set(lib, sync);
   const staticDir = o.staticDir ?? path.resolve(__dirname, "../../../app");
@@ -348,6 +368,8 @@ export function startServer(o: ServerOptions = {}): Promise<Running> {
       }
       const url = new URL(req.url ?? "/", "http://local");
       const p = url.pathname;
+      // Live TV's own routes, and its checks on a channel's stream (locked, a Kids profile's): live/routes.ts.
+      if (await handleLive(req, res, url, lib)) return;
       const route = routes[`${req.method} ${p}`];
       if (route) return await route(req, res, url, lib, data);
       if (p.startsWith("/api/stream/") && (req.method === "GET" || req.method === "HEAD")) {
@@ -357,6 +379,9 @@ export function startServer(o: ServerOptions = {}): Promise<Running> {
         if (!c) return fail(res, 404, "No such channel");
         const target = url.searchParams.get("alt") === "1" && c.altUrl ? c.altUrl : c.url;
         return await proxyTo(req, res, target, { userAgent: c.userAgent, referrer: c.referrer, channelKey: c.key });
+      }
+      if (p.startsWith("/api/sports/channel/") && req.method === "GET") {
+        return await channelGame(decodeURIComponent(p.slice("/api/sports/channel/".length)), res, lib, data);
       }
       if (p === "/proxy") {
         const s = url.searchParams.get("s");
@@ -389,13 +414,16 @@ export function startServer(o: ServerOptions = {}): Promise<Running> {
         library: lib,
         url,
         port,
-        close: () =>
-          new Promise<void>((r) => {
-            lib.stop();
-            sync.stop();
+        close: async () => {
+          lib.stop();
+          sync.stop();
+          // Recordings being made are finished (what was kept so far is the recording).
+          await liveTv.stop().catch(() => undefined);
+          await new Promise<void>((r) => {
             server.closeAllConnections?.();
             server.close(() => r());
-          }),
+          });
+        },
       });
     });
   });

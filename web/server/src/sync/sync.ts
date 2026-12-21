@@ -37,6 +37,8 @@ const TYPES_OF: Record<SyncKind, string[]> = {
   settings: ["setting"],
 };
 export const FAVS_MAX = 500, RECENT_MAX = 12;
+/** The favourites and recents swapped with the TV: the first profile's, whichever profile is in use here (live/state.ts). */
+const FAMILY_PREFS = "prefs.json";
 const TOMBSTONE_MS = 60 * 86_400_000;
 const AFTER_CHANGE_MS = 10_000, EVERY_MS = 10 * 60_000, FIRST_MS = 3_000;
 
@@ -493,7 +495,7 @@ export class Sync {
       });
     }
     if (s.kinds.picks && s.taken.picks && pl) {
-      const p = this.data.loadPrefs();
+      const p = this.data.loadPrefsOf(FAMILY_PREFS);
       for (const [type, own, max] of [
         ["livefav", p.favourites, FAVS_MAX],
         ["liverecent", p.recent.slice(0, RECENT_MAX), RECENT_MAX],
@@ -519,7 +521,7 @@ export class Sync {
     let touched = false;
     const pl = this.myPlaylistKey();
     if (s.kinds.picks && pl) {
-      const p = this.data.loadPrefs();
+      const p = this.data.loadPrefsOf(FAMILY_PREFS);
       const fav = mineOf(this.item("livefav", "list"), pl);
       const rec = mineOf(this.item("liverecent", "list"), pl);
       let favourites = p.favourites;
@@ -535,7 +537,7 @@ export class Sync {
         if (rec) recent = unique([...rec, ...p.recent.slice(RECENT_MAX)]).slice(0, 20);
       }
       if (fingerprint(favourites) !== fingerprint(p.favourites) || fingerprint(recent) !== fingerprint(p.recent)) {
-        this.data.savePrefs({ ...p, favourites, recent });
+        this.data.savePrefsOf({ ...p, favourites, recent }, FAMILY_PREFS);
         touched = true;
       }
     }

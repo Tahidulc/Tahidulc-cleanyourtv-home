@@ -14,6 +14,9 @@ import { store } from "../data/store";
 interface DesktopBridge {
   platform: string;
   setMini(on: boolean): Promise<void>;
+  /** The Mac app's own notifications (live/reminders.ts); a click on one comes back as its id. */
+  notify?(n: { id: string; title: string; body: string }): Promise<void>;
+  onNotificationClick?(fn: (id: string) => void): void;
 }
 
 declare global {

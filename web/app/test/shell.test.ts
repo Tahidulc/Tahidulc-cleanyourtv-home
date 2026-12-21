@@ -40,6 +40,8 @@ describe("the window's title and where Homefield opens", () => {
     expect(titleFor("watch", "Homefield News")).toBe("Homefield News — Homefield");
     expect(titleFor("watch")).toBe("Homefield");
     expect(titleFor("nowhere")).toBe("Homefield");
+    expect(titleFor("recordings")).toBe("Recordings — Homefield");
+    expect(titleFor("sports")).toBe("Sports — Homefield");
   });
 
   it("keeps the pages worth coming back to, not sign-in or What's new", () => {
@@ -49,6 +51,12 @@ describe("the window's title and where Homefield opens", () => {
     expect(keptRoute("#/signin")).toBe(false);
     expect(keptRoute("#/whatsnew")).toBe(false);
     expect(keptRoute("#/whatsnewer")).toBe(true);
+    expect(keptRoute("#/profiles")).toBe(false);
+    expect(keptRoute("#/profiles/manage")).toBe(false);
+    expect(keptRoute("#/kids")).toBe(false);
+    expect(keptRoute("#/replay/r/abc")).toBe(false);
+    expect(keptRoute("#/edit")).toBe(true);
+    expect(keptRoute("#/game/eng.1/123")).toBe(true);
     expect(keptRoute("")).toBe(false);
     expect(keptRoute("#/")).toBe(false);
   });

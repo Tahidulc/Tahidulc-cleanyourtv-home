@@ -27,7 +27,7 @@ export const INFO_STAYS = ["3", "5", "8", "12"] as const;
 
 /** The remote's actions a keyboard key can be given (Settings › Remote control). */
 export const REMOTE_ACTIONS = [
-  "ok", "back", "chup", "chdown", "info", "last", "fav", "menu", "guide", "search", "pip", "mute",
+  "ok", "back", "chup", "chdown", "info", "last", "fav", "menu", "board", "guide", "search", "pip", "mute",
 ] as const;
 export type RemoteAction = (typeof REMOTE_ACTIONS)[number];
 

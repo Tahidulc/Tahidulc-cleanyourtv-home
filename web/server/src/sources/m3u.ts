@@ -26,6 +26,12 @@ export interface Channel {
   archiveDays: number;
   /** Another address of the same stream (Xtream: the .m3u8 of a .ts channel), or "". */
   altUrl: string;
+  /** Xtream: the server's time zone, for its archive's addresses (live/catchup.ts). */
+  zone?: string;
+  /** The playlist it came from ("p0" the first; live/sources.ts). */
+  playlist?: string;
+  /** Another playlist's copy of a channel listed already: kept as that channel's backup, not listed itself. */
+  backupOf?: string;
 }
 
 /** A film or episode met in the playlist (name, address, group, user agent, referrer, tvg-type, poster). */
