@@ -1,0 +1,17 @@
+// Apply with -I to either Android project. Keep private keys outside Gradle.
+allprojects {
+    plugins.withId("com.android.application") {
+        androidComponents.finalizeDsl { dsl ->
+            if (dsl.defaultConfig.applicationId != dsl.namespace ||
+                    !(dsl.namespace in ['com.gathin.homefieldtv', 'com.gathin.tvhomephone'])) {
+                throw new GradleException("Expected an original Homefield app ID")
+            }
+            def code = providers.gradleProperty("homefieldUpdateCode").get().toInteger()
+            if (code <= dsl.defaultConfig.versionCode || code > 2100000000) {
+                throw new GradleException("Choose a higher Android version code")
+            }
+            dsl.defaultConfig.versionCode = code
+            dsl.buildTypes.release.signingConfig = null
+        }
+    }
+}
