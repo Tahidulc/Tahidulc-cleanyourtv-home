@@ -1,0 +1,61 @@
+{
+  "_about": "F1 constructor liveries: ESPN constructor id -> livery colours, from ESPN's constructor standings (2026). Edit by hand when a livery changes; optional per entry: secondaryHex, aliases (other names ESPN uses for the team), description. A constructor missing here falls back to ESPN's own colour at run time. Livery words go to the manifest only, never into an image prompt.",
+  "season": "2026",
+  "constructors": {
+    "106922": {
+      "name": "Alpine",
+      "primaryHex": "#FFF500",
+      "source": "espn constructor colour"
+    },
+    "123986": {
+      "name": "Aston Martin",
+      "primaryHex": "#006F62",
+      "source": "espn constructor colour"
+    },
+    "132212": {
+      "name": "Audi",
+      "primaryHex": "#FF2D00",
+      "source": "espn constructor colour"
+    },
+    "132211": {
+      "name": "Cadillac",
+      "primaryHex": "#A2AAAD",
+      "source": "espn constructor colour"
+    },
+    "106842": {
+      "name": "Ferrari",
+      "primaryHex": "#DC0000",
+      "source": "espn constructor colour"
+    },
+    "111427": {
+      "name": "Haas",
+      "primaryHex": "#5A5A5A",
+      "source": "espn constructor colour"
+    },
+    "106892": {
+      "name": "McLaren",
+      "primaryHex": "#FF8700",
+      "source": "espn constructor colour"
+    },
+    "106893": {
+      "name": "Mercedes",
+      "primaryHex": "#00D2BE",
+      "source": "espn constructor colour"
+    },
+    "123988": {
+      "name": "Racing Bulls",
+      "primaryHex": "#6692FF",
+      "source": "espn constructor colour"
+    },
+    "106921": {
+      "name": "Red Bull",
+      "primaryHex": "#00327D",
+      "source": "espn constructor colour"
+    },
+    "106967": {
+      "name": "Williams",
+      "primaryHex": "#FFFFFF",
+      "source": "espn constructor colour"
+    }
+  }
+}

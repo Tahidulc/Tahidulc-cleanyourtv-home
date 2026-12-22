@@ -1,0 +1,10 @@
+# The pose helper (py/poses.py). Optional: without it the worker still makes plates and the manifest.
+# Install into the worker's own venv (the CLI finds py/.venv by itself):
+#   python3 -m venv py/.venv && py/.venv/bin/pip install -r py/requirements.txt
+# MediaPipe needs the system's EGL/GLES libraries even on the CPU (Debian/Ubuntu: apt install libegl1 libgles2).
+# 0.10.35 is pinned on purpose: it has the magic_touch InteractiveSegmenter with a keypoint region of interest,
+# which cuts out exactly the player the pose landmarks point at; the 1.x releases need a model bundle that
+# MediaPipe has not published. The helper falls back to the person segmenter if that API is missing.
+mediapipe==0.10.35
+numpy>=1.26,<3
+pillow>=10.4

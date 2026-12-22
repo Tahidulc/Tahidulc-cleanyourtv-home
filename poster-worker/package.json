@@ -1,0 +1,25 @@
+{
+  "name": "homefield-poster-worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Off-device poster artwork pipeline for HomefieldTV and Homefield phone: people-free WebP plates plus a JSON manifest.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "posters": "tsx src/cli.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
