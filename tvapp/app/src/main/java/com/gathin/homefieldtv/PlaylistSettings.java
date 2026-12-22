@@ -9,7 +9,6 @@ import com.gathin.homefieldtv.engine.Sources;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 
 /**
  * Settings › Playlists: a playlist edited, the playlists put in order, and how each one's last refresh went.
@@ -298,6 +297,11 @@ final class PlaylistSettings implements SettingsScreen.Pages {
             return;
         }
         String named = name.trim();
+        if (named.isEmpty()) {
+            said = "Type a name for it first.";
+            s.refresh();
+            return;
+        }
         if (same(src, e.source)) {
             if (named.equals(e.name)) {
                 said = "Nothing has been changed.";
@@ -315,7 +319,7 @@ final class PlaylistSettings implements SettingsScreen.Pages {
         Library.get(tv).test(id, named, src, (n, error, end) -> {
             checking = false;
             if (error == null) {
-                done(page, String.format(Locale.UK, "Saved. The login works: %,d channels.", n));
+                done(page, xtream ? "Saved. The login works." : "Saved. The address works.");
                 return;
             }
             if (end == null) {

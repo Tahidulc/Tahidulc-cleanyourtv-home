@@ -291,9 +291,57 @@ public class PlaylistStatusTest {
         assertFalse(PlaylistStatus.tell(PlaylistStatus.next(PlaylistStatus.next(k, o, 0, NOW + 1), o, 0, NOW + 2)));
     }
 
+    @Test public void anEndedSubscriptionWhoseLoginIsThenRefusedIsTheSameProblem() {
+        // "Expired" one day; the next, the server just says no. The date kept is in the past: it has ended, as told.
+        PlaylistStatus.Kept k = PlaylistStatus.told(PlaylistStatus.next(PlaylistStatus.Kept.NONE, failed(PlaylistStatus.NONE, 0, 1, "Expired", NOW - DAY), 0, NOW));
+        PlaylistStatus.Kept next = PlaylistStatus.next(k, failed(PlaylistStatus.NONE, 0, 0, "", NOW - DAY), 0, NOW + 1);
+        assertEquals(PlaylistStatus.ENDED, next.state);
+        assertFalse(PlaylistStatus.tell(next));
+        assertEquals(PlaylistStatus.notice(k, "Sofa TV", NOW, UTC), PlaylistStatus.notice(next, "Sofa TV", NOW, UTC));
+        // Banned instead: that is said differently, so it is told.
+        assertTrue(PlaylistStatus.tell(PlaylistStatus.next(next, failed(PlaylistStatus.NONE, 0, 1, "Banned", NOW - DAY), 0, NOW + 2)));
+    }
+
+    @Test public void aLoginTriedOutSaysHowItEndedWithoutTheLogin() {
+        assertEquals("The login was refused", PlaylistStatus.tried(REFUSED, NOW)[0]);
+        assertEquals("The server didn't accept it. Check the username and the password.", PlaylistStatus.tried(REFUSED, NOW)[1]);
+        assertEquals("The login was refused", PlaylistStatus.tried(failed(PlaylistStatus.SERVER_ERROR, 403, -1, "", 0), NOW)[0]);
+        assertEquals("Couldn't check the login", PlaylistStatus.tried(NO_ANSWER, NOW)[0]);
+        assertEquals("The server didn't answer.", PlaylistStatus.tried(NO_ANSWER, NOW)[1]);
+        assertEquals("What came back isn't a playlist.", PlaylistStatus.tried(failed(PlaylistStatus.NOT_A_PLAYLIST, 0, -1, "", 0), NOW)[1]);
+        assertEquals("This subscription has ended", PlaylistStatus.tried(failed(PlaylistStatus.NONE, 0, 1, "Expired", NOW - DAY), NOW)[0]);
+        assertEquals("This account has been banned", PlaylistStatus.tried(failed(PlaylistStatus.NONE, 0, 1, "Banned", 0), NOW)[0]);
+        assertEquals("This account has been switched off", PlaylistStatus.tried(failed(PlaylistStatus.NONE, 0, 1, "Disabled", 0), NOW)[0]);
+    }
+
+    @Test public void anAddressIsShownByItsServerAlone() {
+        // An M3U address carries the login in its query: only where it is, never what follows.
+        assertEquals("http://lists.example:8080/…", PlaylistStatus.addressShown("http://lists.example:8080/get.php?username=sofa&password=cushion&type=m3u_plus"));
+        assertEquals("https://lists.example/…", PlaylistStatus.addressShown("https://lists.example/sofa/cushion/list.m3u"));
+        // A name and password before the @ are left out too.
+        assertEquals("http://lists.example/…", PlaylistStatus.addressShown("http://sofa:cushion@lists.example"));
+        assertEquals("http://lists.example/…", PlaylistStatus.addressShown("http://sofa:cushion@lists.example/tv.m3u"));
+        // A server and nothing more is shown whole (an Xtream server's address).
+        assertEquals("http://provider.example:8080", PlaylistStatus.addressShown("http://provider.example:8080"));
+        assertEquals("http://provider.example:8080", PlaylistStatus.addressShown(" http://provider.example:8080/ "));
+        assertEquals("provider.example", PlaylistStatus.addressShown("provider.example"));
+        assertEquals("", PlaylistStatus.addressShown(null));
+        assertEquals("", PlaylistStatus.addressShown("  "));
+        assertTrue(PlaylistStatus.plain("http://provider.example:8080"));
+        assertTrue(PlaylistStatus.plain("http://provider.example:8080/"));
+        assertTrue(PlaylistStatus.plain(""));
+        assertFalse(PlaylistStatus.plain("http://lists.example/get.php?username=sofa&password=cushion"));
+        assertFalse(PlaylistStatus.plain("http://sofa:cushion@lists.example"));
+        assertFalse(PlaylistStatus.plain("http://lists.example?token=abc"));
+        for (String shown : new String[]{PlaylistStatus.addressShown("http://lists.example/get.php?username=sofa&password=cushion"),
+                PlaylistStatus.addressShown("http://sofa:cushion@lists.example"), PlaylistStatus.addressShown("http://lists.example?token=cushion")}) {
+            assertFalse(shown, shown.contains("sofa") || shown.contains("cushion"));
+        }
+    }
+
     @Test public void nothingOfALoginIsInWhatATellingIsKnownBy() {
         PlaylistStatus.Kept k = PlaylistStatus.next(PlaylistStatus.Kept.NONE, failed(PlaylistStatus.NONE, 0, 1, "Banned", NOW - DAY), 0, NOW);
-        assertEquals("ended|banned|" + (NOW - DAY) / DAY, PlaylistStatus.key(k));
+        assertEquals("ended|banned", PlaylistStatus.key(k));
         assertEquals("refused", PlaylistStatus.key(PlaylistStatus.next(PlaylistStatus.Kept.NONE, REFUSED, 0, NOW)));
         assertEquals("unreachable", PlaylistStatus.key(PlaylistStatus.next(PlaylistStatus.Kept.NONE, NO_ANSWER, 0, NOW)));
         assertEquals("", PlaylistStatus.key(PlaylistStatus.next(PlaylistStatus.Kept.NONE, FINE, 0, NOW)));

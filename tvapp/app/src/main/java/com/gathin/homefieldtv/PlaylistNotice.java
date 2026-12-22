@@ -116,8 +116,15 @@ final class PlaylistNotice extends View {
     /** Tests: notices are shown under a test only when one asks (the screens' own tests never meet one). */
     static boolean inTests;
 
+    /** What PlaylistStatus tells as reads are noted (kept, so a test's next app takes the last one's place). */
+    private static Runnable noted;
+
     /** Once, as the app starts (HomefieldApp): nothing is read here. */
     static void install(Application app) {
+        if (noted != null) PlaylistStatus.unlisten(noted);
+        noted = () -> check(app);
+        front = null;
+        view = null;
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override public void onActivityResumed(Activity a) {
                 if (!(a instanceof TvActivity)) return;
@@ -142,7 +149,7 @@ final class PlaylistNotice extends View {
 
             @Override public void onActivitySaveInstanceState(Activity a, Bundle b) {}
         });
-        PlaylistStatus.listen(() -> check(app));
+        PlaylistStatus.listen(noted);
     }
 
     /** What there is to tell looked for off the main thread, then shown on the screen in front (any thread). */

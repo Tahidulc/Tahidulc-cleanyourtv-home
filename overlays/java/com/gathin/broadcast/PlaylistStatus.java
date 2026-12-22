@@ -171,7 +171,12 @@ public final class PlaylistStatus {
         switch (k.state) {
             case UNREACHABLE: return k.why == OFFLINE ? "" : "unreachable";
             case REFUSED: return "refused";
-            case ENDED: return "ended|" + k.status.trim().toLowerCase(Locale.ROOT) + "|" + k.expires / DAY;
+            case ENDED: {
+                // By what is said of it: a ban, an account switched off, or the day the subscription ended (a provider
+                // that calls it "Expired" one day and refuses the login the next is saying the same thing).
+                String s = k.status.trim().toLowerCase(Locale.ROOT);
+                return s.equals("banned") || s.equals("disabled") ? "ended|" + s : "ended|" + k.expires / DAY;
+            }
             default: return "";
         }
     }

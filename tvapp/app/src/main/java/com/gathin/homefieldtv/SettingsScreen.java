@@ -436,6 +436,15 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
         return page != null && page.equals(page());
     }
 
+    /** Tests: whether a question is on screen, and the line the remote is on. */
+    boolean asking() {
+        return dialog != null && dialog.showing();
+    }
+
+    int focusAt() {
+        return panel == null ? -1 : panel.list().focusIndex();
+    }
+
     // ---- move mode ------------------------------------------------------------------------------------------------
 
     /** A row lifted to be moved, as channels and categories are in the guide (MoveMode): its owner carries and keeps it. */
