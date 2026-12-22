@@ -6,6 +6,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
@@ -1355,6 +1356,33 @@ public class PosterEngineTest {
         assertArrayEquals(FixturePoster.whiten(mark), MatchdayPoster.lineArt(mark));
     }
 
+    @Test public void aLightFigureOnALightShieldIsKeptInWhite() {
+        int sky = 0xFF95BFE5, yellow = 0xFFFDD835, claret = 0xFF670E36;
+        // Villa's way: a yellow lion on a sky-blue shield, its rim and lettering claret
+        int[] crest = new int[100];
+        for (int i = 0; i < crest.length; i++) crest[i] = i % 10 < 6 ? sky : i % 10 < 8 ? yellow : claret;
+        assertTrue("whitened, it is a blob", MatchdayPoster.cover(FixturePoster.whiten(crest), crest) > MatchdayPoster.BLOB);
+        int[] lines = MatchdayPoster.lineArt(crest);
+        assertEquals("the shield's fill see-through", 0, lines[0] >>> 24);
+        assertEquals("the lion white", 255, lines[6] >>> 24);
+        assertEquals("the rim and lettering white", 255, lines[8] >>> 24);
+        assertArrayEquals(MatchdayPoster.offGround(crest), lines);
+        // a shaded fill is the ground too: 20 off the sky blue is see-through, and its edge fades in
+        int[] shaded = crest.clone();
+        shaded[0] = 0xFF8AB4DA;
+        assertEquals(0, MatchdayPoster.offGround(shaded)[0] >>> 24);
+        // City's way stays in its dark lines: its ring and disc off the ground are over half of it
+        int navy = 0xFF1C2C5B, blue = 0xFF98C5E9;
+        int[] city = new int[100];
+        for (int i = 0; i < city.length; i++) city[i] = i % 10 < 4 ? 0xFFFFFFFF : i % 10 < 8 ? blue : navy;
+        int[] cityLines = MatchdayPoster.lineArt(city);
+        assertTrue("its navy lines white", (cityLines[8] >>> 24) > 200);
+        assertEquals("its sky-blue disc see-through", 0, cityLines[4] >>> 24);
+        assertEquals("its white ring see-through", 0, cityLines[0] >>> 24);
+        // nothing solid: no ground to go by
+        assertNull(MatchdayPoster.offGround(new int[4]));
+    }
+
     @Test public void aLightChannelLogoGetsAPillABoxedOneNone() {
         int w = 20, h = 10;
         int[] white = new int[w * h], boxed = new int[w * h], dark = new int[w * h], disc = new int[w * h];
@@ -1372,6 +1400,71 @@ public class PosterEngineTest {
         assertFalse("a logo with its own black box", MatchdayPoster.lightLogo(boxed, w, h));
         assertFalse("dark lettering", MatchdayPoster.lightLogo(dark, w, h));
         assertFalse("nothing", MatchdayPoster.lightLogo(new int[w * h], w, h));
+    }
+
+    @Test public void aLogosLightLetteringOnNothingGoesDarkForALightWall() {
+        int w = 12, h = 6, ink = 0xFF101830, red = 0xFFD42321, white = 0xFFFFFFFF, blue = 0xFF2A5BD7;
+        // a red box with white letters in it (left); white letters on nothing, one with a soft edge (right)
+        int[] logo = new int[w * h];
+        for (int y = 0; y < h; y++) for (int x = 0; x < 6; x++) logo[y * w + x] = red;
+        logo[2 * w + 2] = logo[2 * w + 3] = logo[3 * w + 2] = logo[3 * w + 3] = white;
+        logo[2 * w + 8] = logo[2 * w + 9] = logo[3 * w + 9] = white;
+        logo[3 * w + 10] = 0x80F0F0F0;
+        int[] out = MatchdayPoster.onLight(logo, w, h, ink);
+        assertNotSame(logo, out);
+        assertEquals("the letters on nothing in the wall's ink", ink, out[2 * w + 8]);
+        assertEquals(ink, out[3 * w + 9]);
+        assertEquals("a soft edge keeps its own alpha", 0x80101830, out[3 * w + 10]);
+        assertEquals("the letters in the red box stay white", white, out[2 * w + 2]);
+        assertEquals(white, out[3 * w + 3]);
+        assertEquals("the box as it was", red, out[0]);
+        assertEquals("nothing where nothing was", 0, out[5 * w + 11]);
+        assertEquals("the logo given is not written on", white, logo[2 * w + 8]);
+        // a shine on the edge of a coloured letter: most of what borders it is the letter, so it stays
+        int[] shine = new int[25];
+        for (int y = 1; y < 4; y++) for (int x = 0; x < 5; x++) shine[y * 5 + x] = blue;
+        shine[5 + 2] = white;                       // on the letter's top edge: clear above, blue either side and below
+        assertSame(shine, MatchdayPoster.onLight(shine, 5, 5, ink));
+        // dark lettering, a logo on its own black box, nothing at all: each the same array back
+        int[] dark = {0xFF101010, 0, 0xFF101010, 0};
+        assertSame(dark, MatchdayPoster.onLight(dark, 2, 2, ink));
+        int[] boxed = {0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000, white, 0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000};
+        assertSame("white on its own black box", boxed, MatchdayPoster.onLight(boxed, 3, 3, ink));
+        assertSame(shine, MatchdayPoster.onLight(shine, 0, 0, ink));
+        assertNull(MatchdayPoster.onLight(null, 2, 2, ink));
+    }
+
+    @Test public void theLightWallLogoIsMadeOnceAndLetGoWithThePoster() {
+        MatchdayPoster.Data d = new MatchdayPoster.Data();
+        assertNull("no logo: none", d.channelOnLight(0xFF101830));
+        // white lettering on nothing: a second bitmap, in the ink, made once
+        Bitmap white = Bitmap.createBitmap(8, 4, Bitmap.Config.ARGB_8888);
+        for (int x = 1; x < 7; x += 2) for (int y = 1; y < 3; y++) white.setPixel(x, y, 0xFFFFFFFF);
+        d.channelLogo = white;
+        Bitmap on = d.channelOnLight(0xFF101830);
+        assertNotSame(white, on);
+        assertEquals(0xFF101830, on.getPixel(1, 1));
+        assertEquals(0, on.getPixel(0, 0));
+        assertSame("made once", on, d.channelOnLight(0xFF101830));
+        assertEquals("the logo itself untouched", 0xFFFFFFFF, white.getPixel(1, 1));
+        // another ink: made again, the old one let go
+        Bitmap navy = d.channelOnLight(0xFF1C2452);
+        assertNotSame(on, navy);
+        assertTrue(on.isRecycled());
+        assertEquals(0xFF1C2452, navy.getPixel(3, 2));
+        // dark lettering has nothing to change: the logo itself
+        Bitmap dark = Bitmap.createBitmap(8, 4, Bitmap.Config.ARGB_8888);
+        dark.setPixel(2, 2, 0xFF202020);
+        d.channelLogo = dark;
+        assertSame(dark, d.channelOnLight(0xFF101830));
+        assertTrue("the last logo's version let go", navy.isRecycled());
+        d.channelLogo = white;
+        Bitmap again = d.channelOnLight(0xFF101830);
+        d.recycle();
+        assertTrue(again.isRecycled());
+        assertTrue(white.isRecycled());
+        assertNull(d.channelOnLight(0xFF101830));
+        dark.recycle();
     }
 
     @Test public void aLogosInkIsItsOwnColourNotItsWhite() {

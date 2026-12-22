@@ -224,6 +224,9 @@ public final class MatchdayPoster {
         /** The channel: its logo (the 4K one where there is one), else its name in words. */
         public String channel = "";
         public Bitmap channelLogo;
+        /** The channel's logo for a light wall (onLight) in channelInk, made once from channelOf; null when it is the logo as it is. */
+        private Bitmap channelLight, channelOf;
+        private int channelInk;
         /** The ground at night (Stadiums), and the worker's plate for this look (PosterArt); null for none. */
         public Bitmap stadium, plate;
         /**
@@ -241,8 +244,37 @@ public final class MatchdayPoster {
         public void recycle() {
             home.recycle();
             away.recycle();
-            for (Bitmap b : new Bitmap[]{compLogo, compDark, compIcon, compLight, channelLogo, stadium, plate}) FixturePoster.free(b);
-            compLogo = compDark = compIcon = compLight = channelLogo = stadium = plate = null;
+            for (Bitmap b : new Bitmap[]{compLogo, compDark, compIcon, compLight, channelLogo, channelLight, stadium, plate}) FixturePoster.free(b);
+            compLogo = compDark = compIcon = compLight = channelLogo = channelLight = channelOf = stadium = plate = null;
+        }
+
+        /**
+         * The channel's logo for a light wall, see-through as it is (no pill under it): its light lettering on nothing in
+         * ink (onLight), read at most ON_LIGHT_MOST across; the logo itself when it has none, or cannot be read.
+         */
+        Bitmap channelOnLight(int ink) {
+            Bitmap b = channelLogo;
+            if (b == null || b.isRecycled()) return b;
+            if (channelOf == b && channelInk == ink) return channelLight != null && !channelLight.isRecycled() ? channelLight : b;
+            FixturePoster.free(channelLight);
+            channelLight = null;
+            channelOf = b;
+            channelInk = ink;
+            try {
+                Bitmap soft = b.getConfig() == Bitmap.Config.HARDWARE ? b.copy(Bitmap.Config.ARGB_8888, false) : b;
+                if (soft == null) return b;
+                int w = Math.min(ON_LIGHT_MOST, soft.getWidth()), h = Math.max(1, Math.round(soft.getHeight() * w / (float) soft.getWidth()));
+                Bitmap small = soft.getWidth() == w ? soft : Bitmap.createScaledBitmap(soft, w, h, true);
+                int[] px = new int[w * h];
+                small.getPixels(px, 0, w, 0, 0, w, h);
+                if (small != b) small.recycle();
+                if (soft != b && soft != small) soft.recycle();
+                int[] out = onLight(px, w, h, ink);
+                if (out != px) channelLight = Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                channelLight = null;
+            }
+            return channelLight != null ? channelLight : b;
         }
 
         /** The competition's mark for a dark ground: its icon in white, else its whole logo for dark grounds. */
@@ -720,30 +752,26 @@ public final class MatchdayPoster {
             cv.drawRect(l - 2f, t0 - 2f, r + 2f, b + 2f, p);
         }
 
-        /** The channel's logo with LIVE ON before it, about cx at y (its middle): on a dark pill (dark: on a dark ground). */
-        void liveOn(float cx, float cy, float logoH, int ink0, boolean pill, float maxW) {
+        /**
+         * The channel's logo with LIVE ON before it, about cx at y (its middle). light: on a light wall, where the logo is
+         * see-through as it is, its light lettering in the wall's dark ink (Data.channelOnLight), never on a pill.
+         */
+        void liveOn(float cx, float cy, float logoH, int ink0, boolean light, float maxW) {
             String lead = "LIVE ON";
             float size = logoH * 0.46f;
             float lw = measure(lead, size, MONT6, 0.06f);
-            float[] ls = fitSize(d.channelLogo, logoH * 4.2f, logoH);
+            Bitmap mark = light ? d.channelOnLight(ON_LIGHT_INK) : d.channelLogo;
+            float[] ls = fitSize(mark, logoH * 4.2f, logoH);
             boolean logo = ls[0] > 0f;
             String name = logo ? "" : d.channel.toUpperCase(Locale.ROOT);
-            float nw = logo ? ls[0] + (pill ? logoH * 0.5f : 0f) : measure(name, size * 1.1f, MONT8, 0.02f);
+            float nw = logo ? ls[0] : measure(name, size * 1.1f, MONT8, 0.02f);
             float gap = logoH * 0.3f, total = lw + gap + nw;
             float k = maxW > 0f && total > maxW ? maxW / total : 1f;
             float x0 = cx - total * k / 2f;
             text(lead, x0, cy + size * k * 0.36f, size * k, MONT6, ink0, -1, 0.06f, 0f);
             float nx = x0 + (lw + gap) * k;
             if (logo) {
-                if (pill) {
-                    RectF r = new RectF(nx, cy - logoH * k * 0.62f, nx + nw * k, cy + logoH * k * 0.62f);
-                    fill.setShader(null);
-                    fill.setColor(0xF0101830);
-                    cv.drawRoundRect(r, logoH * k * 0.22f, logoH * k * 0.22f, fill);
-                    fit(d.channelLogo, r.centerX(), cy, ls[0] * k, logoH * k * 0.86f, 255, null);
-                } else {
-                    fit(d.channelLogo, nx + ls[0] * k / 2f, cy, ls[0] * k, logoH * k, 255, null);
-                }
+                fit(mark, nx + ls[0] * k / 2f, cy, ls[0] * k, logoH * k, 255, null);
             } else if (!name.isEmpty()) {
                 text(name, nx, cy + size * k * 0.4f, size * 1.1f * k, MONT8, ink0, -1, 0.02f, 0f);
             }
@@ -751,32 +779,26 @@ public final class MatchdayPoster {
 
         /**
          * LIVE ON (size, in font and ink0, a little narrower) then the channel's logo fitted in logoW by logoH, the two about
-         * cx at cy (their middle), no wider than maxW; the channel's name without a logo. A light logo on nothing (lightLogo:
-         * made for dark grounds) sits on a tight pill of colour pill, for a light wall; 0 for none. The full-art posters'.
+         * cx at cy (their middle), no wider than maxW; the channel's name without a logo. wall: the dark ink a logo's light
+         * lettering takes on a light wall (Data.channelOnLight: the logo see-through, never on a pill); 0 on a dark ground,
+         * the logo as it is. The full-art posters'.
          */
-        void liveOnArt(float cx, float cy, float size, String font, float logoW, float logoH, int ink0, int pill, float maxW) {
+        void liveOnArt(float cx, float cy, float size, String font, float logoW, float logoH, int ink0, int wall, float maxW) {
             String lead = "LIVE ON";
             float sx = 0.92f;
             float lw = squeezedWidth(lead, size, font, sx);
-            boolean dark = pill != 0 && lightLogo(d.channelLogo);
-            float pad = dark ? Math.max(3f, logoH * 0.16f) : 0f;
-            float[] ls = fitSize(d.channelLogo, logoW, dark ? logoH * 0.78f : logoH);
+            Bitmap mark = wall != 0 ? d.channelOnLight(wall) : d.channelLogo;
+            float[] ls = fitSize(mark, logoW, logoH);
             boolean logo = ls[0] > 0f;
             String name = logo ? "" : d.channel.toUpperCase(Locale.ROOT);
-            float nw = logo ? ls[0] + pad * 2.4f : measure(name, size * 1.05f, MONT8, 0.02f);
+            float nw = logo ? ls[0] : measure(name, size * 1.05f, MONT8, 0.02f);
             float gap = size * 0.55f, total = lw + gap + nw;
             float k = maxW > 0f && total > maxW ? maxW / total : 1f;
             float x0 = cx - total * k / 2f;
             squeezed(lead, x0, cy + size * k * 0.36f, size * k, font, ink0, -1, sx, 0f, 0f);
             float nx = x0 + (lw + gap) * k;
             if (logo) {
-                RectF r = new RectF(nx, cy - (ls[1] / 2f + pad) * k, nx + nw * k, cy + (ls[1] / 2f + pad) * k);
-                if (dark) {
-                    fill.setShader(null);
-                    fill.setColor(pill);
-                    cv.drawRoundRect(r, r.height() * 0.16f, r.height() * 0.16f, fill);
-                }
-                fit(d.channelLogo, r.centerX(), cy, ls[0] * k, ls[1] * k, 255, null);
+                fit(mark, nx + ls[0] * k / 2f, cy, ls[0] * k, ls[1] * k, 255, null);
             } else if (!name.isEmpty()) {
                 text(name, nx, cy + size * k * 0.38f, size * 1.05f * k, MONT8, ink0, -1, 0.02f, 0f);
             }
@@ -1000,20 +1022,59 @@ public final class MatchdayPoster {
     /**
      * Pure: a crest in white lines for a dark ground, as the designers' posters draw one: whitened as the app's other
      * posters (FixturePoster.whiten), unless that covers over BLOB of it (a crest filled light, City's sky-blue disc in its
-     * white ring, comes out a white blob with its lettering cut out of it); then its dark lines and lettering in white over
-     * a see-through fill, when they make between a tenth and half of it. A one-colour mark stays solid white.
+     * white ring, comes out a white blob with its lettering cut out of it). Then one of two, each only when it makes between
+     * a tenth and half of the crest: its dark lines and lettering in white over a see-through fill, or everything off its
+     * commonest colour in white (offGround) when that keeps more of it: Villa's yellow lion on sky blue is no dark line, and
+     * dark lines alone leave its shield empty. A one-colour mark stays solid white.
      */
     static int[] lineArt(int[] argb) {
         int[] white = FixturePoster.whiten(argb);
         if (FixturePoster.lightShare(argb) < FixturePoster.MARK || cover(white, argb) <= BLOB) return white;
-        int[] out = new int[argb.length];
+        int[] dark = new int[argb.length];
         for (int i = 0; i < argb.length; i++) {
             int a = argb[i] >>> 24;
             int keep = Math.max(0, Math.min(255, Math.round((150 - FixturePoster.luma(argb[i])) * 2.2f)));
-            out[i] = (a * keep / 255) << 24 | 0xFFFFFF;
+            dark[i] = (a * keep / 255) << 24 | 0xFFFFFF;
         }
-        float c = cover(out, argb);
-        return c >= 0.1f && c <= 0.5f ? out : white;
+        int[] off = offGround(argb);
+        float cd = cover(dark, argb), co = off == null ? 0f : cover(off, argb);
+        boolean okd = cd >= 0.1f && cd <= 0.5f, oko = co >= 0.1f && co <= 0.5f;
+        if (oko && (!okd || co > cd)) return off;
+        return okd ? dark : white;
+    }
+
+    /**
+     * Pure: a crest in white wherever its colour is away from its commonest colour (its ground, found to 4 bits a channel
+     * among its solid pixels), that ground see-through; a colour 40 or nearer the ground (a shaded fill) is ground too, and
+     * the white is whole from 104 away. Null for a crest with no solid pixel.
+     */
+    static int[] offGround(int[] argb) {
+        int[] n = new int[4096];
+        for (int c : argb) if ((c >>> 24) > 128) n[bucket(c)]++;
+        int most = -1;
+        for (int i = 0; i < n.length; i++) if (n[i] > 0 && (most < 0 || n[i] > n[most])) most = i;
+        if (most < 0) return null;
+        long r = 0, g = 0, b = 0;
+        for (int c : argb) {
+            if ((c >>> 24) <= 128 || bucket(c) != most) continue;
+            r += (c >> 16) & 0xFF;
+            g += (c >> 8) & 0xFF;
+            b += c & 0xFF;
+        }
+        float gr = r / (float) n[most], gg = g / (float) n[most], gb = b / (float) n[most];
+        int[] out = new int[argb.length];
+        for (int i = 0; i < argb.length; i++) {
+            int c = argb[i];
+            float dr = ((c >> 16) & 0xFF) - gr, dg = ((c >> 8) & 0xFF) - gg, db = (c & 0xFF) - gb;
+            int keep = Math.max(0, Math.min(255, Math.round(((float) Math.sqrt(dr * dr + dg * dg + db * db) - 40f) * 4f)));
+            out[i] = ((c >>> 24) * keep / 255) << 24 | 0xFFFFFF;
+        }
+        return out;
+    }
+
+    /** Pure: a colour's place among 4,096, by the top 4 bits of each channel. */
+    private static int bucket(int c) {
+        return ((c >> 20) & 0xF) << 8 | ((c >> 12) & 0xF) << 4 | ((c >> 4) & 0xF);
     }
 
     /** Pure: how much of a crest's solid pixels (argb's, alpha over 128) its white version covers, by its alpha (0 to 1). */
@@ -1052,6 +1113,63 @@ public final class MatchdayPoster {
         if (solid == 0) return false;
         float box = (x1 - x0 + 1f) * (y1 - y0 + 1f);
         return solid / box < 0.72f && light >= solid * 0.2f && dark < solid * 0.25f;
+    }
+
+    /** The widest a channel's logo is read to make its light-wall version, the dark ink its light lettering takes there. */
+    static final int ON_LIGHT_MOST = 480, ON_LIGHT_INK = 0xFF101830;
+    /** Share of what borders a light part of a logo that must be clear for it to be lettering on nothing. */
+    static final float ON_NOTHING = 0.6f;
+
+    /**
+     * Pure: a channel's logo for a light wall, see-through as it is: each light part of it (white or light grey, joined
+     * up) that stands on nothing, ON_NOTHING or more of what borders it clear (Sky's "main event", TNT's SPORTS, DAZN's
+     * lines: lost on a light wall), in ink instead, its own alpha kept. Light lettering on the logo's own colour (Sky's
+     * SPORTS in its red box), a shine inside a coloured letter and everything else stay as they are. The same array when
+     * nothing in it changes.
+     */
+    static int[] onLight(int[] argb, int w, int h, int ink) {
+        int n = w * h;
+        if (argb == null || n <= 0 || argb.length < n) return argb;
+        byte[] kind = new byte[n];                    // 0 clear, 1 light and without colour, 2 anything else there
+        boolean any = false;
+        for (int i = 0; i < n; i++) {
+            int c = argb[i];
+            if ((c >>> 24) <= 24) continue;
+            int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
+            boolean light = FixturePoster.luma(c) > 165 && Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b)) <= 48;
+            kind[i] = (byte) (light ? 1 : 2);
+            any |= light;
+        }
+        if (!any) return argb;
+        int[] out = null, queue = new int[n];
+        boolean[] seen = new boolean[n];
+        for (int s = 0; s < n; s++) {
+            if (kind[s] != 1 || seen[s]) continue;
+            int head = 0, tail = 0, clear = 0, other = 0;
+            queue[tail++] = s;
+            seen[s] = true;
+            while (head < tail) {
+                int i = queue[head++], x = i % w, y = i / w;
+                for (int k = 0; k < 4; k++) {
+                    int nx = x + (k == 0 ? -1 : k == 1 ? 1 : 0), ny = y + (k == 2 ? -1 : k == 3 ? 1 : 0);
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h) {
+                        clear++;
+                        continue;
+                    }
+                    int j = ny * w + nx;
+                    if (kind[j] == 0) clear++;
+                    else if (kind[j] == 2) other++;
+                    else if (!seen[j]) {
+                        seen[j] = true;
+                        queue[tail++] = j;
+                    }
+                }
+            }
+            if (clear < (clear + other) * ON_NOTHING) continue;
+            if (out == null) out = argb.clone();
+            for (int q = 0; q < tail; q++) out[queue[q]] = (argb[queue[q]] & 0xFF000000) | (ink & 0xFFFFFF);
+        }
+        return out == null ? argb : out;
     }
 
     /** lightLogo of a bitmap, read at most about 160 pixels across (false for none). */
@@ -1274,7 +1392,7 @@ public final class MatchdayPoster {
                 f.cv.drawText(v, cx - vw / 2f, f.y(0.392f), f.ink);
                 f.ink.setTextSkewX(0f);
             }
-            f.liveOn(cx, f.y(0.428f), 40f, SOFA_INK, true, W * 0.6f);
+            f.liveOn(cx, f.y(0.428f), 50f, SOFA_INK, true, W * 0.6f);
             // the players: standing behind the sofa (drawn before it, so its back and arms hide them below the waist)
             List<Pic> hp = pics(f.t, d.home), ap = pics(f.t, d.away);
             float top = PosterPlates.sofaTop(f);
@@ -2688,7 +2806,7 @@ public final class MatchdayPoster {
 
     /**
      * The sofa picture's colours: its heading's navy, its day line's charcoal, the ground's maroon, LIVE ON's grey, the V's
-     * red and its darker edge; the dark pill a light channel logo sits on over a light wall.
+     * red and its darker edge; the dark ink a channel logo's light lettering takes on a light wall.
      */
     static final int ART_SOFA_HEAD = 0xFF141B2C, ART_SOFA_DAY = 0xFF24252C, ART_SOFA_GROUND = 0xFF76343F, ART_SOFA_LIVE = 0xFF46474B,
             ART_SOFA_V = 0xFFBF1C39, ART_SOFA_V_EDGE = 0xFF8A1026, ART_PILL = 0xFF16181D;
@@ -2731,7 +2849,7 @@ public final class MatchdayPoster {
                 f.ink.setTextSkewX(0f);
                 f.ink.setTextScaleX(1f);
             }
-            f.liveOnArt(cx, f.y(0.4816f), 0.0275f * W, INTER6, 0.235f * W, f.hy(0.032f), ART_SOFA_LIVE, ART_PILL, W * 0.6f);
+            f.liveOnArt(cx, f.y(0.4816f), 0.0275f * W, INTER6, 0.27f * W, f.hy(0.04f), ART_SOFA_LIVE, ART_PILL, W * 0.6f);
         }
         float vy = f.y(0.2824f), vh = f.hy(0.0569f);
         if (f.moment(cx - 0.095f * W, vy - f.hy(0.07f), cx + 0.095f * W, vy + f.hy(0.07f))) {
