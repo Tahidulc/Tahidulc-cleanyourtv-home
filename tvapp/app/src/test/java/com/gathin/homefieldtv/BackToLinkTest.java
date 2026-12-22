@@ -51,6 +51,8 @@ public class BackToLinkTest {
             GuideSpot.forget(made);
             com.gathin.homefieldtv.engine.Catalog.get(made).clear();
         }
+        // The next test's catalogue is made for its own Application (this one's would read this test's playlists).
+        com.gathin.homefieldtv.engine.EditorialData.freshCatalog();
         GuideScreen.forgetList();
         tv = null;
         made = null;

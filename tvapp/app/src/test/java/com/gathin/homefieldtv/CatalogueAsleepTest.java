@@ -102,10 +102,13 @@ public class CatalogueAsleepTest {
         }
         Library lib = Library.get(app);
         lib.useForPreview(out, guide);
+        // A catalogue of this test's own (one kept from an earlier test would read that test's playlists and files).
+        com.gathin.homefieldtv.engine.EditorialData.freshCatalog();
         Catalog cat = Catalog.get(app);
         cat.useForPreview(catalogue(now), new HashMap<>());
         int titles = cat.size();
-        assertTrue(titles > 30_000);
+        assertTrue("the made-up catalogue read: " + titles + " titles (asleep " + cat.asleep() + ", ready " + cat.ready() + ", from the index "
+                + cat.fromIndex() + ", films " + cat.films().size() + ")", titles > 30_000);
         tv = Robolectric.buildActivity(TvActivity.class).setup();
         TvActivity a = tv.get();
         idle(400);
