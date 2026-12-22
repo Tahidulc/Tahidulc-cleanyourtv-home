@@ -24,6 +24,7 @@
     "screenshots:home": "node --no-warnings scripts/screenshots-home.mjs",
     "screenshots:sports": "node --no-warnings scripts/sports-screenshots.mjs",
     "screenshots:live": "node --no-warnings scripts/screenshots-live.mjs",
+    "screenshots:vod": "node --no-warnings scripts/screenshots-vod.mjs",
     "icon": "node scripts/make-icon.mjs"
   },
   "dependencies": {

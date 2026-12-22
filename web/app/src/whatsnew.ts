@@ -16,12 +16,13 @@ export const RELEASES: Release[] = [
   {
     version: "0.2.0",
     notes: [
-      "Home is the TV's new Home: the spotlight, Live now, the games coming up on your channels and the day's rows, with Continue watching and Recommended for you as those parts arrive.",
-      "Sports: today's games with the channels that show them, a match centre and each club's page, and the TV's scoreboard over live TV (B for its settings).",
-      "Live TV: several playlists, a channel's versions as one row, Edit channels, catch-up, reminders, recordings, the parents' PIN, and profiles with Kids.",
-      "Settings in two panes, as on the TV: General, Playlists, EPG, Appearance, Channels & categories, Playback, Remote control, Parental controls, Profiles, Other, Data and cache, and About.",
+      "Home is the TV's new Home: the spotlight, Continue watching, Live now, the games coming up on your channels, and the day's rows.",
+      "Movies and TV Shows: your playlist's films and series with TMDB's pictures and trailers, your TorBox's copies, subtitles and My List.",
+      "Sports: today's games and the channels showing them, a match centre, each club's page, and the TV's scoreboard over live TV.",
+      "Live TV: several playlists, Edit channels, catch-up, reminders, recordings, the parents' PIN, and profiles with Kids.",
+      "Settings as on the TV, in two panes, every section in its order.",
       "Back up your favourites, recent channels and settings to a file, and put them back. Your provider's login never goes in it.",
-      "Sync with Homefield on your TV: pair once with the code it shows, and favourites, recent channels, playlists and settings stay the same on both.",
+      "Sync with Homefield on your TV: pair once with the code it shows, and favourites, playlists and settings stay the same on both.",
       "Button sounds, your own keys for the remote's buttons, and Homefield opens where you left off.",
     ],
   },

@@ -28,6 +28,7 @@ import { focus as focusNav } from "../ui/focus";
 import { isTextField, keyName, keysOf, FIXED_KEYS, RemoteKey } from "../ui/keys";
 import { LIVE_SECTIONS, liveAppearanceRows, livePlaylistsRow } from "../live/settings";
 import { day, time } from "../ui/time";
+import { vodOtherRows, vodPlaylistsRows } from "../vod/settings";
 import { LATEST, RELEASES } from "../whatsnew";
 import { router } from "../router";
 import { REMOTE_ACTIONS, RemoteAction } from "../../../shared/settings";
@@ -55,8 +56,17 @@ export interface Row {
   page?: Page;
   /** "link": the screen OK opens (Back there comes back to this row). */
   href?: string;
-  /** "field": what is typed, and OK (Enter) on it. */
-  field?: { placeholder: string; mode?: "text" | "url" | "numeric"; max?: number; submit(words: string, view: PageHost): void | Promise<void> };
+  /**
+   * "field": what is typed, and OK (Enter) on it. A secret (a key, a password) is typed as dots and never kept by the
+   * page once the row is drawn again; initial: the words it starts with (never a secret's).
+   */
+  field?: {
+    placeholder: string;
+    mode?: "text" | "url" | "numeric" | "secret";
+    initial?: string;
+    max?: number;
+    submit(words: string, view: PageHost): void | Promise<void>;
+  };
 }
 
 export interface Page {
@@ -510,6 +520,7 @@ export const SETTINGS_SECTIONS: Section[] = [
           info("Channels", s?.error ? s.error : `${(s?.channels ?? 0).toLocaleString()} channels in ${store.groups.length} groups`),
           info("Guide", guideLine(s)),
           livePlaylistsRow(),
+          ...(await vodPlaylistsRows()),
           item("Reload channels and guide", "Read your playlist and its guide again now", (view) => reloadAll(view, "reload"), { id: "reload" }),
           item("Change provider", "Sign in with another playlist or Xtream Codes login", () => {
             location.hash = "#/signin";
@@ -597,7 +608,15 @@ export const SETTINGS_SECTIONS: Section[] = [
   },
   LIVE_SECTIONS.parental,
   LIVE_SECTIONS.profiles,
-  LIVE_SECTIONS.other,
+  // Other: Live TV's (Reminders ›, Recording ›), then Movies and TV Shows' (VOD ›, Subtitles ›), as the TV has them.
+  {
+    ...LIVE_SECTIONS.other,
+    page: {
+      ...LIVE_SECTIONS.other.page,
+      about: "Reminders, recording, films and subtitles.",
+      rows: async () => [...(await LIVE_SECTIONS.other.page.rows()), ...(await vodOtherRows())],
+    },
+  },
   {
     id: "data",
     name: "Data and cache",
@@ -788,7 +807,7 @@ class SettingsView implements PageHost {
     const hadFocus = this.pageEl.contains(active) || lost;
     const focusedId = hadFocus ? this.rowIdOf(document.activeElement) : null;
     // What was being typed stays.
-    for (const el of this.rowsEl.querySelectorAll<HTMLInputElement>("input[data-row]")) this.typed.set(el.dataset.row!, el.value);
+    for (const el of this.rowsEl.querySelectorAll<HTMLInputElement>("input[data-row]")) if (el.type !== "password") this.typed.set(el.dataset.row!, el.value);
     this.rows = rows;
     for (const r of rows) if (r.page) known.set(r.page.id, r.page);
     this.whereEl.textContent = ["Settings", ...this.stack.slice(0, -1).map((x) => x.title)].join(" › ");
@@ -826,17 +845,20 @@ class SettingsView implements PageHost {
     if (r.kind === "header") return h("h2.st-header", null, r.title);
     if (r.kind === "note") return h("p.st-note", null, r.title);
     if (r.kind === "field") {
+      const secret = r.field!.mode === "secret";
       const input = h("input.st-input", {
         "data-nav": "",
         "data-row": id,
+        type: secret ? "password" : "text",
         placeholder: r.field!.placeholder,
         inputmode: r.field!.mode === "numeric" ? "numeric" : r.field!.mode === "url" ? "url" : "text",
         maxlength: String(r.field!.max ?? 200),
-        autocomplete: "off",
+        // A key is no password of the browser's to offer or keep.
+        autocomplete: secret ? "new-password" : "off",
         spellcheck: "false",
         "aria-label": r.title,
       }) as HTMLInputElement;
-      input.value = this.typed.get(id) ?? "";
+      input.value = secret ? "" : (this.typed.get(id) ?? r.field!.initial ?? "");
       input.addEventListener("focus", () => this.at.set(this.stack[this.stack.length - 1].id, id));
       return h(
         "div.st-row.st-field",

@@ -27,6 +27,7 @@
  *                               of the family's playlists (its login stays on the server)
  *   /api/live/…, /api/catchup/… Live TV's playlists, channel edits, PIN, profiles, reminders, recordings, catch-up and
  *                               programme pictures: live/routes.ts, asked first (it also checks /api/stream/<key>)
+ *   /api/vod/*                  Movies and TV Shows (vod/routes.ts lists them)
  *
  * To add a route for a new feature, add a handler to `routes` below (see web/README.md, "Adding a feature").
  */
@@ -43,6 +44,7 @@ import { handleLive } from "./live/routes";
 import { proxyTo, unseal } from "./proxy";
 import { redact } from "./redact";
 import { serveStatic } from "./static";
+import { handleVod } from "./vod/routes";
 import { channelGame, sportsRoutes } from "./sports/routes";
 import * as backup from "./backup";
 import { Sync } from "./sync/sync";
@@ -388,8 +390,10 @@ export function startServer(o: ServerOptions = {}): Promise<Running> {
         const target = s ? unseal(s) ?? "" : url.searchParams.get("url") ?? "";
         const ch = url.searchParams.get("ch");
         const c = ch ? lib.byKey.get(ch) : undefined;
-        return await proxyTo(req, res, target, { userAgent: c?.userAgent, referrer: c?.referrer, channelKey: c?.key });
+        // "vod": a film's HLS (vod/routes.ts), whose nested playlists are sealed as a channel's are.
+        return await proxyTo(req, res, target, { userAgent: c?.userAgent, referrer: c?.referrer, channelKey: c?.key ?? (ch === "vod" ? ch : undefined) });
       }
+      if (p.startsWith("/api/vod/") && (await handleVod(req, res, url, lib, data))) return;
       if (p.startsWith("/api/")) return fail(res, 404, "No such route");
       if (req.method === "GET" || req.method === "HEAD") return serveStatic(staticDir, req, res, p);
       res.writeHead(405).end();

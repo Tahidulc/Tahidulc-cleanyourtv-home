@@ -80,21 +80,23 @@ A tab playing in the background keeps playing.
 
 ### Home, Settings, backups and sync
 
-- **Home** is the TV's new Home: the spotlight, **Continue watching** (as Movies and TV Shows fill it), **Live now**
-  (favourites first), **Coming up on your channels** (the games on the family's channels, on now and to come, as
-  Coming up's posters: Sports), **Recommended for you** (Movies and TV Shows), then the day's rows (Up next on your
-  channels, Late night, On now in each genre: what the TV's DayRows picks for the time of day). Until
-  films and shows arrive, the spotlight shows programmes on now that have a picture. Home opens at once from the copy
+- **Home** is the TV's new Home: the spotlight, **Continue watching** (the films and episodes left part-way: Movies and
+  TV Shows), **Live now** (favourites first), **Coming up on your channels** (the games on the family's channels, on
+  now and to come, as Coming up's posters: Sports), **Recommended for you** (a slot for posters, still empty), then the
+  day's rows (Up next on your channels, Late night, On now in each genre: what the TV's DayRows picks for the time of
+  day). Until films and shows fill it, the spotlight shows programmes on now that have a picture. Home opens at once from the copy
   kept at the last visit, then fills in as the channels and guide come.
 - **What's new** comes once over the screen Homefield opens on after an update, never on the very first start (a data
   folder the server starts afresh has this version's notes noted as seen). Every version's notes stay in Settings ›
   About › What's new.
 - **Settings** is the TV's panel in two panes, with the TV's sections in its order: **General** (Start on, Button
-  sounds, Back up and Restore data, Sync, Remove everything), **Playlists** (the one signed in with, Your playlists ›),
+  sounds, Back up and Restore data, Sync, Remove everything), **Playlists** (the one signed in with, Your playlists ›,
+  TorBox ›),
   **EPG** (the latest update, the guide's time shift, Update EPG), **Appearance** (times, clock, progress bars,
   Performance, posters, Home's trailers and the blur behind them, What's new after updates, programme pictures),
   **Channels & categories** (one row per channel, quality, sorting, Edit channels ›), **Playback**, **Remote
-  control**, **Parental controls**, **Profiles**, **Other** (Reminders ›, Recording ›), then **Data and cache** and
+  control**, **Parental controls**, **Profiles**, **Other** (Reminders ›, Recording ›, VOD ›, Subtitles ›), then
+  **Data and cache** and
   **About**. The arrows walk the sections, Right or OK goes into a page, Back comes out; a "›" row that opens a
   screen (Edit channels, Your playlists, Manage profiles, Recordings) comes back to it with Back.
 - **Start on**: where you left off (the default: the page or the channel you were on), Home, the last channel, or the
@@ -159,6 +161,51 @@ the PIN. In the player, **M** or the **⋯** button.
   categories (by their names, or chosen in its editor) on a Kids Home of its own, and nothing else: no guide, settings
   or other tabs, and the server refuses other channels. Leaving it, and making a Kids profile, take the PIN.
 
+## Movies and TV Shows
+
+The films and series in your own playlist (Xtream Codes' film and series catalogues, or an M3U's film and episode
+entries), dressed with TMDB's pictures and words, with your TorBox's own copies beside the playlist's when you use one
+(the TV app's `Catalog`, `Tmdb`, `TorBox`, `BrowseScreen`, `TitleScreen`, `SourcePicker`, `VodActivity`).
+
+- **Movies and TV Shows**: the lists at the top (All, Recently added, **Your TorBox** for what only your TorBox has,
+  then the provider's categories) with the sort at the right (as listed, A–Z, newest, top rated); the big card follows
+  the remote. Under the list: **Continue Watching**, **My List**, TMDB's **Top 10 Today** (only when at least three of
+  them are in your playlist) and **Trending This Week**, matched to what the playlist has. The last card of a list is
+  **See all**: every title in a grid.
+- **A title's page** (`#/film/<key>`, `#/show/<key>`): the poster, TMDB's logo, the facts, the story and the cast. When
+  the remote rests on the page its trailer plays in the poster's place, muted, the rest of the page blurred and dimmed
+  behind it (PLAY FROM stays sharp); **Trailer** plays it full screen with its sound. Trailers are YouTube's own embed
+  (youtube-nocookie.com) and nothing else: nothing is downloaded. Settings can turn them off.
+- **PLAY FROM**: every copy, shown as each answers: the playlist's at once (copies of the same film in other categories,
+  4K, …), your TorBox's finished files once its library has been read (green, TorBox's first unless Settings say
+  otherwise). Each says its picture, HDR, sound, kind and size; the best is marked **BEST** and the remote starts there.
+- **A series**: its seasons and episodes (TMDB's stills and stories where the provider has none), **UP NEXT** on the one
+  to carry on with, and the episodes only your TorBox has added with its cloud. An episode opens its own card with its
+  sources.
+- **Resume and Continue watching**: where a film or episode was left is kept by the server from a minute in until it is
+  nearly over (95 %, or the last 30 s); an episode watched to the end leaves the next one waiting. Continue watching is
+  on Home, My List, Movies and TV Shows; **M** on a card in My List takes it off. Each profile has its own resume points
+  and My List (`vod-state.json`, `vod-state.p<id>.json`, removed with the profile); a Kids profile has no films or
+  shows, and the server refuses them to it.
+- **The player** (`#/play/…`): ← → back 10 s and on 10 s (30 s and a minute as the key is held), OK plays and pauses,
+  ↑ the sources, **P** picture-in-picture as the live player's (Document PiP in Chrome and Edge), **U** mute, Esc back.
+  Its buttons: Sources (another copy carries on from the same moment; one that fails gives way to the next), Subtitles
+  (the copy's own, or OpenSubtitles' in your languages, their timing moved half a second at a time), Sound (the copy's
+  tracks), Speed, Next episode. **Up next** comes 20 s before an episode ends.
+
+**Keys.** TMDB, TorBox and OpenSubtitles each need your own key, entered where the TV app has them: **Settings ›
+Playlists › TorBox** (the API key, and whether its copies come first), **Settings › Other › VOD** (TMDB: an API key or
+read access token; trailers on title pages) and **Settings › Other › Subtitles** (OpenSubtitles: an API key, your
+account to download more a day, and your languages), all in `vod/settings.ts`. They are typed as dots and kept only in
+the data folder's `vod-keys.json` (mode 600), never sent back to the page (Settings says whether each is set), never
+logged, and **Check** tries each. Without keys the lists still come from the playlist.
+TMDB is sent titles, years and ids; OpenSubtitles a title's IMDb or TMDB id, season, episode and your languages; TorBox
+only your key. The playlist's film addresses and TorBox's download links stay on the server (`/api/vod/stream`).
+
+**Limits.** A copy plays only if the browser can decode it: MP4 (H.264, AAC) plays everywhere, HLS through hls.js;
+many MKV files, HEVC, AC-3, E-AC-3 and DTS sound do not play in Chrome (Safari does more), and nothing is transcoded.
+Choosing among sound tracks needs HLS (or Safari). The Mac app's mini player is for live TV; a film uses PiP.
+
 ## How it fits together
 
 ```
@@ -181,6 +228,9 @@ web/
     sources/names.ts     channel names matched to guide names (a short tvapp engine/Names.java)
     live/                Live TV's state and routes (routes.ts lists them): playlists, versions, lineup (the lists as
                          the family edited them), catchup, reminders, recorder + tsindex, pictures, shortepg
+    vod/                 Movies and TV Shows (routes.ts lists them): catalog (Xtream and M3U films and series, as
+                         tvapp engine/Catalog.java), names (titles, years, quality from names), tmdb, torbox, subs
+                         (OpenSubtitles, SRT to WebVTT), state (keys, resume, My List), vod.ts (the cache, the rows)
   server/test/           vitest: the parsers, and the server against a made-up provider (fakeProvider.ts)
   app/src/               the UI: TypeScript + Vite, no framework
     main.ts, router.ts   boot (Home from its kept copy at once), hash routes (#/guide, #/watch/<key>/<group>), the keys
@@ -194,6 +244,10 @@ web/
     live/                Live TV's menus (actions.ts, M), layers and PIN pad, reminders' cards, its parts of Settings
                          (settings.ts), and its screens (screens/: catch-up and recordings' player, archive, recordings,
                          reminders, edit channels, playlists, profiles and Kids Home)
+    vod/                 Movies and TV Shows: api.ts, player.ts (the film player and its PiP), art.ts (posters at
+                         the size shown, lazily), cards.ts, sources.ts (PLAY FROM), trailer.ts, settings.ts (its parts
+                         of Settings), home.ts and search.ts (Home's Continue watching, Search's source), vod.css;
+                         screens/ browse, title, vodplayer, mylist
     ui/                  dom.ts (h()), focus.ts (spatial navigation), keys.ts, topbar.ts, widgets.ts, time.ts,
                          dialog.ts (a question, What's new's card), sounds.ts (button sounds), veil.ts (trailer blur)
     styles.css           the 07 look: near-black, amber, the white focus pill
@@ -226,6 +280,7 @@ web/
 | `POST /api/sync/pair`, `/confirm` | Pair with a TV: it shows a code, then the code |
 | `POST /api/sync/now`, `PUT /api/sync/kinds`, `POST /api/sync/use` | Sync now; switch a kind; sign in with one of the family's playlists |
 | `/api/live/…`, `/api/catchup/<key>` | Live TV: playlists, channel edits, settings, the PIN, profiles, reminders, recordings, catch-up, programme pictures (listed in `server/src/live/routes.ts`) |
+| `/api/vod/…` | Movies and TV Shows: lists, rows, title pages, sources (newline-delimited, as they answer), play and stream, resume, My List, keys, subtitles (listed in `server/src/vod/routes.ts`) |
 
 ### Playing
 
@@ -239,6 +294,9 @@ Nothing is remuxed or transcoded: a codec the browser can't decode (some HEVC, A
 
 - Your login is kept only in `~/.homefield-web/config.json` (folder 700, file 600), never in this repository, never
   logged, never sent to the page. Error messages have logins and query strings taken out.
+- The TMDB, TorBox and OpenSubtitles keys are kept the same way, in `vod-keys.json` (file 600), entered in Settings and
+  never read from anywhere else; the page is only told whether each is set, and messages have them taken out. The
+  catalogue (`vod-catalog.json`) and TMDB's answers (`tmdb-cache.json`) are kept there too, so a list opens at once.
 - The server listens on 127.0.0.1. It refuses requests sent by other web sites (`Sec-Fetch-Site`) and requests for
   other host names (against DNS rebinding), so a web page you visit can't use it as a proxy.
 - Tests and fixtures use made-up hosts only (`example.invalid`, `192.168.1.50`, and a fake provider on 127.0.0.1).
@@ -292,6 +350,7 @@ npm run screenshots:home -- /some/folder   # Home and its keys (Coming up from a
                                            # pairing and syncing with a made-up TV, Start on
 npm run screenshots:live -- /some/folder   # Live TV: pictures, catch-up, reminders, recordings, edits, PIN, profiles
 npm run screenshots:sports -- /some/folder # Sports, the match centre, a club, the scoreboard over live TV
+npm run screenshots:vod -- /some/folder    # Movies and TV Shows against a made-up provider, TMDB, TorBox, OpenSubtitles
 ```
 
 `screenshots` needs Playwright and its Chromium (`require('playwright')`; with a global install, set
@@ -299,6 +358,8 @@ npm run screenshots:sports -- /some/folder # Sports, the match centre, a club, t
 button and the P key ask the video for picture-in-picture (headless Chromium may refuse to open the window itself).
 `screenshots:live` needs ffmpeg: its clip is served as a live stream, recorded and played back. It sets the page's clock
 a minute before a programme to see a reminder's card come up.
+`screenshots:vod` needs ffmpeg for its five-minute test film (`server/test/fakeVod.ts` answers as the provider, TMDB,
+TorBox, OpenSubtitles and YouTube's embed, all made up); it also reads every answer from `/api` for the made-up keys.
 
 ## Adding a feature
 
@@ -306,8 +367,8 @@ Keep to the shape: the server reads and caches what comes from outside, the UI a
 file.
 
 1. **A screen**: write `app/src/screens/<name>.ts` exporting a `ScreenDef` (`screens/screen.ts`: `tab`, `mount`,
-   optional `onKey` and `unmount`), and put it in the `SCREENS` table in `app/src/router.ts`. Movies, TV Shows and
-   My List are already routed to `comingSoon(...)` placeholders under those names: replace the entry.
+   optional `onKey` and `unmount`), and put it in the `SCREENS` table in `app/src/router.ts`. A tab whose part is
+   still to come can be routed to a `comingSoon(...)` placeholder (`screens/placeholder.ts`) meanwhile.
    Mark what the remote can land on with `data-nav`; `ui/focus.ts` moves between them by position. A screen that
    moves its own way (the guide grid) handles the arrows in `onKey`.
 2. **Server data**: add a module under `server/src/` (for example `sources/vod.ts`, `sports/espn.ts`) and a route in
@@ -317,7 +378,8 @@ file.
    function returning `HomeCard`s; an empty row isn't shown). Four rows are slots waiting for their part: give your
    row the slot's id and it takes the slot's place and title. `spotlight` (films and shows: backdrops, genres, pills,
    score rings), `continue` (Continue watching: progress, the time left, the title's logo), `coming` (Coming up on your
-   channels: each game's poster; Sports' `sportsHomeRow` fills it) and `recs` (Recommended for you: posters). A card's
+   channels: each game's poster; Sports' `sportsHomeRow` fills it) and `recs` (Recommended for you: posters).
+   Movies and TV Shows' `vodHomeRow` fills `continue`. A card's
    `href` lets the copy kept for a fast start open it before the live data is in. The rows are asked together, and a
    row that takes longer than a moment is drawn as it was last time until it answers.
 4. **Search**: add a `SearchSource` to `SOURCES` in `app/src/screens/search.ts`.
@@ -341,12 +403,10 @@ on the web they become HTML/CSS (or canvas) components drawn over `.player-stage
 
 What the TV app has and this doesn't yet, by the parts that can be built side by side.
 
-1. **Movies and TV Shows** — catalogues from the playlist (Xtream `get_vod_streams`, `get_series`, `get_series_info`;
-   M3U `vod`), TMDB details and posters, title pages, seasons and episodes, resume, My List, Continue watching, a VOD
-   player with seeking and subtitles. Read: `engine/Catalog.java`, `CatalogCache.java`, `Tmdb.java`, `TmdbLists.java`,
-   `TitleStore.java`, `TitleIndex.java`, `Resume.java`, `Continuing.java`, `MyList.java`, `Shelves.java`, `TopTen.java`,
-   `Copies.java`, `TorBox.java`; screens `BrowseScreen.java`, `PosterGrid.java`, `TitleScreen.java`, `TitlePage.java`,
-   `MyListScreen.java`, `VodActivity.java`, `Vod*.java`, `subs/`.
+1. **Movies and TV Shows** — ported (see [Movies and TV Shows](#movies-and-tv-shows)). Still to do: a title's copies in
+   several playlists merged into one (`Catalog.merge`, with Live TV's playlists), Skip Intro, Skip Recap and Skip
+   Credits (`SkipTimes.java`, `Chapters.java`, `SkipDb.java`), and the phone's sync of resume points and My List
+   (`sync/`).
 2. **Sports** — today's games, scores, the channels showing them, game and team pages, scoreboard and broadcast
    overlays over live TV, Coming up posters. Read: `sports/` (ESPN, FotMob, F1, `Matching.java`, `Channels.java`,
    `TodayFeed.java`, `ScoreStore.java`), `SportsScreen.java`, `GameScreen.java`, `TeamScreen.java`, `KickOffs.java`,

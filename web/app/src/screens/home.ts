@@ -24,6 +24,7 @@ import { store } from "../data/store";
 import { liveNow, liveDayRows, liveSpotlight } from "../data/livehome";
 import * as homeCache from "../data/homecache";
 import { settings } from "../data/settings";
+import { vodHomeRow } from "../vod/home";
 import { Lounge, LoungeRow } from "./lounge";
 import type { ScreenDef } from "./screen";
 import { sportsHomeRow } from "../sports/cards";
@@ -82,8 +83,9 @@ export interface HomeRow {
 /** The slots and Home's own rows, in the TV's order. Add a row here (or fill a slot by its id). */
 export const HOME_ROWS: HomeRow[] = [
   { id: "spotlight", title: "", shape: "spot", cards: () => liveSpotlight() },
-  // Filled by Movies and TV Shows (where each film and episode is up to).
+  // Filled by Movies and TV Shows: the films and episodes left part-way (vod/home.ts).
   { id: "continue", title: "Continue watching", shape: "resume", cards: () => [] },
+  vodHomeRow,
   { id: "live", title: "Live now", shape: "live", cards: () => liveNow() },
   // Filled by Sports: the games on the family's channels, on now and to come, as Coming up's posters (sports/cards.ts).
   { id: "coming", title: "Coming up on your channels", shape: "coming", cards: () => [] },

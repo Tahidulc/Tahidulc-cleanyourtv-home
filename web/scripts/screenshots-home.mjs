@@ -261,6 +261,7 @@ try {
 
   await settingsPage("#/settings/playlists", "13-settings-playlists", "Playlists");
   check((await page.locator('[data-row-id="link:#/playlists"]').count()) === 1, "Playlists has Your playlists ›");
+  check((await page.locator('[data-row-id="playlists.torbox"]').count()) === 1, "and TorBox ›, as the TV has it");
 
   // EPG: the guide's time shift, a choice of Live TV's (kept by the server), then put back.
   await settingsPage("#/settings/epg", "14-settings-epg", "EPG");
@@ -330,6 +331,8 @@ try {
   await settingsPage("#/settings/profiles", "23-settings-profiles", "Profiles");
   check(/Family/.test(await page.locator('[data-row-id="Who\'s watching"]').textContent()), "Profiles says who's watching");
   await settingsPage("#/settings/other", "24-settings-other", "Other");
+  const otherRows = await page.locator(".st-rows .st-row b").allTextContents();
+  check(otherRows.join("|") === "Reminders|Recording|VOD|Subtitles", "Other has Reminders, Recording, VOD and Subtitles, as the TV has them: " + otherRows.join(", "));
   await settingsPage("#/settings/other/other.recording", "25-settings-other-recording", "Recording");
   await page.locator('[data-row-id="live.recordBefore"]').click();
   await page.waitForTimeout(400);
