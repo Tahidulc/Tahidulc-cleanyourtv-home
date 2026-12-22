@@ -37,6 +37,13 @@ import java.util.Map;
  * user's private overlays/art-private folder built in, never in the repository), the one at the address over it (merge).
  * The apps never draw or make up a person: a picture with people in it is only ever one of these.
  *
+ * <p>The sports app's poster service: its manifest (one with "schemaVersion") is read as it is, from the address or from
+ * a second pack beside the user's own (SERVICE: its output folder copied into overlays/art-private/posters/service).
+ * Its fixtures are keyed "{sport}:{event id}" and found by the id (id); every plate of its poster looks is a whole
+ * picture with the players in it (people, its "w" and "h"), so only the words are drawn on it; its banner (it has
+ * variants, no picture of its own) and its goal pop-ups show the players too, where the apps put photos on a background,
+ * so they are passed over.
+ *
  * <ul>
  * <li>Every field optional: a fixture, a theme, an athlete or a pose missing is simply not there; a theme the app does not
  * know is passed over; addresses relative to the manifest's own are made whole against it (resolve).</li>
@@ -179,6 +186,11 @@ public final class PosterArt implements PlateSource {
      * assets, never fetched).
      */
     static final String PACK = "posters/posters_manifest.json", PACK_BASE = "asset:///" + PACK;
+    /**
+     * The sports app's poster service's pictures built into the app (its output folder as it is, in the same private
+     * folder): a second pack under the user's own, for the games it has drawn while its manifest has no address yet.
+     */
+    static final String SERVICE = "posters/service/posters_manifest.json", SERVICE_BASE = "asset:///" + SERVICE;
 
     /** Pure: an address in the manifest made whole against the manifest's own (an absolute one as it is); "" for none. */
     public static String resolve(String base, String url) {
@@ -233,6 +245,23 @@ public final class PosterArt implements PlateSource {
         }
     }
 
+    /**
+     * Pure: a fixture's id as the apps ask with it (fixtureId): the part of its key in a manifest after the last colon
+     * (the sports app's service's "football:740912" is "740912"); a key without one as it is.
+     */
+    static String id(String key) {
+        if (key == null) return "";
+        String k = key.trim();
+        int colon = k.lastIndexOf(':');
+        return colon < 0 ? k : k.substring(colon + 1).trim();
+    }
+
+    /** Pure: a kit's type when the manifest gives only its id: the id itself when it is "home", "away" or "third", else "". */
+    static String kitType(String kitId) {
+        String k = kitId == null ? "" : kitId.trim().toLowerCase(Locale.ROOT);
+        return "home".equals(k) || "away".equals(k) || "third".equals(k) ? k : "";
+    }
+
     /** Pure: the manifest read from its JSON (base: its own address, for relative ones); empty when it cannot be read. */
     public static Manifest parse(String json, String base) {
         Manifest m = new Manifest();
@@ -244,14 +273,16 @@ public final class PosterArt implements PlateSource {
             return m;
         }
         m.promptVersion = root.optString("promptVersion", "");
+        // the sports app's service's manifest: its posters' plates are whole pictures, the players in them
+        boolean whole = root.has("schemaVersion");
         JSONObject fx = root.optJSONObject("fixtures");
         for (Iterator<String> it = fx == null ? Collections.<String>emptyIterator() : fx.keys(); it.hasNext(); ) {
-            String id = it.next();
-            JSONObject o = fx.optJSONObject(id);
-            if (o == null) continue;
+            String key = it.next(), id = id(key);
+            JSONObject o = fx.optJSONObject(key);
+            if (o == null || id.isEmpty()) continue;
             Fixture f = new Fixture();
             f.id = id;
-            f.league = o.optString("league", "");
+            f.league = o.optString("league", o.optString("competitionId", ""));
             f.sport = o.optString("sport", "");
             f.season = o.optString("season", "");
             JSONObject home = o.optJSONObject("home"), away = o.optJSONObject("away"), venue = o.optJSONObject("venue");
@@ -274,13 +305,13 @@ public final class PosterArt implements PlateSource {
                 f.homeKit = hex(hk.optString("primaryHex", ""));
                 f.homeTrim = hex(hk.optString("secondaryHex", ""));
                 f.homeKitId = hk.optString("kitId", "");
-                f.homeKitType = hk.optString("type", "");
+                f.homeKitType = hk.optString("type", kitType(f.homeKitId));
             }
             if (ak != null) {
                 f.awayKit = hex(ak.optString("primaryHex", ""));
                 f.awayTrim = hex(ak.optString("secondaryHex", ""));
                 f.awayKitId = ak.optString("kitId", "");
-                f.awayKitType = ak.optString("type", "");
+                f.awayKitType = ak.optString("type", kitType(f.awayKitId));
             }
             JSONObject ath = o.optJSONObject("athletes");
             for (int side = 0; ath != null && side < 2; side++) {
@@ -292,7 +323,7 @@ public final class PosterArt implements PlateSource {
                     if (at != null) f.athletes.add(at);
                 }
             }
-            plates(o.optJSONObject("themes"), base, f.plates);
+            plates(o.optJSONObject("themes"), base, f.plates, whole);
             m.fixtures.put(id, f);
         }
         // artwork for two sides whatever the date, by "{sport}:{homeId}-{awayId}"
@@ -308,10 +339,11 @@ public final class PosterArt implements PlateSource {
             p.key = key;
             p.homeName = o.optString("homeName", "");
             p.awayName = o.optString("awayName", "");
-            plates(o.optJSONObject("themes"), base, p.plates);
+            plates(o.optJSONObject("themes"), base, p.plates, whole);
             if (!p.plates.isEmpty()) m.pairs.put(key, p);
         }
-        JSONObject goals = root.optJSONObject("competitionGoalPopups");
+        // the service's goal pop-ups have the players drawn in: the apps' pop-up puts photos on a background, so not those
+        JSONObject goals = whole ? null : root.optJSONObject("competitionGoalPopups");
         for (Iterator<String> it = goals == null ? Collections.<String>emptyIterator() : goals.keys(); it.hasNext(); ) {
             String comp = it.next();
             JSONObject g = goals.optJSONObject(comp);
@@ -325,9 +357,11 @@ public final class PosterArt implements PlateSource {
     /**
      * Pure: a fixture's or a pair's looks' plates ("themes") read into out: each look the app knows with its TV picture (an
      * entry without one: no plate, the app draws its own), whether it shows the players ("people"), its size ("w", "h") and
-     * the part to keep in sight ("keep": four fractions, x0 below x1, y0 below y1; anything else: none).
+     * the part to keep in sight ("keep": four fractions, x0 below x1, y0 below y1; anything else: none). whole (the sports
+     * app's service's manifest): a poster look's plate shows the players unless its entry says otherwise, and a plate that
+     * is not a poster look's is passed over.
      */
-    static void plates(JSONObject themes, String base, Map<PosterTheme, Plate> out) {
+    static void plates(JSONObject themes, String base, Map<PosterTheme, Plate> out, boolean whole) {
         for (Iterator<String> ti = themes == null ? Collections.<String>emptyIterator() : themes.keys(); ti.hasNext(); ) {
             String tn = ti.next();
             PosterTheme t = theme(tn);
@@ -336,8 +370,8 @@ public final class PosterArt implements PlateSource {
             Plate p = new Plate();
             p.tvUrl = resolve(base, te.optString("tvUrl", ""));
             p.phoneUrl = resolve(base, te.optString("phoneUrl", ""));
-            if (p.tvUrl.isEmpty()) continue;
-            p.people = te.optBoolean("people", false);
+            if (p.tvUrl.isEmpty() || whole && !t.poster()) continue;
+            p.people = te.has("people") ? te.optBoolean("people", false) : whole;
             p.w = Math.max(0, te.optInt("w", 0));
             p.h = Math.max(0, te.optInt("h", 0));
             p.keep = keep(te.optJSONArray("keep"));
@@ -564,15 +598,19 @@ public final class PosterArt implements PlateSource {
     }
 
     /**
-     * The app's own pack (PACK in its assets: the user's private plates built in), read once off the main thread; null
-     * when the app has none (the repository's own build never has: overlays/art-private is the user's alone).
+     * The app's own pack (PACK in its assets: the user's private plates built in) over the sports app's service's pictures
+     * built in beside it (SERVICE), read once off the main thread; either alone when there is only one; null when the
+     * app has neither (the repository's own build never has: overlays/art-private is the user's alone).
      */
     synchronized Manifest pack() {
         if (packRead || mainThread()) return pack;
         packRead = true;
-        byte[] b = asset(PACK, MANIFEST_MAX);
-        Manifest m = b == null ? null : parse(new String(b, StandardCharsets.UTF_8), PACK_BASE);
-        pack = m == null || m.empty() ? null : m;
+        byte[] b = asset(PACK, MANIFEST_MAX), sb = asset(SERVICE, MANIFEST_MAX);
+        Manifest own = b == null ? null : parse(new String(b, StandardCharsets.UTF_8), PACK_BASE);
+        Manifest service = sb == null ? null : parse(new String(sb, StandardCharsets.UTF_8), SERVICE_BASE);
+        if (own != null && own.empty()) own = null;
+        if (service != null && service.empty()) service = null;
+        pack = merge(own, service);
         return pack;
     }
 

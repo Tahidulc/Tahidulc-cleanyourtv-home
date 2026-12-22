@@ -10,9 +10,10 @@ natively on the real photo, never by an image model.
 
 The one kind of plate with people in it is a full-art plate: the household's own finished poster
 picture with the players already in it and its lettering removed, which the apps show as it is and
-put only the words on. Such a plate comes only from the app's own private pack (below) or from a
-manifest entry marked `"people": true`; the worker never makes one, and the apps never recolour,
-mirror, stretch or composite anything onto the players in it.
+put only the words on. Such a plate comes only from the app's own private pack (below), from a
+manifest entry marked `"people": true`, or from the sports app's poster service (below), whose posters
+are whole pictures that service makes; this repository's worker never makes one, and the apps never
+recolour, mirror, stretch or composite anything onto the players in it.
 
 ## Themes (enum names are the wire format)
 | Theme | Aspect | Athletes per side (slots) |
@@ -129,6 +130,32 @@ committed) carries `posters/posters_manifest.json` in its assets, with its pictu
 addresses relative to it, read from the assets as `asset:///posters/...`, never fetched). It is read
 as a manifest and merged under the one at the address set in the board menu: a fixture or pair in
 both takes the address's entries, with the pack's for the looks the address has none for.
+
+### The sports app's poster service (its manifest, read as it is)
+The household chose (22 December 2026) to show the posters the sports app's poster service makes: whole
+pictures with the players in them, made by that service. This repository's worker and the apps still
+make none. Its manifest is the one with `"schemaVersion"`, and PosterArt reads it without conversion:
+- A fixture's key is `{sport}:{event id}` (`football:740912`). The apps find it by the id after the
+  last colon, which is what they ask with (PosterArt.id, PosterArt.fixtureId).
+- Every poster look's entry with a `tvUrl` is a full-art plate (people) unless it says
+  `"people": false`. `w` and `h` are the TV picture's size and `phoneUrl` serves small posters.
+  `thumbUrl`, `aspect`, `dominantColorA/B`, `cacheKey` and `curatedTheme` are not used.
+- Its `SCOREBOARD_DIAGONAL_BANNER` (it has `variants`, no picture of its own) and its
+  `competitionGoalPopups` have the players drawn in. The apps' pop-ups put real photos on a background,
+  so both are passed over.
+- `competitionId` is read as the league, and a kit's `kitId` of `home`, `away` or `third` as its type.
+- The plates must stay free of lettering, with each look's empty areas kept: the apps draw their own
+  words over them, the home side on the left.
+
+Two ways in:
+- Its address set as "Poster artwork" on the phone (`{server}/posters/posters_manifest.json`), synced to
+  the TV. Nothing else is needed once that server is live.
+- Its output folder copied as it is to `overlays/art-private/posters/service/` (`posters_manifest.json`
+  and the pictures at their relative paths; the thumbnails and the `.json` files beside the pictures are
+  not needed). It is built into the app as a second pack under the household's own, never committed.
+
+For one look of one game the first of these that exists is shown: the address's entry for the fixture,
+the household pack's, the service pack's; then a pair's, in the same order.
 
 ## Cache key
 {season}_{theme}_{sport}_{fixtureId}_{homeKitId}_{awayKitId}_{athleteHash}_{promptVersion}

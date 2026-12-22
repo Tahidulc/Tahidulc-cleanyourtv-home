@@ -665,6 +665,125 @@ public class PosterEngineTest {
         assertTrue(none.peopleLooks("401", "football", "359", "360").isEmpty());
     }
 
+    /** The sports app's poster service's manifest in its own shape (the one with "schemaVersion"): two made-up sides. */
+    static final String SERVICE_BASE = "https://posters.example.org/posters/posters_manifest.json";
+    static final String SERVICE_MANIFEST = "{"
+            + "\"schemaVersion\": 1, \"promptVersion\": \"pv2\", \"season\": \"2026-27\", \"likeness\": \"named\","
+            + "\"fixtures\": {"
+            + " \"football:740912\": {\"sport\": \"football\", \"competitionId\": \"eng.1\", \"competitionName\": \"Premier League\","
+            + "  \"venue\": {\"name\": \"Northbridge Park\", \"city\": \"Northbridge\"},"
+            + "  \"home\": {\"id\": \"901\", \"name\": \"Northbridge\", \"abbr\": \"NOR\"},"
+            + "  \"away\": {\"id\": \"902\", \"name\": \"Riverside\", \"abbr\": \"RIV\"},"
+            + "  \"resolvedHomeKit\": {\"kitId\": \"home\", \"primaryHex\": \"#7A0026\", \"secondaryHex\": \"#9BD3F0\", \"colorName\": \"claret\"},"
+            + "  \"resolvedAwayKit\": {\"kitId\": \"third\", \"primaryHex\": \"#F2F2F2\", \"colorName\": \"white\"},"
+            + "  \"athletes\": {\"home\": [{\"id\": \"11\", \"shortName\": \"J. Testwell\", \"role\": \"LEAD\"}], \"away\": []},"
+            + "  \"curatedTheme\": \"EDITORIAL_CHESTERFIELD\","
+            + "  \"themes\": {"
+            + "   \"EDITORIAL_CHESTERFIELD\": {\"tvUrl\": \"art/2026-27/football_740912/sofa_tv.webp\","
+            + "     \"phoneUrl\": \"art/2026-27/football_740912/sofa_phone.webp\","
+            + "     \"thumbUrl\": \"art/2026-27/football_740912/sofa_thumb.webp\", \"aspect\": \"4:5\", \"w\": 1280, \"h\": 1600,"
+            + "     \"dominantColorA\": \"#7A0026\", \"dominantColorB\": \"#F2F2F2\", \"cacheKey\": \"k1\"},"
+            + "   \"MONOCHROME_FACEOFF\": {\"tvUrl\": \"art/2026-27/football_740912/faceoff_tv.webp\", \"aspect\": \"2:3\", \"w\": 1067, \"h\": 1600},"
+            + "   \"NEON_ENERGY_BEAM\": {\"tvUrl\": \"art/2026-27/football_740912/neon_tv.webp\", \"people\": false},"
+            + "   \"SCOREBOARD_DIAGONAL_BANNER\": {\"aspect\": \"21:9\", \"variants\": {\"composed\": {\"tvUrl\": \"art/banner_tv.webp\"}}},"
+            + "   \"SCOREBOARD_TROPHY_GOAL_POPUP\": {\"tvUrl\": \"art/odd_tv.webp\"}}},"
+            + " \"f1:29950000\": {\"sport\": \"f1\", \"themes\": {"
+            + "   \"ARENA_SPOTLIGHT_DUEL\": {\"tvUrl\": \"art/2026-27/f1_29950000/duel_tv.webp\", \"w\": 1280, \"h\": 1600}}},"
+            + " \"football:\": {\"themes\": {\"WPAP_POP_ART\": {\"tvUrl\": \"art/none.webp\"}}}},"
+            + "\"competitionGoalPopups\": {\"eng.1\": {\"tvUrl\": \"art/2026-27/goal_popups/eng.1/goal_tv.webp\", \"phoneUrl\": \"art/goal_phone.webp\"}}}";
+
+    @Test public void theSportsAppsManifestIsReadAsItIsItsPostersWholePictures() {
+        PosterArt.Manifest m = PosterArt.parse(SERVICE_MANIFEST, SERVICE_BASE);
+        // a fixture is found by the id the apps ask with, not by its "sport:id" key; a key with no id is none
+        assertEquals(2, m.fixtures.size());
+        assertNull(m.fixtures.get("football:740912"));
+        PosterArt.Fixture f = m.fixtures.get("740912");
+        assertEquals("740912", f.id);
+        assertEquals("eng.1", f.league);
+        assertEquals("Northbridge", f.homeName);
+        assertEquals("RIV", f.awayAbbr);
+        assertEquals("Northbridge Park", f.venue);
+        assertEquals(0xFF7A0026, f.homeKit);
+        assertEquals("a kit's type from its id when that is all there is", "home", f.homeKitType);
+        assertEquals("third", f.awayKitType);
+        // its posters are whole pictures with the players in them: people without being told, their size as sent
+        PosterArt.Plate sofa = f.plates.get(PosterTheme.EDITORIAL_CHESTERFIELD);
+        assertTrue(sofa.people);
+        assertEquals("https://posters.example.org/posters/art/2026-27/football_740912/sofa_tv.webp", sofa.tvUrl);
+        assertEquals("https://posters.example.org/posters/art/2026-27/football_740912/sofa_phone.webp", sofa.phoneUrl);
+        assertEquals(1280, sofa.w);
+        assertEquals(1600, sofa.h);
+        assertNull("no part to keep given: the look's own words", sofa.keep);
+        assertTrue(f.plates.get(PosterTheme.MONOCHROME_FACEOFF).people);
+        assertFalse("an entry that says it is a background is one", f.plates.get(PosterTheme.NEON_ENERGY_BEAM).people);
+        // its banner (variants, no picture of its own) and a pop-up's plate among the looks are passed over, and so are
+        // its goal pop-ups: they have the players drawn in, where the apps put photos on a background
+        assertEquals(3, f.plates.size());
+        assertTrue(m.goalPopups.isEmpty());
+        assertTrue(m.fixtures.get("29950000").plates.get(PosterTheme.ARENA_SPOTLIGHT_DUEL).people);
+        assertEquals(Arrays.asList(PosterTheme.EDITORIAL_CHESTERFIELD, PosterTheme.MONOCHROME_FACEOFF), PosterArt.peopleLooks(m, "740912", ""));
+        // the apps' own manifest (no "schemaVersion") is read as before: no people unless told, its goal pop-ups kept
+        PosterArt.Manifest own = PosterArt.parse(MANIFEST, BASE);
+        assertFalse(own.fixtures.get("740912").plates.get(PosterTheme.SPLIT_PANEL_CHIAROSCURO).people);
+        assertEquals(GOAL_TV, own.goalPopups.get("eng.1")[0]);
+        // the keys and the kits' types
+        assertEquals("740912", PosterArt.id("football:740912"));
+        assertEquals("401", PosterArt.id("game:nba:401"));
+        assertEquals("740912", PosterArt.id(" 740912 "));
+        assertEquals("", PosterArt.id("football:"));
+        assertEquals("", PosterArt.id(null));
+        assertEquals("away", PosterArt.kitType(" Away "));
+        assertEquals("", PosterArt.kitType("901-2026-27-home"));
+        assertEquals("", PosterArt.kitType(null));
+    }
+
+    @Test public void theServicesPicturesBuiltInSitUnderTheUsersOwn() {
+        Context c = RuntimeEnvironment.getApplication();
+        assertEquals("asset:///posters/service/art/2026-27/football_740912/sofa_tv.webp",
+                PosterArt.resolve(PosterArt.SERVICE_BASE, "art/2026-27/football_740912/sofa_tv.webp"));
+        assertEquals("posters/service/art/2026-27/football_740912/sofa_tv.webp",
+                PosterArt.assetPath("asset:///posters/service/art/2026-27/football_740912/sofa_tv.webp"));
+        Map<String, byte[]> files = new HashMap<>();
+        files.put(PosterArt.PACK, ("{\"pairs\": {\"football:901-902\": {\"themes\": {"
+                + "\"SPLIT_GRUNGE_PROFILE\": {\"tvUrl\": \"grunge.webp\", \"people\": true, \"w\": 600, \"h\": 750}}}}}")
+                .getBytes(StandardCharsets.UTF_8));
+        files.put(PosterArt.SERVICE, SERVICE_MANIFEST.getBytes(StandardCharsets.UTF_8));
+        files.put("posters/grunge.webp", png(600, 750, 0xFF223344));
+        files.put("posters/service/art/2026-27/football_740912/sofa_tv.webp", png(640, 800, 0xFF7A0026));
+        files.put("posters/service/art/2026-27/football_740912/sofa_phone.webp", png(400, 500, 0xFF7A0026));
+        FakeNet quiet = new FakeNet();
+        PosterArt.Assets from = path -> files.containsKey(path) ? new java.io.ByteArrayInputStream(files.get(path)) : null;
+        PosterArt art = new PosterArt(c, quiet).at("").assets(from);
+        // the game's own pictures from the service, its two sides' from the user's own pack, in the family's order
+        assertEquals(Arrays.asList(PosterTheme.EDITORIAL_CHESTERFIELD, PosterTheme.SPLIT_GRUNGE_PROFILE, PosterTheme.MONOCHROME_FACEOFF),
+                art.peopleLooks("740912", "football", "901", "902"));
+        // another game of the same two sides: only the pair's
+        assertEquals(Arrays.asList(PosterTheme.SPLIT_GRUNGE_PROFILE), art.peopleLooks("740999", "football", "901", "902"));
+        PosterArt.Plate e = art.entry(PosterTheme.EDITORIAL_CHESTERFIELD, "740912", "football", "901", "902");
+        assertEquals("asset:///posters/service/art/2026-27/football_740912/sofa_tv.webp", e.tvUrl);
+        Bitmap small = art.picture(e, 400, 500), big = art.picture(e, 1280, 1600);
+        assertNotNull("the phone's picture for a small poster", small);
+        assertNotNull(big);
+        small.recycle();
+        big.recycle();
+        assertTrue("never fetched: built into the app", quiet.asked.isEmpty());
+        assertNull("a picture with the players in it is never a background", art.plate(PosterTheme.EDITORIAL_CHESTERFIELD, "740912", "eng.1", 400, 500));
+        // the service's alone, with no pack of the user's own
+        files.remove(PosterArt.PACK);
+        PosterArt only = new PosterArt(c, quiet).at("").assets(from);
+        assertEquals(Arrays.asList(PosterTheme.EDITORIAL_CHESTERFIELD, PosterTheme.MONOCHROME_FACEOFF),
+                only.peopleLooks("740912", "football", "901", "902"));
+        // and from its address: the same manifest, its pictures fetched
+        FakeNet net = new FakeNet();
+        net.at.put(SERVICE_BASE, SERVICE_MANIFEST.getBytes(StandardCharsets.UTF_8));
+        net.at.put("https://posters.example.org/posters/art/2026-27/football_740912/sofa_phone.webp", png(400, 500, 0xFF7A0026));
+        PosterArt live = new PosterArt(c, net).at(SERVICE_BASE).assets(null);
+        Bitmap got = live.picture(live.entry(PosterTheme.EDITORIAL_CHESTERFIELD, "740912", "football", "901", "902"), 400, 500);
+        assertNotNull(got);
+        got.recycle();
+        assertTrue(net.asked.contains("https://posters.example.org/posters/art/2026-27/football_740912/sofa_phone.webp"));
+    }
+
     @Test public void theChosenLooksArtworkFirstElseTheFirstInTheFamilysOrder() {
         List<PosterTheme> have = Arrays.asList(PosterTheme.MONOCHROME_FACEOFF, PosterTheme.SPLIT_GRUNGE_PROFILE);
         // chosen and there: it
