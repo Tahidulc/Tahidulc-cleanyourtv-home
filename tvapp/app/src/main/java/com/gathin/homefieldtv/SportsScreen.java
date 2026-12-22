@@ -1079,6 +1079,15 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         return 0xFF3F8CFF;
     }
 
+    /** The narrowest a long name's letters are drawn before the name is cut instead. */
+    static final float NARROWEST = 0.8f;
+
+    /** Pure: how much narrower to draw words this wide so they fit the room (1: as they are; never under NARROWEST). */
+    static float squeeze(float width, float room) {
+        if (width <= room || width <= 0f) return 1f;
+        return Math.max(NARROWEST, room / width);
+    }
+
     /** Pure: a competition as a row's small capitals, in at most two lines ("UEFA Nations League": NATIONS / LEAGUE). */
     static String[] tag(String comp) {
         String c = comp == null ? "" : comp.trim().toUpperCase(Locale.UK);
@@ -1183,6 +1192,8 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         private int bigGoals = -1, bigReds = -1;
         private String bigNote = "";
         private boolean bigOther;
+        /** How much narrower each side's name is drawn on the big card (1: as it is). */
+        private float bigHomeSqueeze = 1f, bigAwaySqueeze = 1f;
         private String bigComp = "", bigHome = "", bigAway = "", bigScore = "", bigClock = "", homeScorers = "", awayScorers = "",
                 homeReds = "", awayReds = "", stepWords = "";
         private final List<String> buttons = new ArrayList<>();
@@ -1884,10 +1895,16 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             RowLook l = looks.get(it);
             if (l == null) l = look(it);
             bigComp = Ui.fit(it.comp.toUpperCase(Locale.UK), compBigP, x(CARD_W - 200f - BIG_MARK - 10f));
-            bigHome = Ui.fit(it.home, teamBigP, x(190f));
-            bigAway = Ui.fit(it.away, teamBigP, x(190f));
-            bigScore = l.scored ? l.homeGoals + "–" + l.awayGoals : l.kickOff;
             bigOther = com.gathin.broadcast.OtherSports.of(it.kind) != null;
+            // (another sport's long name, "Gloucester Rugby", a little narrower before it is cut: football's stay as they are)
+            bigHomeSqueeze = bigOther ? squeeze(teamBigP.measureText(it.home), x(190f)) : 1f;
+            bigAwaySqueeze = bigOther ? squeeze(teamBigP.measureText(it.away), x(190f)) : 1f;
+            teamBigP.setTextScaleX(bigHomeSqueeze);
+            bigHome = Ui.fit(it.home, teamBigP, x(190f));
+            teamBigP.setTextScaleX(bigAwaySqueeze);
+            bigAway = Ui.fit(it.away, teamBigP, x(190f));
+            teamBigP.setTextScaleX(1f);
+            bigScore = l.scored ? l.homeGoals + "–" + l.awayGoals : l.kickOff;
             // (another sport's game over in its own word where its feed has one: cricket's "Result", baseball's "Final")
             String done = bigOther && !it.status.isEmpty() && !"FT".equals(it.status) ? it.status : "Full time";
             bigClock = it.live ? (it.status.isEmpty() ? "Live" : it.status) : it.over ? done : Ui.day(it.start, System.currentTimeMillis());
@@ -2072,7 +2089,10 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 } else {
                     teamBigP.clearShadowLayer();
                 }
+                float narrow = s == 0 ? bigHomeSqueeze : bigAwaySqueeze;
+                if (narrow != 1f) teamBigP.setTextScaleX(narrow);
                 OkKey.text(c, nm, cx - teamBigP.measureText(nm) / 2f, Type.centred(teamBigP, x(226f)), teamBigP);
+                if (narrow != 1f) teamBigP.setTextScaleX(1f);
             }
             // The score huge, the clock under it (a red card when one has been shown).
             float mid = x(CARD_W / 2f);

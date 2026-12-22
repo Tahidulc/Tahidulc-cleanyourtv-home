@@ -145,6 +145,18 @@ public class SportsMoreTest {
         assertEquals(Espn.TABLES.length - 1, hub.league);
     }
 
+    @Test public void aLongNameIsDrawnALittleNarrowerBeforeItIsCut() {
+        // it fits: as it is
+        assertEquals(1f, SportsScreen.squeeze(180f, 190f), 0.0001f);
+        assertEquals(1f, SportsScreen.squeeze(190f, 190f), 0.0001f);
+        // a little too wide: just narrow enough to fit
+        assertEquals(190f / 210f, SportsScreen.squeeze(210f, 190f), 0.0001f);
+        // far too wide: never under the narrowest (the name is cut from there)
+        assertEquals(SportsScreen.NARROWEST, SportsScreen.squeeze(400f, 190f), 0.0001f);
+        // nothing to draw
+        assertEquals(1f, SportsScreen.squeeze(0f, 190f), 0.0001f);
+    }
+
     @Test public void theCardSaysWhereATickedSportShows() {
         List<String> rugby = MoreSportsPanel.about(OtherSports.of("rugby.prem"));
         assertEquals(2, rugby.size());
