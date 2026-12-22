@@ -18,11 +18,13 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The poster worker's artwork for the matchday posters (overlays/POSTER_CONTRACT.md), the same on Homefield TV and the
@@ -68,6 +70,8 @@ public final class PosterArt implements PlateSource {
     static final int KEEP_BYTES = 12 << 20;
     /** The most a manifest or a picture may be. */
     static final int MANIFEST_MAX = 2 << 20, PICTURE_MAX = 8 << 20;
+    /** The longest a thread waits for another's first read of the manifest, and for another's read of the picture it wants. */
+    static final long FIRST_MS = 20_000L, WAIT_MS = 25_000L;
     static final String DIR = "poster_plates";
 
     // ---- the manifest, read ------------------------------------------------------------------------------------------
@@ -544,6 +548,25 @@ public final class PosterArt implements PlateSource {
     private long manifestAt = -1, failedAt = -1;
     private final LinkedHashMap<String, Bitmap> kept = new LinkedHashMap<>(8, 0.75f, true);
     private int keptBytes;
+    /** The manifest's address is being asked now, by one thread (ask). */
+    private boolean asking;
+    /** The pictures being read now, by their addresses: one thread each (picture). */
+    private final Set<String> reading = new HashSet<>();
+    /** The pictures that did not come, and when (the clock's): left alone until RETRY_MS has passed. */
+    private final Map<String, Long> missed = new HashMap<>();
+
+    /** The time a missed picture is remembered by (the tests' own). */
+    interface Clock {
+        long now();
+    }
+
+    private Clock clock = android.os.SystemClock::elapsedRealtime;
+
+    /** The tests: the time missed pictures are remembered by. */
+    PosterArt clock(Clock c) {
+        clock = c != null ? c : android.os.SystemClock::elapsedRealtime;
+        return this;
+    }
 
     /** A repository reading through fetch (null: the network, with Net). */
     public PosterArt(Context c, Fetch fetch) {
@@ -631,25 +654,60 @@ public final class PosterArt implements PlateSource {
     }
 
     /**
-     * The manifest as it stands: the one at the address set (remote) over the app's own pack (pack; merge), either alone
-     * when there is only one; null for neither (or none read yet). Off the main thread; on it, only what is kept.
+     * The manifest as it stands: the one at the address set over the app's own pack (pack; merge), either alone when there
+     * is only one; null for neither (or none read yet). Off the main thread; on it, only what is kept. The address is
+     * asked with the lock let go, by one thread at a time: the others take what is kept meanwhile (ask), so a slow or
+     * silent server holds no other poster up.
      */
-    public synchronized Manifest manifest(long now) {
-        Manifest remote = remote(now), own = pack();
-        if (own == null) return remote;
-        if (remote == null) return own;
-        if (merged == null || mergedOver != remote) {
-            merged = merge(remote, own);
-            mergedOver = remote;
+    public Manifest manifest(long now) {
+        String ask;
+        synchronized (this) {
+            ask = ask(now);
         }
-        return merged;
+        if (ask != null) {
+            byte[] body = null;
+            Manifest m = null;
+            try {
+                body = fetch.get(ask, MANIFEST_MAX);
+                if (body != null) m = parse(new String(body, StandardCharsets.UTF_8), ask);
+            } finally {
+                synchronized (this) {
+                    asking = false;
+                    if (ask.equals(manifestUrl)) {
+                        if (m != null) {
+                            manifest = m;
+                            manifestAt = now;
+                            failedAt = -1;
+                        } else {
+                            failedAt = now;
+                            if (manifest == null) fromDisk(ask);
+                        }
+                    }
+                    notifyAll();
+                }
+            }
+            if (m != null) write(file(ask), body);
+        }
+        synchronized (this) {
+            Manifest remote = manifestUrl.isEmpty() ? null : manifest, own = pack();
+            if (own == null) return remote;
+            if (remote == null) return own;
+            if (merged == null || mergedOver != remote) {
+                merged = merge(remote, own);
+                mergedOver = remote;
+            }
+            return merged;
+        }
     }
 
     /**
-     * The manifest at the address set (null for none: no address, or none read yet): read again after MANIFEST_MS (off
-     * the main thread; on it, only what is kept), else from the disk where it was last kept.
+     * With the lock held: what is kept of the address's manifest made ready (another address: forgotten; none in memory
+     * yet: the disk's, off the main thread), and the address to ask now when asking is due and this thread is the one to
+     * do it (asking set: the caller asks with the lock let go, then clears it); null otherwise. It is asked again after
+     * MANIFEST_MS, and after a failure once RETRY_MS has passed. While another thread asks, what is kept is taken as it
+     * is; with nothing kept at all (the very first read) this one waits for that answer, FIRST_MS at most.
      */
-    private Manifest remote(long now) {
+    private String ask(long now) {
         String url = address();
         if (url.isEmpty()) {
             manifest = null;
@@ -664,20 +722,25 @@ public final class PosterArt implements PlateSource {
         }
         // one read from the disk (manifestAt below 0) is never fresh: asked again, as soon as a failure allows
         boolean fresh = manifest != null && manifestAt >= 0 && now - manifestAt < MANIFEST_MS;
-        if (fresh || mainThread()) return manifest;
-        if (failedAt >= 0 && now - failedAt < RETRY_MS) return manifest != null ? manifest : fromDisk(url);
-        byte[] body = fetch.get(url, MANIFEST_MAX);
-        if (body != null) {
-            String json = new String(body, StandardCharsets.UTF_8);
-            Manifest m = parse(json, url);
-            manifest = m;
-            manifestAt = now;
-            failedAt = -1;
-            write(file(url), body);
-            return m;
+        if (fresh || mainThread()) return null;
+        if (manifest == null) fromDisk(url);
+        if (failedAt >= 0 && now - failedAt < RETRY_MS) return null;
+        if (!asking) {
+            asking = true;
+            return url;
         }
-        failedAt = now;
-        return manifest != null ? manifest : fromDisk(url);
+        long until = System.nanoTime() + FIRST_MS * 1_000_000L;
+        while (asking && manifest == null && url.equals(manifestUrl)) {
+            long left = (until - System.nanoTime()) / 1_000_000L;
+            if (left <= 0) break;
+            try {
+                wait(left);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return null;
     }
 
     private Manifest fromDisk(String url) {
@@ -729,35 +792,73 @@ public final class PosterArt implements PlateSource {
         return p == null || w <= 0 || h <= 0 ? null : picture(p.url(w), w, h);
     }
 
-    /** A picture at url (the network's, or the app's own pack's: "asset:") decoded to about w by h (a copy of the one kept in memory); null for none. */
-    synchronized Bitmap picture(String url, int w, int h) {
+    /**
+     * A picture at url (the network's, or the app's own pack's: "asset:") decoded to about w by h (a copy of the one kept
+     * in memory); null for none. It is fetched and decoded with the lock let go, so one slow picture holds no other up:
+     * one thread reads an address at a time, the others wanting that same one wait for it (WAIT_MS at most) and take what
+     * it kept, or read the file it left. One that did not come is not asked for again until RETRY_MS has passed.
+     */
+    Bitmap picture(String url, int w, int h) {
         if (url == null || url.isEmpty()) return null;
         String key = url + "|" + w + "x" + h;
-        Bitmap had = kept.get(key);
-        if (had != null && !had.isRecycled()) return had.copy(had.getConfig() != null ? had.getConfig() : Bitmap.Config.ARGB_8888, false);
-        if (mainThread()) return null;
-        String asset = assetPath(url);
-        Bitmap b;
-        if (asset != null) {
-            b = decodeAsset(asset, w, h);
-        } else {
-            File f = file(url);
-            if (!f.isFile()) {
-                byte[] body = fetch.get(url, PICTURE_MAX);
-                if (body == null || !write(f, body)) return null;
+        synchronized (this) {
+            Bitmap had = kept.get(key);
+            if (had != null && !had.isRecycled()) return copy(had);
+            if (mainThread()) return null;
+            long until = System.nanoTime() + WAIT_MS * 1_000_000L;
+            while (reading.contains(url)) {
+                long left = (until - System.nanoTime()) / 1_000_000L;
+                if (left <= 0) return null;
+                try {
+                    wait(left);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
+                had = kept.get(key);
+                if (had != null && !had.isRecycled()) return copy(had);
             }
-            b = decode(f, w, h);
+            Long missedAt = missed.get(url);
+            if (missedAt != null && clock.now() - missedAt < RETRY_MS) return null;
+            reading.add(url);
         }
-        if (b == null) return null;
-        kept.put(key, b);
-        keptBytes += b.getByteCount();
-        for (Iterator<Map.Entry<String, Bitmap>> it = kept.entrySet().iterator(); keptBytes > KEEP_BYTES && it.hasNext(); ) {
-            Map.Entry<String, Bitmap> e = it.next();
-            if (e.getKey().equals(key)) continue;
-            keptBytes -= e.getValue().getByteCount();
-            // never recycled: a copy is what was handed out
-            it.remove();
+        Bitmap b = null;
+        boolean came = true;
+        try {
+            String asset = assetPath(url);
+            if (asset != null) {
+                b = decodeAsset(asset, w, h);
+            } else {
+                File f = file(url);
+                if (!f.isFile()) {
+                    byte[] body = fetch.get(url, PICTURE_MAX);
+                    came = body != null && write(f, body);
+                }
+                if (came) b = decode(f, w, h);
+            }
+        } finally {
+            synchronized (this) {
+                reading.remove(url);
+                if (came) missed.remove(url);
+                else missed.put(url, clock.now());
+                if (b != null) {
+                    Bitmap was = kept.put(key, b);
+                    keptBytes += b.getByteCount() - (was == null ? 0 : was.getByteCount());
+                    for (Iterator<Map.Entry<String, Bitmap>> it = kept.entrySet().iterator(); keptBytes > KEEP_BYTES && it.hasNext(); ) {
+                        Map.Entry<String, Bitmap> e = it.next();
+                        if (e.getKey().equals(key)) continue;
+                        keptBytes -= e.getValue().getByteCount();
+                        // never recycled: a copy is what was handed out
+                        it.remove();
+                    }
+                }
+                notifyAll();
+            }
         }
+        return b == null ? null : copy(b);
+    }
+
+    private static Bitmap copy(Bitmap b) {
         return b.copy(b.getConfig() != null ? b.getConfig() : Bitmap.Config.ARGB_8888, false);
     }
 
@@ -842,6 +943,7 @@ public final class PosterArt implements PlateSource {
     /**
      * The next Coming up games' plates fetched to disk ahead of their pop-up (off the main thread): every look's plate the
      * manifest has for each of the first n (the fixture's own and its pair's; the app's own pack's are there already).
+     * It stops at the first that does not come.
      */
     public void prefetch(List<ComingUp.Panel> panels, int n, boolean tv) {
         if (panels == null || mainThread()) return;
@@ -857,8 +959,18 @@ public final class PosterArt implements PlateSource {
                 if (url.isEmpty() || assetPath(url) != null) continue;
                 File file = file(url);
                 if (file.isFile()) continue;
+                synchronized (this) {
+                    Long missedAt = missed.get(url);
+                    if (missedAt != null && clock.now() - missedAt < RETRY_MS) continue;
+                }
                 byte[] body = fetch.get(url, PICTURE_MAX);
-                if (body != null) write(file, body);
+                if (body != null && write(file, body)) continue;
+                // it did not come: left alone for a while, and the rest wait for the next time (a server that is not
+                // answering would hold the pop-up's own pictures up one timeout a plate)
+                synchronized (this) {
+                    missed.put(url, clock.now());
+                }
+                return;
             }
         }
     }
@@ -894,13 +1006,17 @@ public final class PosterArt implements PlateSource {
     private static boolean write(File f, byte[] body) {
         File dir = f.getParentFile();
         if (dir != null && !dir.isDirectory() && !dir.mkdirs()) return false;
-        File tmp = new File(f.getPath() + ".part");
+        // a name of this write's own: two threads fetching one picture each leave a whole file, the later in its place
+        File tmp = new File(f.getPath() + "." + Thread.currentThread().getId() + "-" + System.nanoTime() + ".part");
         try (FileOutputStream out = new FileOutputStream(tmp)) {
             out.write(body);
         } catch (IOException e) {
+            tmp.delete();
             return false;
         }
-        return tmp.renameTo(f);
+        if (tmp.renameTo(f)) return true;
+        tmp.delete();
+        return f.isFile();
     }
 
     private static byte[] read(File f) {
@@ -919,6 +1035,7 @@ public final class PosterArt implements PlateSource {
     synchronized void forget() {
         kept.clear();
         keptBytes = 0;
+        missed.clear();
         manifest = null;
         manifestAt = -1;
         failedAt = -1;

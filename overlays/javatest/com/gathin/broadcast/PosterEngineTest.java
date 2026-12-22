@@ -784,6 +784,148 @@ public class PosterEngineTest {
         assertTrue(net.asked.contains("https://posters.example.org/posters/art/2026-27/football_740912/sofa_phone.webp"));
     }
 
+    /** A network one of whose addresses answers only when let go (the others at once), to hold a read open in a test. */
+    static final class SlowNet implements PosterArt.Fetch {
+        final Map<String, byte[]> at = new HashMap<>();
+        final List<String> asked = Collections.synchronizedList(new ArrayList<>());
+        final java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        volatile String slow = "";
+
+        @Override public byte[] get(String url, int max) {
+            asked.add(url);
+            if (url.equals(slow)) {
+                entered.countDown();
+                try {
+                    release.await(30, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            byte[] b = at.get(url);
+            return b == null || b.length > max ? null : b;
+        }
+
+        int times(String url) {
+            return Collections.frequency(asked, url);
+        }
+    }
+
+    /** Runs work on a thread of its own and waits ms for it; true when it finished in that time. */
+    static boolean within(long ms, Runnable work) throws InterruptedException {
+        Thread t = new Thread(work, "poster-test");
+        t.setDaemon(true);
+        t.start();
+        t.join(ms);
+        return !t.isAlive();
+    }
+
+    @Test public void aSlowPictureHoldsNoOtherPictureUpAndIsFetchedOnce() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        String slow = "https://slow.example.org/art/slow_tv.webp", quick = "https://slow.example.org/art/quick_tv.webp";
+        SlowNet net = new SlowNet();
+        net.at.put(slow, png(80, 100, 0xFF112233));
+        net.at.put(quick, png(80, 100, 0xFF445566));
+        net.slow = slow;
+        PosterArt art = new PosterArt(c, net).at("");
+        Bitmap[] first = new Bitmap[1], second = new Bitmap[1], other = new Bitmap[1];
+        Thread a = new Thread(() -> first[0] = art.picture(slow, 80, 100), "slow-a");
+        a.setDaemon(true);
+        a.start();
+        assertTrue(net.entered.await(10, java.util.concurrent.TimeUnit.SECONDS));
+        // another picture, while that one is still coming: there at once
+        assertTrue("held up by the slow one", within(10_000, () -> other[0] = art.picture(quick, 80, 100)));
+        assertNotNull(other[0]);
+        // what is kept in memory is handed out meanwhile too
+        assertTrue(within(10_000, () -> {
+            Bitmap again = art.picture(quick, 80, 100);
+            if (again != null) again.recycle();
+        }));
+        // a second thread wanting the slow one waits for the first, and takes what it kept: asked for once
+        Thread b = new Thread(() -> second[0] = art.picture(slow, 80, 100), "slow-b");
+        b.setDaemon(true);
+        b.start();
+        Thread.sleep(200);
+        assertTrue(a.isAlive());
+        assertTrue(b.isAlive());
+        net.release.countDown();
+        a.join(10_000);
+        b.join(10_000);
+        assertNotNull(first[0]);
+        assertNotNull(second[0]);
+        assertNotSame("each its own copy", first[0], second[0]);
+        assertEquals(1, net.times(slow));
+        first[0].recycle();
+        second[0].recycle();
+        other[0].recycle();
+    }
+
+    @Test public void aPictureThatDidNotComeIsLeftAloneForAWhile() {
+        Context c = RuntimeEnvironment.getApplication();
+        String gone = "https://gone.example.org/art/gone_tv.webp";
+        FakeNet net = new FakeNet();
+        long[] now = {50_000L};
+        PosterArt art = new PosterArt(c, net).at("").clock(() -> now[0]);
+        assertNull(art.picture(gone, 80, 100));
+        assertEquals(1, net.times(gone));
+        now[0] += PosterArt.RETRY_MS - 1;
+        assertNull(art.picture(gone, 80, 100));
+        assertNull("at another size too", art.picture(gone, 160, 200));
+        assertEquals("not asked for again so soon", 1, net.times(gone));
+        // once a while has passed it is asked for again, and comes
+        net.at.put(gone, png(80, 100, 0xFF778899));
+        now[0] += 2;
+        Bitmap b = art.picture(gone, 80, 100);
+        assertNotNull(b);
+        b.recycle();
+        assertEquals(2, net.times(gone));
+        // the ahead-of-time fetch leaves a missed one alone too, and stops at the first that does not come
+        FakeNet down = new FakeNet();
+        down.at.put(SERVICE_BASE, SERVICE_MANIFEST.getBytes(StandardCharsets.UTF_8));
+        PosterArt ahead = new PosterArt(c, down).at(SERVICE_BASE).assets(null).clock(() -> now[0]);
+        ComingUp.Panel panel = new ComingUp.Panel();
+        panel.key = "football:740912";
+        panel.sport = ComingUp.FOOTBALL;
+        panel.homeTeam = "901";
+        panel.awayTeam = "902";
+        ahead.prefetch(Collections.singletonList(panel), 1, true);
+        int pictures = down.asked.size() - down.times(SERVICE_BASE);
+        assertEquals("one tried, the rest left for the next time", 1, pictures);
+        ahead.prefetch(Collections.singletonList(panel), 1, true);
+        assertEquals("the missed one is left alone, the next one tried", 2, down.asked.size() - down.times(SERVICE_BASE));
+    }
+
+    @Test public void theManifestIsAskedByOneThreadTheOthersTakeWhatIsKept() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        String list = "https://lists.example.org/v9/posters_manifest.json";
+        // a first read, kept on the disk
+        FakeNet first = new FakeNet();
+        first.at.put(list, SERVICE_MANIFEST.getBytes(StandardCharsets.UTF_8));
+        assertNotNull(new PosterArt(c, first).at(list).assets(null).manifest(1_000L));
+        // the app again: its server slow to answer
+        SlowNet net = new SlowNet();
+        net.at.put(list, SERVICE_MANIFEST.getBytes(StandardCharsets.UTF_8));
+        net.slow = list;
+        PosterArt art = new PosterArt(c, net).at(list).assets(null);
+        PosterArt.Manifest[] asker = new PosterArt.Manifest[1], other = new PosterArt.Manifest[1];
+        Thread a = new Thread(() -> asker[0] = art.manifest(2_000L), "list-a");
+        a.setDaemon(true);
+        a.start();
+        assertTrue(net.entered.await(10, java.util.concurrent.TimeUnit.SECONDS));
+        // another poster meanwhile takes the one kept on the disk, at once, and does not ask a second time
+        assertTrue("held up by the slow server", within(10_000, () -> other[0] = art.manifest(2_001L)));
+        assertNotNull(other[0]);
+        assertTrue(other[0].fixtures.containsKey("740912"));
+        assertEquals(1, net.times(list));
+        net.release.countDown();
+        a.join(10_000);
+        assertNotNull(asker[0]);
+        assertEquals(1, net.times(list));
+        // fresh now: not asked again for half an hour
+        assertNotNull(art.manifest(3_000L));
+        assertEquals(1, net.times(list));
+    }
+
     @Test public void theChosenLooksArtworkFirstElseTheFirstInTheFamilysOrder() {
         List<PosterTheme> have = Arrays.asList(PosterTheme.MONOCHROME_FACEOFF, PosterTheme.SPLIT_GRUNGE_PROFILE);
         // chosen and there: it
