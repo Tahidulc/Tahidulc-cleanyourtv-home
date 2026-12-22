@@ -142,6 +142,10 @@ public final class TvActivity extends Activity {
         Channel quick = channelFirst || Guard.underTest() && !QuickStart.inTests ? null
                 : QuickStart.atStart(this, getIntent(), fresh, news != null && reopenSettings < 0);
         boolean lean = channelFirst || quick != null;
+        // Start on: TV guide, the guide first (StartUp.guideFirst): Home left unbuilt under it, so nothing of Home or of
+        // the films is read or drawn before the guide; Home is made out of sight once the guide has settled (afterGuide).
+        boolean guideFirst = (!Guard.underTest() || StartUp.inTests)
+                && StartUp.guideFirst(fresh, lean, news != null, com.gathin.homefieldtv.prefs.General.start(this));
         // The live picture first (StartQuiet): what can wait (the films' catalogue, the refreshes, the update look, the
         // launcher's cards) is held until the channel the app opens on has played a few seconds, then done quietly.
         if (!Guard.underTest()) {
@@ -191,15 +195,17 @@ public final class TvActivity extends Activity {
         Catalog cat = Catalog.get(this);
         cat.addListener(catalog);
         // Home's rows from the light row index at once (not "none" while the catalogue is read).
-        if (!lean) cat.indexNow();
-        if (!lean) catalogueAtStart();
+        if (!lean && !guideFirst) cat.indexNow();
+        if (!lean && !guideFirst) catalogueAtStart();
         // The shell first, so every page is put under it (push raises it); the app starts with the remote on its Home.
         tabs = new TabBar(this);
         screens.addView(tabs, full());
         // A channel from the launcher, or the quick start's: Home in its place under it, made only when it is first needed
         // (or afterChannel).
-        if (lean) homeUnbuilt(new HomeScreen(this));
+        if (lean || guideFirst) homeUnbuilt(new HomeScreen(this));
         else push(new HomeScreen(this));
+        // (The guide's start looks for updates as any start does, below: nothing of it is put off.)
+        if (guideFirst) checkLater = false;
         tabs.enter();
         if (quick != null) {
             // Its full screen (its card up as on any start), and the check once the channels are in (quickChecked).
@@ -268,8 +274,30 @@ public final class TvActivity extends Activity {
         // opens once one is chosen).
         boolean whosWatching = quick == null && StartUp.atStart(fresh, asked || reminderKey != null || reminderGame != null, top() instanceof HomeScreen)
                 && ProfileFlow.askAtStart(this);
-        if (quick == null && !whosWatching && StartUp.atStart(fresh, asked || reminderKey != null || reminderGame != null, top() instanceof HomeScreen) && !Guard.underTest()) StartUp.open(this);
+        if (quick == null && !whosWatching && StartUp.atStart(fresh, asked || reminderKey != null || reminderGame != null, top() instanceof HomeScreen)
+                && (!Guard.underTest() || StartUp.inTests)) StartUp.open(this);
+        if (guideFirst) {
+            if (top() == stack.get(0)) {
+                // Home is what shows after all (something of its own was asked for and has not opened yet): made now.
+                cat.indexNow();
+                homeView();
+            } else {
+                h.postDelayed(afterGuide, AFTER_CHANNEL_MS);
+            }
+        }
     }
+
+    /**
+     * Start on: TV guide, the guide up and settled: Home made out of sight under it (its rows from the light index), so
+     * Back or the Home tab shows it at once. Not while Who's watching? or a Kids profile is over it (made when needed).
+     */
+    private final Runnable afterGuide = () -> {
+        if (isFinishing() || isDestroyed() || stack.isEmpty() || stack.get(0).built()) return;
+        if (!(top() instanceof GuideScreen) && !(top() instanceof LiveScreen)) return;
+        Catalog.get(this).indexNow();
+        homeView();
+        catalogueFollows();
+    };
 
     // ---- the quick start: the last channel's picture before the channels are read (QuickStart) ------------------------
 
@@ -679,12 +707,19 @@ public final class TvActivity extends Activity {
         // Coming back (Settings → General → Start on: Last channel): the channel watched last, full screen with its card.
         boolean back = stoppedAt > 0 && StartUp.playOnReturn(com.gathin.homefieldtv.prefs.General.start(this), reopened,
                 android.os.SystemClock.elapsedRealtime() - stoppedAt, leftForOwn);
+        boolean guide = stoppedAt > 0 && StartUp.guideOnReturn(com.gathin.homefieldtv.prefs.General.start(this), reopened,
+                android.os.SystemClock.elapsedRealtime() - stoppedAt, leftForOwn);
         reopened = false;
         leftForOwn = false;
         stoppedAt = 0;
         ambient.resumed();
         if (back && StartUp.cameBack(this)) {
             if (warm) MainWatch.resumed(began, "channel", 0);
+            return;
+        }
+        // Coming back (Start on: TV guide): the guide, where it was left (GuideSpot).
+        if (guide && StartUp.guideBack(this)) {
+            if (warm) MainWatch.resumed(began, "guide", 0);
             return;
         }
         Screen t = top();
@@ -743,6 +778,7 @@ public final class TvActivity extends Activity {
     @Override protected void onDestroy() {
         ambient.release();
         h.removeCallbacks(afterChannel);
+        h.removeCallbacks(afterGuide);
         h.removeCallbacks(catalogueSleep);
         h.removeCallbacks(catalogueWake);
         // A closed (or recreated) screen's sleep timer does not go off later, and its first-start check is let go.

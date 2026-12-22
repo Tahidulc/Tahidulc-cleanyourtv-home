@@ -9,10 +9,44 @@ import com.gathin.homefieldtv.prefs.General;
  * full screen with its card, when the app starts afresh (once the channels are read, a minute at most, and only while
  * nothing else was opened) and when the family comes back to it (opened again from the TV's Home, or after a while
  * away): never a channel behind the PIN lock, never a programme from catch-up or a film carried on (the live channel
- * instead). The guide, films or TV shows: when it starts afresh.
+ * instead). Films or TV shows: when it starts afresh.
+ *
+ * <p>The TV guide (the family: "if I have the option for the app to open on tv guide - it's not currently doing that.
+ * Just make sure it's opening up straight away on the guide and it's fast"): the guide is the first page made when the
+ * app starts afresh, Home left unbuilt under it (nothing of Home or of the films read or drawn before it: guideFirst;
+ * Home is made out of sight once the guide has settled), and it is the guide again each time the family comes back to
+ * the app (guideOnReturn, as Last channel's coming back), where it was left (GuideSpot).
  */
 final class StartUp {
     private StartUp() {}
+
+    /** Tests: the start's screen opened under Robolectric too (TvActivity skips it there otherwise). */
+    static volatile boolean inTests;
+
+    /**
+     * Pure: whether a start makes the guide its first page, Home left unbuilt under it: a start afresh with Start on: TV
+     * guide, not one that plays a channel first (the launcher's, the quick start's) nor one What's new comes up over.
+     */
+    static boolean guideFirst(boolean fresh, boolean channelFirst, boolean news, int start) {
+        return fresh && !channelFirst && !news && start == General.START_GUIDE;
+    }
+
+    /**
+     * Pure: coming back to Homefield TV (TvActivity.onResume) with Start on: TV guide, whether the guide opens: as
+     * playOnReturn for the last channel (opened again from the TV's Home, or out of sight a while and not in one of its
+     * own screens).
+     */
+    static boolean guideOnReturn(int start, boolean opened, long awayMs, boolean own) {
+        if (start != General.START_GUIDE) return false;
+        return opened || !own && awayMs >= AWAY_MS;
+    }
+
+    /** Come back with Start on: TV guide: the guide, every other page closed (it is what shows already: left as it is). True when it opened. */
+    static boolean guideBack(TvActivity tv) {
+        if (tv.top() instanceof GuideScreen) return false;
+        tv.fromHome(new GuideScreen(tv, null));
+        return tv.top() instanceof GuideScreen;
+    }
 
     private static final long WAIT_MS = 60_000L;
 

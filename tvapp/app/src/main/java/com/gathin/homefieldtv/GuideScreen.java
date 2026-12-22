@@ -172,17 +172,7 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         f.addView(menu, new FrameLayout.LayoutParams(-1, -1));
         f.addView(dialog, new FrameLayout.LayoutParams(-1, -1));
         shown = startCategory == null ? lastShown : GENRE + startCategory;
-        // The channel playing (else the one watched last): the guide opens on it, its playlist, its group (lit in the
-        // groups column) and its row at the time now (the family: "when I go onto the TV guide it shows the channel I
-        // was on, with its category").
-        Channel on = onChannel();
-        choosePlaylist(on);
-        fillGroups();
-        if (startCategory == null && on != null && !on.group.isEmpty() && listed.contains(GROUP + on.group)) {
-            shown = GROUP + on.group;
-            fillGroups();
-        }
-        load(shown, on);
+        open();
         // Nothing to show: the groups (and from them the menu, for Settings) rather than an empty grid.
         area = grid.count() == 0 ? GROUPS : GRID;
         waiting = area == GROUPS;
@@ -192,6 +182,65 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         grid.setActive(area == GRID);
         place();
         return f;
+    }
+
+    // ---- where it opens ---------------------------------------------------------------------------------------------
+
+    /**
+     * The lists and the rows as the guide opens (and again when it was opened before the channels were read). Where it
+     * was left (GuideSpot): its playlist, its list and the row the remote was on, while the picture still has the channel
+     * it had then (the family: "if I'm on another section and then go back to the tv guide section, it should be on the
+     * last channel I was on with the same category I'm on in the same playlist"). Another channel put on since (in the
+     * player, from Home or Search), or nothing kept: the channel playing (else the one watched last), its own playlist,
+     * in the list the guide was left on while it is in it (Favourites, All channels), else its own group (the family:
+     * "when I go onto the TV guide it shows the channel I was on, with its category"), its row at the time now. Asked
+     * for one of the guide's kinds (startCategory): that kind, on the channel playing.
+     */
+    private void open() {
+        Channel on = onChannel();
+        GuideSpot spot = startCategory == null ? GuideSpot.kept(tv) : null;
+        Channel left = spot == null ? null : Library.get(tv).byKey(spot.channel);
+        if (left != null && spot.untouched(on == null ? null : on.key) && takes(spot)) {
+            shown = spot.shown;
+            fillGroups();
+            load(shown, left);
+            return;
+        }
+        choosePlaylist(on);
+        fillGroups();
+        if (startCategory == null && on != null) {
+            String was = shown, own = GROUP + on.group;
+            if (spot != null && spot.inPlaylist(playlistId) && listed.contains(spot.shown) && has(spot.shown, on)) shown = spot.shown;
+            else if (!on.group.isEmpty() && listed.contains(own)) shown = own;
+            if (!shown.equals(was)) fillGroups();
+        }
+        load(shown, on);
+    }
+
+    /** The spot's playlist put on show while it is in use (one playlist in use: nothing to choose); false when it has gone. */
+    private boolean takes(GuideSpot spot) {
+        List<Sources.Entry> in = Sources.visible(tv);
+        if (in.size() < 2) {
+            playlistId = null;
+            return true;
+        }
+        if (!inUse(in, spot.playlist)) return false;
+        playlistId = spot.playlist;
+        return true;
+    }
+
+    /** Whether a list (its tag) of the playlist shown has the channel (or the copy of it that stands for it there). */
+    private boolean has(String tag, Channel c) {
+        Lineup l = channelsOf(tag);
+        return l.indexOf(near(l, c)) >= 0;
+    }
+
+    /** The guide left (covered, closed, the app put away): where, for the next one (nothing kept while it has no rows). */
+    private void keepSpot() {
+        Channel row = grid == null ? null : grid.channel();
+        if (row == null) return;
+        Channel on = onChannel();
+        GuideSpot.keep(tv, new GuideSpot(playlistId, shown, row.key, on == null ? "" : on.key));
     }
 
     // ---- the groups -------------------------------------------------------------------------------------------------
@@ -374,6 +423,11 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
      * Another playlist's list chosen in the column: that playlist kept on the TV, its kinds under the column, its
      * channels in the rows (the remote on the same channel's own copy where it has one), the times where they were.
      */
+    /** A playlist put on show, its All channels (as its heading chosen in the groups column does). */
+    void showPlaylist(String id) {
+        showPlaylist(id, ALL);
+    }
+
     private void showPlaylist(String id, String inner) {
         keepPlaylist(tv, id);
         Channel was = grid.channel();
@@ -595,6 +649,7 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
     }
 
     @Override void hidden() {
+        keepSpot();
         tv.live.removeListener(this);
         h.removeCallbacks(digitsDone);
         h.removeCallbacks(rested);
@@ -640,10 +695,15 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
         }
         Channel on = keepOn != null ? keepOn : grid.channel();
         keepOn = null;
-        // The playlists changed (one taken away, one added): the one shown again, if it has gone.
-        if (playlistId == null ? Sources.visible(tv).size() > 1 : !inUse(Sources.visible(tv), playlistId)) choosePlaylist();
-        fillGroups();
-        load(shown, on);
+        if (on == null && waiting && area == GROUPS && grid.count() == 0 && Library.get(tv).ready()) {
+            // Opened before the channels were read, the remote untouched since: as it opens with them (where it was left).
+            open();
+        } else {
+            // The playlists changed (one taken away, one added): the one shown again, if it has gone.
+            if (playlistId == null ? Sources.visible(tv).size() > 1 : !inUse(Sources.visible(tv), playlistId)) choosePlaylist();
+            fillGroups();
+            load(shown, on);
+        }
         // Opened with nothing to show (the groups, then): the rows once the channels are in, the remote untouched since.
         if (waiting && area == GROUPS && grid.count() > 0) toGrid();
         if (grid.count() > 0) waiting = false;
