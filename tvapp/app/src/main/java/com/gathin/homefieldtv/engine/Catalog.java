@@ -684,15 +684,16 @@ public final class Catalog {
         if (!f.exists()) return false;
         long stamp = BuildStamp.of(app);
         if (CatalogCopy.each(f, e.id, stamp, sink)) return true;
-        // No copy of this very file yet (a refresh wrote a new one): read once, the copy written, then gone through.
-        Read r;
+        // No copy of this very file yet (a refresh wrote a new one): the copy made from the text a row at a time, then
+        // gone through. Never the file read whole to write it: that held every title of the playlist at once, which
+        // the store is there not to (the Streamer's 604,523: some 230 MB over what it keeps, its heap at its 384 MB
+        // limit for minutes of every update, the collector stopping the app for seconds at a time and the build ended
+        // for want of memory, 21 and 22 Dec).
         try {
-            r = read(f, e.id, null);
-            CatalogCopy.write(r, f, stamp);
+            CatalogCopy.write(f, e.id, stamp);
         } catch (IOException | RuntimeException x) {
             return false;
         }
-        r = null;
         return CatalogCopy.each(f, e.id, stamp, sink);
     }
 
@@ -1788,9 +1789,12 @@ public final class Catalog {
         return out;
     }
 
+    /** The fewest columns a film's row and a series' row have (tab-separated): a shorter one makes no title. */
+    static final int FILM_COLS = 12, SERIES_COLS = 10;
+
     /** One row of a catalogue file into out. ids: the episodes' own (in memory); else where they are (from, to). */
-    private static void row(Read out, String line, Map<String, String> pool, TitleIndex.Keys before, Map<String, Set<String>> ids,
-                            long from, long to) {
+    static void row(Read out, String line, Map<String, String> pool, TitleIndex.Keys before, Map<String, Set<String>> ids,
+                    long from, long to) {
         int tab = line.indexOf('\t');
         if (tab != 1) return;
         char kind = line.charAt(0);
@@ -1813,7 +1817,7 @@ public final class Catalog {
                 if (c.length >= 4) (c[1].equals("s") ? out.seriesCats : out.filmCats).put(c[2], shared(pool, c[3]));
                 break;
             case 'm':
-                if (c.length >= 12) {
+                if (c.length >= FILM_COLS) {
                     String cat = shared(pool, out.filmCats.containsKey(c[3]) ? out.filmCats.get(c[3]) : "");
                     int hash = line.hashCode() * 31 + cat.hashCode();
                     Title t = same(before, out.source + "|m|" + c[1], hash);
@@ -1825,7 +1829,7 @@ public final class Catalog {
                 }
                 break;
             case 's':
-                if (c.length >= 10) {
+                if (c.length >= SERIES_COLS) {
                     String cat = shared(pool, out.seriesCats.containsKey(c[3]) ? out.seriesCats.get(c[3]) : "");
                     int hash = line.hashCode() * 31 + cat.hashCode();
                     Title t = same(before, out.source + "|s|" + c[1], hash);
