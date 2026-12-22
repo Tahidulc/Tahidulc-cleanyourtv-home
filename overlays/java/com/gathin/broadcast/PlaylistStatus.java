@@ -267,6 +267,55 @@ public final class PlaylistStatus {
         }
     }
 
+    /**
+     * Pure: how a login tried out ended, for Settings to say before anything is kept: {a title ("The login was
+     * refused"), a sentence under it}. Nothing of the login is in either.
+     */
+    public static String[] tried(Outcome o, long now) {
+        switch (state(o, now)) {
+            case REFUSED:
+                return new String[]{"The login was refused", "The server didn't accept it. Check the username and the password."};
+            case ENDED: {
+                String s = o.status.trim().toLowerCase(Locale.ROOT);
+                String title = s.equals("banned") ? "This account has been banned" : s.equals("disabled") ? "This account has been switched off"
+                        : "This subscription has ended";
+                return new String[]{title, "That is what its provider says."};
+            }
+            default: {
+                String r = reason(o.why);
+                return new String[]{"Couldn't check the login", Character.toUpperCase(r.charAt(0)) + r.substring(1) + "."};
+            }
+        }
+    }
+
+    // ---- an address shown ----------------------------------------------------------------------------------------------
+
+    /**
+     * Pure: an address as it may be shown: its scheme and server only ("http://provider.example:8080"), with "/…" for
+     * whatever follows, since a path or a query can hold the login (and a name and password before an @ are left
+     * out). "" for none.
+     */
+    public static String addressShown(String url) {
+        String u = url == null ? "" : url.trim();
+        if (u.isEmpty()) return "";
+        int s = u.indexOf("://");
+        String scheme = s >= 0 ? u.substring(0, s + 3) : "", rest = s >= 0 ? u.substring(s + 3) : u;
+        int end = rest.length();
+        for (char ch : new char[]{'/', '?', '#'}) {
+            int i = rest.indexOf(ch);
+            if (i >= 0) end = Math.min(end, i);
+        }
+        String host = rest.substring(0, end), after = rest.substring(end);
+        int at = host.lastIndexOf('@');
+        boolean more = at >= 0 || !(after.isEmpty() || after.equals("/"));
+        return scheme + (at >= 0 ? host.substring(at + 1) : host) + (more ? "/…" : "");
+    }
+
+    /** Pure: whether an address is its scheme and server and nothing more, so that showing it whole shows no login. */
+    public static boolean plain(String url) {
+        return !addressShown(url).endsWith("/…");
+    }
+
     /** A playlist's line in Settings: "Refreshed today at 14:05", or what is wrong; "" when nothing is known yet. */
     public static String line(Kept k, long now) {
         return line(k, now, ZoneId.systemDefault());

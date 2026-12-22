@@ -29,6 +29,8 @@ public final class HomefieldApp extends Application {
         // The poster worker's artwork (PosterArt, its address set on the phone) for the live pop-ups' plates as well as the
         // posters: nothing read until one is drawn, off the main thread.
         com.gathin.broadcast.PosterArt.install(this);
+        // A playlist that couldn't be refreshed, or whose login was refused or has ended: said once while the app is open.
+        PlaylistNotice.install(this);
         // Debug builds only: the main thread's disk and network reads and writes logged (never on the family's TV).
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 && !Guard.underTest()) {
             android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites()

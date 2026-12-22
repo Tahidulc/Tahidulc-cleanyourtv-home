@@ -132,13 +132,8 @@ final class ExtraSettings implements SettingsScreen.Pages {
     private void playlists(List<RowList.Row> out) {
         List<Sources.Entry> all = Sources.list(tv);
         String active = Sources.active(tv);
-        long now = System.currentTimeMillis();
-        for (Sources.Entry e : all) {
-            String exp = Sources.expiry(Sources.info(tv, e.id), now);
-            boolean used = active.isEmpty() || active.equals(e.id);
-            out.add(MoreSettings.page("playlist:" + e.id, e.name + (used ? "" : "  (not in use)"),
-                    e.source.describe() + (exp.isEmpty() ? "" : "  ·  " + exp)));
-        }
+        // Each playlist in the family's order, with how its last refresh went (PlaylistSettings).
+        s.lists().playlistRows(out);
         // Each playlist shown or hidden in Homefield (with several in use), as TiviMate's playlists are.
         if (Sources.inUse(tv).size() > 1) {
             out.add(RowList.Row.header("Show in Homefield"));
@@ -163,6 +158,7 @@ final class ExtraSettings implements SettingsScreen.Pages {
                 GuidePrefs.LISTS_NAMES[PlayerPrefs.indexOf(GuidePrefs.LISTS_HOURS, GuidePrefs.listsHours(tv))]));
         String archive = archiveLine();
         if (!archive.isEmpty()) out.add(RowList.Row.note(archive));
+        if (all.size() > 1) out.add(RowList.Row.note("To change the order of your playlists, open one and choose Move playlist."));
     }
 
     /** A playlist's own page: what Homefield knows of it (never its login), and what can be done with it. */
@@ -172,6 +168,8 @@ final class ExtraSettings implements SettingsScreen.Pages {
             out.add(RowList.Row.note("This playlist has gone from this TV."));
             return;
         }
+        // How its last refresh went, first (PlaylistSettings: OK on a problem opens its edit page).
+        s.lists().statusRows(e, out);
         out.add(RowList.Row.item("info:kind", "Type", e.source.describe()));
         Sources.Info info = Sources.info(tv, id);
         String exp = Sources.expiry(info, System.currentTimeMillis());
@@ -180,6 +178,7 @@ final class ExtraSettings implements SettingsScreen.Pages {
             out.add(RowList.Row.item("info:max", "Max connections", info.maxConnections + (info.activeConnections > 0
                     ? "  ·  " + info.activeConnections + " in use when last asked" : "")));
         }
+        s.lists().editRows(e, out);
         String active = Sources.active(tv);
         List<Sources.Entry> all = Sources.list(tv);
         if (all.size() > 1) {
@@ -416,6 +415,9 @@ final class ExtraSettings implements SettingsScreen.Pages {
                 break;
             case "add":
                 add(page.endsWith("m3u"));
+                break;
+            case "move":
+                if (page.startsWith("playlist:")) s.lists().move(page.substring(9));
                 break;
             case "refresh":
                 refreshed = "Reading your playlists…";

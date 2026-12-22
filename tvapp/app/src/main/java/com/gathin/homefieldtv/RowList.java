@@ -77,6 +77,8 @@ final class RowList extends View {
         boolean enabled = true;
         /** The amber dot after the title: something waits there (an update). */
         boolean dot;
+        /** Lifted to be moved (Settings › Playlists' move mode): the accent's edge round it, ▲ over ▼ at its right. */
+        boolean lifted;
         /** An icon before the title (ICON rows; Dark's kinds), else -1. */
         int icon = -1;
         /** A radio row's colour disc in place of its circle (0: none). */
@@ -575,6 +577,8 @@ final class RowList extends View {
                         Ui.f(19f), Ui.f(19f), fill);
             }
         }
+        // Being moved: as the guide's lifted rows are (the arrows on a dark disc, the lit row being white).
+        if (row.lifted) MoveMode.drawLifted(c, r, right - Ui.f(INSET + 52f), cy, lit ? Look07.INK : 0);
         c.restore();
     }
 

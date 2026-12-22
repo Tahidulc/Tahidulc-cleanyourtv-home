@@ -3037,6 +3037,14 @@ public final class Library {
 
     private final Runnable tell = this::tell;
 
+    /**
+     * The playlists were renamed or put in another order (Settings): the screens that list them are told, as for any
+     * change. Nothing is read or made again for it.
+     */
+    public void listed() {
+        changed();
+    }
+
     private void tell() {
         tellings.incrementAndGet();
         for (Runnable r : listeners) Exec.main(() -> {
