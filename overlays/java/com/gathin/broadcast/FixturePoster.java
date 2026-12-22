@@ -501,6 +501,8 @@ public final class FixturePoster {
     private Bitmap grain, column, homeCrest, awayCrest, vs, logo, left, right, ground;
     /** HALF TIME and FULL TIME (made with the rest), the score (made at the moment: setMoment). */
     private Bitmap htLabel, ftLabel, score;
+    /** Sports' still of a game being played (setLive): its own label over the score, in HALF TIME's place; null otherwise. */
+    private Bitmap liveLabel;
     private String moment = PRE;
 
     private final Paint[] bgPaint = new Paint[4], arrowPaint = new Paint[4], grainPaint = new Paint[4];
@@ -561,8 +563,8 @@ public final class FixturePoster {
             people[i] = null;
             arrows[i] = null;
         }
-        for (Bitmap b : new Bitmap[]{grain, column, homeCrest, awayCrest, vs, logo, left, right, ground, htLabel, ftLabel, score}) free(b);
-        grain = column = homeCrest = awayCrest = vs = logo = left = right = ground = htLabel = ftLabel = score = null;
+        for (Bitmap b : new Bitmap[]{grain, column, homeCrest, awayCrest, vs, logo, left, right, ground, htLabel, ftLabel, score, liveLabel}) free(b);
+        grain = column = homeCrest = awayCrest = vs = logo = left = right = ground = htLabel = ftLabel = score = liveLabel = null;
     }
 
     public boolean recycled() {
@@ -646,6 +648,8 @@ public final class FixturePoster {
      */
     public void setMoment(Context c, String slot, int home, int away) {
         if (recycled) return;
+        free(liveLabel);
+        liveLabel = null;
         if (look != null) {
             look.setMoment(c, slot, home, away);
             moment = HT.equals(slot) || FT.equals(slot) ? slot : PRE;
@@ -656,6 +660,27 @@ public final class FixturePoster {
         score = null;
         moment = mid[0] == null ? PRE : slot;
         if (mid[1] != null) score = words(c, mid[1], Lexend.BOLD, l.px(SCORE_PX), 0xFFFFFFFF, l.cw - l.px(40), 0f);
+    }
+
+    /**
+     * A game being played, for Sports' stills (FixtureStills; the scoreboard's card never shows one): label ("LIVE 67'")
+     * where HALF TIME goes, over the score as it stands (home, away; -1 unknown: the label alone). Only the label and the
+     * score are made here, two small pictures.
+     */
+    public void setLive(Context c, String label, int home, int away) {
+        if (recycled) return;
+        String words = label == null || label.trim().isEmpty() ? "LIVE" : label.trim();
+        if (look != null) {
+            look.setMoment(c, MatchdayPoster.LIVE + words, home, away);
+            moment = PRE;
+            return;
+        }
+        free(score);
+        free(liveLabel);
+        score = null;
+        moment = HT;
+        liveLabel = words(c, words, Lexend.SEMIBOLD, l.px(24), LABEL, l.cw - l.px(40), 0.14f);
+        if (home >= 0 && away >= 0) score = words(c, scoreWords(home, away), Lexend.BOLD, l.px(SCORE_PX), 0xFFFFFFFF, l.cw - l.px(40), 0f);
     }
 
     /** The moment it is set for (PRE, HT or FT). */
@@ -1066,7 +1091,7 @@ public final class FixturePoster {
         pop(cv, awayCrest, mid, l.px(640), crestPop(false, t) * (1f - out));
         // VS, or HALF TIME / FULL TIME and the score, popping in where VS is
         float mk = middlePop(t) * (1f - out);
-        Bitmap label = HT.equals(moment) ? htLabel : FT.equals(moment) ? ftLabel : null;
+        Bitmap label = liveLabel != null ? liveLabel : HT.equals(moment) ? htLabel : FT.equals(moment) ? ftLabel : null;
         if (label == null) {
             pop(cv, vs, mid, l.px(462), mk);
         } else {

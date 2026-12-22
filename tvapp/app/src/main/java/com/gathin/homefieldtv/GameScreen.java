@@ -74,6 +74,15 @@ final class GameScreen extends Screen implements DialogCard.Host {
     /** On the header's two sides (Up from the top of the page): 0 the home side, 1 the away side; -1 not there. */
     int side = -1;
     private final List<String[]> buttons = new ArrayList<>();
+    /**
+     * The fixture as its card poster at the header's left (SportsPosters: the hub's own picture of it, drawn smaller):
+     * the one for the game as the page shows it now, the one drawn last (kept up while a goal's is made), and what the
+     * game looked like when it was asked for.
+     */
+    private String posterKey, posterShown;
+    private int posterFor = Integer.MIN_VALUE;
+    /** The poster's width in the header (its height the header's, 16:9), and the sides' margin beside it. */
+    static final float POSTER_W = HEAD_H * SportsPosters.W / SportsPosters.H, POSTER_PAD = 24f;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable poll = this::poll;
     private final Runnable second = new Runnable() {
@@ -122,6 +131,9 @@ final class GameScreen extends Screen implements DialogCard.Host {
     @Override void shown() {
         tv.live.stop();
         tv.live.place(null);
+        SportsPosters.enter(tv, () -> {
+            if (page != null) page.invalidate();
+        });
         if (page != null) page.backdrop();
         if (Exec.inline) return;
         poll();
@@ -132,6 +144,7 @@ final class GameScreen extends Screen implements DialogCard.Host {
                 List<Matching.Row> found = Matching.rows(tv, item.game, playing, System.currentTimeMillis());
                 Exec.main(() -> {
                     rows = found;
+                    posterFor = Integer.MIN_VALUE;
                     fillButtons();
                     page.backdrop();
                     page.invalidate();
@@ -143,6 +156,37 @@ final class GameScreen extends Screen implements DialogCard.Host {
     @Override void hidden() {
         h.removeCallbacks(poll);
         h.removeCallbacks(second);
+        SportsPosters.leave();
+    }
+
+    /**
+     * The poster for the game as the page shows it (in step with the channel: never a goal the picture has not shown):
+     * asked for again only when the game's state, score or minute changes. A game still to come or on waits for its
+     * channels (the poster has the channel's logo). Main thread, from the page's drawing: nothing is made here.
+     */
+    private void posterCheck(Game g) {
+        if (g == null || !SportsData.FOOTBALL.equals(item.kind)) return;
+        int sig = ((g.state * 31 + (g.halftime ? 1 : 0)) * 31 + g.homeScore) * 31 + g.awayScore;
+        sig = sig * 31 + (g.state == Game.LIVE && g.detail != null ? g.detail.hashCode() : 0);
+        sig = sig * 31 + (rows == null ? 0 : 1);
+        if (sig == posterFor) return;
+        posterFor = sig;
+        if (rows == null && g.state != Game.POST && !Exec.inline) return;
+        com.gathin.broadcast.FixtureStills.Want w = SportsPosters.want(tv, g, rows);
+        posterKey = w == null ? null : w.key();
+        if (w != null) SportsPosters.stills(tv).want(w);
+    }
+
+    /** The poster to draw now: the one for the game as it stands, else the one drawn last; null for none (the plain header). */
+    private Bitmap poster() {
+        if (posterKey == null) return null;
+        com.gathin.broadcast.FixtureStills stills = SportsPosters.stills(tv);
+        Bitmap b = stills.kept(posterKey);
+        if (b != null) {
+            posterShown = posterKey;
+            return b;
+        }
+        return posterShown == null ? null : stills.kept(posterShown);
     }
 
     // ---- 07's shell -------------------------------------------------------------------------------------------------
@@ -374,7 +418,9 @@ final class GameScreen extends Screen implements DialogCard.Host {
                 edge = new Paint(Paint.ANTI_ALIAS_FLAG), ball = new Paint(Paint.ANTI_ALIAS_FLAG), bmp = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG),
                 homeBar = new Paint(Paint.ANTI_ALIAS_FLAG), awayBar = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF(), box = new RectF();
-        private final Path head = new Path(), awayPart = new Path(), ballPath = new Path(), swap = new Path();
+        private final Path head = new Path(), awayPart = new Path(), awayPartP = new Path(), ballPath = new Path(), swap = new Path();
+        /** The competition alone, fitted between the sides beside the poster (the ground is on the poster). */
+        private String compShort = "";
         private final Runnable redraw = this::invalidate;
         private final Map<Detail, Lines> lines = new IdentityHashMap<>();
         /** The words drawn, worked out when what they say changes (not each frame). */
@@ -420,6 +466,17 @@ final class GameScreen extends Screen implements DialogCard.Host {
             poly.close();
             awayPart.reset();
             awayPart.op(head, poly, Path.Op.INTERSECT);
+            // Beside the poster: the slant in the middle of the band that is left.
+            float bandMid = x(POSTER_W) + (hw - x(POSTER_W)) / 2f;
+            Path polyP = new Path();
+            polyP.moveTo(bandMid + hw * 0.04f, 0);
+            polyP.lineTo(hw, 0);
+            polyP.lineTo(hw, hh);
+            polyP.lineTo(bandMid - hw * 0.04f, hh);
+            polyP.close();
+            awayPartP.reset();
+            awayPartP.op(head, polyP, Path.Op.INTERSECT);
+            compShort = Ui.fit(item.comp.toUpperCase(Locale.UK), compP, x(HEAD_W - POSTER_W - 2f * (POSTER_PAD + 360f) - 24f));
             float a = (float) Math.toRadians(115), len = x(36f);
             stripes.setShader(new LinearGradient(0, 0, (float) Math.sin(a) * len, (float) -Math.cos(a) * len,
                     new int[]{0x0DFFFFFF, 0x0DFFFFFF, 0x00FFFFFF, 0x00FFFFFF}, new float[]{0f, 0.5f, 0.5f, 1f}, Shader.TileMode.REPEAT));
@@ -538,18 +595,31 @@ final class GameScreen extends Screen implements DialogCard.Host {
 
         private void header(Canvas c, Detail d, Game g, long now, int delay, String k) {
             colours(g);
+            posterCheck(g);
+            Bitmap poster = poster();
+            // With its poster at the left, the sides and the middle share the band that is left.
+            float inset = poster == null ? 0f : POSTER_W, pad = poster == null ? 56f : POSTER_PAD;
             box.set(x(HEAD_X), x(HEAD_Y), x(HEAD_X + HEAD_W), x(HEAD_Y + HEAD_H));
             Shadows.draw(c, box, x(44f), Look07.SH_HERO, 1f);
             c.save();
             c.translate(box.left, box.top);
             c.drawPath(head, home);
-            c.drawPath(awayPart, away);
+            c.drawPath(poster == null ? awayPart : awayPartP, away);
             c.drawPath(head, stripes);
+            if (poster != null) {
+                // The fixture's card poster, in the header's own rounded corners.
+                c.save();
+                c.clipPath(head);
+                r.set(0, 0, x(POSTER_W), x(HEAD_H));
+                bmp.setAlpha(255);
+                c.drawBitmap(poster, null, r, bmp);
+                c.restore();
+            }
             edge.setStrokeWidth(Math.max(1f, x(1f)));
             c.drawPath(head, edge);
             // The two sides on their panels: the remote's ringed and lifted a little.
             for (int s = 0; s < 2; s++) {
-                float left = s == 0 ? 56f : HEAD_W - 56f - 360f;
+                float left = s == 0 ? inset + pad : HEAD_W - pad - 360f;
                 boolean on = side == s && !onBar();
                 r.set(x(left), x(34f), x(left + 360f), x(266f));
                 if (on) {
@@ -569,8 +639,9 @@ final class GameScreen extends Screen implements DialogCard.Host {
                 OkKey.text(c, nm, r.centerX() - sideP.measureText(nm) / 2f, Type.centred(sideP, x(34f + 184f)), sideP);
             }
             // The middle: the competition and the ground, the score, its state in a pill, what OK does.
-            float mid = x(HEAD_W / 2f);
-            OkKey.text(c, compWords, mid - (compP.measureText(compWords) - compP.getLetterSpacing() * compP.getTextSize()) / 2f,
+            float mid = x(inset + (HEAD_W - inset) / 2f);
+            String comp = poster == null ? compWords : compShort;
+            OkKey.text(c, comp, mid - (compP.measureText(comp) - compP.getLetterSpacing() * compP.getTextSize()) / 2f,
                     Type.centred(compP, x(39f)), compP);
             String sc;
             boolean liveNow;

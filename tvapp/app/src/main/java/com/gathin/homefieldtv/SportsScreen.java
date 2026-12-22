@@ -128,6 +128,15 @@ final class SportsScreen extends Screen implements DialogCard.Host {
     private final Runnable refresh = this::load;
     private final Runnable askChannels = this::askChannels;
     private final Runnable rested = this::rested;
+    /**
+     * The game card's poster (SportsPosters): what the fixture the remote is on would be asked for, worked out as the
+     * remote moves (so one kept from before shows at once) and asked for only once the remote rests; null for none.
+     */
+    private com.gathin.broadcast.FixtureStills.Want posterWant;
+    private String posterKey, posterGame;
+    private final Runnable posterCame = () -> {
+        if (hub != null) hub.invalidate();
+    };
 
     SportsScreen(TvActivity tv) {
         super(tv);
@@ -296,11 +305,13 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             if (section == FORMULA) askF1();
         }
         if (hub != null) hub.channelsKnown();
+        SportsPosters.enter(tv, posterCame);
         restSoon();
     }
 
     @Override void hidden() {
         showing = false;
+        SportsPosters.leave();
         // the row's bitmaps let go (shown again at once from the shelf, ComingUpShelf, the next time)
         if (comingRow != null) comingRow.forget();
         h.removeCallbacks(refresh);
@@ -476,13 +487,32 @@ final class SportsScreen extends Screen implements DialogCard.Host {
 
     /** Once the remote rests: the page's picture behind for what it is on, and a driver's season (his podiums). */
     private void restSoon() {
+        posterPeek();
         h.removeCallbacks(rested);
         if (Exec.inline) rested();
         else h.postDelayed(rested, REST_MS);
     }
 
+    /**
+     * What the fixture the remote is on now would be asked for as its card poster (a football game on the game card;
+     * one still to come or on only once its channels are known, for the channel's logo). Nothing is made here: a
+     * fixture passed on the way down the list never is.
+     */
+    private void posterPeek() {
+        SportsData.Item it = hub == null || !listSection(section) || zone == COMING ? null : chosen();
+        com.gathin.broadcast.FixtureStills.Want w = null;
+        if (it != null && SportsData.FOOTBALL.equals(it.kind) && it.game != null && (it.over || Exec.inline || channels.containsKey(it.key))) {
+            w = SportsPosters.want(tv, it.game, channels.get(it.key));
+        }
+        posterWant = w;
+        posterKey = w == null ? null : w.key();
+        posterGame = w == null ? null : it.game.id;
+        if (w == null && hub != null) SportsPosters.stills(tv).rest();
+    }
+
     private void rested() {
         if (hub == null) return;
+        if (posterWant != null) SportsPosters.stills(tv).want(posterWant);
         hub.backdrop();
         if (section == FORMULA && driver >= 0 && driver < drivers.size() && !Exec.inline) {
             F1.Standing st = drivers.get(driver);
@@ -955,6 +985,15 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         private static final float CARD_X = 1090f, CARD_W = 740f, CARD_TOP = 248f, CARD_H = 690f, CARD_TOP_H = 360f;
         /** The game card's competition mark (its words' height and a little). */
         private static final float BIG_MARK = 24f;
+        /**
+         * The game card with the fixture's card poster for its top: under the poster a line that reads from the sofa
+         * (where the game is, and the score in the sides' colours), then the card's body as ever.
+         */
+        private static final float POSTER_LINE = 76f;
+        private final Path posterShape = new Path();
+        private final TextPaint posterLineP = Type.paint(22f, Type.BOLD, Look07.L1);
+        /** The poster drawn last and the game it was for: shown on while its next one (a goal, a minute) is made. */
+        private String posterShown, posterShownGame;
         private final Ground ground = new Ground(this);
         private final ClubLook.Pills pills = new ClubLook.Pills(SECTIONS, 48f, 19f, 20f, 0.06f);
         private final Frost big = new Frost(Look07.MAT_DARK);
@@ -1067,6 +1106,8 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             shade.setShader(new LinearGradient(0, 0, 0, th, 0x1A000000, 0x73000000, Shader.TileMode.CLAMP));
             card.reset();
             card.addRoundRect(new RectF(0, 0, cw, x(792f)), rad, rad, Path.Direction.CW);
+            posterShape.reset();
+            posterShape.addRoundRect(new RectF(0, 0, cw, x(SportsPosters.H)), new float[]{rad, rad, rad, rad, 0, 0, 0, 0}, Path.Direction.CW);
             TextPaint liveP = Type.paint(16f, Type.BOLD, Look07.L1);
             liveP.setLetterSpacing(0.06f);
             liveW = x(38f) + liveP.measureText("LIVE");
@@ -1657,11 +1698,93 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         private void bigCard(Canvas c, SportsData.Item it) {
             bigWords(it);
             RowLook l = looks.get(it);
-            float left = x(CARD_X), top = x(CARD_TOP), bottom = CARD_TOP + CARD_H + Math.max(0, buttons.size() - 1) * 72f;
+            Bitmap poster = poster(it);
+            boolean anyEv = !homeScorers.isEmpty() || !awayScorers.isEmpty() || !homeReds.isEmpty() || !awayReds.isEmpty();
+            boolean anyReds = !homeReds.isEmpty() || !awayReds.isEmpty();
+            // With its poster the body starts lower: the card is as tall as ever unless that body needs more.
+            float lower = poster == null ? 0f : SportsPosters.H + POSTER_LINE - 384f;
+            float tall = CARD_H + Math.max(0, buttons.size() - 1) * 72f;
+            if (poster != null) tall = Math.max(tall, bodyFoot(384f + lower, anyEv, anyReds));
+            float left = x(CARD_X), top = x(CARD_TOP), bottom = CARD_TOP + tall;
             box.set(left, top, left + x(CARD_W), x(bottom));
             big.draw(c, box, x(44f), 1f);
             c.save();
             c.translate(left, top);
+            if (poster != null) posterTop(c, it, l, poster);
+            else plainTop(c, it, l);
+            body(c, it, lower, anyEv, anyReds);
+            c.restore();
+        }
+
+        /**
+         * The fixture's card poster for the game card: the one kept for it as it stands, else the one drawn last for the
+         * same game (a goal's or the next minute's is being made); null for none, and the card keeps its plain top (also
+         * while the remote is on its two clubs, which the plain top rings).
+         */
+        private Bitmap poster(SportsData.Item it) {
+            if (zone == SIDES || zone == COMING || posterKey == null || it.game == null || !posterGame.equals(it.game.id)) return null;
+            com.gathin.broadcast.FixtureStills stills = SportsPosters.stills(tv);
+            Bitmap b = stills.kept(posterKey);
+            if (b != null) {
+                posterShown = posterKey;
+                posterShownGame = posterGame;
+                return b;
+            }
+            return posterShown != null && posterGame.equals(posterShownGame) ? stills.kept(posterShown) : null;
+        }
+
+        /** Pure-ish: where the card's body ends (design px from the card's top) when it starts at y0, its foot's margin in. */
+        private float bodyFoot(float y0, boolean anyEv, boolean anyReds) {
+            float y = y0 + (anyEv ? (anyReds ? 29f : 0f) + 43f : 0f) + 28.2f;
+            y += buttons.isEmpty() ? 40f : buttons.size() * 72f;
+            y -= 10f;
+            if (!stepWords.isEmpty()) y += 38f;
+            return y + 14f + 21f + 24f;
+        }
+
+        /**
+         * The game card's top as the fixture's card poster (VS before kick-off, LIVE with its minute and the score,
+         * FULL TIME and the score), and under it, large enough to read across the room: the competition's mark, where
+         * the game is (the day, the minute beside a red dot, Full time) and the score in the sides' colours (the
+         * kick-off before it starts).
+         */
+        private void posterTop(Canvas c, SportsData.Item it, RowLook l, Bitmap poster) {
+            float cw = x(CARD_W), ph = x(SportsPosters.H);
+            c.save();
+            c.clipPath(posterShape);
+            box.set(0, 0, cw, ph);
+            bmp.setAlpha(255);
+            c.drawBitmap(poster, null, box, bmp);
+            c.restore();
+            float cy = x(SportsPosters.H + 14f + 23f), tx = x(32f);
+            compMark(c, it, tx, cy, BIG_MARK, Look07.L1 | 0xFF000000, 255);
+            tx += x(BIG_MARK + 12f);
+            if (it.live) {
+                dot.setColor(Look07.RED);
+                dot.setAlpha(0x38);
+                c.drawCircle(tx + x(5f), cy, x(8f), dot);
+                dot.setAlpha(255);
+                c.drawCircle(tx + x(5f), cy, x(5f), dot);
+                tx += x(22f);
+            }
+            OkKey.text(c, bigClock, tx, Type.centred(posterLineP, cy), posterLineP);
+            float right = cw - x(32f);
+            if (l != null && l.scored) {
+                float hw = Math.max(x(42f), goalsP.measureText(l.homeGoals) + x(16f)), aw = Math.max(x(42f), goalsP.measureText(l.awayGoals) + x(16f));
+                float bx = goalBox(c, right - aw - x(4f) - hw, cy, l.homeGoals, l.homeC, l.homeInk, l.homeHalo) + x(4f);
+                goalBox(c, bx, cy, l.awayGoals, l.awayC, l.awayInk, l.awayHalo);
+            } else if (l != null) {
+                float kw = Math.max(x(88f), koP.measureText(l.kickOff) + x(24f));
+                r.set(right - kw, cy - x(23f), right, cy + x(23f));
+                fill.setColor(0x1FFFFFFF);
+                c.drawRoundRect(r, x(11f), x(11f), fill);
+                koP.setColor(0xFFFFFFFF);
+                OkKey.text(c, l.kickOff, r.centerX() - koP.measureText(l.kickOff) / 2f, Type.centred(koP, cy), koP);
+            }
+        }
+
+        /** The game card's plain top: the two sides' colours, their crests and names, the score huge and the clock. */
+        private void plainTop(Canvas c, SportsData.Item it, RowLook l) {
             // The top in the two sides' colours, split on the slant, a fine stripe over it and a shade falling down it.
             int hc = l != null && l.coloured ? l.homeC : 0xFF3A3F4F, ac = l != null && l.coloured ? l.awayC : 0xFF262A36;
             homeTop.setColor(hc);
@@ -1713,13 +1836,15 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 c.drawRoundRect(r, x(2f), x(2f), fill);
             }
             OkKey.text(c, bigClock, cx0 + rw, Type.centred(clockBigP, x(233f)), clockBigP);
-            // The body: the scorers and red cards, the channels, in step, what OK does.
-            float bx = x(32f), bw = x(CARD_W - 64f), y = 384f;
-            boolean anyEv = !homeScorers.isEmpty() || !awayScorers.isEmpty() || !homeReds.isEmpty() || !awayReds.isEmpty();
+        }
+
+        /** The game card's body, lower by that much under a poster: the scorers and red cards, the channels, in step, what OK does. */
+        private void body(Canvas c, SportsData.Item it, float lower, boolean anyEv, boolean anyReds) {
+            float bx = x(32f), bw = x(CARD_W - 64f), y = 384f + lower;
             if (anyEv) {
                 events(c, homeEvents, bx, x(y + 11.5f), false, false);
                 events(c, awayEvents, bx + bw, x(y + 11.5f), true, false);
-                if (!homeReds.isEmpty() || !awayReds.isEmpty()) {
+                if (anyReds) {
                     y += 29f;
                     events(c, homeRedEvents, bx, x(y + 11.5f), false, true);
                     events(c, awayRedEvents, bx + bw, x(y + 11.5f), true, true);
@@ -1776,7 +1901,6 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 hintWords = Ui.fit(hint, hintP, bw);
             }
             OkKey.text(c, hintWords, bx, Type.centred(hintP, x(y + 14f + 10.5f)), hintP);
-            c.restore();
         }
 
         /** One side's goals or red cards on one line (fitted already): each name bold and its minute quiet (right: from x0 leftwards). */
