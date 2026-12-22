@@ -1,0 +1,1481 @@
+{
+  "_about": "Test fixture bundle for the offline dry run and the tests: ESPN-shaped responses keyed by the URL the worker asks for. Team ids, names and colours are ESPN's; every athlete and coach is FICTIONAL test data; photo URLs use example.com.",
+  "name": "pl-arsenal-v-manchester-united",
+  "now": "2026-12-25T12:00:00Z",
+  "competition": "PL",
+  "hours": 72,
+  "goalPopup": true,
+  "kits": {
+    "soccer/359": {
+      "name": "Arsenal",
+      "source": "test values",
+      "home": {
+        "primaryHex": "#EF0107",
+        "secondaryHex": "#FFFFFF"
+      }
+    },
+    "soccer/360": {
+      "name": "Manchester United",
+      "source": "test values",
+      "home": {
+        "primaryHex": "#DA291C",
+        "secondaryHex": "#FFFFFF"
+      },
+      "away": {
+        "primaryHex": "#4169E1",
+        "secondaryHex": "#FFFFFF"
+      }
+    }
+  },
+  "responses": {
+    "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard?dates=20261224-20261229": {
+      "leagues": [
+        {
+          "id": "700",
+          "slug": "eng.1",
+          "season": {
+            "year": 2027,
+            "displayName": "2026-27 English Premier League"
+          }
+        }
+      ],
+      "events": [
+        {
+          "id": "761000",
+          "date": "2026-12-24T15:00Z",
+          "status": {
+            "type": {
+              "state": "post"
+            }
+          },
+          "competitions": [
+            {
+              "id": "761000",
+              "date": "2026-12-24T15:00Z",
+              "status": {
+                "type": {
+                  "state": "post"
+                }
+              },
+              "venue": {
+                "id": "267",
+                "fullName": "Emirates Stadium",
+                "address": {
+                  "city": "London",
+                  "country": "England"
+                }
+              },
+              "competitors": [
+                {
+                  "homeAway": "home",
+                  "team": {
+                    "id": "367",
+                    "displayName": "Tottenham Hotspur",
+                    "abbreviation": "TOT",
+                    "color": "ffffff",
+                    "alternateColor": "0B1426"
+                  }
+                },
+                {
+                  "homeAway": "away",
+                  "team": {
+                    "id": "363",
+                    "displayName": "Chelsea",
+                    "abbreviation": "CHE",
+                    "color": "144992",
+                    "alternateColor": "FFFFFF"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "761001",
+          "date": "2026-12-26T17:30Z",
+          "status": {
+            "type": {
+              "state": "pre"
+            }
+          },
+          "competitions": [
+            {
+              "id": "761001",
+              "date": "2026-12-26T17:30Z",
+              "status": {
+                "type": {
+                  "state": "pre"
+                }
+              },
+              "venue": {
+                "id": "267",
+                "fullName": "Emirates Stadium",
+                "address": {
+                  "city": "London",
+                  "country": "England"
+                }
+              },
+              "competitors": [
+                {
+                  "homeAway": "home",
+                  "team": {
+                    "id": "359",
+                    "displayName": "Arsenal",
+                    "abbreviation": "ARS",
+                    "color": "e20520",
+                    "alternateColor": "003399"
+                  }
+                },
+                {
+                  "homeAway": "away",
+                  "team": {
+                    "id": "360",
+                    "displayName": "Manchester United",
+                    "abbreviation": "MAN",
+                    "color": "da020e",
+                    "alternateColor": "4169E1"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "761002",
+          "date": "2026-12-29T20:00Z",
+          "status": {
+            "type": {
+              "state": "pre"
+            }
+          },
+          "competitions": [
+            {
+              "id": "761002",
+              "date": "2026-12-29T20:00Z",
+              "status": {
+                "type": {
+                  "state": "pre"
+                }
+              },
+              "venue": {
+                "id": "1",
+                "fullName": "Elsewhere Park",
+                "address": {
+                  "city": "Elsewhere"
+                }
+              },
+              "competitors": [
+                {
+                  "homeAway": "home",
+                  "team": {
+                    "id": "363",
+                    "displayName": "Chelsea",
+                    "abbreviation": "CHE",
+                    "color": "144992",
+                    "alternateColor": "FFFFFF"
+                  }
+                },
+                {
+                  "homeAway": "away",
+                  "team": {
+                    "id": "367",
+                    "displayName": "Tottenham Hotspur",
+                    "abbreviation": "TOT",
+                    "color": "ffffff",
+                    "alternateColor": "0B1426"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/teams/359/roster": {
+      "team": {
+        "displayName": "Arsenal"
+      },
+      "athletes": [
+        {
+          "id": "5101000",
+          "fullName": "Callum Ashdown",
+          "displayName": "Callum Ashdown",
+          "shortName": "C. Ashdown",
+          "position": {
+            "displayName": "Manager",
+            "abbreviation": "MGR"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "headshot": {
+            "href": "https://img.example.com/headshots/5101000.png"
+          }
+        },
+        {
+          "id": "5101001",
+          "fullName": "Tobias Lindqvist",
+          "displayName": "Tobias Lindqvist",
+          "shortName": "T. Lindqvist",
+          "position": {
+            "displayName": "Forward",
+            "abbreviation": "F"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "9",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5101001.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 17
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 11
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 3
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5101002",
+          "fullName": "Kwame Asante-Boateng",
+          "displayName": "Kwame Asante-Boateng",
+          "shortName": "K. Asante-Boateng",
+          "position": {
+            "displayName": "Forward",
+            "abbreviation": "F"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "7",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5101002.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 7
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 8
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5101003",
+          "fullName": "Mateo Arrieta",
+          "displayName": "Mateo Arrieta",
+          "shortName": "M. Arrieta",
+          "position": {
+            "displayName": "Midfielder",
+            "abbreviation": "M"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "8",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5101003.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 4
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 6
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5101004",
+          "fullName": "Noah Okafor-Reid",
+          "displayName": "Noah Okafor-Reid",
+          "shortName": "N. Okafor-Reid",
+          "position": {
+            "displayName": "Midfielder",
+            "abbreviation": "M"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [
+            {
+              "status": "Out"
+            }
+          ],
+          "jersey": "10",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5101004.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 12
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 6
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 5
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5101005",
+          "fullName": "Jonas Pereira Lowe",
+          "displayName": "Jonas Pereira Lowe",
+          "shortName": "J. Pereira Lowe",
+          "position": {
+            "displayName": "Defender",
+            "abbreviation": "D"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "4",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5101005.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 1
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5101006",
+          "fullName": "Rafael Duarte",
+          "displayName": "Rafael Duarte",
+          "shortName": "R. Duarte",
+          "position": {
+            "displayName": "Defender",
+            "abbreviation": "D"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "2",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5101006.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 15
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 0
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5101007",
+          "fullName": "Elliot Marsh",
+          "displayName": "Elliot Marsh",
+          "shortName": "E. Marsh",
+          "position": {
+            "displayName": "Goalkeeper",
+            "abbreviation": "G"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "1",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5101007.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 0
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5101008",
+          "fullName": "Idris Vantongeren",
+          "displayName": "Idris Vantongeren",
+          "shortName": "I. Vantongeren",
+          "position": {
+            "displayName": "Forward",
+            "abbreviation": "F"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "19"
+        }
+      ],
+      "coach": [
+        {
+          "id": "9100359",
+          "firstName": "Rowan",
+          "lastName": "Keswick"
+        }
+      ]
+    },
+    "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/teams/360/roster": {
+      "team": {
+        "displayName": "Manchester United"
+      },
+      "athletes": [
+        {
+          "id": "5102000",
+          "fullName": "Femi Adeyemi-Clarke",
+          "displayName": "Femi Adeyemi-Clarke",
+          "shortName": "F. Adeyemi-Clarke",
+          "position": {
+            "displayName": "Assistant Manager",
+            "abbreviation": "AM"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "headshot": {
+            "href": "https://img.example.com/headshots/5102000.png"
+          }
+        },
+        {
+          "id": "5102001",
+          "fullName": "Santiago Ferreyra Ruiz",
+          "displayName": "Santiago Ferreyra Ruiz",
+          "shortName": "S. Ferreyra Ruiz",
+          "position": {
+            "displayName": "Forward",
+            "abbreviation": "F"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "11",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5102001.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 9
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5102002",
+          "fullName": "Luca Moreau-Dupont",
+          "displayName": "Luca Moreau-Dupont",
+          "shortName": "L. Moreau-Dupont",
+          "position": {
+            "displayName": "Forward",
+            "abbreviation": "F"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [
+            {
+              "status": "Doubtful"
+            }
+          ],
+          "jersey": "17",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5102002.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 16
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 5
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 5
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5102003",
+          "fullName": "Oskar Halvorsen",
+          "displayName": "Oskar Halvorsen",
+          "shortName": "O. Halvorsen",
+          "position": {
+            "displayName": "Midfielder",
+            "abbreviation": "M"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "14",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5102003.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 3
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 7
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5102004",
+          "fullName": "Bram Eijkelkamp",
+          "displayName": "Bram Eijkelkamp",
+          "shortName": "B. Eijkelkamp",
+          "position": {
+            "displayName": "Midfielder",
+            "abbreviation": "M"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "6",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5102004.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 17
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 2
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 4
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5102005",
+          "fullName": "Dario Kovačević",
+          "displayName": "Dario Kovačević",
+          "shortName": "D. Kovačević",
+          "position": {
+            "displayName": "Defender",
+            "abbreviation": "D"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "5",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5102005.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 1
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5102006",
+          "fullName": "Theo Brannigan",
+          "displayName": "Theo Brannigan",
+          "shortName": "T. Brannigan",
+          "position": {
+            "displayName": "Defender",
+            "abbreviation": "D"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "3",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5102006.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 14
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 0
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5102007",
+          "fullName": "Matías Quiroga",
+          "displayName": "Matías Quiroga",
+          "shortName": "M. Quiroga",
+          "position": {
+            "displayName": "Goalkeeper",
+            "abbreviation": "G"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "24",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5102007.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 0
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 0
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "coach": [
+        {
+          "id": "9100360",
+          "firstName": "Hendrik",
+          "lastName": "Vos"
+        }
+      ]
+    },
+    "https://site.api.espn.com/apis/v2/sports/soccer/eng.1/standings": {
+      "children": [
+        {
+          "name": "English Premier League",
+          "standings": {
+            "entries": [
+              {
+                "team": {
+                  "id": "364",
+                  "displayName": "Liverpool"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "team": {
+                  "id": "359",
+                  "displayName": "Arsenal"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "team": {
+                  "id": "382",
+                  "displayName": "Manchester City"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 3
+                  }
+                ]
+              },
+              {
+                "team": {
+                  "id": "363",
+                  "displayName": "Chelsea"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 4
+                  }
+                ]
+              },
+              {
+                "team": {
+                  "id": "362",
+                  "displayName": "Aston Villa"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 5
+                  }
+                ]
+              },
+              {
+                "team": {
+                  "id": "361",
+                  "displayName": "Newcastle United"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 6
+                  }
+                ]
+              },
+              {
+                "team": {
+                  "id": "360",
+                  "displayName": "Manchester United"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 7
+                  }
+                ]
+              },
+              {
+                "team": {
+                  "id": "367",
+                  "displayName": "Tottenham Hotspur"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 8
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/teams/364/roster": {
+      "team": {
+        "displayName": "Liverpool"
+      },
+      "athletes": [
+        {
+          "id": "5103001",
+          "fullName": "Ciaran Holloway",
+          "displayName": "Ciaran Holloway",
+          "shortName": "C. Holloway",
+          "position": {
+            "displayName": "Forward",
+            "abbreviation": "F"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "1",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5103001.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 12
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5103002",
+          "fullName": "Yusuf Demirtaş",
+          "displayName": "Yusuf Demirtaş",
+          "shortName": "Y. Demirtaş",
+          "position": {
+            "displayName": "Midfielder",
+            "abbreviation": "M"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "2",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5103002.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 5
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5103003",
+          "fullName": "Arne Stuyvesant",
+          "displayName": "Arne Stuyvesant",
+          "shortName": "A. Stuyvesant",
+          "position": {
+            "displayName": "Defender",
+            "abbreviation": "D"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "3",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5103003.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 1
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/teams/382/roster": {
+      "team": {
+        "displayName": "Manchester City"
+      },
+      "athletes": [
+        {
+          "id": "5104001",
+          "fullName": "Pablo Etxeberria",
+          "displayName": "Pablo Etxeberria",
+          "shortName": "P. Etxeberria",
+          "position": {
+            "displayName": "Midfielder",
+            "abbreviation": "M"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "1",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5104001.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 6
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5104002",
+          "fullName": "Jakob Nyberg",
+          "displayName": "Jakob Nyberg",
+          "shortName": "J. Nyberg",
+          "position": {
+            "displayName": "Forward",
+            "abbreviation": "F"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "2",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5104002.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 13
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5104003",
+          "fullName": "Kofi Mensah-Hart",
+          "displayName": "Kofi Mensah-Hart",
+          "shortName": "K. Mensah-Hart",
+          "position": {
+            "displayName": "Defender",
+            "abbreviation": "D"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "3",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5104003.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 0
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/teams/363/roster": {
+      "team": {
+        "displayName": "Chelsea"
+      },
+      "athletes": [
+        {
+          "id": "5105001",
+          "fullName": "Rory Penhaligon",
+          "displayName": "Rory Penhaligon",
+          "shortName": "R. Penhaligon",
+          "position": {
+            "displayName": "Forward",
+            "abbreviation": "F"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "1",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5105001.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 8
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5105002",
+          "fullName": "Emeka Obi-Wallace",
+          "displayName": "Emeka Obi-Wallace",
+          "shortName": "E. Obi-Wallace",
+          "position": {
+            "displayName": "Midfielder",
+            "abbreviation": "M"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "2",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5105002.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 4
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5105003",
+          "fullName": "Sven Akerlund",
+          "displayName": "Sven Akerlund",
+          "shortName": "S. Akerlund",
+          "position": {
+            "displayName": "Goalkeeper",
+            "abbreviation": "G"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "3",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5105003.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 0
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/teams/362/roster": {
+      "team": {
+        "displayName": "Aston Villa"
+      },
+      "athletes": [
+        {
+          "id": "5106001",
+          "fullName": "Gideon Fairweather",
+          "displayName": "Gideon Fairweather",
+          "shortName": "G. Fairweather",
+          "position": {
+            "displayName": "Forward",
+            "abbreviation": "F"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "1",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5106001.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 9
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5106002",
+          "fullName": "Tiago Valente",
+          "displayName": "Tiago Valente",
+          "shortName": "T. Valente",
+          "position": {
+            "displayName": "Midfielder",
+            "abbreviation": "M"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "2",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5106002.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 3
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "5106003",
+          "fullName": "Maxime Lacroix-Bell",
+          "displayName": "Maxime Lacroix-Bell",
+          "shortName": "M. Lacroix-Bell",
+          "position": {
+            "displayName": "Defender",
+            "abbreviation": "D"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "3",
+          "headshot": {
+            "href": "https://img.example.com/headshots/5106003.png"
+          },
+          "statistics": {
+            "splits": {
+              "categories": [
+                {
+                  "name": "general",
+                  "stats": [
+                    {
+                      "name": "appearances",
+                      "value": 18
+                    },
+                    {
+                      "name": "totalGoals",
+                      "value": 1
+                    },
+                    {
+                      "name": "goalAssists",
+                      "value": 2
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}

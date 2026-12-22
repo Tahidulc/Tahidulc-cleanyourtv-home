@@ -19,3 +19,12 @@ traces/
 *.aab
 launcher/hs_err_pid*.log
 launcher/replay_pid*.log
+
+# poster-worker: dependencies, generated plates and pose cut-outs (news photos stay private), preview renders
+poster-worker/node_modules/
+poster-worker/out/
+poster-worker/py/.venv/
+poster-worker/dry-run/renders/
+poster-worker/dry-run/**/*.webp
+poster-worker/dry-run/**/*.png
+poster-worker/dry-run/**/*.jpg

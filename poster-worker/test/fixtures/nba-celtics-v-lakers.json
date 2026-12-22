@@ -1,0 +1,431 @@
+{
+  "_about": "Test fixture bundle for the offline dry run and the tests: ESPN-shaped responses keyed by the URL the worker asks for. Team ids, names and colours are ESPN's; every athlete and coach is FICTIONAL test data; photo URLs use example.com.",
+  "name": "nba-celtics-v-lakers",
+  "now": "2026-12-24T18:00:00Z",
+  "competition": "NBA",
+  "hours": 48,
+  "responses": {
+    "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261223-20261227": {
+      "leagues": [
+        {
+          "id": "46",
+          "slug": "nba",
+          "season": {
+            "year": 2027,
+            "displayName": "2026-27"
+          }
+        }
+      ],
+      "events": [
+        {
+          "id": "401812345",
+          "date": "2026-12-25T22:00Z",
+          "status": {
+            "type": {
+              "state": "pre"
+            }
+          },
+          "competitions": [
+            {
+              "id": "401812345",
+              "date": "2026-12-25T22:00Z",
+              "status": {
+                "type": {
+                  "state": "pre"
+                }
+              },
+              "venue": {
+                "id": "1824",
+                "fullName": "TD Garden",
+                "address": {
+                  "city": "Boston",
+                  "state": "MA"
+                }
+              },
+              "competitors": [
+                {
+                  "homeAway": "home",
+                  "team": {
+                    "id": "2",
+                    "displayName": "Boston Celtics",
+                    "abbreviation": "BOS",
+                    "color": "008348",
+                    "alternateColor": "ffffff"
+                  },
+                  "leaders": [
+                    {
+                      "name": "pointsPerGame",
+                      "leaders": [
+                        {
+                          "athlete": {
+                            "id": "6201001"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "name": "reboundsPerGame",
+                      "leaders": [
+                        {
+                          "athlete": {
+                            "id": "6201004"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "name": "assistsPerGame",
+                      "leaders": [
+                        {
+                          "athlete": {
+                            "id": "6201003"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "name": "rating",
+                      "leaders": [
+                        {
+                          "athlete": {
+                            "id": "6201001"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "homeAway": "away",
+                  "team": {
+                    "id": "13",
+                    "displayName": "Los Angeles Lakers",
+                    "abbreviation": "LAL",
+                    "color": "552583",
+                    "alternateColor": "fdb927"
+                  },
+                  "leaders": [
+                    {
+                      "name": "pointsPerGame",
+                      "leaders": [
+                        {
+                          "athlete": {
+                            "id": "6202001"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "name": "reboundsPerGame",
+                      "leaders": [
+                        {
+                          "athlete": {
+                            "id": "6202003"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "name": "assistsPerGame",
+                      "leaders": [
+                        {
+                          "athlete": {
+                            "id": "6202002"
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "name": "rating",
+                      "leaders": [
+                        {
+                          "athlete": {
+                            "id": "6202001"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/2/roster": {
+      "team": {
+        "displayName": "Boston Celtics"
+      },
+      "athletes": [
+        {
+          "id": "6201001",
+          "fullName": "Darius Whitfield",
+          "displayName": "Darius Whitfield",
+          "shortName": "D. Whitfield",
+          "position": {
+            "displayName": "Small Forward",
+            "abbreviation": "SF"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "0",
+          "headshot": {
+            "href": "https://img.example.com/headshots/6201001.png"
+          }
+        },
+        {
+          "id": "6201002",
+          "fullName": "Marcus Ellery",
+          "displayName": "Marcus Ellery",
+          "shortName": "M. Ellery",
+          "position": {
+            "displayName": "Shooting Guard",
+            "abbreviation": "SG"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "7",
+          "headshot": {
+            "href": "https://img.example.com/headshots/6201002.png"
+          }
+        },
+        {
+          "id": "6201003",
+          "fullName": "Tavon Pritchard",
+          "displayName": "Tavon Pritchard",
+          "shortName": "T. Pritchard",
+          "position": {
+            "displayName": "Point Guard",
+            "abbreviation": "PG"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "11",
+          "headshot": {
+            "href": "https://img.example.com/headshots/6201003.png"
+          }
+        },
+        {
+          "id": "6201004",
+          "fullName": "Okoro Nwankwo",
+          "displayName": "Okoro Nwankwo",
+          "shortName": "O. Nwankwo",
+          "position": {
+            "displayName": "Center",
+            "abbreviation": "C"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "42",
+          "headshot": {
+            "href": "https://img.example.com/headshots/6201004.png"
+          }
+        },
+        {
+          "id": "6201005",
+          "fullName": "Jalen Ashby",
+          "displayName": "Jalen Ashby",
+          "shortName": "J. Ashby",
+          "position": {
+            "displayName": "Power Forward",
+            "abbreviation": "PF"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "8",
+          "headshot": {
+            "href": "https://img.example.com/headshots/6201005.png"
+          }
+        },
+        {
+          "id": "6201006",
+          "fullName": "Corey Lindahl",
+          "displayName": "Corey Lindahl",
+          "shortName": "C. Lindahl",
+          "position": {
+            "displayName": "Shooting Guard",
+            "abbreviation": "SG"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [
+            {
+              "status": "Out"
+            }
+          ],
+          "jersey": "30",
+          "headshot": {
+            "href": "https://img.example.com/headshots/6201006.png"
+          }
+        },
+        {
+          "id": "6201007",
+          "fullName": "Malcolm Reyes",
+          "displayName": "Malcolm Reyes",
+          "shortName": "M. Reyes",
+          "position": {
+            "displayName": "Power Forward",
+            "abbreviation": "PF"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "27",
+          "headshot": {
+            "href": "https://img.example.com/headshots/6201007.png"
+          }
+        }
+      ],
+      "coach": [
+        {
+          "id": "9200002",
+          "firstName": "Graham",
+          "lastName": "Tolliver"
+        }
+      ]
+    },
+    "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/teams/13/roster": {
+      "team": {
+        "displayName": "Los Angeles Lakers"
+      },
+      "athletes": [
+        {
+          "id": "6202001",
+          "fullName": "Andre Castellanos",
+          "displayName": "Andre Castellanos",
+          "shortName": "A. Castellanos",
+          "position": {
+            "displayName": "Small Forward",
+            "abbreviation": "SF"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "23",
+          "headshot": {
+            "href": "https://img.example.com/headshots/6202001.png"
+          }
+        },
+        {
+          "id": "6202002",
+          "fullName": "Kendrick Vale",
+          "displayName": "Kendrick Vale",
+          "shortName": "K. Vale",
+          "position": {
+            "displayName": "Point Guard",
+            "abbreviation": "PG"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "1",
+          "headshot": {
+            "href": "https://img.example.com/headshots/6202002.png"
+          }
+        },
+        {
+          "id": "6202003",
+          "fullName": "Isaiah Moretti",
+          "displayName": "Isaiah Moretti",
+          "shortName": "I. Moretti",
+          "position": {
+            "displayName": "Center",
+            "abbreviation": "C"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "3",
+          "headshot": {
+            "href": "https://img.example.com/headshots/6202003.png"
+          }
+        },
+        {
+          "id": "6202004",
+          "fullName": "Devonte Sallis",
+          "displayName": "Devonte Sallis",
+          "shortName": "D. Sallis",
+          "position": {
+            "displayName": "Shooting Guard",
+            "abbreviation": "SG"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [],
+          "jersey": "15",
+          "headshot": {
+            "href": "https://img.example.com/headshots/6202004.png"
+          }
+        },
+        {
+          "id": "6202005",
+          "fullName": "Rasheed Oyelaran",
+          "displayName": "Rasheed Oyelaran",
+          "shortName": "R. Oyelaran",
+          "position": {
+            "displayName": "Power Forward",
+            "abbreviation": "PF"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [
+            {
+              "status": "Day-To-Day"
+            }
+          ],
+          "jersey": "28",
+          "headshot": {
+            "href": "https://img.example.com/headshots/6202005.png"
+          }
+        },
+        {
+          "id": "6202006",
+          "fullName": "Nolan Brierley",
+          "displayName": "Nolan Brierley",
+          "shortName": "N. Brierley",
+          "position": {
+            "displayName": "Shooting Guard",
+            "abbreviation": "SG"
+          },
+          "status": {
+            "type": "active"
+          },
+          "injuries": [
+            {
+              "status": "Out"
+            }
+          ],
+          "jersey": "5",
+          "headshot": {
+            "href": "https://img.example.com/headshots/6202006.png"
+          }
+        }
+      ],
+      "coach": [
+        {
+          "id": "9200013",
+          "firstName": "Warren",
+          "lastName": "Habersham"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,314 @@
+{
+  "_about": "Test fixture bundle for the offline dry run and the tests: ESPN-shaped responses keyed by the URL the worker asks for. Team ids, names and colours are ESPN's; every athlete and coach is FICTIONAL test data; photo URLs use example.com.",
+  "name": "f1-season-opener",
+  "now": "2027-03-12T09:00:00Z",
+  "competition": "F1",
+  "hours": 72,
+  "f1": {
+    "season": "2027",
+    "constructors": {
+      "106842": {
+        "name": "Ferrari",
+        "primaryHex": "#DC0000",
+        "source": "espn constructor colour"
+      },
+      "106892": {
+        "name": "McLaren",
+        "primaryHex": "#FF8700",
+        "source": "espn constructor colour"
+      },
+      "106893": {
+        "name": "Mercedes",
+        "primaryHex": "#00D2BE",
+        "source": "espn constructor colour"
+      },
+      "106921": {
+        "name": "Red Bull",
+        "primaryHex": "#00327D",
+        "source": "espn constructor colour"
+      }
+    }
+  },
+  "responses": {
+    "https://site.api.espn.com/apis/site/v2/sports/racing/f1/scoreboard?dates=20270311-20270316": {
+      "leagues": [
+        {
+          "id": "2030",
+          "slug": "f1",
+          "season": {
+            "year": 2027,
+            "displayName": "2027"
+          }
+        }
+      ],
+      "events": [
+        {
+          "id": "600070001",
+          "date": "2027-03-12T01:30Z",
+          "circuit": {
+            "id": "4211",
+            "fullName": "Albert Park Grand Prix Circuit",
+            "address": {
+              "city": "Melbourne",
+              "country": "Australia"
+            }
+          },
+          "competitions": [
+            {
+              "id": "600070002",
+              "date": "2027-03-12T01:30Z",
+              "type": {
+                "abbreviation": "FP1"
+              },
+              "status": {
+                "type": {
+                  "state": "post"
+                }
+              }
+            },
+            {
+              "id": "600070004",
+              "date": "2027-03-13T05:00Z",
+              "type": {
+                "abbreviation": "Qual"
+              },
+              "status": {
+                "type": {
+                  "state": "pre"
+                }
+              }
+            },
+            {
+              "id": "600070005",
+              "date": "2027-03-14T04:00Z",
+              "type": {
+                "abbreviation": "Race"
+              },
+              "status": {
+                "type": {
+                  "state": "pre"
+                }
+              },
+              "competitors": [
+                {
+                  "id": "7301001",
+                  "order": 1
+                },
+                {
+                  "id": "7301002",
+                  "order": 2
+                },
+                {
+                  "id": "7301003",
+                  "order": 3
+                },
+                {
+                  "id": "7301004",
+                  "order": 4
+                },
+                {
+                  "id": "7301005",
+                  "order": 5
+                },
+                {
+                  "id": "7301006",
+                  "order": 6
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "https://site.api.espn.com/apis/v2/sports/racing/f1/standings": {
+      "children": [
+        {
+          "name": "Driver Standings",
+          "standings": {
+            "entries": [
+              {
+                "athlete": {
+                  "id": "7301001",
+                  "displayName": "Lukas Brenner",
+                  "shortName": "L. Brenner"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "athlete": {
+                  "id": "7301002",
+                  "displayName": "Rafael Montiel",
+                  "shortName": "R. Montiel"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "athlete": {
+                  "id": "7301003",
+                  "displayName": "Oliver Tennant",
+                  "shortName": "O. Tennant"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 3
+                  }
+                ]
+              },
+              {
+                "athlete": {
+                  "id": "7301004",
+                  "displayName": "Kenji Watanabe-Hart",
+                  "shortName": "K. Watanabe-Hart"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 4
+                  }
+                ]
+              },
+              {
+                "athlete": {
+                  "id": "7301005",
+                  "displayName": "Matteo Gallardo",
+                  "shortName": "M. Gallardo"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 5
+                  }
+                ]
+              },
+              {
+                "athlete": {
+                  "id": "7301006",
+                  "displayName": "Emil Sørensen",
+                  "shortName": "E. Sørensen"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 6
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "Constructor Standings",
+          "standings": {
+            "entries": [
+              {
+                "team": {
+                  "id": "106892",
+                  "displayName": "McLaren",
+                  "color": "FF8700"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "team": {
+                  "id": "106842",
+                  "displayName": "Ferrari",
+                  "color": "DC0000"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "team": {
+                  "id": "106893",
+                  "displayName": "Mercedes",
+                  "color": "00D2BE"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 3
+                  }
+                ]
+              },
+              {
+                "team": {
+                  "id": "106921",
+                  "displayName": "Red Bull",
+                  "color": "00327D"
+                },
+                "stats": [
+                  {
+                    "name": "rank",
+                    "value": 4
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "https://sports.core.api.espn.com/v2/sports/racing/leagues/f1/events/600070001/competitions/600070005/competitors/7301001": {
+      "id": "7301001",
+      "vehicle": {
+        "manufacturer": "McLaren",
+        "teamColor": "FF8700"
+      }
+    },
+    "https://sports.core.api.espn.com/v2/sports/racing/leagues/f1/events/600070001/competitions/600070005/competitors/7301002": {
+      "id": "7301002",
+      "vehicle": {
+        "manufacturer": "Ferrari",
+        "teamColor": "DC0000"
+      }
+    },
+    "https://sports.core.api.espn.com/v2/sports/racing/leagues/f1/events/600070001/competitions/600070005/competitors/7301003": {
+      "id": "7301003",
+      "vehicle": {
+        "manufacturer": "McLaren",
+        "teamColor": "FF8700"
+      }
+    },
+    "https://sports.core.api.espn.com/v2/sports/racing/leagues/f1/events/600070001/competitions/600070005/competitors/7301004": {
+      "id": "7301004",
+      "vehicle": {
+        "manufacturer": "Mercedes",
+        "teamColor": "00D2BE"
+      }
+    },
+    "https://sports.core.api.espn.com/v2/sports/racing/leagues/f1/events/600070001/competitions/600070005/competitors/7301005": {
+      "id": "7301005",
+      "vehicle": {
+        "manufacturer": "Ferrari",
+        "teamColor": "DC0000"
+      }
+    },
+    "https://sports.core.api.espn.com/v2/sports/racing/leagues/f1/events/600070001/competitions/600070005/competitors/7301006": {
+      "id": "7301006",
+      "vehicle": {
+        "manufacturer": "Mercedes",
+        "teamColor": "00D2BE"
+      }
+    }
+  }
+}

@@ -1,0 +1,954 @@
+{
+  "_about": "Offline dry run of a test fixture bundle (npm run posters -- dry-run --input=test/fixtures/*.json). Athlete names are fictional test data; prompts never contain them.",
+  "bundle": "f1-season-opener",
+  "promptVersion": "p1",
+  "now": "2027-03-12T09:00:00Z",
+  "fixtures": [
+    {
+      "fixtureId": "600070001",
+      "competition": "F1",
+      "state": "pre",
+      "context": {
+        "season": "2027",
+        "sport": "F1",
+        "competitionId": "f1",
+        "competitionName": "Formula 1",
+        "trophyDescription": "sculpted silver winner's trophy with a sweeping flame-like body",
+        "fixtureId": "600070001",
+        "kickoff": "2027-03-14T04:00:00Z",
+        "sideA": {
+          "id": "106892",
+          "name": "McLaren",
+          "abbr": "MCL",
+          "primaryColorName": "papaya orange",
+          "primaryHex": "#FF8700",
+          "secondaryHex": "#FFFFFF",
+          "kit": {
+            "kitId": "106892-2027-home",
+            "type": "home",
+            "primaryHex": "#FF8700",
+            "secondaryHex": "#FFFFFF",
+            "colorName": "papaya orange",
+            "description": "papaya orange livery with white accents"
+          },
+          "athletes": [
+            {
+              "id": "espn:7301001",
+              "fullName": "Lukas Brenner",
+              "shortName": "L. Brenner",
+              "teamId": "106892",
+              "teamName": "McLaren",
+              "role": "LEAD",
+              "photoUrl": "https://a.espncdn.com/i/headshots/rpm/players/full/7301001.png"
+            },
+            {
+              "id": "espn:7301003",
+              "fullName": "Oliver Tennant",
+              "shortName": "O. Tennant",
+              "teamId": "106892",
+              "teamName": "McLaren",
+              "role": "SUPPORT",
+              "photoUrl": "https://a.espncdn.com/i/headshots/rpm/players/full/7301003.png"
+            }
+          ]
+        },
+        "sideB": {
+          "id": "106842",
+          "name": "Ferrari",
+          "abbr": "FER",
+          "primaryColorName": "red",
+          "primaryHex": "#DC0000",
+          "secondaryHex": "#FFFFFF",
+          "kit": {
+            "kitId": "106842-2027-home",
+            "type": "home",
+            "primaryHex": "#DC0000",
+            "secondaryHex": "#FFFFFF",
+            "colorName": "red",
+            "description": "red livery with white accents"
+          },
+          "athletes": [
+            {
+              "id": "espn:7301002",
+              "fullName": "Rafael Montiel",
+              "shortName": "R. Montiel",
+              "teamId": "106842",
+              "teamName": "Ferrari",
+              "role": "LEAD",
+              "photoUrl": "https://a.espncdn.com/i/headshots/rpm/players/full/7301002.png"
+            },
+            {
+              "id": "espn:7301005",
+              "fullName": "Matteo Gallardo",
+              "shortName": "M. Gallardo",
+              "teamId": "106842",
+              "teamName": "Ferrari",
+              "role": "SUPPORT",
+              "photoUrl": "https://a.espncdn.com/i/headshots/rpm/players/full/7301005.png"
+            }
+          ]
+        },
+        "venue": {
+          "name": "Albert Park Grand Prix Circuit",
+          "city": "Melbourne",
+          "nightAerialDescription": "a floodlit motor-racing circuit seen from high above at night, a ribbon of lit asphalt curving between dark run-off areas and empty grandstands near city lights"
+        }
+      },
+      "kitDecision": {
+        "deltaE": 27.72,
+        "homeVsAwayHome": 27.72,
+        "reason": "constructor liveries"
+      },
+      "themes": [
+        {
+          "theme": "SPLIT_PANEL_CHIAROSCURO",
+          "aspectRatio": "4:5",
+          "cacheKey": "2027_SPLIT_PANEL_CHIAROSCURO_F1_600070001_106892-2027-home_106842-2027-home_9454104ee4_p1",
+          "athletes": {
+            "sideA": [
+              "espn:7301001 LEAD",
+              "espn:7301003 SUPPORT"
+            ],
+            "sideB": [
+              "espn:7301002 LEAD",
+              "espn:7301005 SUPPORT"
+            ]
+          },
+          "prompt": "Vertical 4:5 poster background plate: an empty, people-free set for a motor-racing matchup.\nDivide the frame into five equal vertical columns. Columns one and two (the left 40%) are a rich papaya orange (#FF8700) colour field cut by dark angular streaks and torn shadow edges, with faint white (#FFFFFF) glints.\nColumn three, the central spine (40-60% across), is an empty smooth midnight-navy (#0B1530) gradient with nothing in it.\nColumns four and five (the right 40%) are a rich red (#DC0000) colour field cut by the same dark angular streaks, with faint white (#FFFFFF) glints.\nDeep chiaroscuro lighting: one strong light from above, heavy shadow pooling at the column edges and corners, glowing highlights on the colour fields.\nA luminous soft mist band glows across the full width between 64% and 73% of the height, blending the columns together.\nBelow it, from 72% down to the bottom edge: a floodlit motor-racing circuit seen from high above at night, a ribbon of lit asphalt curving between dark run-off areas and empty grandstands near city lights, rendered moody and slightly desaturated so it reads as a distant backdrop.\nFine film grain over everything. The top edge stays clean and dark.\nPhoto areas: keep x 0-20%, y 4-70%; x 20-40%, y 4-70%; x 60-80%, y 4-70%; x 80-100%, y 4-70% darker, simpler and completely empty, because real photographs are composited there later by the app. Keep plain and free of any detail: central spine, empty midnight-navy gradient (x 40-60%, y 0-70%); top edge (y 0-4%).\nGLOBAL LOCK: output pure flat, front-facing, full-bleed artwork only: no mock-ups, frames, borders or device screens, and no photo of a printed poster. ZERO text: no letters, words, numbers, dates, times, team names, scores, competition logos, channel badges, social handles, sponsors, crests, badges, logos or watermarks anywhere. ZERO people: no faces, heads, bodies, hands, silhouettes, players, referees, fans or crowds; the scene is an empty set; portraits are added later by the app. Keep the named safe zones clean: central spine, empty midnight-navy gradient (x 40-60%, y 0-70%); top edge (y 0-4%); the photo areas listed above.",
+          "negative": "people, person, man, woman, child, face, head, body, hands, silhouette, player, athlete, referee, fan, crowd, portrait, text, letters, words, numbers, digits, typography, caption, title, logo, crest, badge, emblem, watermark, signature, sponsor, trademark, mock-up, frame, border, device screen, printed poster",
+          "zones": [
+            {
+              "id": "A0",
+              "kind": "portrait",
+              "x0": 0,
+              "x1": 0.2,
+              "y0": 0.04,
+              "y1": 0.7,
+              "label": "column 1 portrait (side A lead)"
+            },
+            {
+              "id": "A1",
+              "kind": "portrait",
+              "x0": 0.2,
+              "x1": 0.4,
+              "y0": 0.04,
+              "y1": 0.7,
+              "label": "column 2 portrait (side A support)"
+            },
+            {
+              "id": "spine",
+              "kind": "clean",
+              "x0": 0.4,
+              "x1": 0.6,
+              "y0": 0,
+              "y1": 0.7,
+              "label": "central spine, empty midnight-navy gradient"
+            },
+            {
+              "id": "B0",
+              "kind": "portrait",
+              "x0": 0.6,
+              "x1": 0.8,
+              "y0": 0.04,
+              "y1": 0.7,
+              "label": "column 4 portrait (side B lead)"
+            },
+            {
+              "id": "B1",
+              "kind": "portrait",
+              "x0": 0.8,
+              "x1": 1,
+              "y0": 0.04,
+              "y1": 0.7,
+              "label": "column 5 portrait (side B support)"
+            },
+            {
+              "id": "top",
+              "kind": "clean",
+              "x0": 0,
+              "x1": 1,
+              "y0": 0,
+              "y1": 0.04,
+              "label": "top edge"
+            },
+            {
+              "id": "mist",
+              "kind": "feature",
+              "x0": 0,
+              "x1": 1,
+              "y0": 0.64,
+              "y1": 0.73,
+              "label": "luminous mist band"
+            },
+            {
+              "id": "venue",
+              "kind": "feature",
+              "x0": 0,
+              "x1": 1,
+              "y0": 0.72,
+              "y1": 1,
+              "label": "night venue aerial"
+            }
+          ],
+          "referenceImages": []
+        },
+        {
+          "theme": "SPLIT_GRUNGE_PROFILE",
+          "aspectRatio": "4:5",
+          "cacheKey": "2027_SPLIT_GRUNGE_PROFILE_F1_600070001_106892-2027-home_106842-2027-home_fbb0d175ff_p1",
+          "athletes": {
+            "sideA": [
+              "espn:7301001 LEAD"
+            ],
+            "sideB": [
+              "espn:7301002 LEAD"
+            ]
+          },
+          "prompt": "Vertical 4:5 poster background plate: an empty, people-free set for a motor-racing matchup.\nSplit exactly 50/50 down the middle. The left half is a distressed, peeling concrete wall tinted papaya orange (#FF8700): flaking paint layers, scuffs, stains and hairline cracks, lit from the upper left.\nThe right half is the same distressed, peeling concrete tinted red (#DC0000), lit from the upper right.\nThe halves meet at a jagged, cracked vertical seam down the centre, its chipped edges catching a thin rim of light.\nAround the centre (40-60% across, 30-56% down) the wall stays smooth and calm with no marks.\nThe bottom 22% falls into a heavy dark vignette; the four corners stay simple and clean.\nPhoto areas: keep x 0-50%, y 4-78%; x 50-100%, y 4-78% darker, simpler and completely empty, because real photographs are composited there later by the app. Keep plain and free of any detail: small centre area (x 40-60%, y 30-56%); dark bottom vignette (y 78-100%); top-left corner (x 0-14%, y 0-8%); top-right corner (x 86-100%, y 0-8%).\nGLOBAL LOCK: output pure flat, front-facing, full-bleed artwork only: no mock-ups, frames, borders or device screens, and no photo of a printed poster. ZERO text: no letters, words, numbers, dates, times, team names, scores, competition logos, channel badges, social handles, sponsors, crests, badges, logos or watermarks anywhere. ZERO people: no faces, heads, bodies, hands, silhouettes, players, referees, fans or crowds; the scene is an empty set; portraits are added later by the app. Keep the named safe zones clean: small centre area (x 40-60%, y 30-56%); dark bottom vignette (y 78-100%); top-left corner (x 0-14%, y 0-8%); top-right corner (x 86-100%, y 0-8%); the photo areas listed above.",
+          "negative": "people, person, man, woman, child, face, head, body, hands, silhouette, player, athlete, referee, fan, crowd, portrait, text, letters, words, numbers, digits, typography, caption, title, logo, crest, badge, emblem, watermark, signature, sponsor, trademark, mock-up, frame, border, device screen, printed poster",
+          "zones": [
+            {
+              "id": "A0",
+              "kind": "portrait",
+              "x0": 0,
+              "x1": 0.5,
+              "y0": 0.04,
+              "y1": 0.78,
+              "label": "left half portrait"
+            },
+            {
+              "id": "B0",
+              "kind": "portrait",
+              "x0": 0.5,
+              "x1": 1,
+              "y0": 0.04,
+              "y1": 0.78,
+              "label": "right half portrait"
+            },
+            {
+              "id": "emblem",
+              "kind": "clean",
+              "x0": 0.4,
+              "x1": 0.6,
+              "y0": 0.3,
+              "y1": 0.56,
+              "label": "small centre area",
+              "use": "emblem"
+            },
+            {
+              "id": "footer",
+              "kind": "clean",
+              "x0": 0,
+              "x1": 1,
+              "y0": 0.78,
+              "y1": 1,
+              "label": "dark bottom vignette",
+              "use": "footer"
+            },
+            {
+              "id": "cornerTL",
+              "kind": "clean",
+              "x0": 0,
+              "x1": 0.14,
+              "y0": 0,
+              "y1": 0.08,
+              "label": "top-left corner"
+            },
+            {
+              "id": "cornerTR",
+              "kind": "clean",
+              "x0": 0.86,
+              "x1": 1,
+              "y0": 0,
+              "y1": 0.08,
+              "label": "top-right corner"
+            },
+            {
+              "id": "seam",
+              "kind": "feature",
+              "x0": 0.49,
+              "x1": 0.51,
+              "y0": 0,
+              "y1": 1,
+              "label": "cracked seam at the centre"
+            }
+          ],
+          "referenceImages": []
+        },
+        {
+          "theme": "MONOCHROME_FACEOFF",
+          "aspectRatio": "2:3",
+          "cacheKey": "2027_MONOCHROME_FACEOFF_F1_600070001_106892-2027-home_106842-2027-home_9454104ee4_p1",
+          "athletes": {
+            "sideA": [
+              "espn:7301001 LEAD",
+              "espn:7301003 SUPPORT"
+            ],
+            "sideB": [
+              "espn:7301002 LEAD",
+              "espn:7301005 SUPPORT"
+            ]
+          },
+          "prompt": "Tall 2:3 poster background plate: an empty, people-free set for a motor-racing matchup.\nDesaturated charcoal monochrome throughout. A burnt-amber rim haze glows along the far left and far right edges as if lit from behind, and a sepia-amber mist drifts through the upper two thirds.\nOnly the faintest hint of papaya orange (#FF8700) lives in the left haze and of red (#DC0000) in the right haze, both kept very muted.\nThe outer edges are a torn, ragged charcoal vignette with paper-tear texture.\nA narrow dark corridor runs down the exact centre (48-52% across), the darkest vertical strip of the frame.\nThe lower 30% is deep shadowed negative space, smooth and nearly black, with a faint warm ground haze.\nFine grain, soft cinematic contrast.\nPhoto areas: keep x 0-46%, y 6-70%; x 54-100%, y 6-70%; x 20-44%, y 10-52%; x 56-80%, y 10-52% darker, simpler and completely empty, because real photographs are composited there later by the app. Keep plain and free of any detail: dark centre corridor (x 48-52%); lower shadowed negative space (y 70-100%).\nGLOBAL LOCK: output pure flat, front-facing, full-bleed artwork only: no mock-ups, frames, borders or device screens, and no photo of a printed poster. ZERO text: no letters, words, numbers, dates, times, team names, scores, competition logos, channel badges, social handles, sponsors, crests, badges, logos or watermarks anywhere. ZERO people: no faces, heads, bodies, hands, silhouettes, players, referees, fans or crowds; the scene is an empty set; portraits are added later by the app. Keep the named safe zones clean: dark centre corridor (x 48-52%); lower shadowed negative space (y 70-100%); the photo areas listed above.",
+          "negative": "people, person, man, woman, child, face, head, body, hands, silhouette, player, athlete, referee, fan, crowd, portrait, text, letters, words, numbers, digits, typography, caption, title, logo, crest, badge, emblem, watermark, signature, sponsor, trademark, mock-up, frame, border, device screen, printed poster",
+          "zones": [
+            {
+              "id": "A0",
+              "kind": "portrait",
+              "x0": -0.08,
+              "x1": 0.46,
+              "y0": 0.06,
+              "y1": 0.7,
+              "label": "giant left portrait at the edge"
+            },
+            {
+              "id": "B0",
+              "kind": "portrait",
+              "x0": 0.54,
+              "x1": 1.08,
+              "y0": 0.06,
+              "y1": 0.7,
+              "label": "giant right portrait at the edge"
+            },
+            {
+              "id": "A1",
+              "kind": "portrait",
+              "x0": 0.2,
+              "x1": 0.44,
+              "y0": 0.1,
+              "y1": 0.52,
+              "label": "faint left background portrait"
+            },
+            {
+              "id": "B1",
+              "kind": "portrait",
+              "x0": 0.56,
+              "x1": 0.8,
+              "y0": 0.1,
+              "y1": 0.52,
+              "label": "faint right background portrait"
+            },
+            {
+              "id": "corridor",
+              "kind": "clean",
+              "x0": 0.48,
+              "x1": 0.52,
+              "y0": 0,
+              "y1": 1,
+              "label": "dark centre corridor"
+            },
+            {
+              "id": "lower",
+              "kind": "clean",
+              "x0": 0,
+              "x1": 1,
+              "y0": 0.7,
+              "y1": 1,
+              "label": "lower shadowed negative space",
+              "use": "title and venue"
+            }
+          ],
+          "referenceImages": []
+        },
+        {
+          "theme": "EDITORIAL_CHESTERFIELD",
+          "aspectRatio": "4:5",
+          "cacheKey": "2027_EDITORIAL_CHESTERFIELD_F1_600070001_106892-2027-home_106842-2027-home_fbb0d175ff_p1",
+          "athletes": {
+            "sideA": [
+              "espn:7301001 LEAD"
+            ],
+            "sideB": [
+              "espn:7301002 LEAD"
+            ]
+          },
+          "prompt": "Vertical 4:5 editorial studio photograph of an empty, people-free set for a motor-racing matchup.\nBackground: an off-white cracked plaster wall (#F2F0EC) with fine hairline cracks and soft daylight; the top 48% of the frame is empty plain plaster wall with nothing on it.\nFloor: pale polished concrete with a soft contact shadow.\nIn the lower part of the frame (58-96% down) one long deep-buttoned tufted Chesterfield sofa stands straight on, centred, split exactly 50/50: the left half upholstered in distressed papaya orange (#FF8700) leather with worn creases, the right half in distressed red (#DC0000) leather, meeting at a clean vertical seam at the centre.\nRolled arms and nailhead trim; the sofa is completely empty.\nThe wall directly above each half of the sofa stays clear: no pictures, lamps, plants or objects.\nSoft overhead gallery lighting, gentle shadows, quiet minimal composition, fine photographic grain.\nPhoto areas: keep x 6-48%, y 30-86%; x 52-94%, y 30-86% darker, simpler and completely empty, because real photographs are composited there later by the app. Keep plain and free of any detail: empty plaster wall (y 0-48%).\nGLOBAL LOCK: output pure flat, front-facing, full-bleed artwork only: no mock-ups, frames, borders or device screens, and no photo of a printed poster. ZERO text: no letters, words, numbers, dates, times, team names, scores, competition logos, channel badges, social handles, sponsors, crests, badges, logos or watermarks anywhere. ZERO people: no faces, heads, bodies, hands, silhouettes, players, referees, fans or crowds; the scene is an empty set; portraits are added later by the app. Keep the named safe zones clean: empty plaster wall (y 0-48%); the photo areas listed above.",
+          "negative": "people, person, man, woman, child, face, head, body, hands, silhouette, player, athlete, referee, fan, crowd, portrait, text, letters, words, numbers, digits, typography, caption, title, logo, crest, badge, emblem, watermark, signature, sponsor, trademark, mock-up, frame, border, device screen, printed poster",
+          "zones": [
+            {
+              "id": "header",
+              "kind": "clean",
+              "x0": 0,
+              "x1": 1,
+              "y0": 0,
+              "y1": 0.48,
+              "label": "empty plaster wall",
+              "use": "header"
+            },
+            {
+              "id": "A0",
+              "kind": "portrait",
+              "x0": 0.06,
+              "x1": 0.48,
+              "y0": 0.3,
+              "y1": 0.86,
+              "label": "standing behind the left half of the sofa"
+            },
+            {
+              "id": "B0",
+              "kind": "portrait",
+              "x0": 0.52,
+              "x1": 0.94,
+              "y0": 0.3,
+              "y1": 0.86,
+              "label": "standing behind the right half of the sofa"
+            },
+            {
+              "id": "sofa",
+              "kind": "feature",
+              "x0": 0.04,
+              "x1": 0.96,
+              "y0": 0.58,
+              "y1": 0.96,
+              "label": "split Chesterfield sofa"
+            }
+          ],
+          "referenceImages": []
+        },
+        {
+          "theme": "WPAP_POP_ART",
+          "aspectRatio": "4:5",
+          "cacheKey": "2027_WPAP_POP_ART_F1_600070001_106892-2027-home_106842-2027-home_9454104ee4_p1",
+          "athletes": {
+            "sideA": [
+              "espn:7301001 LEAD",
+              "espn:7301003 SUPPORT"
+            ],
+            "sideB": [
+              "espn:7301002 LEAD",
+              "espn:7301005 SUPPORT"
+            ]
+          },
+          "prompt": "Vertical 4:5 pop-art poster background plate in the faceted WPAP style (flat colour polygons with hard geometric edges): an empty, people-free composition for a motor-racing matchup.\nOn the left, a burst of faceted polygon shards in papaya orange (#FF8700) tones from light to deep shadow with white (#FFFFFF) accents; on the right, a matching burst in red (#DC0000) tones with white (#FFFFFF) accents.\nCrisp white diagonal lightning-bolt dividers zig-zag between the two bursts.\nAt the centre (38-62% across, 30-76% down) stands a faceted geometric trophy-like centrepiece: a sculpted silver winner's trophy with a sweeping flame-like body, built from flat gold and silver facets, completely unmarked.\nA plain dark navy wedge points down from the top centre (the top 16%).\nThe bottom band (86-100% down) is a clean flat dark strip.\nThe left and right stacks (0-40% and 60-100% across, 16-84% down) use larger, calmer facets.\nPhoto areas: keep x 0-40%, y 16-40%; x 0-40%, y 30-54%; x 0-40%, y 44-68%; x 0-40%, y 58-84%; x 60-100%, y 16-40%; x 60-100%, y 30-54%; x 60-100%, y 44-68%; x 60-100%, y 58-84% darker, simpler and completely empty, because real photographs are composited there later by the app. Keep plain and free of any detail: dark wedge at the top centre (x 25-75%, y 0-16%); bottom band (y 86-100%).\nGLOBAL LOCK: output pure flat, front-facing, full-bleed artwork only: no mock-ups, frames, borders or device screens, and no photo of a printed poster. ZERO text: no letters, words, numbers, dates, times, team names, scores, competition logos, channel badges, social handles, sponsors, crests, badges, logos or watermarks anywhere. ZERO people: no faces, heads, bodies, hands, silhouettes, players, referees, fans or crowds; the scene is an empty set; portraits are added later by the app. Keep the named safe zones clean: dark wedge at the top centre (x 25-75%, y 0-16%); bottom band (y 86-100%); the photo areas listed above.",
+          "negative": "people, person, man, woman, child, face, head, body, hands, silhouette, player, athlete, referee, fan, crowd, portrait, text, letters, words, numbers, digits, typography, caption, title, logo, crest, badge, emblem, watermark, signature, sponsor, trademark, mock-up, frame, border, device screen, printed poster",
+          "zones": [
+            {
+              "id": "A0",
+              "kind": "portrait",
+              "x0": 0,
+              "x1": 0.4,
+              "y0": 0.16,
+              "y1": 0.4,
+              "label": "left stack slot 1"
+            },
+            {
+              "id": "A1",
+              "kind": "portrait",
+              "x0": 0,
+              "x1": 0.4,
+              "y0": 0.3,
+              "y1": 0.54,
+              "label": "left stack slot 2"
+            },
+            {
+              "id": "A2",
+              "kind": "portrait",
+              "x0": 0,
+              "x1": 0.4,
+              "y0": 0.44,
+              "y1": 0.68,
+              "label": "left stack slot 3"
+            },
+            {
+              "id": "A3",
+              "kind": "portrait",
+              "x0": 0,
+              "x1": 0.4,
+              "y0": 0.58,
+              "y1": 0.84,
+              "label": "left stack slot 4"
+            },
+            {
+              "id": "B0",
+              "kind": "portrait",
+              "x0": 0.6,
+              "x1": 1,
+              "y0": 0.16,
+              "y1": 0.4,
+              "label": "right stack slot 1"
+            },
+            {
+              "id": "B1",
+              "kind": "portrait",
+              "x0": 0.6,
+              "x1": 1,
+              "y0": 0.3,
+              "y1": 0.54,
+              "label": "right stack slot 2"
+            },
+            {
+              "id": "B2",
+              "kind": "portrait",
+              "x0": 0.6,
+              "x1": 1,
+              "y0": 0.44,
+              "y1": 0.68,
+              "label": "right stack slot 3"
+            },
+            {
+              "id": "B3",
+              "kind": "portrait",
+              "x0": 0.6,
+              "x1": 1,
+              "y0": 0.58,
+              "y1": 0.84,
+              "label": "right stack slot 4"
+            },
+            {
+              "id": "trophy",
+              "kind": "feature",
+              "x0": 0.38,
+              "x1": 0.62,
+              "y0": 0.3,
+              "y1": 0.76,
+              "label": "faceted trophy-like centrepiece"
+            },
+            {
+              "id": "title",
+              "kind": "clean",
+              "x0": 0.25,
+              "x1": 0.75,
+              "y0": 0,
+              "y1": 0.16,
+              "label": "dark wedge at the top centre",
+              "use": "title"
+            },
+            {
+              "id": "bar",
+              "kind": "clean",
+              "x0": 0,
+              "x1": 1,
+              "y0": 0.86,
+              "y1": 1,
+              "label": "bottom band",
+              "use": "fixture bar"
+            }
+          ],
+          "referenceImages": []
+        },
+        {
+          "theme": "BROADCAST_CHEVRON",
+          "aspectRatio": "4:5",
+          "cacheKey": "2027_BROADCAST_CHEVRON_F1_600070001_106892-2027-home_106842-2027-home_fbb0d175ff_p1",
+          "athletes": {
+            "sideA": [
+              "espn:7301001 LEAD"
+            ],
+            "sideB": [
+              "espn:7301002 LEAD"
+            ]
+          },
+          "prompt": "Vertical 4:5 sports-broadcast poster background plate: an empty, people-free set for a motor-racing matchup.\nA single tall vertical light beam runs down the exact centre, white-hot at its core, fringed with papaya orange (#FF8700) on its left edge and red (#DC0000) on its right edge.\nStacked glowing diagonal chevrons point inward toward the beam: papaya orange (#FF8700) chevrons layered on the left half, red (#DC0000) chevrons on the right half, with depth, soft bloom and light streaks.\nLow in the frame, distant trackside floodlights and low track haze; the lower 30% (70-100% down) darkens into smooth deep shadow.\nGlossy broadcast-graphics finish, subtle grain.\nPhoto areas: keep x 0-50%, y 6-70%; x 50-100%, y 6-70% darker, simpler and completely empty, because real photographs are composited there later by the app. Keep plain and free of any detail: dark lower band (y 70-100%).\nGLOBAL LOCK: output pure flat, front-facing, full-bleed artwork only: no mock-ups, frames, borders or device screens, and no photo of a printed poster. ZERO text: no letters, words, numbers, dates, times, team names, scores, competition logos, channel badges, social handles, sponsors, crests, badges, logos or watermarks anywhere. ZERO people: no faces, heads, bodies, hands, silhouettes, players, referees, fans or crowds; the scene is an empty set; portraits are added later by the app. Keep the named safe zones clean: dark lower band (y 70-100%); the photo areas listed above.",
+          "negative": "people, person, man, woman, child, face, head, body, hands, silhouette, player, athlete, referee, fan, crowd, portrait, text, letters, words, numbers, digits, typography, caption, title, logo, crest, badge, emblem, watermark, signature, sponsor, trademark, mock-up, frame, border, device screen, printed poster",
+          "zones": [
+            {
+              "id": "beam",
+              "kind": "feature",
+              "x0": 0.47,
+              "x1": 0.53,
+              "y0": 0,
+              "y1": 1,
+              "label": "vertical light beam at the centre"
+            },
+            {
+              "id": "A0",
+              "kind": "portrait",
+              "x0": 0,
+              "x1": 0.5,
+              "y0": 0.06,
+              "y1": 0.7,
+              "label": "left portrait"
+            },
+            {
+              "id": "B0",
+              "kind": "portrait",
+              "x0": 0.5,
+              "x1": 1,
+              "y0": 0.06,
+              "y1": 0.7,
+              "label": "right portrait"
+            },
+            {
+              "id": "lower",
+              "kind": "clean",
+              "x0": 0,
+              "x1": 1,
+              "y0": 0.7,
+              "y1": 1,
+              "label": "dark lower band",
+              "use": "team-code lockup, live badge, footer"
+            }
+          ],
+          "referenceImages": []
+        },
+        {
+          "theme": "NEON_ENERGY_BEAM",
+          "aspectRatio": "4:5",
+          "cacheKey": "2027_NEON_ENERGY_BEAM_F1_600070001_106892-2027-home_106842-2027-home_fbb0d175ff_p1",
+          "athletes": {
+            "sideA": [
+              "espn:7301001 LEAD"
+            ],
+            "sideB": [
+              "espn:7301002 LEAD"
+            ]
+          },
+          "prompt": "Vertical 4:5 poster background plate: a dark obsidian studio with a glossy black floor, an empty, people-free set for a motor-racing matchup.\nA crackling electric neon energy beam runs down the centre, shifting from papaya orange (#FF8700) on its left side to red (#DC0000) on its right side, throwing electric sparks and tiny flying embers.\nAngled brushed-metal border accents frame the left and right edges, rim-lit with papaya orange (#FF8700) light on the left and red (#DC0000) light on the right.\nThe top 12% and the bottom 22% stay dark and clean. Nothing else is in the room.\nPhoto areas: keep x 2-50%, y 12-78%; x 50-98%, y 12-78% darker, simpler and completely empty, because real photographs are composited there later by the app. Keep plain and free of any detail: top band (y 0-12%); bottom band (y 78-100%).\nGLOBAL LOCK: output pure flat, front-facing, full-bleed artwork only: no mock-ups, frames, borders or device screens, and no photo of a printed poster. ZERO text: no letters, words, numbers, dates, times, team names, scores, competition logos, channel badges, social handles, sponsors, crests, badges, logos or watermarks anywhere. ZERO people: no faces, heads, bodies, hands, silhouettes, players, referees, fans or crowds; the scene is an empty set; portraits are added later by the app. Keep the named safe zones clean: top band (y 0-12%); bottom band (y 78-100%); the photo areas listed above.",
+          "negative": "people, person, man, woman, child, face, head, body, hands, silhouette, player, athlete, referee, fan, crowd, portrait, text, letters, words, numbers, digits, typography, caption, title, logo, crest, badge, emblem, watermark, signature, sponsor, trademark, mock-up, frame, border, device screen, printed poster",
+          "zones": [
+            {
+              "id": "beam",
+              "kind": "feature",
+              "x0": 0.47,
+              "x1": 0.53,
+              "y0": 0,
+              "y1": 1,
+              "label": "neon energy beam at the centre"
+            },
+            {
+              "id": "A0",
+              "kind": "portrait",
+              "x0": 0.02,
+              "x1": 0.5,
+              "y0": 0.12,
+              "y1": 0.78,
+              "label": "left portrait"
+            },
+            {
+              "id": "B0",
+              "kind": "portrait",
+              "x0": 0.5,
+              "x1": 0.98,
+              "y0": 0.12,
+              "y1": 0.78,
+              "label": "right portrait"
+            },
+            {
+              "id": "top",
+              "kind": "clean",
+              "x0": 0,
+              "x1": 1,
+              "y0": 0,
+              "y1": 0.12,
+              "label": "top band"
+            },
+            {
+              "id": "bottom",
+              "kind": "clean",
+              "x0": 0,
+              "x1": 1,
+              "y0": 0.78,
+              "y1": 1,
+              "label": "bottom band"
+            }
+          ],
+          "referenceImages": []
+        },
+        {
+          "theme": "BOKEH_TIERED_COLLAGE",
+          "aspectRatio": "4:5",
+          "cacheKey": "2027_BOKEH_TIERED_COLLAGE_F1_600070001_106892-2027-home_106842-2027-home_9454104ee4_p1",
+          "athletes": {
+            "sideA": [
+              "espn:7301001 LEAD",
+              "espn:7301003 SUPPORT"
+            ],
+            "sideB": [
+              "espn:7301002 LEAD",
+              "espn:7301005 SUPPORT"
+            ]
+          },
+          "prompt": "Vertical 4:5 poster background plate: a dreamy night circuit floodlight bokeh scene, an empty, people-free set for a motor-racing matchup.\nLarge soft out-of-focus floodlight discs and circular bokeh in papaya orange (#FF8700) tones fill the left half; the same bokeh in red (#DC0000) tones fills the right half; they blend through soft atmospheric haze in the middle.\nLayered depth like three tiers of light, the largest and softest discs nearest the viewer.\nThe bottom 22% falls into a dark vignette.\nPhoto areas: keep x 0-48%, y 30-78%; x 6-38%, y 16-50%; x 16-42%, y 4-36%; x 52-100%, y 30-78%; x 62-94%, y 16-50%; x 58-84%, y 4-36% darker, simpler and completely empty, because real photographs are composited there later by the app. Keep plain and free of any detail: bottom dark vignette (y 78-100%).\nGLOBAL LOCK: output pure flat, front-facing, full-bleed artwork only: no mock-ups, frames, borders or device screens, and no photo of a printed poster. ZERO text: no letters, words, numbers, dates, times, team names, scores, competition logos, channel badges, social handles, sponsors, crests, badges, logos or watermarks anywhere. ZERO people: no faces, heads, bodies, hands, silhouettes, players, referees, fans or crowds; the scene is an empty set; portraits are added later by the app. Keep the named safe zones clean: bottom dark vignette (y 78-100%); the photo areas listed above.",
+          "negative": "people, person, man, woman, child, face, head, body, hands, silhouette, player, athlete, referee, fan, crowd, portrait, text, letters, words, numbers, digits, typography, caption, title, logo, crest, badge, emblem, watermark, signature, sponsor, trademark, mock-up, frame, border, device screen, printed poster",
+          "zones": [
+            {
+              "id": "A0",
+              "kind": "portrait",
+              "x0": 0,
+              "x1": 0.48,
+              "y0": 0.3,
+              "y1": 0.78,
+              "label": "left front portrait"
+            },
+            {
+              "id": "A1",
+              "kind": "portrait",
+              "x0": 0.06,
+              "x1": 0.38,
+              "y0": 0.16,
+              "y1": 0.5,
+              "label": "left middle portrait"
+            },
+            {
+              "id": "A2",
+              "kind": "portrait",
+              "x0": 0.16,
+              "x1": 0.42,
+              "y0": 0.04,
+              "y1": 0.36,
+              "label": "left back portrait"
+            },
+            {
+              "id": "B0",
+              "kind": "portrait",
+              "x0": 0.52,
+              "x1": 1,
+              "y0": 0.3,
+              "y1": 0.78,
+              "label": "right front portrait"
+            },
+            {
+              "id": "B1",
+              "kind": "portrait",
+              "x0": 0.62,
+              "x1": 0.94,
+              "y0": 0.16,
+              "y1": 0.5,
+              "label": "right middle portrait"
+            },
+            {
+              "id": "B2",
+              "kind": "portrait",
+              "x0": 0.58,
+              "x1": 0.84,
+              "y0": 0.04,
+              "y1": 0.36,
+              "label": "right back portrait"
+            },
+            {
+              "id": "bottom",
+              "kind": "clean",
+              "x0": 0,
+              "x1": 1,
+              "y0": 0.78,
+              "y1": 1,
+              "label": "bottom dark vignette"
+            }
+          ],
+          "referenceImages": []
+        },
+        {
+          "theme": "DIAGONAL_SIX_SLICE",
+          "aspectRatio": "4:5",
+          "cacheKey": "2027_DIAGONAL_SIX_SLICE_F1_600070001_106892-2027-home_106842-2027-home_9454104ee4_p1",
+          "athletes": {
+            "sideA": [
+              "espn:7301001 LEAD",
+              "espn:7301003 SUPPORT"
+            ],
+            "sideB": [
+              "espn:7301002 LEAD",
+              "espn:7301005 SUPPORT"
+            ]
+          },
+          "prompt": "Vertical 4:5 poster background plate: six slanted vertical studio panels across the width, each leaning the same way, separated by crisp narrow white diagonal strips; an empty, people-free set for a motor-racing matchup.\nPanels one to three (the left half) are dark studio backdrops washed with papaya orange (#FF8700) accent light; panels four to six (the right half) are washed with red (#DC0000) accent light.\nEach panel has its own soft spotlight gradient and subtle studio texture, darker toward its lower edge.\nBelow the panels, a small clean dark area at the bottom centre (84-94% down) stays plain.\nPhoto areas: keep x 0-17%, y 4-82%; x 17-33%, y 4-82%; x 33-50%, y 4-82%; x 50-67%, y 4-82%; x 67-83%, y 4-82%; x 83-100%, y 4-82% darker, simpler and completely empty, because real photographs are composited there later by the app. Keep plain and free of any detail: small bottom-centre area (x 36-64%, y 84-94%).\nGLOBAL LOCK: output pure flat, front-facing, full-bleed artwork only: no mock-ups, frames, borders or device screens, and no photo of a printed poster. ZERO text: no letters, words, numbers, dates, times, team names, scores, competition logos, channel badges, social handles, sponsors, crests, badges, logos or watermarks anywhere. ZERO people: no faces, heads, bodies, hands, silhouettes, players, referees, fans or crowds; the scene is an empty set; portraits are added later by the app. Keep the named safe zones clean: small bottom-centre area (x 36-64%, y 84-94%); the photo areas listed above.",
+          "negative": "people, person, man, woman, child, face, head, body, hands, silhouette, player, athlete, referee, fan, crowd, portrait, text, letters, words, numbers, digits, typography, caption, title, logo, crest, badge, emblem, watermark, signature, sponsor, trademark, mock-up, frame, border, device screen, printed poster",
+          "zones": [
+            {
+              "id": "A0",
+              "kind": "portrait",
+              "x0": 0,
+              "x1": 0.16666666666666666,
+              "y0": 0.04,
+              "y1": 0.82,
+              "label": "slice 1 (side A)"
+            },
+            {
+              "id": "A1",
+              "kind": "portrait",
+              "x0": 0.16666666666666666,
+              "x1": 0.3333333333333333,
+              "y0": 0.04,
+              "y1": 0.82,
+              "label": "slice 2 (side A)"
+            },
+            {
+              "id": "A2",
+              "kind": "portrait",
+              "x0": 0.3333333333333333,
+              "x1": 0.5,
+              "y0": 0.04,
+              "y1": 0.82,
+              "label": "slice 3 (side A)"
+            },
+            {
+              "id": "B0",
+              "kind": "portrait",
+              "x0": 0.5,
+              "x1": 0.6666666666666666,
+              "y0": 0.04,
+              "y1": 0.82,
+              "label": "slice 4 (side B)"
+            },
+            {
+              "id": "B1",
+              "kind": "portrait",
+              "x0": 0.6666666666666666,
+              "x1": 0.8333333333333334,
+              "y0": 0.04,
+              "y1": 0.82,
+              "label": "slice 5 (side B)"
+            },
+            {
+              "id": "B2",
+              "kind": "portrait",
+              "x0": 0.8333333333333334,
+              "x1": 1,
+              "y0": 0.04,
+              "y1": 0.82,
+              "label": "slice 6 (side B)"
+            },
+            {
+              "id": "pill",
+              "kind": "clean",
+              "x0": 0.36,
+              "x1": 0.64,
+              "y0": 0.84,
+              "y1": 0.94,
+              "label": "small bottom-centre area",
+              "use": "pill"
+            }
+          ],
+          "referenceImages": []
+        },
+        {
+          "theme": "ARENA_SPOTLIGHT_DUEL",
+          "aspectRatio": "4:5",
+          "cacheKey": "2027_ARENA_SPOTLIGHT_DUEL_F1_600070001_106892-2027-home_106842-2027-home_fbb0d175ff_p1",
+          "athletes": {
+            "sideA": [
+              "espn:7301001 LEAD"
+            ],
+            "sideB": [
+              "espn:7301002 LEAD"
+            ]
+          },
+          "prompt": "Vertical 4:5 poster background plate: a dark, smoky indoor arena, an empty, people-free set for a motor-racing matchup.\nTwo volumetric white-gold spotlight beams fall from above onto a glossy reflective floor, one centred at 28% across and one at 72% across, each forming a bright pool of light.\nHaze and drifting smoke catch the beams; a faint papaya orange (#FF8700) glow lives in the left haze and a faint red (#DC0000) glow in the right haze.\nThe top 15% stays dark; the floor reflection (bottom 18%) stays clean and smooth.\nPhoto areas: keep x 4-50%, y 15-82%; x 50-96%, y 15-82% darker, simpler and completely empty, because real photographs are composited there later by the app. Keep plain and free of any detail: top band (y 0-15%); floor reflection (y 82-100%).\nGLOBAL LOCK: output pure flat, front-facing, full-bleed artwork only: no mock-ups, frames, borders or device screens, and no photo of a printed poster. ZERO text: no letters, words, numbers, dates, times, team names, scores, competition logos, channel badges, social handles, sponsors, crests, badges, logos or watermarks anywhere. ZERO people: no faces, heads, bodies, hands, silhouettes, players, referees, fans or crowds; the scene is an empty set; portraits are added later by the app. Keep the named safe zones clean: top band (y 0-15%); floor reflection (y 82-100%); the photo areas listed above.",
+          "negative": "people, person, man, woman, child, face, head, body, hands, silhouette, player, athlete, referee, fan, crowd, portrait, text, letters, words, numbers, digits, typography, caption, title, logo, crest, badge, emblem, watermark, signature, sponsor, trademark, mock-up, frame, border, device screen, printed poster",
+          "zones": [
+            {
+              "id": "beamA",
+              "kind": "feature",
+              "x0": 0.2,
+              "x1": 0.36,
+              "y0": 0,
+              "y1": 0.82,
+              "label": "left spotlight beam centred at 28%"
+            },
+            {
+              "id": "beamB",
+              "kind": "feature",
+              "x0": 0.64,
+              "x1": 0.8,
+              "y0": 0,
+              "y1": 0.82,
+              "label": "right spotlight beam centred at 72%"
+            },
+            {
+              "id": "A0",
+              "kind": "portrait",
+              "x0": 0.04,
+              "x1": 0.5,
+              "y0": 0.15,
+              "y1": 0.82,
+              "label": "left portrait"
+            },
+            {
+              "id": "B0",
+              "kind": "portrait",
+              "x0": 0.5,
+              "x1": 0.96,
+              "y0": 0.15,
+              "y1": 0.82,
+              "label": "right portrait"
+            },
+            {
+              "id": "top",
+              "kind": "clean",
+              "x0": 0,
+              "x1": 1,
+              "y0": 0,
+              "y1": 0.15,
+              "label": "top band"
+            },
+            {
+              "id": "floor",
+              "kind": "clean",
+              "x0": 0,
+              "x1": 1,
+              "y0": 0.82,
+              "y1": 1,
+              "label": "floor reflection"
+            }
+          ],
+          "referenceImages": []
+        },
+        {
+          "theme": "MATCHDAY_GLOW_SPLIT",
+          "aspectRatio": "4:5",
+          "cacheKey": "2027_MATCHDAY_GLOW_SPLIT_F1_600070001_106892-2027-home_106842-2027-home_fbb0d175ff_p1",
+          "athletes": {
+            "sideA": [
+              "espn:7301001 LEAD"
+            ],
+            "sideB": [
+              "espn:7301002 LEAD"
+            ]
+          },
+          "prompt": "Vertical 4:5 matchday poster background plate: an empty, people-free set for a motor-racing matchup.\nDark ground with a soft, slightly out-of-focus night circuit interior across the middle band (25-80% down): empty grandstands, trackside floodlights and the edge of the track, all empty.\nA papaya orange (#FF8700) colour glow pours in from the left edge and a red (#DC0000) glow from the right edge, meeting softly in the middle.\nThe very top is darker; the top 30% stays clean and calm for the header.\nA small central area (42-58% across, 33-62% down) stays clean.\nThe large lower-left and lower-right areas stay darker and uncluttered.\nPhoto areas: keep x 0-54%, y 30-100%; x 46-100%, y 30-100% darker, simpler and completely empty, because real photographs are composited there later by the app. Keep plain and free of any detail: top band (y 0-30%); small centre area (x 42-58%, y 33-62%).\nGLOBAL LOCK: output pure flat, front-facing, full-bleed artwork only: no mock-ups, frames, borders or device screens, and no photo of a printed poster. ZERO text: no letters, words, numbers, dates, times, team names, scores, competition logos, channel badges, social handles, sponsors, crests, badges, logos or watermarks anywhere. ZERO people: no faces, heads, bodies, hands, silhouettes, players, referees, fans or crowds; the scene is an empty set; portraits are added later by the app. Keep the named safe zones clean: top band (y 0-30%); small centre area (x 42-58%, y 33-62%); the photo areas listed above.",
+          "negative": "people, person, man, woman, child, face, head, body, hands, silhouette, player, athlete, referee, fan, crowd, portrait, text, letters, words, numbers, digits, typography, caption, title, logo, crest, badge, emblem, watermark, signature, sponsor, trademark, mock-up, frame, border, device screen, printed poster",
+          "zones": [
+            {
+              "id": "top",
+              "kind": "clean",
+              "x0": 0,
+              "x1": 1,
+              "y0": 0,
+              "y1": 0.3,
+              "label": "top band",
+              "use": "competition logo, the two names with V, date row"
+            },
+            {
+              "id": "stadium",
+              "kind": "feature",
+              "x0": 0,
+              "x1": 1,
+              "y0": 0.25,
+              "y1": 0.8,
+              "label": "soft night stadium interior"
+            },
+            {
+              "id": "A0",
+              "kind": "portrait",
+              "x0": -0.02,
+              "x1": 0.54,
+              "y0": 0.3,
+              "y1": 1,
+              "label": "big left portrait facing in"
+            },
+            {
+              "id": "B0",
+              "kind": "portrait",
+              "x0": 0.46,
+              "x1": 1.02,
+              "y0": 0.3,
+              "y1": 1,
+              "label": "big right portrait facing in"
+            },
+            {
+              "id": "crests",
+              "kind": "clean",
+              "x0": 0.42,
+              "x1": 0.58,
+              "y0": 0.33,
+              "y1": 0.62,
+              "label": "small centre area",
+              "use": "crest stack"
+            }
+          ],
+          "referenceImages": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1685 @@
+{
+  "_about": "Season kit registry: teamKey (<sport>/<ESPN team id>) -> home/away/third colours. Seeded from ESPN's team colours (home = color, away = alternateColor) by `npm run posters -- seed-kits`; edit any entry by hand (it is kept on the next seed). Optional per kit: secondaryHex, colorName, manufacturer, description. Without a description the worker says '<colour> kit with <trim> trim'. Kit words go to the manifest only, never into an image prompt.",
+  "nba/1": {
+    "name": "Atlanta Hawks",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#C8102E",
+      "secondaryHex": "#FDB927"
+    },
+    "away": {
+      "primaryHex": "#FDB927",
+      "secondaryHex": "#C8102E"
+    }
+  },
+  "nba/10": {
+    "name": "Houston Rockets",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#CE0E2D",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#CE0E2D"
+    }
+  },
+  "nba/11": {
+    "name": "Indiana Pacers",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0C2340",
+      "secondaryHex": "#FFD520"
+    },
+    "away": {
+      "primaryHex": "#FFD520",
+      "secondaryHex": "#0C2340"
+    }
+  },
+  "nba/12": {
+    "name": "LA Clippers",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#12173F",
+      "secondaryHex": "#C8102E"
+    },
+    "away": {
+      "primaryHex": "#C8102E",
+      "secondaryHex": "#12173F"
+    }
+  },
+  "nba/13": {
+    "name": "Los Angeles Lakers",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#552583",
+      "secondaryHex": "#FDB927"
+    },
+    "away": {
+      "primaryHex": "#FDB927",
+      "secondaryHex": "#552583"
+    }
+  },
+  "nba/14": {
+    "name": "Miami Heat",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#98002E",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#98002E"
+    }
+  },
+  "nba/15": {
+    "name": "Milwaukee Bucks",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#00471B",
+      "secondaryHex": "#EEE1C6"
+    },
+    "away": {
+      "primaryHex": "#EEE1C6",
+      "secondaryHex": "#00471B"
+    }
+  },
+  "nba/16": {
+    "name": "Minnesota Timberwolves",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#266092",
+      "secondaryHex": "#79BC43"
+    },
+    "away": {
+      "primaryHex": "#79BC43",
+      "secondaryHex": "#266092"
+    }
+  },
+  "nba/17": {
+    "name": "Brooklyn Nets",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#000000"
+    }
+  },
+  "nba/18": {
+    "name": "New York Knicks",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#1D428A",
+      "secondaryHex": "#F58426"
+    },
+    "away": {
+      "primaryHex": "#F58426",
+      "secondaryHex": "#1D428A"
+    }
+  },
+  "nba/19": {
+    "name": "Orlando Magic",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0150B5",
+      "secondaryHex": "#9CA0A3"
+    },
+    "away": {
+      "primaryHex": "#9CA0A3",
+      "secondaryHex": "#0150B5"
+    }
+  },
+  "nba/2": {
+    "name": "Boston Celtics",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#008348",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#008348"
+    }
+  },
+  "nba/20": {
+    "name": "Philadelphia 76ers",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#1D428A",
+      "secondaryHex": "#E01234"
+    },
+    "away": {
+      "primaryHex": "#E01234",
+      "secondaryHex": "#1D428A"
+    }
+  },
+  "nba/21": {
+    "name": "Phoenix Suns",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#29127A",
+      "secondaryHex": "#E56020"
+    },
+    "away": {
+      "primaryHex": "#E56020",
+      "secondaryHex": "#29127A"
+    }
+  },
+  "nba/22": {
+    "name": "Portland Trail Blazers",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#E03A3E",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#E03A3E"
+    }
+  },
+  "nba/23": {
+    "name": "Sacramento Kings",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#5A2D81",
+      "secondaryHex": "#6A7A82"
+    },
+    "away": {
+      "primaryHex": "#6A7A82",
+      "secondaryHex": "#5A2D81"
+    }
+  },
+  "nba/24": {
+    "name": "San Antonio Spurs",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#C4CED4"
+    },
+    "away": {
+      "primaryHex": "#C4CED4",
+      "secondaryHex": "#000000"
+    }
+  },
+  "nba/25": {
+    "name": "Oklahoma City Thunder",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#007AC1",
+      "secondaryHex": "#EF3B24"
+    },
+    "away": {
+      "primaryHex": "#EF3B24",
+      "secondaryHex": "#007AC1"
+    }
+  },
+  "nba/26": {
+    "name": "Utah Jazz",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#4E008E",
+      "secondaryHex": "#79A3DC"
+    },
+    "away": {
+      "primaryHex": "#79A3DC",
+      "secondaryHex": "#4E008E"
+    }
+  },
+  "nba/27": {
+    "name": "Washington Wizards",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#E31837",
+      "secondaryHex": "#002B5C"
+    },
+    "away": {
+      "primaryHex": "#002B5C",
+      "secondaryHex": "#E31837"
+    }
+  },
+  "nba/28": {
+    "name": "Toronto Raptors",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#D91244",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#D91244"
+    }
+  },
+  "nba/29": {
+    "name": "Memphis Grizzlies",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#5D76A9",
+      "secondaryHex": "#12173F"
+    },
+    "away": {
+      "primaryHex": "#12173F",
+      "secondaryHex": "#5D76A9"
+    }
+  },
+  "nba/3": {
+    "name": "New Orleans Pelicans",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0A2240",
+      "secondaryHex": "#B4975A"
+    },
+    "away": {
+      "primaryHex": "#B4975A",
+      "secondaryHex": "#0A2240"
+    }
+  },
+  "nba/30": {
+    "name": "Charlotte Hornets",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#008CA8",
+      "secondaryHex": "#1D1060"
+    },
+    "away": {
+      "primaryHex": "#1D1060",
+      "secondaryHex": "#008CA8"
+    }
+  },
+  "nba/4": {
+    "name": "Chicago Bulls",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#CE1141",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#CE1141"
+    }
+  },
+  "nba/5": {
+    "name": "Cleveland Cavaliers",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#860038",
+      "secondaryHex": "#BC945C"
+    },
+    "away": {
+      "primaryHex": "#BC945C",
+      "secondaryHex": "#860038"
+    }
+  },
+  "nba/6": {
+    "name": "Dallas Mavericks",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0064B1",
+      "secondaryHex": "#BBC4CA"
+    },
+    "away": {
+      "primaryHex": "#BBC4CA",
+      "secondaryHex": "#0064B1"
+    }
+  },
+  "nba/7": {
+    "name": "Denver Nuggets",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0E2240",
+      "secondaryHex": "#FEC524"
+    },
+    "away": {
+      "primaryHex": "#FEC524",
+      "secondaryHex": "#0E2240"
+    }
+  },
+  "nba/8": {
+    "name": "Detroit Pistons",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#1D428A",
+      "secondaryHex": "#C8102E"
+    },
+    "away": {
+      "primaryHex": "#C8102E",
+      "secondaryHex": "#1D428A"
+    }
+  },
+  "nba/9": {
+    "name": "Golden State Warriors",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FDB927",
+      "secondaryHex": "#1D428A"
+    },
+    "away": {
+      "primaryHex": "#1D428A",
+      "secondaryHex": "#FDB927"
+    }
+  },
+  "soccer/101": {
+    "name": "Rayo Vallecano",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#CD0000"
+    },
+    "away": {
+      "primaryHex": "#CD0000",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/102": {
+    "name": "Villarreal",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFF00",
+      "secondaryHex": "#6CACE4"
+    },
+    "away": {
+      "primaryHex": "#6CACE4",
+      "secondaryHex": "#FFFF00"
+    }
+  },
+  "soccer/103": {
+    "name": "AC Milan",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#E4002B",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#E4002B"
+    }
+  },
+  "soccer/10388": {
+    "name": "SV Elversberg",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#000000"
+    }
+  },
+  "soccer/104": {
+    "name": "AS Roma",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#990A2C",
+      "secondaryHex": "#F5F3E5"
+    },
+    "away": {
+      "primaryHex": "#F5F3E5",
+      "secondaryHex": "#990A2C"
+    }
+  },
+  "soccer/105": {
+    "name": "Atalanta",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#1157BF",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#1157BF"
+    }
+  },
+  "soccer/1068": {
+    "name": "Atlético Madrid",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#CA3624",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#CA3624"
+    }
+  },
+  "soccer/107": {
+    "name": "Bologna",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#04043D",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#04043D"
+    }
+  },
+  "soccer/109": {
+    "name": "Fiorentina",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#4C1D84",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#4C1D84"
+    }
+  },
+  "soccer/110": {
+    "name": "Internazionale",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#00239C",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#00239C"
+    }
+  },
+  "soccer/111": {
+    "name": "Juventus",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#E8A2B0"
+    },
+    "away": {
+      "primaryHex": "#E8A2B0",
+      "secondaryHex": "#000000"
+    }
+  },
+  "soccer/112": {
+    "name": "Lazio",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#74BDE7",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#74BDE7"
+    }
+  },
+  "soccer/113": {
+    "name": "Lecce",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FCED0B",
+      "secondaryHex": "#08305D"
+    },
+    "away": {
+      "primaryHex": "#08305D",
+      "secondaryHex": "#FCED0B"
+    }
+  },
+  "soccer/114": {
+    "name": "Napoli",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0677D2",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#0677D2"
+    }
+  },
+  "soccer/11420": {
+    "name": "RB Leipzig",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#740C14"
+    },
+    "away": {
+      "primaryHex": "#740C14",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/115": {
+    "name": "Parma",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#19161D",
+      "secondaryHex": "#FFDD30"
+    },
+    "away": {
+      "primaryHex": "#FFDD30",
+      "secondaryHex": "#19161D"
+    }
+  },
+  "soccer/118": {
+    "name": "Udinese",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#19161D",
+      "secondaryHex": "#0F1C3F"
+    },
+    "away": {
+      "primaryHex": "#0F1C3F",
+      "secondaryHex": "#19161D"
+    }
+  },
+  "soccer/122": {
+    "name": "FC Cologne",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#DA0308"
+    },
+    "away": {
+      "primaryHex": "#DA0308",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/124": {
+    "name": "Borussia Dortmund",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFEE00",
+      "secondaryHex": "#272726"
+    },
+    "away": {
+      "primaryHex": "#272726",
+      "secondaryHex": "#FFEE00"
+    }
+  },
+  "soccer/125": {
+    "name": "Eintracht Frankfurt",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#272726"
+    },
+    "away": {
+      "primaryHex": "#272726",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/126": {
+    "name": "SC Freiburg",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#DA0308",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#DA0308"
+    }
+  },
+  "soccer/127": {
+    "name": "Hamburg SV",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#1A26AF",
+      "secondaryHex": "#1A1A1A"
+    },
+    "away": {
+      "primaryHex": "#1A1A1A",
+      "secondaryHex": "#1A26AF"
+    }
+  },
+  "soccer/131": {
+    "name": "Bayer Leverkusen",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#DA0308",
+      "secondaryHex": "#F9FBFC"
+    },
+    "away": {
+      "primaryHex": "#F9FBFC",
+      "secondaryHex": "#DA0308"
+    }
+  },
+  "soccer/132": {
+    "name": "Bayern Munich",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#DC052D",
+      "secondaryHex": "#1A1A1A"
+    },
+    "away": {
+      "primaryHex": "#1A1A1A",
+      "secondaryHex": "#DC052D"
+    }
+  },
+  "soccer/133": {
+    "name": "Schalke 04",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0000DD",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#0000DD"
+    }
+  },
+  "soccer/134": {
+    "name": "VfB Stuttgart",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#DA0308"
+    },
+    "away": {
+      "primaryHex": "#DA0308",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/137": {
+    "name": "Werder Bremen",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#03915C",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#03915C"
+    }
+  },
+  "soccer/142": {
+    "name": "Feyenoord Rotterdam",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#EF2F24",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#EF2F24"
+    }
+  },
+  "soccer/148": {
+    "name": "PSV Eindhoven",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#EF2F24",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#EF2F24"
+    }
+  },
+  "soccer/1538": {
+    "name": "Levante",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#C8142F",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#C8142F"
+    }
+  },
+  "soccer/160": {
+    "name": "Paris Saint-Germain",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#011F68",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#011F68"
+    }
+  },
+  "soccer/166": {
+    "name": "Lille",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#C2051B",
+      "secondaryHex": "#E2D3D7"
+    },
+    "away": {
+      "primaryHex": "#E2D3D7",
+      "secondaryHex": "#C2051B"
+    }
+  },
+  "soccer/167": {
+    "name": "Lyon",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#1A1A1A"
+    },
+    "away": {
+      "primaryHex": "#1A1A1A",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/169": {
+    "name": "Stade Rennais",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#EF2F24",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#EF2F24"
+    }
+  },
+  "soccer/170": {
+    "name": "Troyes",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0000BF",
+      "secondaryHex": "#FAFAFC"
+    },
+    "away": {
+      "primaryHex": "#FAFAFC",
+      "secondaryHex": "#0000BF"
+    }
+  },
+  "soccer/172": {
+    "name": "AJ Auxerre",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#1A1A1A"
+    },
+    "away": {
+      "primaryHex": "#1A1A1A",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/174": {
+    "name": "AS Monaco",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#E91514",
+      "secondaryHex": "#004C37"
+    },
+    "away": {
+      "primaryHex": "#004C37",
+      "secondaryHex": "#E91514"
+    }
+  },
+  "soccer/175": {
+    "name": "Lens",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#E91514",
+      "secondaryHex": "#004C37"
+    },
+    "away": {
+      "primaryHex": "#004C37",
+      "secondaryHex": "#E91514"
+    }
+  },
+  "soccer/17530": {
+    "name": "Venezia",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#000000"
+    }
+  },
+  "soccer/176": {
+    "name": "Marseille",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#011F68"
+    },
+    "away": {
+      "primaryHex": "#011F68",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/179": {
+    "name": "Toulouse",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#560080",
+      "secondaryHex": "#FFFF00"
+    },
+    "away": {
+      "primaryHex": "#FFFF00",
+      "secondaryHex": "#560080"
+    }
+  },
+  "soccer/180": {
+    "name": "Strasbourg",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0000BF",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#0000BF"
+    }
+  },
+  "soccer/21922": {
+    "name": "Sabah FK",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#FF1493"
+    },
+    "away": {
+      "primaryHex": "#FF1493",
+      "secondaryHex": "#000000"
+    }
+  },
+  "soccer/2250": {
+    "name": "Sporting CP",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#008127",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#008127"
+    }
+  },
+  "soccer/239": {
+    "name": "Torino",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#9F0000",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#9F0000"
+    }
+  },
+  "soccer/243": {
+    "name": "Sevilla",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#D81022"
+    },
+    "away": {
+      "primaryHex": "#D81022",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/244": {
+    "name": "Real Betis",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#288A00",
+      "secondaryHex": "#0A422D"
+    },
+    "away": {
+      "primaryHex": "#0A422D",
+      "secondaryHex": "#288A00"
+    }
+  },
+  "soccer/2502": {
+    "name": "Nice",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#EF2F24",
+      "secondaryHex": "#E2D3D7"
+    },
+    "away": {
+      "primaryHex": "#E2D3D7",
+      "secondaryHex": "#EF2F24"
+    }
+  },
+  "soccer/2572": {
+    "name": "Como",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#4169E1",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#4169E1"
+    }
+  },
+  "soccer/268": {
+    "name": "Borussia Mönchengladbach",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#03915C"
+    },
+    "away": {
+      "primaryHex": "#03915C",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/2697": {
+    "name": "Le Mans",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#D62B11"
+    }
+  },
+  "soccer/273": {
+    "name": "Lorient",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#F46100",
+      "secondaryHex": "#1A1A1A"
+    },
+    "away": {
+      "primaryHex": "#1A1A1A",
+      "secondaryHex": "#F46100"
+    }
+  },
+  "soccer/2922": {
+    "name": "Getafe",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0000FF",
+      "secondaryHex": "#7F1734"
+    },
+    "away": {
+      "primaryHex": "#7F1734",
+      "secondaryHex": "#0000FF"
+    }
+  },
+  "soccer/2925": {
+    "name": "Cagliari",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#282846",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#282846"
+    }
+  },
+  "soccer/2950": {
+    "name": "Mainz",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#DA0308",
+      "secondaryHex": "#000055"
+    },
+    "away": {
+      "primaryHex": "#000055",
+      "secondaryHex": "#DA0308"
+    }
+  },
+  "soccer/2980": {
+    "name": "Bodo/Glimt",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FCEE33",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#FCEE33"
+    }
+  },
+  "soccer/306": {
+    "name": "Hull City",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#F28800",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#F28800"
+    }
+  },
+  "soccer/3236": {
+    "name": "Le Havre AC",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#011F68",
+      "secondaryHex": "#EDEDED"
+    },
+    "away": {
+      "primaryHex": "#EDEDED",
+      "secondaryHex": "#011F68"
+    }
+  },
+  "soccer/3263": {
+    "name": "Genoa",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#08305D",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#08305D"
+    }
+  },
+  "soccer/3307": {
+    "name": "SC Paderborn 07",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0000DD",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#0000DD"
+    }
+  },
+  "soccer/331": {
+    "name": "Brighton & Hove Albion",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0606FA",
+      "secondaryHex": "#005F60"
+    },
+    "away": {
+      "primaryHex": "#005F60",
+      "secondaryHex": "#0606FA"
+    }
+  },
+  "soccer/337": {
+    "name": "Brentford",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#F42727",
+      "secondaryHex": "#0F1C3F"
+    },
+    "away": {
+      "primaryHex": "#0F1C3F",
+      "secondaryHex": "#F42727"
+    }
+  },
+  "soccer/349": {
+    "name": "AFC Bournemouth",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#F42727",
+      "secondaryHex": "#B57EDC"
+    },
+    "away": {
+      "primaryHex": "#B57EDC",
+      "secondaryHex": "#F42727"
+    }
+  },
+  "soccer/357": {
+    "name": "Leeds United",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#FFCD00"
+    },
+    "away": {
+      "primaryHex": "#FFCD00",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/359": {
+    "name": "Arsenal",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#E20520",
+      "secondaryHex": "#003399"
+    },
+    "away": {
+      "primaryHex": "#003399",
+      "secondaryHex": "#E20520"
+    }
+  },
+  "soccer/360": {
+    "name": "Manchester United",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#DA020E",
+      "secondaryHex": "#4169E1"
+    },
+    "away": {
+      "primaryHex": "#4169E1",
+      "secondaryHex": "#DA020E"
+    }
+  },
+  "soccer/361": {
+    "name": "Newcastle United",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#0B1B3D"
+    },
+    "away": {
+      "primaryHex": "#0B1B3D",
+      "secondaryHex": "#000000"
+    }
+  },
+  "soccer/362": {
+    "name": "Aston Villa",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#660E36",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#660E36"
+    }
+  },
+  "soccer/363": {
+    "name": "Chelsea",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#144992",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#144992"
+    }
+  },
+  "soccer/364": {
+    "name": "Liverpool",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#D11317",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#D11317"
+    }
+  },
+  "soccer/366": {
+    "name": "Sunderland",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#EB172B",
+      "secondaryHex": "#FFB6C1"
+    },
+    "away": {
+      "primaryHex": "#FFB6C1",
+      "secondaryHex": "#EB172B"
+    }
+  },
+  "soccer/367": {
+    "name": "Tottenham Hotspur",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#0B1426"
+    },
+    "away": {
+      "primaryHex": "#0B1426",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/368": {
+    "name": "Everton",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0606FA",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#0606FA"
+    }
+  },
+  "soccer/370": {
+    "name": "Fulham",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#CC0000"
+    },
+    "away": {
+      "primaryHex": "#CC0000",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/373": {
+    "name": "Ipswich Town",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0000FA",
+      "secondaryHex": "#F5F2DC"
+    },
+    "away": {
+      "primaryHex": "#F5F2DC",
+      "secondaryHex": "#0000FA"
+    }
+  },
+  "soccer/3751": {
+    "name": "Elche",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#288A00",
+      "secondaryHex": "#4B2B67"
+    },
+    "away": {
+      "primaryHex": "#4B2B67",
+      "secondaryHex": "#288A00"
+    }
+  },
+  "soccer/382": {
+    "name": "Manchester City",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#99C5EA",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#99C5EA"
+    }
+  },
+  "soccer/384": {
+    "name": "Crystal Palace",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0202FB",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#0202FB"
+    }
+  },
+  "soccer/3841": {
+    "name": "FC Augsburg",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#03915C"
+    },
+    "away": {
+      "primaryHex": "#03915C",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/388": {
+    "name": "Coventry City",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#87CCED",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#87CCED"
+    }
+  },
+  "soccer/393": {
+    "name": "Nottingham Forest",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#C8102E",
+      "secondaryHex": "#1B3624"
+    },
+    "away": {
+      "primaryHex": "#1B3624",
+      "secondaryHex": "#C8102E"
+    }
+  },
+  "soccer/3997": {
+    "name": "Sassuolo",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0FA653",
+      "secondaryHex": "#ADAEB0"
+    },
+    "away": {
+      "primaryHex": "#ADAEB0",
+      "secondaryHex": "#0FA653"
+    }
+  },
+  "soccer/4007": {
+    "name": "Monza",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#C8142F",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#C8142F"
+    }
+  },
+  "soccer/4057": {
+    "name": "Frosinone",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FACF08",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#FACF08"
+    }
+  },
+  "soccer/432": {
+    "name": "Galatasaray",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#AA0031",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#AA0031"
+    }
+  },
+  "soccer/436": {
+    "name": "Fenerbahce",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFF00",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#FFFF00"
+    }
+  },
+  "soccer/437": {
+    "name": "FC Porto",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0000DD",
+      "secondaryHex": "#FFA000"
+    },
+    "away": {
+      "primaryHex": "#FFA000",
+      "secondaryHex": "#0000DD"
+    }
+  },
+  "soccer/4411": {
+    "name": "LASK Linz",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/493": {
+    "name": "Shakhtar Donetsk",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FF5900",
+      "secondaryHex": "#1A1A1A"
+    },
+    "away": {
+      "primaryHex": "#1A1A1A",
+      "secondaryHex": "#FF5900"
+    }
+  },
+  "soccer/494": {
+    "name": "Slavia Prague",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#DC1F26",
+      "secondaryHex": "#81C0FF"
+    },
+    "away": {
+      "primaryHex": "#81C0FF",
+      "secondaryHex": "#DC1F26"
+    }
+  },
+  "soccer/510": {
+    "name": "Viking FK",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#000080",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#000080"
+    }
+  },
+  "soccer/521": {
+    "name": "Slovan Bratislava",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#81C0FF",
+      "secondaryHex": "#1A1A1A"
+    },
+    "away": {
+      "primaryHex": "#1A1A1A",
+      "secondaryHex": "#81C0FF"
+    }
+  },
+  "soccer/570": {
+    "name": "Club Brugge",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0081FF",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#0081FF"
+    }
+  },
+  "soccer/598": {
+    "name": "1. FC Union Berlin",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#DA0308",
+      "secondaryHex": "#D4D4D4"
+    },
+    "away": {
+      "primaryHex": "#D4D4D4",
+      "secondaryHex": "#DA0308"
+    }
+  },
+  "soccer/6851": {
+    "name": "Paris FC",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#000000"
+    }
+  },
+  "soccer/6997": {
+    "name": "Brest",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#EF2F24",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#EF2F24"
+    }
+  },
+  "soccer/7868": {
+    "name": "Angers",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#1A1A1A",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#1A1A1A"
+    }
+  },
+  "soccer/7911": {
+    "name": "TSG Hoffenheim",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#003399",
+      "secondaryHex": "#000055"
+    },
+    "away": {
+      "primaryHex": "#000055",
+      "secondaryHex": "#003399"
+    }
+  },
+  "soccer/83": {
+    "name": "Barcelona",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#990000",
+      "secondaryHex": "#FCE38A"
+    },
+    "away": {
+      "primaryHex": "#FCE38A",
+      "secondaryHex": "#990000"
+    }
+  },
+  "soccer/85": {
+    "name": "Celta Vigo",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#6CACE4",
+      "secondaryHex": "#004996"
+    },
+    "away": {
+      "primaryHex": "#004996",
+      "secondaryHex": "#6CACE4"
+    }
+  },
+  "soccer/86": {
+    "name": "Real Madrid",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#1B4D3E"
+    },
+    "away": {
+      "primaryHex": "#1B4D3E",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/87": {
+    "name": "Racing Santander",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#3B6C1A"
+    },
+    "away": {
+      "primaryHex": "#3B6C1A",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/88": {
+    "name": "Espanyol",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#3366CC",
+      "secondaryHex": "#C8142F"
+    },
+    "away": {
+      "primaryHex": "#C8142F",
+      "secondaryHex": "#3366CC"
+    }
+  },
+  "soccer/887": {
+    "name": "AEK Athens",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFF00",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#FFFF00"
+    }
+  },
+  "soccer/89": {
+    "name": "Real Sociedad",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#3366CC",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#3366CC"
+    }
+  },
+  "soccer/90": {
+    "name": "Deportivo",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#3366CC",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#3366CC"
+    }
+  },
+  "soccer/93": {
+    "name": "Athletic Club",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#C8142F",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#C8142F"
+    }
+  },
+  "soccer/94": {
+    "name": "Valencia",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#FF6F00"
+    },
+    "away": {
+      "primaryHex": "#FF6F00",
+      "secondaryHex": "#FFFFFF"
+    }
+  },
+  "soccer/96": {
+    "name": "Alavés",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0000FF",
+      "secondaryHex": "#FFC0CB"
+    },
+    "away": {
+      "primaryHex": "#FFC0CB",
+      "secondaryHex": "#0000FF"
+    }
+  },
+  "soccer/97": {
+    "name": "Osasuna",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#CD0000",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#CD0000"
+    }
+  },
+  "soccer/99": {
+    "name": "Málaga",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#B9E8F0",
+      "secondaryHex": "#D19CA4"
+    },
+    "away": {
+      "primaryHex": "#D19CA4",
+      "secondaryHex": "#B9E8F0"
+    }
+  }
+}

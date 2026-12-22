@@ -1,0 +1,387 @@
+{
+  "_about": "Season kit registry: teamKey (<sport>/<ESPN team id>) -> home/away/third colours. Seeded from ESPN's team colours (home = color, away = alternateColor) by `npm run posters -- seed-kits`; edit any entry by hand (it is kept on the next seed). Optional per kit: secondaryHex, colorName, manufacturer, description. Without a description the worker says '<colour> kit with <trim> trim'. Kit words go to the manifest only, never into an image prompt.",
+  "nfl/1": {
+    "name": "Atlanta Falcons",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#A71930",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#A71930"
+    }
+  },
+  "nfl/10": {
+    "name": "Tennessee Titans",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#4495D2",
+      "secondaryHex": "#001532"
+    },
+    "away": {
+      "primaryHex": "#001532",
+      "secondaryHex": "#4495D2"
+    }
+  },
+  "nfl/11": {
+    "name": "Indianapolis Colts",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#003B75",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#003B75"
+    }
+  },
+  "nfl/12": {
+    "name": "Kansas City Chiefs",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#E31837",
+      "secondaryHex": "#FFB612"
+    },
+    "away": {
+      "primaryHex": "#FFB612",
+      "secondaryHex": "#E31837"
+    }
+  },
+  "nfl/13": {
+    "name": "Las Vegas Raiders",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#A5ACAF"
+    },
+    "away": {
+      "primaryHex": "#A5ACAF",
+      "secondaryHex": "#000000"
+    }
+  },
+  "nfl/14": {
+    "name": "Los Angeles Rams",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#003594",
+      "secondaryHex": "#FFD100"
+    },
+    "away": {
+      "primaryHex": "#FFD100",
+      "secondaryHex": "#003594"
+    }
+  },
+  "nfl/15": {
+    "name": "Miami Dolphins",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#008E97",
+      "secondaryHex": "#FC4C02"
+    },
+    "away": {
+      "primaryHex": "#FC4C02",
+      "secondaryHex": "#008E97"
+    }
+  },
+  "nfl/16": {
+    "name": "Minnesota Vikings",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#4F2683",
+      "secondaryHex": "#FFC62F"
+    },
+    "away": {
+      "primaryHex": "#FFC62F",
+      "secondaryHex": "#4F2683"
+    }
+  },
+  "nfl/17": {
+    "name": "New England Patriots",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#002A5C",
+      "secondaryHex": "#C60C30"
+    },
+    "away": {
+      "primaryHex": "#C60C30",
+      "secondaryHex": "#002A5C"
+    }
+  },
+  "nfl/18": {
+    "name": "New Orleans Saints",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#D3BC8D",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#D3BC8D"
+    }
+  },
+  "nfl/19": {
+    "name": "New York Giants",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#003C7F",
+      "secondaryHex": "#C9243F"
+    },
+    "away": {
+      "primaryHex": "#C9243F",
+      "secondaryHex": "#003C7F"
+    }
+  },
+  "nfl/2": {
+    "name": "Buffalo Bills",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#00338D",
+      "secondaryHex": "#D50A0A"
+    },
+    "away": {
+      "primaryHex": "#D50A0A",
+      "secondaryHex": "#00338D"
+    }
+  },
+  "nfl/20": {
+    "name": "New York Jets",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#115740",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#115740"
+    }
+  },
+  "nfl/21": {
+    "name": "Philadelphia Eagles",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#06424D",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#06424D"
+    }
+  },
+  "nfl/22": {
+    "name": "Arizona Cardinals",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#A40227",
+      "secondaryHex": "#FFFFFF"
+    },
+    "away": {
+      "primaryHex": "#FFFFFF",
+      "secondaryHex": "#A40227"
+    }
+  },
+  "nfl/23": {
+    "name": "Pittsburgh Steelers",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#FFB612"
+    },
+    "away": {
+      "primaryHex": "#FFB612",
+      "secondaryHex": "#000000"
+    }
+  },
+  "nfl/24": {
+    "name": "Los Angeles Chargers",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0080C6",
+      "secondaryHex": "#FFC20E"
+    },
+    "away": {
+      "primaryHex": "#FFC20E",
+      "secondaryHex": "#0080C6"
+    }
+  },
+  "nfl/25": {
+    "name": "San Francisco 49ers",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#AA0000",
+      "secondaryHex": "#B3995D"
+    },
+    "away": {
+      "primaryHex": "#B3995D",
+      "secondaryHex": "#AA0000"
+    }
+  },
+  "nfl/26": {
+    "name": "Seattle Seahawks",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#002A5C",
+      "secondaryHex": "#69BE28"
+    },
+    "away": {
+      "primaryHex": "#69BE28",
+      "secondaryHex": "#002A5C"
+    }
+  },
+  "nfl/27": {
+    "name": "Tampa Bay Buccaneers",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#BD1C36",
+      "secondaryHex": "#3E3A35"
+    },
+    "away": {
+      "primaryHex": "#3E3A35",
+      "secondaryHex": "#BD1C36"
+    }
+  },
+  "nfl/28": {
+    "name": "Washington Commanders",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#5A1414",
+      "secondaryHex": "#FFB612"
+    },
+    "away": {
+      "primaryHex": "#FFB612",
+      "secondaryHex": "#5A1414"
+    }
+  },
+  "nfl/29": {
+    "name": "Carolina Panthers",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0085CA",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#0085CA"
+    }
+  },
+  "nfl/3": {
+    "name": "Chicago Bears",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0B1C3A",
+      "secondaryHex": "#E64100"
+    },
+    "away": {
+      "primaryHex": "#E64100",
+      "secondaryHex": "#0B1C3A"
+    }
+  },
+  "nfl/30": {
+    "name": "Jacksonville Jaguars",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#007487",
+      "secondaryHex": "#D7A22A"
+    },
+    "away": {
+      "primaryHex": "#D7A22A",
+      "secondaryHex": "#007487"
+    }
+  },
+  "nfl/33": {
+    "name": "Baltimore Ravens",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#29126F",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#29126F"
+    }
+  },
+  "nfl/34": {
+    "name": "Houston Texans",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#021018",
+      "secondaryHex": "#EB0028"
+    },
+    "away": {
+      "primaryHex": "#EB0028",
+      "secondaryHex": "#021018"
+    }
+  },
+  "nfl/4": {
+    "name": "Cincinnati Bengals",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#FB4F14",
+      "secondaryHex": "#000000"
+    },
+    "away": {
+      "primaryHex": "#000000",
+      "secondaryHex": "#FB4F14"
+    }
+  },
+  "nfl/5": {
+    "name": "Cleveland Browns",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#472A08",
+      "secondaryHex": "#FF3C00"
+    },
+    "away": {
+      "primaryHex": "#FF3C00",
+      "secondaryHex": "#472A08"
+    }
+  },
+  "nfl/6": {
+    "name": "Dallas Cowboys",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#002A5C",
+      "secondaryHex": "#B0B7BC"
+    },
+    "away": {
+      "primaryHex": "#B0B7BC",
+      "secondaryHex": "#002A5C"
+    }
+  },
+  "nfl/7": {
+    "name": "Denver Broncos",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0A2343",
+      "secondaryHex": "#FC4C02"
+    },
+    "away": {
+      "primaryHex": "#FC4C02",
+      "secondaryHex": "#0A2343"
+    }
+  },
+  "nfl/8": {
+    "name": "Detroit Lions",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#0076B6",
+      "secondaryHex": "#BBBBBB"
+    },
+    "away": {
+      "primaryHex": "#BBBBBB",
+      "secondaryHex": "#0076B6"
+    }
+  },
+  "nfl/9": {
+    "name": "Green Bay Packers",
+    "source": "espn team colours",
+    "home": {
+      "primaryHex": "#204E32",
+      "secondaryHex": "#FFB612"
+    },
+    "away": {
+      "primaryHex": "#FFB612",
+      "secondaryHex": "#204E32"
+    }
+  }
+}
