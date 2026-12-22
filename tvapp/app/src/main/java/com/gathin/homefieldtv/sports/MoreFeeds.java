@@ -170,7 +170,8 @@ public final class MoreFeeds {
         it.over = f.over();
         it.score = f.homeScore.isEmpty() && f.awayScore.isEmpty() ? "" : f.homeScore + "–" + f.awayScore;
         it.status = f.detail;
-        it.note = f.note.isEmpty() ? f.venue : f.note;
+        // cricket says how a match stands in a line of its own ("Scorchers won by 6 wickets"); the others' score says it
+        it.note = "cricket".equals(f.entry) ? f.note : "";
         it.game = SportsData.shape(it, f.home, f.away);
         it.game.homeColor = f.homeColour;
         it.game.awayColor = f.awayColour;

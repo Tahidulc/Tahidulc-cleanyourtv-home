@@ -78,12 +78,16 @@ final class SportsScreen extends Screen implements DialogCard.Host {
     private static final long REFRESH_MS = 30_000L, REST_MS = 300L;
     /** The sections. */
     static final int LIVE = 0, TODAY = 1, TOMORROW = 2, YESTERDAY = 3, TABLES = 4, FORMULA = 5;
-    static final String[] SECTIONS = {"LIVE", "TODAY", "TOMORROW", "YESTERDAY", "TABLES", "F1 & MORE"},
-            SECTION_NAMES = {"Live", "Today", "Tomorrow", "Yesterday", "Tables", "F1 & more"};
+    /** More sports: the list of the sports that can be turned on (OtherSports), a switch each. */
+    static final int MORE = 6;
+    static final String[] SECTIONS = {"LIVE", "TODAY", "TOMORROW", "YESTERDAY", "TABLES", "F1 & MORE", "MORE SPORTS"},
+            SECTION_NAMES = {"Live", "Today", "Tomorrow", "Yesterday", "Tables", "F1 & more", "More sports"};
     /** Where the remote is: the pills, today's games, a game's two clubs, the leagues, a table, the drivers. */
     static final int PILLS = 1, LIST = 2, SIDES = 3, LEAGUES = 4, TABLE = 5, DRIVERS = 6;
     /** Coming up on your channels: its row of panels under Live now (Live and Today). */
     static final int COMING = 7;
+    /** More sports' list of what can be turned on. */
+    static final int SPORTS = 8;
     /** Coming up's panels across the list at once, and their size (a share of the pop-up's). */
     static final int COMING_ACROSS = 3;
     static final float COMING_K = 0.78f;
@@ -116,6 +120,13 @@ final class SportsScreen extends Screen implements DialogCard.Host {
     /** Tables: the league the remote is on (Espn.TABLES), the row in its table; each league's rows and clubs as read. */
     int league, row;
     final Map<String, List<String[]>> tables = new HashMap<>();
+    /**
+     * Tables' list: the football leagues (Espn.TABLES), then each sport ticked under More sports that has a table
+     * ({its key, its name}); those sports' tables as read, by key; the row the remote is on in More sports' list.
+     */
+    private String[][] leagues = Espn.TABLES;
+    final Map<String, com.gathin.broadcast.OtherSports.Table> otherTables = new HashMap<>();
+    int sport;
     private final Map<String, Map<String, String[]>> clubs = new HashMap<>();
     private final Set<String> asking = new HashSet<>();
     /** Formula 1: the drivers in championship order, the next Grand Prix, the driver the remote is on. */
@@ -262,6 +273,13 @@ final class SportsScreen extends Screen implements DialogCard.Host {
     /** For previews and tests: a competition's logo by its slug, drawn ones (no league's logo is kept in the app). */
     final Map<String, Bitmap> previewCompLogos = new HashMap<>();
 
+    /** Previews and tests: a ticked sport's table as read, and its pictures by their address (MoreSportsPanel.preview). */
+    void previewOther(String key, com.gathin.broadcast.OtherSports.Table t, Map<String, Bitmap> pictures) {
+        otherTables.put(key, t);
+        if (pictures != null && hub != null) hub.more.preview.putAll(pictures);
+        if (hub != null) hub.invalidate();
+    }
+
     /** For previews: a driver's pictures from these addresses (drawn ones) instead of formula1.com's: {him, his car}. */
     final Map<F1.Standing, String[]> previewPictures = new HashMap<>();
 
@@ -293,6 +311,11 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         tv.live.stop();
         tv.live.place(null);
         showing = true;
+        // the sports ticked under More sports: their feeds for TodayFeed, their tables for Tables' list
+        com.gathin.homefieldtv.sports.MoreFeeds.use(tv);
+        ticks.clear();
+        for (com.gathin.broadcast.OtherSports.Entry e : com.gathin.homefieldtv.sports.MoreFeeds.ticked()) ticks.add(e.key);
+        leaguesAgain();
         if (!Exec.inline) {
             openedAt = System.nanoTime();
             firstTimed = false;
@@ -308,6 +331,46 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         SportsPosters.enter(tv, posterCame);
         restSoon();
     }
+
+    /** The leagues Tables lists: football's, then the ticked sports' that have a table. */
+    private void leaguesAgain() {
+        List<com.gathin.broadcast.OtherSports.Entry> more = com.gathin.homefieldtv.sports.MoreFeeds.tables();
+        String[][] all = new String[Espn.TABLES.length + more.size()][];
+        System.arraycopy(Espn.TABLES, 0, all, 0, Espn.TABLES.length);
+        for (int i = 0; i < more.size(); i++) all[Espn.TABLES.length + i] = new String[]{more.get(i).key, more.get(i).tableName()};
+        leagues = all;
+        if (league >= leagues.length) {
+            league = 0;
+            row = 0;
+        }
+    }
+
+    /** The ticked sport whose table the remote's league is, null for a football league. */
+    private com.gathin.broadcast.OtherSports.Entry otherLeague() {
+        return league >= Espn.TABLES.length && league < leagues.length ? com.gathin.broadcast.OtherSports.of(leagues[league][0]) : null;
+    }
+
+    /** How many rows the table the remote's league shows has. */
+    private int tableRows() {
+        com.gathin.broadcast.OtherSports.Entry e = otherLeague();
+        return e != null ? MoreSportsPanel.rows(otherTables.get(e.key)) : table().size();
+    }
+
+    /** A sport's switch pressed in More sports: ticked or not, and the page's lists read again for it. */
+    private void toggleSport() {
+        if (sport < 0 || sport >= com.gathin.broadcast.OtherSports.ALL.length) return;
+        String key = com.gathin.broadcast.OtherSports.ALL[sport].key;
+        com.gathin.homefieldtv.sports.MoreFeeds.set(tv, key, !com.gathin.homefieldtv.sports.MoreFeeds.on(tv, key));
+        ticks.clear();
+        for (com.gathin.broadcast.OtherSports.Entry e : com.gathin.homefieldtv.sports.MoreFeeds.ticked()) ticks.add(e.key);
+        leaguesAgain();
+        // tomorrow's and yesterday's are read again with it; today's on the next read (now)
+        days.clear();
+        if (!Exec.inline) load();
+    }
+
+    /** The keys ticked under More sports (the list's switches). */
+    private final Set<String> ticks = new HashSet<>();
 
     @Override void hidden() {
         showing = false;
@@ -445,6 +508,11 @@ final class SportsScreen extends Screen implements DialogCard.Host {
 
     /** The league the remote is on, its table and its clubs (their colours), read once (again when it failed). */
     private void askTable() {
+        com.gathin.broadcast.OtherSports.Entry other = otherLeague();
+        if (other != null) {
+            askOther(other);
+            return;
+        }
         String slug = Espn.TABLES[league][0];
         List<String[]> had = tables.get(slug);
         if (had != null && !had.isEmpty() || asking.contains(slug) || Exec.inline) return;
@@ -460,6 +528,31 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 if (row >= rows.size()) row = 0;
                 hub.invalidate();
                 restSoon();
+            });
+        });
+    }
+
+    /**
+     * A ticked sport's table: what was kept of it shown first (from its file after a restart), then read again when it
+     * was not read lately (MoreFeeds.TABLE_MS). Off the main thread.
+     */
+    private void askOther(com.gathin.broadcast.OtherSports.Entry e) {
+        if (asking.contains(e.key) || Exec.inline) return;
+        asking.add(e.key);
+        boolean had = otherTables.containsKey(e.key);
+        Exec.io(() -> {
+            com.gathin.broadcast.OtherSports.Table kept = had ? null : com.gathin.homefieldtv.sports.MoreFeeds.keptTable(e);
+            if (kept != null) Exec.main(() -> {
+                if (!otherTables.containsKey(e.key)) otherTables.put(e.key, kept);
+                hub.invalidate();
+            });
+            com.gathin.broadcast.OtherSports.Table got = com.gathin.homefieldtv.sports.MoreFeeds.table(e);
+            Exec.main(() -> {
+                asking.remove(e.key);
+                if (got != null) otherTables.put(e.key, got);
+                else if (!otherTables.containsKey(e.key)) otherTables.put(e.key, new com.gathin.broadcast.OtherSports.Table());
+                if (row >= tableRows()) row = 0;
+                hub.invalidate();
             });
         });
     }
@@ -536,13 +629,13 @@ final class SportsScreen extends Screen implements DialogCard.Host {
     }
 
     List<String[]> table() {
-        List<String[]> t = tables.get(Espn.TABLES[league][0]);
+        List<String[]> t = league < Espn.TABLES.length ? tables.get(Espn.TABLES[league][0]) : null;
         return t == null ? new ArrayList<>() : t;
     }
 
     /** The section's own place for the remote: where Down from the pills goes. */
     int home() {
-        return section == TABLES ? LEAGUES : section == FORMULA ? DRIVERS : LIST;
+        return section == TABLES ? LEAGUES : section == FORMULA ? DRIVERS : section == MORE ? SPORTS : LIST;
     }
 
     /** A section picked: its lists read when they haven't been. */
@@ -582,7 +675,10 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         if (days.containsKey(s) || dayAsking.contains(s) || Exec.inline) return;
         dayAsking.add(s);
         Exec.io(() -> {
-            List<SportsData.Item> got = SportsData.footballOn(s == TOMORROW ? 1 : -1, 10 * 60_000L);
+            List<SportsData.Item> got = new ArrayList<>(SportsData.footballOn(s == TOMORROW ? 1 : -1, 10 * 60_000L));
+            // the sports ticked under More sports, in with the football by their start
+            got.addAll(com.gathin.homefieldtv.sports.MoreFeeds.on(s == TOMORROW ? 1 : -1, 10 * 60_000L));
+            got.sort((a, b) -> Long.compare(a.start, b.start));
             Exec.main(() -> {
                 dayAsking.remove(s);
                 days.put(s, got);
@@ -628,6 +724,9 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 break;
             case DRIVERS:
                 used = driversKey(code);
+                break;
+            case SPORTS:
+                used = sportsKey(code);
                 break;
             case COMING:
                 used = comingKey(code);
@@ -762,7 +861,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 }
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (league < Espn.TABLES.length - 1) {
+                if (league < leagues.length - 1) {
                     league++;
                     row = 0;
                     askTable();
@@ -771,7 +870,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             case KeyEvent.KEYCODE_DPAD_LEFT:
                 return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (!table().isEmpty()) zone = TABLE;
+                if (tableRows() > 0) zone = TABLE;
                 return true;
             default:
                 return false;
@@ -785,11 +884,29 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 else up();
                 return true;
             case KeyEvent.KEYCODE_DPAD_DOWN:
-                if (row < table().size() - 1) row++;
+                if (row < tableRows() - 1) row++;
                 return true;
             case KeyEvent.KEYCODE_DPAD_LEFT:
                 zone = LEAGUES;
                 return true;
+            case KeyEvent.KEYCODE_DPAD_RIGHT:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /** More sports' list: Up and Down along it (Up from its top to the pills); OK flips the row's switch. */
+    private boolean sportsKey(int code) {
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_UP:
+                if (sport > 0) sport--;
+                else up();
+                return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+                if (sport < com.gathin.broadcast.OtherSports.ALL.length - 1) sport++;
+                return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
                 return true;
             default:
@@ -860,11 +977,15 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 return;
             }
             case LEAGUES:
-                if (!table().isEmpty()) zone = TABLE;
+                if (tableRows() > 0) zone = TABLE;
+                break;
+            case SPORTS:
+                toggleSport();
                 break;
             case TABLE: {
                 List<String[]> t = table();
-                if (row >= 0 && row < t.size()) {
+                // (another sport's table has no page behind its rows)
+                if (otherLeague() == null && row >= 0 && row < t.size()) {
                     String slug = Espn.TABLES[league][0];
                     Map<String, String[]> known = clubs.get(slug);
                     String[] r = t.get(row);
@@ -1049,6 +1170,9 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         private int f1For = 1;
         private String tableWords = "", f1Words = "", standing = "", gpDays = "", gpHead = "", gpName = "", winsWords = "";
         private int wordsLeague = -1, wordsSeason = -1;
+        /** Tables' leagues' names cut to the list's width, for the list they were cut for. */
+        private String[] leagueNames = new String[0];
+        private String[][] leagueNamesFor;
         private String f1Round = "";
         private F1.Standing wordsFor;
         private F1.Weekend wordsWeekend;
@@ -1473,6 +1597,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             for (int i = 0; i < SECTIONS.length; i++) pills.draw(c, i, x(160f), i == section, !onBar && zone == PILLS && i == pill, 1f);
             if (section == TABLES) moving |= drawTables(c);
             else if (section == FORMULA) moving |= drawDrivers(c);
+            else if (section == MORE) moving |= drawMore(c);
             else moving |= drawToday(c);
             if (moving) postInvalidateOnAnimation();
         }
@@ -1650,6 +1775,8 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             bigAway = Ui.fit(it.away, teamBigP, x(190f));
             bigScore = l.scored ? l.homeGoals + "–" + l.awayGoals : l.kickOff;
             bigClock = it.live ? (it.status.isEmpty() ? "Live" : it.status) : it.over ? "Full time" : Ui.day(it.start, System.currentTimeMillis());
+            // a sport that says how its match stands in words (cricket): those words, which match it is before it starts
+            if (!it.note.isEmpty()) bigClock = Ui.fit(it.live || it.over ? it.note : bigClock + " · " + it.note, clockBigP, x(CARD_W - 64f));
             bigRed = reds > 0;
             homeScorers = scorers(g, "home", g == null ? null : g.goals);
             awayScorers = scorers(g, "away", g == null ? null : g.goals);
@@ -1944,21 +2071,47 @@ final class SportsScreen extends Screen implements DialogCard.Host {
 
         private static final float LEAGUE_X = 90f, LEAGUE_W = 330f, LEAGUE_ROW = 58f, TABLE_X = 450f, TABLE_W = 1380f;
 
+        /** More sports: the list of what can be turned on and the card for the row the remote is on (MoreSportsPanel). */
+        private boolean drawMore(Canvas c) {
+            subtitle(c, "Turn on the sports you follow: their games join the lists, their tables go under Tables");
+            return more.chooser(c, sport, !onBar && zone == SPORTS, ticks, getHeight());
+        }
+
+        private final MoreSportsPanel more = new MoreSportsPanel(redraw);
+        /** Tables' list of leagues slid up when the remote goes past its foot (more than fit once sports are ticked). */
+        private final Glide leagueScroll = new Glide(Look07.SCROLL_MS);
+        private static final int LEAGUES_IN_SIGHT = 13;
+
         private boolean drawTables(Canvas c) {
-            String slug = Espn.TABLES[league][0];
-            List<String[]> t = tables.get(slug);
+            if (leagueNamesFor != leagues) {
+                // the list changed (a sport ticked or not): its names and the line under the title worked out again
+                leagueNamesFor = leagues;
+                leagueNames = new String[leagues.length];
+                wordsLeague = -1;
+            }
+            com.gathin.broadcast.OtherSports.Entry other = otherLeague();
+            String slug = leagues[league][0];
+            List<String[]> t = other == null ? tables.get(slug) : null;
+            com.gathin.broadcast.OtherSports.Table ot = other == null ? null : otherTables.get(other.key);
             if (wordsLeague != league) {
                 wordsLeague = league;
-                tableWords = Espn.TABLES[league][1] + " · the table as it stands";
+                tableWords = leagues[league][1] + (other == null || other.table == com.gathin.broadcast.OtherSports.STANDINGS ? " · the table as it stands" : "");
             }
-            subtitle(c, t == null ? "Reading the table…" : t.isEmpty() ? "No table just now" : tableWords);
-            boolean moving = leagueLift.step(!onBar && zone == LEAGUES ? Espn.TABLES[league] : null);
-            // The leagues down the left, on glass.
-            box.set(x(LEAGUE_X), x(LIST_TOP), x(LEAGUE_X + LEAGUE_W), x(LIST_TOP + 32f + Espn.TABLES.length * LEAGUE_ROW));
+            if (other != null) subtitle(c, ot == null ? "Reading it…" : tableWords);
+            else subtitle(c, t == null ? "Reading the table…" : t.isEmpty() ? "No table just now" : tableWords);
+            boolean moving = leagueLift.step(!onBar && zone == LEAGUES ? leagues[league] : null);
+            // The leagues down the left, on glass (slid up to keep the remote's in sight when there are more than fit).
+            int shown = Math.min(leagues.length, LEAGUES_IN_SIGHT);
+            leagueScroll.to(Math.max(0, Math.min(leagues.length - shown, league - shown + 2)) * LEAGUE_ROW);
+            moving |= leagueScroll.step();
+            box.set(x(LEAGUE_X), x(LIST_TOP), x(LEAGUE_X + LEAGUE_W), x(LIST_TOP + 32f + shown * LEAGUE_ROW));
             Frost.glass(c, box, x(Look07.R_PANEL), 1f);
-            for (int i = 0; i < Espn.TABLES.length; i++) {
-                float y = LIST_TOP + 16f + i * LEAGUE_ROW;
-                float k = Math.max(0f, Math.min(1f, leagueLift.of(Espn.TABLES[i])));
+            c.save();
+            c.clipRect(box.left, box.top + x(10f), box.right, box.bottom - x(10f));
+            for (int i = 0; i < leagues.length; i++) {
+                float y = LIST_TOP + 16f + i * LEAGUE_ROW - leagueScroll.value();
+                if (y < LIST_TOP - LEAGUE_ROW || y > LIST_TOP + 32f + shown * LEAGUE_ROW) continue;
+                float k = Math.max(0f, Math.min(1f, leagueLift.of(leagues[i])));
                 r.set(x(LEAGUE_X + 16f), x(y), x(LEAGUE_X + LEAGUE_W - 16f), x(y + LEAGUE_ROW));
                 if (k > 0.01f) {
                     Shadows.draw(c, r, x(16f), Look07.SH_ROW, k);
@@ -1972,15 +2125,20 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 boolean sel = i == league;
                 leagueP.setTypeface(Type.face(sel ? Type.SEMIBOLD : Type.MEDIUM));
                 leagueP.setColor(k > 0.5f ? Look07.INK : sel ? Look07.L1 : Look07.L2);
-                compMark(c, Espn.TABLES[i][0], Espn.TABLES[i][1], "", x(LEAGUE_X + 30f), r.centerY(), 24f,
+                com.gathin.broadcast.OtherSports.Entry e = i < Espn.TABLES.length ? null : com.gathin.broadcast.OtherSports.of(leagues[i][0]);
+                compMark(c, leagues[i][0], leagues[i][1], e == null ? "" : e.logo, x(LEAGUE_X + 30f), r.centerY(), 24f,
                         k > 0.5f ? Look07.INK : 0xFFFFFFFF, k > 0.5f || sel ? 255 : 0xC0);
-                OkKey.text(c, Espn.TABLES[i][1], x(LEAGUE_X + 30f + 24f + 10f), Type.centred(leagueP, r.centerY()), leagueP);
+                if (leagueNames[i] == null) leagueNames[i] = Ui.fit(leagues[i][1], leagueP, x(LEAGUE_W - 32f - 30f - 24f - 10f - 8f));
+                OkKey.text(c, leagueNames[i], x(LEAGUE_X + 30f + 24f + 10f), Type.centred(leagueP, r.centerY()), leagueP);
             }
+            c.restore();
+            // Another sport's table: its own panel (its logo, its columns, crests or flags), the remote's row kept in sight.
+            if (other != null) return moving | more.table(c, other, ot, row, !onBar && zone == TABLE, ot == null);
             // The table in the Sky look (SkyTable, as the live table's pop-up and the match centre draw it): the competition's
             // own colours, its logo in white and its name over the body, the crests on a white strip down the left, W, D, L,
             // Pld, Pts and Gd; a row a club, kept in sight round the remote, the remote's row lifted white.
             int n = t == null ? 0 : t.size();
-            String name = Espn.TABLES[league][1];
+            String name = leagues[league][1];
             SkyTable.Data d = skyData(slug, name, t);
             float k = x(SKY_K), px = x(TABLE_X), py = x(LIST_TOP), pw = x(TABLE_W);
             float rowD = SkyTable.ROW * SKY_K, headD = SkyTable.HEAD * SKY_K, footD = SkyTable.FOOT * SKY_K;
