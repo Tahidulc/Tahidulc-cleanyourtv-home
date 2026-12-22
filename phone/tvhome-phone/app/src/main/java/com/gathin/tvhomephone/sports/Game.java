@@ -17,6 +17,8 @@ public final class Game {
 
     public String id, slug, league, leagueName, leagueLogo;
     public String homeId, awayId, home, away, homeName, awayName, homeLogo, awayLogo, venue;
+    /** The ground's town (ESPN's venue address), for the matchday posters; null when not known. */
+    public String city;
     /** The clubs' full names ("Manchester United"; homeName is ESPN's short one, "Man United"), "" when not given. */
     public String homeFull = "", awayFull = "";
     /** Each club's last five results, oldest first ("DWLLW"), and its colour ("ffff00"), "" when ESPN gives none. */
@@ -71,7 +73,7 @@ public final class Game {
             o.put("id", id).put("slug", slug).put("league", league).put("leagueName", leagueName).put("leagueLogo", leagueLogo)
                     .put("homeId", homeId).put("awayId", awayId).put("home", home).put("away", away)
                     .put("homeName", homeName).put("awayName", awayName).put("homeLogo", homeLogo).put("awayLogo", awayLogo)
-                    .put("venue", venue).put("homeFull", homeFull).put("awayFull", awayFull).put("homeForm", homeForm)
+                    .put("venue", venue).put("city", city).put("homeFull", homeFull).put("awayFull", awayFull).put("homeForm", homeForm)
                     .put("awayForm", awayForm).put("homeColor", homeColor).put("awayColor", awayColor).put("homeAlt", homeAlt).put("awayAlt", awayAlt).put("homeScore", homeScore).put("awayScore", awayScore).put("state", state)
                     .put("detail", detail).put("halftime", halftime).put("kickoff", kickoff)
                     .put("clock", clock).put("period", period).put("displayClock", displayClock)
@@ -98,6 +100,7 @@ public final class Game {
         g.homeLogo = o.optString("homeLogo", null);
         g.awayLogo = o.optString("awayLogo", null);
         g.venue = o.optString("venue", null);
+        g.city = o.optString("city", null);
         g.homeFull = o.optString("homeFull", "");
         g.awayFull = o.optString("awayFull", "");
         g.homeForm = o.optString("homeForm", "");

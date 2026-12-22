@@ -51,15 +51,34 @@ public final class FixturePosters {
 
     // ---- the setting -----------------------------------------------------------------------------------------------------
 
-    /** The card reveal's styles: the fixture poster (the default), the classic card. */
+    /**
+     * The card reveal's styles: the fixture poster (the default), the eleven matchday looks and Auto (PosterLooks: a look
+     * without its photos for the game takes the next in their order, the fixture poster last), the classic card.
+     */
     public static final String POSTER = "poster", CLASSIC = "classic";
-    public static final String[] MODES = {POSTER, CLASSIC};
+    /** In the menus' order: the fixture poster, the eleven looks, Auto, the classic card. */
+    public static final String[] MODES = modes();
     /** Its preference key (each app's scoreboard file) and the sync's setting name (SYNC.md). */
     public static final String KEY = "card_reveal", SYNC = "board.card_reveal";
 
+    private static String[] modes() {
+        String[] out = new String[PosterLooks.NAMES.length + 3];
+        out[0] = POSTER;
+        System.arraycopy(PosterLooks.NAMES, 0, out, 1, PosterLooks.NAMES.length);
+        out[out.length - 2] = PosterLooks.AUTO;
+        out[out.length - 1] = CLASSIC;
+        return out;
+    }
+
     /** Pure: a choice as saved (anything else: the default, the poster). */
     public static String of(String v) {
-        return CLASSIC.equals(v) ? CLASSIC : POSTER;
+        if (CLASSIC.equals(v)) return CLASSIC;
+        return PosterLooks.known(v) ? v : POSTER;
+    }
+
+    /** Pure: whether a choice shows a poster at the card's moments (the fixture poster's or a matchday look's), not the classic card. */
+    public static boolean poster(String v) {
+        return !CLASSIC.equals(of(v));
     }
 
     /** Pure: the sound a reveal asks for: the poster its rush (FixturePoster.SOUND), the classic card its swish. */
@@ -69,12 +88,18 @@ public final class FixturePosters {
 
     /** Pure: a choice in the menus' words. */
     public static String words(String v) {
-        return CLASSIC.equals(of(v)) ? "Classic card" : "Fixture poster";
+        String m = of(v);
+        if (CLASSIC.equals(m)) return "Classic card";
+        return POSTER.equals(m) ? "Fixture poster" : PosterLooks.words(m);
     }
 
-    /** Pure: the choice step away (either way: there are two). */
+    /** Pure: the choice step away in MODES' order, round from the last to the first (either way). */
     public static String step(String v, int step) {
-        return step % 2 == 0 ? of(v) : POSTER.equals(of(v)) ? CLASSIC : POSTER;
+        String m = of(v);
+        int at = 0;
+        for (int i = 0; i < MODES.length; i++) if (MODES[i].equals(m)) at = i;
+        int n = MODES.length;
+        return MODES[((at + step) % n + n) % n];
     }
 
     // ---- when --------------------------------------------------------------------------------------------------------------
@@ -114,7 +139,7 @@ public final class FixturePosters {
 
     /** Pure: what the host does at a moment: the poster when chosen and ready (else it waits for it a while), else the classic card. */
     public static boolean usePoster(String style, String slot, boolean ready) {
-        return POSTER.equals(of(style)) && moment(slot) && ready;
+        return poster(style) && moment(slot) && ready;
     }
 
     // ---- the players ---------------------------------------------------------------------------------------------------
@@ -122,7 +147,11 @@ public final class FixturePosters {
     /** One player as the line-ups (ESPN's rows) or the club's roster have him. */
     public static final class Starter {
         public String name = "", id = "", pos = "", headshot = "";
+        /** His role in words where a list gives one beyond his position ("Head Coach": the staff, never shown; PosterPlayers). */
+        public String role = "";
         public boolean starter, keeper;
+        /** Out injured or suspended, as his roster says (the matchday posters take him only when too few others are left). */
+        public boolean out;
         /** His goals this season and how well known he is (fame), from the roster; 0 when not known. */
         public double goals, known;
 
@@ -192,7 +221,12 @@ public final class FixturePosters {
                 s.name = name;
                 JSONObject pos = a.optJSONObject("position");
                 s.pos = pos == null ? "" : pos.optString("abbreviation", "");
+                s.role = pos == null ? "" : pos.optString("displayName", pos.optString("name", ""));
                 s.keeper = keeper(s.pos, "");
+                JSONArray hurt = a.optJSONArray("injuries");
+                JSONObject status = a.optJSONObject("status");
+                s.out = hurt != null && hurt.length() > 0
+                        || status != null && PosterPlayers.outStatus(status.optString("type", "") + " " + status.optString("name", ""));
                 s.id = a.optString("id", "");
                 JSONObject head = a.optJSONObject("headshot");
                 s.headshot = head == null ? "" : head.optString("href", "");
@@ -327,6 +361,8 @@ public final class FixturePosters {
         c.name = s.name;
         c.id = s.id;
         c.pos = s.pos;
+        c.role = s.role;
+        c.out = s.out;
         c.headshot = s.headshot;
         c.starter = s.starter;
         c.keeper = s.keeper;
@@ -394,6 +430,12 @@ public final class FixturePosters {
     public static final class Inputs {
         public BroadcastData.Match match = new BroadcastData.Match();
         public String gameId = "";
+        /** The look chosen (of: the fixture poster, a matchday look or Auto). */
+        public String look = POSTER;
+        /** The channel it is watched on: its name and its logo's address ("" for none), the ground's town ("" when not known). */
+        public String channel = "", channelLogoUrl = "", city = "";
+        /** The time zone the poster's day and time are in. */
+        public java.time.ZoneId zone = java.time.ZoneId.systemDefault();
         /** ESPN's league path ("soccer/eng.1") for the clubs' rosters. */
         public String espnLeague = "";
         public CompBug.Kind kind;
@@ -422,6 +464,11 @@ public final class FixturePosters {
 
         /** The ground's picture (Stadiums), null for none. */
         Bitmap stadium(String venue, String homeClub, String homeId);
+
+        /** The poster worker's artwork (its plates, athletes and kits: PosterArt), null for none. */
+        default PosterArt art() {
+            return null;
+        }
     }
 
     /** A player's photo is decoded to no less than this many pixels across (the cut-outs are 500 to 700). */
@@ -431,8 +478,15 @@ public final class FixturePosters {
     /** The crests and the competition's logo are decoded to about this many. */
     static final int MARK_PX = 256;
 
-    /** The poster's model for a game: its players, kits, crests, ground and competition. Off the main thread. */
+    /**
+     * The poster's model for a game: its players, kits, crests, ground and competition; a matchday look's when one is
+     * chosen and can be made (matchday), else the fixture poster's. Off the main thread.
+     */
     public static FixturePoster.Model build(Inputs in, World w) {
+        if (PosterLooks.known(in.look)) {
+            FixturePoster.Model md = matchday(in, w);
+            if (md != null) return md;
+        }
         BroadcastData.Match m = in.match;
         FixturePoster.Model md = new FixturePoster.Model();
         md.gameId = in.gameId;
@@ -495,6 +549,148 @@ public final class FixturePosters {
         md.venue = m.venue == null ? "" : m.venue;
         md.stadium = w.stadium(md.venue, m.homeName, m.homeId);
         return md;
+    }
+
+    /**
+     * A matchday look's model for the card reveal (in.look: one of PosterLooks or Auto): the game's names, the kits worn,
+     * the crests and the competition's logos, the channel's logo, the ground, and each side's players' photos (the
+     * worker's athletes first, then the poster's order: the line-ups' or the rosters', never the staff, the injured last),
+     * fetched as each look of its chain needs them; the first look they make, with the worker's plate for it. Null when
+     * none can be made (the fixture poster's then). Off the main thread.
+     */
+    static FixturePoster.Model matchday(Inputs in, World w) {
+        // the user's own artwork with the players in it, before any look made from photos
+        FixturePoster.Model own = fullArt(in, w);
+        if (own != null) return own;
+        List<PosterTheme> chain = PosterLooks.chain(in.look, ComingUp.FOOTBALL, in.gameId);
+        if (chain.isEmpty()) return null;
+        BroadcastData.Match m = in.match;
+        MatchdayPoster.Data d = null;
+        boolean kept = false;
+        try {
+            d = words(in, w);
+            if (MatchdayPanels.needsGround(chain)) d.stadium = w.stadium(d.venue, m.homeName, m.homeId);
+            String[] types = (String[]) kits(Worn.get(in.gameId), m.homeColor, m.homeAlt, m.awayColor, m.awayAlt)[0];
+            Set<String> used = new HashSet<>();
+            PosterArt art = w.art();
+            PosterArt.Fixture fx = art == null ? null : art.fixture(in.gameId, System.currentTimeMillis());
+            MatchdayPanels.worker(d, fx, art, used);
+            // the captains (FotMob's) once the line-ups are in; its ground's town where ESPN gave none
+            JSONObject fm = null;
+            if (in.fotmob != null && (in.confirmed() || d.city.isEmpty())) {
+                try {
+                    fm = in.fotmob.call();
+                } catch (Exception ignored) {
+                    // no captains then
+                }
+            }
+            if (d.city.isEmpty()) d.city = fotmobCity(fm);
+            MatchdayPanels.Fill[] fills = new MatchdayPanels.Fill[2];
+            for (int s = 0; s < 2; s++) {
+                boolean away = s == 1;
+                String clubId = away ? m.awayId : m.homeId;
+                String url = rosterUrl(in.espnLeague, clubId);
+                List<Starter> roster = url.isEmpty() ? new ArrayList<>() : roster(w.json(url));
+                List<Starter> order = PosterPlayers.order(away ? in.awayLineup : in.homeLineup, captains(in.confirmed() ? fm : null, away),
+                        roster, MatchdayPanels.MOST_PICS, MatchdayPanels.TRIES);
+                fills[s] = new MatchdayPanels.Fill(away ? d.away : d.home, w, order, away ? m.awayName : m.homeName, clubId, types[s], used);
+            }
+            for (PosterTheme t : chain) {
+                if (!MatchdayPanels.ready(t, d, fills)) continue;
+                d.theme = t;
+                PlateSource plates = art;
+                d.plate = plates == null ? null : plates.plate(t, in.gameId, d.compSlug, 1080, t.heightFor(1080));
+                FixturePoster.Model md = new FixturePoster.Model();
+                md.gameId = in.gameId;
+                md.confirmed = in.confirmed();
+                md.home.name = d.home.name;
+                md.away.name = d.away.name;
+                md.home.body = d.home.kit;
+                md.away.body = d.away.kit;
+                md.matchday = d;
+                kept = true;
+                return md;
+            }
+            return null;
+        } finally {
+            if (!kept && d != null) d.recycle();
+        }
+    }
+
+    /**
+     * The card reveal's poster from the user's own artwork (PosterArt's full-art plates: the fixture's, else its two
+     * sides', the home side on the left), in the look PosterLooks.withPeople gives for in.look (the chosen one when it has
+     * one, else the first in the family's order that has); only the poster's words drawn on it, the picture whole, the
+     * same picture before kick-off, at half time and at full time. Null when the game has none. Off the main thread.
+     */
+    static FixturePoster.Model fullArt(Inputs in, World w) {
+        PosterArt art = w.art();
+        BroadcastData.Match m = in.match;
+        if (art == null || m == null) return null;
+        String home = m.homeId == null ? "" : m.homeId, away = m.awayId == null ? "" : m.awayId;
+        List<PosterTheme> tries = PosterLooks.peopleChain(in.look, art.peopleLooks(in.gameId, ComingUp.FOOTBALL, home, away), in.gameId);
+        for (PosterTheme t : tries) {
+            PosterArt.Plate e = art.entry(t, in.gameId, ComingUp.FOOTBALL, home, away);
+            // decoded about as big as the reveal draws it (the screen's height, give or take)
+            int ph = 1080, pw = e != null && e.w > 0 && e.h > 0 ? Math.round(1080f * e.w / e.h) : Math.round(1080f * t.aspectW / t.aspectH);
+            Bitmap plate = art.picture(e, pw, ph);
+            if (plate == null) continue;
+            MatchdayPoster.Data d = words(in, w);
+            d.theme = t;
+            MatchdayPanels.people(d, plate, e);
+            FixturePoster.Model md = new FixturePoster.Model();
+            md.gameId = in.gameId;
+            md.confirmed = in.confirmed();
+            md.home.name = d.home.name;
+            md.away.name = d.away.name;
+            md.home.body = d.home.kit;
+            md.away.body = d.away.kit;
+            md.matchday = d;
+            return md;
+        }
+        return null;
+    }
+
+    /**
+     * What a matchday look's poster says and shows of the game (off the main thread: it may fetch, through w): the names,
+     * the kits worn, the competition, the ground, the time, the crests and logos and the channel's logo; no photos.
+     */
+    static MatchdayPoster.Data words(Inputs in, World w) {
+        BroadcastData.Match m = in.match;
+        MatchdayPoster.Data d = new MatchdayPoster.Data();
+        d.fixtureId = in.gameId;
+        d.sport = ComingUp.FOOTBALL;
+        d.home.name = m.homeName == null ? "" : m.homeName;
+        d.away.name = m.awayName == null ? "" : m.awayName;
+        d.home.code = m.homeShort == null ? "" : m.homeShort;
+        d.away.code = m.awayShort == null ? "" : m.awayShort;
+        int[] cols = (int[]) kits(Worn.get(in.gameId), m.homeColor, m.homeAlt, m.awayColor, m.awayAlt)[1];
+        if (cols[0] != 0) d.home.kit = cols[0];
+        if (cols[1] != 0) d.home.trim = cols[1];
+        if (cols[2] != 0) d.away.kit = cols[2];
+        if (cols[3] != 0 && cols[3] != cols[2]) d.away.trim = cols[3];
+        d.comp = m.compName == null ? "" : m.compName;
+        d.compSlug = m.compId == null ? "" : m.compId;
+        d.compShades = FixturePoster.compShades(in.kind, m.compId, m.compName);
+        d.venue = m.venue == null ? "" : m.venue;
+        d.city = in.city == null ? "" : in.city;
+        d.start = m.kickoff;
+        d.zone = in.zone == null ? java.time.ZoneId.systemDefault() : in.zone;
+        d.channel = MatchdayPanels.channelWords(in.channel);
+        d.home.crest = MatchdayPanels.picture(w, m.homeCrestUrl, MARK_PX);
+        d.away.crest = MatchdayPanels.picture(w, m.awayCrestUrl, MARK_PX);
+        MatchdayPanels.logos(w, d, m.compLogoUrl, m.compLightUrl, MARK_PX);
+        d.channelLogo = MatchdayPanels.picture(w, in.channelLogoUrl, 360);
+        return d;
+    }
+
+    /** Pure: the ground's town in FotMob's match details (its info box's stadium), "" for none. */
+    static String fotmobCity(JSONObject fm) {
+        JSONObject content = fm == null ? null : fm.optJSONObject("content");
+        JSONObject facts = content == null ? null : content.optJSONObject("matchFacts");
+        JSONObject info = facts == null ? null : facts.optJSONObject("infoBox");
+        JSONObject ground = info == null ? null : info.optJSONObject("Stadium");
+        return ground == null ? "" : ground.optString("city", "");
     }
 
     /** The strips' width the photos are judged at: the poster's at 1080p (smaller screens blow them up less). */
@@ -645,6 +841,10 @@ public final class FixturePosters {
             @Override public Bitmap stadium(String venue, String homeClub, String homeId) {
                 return Stadiums.picture(app, venue, homeClub, homeId);
             }
+
+            @Override public PosterArt art() {
+                return PosterArt.shared(app);
+            }
         };
     }
 
@@ -672,6 +872,8 @@ public final class FixturePosters {
         /** Run on the main thread as a poster is made (its sound warmed: Sfx.warm); null for none. */
         private Runnable onMade;
         private String gameId;
+        /** The look the poster is made in (of: Inputs.look); another chosen: made again in it. */
+        private String look;
         private FixturePoster.Model model;
         private FixturePoster ready;
         private boolean building, making;
@@ -715,9 +917,10 @@ public final class FixturePosters {
                 if (!wanted) gone();
                 return;
             }
-            if (!in.gameId.equals(gameId)) {
+            if (!in.gameId.equals(gameId) || !of(in.look).equals(look)) {
                 gone();
                 gameId = in.gameId;
+                look = of(in.look);
             }
             if (!buildDue(pre, toKickoffMs)) return;
             boolean stale = model != null && !model.confirmed && in.confirmed();
@@ -850,6 +1053,7 @@ public final class FixturePosters {
             played.clear();
             unmade = null;
             gameId = null;
+            look = null;
         }
 
         /** Checks only: the model built, or null. */

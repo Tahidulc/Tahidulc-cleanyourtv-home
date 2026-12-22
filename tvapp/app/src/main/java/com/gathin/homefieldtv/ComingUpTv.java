@@ -168,7 +168,7 @@ final class ComingUpTv {
             String look = BoardPrefs.comingUpLook(c);
             if (out.isEmpty() || !ComingUp.poster(look) || !ComingUpPhotos.isOn()) return;
             for (float k : ks) {
-                if (ComingUp.collage(look)) com.gathin.broadcast.ComingUpCollages.warm(c, out, PREBUILD, k);
+                if (ComingUp.collage(look)) com.gathin.broadcast.ComingUpCollages.warm(c, out, PREBUILD, k, look);
                 ComingUpPhotos.warm(out, PREBUILD, k, com.gathin.broadcast.ComingUpArt.RING * k);
             }
         } catch (RuntimeException | OutOfMemoryError ignored) {
@@ -260,6 +260,7 @@ final class ComingUpTv {
                 p.homeCode = it.game.home == null ? "" : it.game.home;
                 p.awayCode = it.game.away == null ? "" : it.game.away;
                 p.venue = it.game.venue == null ? "" : it.game.venue;
+                p.city = it.game.city == null ? "" : it.game.city;
             }
         }
         crests(p, it);

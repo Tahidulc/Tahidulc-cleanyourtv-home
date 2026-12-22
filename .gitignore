@@ -28,3 +28,6 @@ poster-worker/dry-run/renders/
 poster-worker/dry-run/**/*.webp
 poster-worker/dry-run/**/*.png
 poster-worker/dry-run/**/*.jpg
+
+# The household's own poster pictures (full-art plates with the players in them): built into their apps, never committed
+overlays/art-private/

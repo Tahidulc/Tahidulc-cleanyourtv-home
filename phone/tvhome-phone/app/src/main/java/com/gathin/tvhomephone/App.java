@@ -31,5 +31,8 @@ public class App extends Application {
         // Button sounds (Settings › Appearance): a tap's click and the back sound on every screen, hooked as each opens.
         com.gathin.broadcast.ButtonSound.install(this, () -> TapSounds.on(this), new TapSounds());
         com.gathin.tvhomephone.sports.Espn.wornKept(this);   // the kits named for today's games
+        // The poster worker's artwork (PosterArt, its address set in the board's menu) for the live pop-ups' plates as well
+        // as the posters: nothing read until one is drawn, off the main thread.
+        com.gathin.broadcast.PosterArt.install(this);
     }
 }

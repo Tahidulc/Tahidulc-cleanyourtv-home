@@ -1,11 +1,18 @@
 # Homefield poster engine: shared contract (worker <-> TV/phone apps)
 
-## Hard rule: no AI people
-Generated artwork ("plates") NEVER contains people, faces, bodies, silhouettes, crowds in close-up,
-text, letters, numbers, logos, crests, badges, watermarks or sponsor marks. Players always come from
-REAL photos (ESPN headshot cut-outs / in-game photos) composited natively by the apps. Prompts must
-say so explicitly. Real-photo stylisation (duotone, desaturate, posterise/facets, rim light) is done
+## Hard rule: the apps never draw or make up a person
+The apps never draw, generate or fake a person. The worker's generated artwork ("plates") NEVER
+contains people, faces, bodies, silhouettes, crowds in close-up, text, letters, numbers, logos,
+crests, badges, watermarks or sponsor marks; its prompts must say so explicitly. On those plates the
+players always come from REAL photos (ESPN headshot cut-outs / in-game photos) composited natively by
+the apps, and real-photo stylisation (duotone, desaturate, posterise/facets, rim light) is done
 natively on the real photo, never by an image model.
+
+The one kind of plate with people in it is a full-art plate: the household's own finished poster
+picture with the players already in it and its lettering removed, which the apps show as it is and
+put only the words on. Such a plate comes only from the app's own private pack (below) or from a
+manifest entry marked `"people": true`; the worker never makes one, and the apps never recolour,
+mirror, stretch or composite anything onto the players in it.
 
 ## Themes (enum names are the wire format)
 | Theme | Aspect | Athletes per side (slots) |
@@ -88,6 +95,41 @@ natively on the real photo, never by an image model.
 URLs may be absolute or relative to the manifest's own URL. A theme entry without tvUrl means "no
 plate": apps draw their procedural plate. Apps must treat every field as optional.
 
+### Full-art plates (version 2)
+A theme entry may also carry:
+- `"people": true`: the picture already shows the players (a full-art plate). The app draws it whole
+  and only that look's words over it (no cut-outs, no drawn sofa or wall tint, no kit recolour), the
+  same picture before kick-off, at half time, at full time and for goals. Without it (or false) the
+  entry is a background only, as in version 1.
+- `"w"`, `"h"`: the picture's size in pixels (its shape before it is read).
+- `"keep": [x0, y0, x1, y1]`: the part that must stay in sight, as fractions (0..1, x0 < x1, y0 < y1;
+  anything else is ignored). The poster takes the picture's own shape where its place allows (the card
+  reveal, the in-match Coming up pop-up); a fixed shape (Coming up's panels) crops only outside keep
+  plus the look's own words, and shows the picture whole with a soft backdrop when keep is all of it.
+  Never stretched, never mirrored.
+
+Top-level `"pairs"` give artwork for two sides whatever the date:
+  "pairs": {"football:359-360": {"homeName": "Arsenal", "awayName": "Manchester United",
+            "themes": {"SPLIT_GRUNGE_PROFILE": {"tvUrl": "...", "phoneUrl": "...", "people": true,
+                                                "w": 1227, "h": 1536, "keep": [0, 0, 1, 1]}}}}
+The key is `{sport}:{homeEspnId}-{awayEspnId}` (sport in lower case). The home side is on the left of
+the picture, so a pair is never used for the reverse fixture (another key). A fixture's own theme
+entry wins over its pair's for the same look.
+
+Look choice with full-art plates: the chosen look's plate when the game has one; else the first look
+in the family's order (Studio sofa, split panels, matchday glow, grunge, face-off, six slices, pop art,
+chevron, neon, bokeh, arena) that has one; Auto picks among the looks that have one. Only when the
+game has none do the photo-built looks follow, in the same order without the Studio sofa (the sofa is
+only ever the household's artwork), then Coming up's collage or the card reveal's fixture poster.
+A people plate is never handed out as a background (PlateSource).
+
+### The app's own pack
+An app built with `overlays/art-private/` (the household's own pictures; listed in .gitignore, never
+committed) carries `posters/posters_manifest.json` in its assets, with its pictures beside it (their
+addresses relative to it, read from the assets as `asset:///posters/...`, never fetched). It is read
+as a manifest and merged under the one at the address set in the board menu: a fixture or pair in
+both takes the address's entries, with the pack's for the looks the address has none for.
+
 ## Cache key
 {season}_{theme}_{sport}_{fixtureId}_{homeKitId}_{awayKitId}_{athleteHash}_{promptVersion}
 season with "/" -> "-" (2026-27); athleteHash = first 10 hex of sha256 of the sorted athlete ids.
@@ -105,3 +147,15 @@ deltaE < 28 => away team switches to its away kit; if that also clashes (deltaE 
 primary) => third kit; if no third kit, pick whichever of away/third has the larger deltaE.
 F1: constructor livery colours. Boxing/MMA: corners (red #C8102E vs blue #0A3D91) unless a fighter
 has a known colour. Tennis: player/nation colours, fallback neutral pair.
+
+## Bundled base plates (overlays/assets/posters)
+The apps carry a few people-free base plates of their own, used when the manifest has no plate for a
+look: the plaster wall and the split leather sofa of EDITORIAL_CHESTERFIELD (sofa_studio.webp, its
+shade, highlight and leather layers, and sofa_studio.json, the sofa's place as fractions of the
+picture) and the two cracked walls of SPLIT_GRUNGE_PROFILE (wall_peeling_*, wall_plaster_broken_*).
+The apps recolour them in the kits each side wears with Canvas blend modes only (PorterDuff
+multiply and screen through the shade and highlight layers), cached per fixture and kit pair, off
+the main thread. No person is in any of them.
+Sources and licence: the three walls (the plaster, the peeling wall, the broken plaster) are Poly
+Haven CC0 textures. The sofa is a people-free AI picture from the user's own Canva account, upscaled
+4x with Real-ESRGAN.

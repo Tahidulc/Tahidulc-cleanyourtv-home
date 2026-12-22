@@ -3,7 +3,6 @@ package com.gathin.homefieldtv;
 import com.gathin.broadcast.ComingUp;
 import com.gathin.broadcast.ComingUpArt;
 import com.gathin.broadcast.ComingUpCollage;
-import com.gathin.broadcast.ComingUpCollageArt;
 import com.gathin.broadcast.ComingUpCollageView;
 import com.gathin.broadcast.ComingUpPhotos;
 import com.gathin.broadcast.ComingUpView;
@@ -128,6 +127,7 @@ final class BoardComingUp {
         Channel playing = host.playing();
         String watched = SportsData.FOOTBALL + ":" + g.id;
         boolean poster = view.posterLook(), collageLook = view.collageLook();
+        String look = view.look();
         float k = view.panelK();
         Exec.io(() -> {
             List<ComingUp.Panel> all;
@@ -142,7 +142,7 @@ final class BoardComingUp {
                     System.currentTimeMillis(), ComingUp.MAX);
             if (poster && !pick.isEmpty()) ComingUpPhotos.warm(pick, pick.size(), k, ComingUpArt.RING * k);
             // the collage look: the first panels' collages made here too (a panel whose can't be: in the poster look)
-            if (collageLook && !pick.isEmpty()) com.gathin.broadcast.ComingUpCollages.warm(tv, pick, ComingUp.ACROSS, k);
+            if (collageLook && !pick.isEmpty()) com.gathin.broadcast.ComingUpCollages.warm(tv, pick, ComingUp.ACROSS, k, look);
             Exec.main(() -> {
                 reading = false;
                 Game now2 = host.game();
@@ -165,13 +165,15 @@ final class BoardComingUp {
         String watched = SportsData.FOOTBALL + ":" + g.id;
         int pw = ComingUpCollageView.posterWidth(fh);
         ZoneId zone = ZoneId.systemDefault();
+        // in Coming up's look: a matchday look's poster where one can be made, else the collage poster
+        String look = view.look();
         Exec.io(() -> {
             ComingUp.Panel pick = null;
             android.graphics.Bitmap poster = null;
             try {
                 long at = System.currentTimeMillis();
                 pick = ComingUpCollage.pick(ComingUpTv.load(tv, playing), watched, at);
-                if (pick != null) poster = ComingUpCollageArt.make(tv, pick, pw, zone);
+                if (pick != null) poster = com.gathin.broadcast.ComingUpCollages.poster(tv, pick, look, pw, zone);
             } catch (RuntimeException e) {
                 poster = null;
             }

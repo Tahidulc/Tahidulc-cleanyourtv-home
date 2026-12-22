@@ -51,8 +51,11 @@ final class SyncSettingsList {
             {com.gathin.broadcast.Stories.SYNC_FT, "score_overlay", com.gathin.broadcast.Stories.KEY_FT, "b"},
             // Coming up's pop-ups before and after a match (ComingUp), on unless switched off.
             {com.gathin.broadcast.ComingUp.SYNC, "score_overlay", com.gathin.broadcast.ComingUp.KEY, "b"},
-            // and their look: the posters, the default, or the compact panels (ComingUp.LOOKS).
+            // and their look: the Studio sofa, the default, another of the matchday posters' looks or Auto, the compact panels,
+            // the posters or the collage (ComingUp.LOOKS).
             {com.gathin.broadcast.ComingUp.LOOK_SYNC, "score_overlay", com.gathin.broadcast.ComingUp.LOOK_KEY, "s"},
+            // The matchday posters' artwork (PosterArt): its manifest's address, typed here ("" for none).
+            {com.gathin.broadcast.PosterArt.SYNC, "score_overlay", com.gathin.broadcast.PosterArt.KEY, "s"},
             // The logo covers only during matches (CoverSpots; the covers' places stay each device's own), off unless on.
             {com.gathin.broadcast.CoverSpots.SYNC_MATCHES, com.gathin.broadcast.CoverSpots.FILE, com.gathin.broadcast.CoverSpots.MATCHES, "b"},
             {"board.fotmob", "score_overlay", "fotmob", "b"},
@@ -108,6 +111,8 @@ final class SyncSettingsList {
 
     /** The shared settings this device has set, as items' data by name. */
     static Map<String, JSONObject> read(Context c) {
+        // Coming up's one-time move to the Studio sofa made before its look goes out (ComingUpPhone.look)
+        com.gathin.tvhomephone.sports.ComingUpPhone.look(c);
         Map<String, JSONObject> out = new LinkedHashMap<>();
         for (String[] s : PHONE) {
             SharedPreferences p = prefs(c, s[1]);

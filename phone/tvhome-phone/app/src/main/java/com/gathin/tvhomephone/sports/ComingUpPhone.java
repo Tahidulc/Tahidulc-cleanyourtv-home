@@ -133,10 +133,21 @@ public final class ComingUpPhone {
 
     // ---- the look ---------------------------------------------------------------------------------------------------
 
-    /** The look chosen ("Coming up look", in the board's menu; synced to the TVs): ComingUp.COLLAGE, the default, POSTER or COMPACT. */
+    /**
+     * The look chosen ("Coming up look", in the board's menu; synced to the TVs): ComingUp.DEFAULT (the Studio sofa), another
+     * matchday look or Auto, COLLAGE, POSTER or COMPACT. Once, a phone still on the collage (the old default) comes to the
+     * sofa (saved, so the TVs are told too); a look chosen after stays.
+     */
     public static String look(Context c) {
-        return ComingUp.look(c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getString(ComingUp.LOOK_KEY, ComingUp.COLLAGE));
+        android.content.SharedPreferences p = c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String saved = p.getString(ComingUp.LOOK_KEY, null);
+        if (!p.getBoolean(ComingUp.SOFA_MOVED_KEY, false)) {
+            android.content.SharedPreferences.Editor e = p.edit().putBoolean(ComingUp.SOFA_MOVED_KEY, true);
+            if (ComingUp.COLLAGE.equals(saved)) e.putString(ComingUp.LOOK_KEY, ComingUp.DEFAULT);
+            e.apply();
+            return ComingUp.moved(saved, false);
+        }
+        return ComingUp.look(saved);
     }
 
     public static void setLook(Context c, String look) {
@@ -370,6 +381,7 @@ public final class ComingUpPhone {
         p.homeCode = g.home == null ? "" : g.home;
         p.awayCode = g.away == null ? "" : g.away;
         p.venue = g.venue == null ? "" : g.venue;
+        p.city = g.city == null ? "" : g.city;
         p.channel = channel == null ? "" : channel;
         p.tag = g;
         return p;

@@ -39,9 +39,32 @@ public class FixturePosterHookTest {
 
     @Test public void theCardRevealSettingDefaultsToThePosterAndSteps() {
         assertEquals(FixturePosters.POSTER, BoardPrefs.cardReveal(app));
-        BoardPrefs.setCardReveal(app, FixturePosters.step(BoardPrefs.cardReveal(app), 1));
+        // Left from the fixture poster: round to the classic card, the last
+        BoardPrefs.setCardReveal(app, FixturePosters.step(BoardPrefs.cardReveal(app), -1));
         assertEquals(FixturePosters.CLASSIC, BoardPrefs.cardReveal(app));
         assertEquals("classic", app.getSharedPreferences("scoreboard", Context.MODE_PRIVATE).getString(FixturePosters.KEY, ""));
+        // Right: the fixture poster, then the matchday looks in their order, each kept as chosen
+        BoardPrefs.setCardReveal(app, FixturePosters.step(BoardPrefs.cardReveal(app), 1));
+        assertEquals(FixturePosters.POSTER, BoardPrefs.cardReveal(app));
+        BoardPrefs.setCardReveal(app, FixturePosters.step(BoardPrefs.cardReveal(app), 1));
+        assertEquals("editorial_chesterfield", BoardPrefs.cardReveal(app));
+        BoardMenu.MenuState m = new BoardMenu.MenuState();
+        m.reveal = BoardPrefs.cardReveal(app);
+        assertEquals("Studio sofa", BoardMenu.value(m, BoardMenu.M_REVEAL));
+        assertTrue(BoardMenu.desc(m, BoardMenu.M_REVEAL).endsWith("the next look, then the fixture poster, when it can't be made"));
+    }
+
+    @Test public void thePosterArtworksAddressIsShownAndSetOnThePhone() {
+        BoardMenu.MenuState m = new BoardMenu.MenuState();
+        assertEquals("Poster artwork", BoardMenu.title(m, BoardMenu.M_POSTER_ART));
+        assertEquals("None", BoardMenu.value(m, BoardMenu.M_POSTER_ART));
+        assertEquals("Set on the phone", BoardMenu.desc(m, BoardMenu.M_POSTER_ART));
+        app.getSharedPreferences("scoreboard", Context.MODE_PRIVATE).edit()
+                .putString(com.gathin.broadcast.PosterArt.KEY, "https://art.example.org/posters_manifest.json").commit();
+        m.posterArt = com.gathin.broadcast.PosterArt.url(app);
+        assertEquals("Set", BoardMenu.value(m, BoardMenu.M_POSTER_ART));
+        // the menu's last line: the TV shows it, the phone sets it
+        assertEquals(BoardMenu.M_POSTER_ART, BoardMenu.LINES - 1);
     }
 
     @Test public void theMenuHasItsRowBesideTheMatchCard() {

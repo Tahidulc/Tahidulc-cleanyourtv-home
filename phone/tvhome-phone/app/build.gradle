@@ -54,6 +54,9 @@ android {
             java.srcDirs += ['../../../overlays/java']
             // and the matchday intro's real-footage film (24 MB), as on the TV
             assets.srcDirs += ['../../../overlays/assets', '../../../overlays/assets-tv']
+            // The household's own poster pictures (the posters' full-art plates, posters/posters_manifest.json beside them):
+            // built in only where that folder is (it is never in the repository: .gitignore keeps it out).
+            if (file('../../../overlays/art-private').isDirectory()) assets.srcDirs += ['../../../overlays/art-private']
         }
         test {
             java.srcDirs += ['../../../overlays/javatest']

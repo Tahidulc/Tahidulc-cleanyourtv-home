@@ -26,6 +26,9 @@ public final class HomefieldApp extends Application {
         com.gathin.broadcast.ComingUpPhotos.setGate(() -> com.gathin.homefieldtv.engine.StartQuiet.holding()
                 || com.gathin.homefieldtv.engine.StreamGate.starting());
         com.gathin.broadcast.ComingUpPhotos.setScale(getResources().getDisplayMetrics().heightPixels / 1080f * SportsScreen.COMING_K);
+        // The poster worker's artwork (PosterArt, its address set on the phone) for the live pop-ups' plates as well as the
+        // posters: nothing read until one is drawn, off the main thread.
+        com.gathin.broadcast.PosterArt.install(this);
         // Debug builds only: the main thread's disk and network reads and writes logged (never on the family's TV).
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 && !Guard.underTest()) {
             android.os.StrictMode.setThreadPolicy(new android.os.StrictMode.ThreadPolicy.Builder().detectDiskReads().detectDiskWrites()

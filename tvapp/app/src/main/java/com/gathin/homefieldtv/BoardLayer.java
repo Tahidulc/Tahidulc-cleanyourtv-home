@@ -4161,8 +4161,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private void posterTick(long now) {
         Context c = getContext();
         Game g = game;
-        boolean wanted = g != null && g.id != null && matchCardWanted()
-                && com.gathin.broadcast.FixturePosters.POSTER.equals(BoardPrefs.cardReveal(c));
+        String reveal = BoardPrefs.cardReveal(c);
+        boolean wanted = g != null && g.id != null && matchCardWanted() && com.gathin.broadcast.FixturePosters.poster(reveal);
         if (!wanted) {
             posters.tick(null, false, false, 0, false, false, 0, -1, 0, 0, now);
             return;
@@ -4182,6 +4182,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             in.homeLineup.addAll(com.gathin.broadcast.FixturePosters.lineup(espnHome, Espn.P_NAME, Espn.P_POSITION, Espn.P_STARTER, Espn.P_PLACE, Espn.P_ID));
             in.awayLineup.addAll(com.gathin.broadcast.FixturePosters.lineup(espnAway, Espn.P_NAME, Espn.P_POSITION, Espn.P_STARTER, Espn.P_PLACE, Espn.P_ID));
             in.fotmob = () -> FotMob.detailsFor(g);
+            // a matchday look's poster: its look, the channel it is watched on (its logo), the ground's town
+            in.look = reveal;
+            Channel on = ch;
+            in.channel = on == null || on.name == null ? "" : on.name;
+            in.channelLogoUrl = on == null || on.logo == null ? "" : on.logo;
+            in.city = g.city == null ? "" : g.city;
         }
         posters.tick(in, true, pre, toKick, st == com.gathin.broadcast.AsSeen.BREAK || g.halftime, over, periodOf(g), minute,
                 getWidth(), getHeight(), now);
@@ -5723,6 +5729,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.ftCard = BoardPrefs.storyOn(c, com.gathin.broadcast.Stories.KEY_FT);
             m.comingUp = BoardPrefs.comingUpOn(c);
             m.comingUpLook = BoardPrefs.comingUpLook(c);
+            m.posterArt = com.gathin.broadcast.PosterArt.url(c);
             m.coverMatches = com.gathin.broadcast.CoverSpots.matchesOnly(c);
             m.stats = BoardPrefs.statsOn(c);
             String[] group = com.gathin.broadcast.SideStats.GROUPS[Math.floorMod(statPick, com.gathin.broadcast.SideStats.GROUPS.length)];
@@ -5795,8 +5802,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 case BoardMenu.M_PREKICK: BoardPrefs.setPreKick(c, com.gathin.broadcast.PreKick.step(BoardPrefs.preKick(c), step)); break;
                 case BoardMenu.M_REVEAL:
                     BoardPrefs.setCardReveal(c, com.gathin.broadcast.FixturePosters.step(BoardPrefs.cardReveal(c), step));
-                    // the classic card: nothing made ahead any more
-                    if (!com.gathin.broadcast.FixturePosters.POSTER.equals(BoardPrefs.cardReveal(c))) posters.gone();
+                    // the classic card: nothing made ahead any more (another look: made again in it, FixturePosters.Run)
+                    if (!com.gathin.broadcast.FixturePosters.poster(BoardPrefs.cardReveal(c))) posters.gone();
                     break;
                 case BoardMenu.M_FULLTIME: BoardPrefs.setFullTimeOn(c, !BoardPrefs.fullTimeOn(c)); break;
                 case BoardMenu.M_PREDICT:

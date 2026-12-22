@@ -72,8 +72,13 @@ final class BoardMenu extends View {
         boolean spotlight = true, bans = true, aggregate = true;
         /** Coming up's pop-ups (ComingUp), before and after a match. */
         boolean comingUp = true;
-        /** Coming up's look (ComingUp.COLLAGE, POSTER or COMPACT: the panels in the pop-up and on Sports' row). */
-        String comingUpLook = com.gathin.broadcast.ComingUp.COLLAGE;
+        /**
+         * Coming up's look (ComingUp.LOOKS: the Studio sofa, the default, another matchday look or Auto, COMPACT, POSTER or
+         * COLLAGE: the panels in the pop-up and on Sports' row).
+         */
+        String comingUpLook = com.gathin.broadcast.ComingUp.DEFAULT;
+        /** The poster artwork's address (PosterArt; set on the phone, synced), "" for none. */
+        String posterArt = "";
         /** The logo's cover only while a match is on (CoverSpots.matchesOnly). */
         boolean coverMatches;
         String statName = com.gathin.broadcast.SideStats.GROUPS[0][1];
@@ -99,7 +104,7 @@ final class BoardMenu extends View {
         String timing = "", usual = "", popups = "", sound = "";
         /** What the board shows before kick-off (PreKick: the countdown and facts, the countdown, the kick-off's time). */
         String preKick = com.gathin.broadcast.PreKick.FACTS;
-        /** The card reveal before a moment's stats (FixturePosters: the fixture poster, the classic card). */
+        /** The card reveal before a moment's stats (FixturePosters: the fixture poster, a matchday look or Auto, the classic card). */
         String reveal = com.gathin.broadcast.FixturePosters.POSTER;
         /** Family predictions (BoardPicks): the facts' line, the picker and the leaderboard at full time. */
         boolean predict = true;
@@ -165,7 +170,8 @@ final class BoardMenu extends View {
             M_COVER_MATCHES = 62,
             // the pop-ups' look on screen (PopUps.LOOKS), and the match card with its stats (MatchCard)
             M_NOTIFY_LOOK = 63, M_MATCH_CARD = 64,
-            // the card reveal at the match card's moments: the fixture poster or the classic card (FixturePosters)
+            // the card reveal at the match card's moments: the fixture poster, a matchday look or Auto, or the classic card
+            // (FixturePosters)
             M_REVEAL = 65,
             // the pop-up sound as a pop-out comes in and goes out (Sfx.POP_SOUNDS)
             M_POP_SOUND = 66,
@@ -175,14 +181,17 @@ final class BoardMenu extends View {
             // the break intros' look-ahead: the picture read a little before it is shown, so an intro ends as the break
             // starts (AheadWatch)
             M_LOOK_AHEAD = 69,
-            // Coming up's look: the collage (the default), the posters with the players' photos, or the compact panels (ComingUp)
+            // Coming up's look: the Studio sofa (the default) or another matchday look or Auto, the compact panels, the posters
+            // with the players' photos, or the collage (ComingUp)
             M_COMING_UP_LOOK = 70,
             // Broadcast mode: the ad breaks around a match filled (the intro, highlights, the stats, the look-ahead), and
             // its highlights and stats each (BreakProgramme)
             M_BROADCAST = 71, M_BREAK_CLIPS = 72, M_BREAK_STATS = 73,
             // the match graphics (MatchGfx) by group: before kick-off, in the match, at half time and full time
-            M_GFX_BEFORE = 74, M_GFX_DURING = 75, M_GFX_BREAK = 76;
-    static final int LINES = 77;
+            M_GFX_BEFORE = 74, M_GFX_DURING = 75, M_GFX_BREAK = 76,
+            // the matchday posters' artwork (PosterArt): set on the phone, shown here
+            M_POSTER_ART = 77;
+    static final int LINES = 78;
 
     // ---- where each setting is ------------------------------------------------------------------------------------------
 
@@ -201,7 +210,8 @@ final class BoardMenu extends View {
             "Words, tag, background, extras", "Choose a game, my team, reset"};
     /** Each page's rows, in order (the two editors' first row is their card's own line). */
     static final int[][] PAGES = {
-            {M_NOTIFY, M_NOTIFY_AT, M_NOTIFY_SIZE, M_NOTIFY_LOOK, M_VAR, M_POPUPS, M_GOAL, M_ALERTS, M_COMING_UP, M_COMING_UP_LOOK},
+            {M_NOTIFY, M_NOTIFY_AT, M_NOTIFY_SIZE, M_NOTIFY_LOOK, M_VAR, M_POPUPS, M_GOAL, M_ALERTS, M_COMING_UP, M_COMING_UP_LOOK,
+                    M_POSTER_ART},
             {M_SOUND, M_SWISH, M_POP_SOUND},
             {M_BROADCAST, M_PREKICK, M_MATCH_CARD, M_REVEAL, M_INTROS, M_INTRO_NOW, M_LOOK_AHEAD, M_BREAK_CLIPS, M_BREAK_STATS,
                     M_LINEUPS, M_PREDICT, M_ASK, M_GFX_BEFORE},
@@ -501,6 +511,7 @@ final class BoardMenu extends View {
             case M_MYTEAM: return "My team";
             case M_COMING_UP: return "Coming up pop-ups";
             case M_COMING_UP_LOOK: return "Coming up look";
+            case M_POSTER_ART: return "Poster artwork";
             case M_COVER_MATCHES: return "Only in matches";
             case M_NOTIFY_LOOK: return "Pop-up look";
             case M_MATCH_CARD: return "Match card";
@@ -539,6 +550,7 @@ final class BoardMenu extends View {
             case M_PREKICK: return com.gathin.broadcast.PreKick.words(m.preKick);
             case M_REVEAL: return com.gathin.broadcast.FixturePosters.words(m.reveal);
             case M_COMING_UP_LOOK: return com.gathin.broadcast.ComingUp.lookWords(m.comingUpLook);
+            case M_POSTER_ART: return m.posterArt.isEmpty() ? "None" : "Set";
             case M_MINE: return m.mine.isEmpty() ? "None" : m.mine;
             case M_TIMING: return m.timing;
             case M_USUAL: return m.usual;
@@ -590,7 +602,7 @@ final class BoardMenu extends View {
             case M_LOOK: return "Left and Right, the board changes as you go";
             case M_LINEUPS: return "OK: show them now";
             case M_PREKICK: return "The countdown, and facts under the board";
-            case M_REVEAL: return "At the match card's moments: the fixture poster, or the classic card";
+            case M_REVEAL: return revealWords(m.reveal);
             case M_MINE: return "OK: the editor, Generate, Ask AI";
             case M_NEW: return "OK: a new one in the editor";
             case M_TIMING: return "Left sooner, Right later";
@@ -625,7 +637,8 @@ final class BoardMenu extends View {
             case M_UPNEXT: return "The next game, near the end";
             case M_MYTEAM: return "The board in its colours when it plays";
             case M_COMING_UP: return "Games on your channels, before and after a match";
-            case M_COMING_UP_LOOK: return "Collage or posters with the players, or compact panels with the crests";
+            case M_COMING_UP_LOOK: return comingUpWords(m.comingUpLook);
+            case M_POSTER_ART: return POSTER_ART_WORDS;
             case M_COVER_MATCHES: return "The logo cover only while a match is on";
             case M_NOTIFY_LOOK: return m.notifyScreen ? "Broadcast, or in the board's own look" : "Only with Pop up on screen";
             case M_MATCH_CARD: return "Before kick-off, half time and full time, then the stats";
@@ -711,7 +724,7 @@ final class BoardMenu extends View {
                 "Logo cover only in matches:  ‹  " + onOff(m.coverMatches) + "  ›",
                 "Pop-up look:  ‹  " + m.notifyLook + "  ›" + (m.notifyScreen ? "" : "  ·  only with Pop up on screen"),
                 "Match card:  ‹  " + onOff(m.matchCard) + "  ›  ·  before kick-off, half time and full time, then the stats",
-                "Card reveal:  ‹  " + com.gathin.broadcast.FixturePosters.words(m.reveal) + "  ›  ·  the fixture poster, or the classic match card",
+                "Card reveal:  ‹  " + com.gathin.broadcast.FixturePosters.words(m.reveal) + "  ›  ·  " + lower(revealWords(m.reveal)),
                 "Pop-up sound:  ‹  " + m.popSound + "  ›" + (m.swish ? "  ·  as a pop-up comes in and goes out" : "  ·  only with Swishes on"),
                 "Break intros:  ‹  " + onOff(m.intros) + "  ›  ·  " + lower(!m.broadcast ? BROADCAST_OFF : m.introVideos ? INTROS_WORDS : INTROS_NONE),
                 "Play intro now  ·  " + (m.introVideos ? INTRO_NOW_WORDS : lower(INTROS_NONE)),
@@ -723,7 +736,29 @@ final class BoardMenu extends View {
                 "Stats in breaks:  ‹  " + onOff(m.breakStats) + "  ›  ·  " + lower(m.broadcast ? STATS_WORDS : BROADCAST_OFF),
                 "Graphics before kick-off:  ‹  " + onOff(m.gfxBefore) + "  ›  ·  " + lower(GFX_BEFORE_WORDS),
                 "Graphics in the match:  ‹  " + onOff(m.gfxDuring) + "  ›  ·  " + lower(GFX_DURING_WORDS),
-                "xG at half and full time:  ‹  " + onOff(m.gfxBreak) + "  ›  ·  " + lower(GFX_BREAK_WORDS)};
+                "xG at half and full time:  ‹  " + onOff(m.gfxBreak) + "  ›  ·  " + lower(GFX_BREAK_WORDS),
+                "Poster artwork:  ‹  " + (m.posterArt.isEmpty() ? "None" : "Set") + "  ›  ·  " + lower(POSTER_ART_WORDS)};
+    }
+
+    /** The poster artwork's line: its address is typed on the phone (the TV has no keyboard to speak of), synced here. */
+    static final String POSTER_ART_WORDS = "Set on the phone";
+
+    /** Pure: the card reveal's line for a choice: what the chosen look shows (a matchday look's own words), else the choices. */
+    static String revealWords(String reveal) {
+        String v = com.gathin.broadcast.FixturePosters.of(reveal);
+        if (com.gathin.broadcast.PosterLooks.known(v)) {
+            return com.gathin.broadcast.PosterLooks.about(v) + "; the next look, then the fixture poster, when it can't be made";
+        }
+        return "At the match card's moments: the fixture poster, a poster look, or the classic card";
+    }
+
+    /** Pure: Coming up's line for a look: what the chosen look shows (a matchday look's own words), else the choices. */
+    static String comingUpWords(String look) {
+        String v = com.gathin.broadcast.ComingUp.look(look);
+        if (com.gathin.broadcast.PosterLooks.known(v)) {
+            return com.gathin.broadcast.PosterLooks.about(v) + "; the next look, then the collage, when it can't be made";
+        }
+        return "Poster looks with the players, the collage, or compact panels with the crests";
     }
 
     private static String onOff(boolean on) {

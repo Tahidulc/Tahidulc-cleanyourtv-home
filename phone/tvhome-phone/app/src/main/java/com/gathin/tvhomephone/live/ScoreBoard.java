@@ -95,6 +95,16 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         return c.getApplicationContext().getSharedPreferences("score_overlay", Context.MODE_PRIVATE);
     }
 
+    /** The matchday posters' artwork (PosterArt): its manifest's address, "" for none (synced to the TVs as board.poster_art_url). */
+    static String posterArt(Context c) {
+        return com.gathin.broadcast.PosterArt.clean(prefs(c).getString(com.gathin.broadcast.PosterArt.KEY, ""));
+    }
+
+    /** Pure: the artwork's address as typed, kept only when it is an http(s) one; anything else clears it. */
+    static void setPosterArt(Context c, String url) {
+        prefs(c).edit().putString(com.gathin.broadcast.PosterArt.KEY, com.gathin.broadcast.PosterArt.clean(url)).apply();
+    }
+
     /** The scoreboard over the player's picture (on until switched off). */
     static boolean on(Context c) { return prefs(c).getBoolean("on", true); }
 
@@ -2191,8 +2201,9 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     private void posterTick(long now) {
         Game g = mode == FOOTBALL_MODE && channelGame ? lastGot : null;
         int[] room = posterRoom();
+        String reveal = cardReveal(c);
         boolean wanted = g != null && g.id != null && !small && !preview && on(c) && matchCardOn(c)
-                && com.gathin.broadcast.FixturePosters.POSTER.equals(cardReveal(c)) && poster.getParent() != null;
+                && com.gathin.broadcast.FixturePosters.poster(reveal) && poster.getParent() != null;
         try {
             if (!wanted) {
                 posters.tick(null, false, false, 0, false, false, 0, -1, 0, 0, now);
@@ -2216,6 +2227,12 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                 String home = g.homeName, away = g.awayName, id = g.id;
                 long kick = g.kickoff;
                 in.fotmob = () -> FotMob.matchJson(id, home, away, kick);
+                // a matchday look's poster: its look, the channel it is watched on (its logo), the ground's town
+                in.look = reveal;
+                Channel on = src.channel();
+                in.channel = on == null || on.name == null ? "" : on.name;
+                in.channelLogoUrl = on == null || on.logo == null ? "" : on.logo;
+                in.city = g.city == null ? "" : g.city;
             }
             posters.tick(in, true, pre, toKick, g.halftime || p != null && p.state == com.gathin.broadcast.AsSeen.BREAK, over,
                     Math.max(1, g.period), boardMinute, room[0], room[1], now);

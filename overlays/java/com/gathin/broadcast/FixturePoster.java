@@ -80,6 +80,11 @@ public final class FixturePoster {
         public int[] comp = {KitBoards.SKY_TOP, KitBoards.SKY_FOOT};
         /** Whether the players are from the confirmed line-ups (else the clubs' top scorers). */
         public boolean confirmed;
+        /**
+         * A matchday look's poster in the fixture poster's place (the card reveal's other looks: MatchdayPoster): when
+         * set, prepare makes that look instead, and the players above are not used.
+         */
+        public MatchdayPoster.Data matchday;
 
         /** Its own pictures let go (the poster made from it keeps copies of what it needs). */
         public void recycle() {
@@ -95,6 +100,8 @@ public final class FixturePoster {
             stadium = null;
             free(compLogo);
             compLogo = null;
+            if (matchday != null) matchday.recycle();
+            matchday = null;
         }
     }
 
@@ -426,6 +433,8 @@ public final class FixturePoster {
     /** Pure: whether a model has its four players, each with his photo and his eyes in it (else no poster: the classic card). */
     public static boolean complete(Model m) {
         if (m == null) return false;
+        // a matchday look's model: whether its look has its full-art plate or its photos
+        if (m.matchday != null) return MatchdayPoster.ready(m.matchday);
         for (Side s : new Side[]{m.home, m.away}) {
             for (Player p : s.players) if (p.photo == null || p.photo.isRecycled() || p.eyes == null || p.eyes.length < 3) return false;
         }
@@ -435,6 +444,7 @@ public final class FixturePoster {
     /** Pure: whether every photo of a complete model is blown up no more than MAX_UPSCALE on strips sw wide. */
     public static boolean sharpAt(Model m, int sw) {
         if (!complete(m)) return false;
+        if (m.matchday != null) return true;
         for (Side s : new Side[]{m.home, m.away}) for (Player p : s.players) if (scaleFor(p.eyes[2], sw) > MAX_UPSCALE) return false;
         return true;
     }
@@ -502,9 +512,16 @@ public final class FixturePoster {
     private final RectF dst = new RectF();
     private final int[] skyShade = {0xFF0A0E28, 0xFF283C78};
     private boolean recycled;
+    /** A matchday look's poster played in this one's place (prepare with Model.matchday): it draws, sizes and lets go. */
+    private MatchdayPoster.Reveal look;
 
     private FixturePoster(Layout l) {
         this.l = l;
+    }
+
+    /** Whether it is a matchday look's poster (the card reveal's other looks), not the fixture poster's strips. */
+    public boolean matchday() {
+        return look != null;
     }
 
     /** The layout it was made for. */
@@ -519,7 +536,7 @@ public final class FixturePoster {
 
     /** Its bitmaps' bytes, for the memory log. */
     public long bytes() {
-        long n = 0;
+        long n = look == null ? 0 : look.bytes();
         for (Bitmap b : new Bitmap[]{grain, column, homeCrest, awayCrest, vs, logo, left, right, ground, htLabel, ftLabel, score}) n += size(b);
         for (int i = 0; i < 4; i++) n += size(people[i]) + size(arrows[i]);
         return n;
@@ -532,6 +549,7 @@ public final class FixturePoster {
     /** Every bitmap let go (main thread, once it is off the screen). */
     public void recycle() {
         recycled = true;
+        if (look != null) look.recycle();
         for (int i = 0; i < 4; i++) {
             free(people[i]);
             free(arrows[i]);
@@ -555,6 +573,14 @@ public final class FixturePoster {
      * drawing). The model's pictures are read, not kept.
      */
     public static FixturePoster prepare(Context c, Model md, int w, int h) {
+        // a matchday look chosen for the card reveal: that look's poster, played in this one's place
+        if (md != null && md.matchday != null) {
+            MatchdayPoster.Reveal r = MatchdayPoster.reveal(c, md.matchday, w, h);
+            if (r == null) return null;
+            FixturePoster p = new FixturePoster(new Layout(w, h));
+            p.look = r;
+            return p;
+        }
         Layout lay = new Layout(w, h);
         // four perfect photos, sharp at this size, or no poster at all: the classic card
         if (!sharpAt(md, lay.sw)) return null;
@@ -615,6 +641,11 @@ public final class FixturePoster {
      */
     public void setMoment(Context c, String slot, int home, int away) {
         if (recycled) return;
+        if (look != null) {
+            look.setMoment(c, slot, home, away);
+            moment = HT.equals(slot) || FT.equals(slot) ? slot : PRE;
+            return;
+        }
         String[] mid = middle(slot, home, away);
         free(score);
         score = null;
@@ -969,6 +1000,10 @@ public final class FixturePoster {
     /** The poster at ms into it, over whatever the canvas has (the picture): only what is made, moved and blended. */
     public void draw(Canvas cv, long ms) {
         if (recycled) return;
+        if (look != null) {
+            look.draw(cv, ms);
+            return;
+        }
         float t = ms / 1000f;
         float out = outK(t);
         // the night sky and the ground

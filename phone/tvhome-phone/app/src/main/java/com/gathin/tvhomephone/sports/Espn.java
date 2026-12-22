@@ -184,6 +184,8 @@ public final class Espn {
         wornOn(g);
         JSONObject ground = c.optJSONObject("venue");
         if (ground != null && !ground.optString("fullName").isEmpty()) g.venue = ground.optString("fullName");
+        JSONObject address = ground == null ? null : ground.optJSONObject("address");
+        if (address != null && !address.optString("city").isEmpty()) g.city = address.optString("city");
         JSONArray details = c.optJSONArray("details");
         for (int d = 0; details != null && d < details.length(); d++) {
             JSONObject x = details.getJSONObject(d);

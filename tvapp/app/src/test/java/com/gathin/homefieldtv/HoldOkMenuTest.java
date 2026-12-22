@@ -259,19 +259,21 @@ public class HoldOkMenuTest {
                 "Logo cover only in matches:  ‹  Off  ›",
                 "Pop-up look:  ‹  Broadcast  ›  ·  only with Pop up on screen",
                 "Match card:  ‹  On  ›  ·  before kick-off, half time and full time, then the stats",
-                "Card reveal:  ‹  Fixture poster  ›  ·  the fixture poster, or the classic match card",
+                "Card reveal:  ‹  Fixture poster  ›  ·  at the match card's moments: the fixture poster, a poster look, or the classic card",
                 "Pop-up sound:  ‹  Mixed  ›  ·  as a pop-up comes in and goes out",
                 "Break intros:  ‹  On  ›  ·  no intro videos on this TV yet",
                 "Play intro now  ·  no intro videos on this TV yet",
                 "Look ahead for breaks:  ‹  On  ›  ·  reads the picture a little before it shows, so an intro ends as the break"
                         + " starts",
-                "Coming up look:  ‹  Collage  ›  ·  collage or posters with the players, or compact panels with the crests",
+                "Coming up look:  ‹  Studio sofa  ›  ·  your own sofa picture with a player of each side, the fixture on the wall"
+                        + " above; without one, the split panels; the next look, then the collage, when it can't be made",
                 "Broadcast mode:  ‹  On  ›  ·  fills a match's ad breaks: the intro, highlights, then the stats",
                 "Highlights in breaks:  ‹  On  ›  ·  official highlights in YouTube's own player, then the stats",
                 "Stats in breaks:  ‹  On  ›  ·  the match's facts and figures, with quiet music if the TV has it",
                 "Graphics before kick-off:  ‹  On  ›  ·  formations, officials, the tunnel, milestones in reach",
                 "Graphics in the match:  ‹  On  ›  ·  penalties, milestones, Golden Boot, streaks, the table late on, injuries, shoot-outs",
-                "xG at half and full time:  ‹  On  ›  ·  the expected goals graph, where your pop-ups go"},
+                "xG at half and full time:  ‹  On  ›  ·  the expected goals graph, where your pop-ups go",
+                "Poster artwork:  ‹  None  ›  ·  set on the phone"},
                 BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));
