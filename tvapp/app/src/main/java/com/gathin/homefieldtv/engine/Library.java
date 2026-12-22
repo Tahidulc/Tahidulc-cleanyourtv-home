@@ -5,6 +5,8 @@ import android.content.SharedPreferences;
 import android.util.JsonReader;
 import android.util.JsonToken;
 
+import com.gathin.broadcast.PlaylistFault;
+import com.gathin.broadcast.PlaylistStatus;
 import com.gathin.homefieldtv.prefs.ChannelEdits;
 import com.gathin.homefieldtv.prefs.GuidePrefs;
 import com.gathin.homefieldtv.prefs.Parental;
@@ -125,6 +127,15 @@ public final class Library {
     /** Told on the main thread how a test or refresh went: the channel count, or an error to show. */
     public interface Callback {
         void done(int channels, String error);
+    }
+
+    /**
+     * As Callback, for a playlist tried out: end is how the trial itself ended when it wasn't kept (the login refused,
+     * no answer, an account that has ended: PlaylistStatus.state says which), else null (kept, or nothing was tried
+     * because a read was under way).
+     */
+    public interface Tried {
+        void done(int channels, String error, PlaylistStatus.Outcome end);
     }
 
     private Library(Context app) {
@@ -1287,6 +1298,11 @@ public final class Library {
         load(id == null ? "" : id, name, s, cb, false, true);
     }
 
+    /** As test, told how the trial ended when it wasn't kept (Settings' edit page asks whether to keep it anyway). */
+    public void test(String id, String name, Source s, Tried cb) {
+        loadTold(id == null ? "" : id, name, s, cb, false, true);
+    }
+
     /**
      * force: the films and series read again with the channels however new they are (asked for, or on each open).
      * manual: asked for by the family (Update all playlists, a playlist added or tried): the guide is read again with
@@ -1294,8 +1310,17 @@ public final class Library {
      * playlists' guides changed (refreshGuide's reason).
      */
     private void load(String trialId, String trialName, Source trial, Callback cb, boolean force, boolean manual) {
+        loadTold(trialId, trialName, trial, cb == null ? null : (n, error, end) -> cb.done(n, error), force, manual);
+    }
+
+    /**
+     * As load. How each playlist's read ended is noted as it ends (PlaylistStatus: Settings' line for it, and the
+     * notice the family gets once for a problem): nothing here decides when a read happens. One that couldn't be read
+     * while another could keeps the channels it had, in its place, until it can be read again.
+     */
+    private void loadTold(String trialId, String trialName, Source trial, Tried cb, boolean force, boolean manual) {
         if (!busy.compareAndSet(false, true)) {
-            if (cb != null) Exec.main(() -> cb.done(0, "Already loading, a moment"));
+            if (cb != null) Exec.main(() -> cb.done(0, "Already loading, a moment", null));
             return;
         }
         // The lists from before stay on screen while the new ones are read: the screens are told only of a change.
@@ -1307,26 +1332,39 @@ public final class Library {
             log.expect(LIVE);
             int n = 0;
             String error = null;
-            boolean swapped = false;
+            boolean swapped = false, noted = false;
+            // Until a playlist tried out has been kept, what goes wrong is the trial's own, not a kept playlist's.
+            boolean trying = trial != null;
+            String probeId = trial == null ? null : trialId.isEmpty() ? "new" : trialId;
+            // What the provider had said of the account under that id before the trial (a trial notes its own).
+            String saidBefore = trial == null ? null : Sources.said(app, probeId);
+            PlaylistStatus.Outcome trialEnd = null;
             try {
                 String tried = null;
                 Loaded first = null;
                 if (trial != null) {
                     // Checked on its own first: kept only when it gives live channels.
-                    String probeId = trialId.isEmpty() ? "new" : trialId;
                     first = fetch(trial, probeId, log, false);
-                    if (first.channels.isEmpty()) throw new IOException("No live channels in it");
+                    if (first.channels.isEmpty()) throw new PlaylistFault("No live channels in it", PlaylistStatus.EMPTY);
+                    String said = Sources.said(app, probeId);
                     tried = Sources.put(app, trialId, trialName, trial).id;
+                    trying = false;
                     if (trialId.isEmpty()) {
                         Catalog.moved(app, "new", tried);
                         Sources.moved(app, "new", tried);
                         if (!Sources.active(app).isEmpty()) Sources.setActive(app, Sources.ALL);
+                    } else if (said != null && !said.equals(saidBefore)) {
+                        // (Sources.put drops what was known of an account whose address or username changed: what the
+                        // trial just noted is the new one's, so it stays.)
+                        Sources.say(app, tried, said);
                     }
                 }
                 String fp = Sources.fingerprint(app);
                 // Asked again with what the servers said last time only while the TV's copy is of these very playlists.
                 boolean ask = fp.equals(fingerprint) && !current.index.channels.isEmpty() && channelsKept();
-                List<Sources.Entry> in = Sources.inUse(app);
+                // Read and put together in the order they were added, however the family lists them (Sources.asAdded).
+                List<Sources.Entry> in = Sources.asAdded(Sources.inUse(app));
+                long started = System.currentTimeMillis();
                 long t = StreamGate.now();
                 List<Loaded> got = fetchAll(in, tried, first, log, ask);
                 boolean same = ask;
@@ -1345,16 +1383,51 @@ public final class Library {
                         + " bytes=" + bytes(got));
                 List<Channel> all = new ArrayList<>();
                 List<String> guides = new ArrayList<>(), problems = new ArrayList<>();
+                // The channels the TV has from before, and the guides they came with: one that can't be read keeps its own.
+                List<Channel> before = raw;
+                List<String> guidesBefore = java.util.Arrays.asList(guideUrl.split(" "));
+                List<PlaylistStatus.Outcome> ends = new ArrayList<>(in.size());
+                boolean[] had = new boolean[in.size()];
+                Boolean offline = null;
+                int fresh = 0;
                 for (int i = 0; i < in.size(); i++) {
                     Sources.Entry e = in.get(i);
                     Loaded l = got.get(i);
-                    if (l == null || l.error != null) {
-                        problems.add(e.name + ": " + (l == null || l.error.getMessage() == null ? "didn't load" : l.error.getMessage()));
+                    Sources.Info info = Sources.info(app, e.id);
+                    for (Channel c : before) {
+                        if (playlistOf(c.key).equals(e.id)) {
+                            had[i] = true;
+                            break;
+                        }
+                    }
+                    IOException failed = l == null ? new IOException("didn't load") : l.error;
+                    // One that had channels and comes back with none wasn't read properly (a page that isn't its list).
+                    if (failed == null && had[i] && l.channels != null && l.channels.isEmpty()) {
+                        failed = new PlaylistFault("It came back with no channels", PlaylistStatus.EMPTY);
+                    }
+                    if (failed != null) {
+                        if (offline == null) offline = PlaylistStatus.offline(app);
+                        ends.add(PlaylistStatus.failed(failed, info == null ? 0 : info.expires, offline));
+                        problems.add(e.name + ": " + (failed.getMessage() == null ? "didn't load" : failed.getMessage()));
+                        // Its channels from before stay where they were, with its guide (the family is told it wasn't read).
+                        if (had[i]) {
+                            for (Channel c : before) if (playlistOf(c.key).equals(e.id)) all.add(c);
+                            String g = guideOf(e);
+                            if (!g.isEmpty() && guidesBefore.contains(g) && !guides.contains(g)) guides.add(g);
+                        }
                         continue;
                     }
+                    // What its provider said of the account at this read (its word for it only when said just now).
+                    ends.add(PlaylistStatus.read(info != null && info.checkedAt >= started ? info.status : "", info == null ? 0 : info.expires));
                     if (!l.guideUrl.isEmpty() && !guides.contains(l.guideUrl)) guides.add(l.guideUrl);
-                    if (l.channels != null) for (Channel c : l.channels) all.add(e.prefix().isEmpty() ? c : c.keyed(e.prefix() + c.key));
+                    if (l.channels != null) {
+                        for (Channel c : l.channels) all.add(e.prefix().isEmpty() ? c : c.keyed(e.prefix() + c.key));
+                        fresh += l.channels.size();
+                    }
                 }
+                long noteAt = System.currentTimeMillis();
+                for (int i = 0; i < in.size(); i++) PlaylistStatus.note(app, in.get(i).id, ends.get(i), had[i] ? loadedAt : 0, noteAt);
+                noted = true;
                 if (!problems.isEmpty()) same = false;
                 if (same && String.join(" ", guides).equals(guideUrl)) {
                     // Nothing changed: the lists on screen stay as they are (nothing made again, nothing written).
@@ -1362,7 +1435,8 @@ public final class Library {
                     loadedAt = System.currentTimeMillis();
                     prefs().edit().putLong(LOADED_AT, loadedAt).apply();
                 } else {
-                    if (all.isEmpty()) throw new IOException(problems.isEmpty() ? "No live channels in it" : String.join("; ", problems));
+                    // Nothing read now: the lists from before stay as they are (and say when they were read).
+                    if (fresh == 0) throw new IOException(problems.isEmpty() ? "No live channels in it" : String.join("; ", problems));
                     if (!fp.equals(fingerprint)) clearGuide();
                     t = StreamGate.now();
                     apply(all, fp, String.join(" ", guides), System.currentTimeMillis());
@@ -1382,14 +1456,22 @@ public final class Library {
             } catch (IOException | RuntimeException e) {
                 error = e instanceof IOException && e.getMessage() != null ? e.getMessage() : "That didn't work";
                 status = error;
+                if (trying) {
+                    // The trial's own end, for whoever asked; what was known of the kept playlist's account stays its own.
+                    trialEnd = PlaylistStatus.failed(e, 0, PlaylistStatus.offline(app));
+                    Sources.say(app, probeId, trialId.isEmpty() ? null : saidBefore);
+                }
             } finally {
                 busy.set(false);
             }
             int count = n;
             String err = error;
+            PlaylistStatus.Outcome end = trialEnd;
             log.usable();
             if (swapped || err != null || !status.isEmpty()) changed();
-            if (cb != null) Exec.main(() -> cb.done(count, err));
+            if (cb != null) Exec.main(() -> cb.done(count, err, end));
+            // Each playlist's read noted: those showing it are told (Settings' lines, the notice for a new problem).
+            if (noted) PlaylistStatus.changed();
             if (err == null) {
                 log.expect(GUIDE);
                 log.expect(FILMS);
@@ -1422,6 +1504,15 @@ public final class Library {
         long n = 0;
         for (Loaded l : got) if (l != null) for (Fetch.Answer a : l.answers) n += a.bytes();
         return n;
+    }
+
+    /** A playlist's guide address as a read of it gives it, from what is kept: for one that couldn't be read this time. */
+    private String guideOf(Sources.Entry e) {
+        Source s = e.source;
+        if (!s.guideUrl.isEmpty()) return s.guideUrl;
+        if (Source.M3U.equals(s.type)) return prefs().getString(M3U_GUIDE + e.id, "");
+        String base = Xtream.base(s.server);
+        return base.isEmpty() ? "" : Xtream.xmltv(base, s.user, s.pass);
     }
 
     /** A playlist read in the background: its result, or what went wrong (kept as a Loaded). */
@@ -1712,7 +1803,7 @@ public final class Library {
      */
     private Loaded xtream(Source s, String id, boolean ask) throws IOException {
         String base = Xtream.base(s.server);
-        if (base.isEmpty()) throw new IOException("Add the server's address");
+        if (base.isEmpty()) throw new PlaylistFault("Add the server's address", PlaylistStatus.BAD_ADDRESS);
         String catsUrl = Xtream.api(base, s.user, s.pass, "get_live_categories"), liveUrl = Xtream.api(base, s.user, s.pass, "get_live_streams");
         java.util.concurrent.Future<String> account = ApiGate.in(() -> text(Xtream.api(base, s.user, s.pass, null)));
         java.util.concurrent.Future<LiveCats> cats = ApiGate.in(() -> liveCategories(catsUrl, ask));
@@ -1722,16 +1813,21 @@ public final class Library {
             JSONObject acct = new JSONObject(result(account));
             zone = timezone(acct);
             JSONObject ui = acct.optJSONObject("user_info");
-            if (ui == null || !"1".equals(ui.optString("auth"))) throw new IOException("The login wasn't accepted");
+            // Refused, or an account that has run out or been stopped: said with its kind (PlaylistFault), for its state.
+            if (ui == null || !"1".equals(ui.optString("auth"))) {
+                throw PlaylistFault.account("The login wasn't accepted", 0, ui == null ? "" : ui.optString("status", ""), Sources.expiresOf(ui));
+            }
             Sources.note(app, id, ui);
             String st = ui.optString("status", "Active");
-            if (!st.isEmpty() && !st.equalsIgnoreCase("Active")) throw new IOException("The account says it is " + st.toLowerCase(Locale.ROOT));
+            if (!st.isEmpty() && !st.equalsIgnoreCase("Active")) {
+                throw PlaylistFault.account("The account says it is " + st.toLowerCase(Locale.ROOT), 1, st, Sources.expiresOf(ui));
+            }
             List<String> formats = new ArrayList<>();
             JSONArray f = ui.optJSONArray("allowed_output_formats");
             for (int i = 0; f != null && i < f.length(); i++) formats.add(f.optString(i));
             ext = Xtream.pickFormat(formats);
         } catch (JSONException e) {
-            throw new IOException("That server didn't answer as Xtream Codes does");
+            throw new PlaylistFault("That server didn't answer as Xtream Codes does", PlaylistStatus.NOT_A_PLAYLIST);
         }
         LiveCats c = result(cats);
         LiveRows r = result(rows);
