@@ -2116,82 +2116,65 @@ public final class MatchCentreView extends View {
 
     // ---- Table ---------------------------------------------------------------------------------------------------------
 
+    /**
+     * The table in the Sky look (SkyTable, as the live table's pop-up and the Sports pages draw it): the competition's own
+     * colours, its logo in white and its name, the crests on a white strip down the left, Pld, Pts and Gd, the match's two
+     * clubs white rows; in the overview's card ten rows round the two clubs (slice), in its own tab the whole table, scrolled
+     * with the rest. Its height under y.
+     */
     private float table(Canvas c, float x0, float y, float x1, boolean slice) {
         float k = u;
         if (table == null || sum == null) {
             return note(c, hasTable || sum == null ? "Reading the table" : "No league table for this competition", x0 + 8 * k, y + 10 * k, x1 - 8 * k);
         }
-        List<FullTime.Club> rows = slice ? FullTime.slice(table, sum.home.id, sum.away.id) : table;
-        if (rows == null) rows = table;
-        float row = 40 * k, pad = 12 * k;
-        float cPts = x1 - pad, cGd = cPts - 56 * k, cP = cGd - 50 * k, cClub = x0 + pad + 52 * k;
-        text.setTypeface(w600);
-        text.setTextSize(11.5f * k);
-        text.setColor(FAINT);
-        c.drawText("POS", x0 + pad, y + 14 * k, text);
-        c.drawText("CLUB", cClub, y + 14 * k, text);
-        text.setTextAlign(Paint.Align.RIGHT);
-        c.drawText("P", cP, y + 14 * k, text);
-        c.drawText("GD", cGd, y + 14 * k, text);
-        c.drawText("PTS", cPts, y + 14 * k, text);
-        text.setTextAlign(Paint.Align.LEFT);
-        y += 26 * k;
-        for (FullTime.Club cl : rows) {
-            if (cl == null) {
-                text.setColor(FAINT);
-                text.setTextAlign(Paint.Align.CENTER);
-                c.drawText("···", (x0 + x1) / 2, y + 16 * k, text);
-                text.setTextAlign(Paint.Align.LEFT);
-                y += 24 * k;
-                continue;
-            }
-            boolean ours = cl.id.equals(sum.home.id) || cl.id.equals(sum.away.id);
-            if (ours) {
-                r.set(x0, y + 2 * k, x1, y + row - 2 * k);
-                fill.setColor(0x1FFFFFFF);
-                c.drawRoundRect(r, 10 * k, 10 * k, fill);
-            }
-            float base = y + row / 2 + 5.5f * k;
-            text.setTypeface(ours ? w800 : w600);
-            text.setTextSize(15 * k);
-            text.setColor(0xFFFFFFFF);
-            c.drawText(String.valueOf(cl.rank), x0 + pad, base, text);
-            int moved = cl.moved();
-            if (moved != 0) {
-                path.reset();
-                float ax = x0 + pad + 30 * k, ay = y + row / 2, a = 5 * k;
-                if (moved > 0) {
-                    path.moveTo(ax - a, ay + a * 0.6f);
-                    path.lineTo(ax + a, ay + a * 0.6f);
-                    path.lineTo(ax, ay - a * 0.7f);
-                } else {
-                    path.moveTo(ax - a, ay - a * 0.6f);
-                    path.lineTo(ax + a, ay - a * 0.6f);
-                    path.lineTo(ax, ay + a * 0.7f);
-                }
-                path.close();
-                fill.setColor(moved > 0 ? GREEN : RED_CARD);
-                c.drawPath(path, fill);
-            }
-            text.setTypeface(ours ? w700 : w500);
-            c.drawText(fit(cl.shortName.isEmpty() ? cl.name : cl.shortName, cP - 30 * k - cClub), cClub, base, text);
-            text.setTextAlign(Paint.Align.RIGHT);
-            text.setTypeface(w500);
-            text.setColor(0xCCFFFFFF);
-            c.drawText(String.valueOf(cl.p), cP, base, text);
-            c.drawText(FullTime.gd(cl.gd()), cGd, base, text);
-            text.setTypeface(w800);
-            text.setColor(0xFFFFFFFF);
-            c.drawText(String.valueOf(cl.pts), cPts, base, text);
-            text.setTextAlign(Paint.Align.LEFT);
-            y += row;
+        SkyTable.Data d = skyData();
+        List<SkyTable.Row> rows = slice ? SkyTable.window(d.rows, d.lit, SkyTable.WINDOW) : d.rows;
+        float w = x1 - x0, kk = Math.max(0.3f, Math.min(w / SkyTable.width(1f), 0.75f * k));
+        if (sky == null) sky = new SkyTable.Painter(getContext());
+        int px = Math.max(16, Math.round(SkyTable.ROW * kk * 0.78f));
+        skyCrests.clear();
+        for (SkyTable.Row r : rows) {
+            if (r == null) continue;
+            Bitmap b = r.id.equals(sum.home.id) && homeCrest != null ? homeCrest : r.id.equals(sum.away.id) && awayCrest != null ? awayCrest
+                    : SkyTable.Crests.peek(r.logo, px);
+            if (b == null) SkyTable.Crests.ask(getContext(), r.logo, px, this::invalidate);
+            else skyCrests.put(r.id, b);
         }
+        y += sky.draw(c, x0, y + 4 * k, w, kk, d, rows, skyCrests, -1, 0f) + 4 * k;
         text.setTypeface(w500);
         text.setTextSize(12 * k);
         text.setColor(FAINT);
         c.drawText(shown.phase == PictureSync.PRE ? "The table as it stands" : "Live table · the score as your picture has it",
-                x0 + pad, y + 22 * k, text);
+                x0 + 12 * k, y + 22 * k, text);
         return y + 30 * k;
+    }
+
+    /** The competition's logo as the app has it (the table's header draws it in white); null: its name alone. */
+    public void compLogo(Bitmap logo) {
+        compLogo = logo;
+        invalidate();
+    }
+
+    private Bitmap compLogo;
+    private SkyTable.Painter sky;
+    private SkyTable.Data skyData;
+    private List<FullTime.Club> skyFrom;
+    private final Map<String, Bitmap> skyCrests = new HashMap<>();
+
+    /** The table as the Sky look draws it, made again when the table changes (a goal on the picture moves it). */
+    private SkyTable.Data skyData() {
+        if (skyData == null || skyFrom != table || skyData.logo != compLogo) {
+            SkyTable.Data d = new SkyTable.Data();
+            d.slug = sum.slug;
+            d.name = sum.league;
+            d.logo = compLogo;
+            d.rows.addAll(SkyTable.ofClubs(table));
+            d.lit.add(sum.home.id);
+            d.lit.add(sum.away.id);
+            skyData = d;
+            skyFrom = table;
+        }
+        return skyData;
     }
 
     // ---- Other scores --------------------------------------------------------------------------------------------------

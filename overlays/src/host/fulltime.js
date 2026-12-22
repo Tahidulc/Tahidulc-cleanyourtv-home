@@ -17,6 +17,14 @@
   const DEFAULT_SKIN = { id: 'default', font: 'Outfit', weight: 600, radius: 0, ground: '#0B1736', row: '#16295A', head: '#0B1736', tab: '#FFD43B',
     accent: '#FFD43B', split: false, mark: false, kits: false, grad: false, enter: 'rise' };
   let SK = DEFAULT_SKIN, PAL = null;
+  // The Sky look (cfg.sky: SkyTable's colours for the competition, {top, foot, lit}), as the live table's pop-up and the
+  // Sports pages draw it; null: the skin's own table.
+  let SKY = null;
+  const skyOf = (cfg) => {
+    const s = cfg && cfg.sky;
+    if (!s || !/^#[0-9a-f]{6}$/i.test(s.top || '') || !/^#[0-9a-f]{6}$/i.test(s.foot || '')) return null;
+    return { top: s.top, foot: s.foot, lit: hexOk(s.lit, s.foot) };
+  };
   // the text on a ground: white or near-black by WCAG contrast (at least 4.5:1), a soft shade behind it on a mid-tone (ink.js);
   // a look's own preferred ink (the LED's amber) where it reads
   const pickInk = (bg) => {
@@ -98,12 +106,19 @@
 
   function table(cfg, colours) {
     const lt = el('div', 'lt');
+    const sky = SKY;
+    if (sky) lt.classList.add('sky');
     lt.appendChild(header(cfg));
     const cols = el('div', 'cols');
-    ['', '', '', '', 'Pld', 'GD', 'Pts'].forEach((t, i) => {
-      const c = el('div', i === 3 ? 'nm' : i >= 4 ? 'r' : 'c', t);
-      cols.appendChild(c);
-    });
+    if (sky) {
+      // the Sky look's heads: the crest's strip, the mark, the place, the move, the club, then Pld, Pts and Gd
+      ['', '', '', '', '', 'Pld', 'Pts', 'Gd'].forEach((t, i) => cols.appendChild(el('div', i === 4 ? 'nm' : i >= 5 ? 'r' : 'c', t)));
+    } else {
+      ['', '', '', '', 'Pld', 'GD', 'Pts'].forEach((t, i) => {
+        const c = el('div', i === 3 ? 'nm' : i >= 4 ? 'r' : 'c', t);
+        cols.appendChild(c);
+      });
+    }
     lt.appendChild(cols);
     const rows = [], moves = [];
     let prevZone = null, n = 0;
@@ -116,6 +131,31 @@
       // a dashed line between zones (the Champions League places, the Europa League's, relegation), where the zones are known
       const line = prevZone != null && r.zone != null && r.zone !== prevZone;
       prevZone = r.zone != null ? r.zone : null;
+      if (sky) {
+        // the Sky look: the crest on the white strip, a mark, the place (its move after a result), the club, Pld, Pts, Gd;
+        // the match's two clubs white rows in the competition's colour, the rest white words over the body
+        const row = el('div', 'row' + (r.side ? ' me' : '') + (line ? ' zl' : ''));
+        if (r.side) { row.style.background = '#FFFFFF'; row.style.color = sky.lit; }
+        const strip = el('div', 'strip');
+        strip.appendChild(crest(r.crest, r.name, '#F4F6FA'));
+        row.appendChild(strip);
+        row.appendChild(el('div', 'mk', '\u203A'));
+        const posCell = el('div', 'c', r.pos);
+        row.appendChild(posCell);
+        const mv = el('div', 'mv');
+        const m = el('span', r.moved > 0 ? 'up' : r.moved < 0 ? 'dn' : '', r.bpos != null && !r.moved ? '=' : r.move);
+        mv.appendChild(m);
+        row.appendChild(mv);
+        row.appendChild(el('div', 'nm', r.name));
+        const pCell = el('div', 'r', r.p), ptsCell = el('div', 'r', r.pts), gdCell = el('div', 'r', r.gd);
+        row.appendChild(pCell);
+        row.appendChild(ptsCell);
+        row.appendChild(gdCell);
+        lt.appendChild(row);
+        rows.push(row);
+        if (r.bpos != null) moves.push({ row, r, posCell, m, pCell, gdCell, ptsCell });
+        return;
+      }
       const row = el('div', 'row' + (r.side ? ' me' : n % 2 ? ' alt' : '') + (line ? ' zl' : ''));
       n++;
       const bg = r.side === 1 ? colours.h : r.side === 2 ? colours.a : null;
@@ -229,6 +269,13 @@
   // The skin's tokens on the stage: its typeface, radius, grounds and every text colour chosen by contrast (INK.palette).
   function applySkin(stage, cfg, colours) {
     SK = Object.assign({}, DEFAULT_SKIN, cfg.skin || {});
+    // the Sky look: both boxes in the competition's own two colours, square, in the geometric face with white words (the
+    // skin's typeface, corners and grounds set aside for it; how the box comes in kept)
+    SKY = skyOf(cfg);
+    if (SKY) {
+      SK = Object.assign(SK, { font: 'Outfit', weight: 600, radius: 0, split: false, grad: false, prefer: null,
+        panelTop: SKY.top, panelFoot: SKY.foot, row: SKY.top, ground: SKY.foot, head: SKY.top });
+    }
     PAL = INK.palette(SK, colours.h, colours.a);
     const v = (k, x) => stage.style.setProperty(k, x);
     const fam = { Outfit: "'Outfit'", Montserrat: "'Montserrat'", BarlowCondensed: "'BarlowCondensed'", BarlowSemi: "'BarlowSemi'", Inter: "'Inter'", Rubik: "'Rubik'", mono: 'ui-monospace, Menlo, monospace' };
@@ -240,7 +287,8 @@
     v('--ground', SK.ground); v('--row', SK.row); v('--head', SK.head);
     v('--ptop', SK.panelTop || SK.row); v('--pfoot', SK.panelFoot || SK.ground);
     // the box: softly rounded whatever the skin's own corners, the same for the table and the stats
-    v('--pr', Math.max(16, SK.radius) + 'px');
+    v('--pr', (SKY ? 0 : Math.max(16, SK.radius)) + 'px');
+    if (SKY) { v('--skytop', SKY.top); v('--skyfoot', SKY.foot); v('--skylit', SKY.lit); }
     const rowsN = Math.max(cfg.boxRows || 7, (cfg.table || []).length);
     v('--boxh', (76 + 22 + rowsN * 31 + 10 + 16) + 'px');
     v('--tint', PAL.inkRow === INK.WHITE || INK.lum(PAL.inkRow) > 0.5 ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.07)');
@@ -251,7 +299,8 @@
     v('--tab', SK.tab); v('--tab-ink', PAL.tabInk); v('--accent', SK.accent);
     v('--up', PAL.up); v('--dn', PAL.dn);
     v('--ha', colours.h); v('--hb', colours.a);
-    stage.className = SK.grad ? 'grad' : '';
+    // the Sky look's logo in white: the app's white logo where it made one, else the logo whitened by its shape
+    stage.className = (SK.grad ? 'grad' : '') + (SKY && !cfg.compLogoWhite ? ' whiten' : '');
   }
 
   // ---- the places changing, after a result ------------------------------------------------------------------------------
@@ -313,6 +362,8 @@
     build(cfg) {
       const stage = document.getElementById('stage');
       stage.textContent = '';
+      // the Sky look's header: the competition's logo in white where the app made it so (its own shape decides the name)
+      if (cfg.sky && cfg.compLogoWhite) cfg = Object.assign({}, cfg, { compLogo: cfg.compLogoWhite, compLogoAspect: cfg.compLogoWhiteAspect });
       let h = hexOk(cfg.home && cfg.home.color, '#C8102E'), a = hexOk(cfg.away && cfg.away.color, '#1B3F8F');
       // two clubs in near the same colour: the away side in its second colour (or white) so both are told apart
       if (dist(h, a) < 120) a = hexOk(cfg.away && cfg.away.color2, lum(h) > 0.4 ? '#1B3F8F' : '#F2F2F2');

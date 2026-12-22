@@ -2,13 +2,9 @@ package com.gathin.tvhomephone.sports;
 
 import android.content.Context;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
@@ -563,49 +559,4 @@ public class SportsFragment extends Fragment implements SportsScreen.Host {
         }
         return out;
     }
-
-
-    /**
-     * One line of a table: {rank, crest, club, P, W, D, L, GD, Pts}. Narrow number columns and the club's name cut short
-     * to fit a phone upright; a little more room on a tablet.
-     */
-    static LinearLayout tableRow(Context c, String[] cells, boolean mine, boolean head) {
-        boolean wide = Ui.wide(c);
-        int num = Ui.dp(c, wide ? 38 : 24), gdW = Ui.dp(c, wide ? 46 : 32), ptsW = Ui.dp(c, wide ? 48 : 34);
-        float small = wide ? 14 : 13, big = wide ? 15 : 14;
-        LinearLayout r = Ui.row(c);
-        r.setPadding(Ui.dp(c, wide ? 8 : 4), Ui.dp(c, 7), Ui.dp(c, wide ? 8 : 4), Ui.dp(c, 7));
-        if (mine) r.setBackground(Ui.fill(c, 0x2E4F8BFF, 8));
-        r.addView(Ui.text(c, cells[0], small, c.getColor(R.color.text_soft), true), new LinearLayout.LayoutParams(Ui.dp(c, wide ? 32 : 24), -2));
-        int crest = Ui.dp(c, wide ? 24 : 20);
-        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(crest, crest);
-        cp.rightMargin = Ui.dp(c, wide ? 10 : 6);
-        if (cells[1] != null && !cells[1].isEmpty()) {
-            ImageView v = Ui.image(c, cells[1], wide ? 24 : 20);
-            v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            r.addView(v, cp);
-        } else {
-            r.addView(new View(c), cp);
-        }
-        TextView n = Ui.text(c, cells[2], big, c.getColor(R.color.text), mine);
-        n.setMaxLines(1);
-        n.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        r.addView(n, Ui.weight(1));
-        for (int i = 3; i <= 7; i++) {
-            TextView t = Ui.text(c, cells[i], small, c.getColor(R.color.text_soft), head);
-            t.setGravity(Gravity.END);
-            t.setMaxLines(1);
-            r.addView(t, new LinearLayout.LayoutParams(i == 7 ? gdW : num, -2));
-        }
-        TextView t = Ui.text(c, cells[8], big, c.getColor(R.color.text), true);
-        t.setGravity(Gravity.END);
-        t.setMaxLines(1);
-        r.addView(t, new LinearLayout.LayoutParams(ptsW, -2));
-        if (!head) {
-            r.setContentDescription(cells[0] + ", " + cells[2] + ": played " + cells[3] + ", won " + cells[4] + ", drawn " + cells[5]
-                    + ", lost " + cells[6] + ", goal difference " + cells[7] + ", " + cells[8] + " points");
-        }
-        return r;
-    }
-
 }

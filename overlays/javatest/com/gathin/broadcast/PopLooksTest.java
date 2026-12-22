@@ -76,12 +76,23 @@ public class PopLooksTest {
     @Test
     public void theStylesAreTheStrapClassicTheLooksAndOff() {
         String[] s = PopLooks.styles();
-        assertEquals(18, s.length);
+        assertEquals(20, s.length);
         assertEquals("strap", s[0]);
         assertEquals("classic", s[1]);
         assertEquals("look_angled", s[2]);
         assertEquals("look_mint", s[16]);
-        assertEquals("off", s[17]);
+        // the two live plates drawn in the app, after the looks
+        assertEquals("banner", s[17]);
+        assertEquals("trophy", s[18]);
+        assertEquals("off", s[19]);
+        assertTrue(PopLooks.isPlate("banner"));
+        assertTrue(PopLooks.isPlate("trophy"));
+        assertFalse(PopLooks.isPlate("look_angled"));
+        assertFalse(PopLooks.isLook("banner"));
+        assertEquals("banner", PopLooks.known("banner"));
+        assertEquals("trophy", PopLooks.known("trophy"));
+        assertEquals("Diagonal banner (live score, both clubs' players)", PopLooks.words("banner"));
+        assertEquals("Trophy goal alert (six clubs' players, gold)", PopLooks.words("trophy"));
         for (String l : PopLooks.LOOKS) {
             assertEquals(l, PopLooks.lookOf(PopLooks.style(l)));
             assertTrue(PopLooks.isLook("look_" + l));
@@ -96,7 +107,10 @@ public class PopLooksTest {
         // round them all, both ways
         assertEquals("classic", PopLooks.step("strap", 1));
         assertEquals("look_angled", PopLooks.step("classic", 1));
-        assertEquals("off", PopLooks.step("look_mint", 1));
+        assertEquals("banner", PopLooks.step("look_mint", 1));
+        assertEquals("trophy", PopLooks.step("banner", 1));
+        assertEquals("off", PopLooks.step("trophy", 1));
+        assertEquals("trophy", PopLooks.step("off", -1));
         assertEquals("strap", PopLooks.step("off", 1));
         assertEquals("off", PopLooks.step("strap", -1));
         assertEquals("classic", PopLooks.step("look_angled", -1));

@@ -500,6 +500,10 @@ final class PlayerExtras implements LiveAlerts.Listener {
         @Override public android.graphics.Bitmap[] crests() {
             return overlay == null ? null : overlay.crests();
         }
+
+        @Override public android.graphics.Bitmap compLogo() {
+            return overlay == null ? null : overlay.compLogo();
+        }
     };
 
     /** The match centre beside the picture (the tests). */

@@ -44,9 +44,9 @@ public class PopLooksMenuTest {
             String w = BoardMenus.popupWords(c, s);
             assertTrue(s, w != null && !w.isEmpty());
             assertTrue(s + ": " + w, words.add(w));
-            if (PopLooks.isLook(s)) assertEquals(PopLooks.words(s), w);
+            if (PopLooks.isLook(s) || PopLooks.isPlate(s)) assertEquals(PopLooks.words(s), w);
         }
-        assertEquals(18, words.size());
+        assertEquals(20, words.size());
         // the menu offers them all, in PopLooks' order (Homefield TV's BoardPrefs.POPUPS is the same list)
         File f = new File("src/main/java/com/gathin/tvhomephone/live/BoardMenus.java");
         String src = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);

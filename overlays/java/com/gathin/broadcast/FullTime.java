@@ -584,7 +584,18 @@ public final class FullTime {
         o.put("boxRows", BOX_ROWS);
         o.put("length", length(run));
         FullTimeSkin.put(o, look, CompBug.forGame(m.compId, m.compName));
+        // the table in the Sky look, as everywhere a league table shows (SkyTable): the competition's own two colours
+        o.put("sky", sky(m.compId, m.compName));
         return o;
+    }
+
+    /**
+     * Pure: the Sky look's colours for the page as CSS: the competition's light and deep colours (SkyTable.colours: the
+     * Premier League's royal blue and the rest), and the words of the match's two clubs' white rows (SkyTable.litInk).
+     */
+    public static JSONObject sky(String slug, String name) throws JSONException {
+        int[] c = SkyTable.colours(slug, name);
+        return new JSONObject().put("top", SkyTable.css(c[0])).put("foot", SkyTable.css(c[1])).put("lit", SkyTable.css(SkyTable.litInk(c)));
     }
 
     /** The box's size on the 1920 x 1080 stage as fulltime.html draws it, and its share there at the family's pop-up place. */

@@ -59,6 +59,10 @@ final class MatchDock {
                 return host.crests();
             }
 
+            @Override public android.graphics.Bitmap compLogo() {
+                return host.compLogo();
+            }
+
             @Override public void hide() {
                 hidden = true;
                 layout();

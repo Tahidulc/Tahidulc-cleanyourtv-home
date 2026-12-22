@@ -1378,6 +1378,11 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         return new android.graphics.Bitmap[]{bug.homeCrest, bug.awayCrest};
     }
 
+    /** The competition's logo as the board has it (null: none), for the match centre's table. */
+    android.graphics.Bitmap compLogo() {
+        return bug.comp;
+    }
+
     /** The picture's delay changed (the alerts' chips): the board follows. */
     void behind() {
         screen.behind(src.behindMs(channelGame));
@@ -2658,6 +2663,22 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             @Override public boolean still() {
                 return com.gathin.tvhomephone.glass.Motion.reduced(c);
             }
+
+            @Override public String popPlace() {
+                return notifyPlace(c, boardAtTop());
+            }
+
+            @Override public Bitmap compLogo() {
+                return bug.comp;
+            }
+
+            @Override public com.gathin.broadcast.LivePopUpView.Sound sound(String kind) {
+                // the live table is a detailed panel: the pop-up sound chosen for those (Rush by default), in and out
+                if (!com.gathin.broadcast.Stories.TABLE.equals(kind)) return null;
+                return in -> {
+                    if (PlayerIntro.swishOn(c)) com.gathin.broadcast.Sfx.play(c, PlayerIntro.popSfx(c, true, in), 0f, 0.7f);
+                };
+            }
         };
     }
 
@@ -2700,6 +2721,14 @@ public final class ScoreBoard implements LiveAlerts.Listener {
             return new int[]{frameX + at[0], frameY + at[1]};
         }
     };
+
+    /**
+     * One of the board's own pop-ups up now (an alert popped up on screen, the stats, a story card, the match card, Coming
+     * up, the fixture poster): a live plate (PlayerIntro) waits for it rather than cover it.
+     */
+    boolean popUpsOut() {
+        return pop.isOut() || statsUp() || stories.busy() || cardView.busy() || comingUp.busy() || posterUp();
+    }
 
     /** The stats out now, beside the board or popped up on screen. */
     boolean statsUp() {

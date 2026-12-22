@@ -68,6 +68,16 @@ final class BoardStories {
         default String popPlace() {
             return null;
         }
+
+        /** The competition's logo as the board has it (the live table's header draws it in white; null: none). */
+        default Bitmap compLogo() {
+            return null;
+        }
+
+        /** A card's sound as it comes in and goes (the pop-up sound chosen); null: none. */
+        default com.gathin.broadcast.LivePopUpView.Sound sound(String kind) {
+            return null;
+        }
     }
 
     /**
@@ -263,9 +273,17 @@ final class BoardStories {
             return true;
         }
         if (card instanceof Stories.Table) {
+            // the live table in the Sky look (SkyTable): ten rows round the match's two clubs, about a third of the screen,
+            // at the family's pop-up place
             Stories.Table d = (Stories.Table) card;
-            int[] wh = smaller(new int[]{Math.round(Stories.TABLE_W * sh / 1080f), Stories.tableHeight(d.rows, sh)});
-            drawThen(kind, () -> a.table(d, look, hc, ac, wh[0], wh[1], sh / 1080f * SMALLER), false, wh);
+            com.gathin.broadcast.SkyTable.Data td = com.gathin.broadcast.SkyTable.ofStory(d, g == null ? "" : g.slug,
+                    g == null ? "" : BoardLayer.boardComp(g), host.compLogo());
+            float k = com.gathin.broadcast.SkyTable.popScale(sw, sh);
+            int[] wh = com.gathin.broadcast.SkyTable.popSize(td, k);
+            drawThen(kind, () -> {
+                com.gathin.broadcast.SkyTable.readCrests(c, td, com.gathin.broadcast.SkyTable.POP_CREST_PX);
+                return com.gathin.broadcast.SkyTable.popUp(c, td, k);
+            }, false, wh);
             return true;
         }
         if (card instanceof Stories.Summary) {
@@ -298,7 +316,7 @@ final class BoardStories {
                 int[] at = where(host.popPlace(), middle, host.width(), host.height(), bd, wh[0], wh[1]);
                 host.place(view, at[0], at[1], wh[0], wh[1]);
                 long hold = Stories.FT.equals(kind) ? Stories.FT_MS : Stories.TABLE.equals(kind) ? Stories.TABLE_MS : Stories.REPLAY_MS;
-                view.show(kind, got, hold, host.still(), run::closed);
+                view.show(kind, got, hold, host.still(), host.sound(kind), run::closed);
             });
         });
     }

@@ -21,6 +21,7 @@ public final class StoryView extends View {
     private Bitmap card;
     private String kind = "";
     private Runnable gone;
+    private LivePopUpView.Sound sound;
     private boolean out;
     private final Runnable fold = this::fold;
 
@@ -33,7 +34,14 @@ public final class StoryView extends View {
 
     /** This card out now for hold ms (then away by itself), rising from below unless still; gone() once it has gone. */
     public void show(String kind, Bitmap card, long hold, boolean still, Runnable gone) {
+        show(kind, card, hold, still, null, gone);
+    }
+
+    /** As show, with its sound as it comes in and as it goes (the host's: the pop-up sound chosen; null: none). */
+    public void show(String kind, Bitmap card, long hold, boolean still, LivePopUpView.Sound sound, Runnable gone) {
         h.removeCallbacks(fold);
+        this.sound = sound;
+        if (sound != null) sound.play(true);
         animate().cancel();
         Bitmap was = this.card;
         this.card = card;
@@ -55,6 +63,9 @@ public final class StoryView extends View {
         h.removeCallbacks(fold);
         if (!out) return;
         out = false;
+        LivePopUpView.Sound s = sound;
+        sound = null;
+        if (s != null) s.play(false);
         animate().cancel();
         animate().alpha(0f).setDuration(Stories.OUT_MS).withLayer().withEndAction(this::away).start();
     }
@@ -65,6 +76,7 @@ public final class StoryView extends View {
         animate().cancel();
         boolean was = out || getVisibility() == VISIBLE;
         out = false;
+        sound = null;
         if (was) away();
     }
 

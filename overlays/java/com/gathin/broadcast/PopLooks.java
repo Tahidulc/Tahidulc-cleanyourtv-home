@@ -47,12 +47,16 @@ public final class PopLooks {
     /** The pop-up style picked, by the name the family's devices sync it under (SYNC.md), and the key it is kept under. */
     public static final String SYNC = "board.popup", KEY_PICK = "popup_pick";
 
-    /** Every style in the order OK and the arrows step through them: the strap, the classic, the fifteen looks, off. */
+    /**
+     * Every style in the order OK and the arrows step through them: the strap, the classic, the fifteen looks, the two
+     * live plates drawn in the app (LivePopUpPlates: the diagonal banner, the trophy goal alert), off.
+     */
     public static String[] styles() {
-        String[] out = new String[LOOKS.length + 3];
+        String[] out = new String[LOOKS.length + 3 + LivePopUpPlates.STYLES.length];
         out[0] = STRAP;
         out[1] = CLASSIC;
         for (int i = 0; i < LOOKS.length; i++) out[i + 2] = PREFIX + LOOKS[i];
+        for (int i = 0; i < LivePopUpPlates.STYLES.length; i++) out[LOOKS.length + 2 + i] = LivePopUpPlates.STYLES[i];
         out[out.length - 1] = OFF;
         return out;
     }
@@ -91,8 +95,15 @@ public final class PopLooks {
         return all[((at + step) % n + n) % n];
     }
 
-    /** Pure: a look's words ("Angled yellow (BT Sport style)"); null for a style that is not a look. */
+    /** Pure: whether a style is one of the live plates (drawn in the app: LivePopUpPlates), not a page's. */
+    public static boolean isPlate(String style) {
+        return LivePopUpPlates.isPlate(style);
+    }
+
+    /** Pure: a look's words ("Angled yellow (BT Sport style)"), or a live plate's; null for any other style. */
     public static String words(String style) {
+        String plate = LivePopUpPlates.words(style);
+        if (plate != null) return plate;
         String l = lookOf(style);
         if (l == null) return null;
         for (int i = 0; i < LOOKS.length; i++) if (LOOKS[i].equals(l)) return WORDS[i];

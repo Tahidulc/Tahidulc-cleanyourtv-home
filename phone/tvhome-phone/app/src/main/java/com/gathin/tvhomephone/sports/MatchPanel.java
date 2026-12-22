@@ -319,29 +319,28 @@ public final class MatchPanel extends LinearLayout {
         TextView title = Ui.heading(c, live ? "As it stands" : "Table", c.getColor(R.color.text_soft));
         title.setPadding(0, Ui.dp(c, 12), 0, Ui.dp(c, 8));
         body.addView(title);
-        LinearLayout head = SportsFragment.tableRow(c, new String[]{"#", null, "Club", "P", "W", "D", "L", "GD", "Pts"}, false, true);
-        head.setAlpha(0.7f);
-        body.addView(head);
         Set<String> mine = new java.util.HashSet<>();
         mine.add(game.homeId);
         mine.add(game.awayId);
-        // A cup's groups: only the group these clubs are in.
+        // A cup's groups: only the group these clubs are in; in the Sky look (SkyTable), the game's two clubs lit white.
         String group = groupOf(rows, mine);
-        if (!group.isEmpty()) body.addView(Ui.heading(c, group, c.getColor(R.color.text_soft)));
-        for (String[] r : rows) {
-            if (!r[7].equals(group)) continue;
-            String w = r.length > 10 ? r[8] : "", d = r.length > 10 ? r[9] : "", l = r.length > 10 ? r[10] : "";
-            LinearLayout row = SportsFragment.tableRow(c, new String[]{r[0], r[3], r[2], r[4], w, d, l, r[5], r[6]}, mine.contains(r[1]), false);
-            if (marked == null && mine.contains(r[1])) marked = row;
-            body.addView(row);
-        }
+        List<Integer> shown = new ArrayList<>();
+        for (int i = 0; i < rows.size(); i++) if (rows.get(i)[7].equals(group)) shown.add(i);
+        SkyTableCard sky = new SkyTableCard(c, game.slug, game.leagueName, Competitions.logo(game.slug), rows, shown, mine, null);
+        body.addView(sky, new LinearLayout.LayoutParams(-1, -2));
+        marked = sky.firstLit();
     }
 
     /** The table scrolled to the first of the game's two clubs (a long one would start far from them). */
     private void toClubs() {
         View first = marked;
         if (first == null) return;
-        scroll.post(() -> scroll.scrollTo(0, Math.max(0, first.getTop() - Ui.dp(getContext(), 56))));
+        scroll.post(() -> {
+            // its place in what scrolls (the row sits in the table's card)
+            int y = 0;
+            for (View v = first; v != null && v != scroll; v = v.getParent() instanceof View ? (View) v.getParent() : null) y += v.getTop();
+            scroll.scrollTo(0, Math.max(0, y - Ui.dp(getContext(), 56)));
+        });
     }
 
     /** The group the game's clubs are in ("" for a league). */

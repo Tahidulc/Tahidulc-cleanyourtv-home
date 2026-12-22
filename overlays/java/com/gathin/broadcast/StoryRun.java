@@ -247,6 +247,7 @@ public final class StoryRun {
         t.awayId = f.awayId;
         t.rows = Stories.slice(now0, f.homeId, f.awayId);
         if (t.rows == null) return null;
+        t.all = new java.util.ArrayList<>(now0);
         t.note = "goal".equals(why) && !bigNote.isEmpty() ? bigNote : minute + "'";
         return t;
     }

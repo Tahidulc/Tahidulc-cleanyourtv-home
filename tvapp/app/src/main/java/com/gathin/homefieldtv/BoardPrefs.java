@@ -576,7 +576,7 @@ final class BoardPrefs {
         if ("off".equals(style)) return "off";
         if (style == null) return wasOn ? "strap" : "off";
         // a look was picked after the switch (there were none before it): kept
-        if (com.gathin.broadcast.PopLooks.isLook(style)) return style;
+        if (com.gathin.broadcast.PopLooks.isLook(style) || com.gathin.broadcast.PopLooks.isPlate(style)) return style;
         return "strap";
     }
 
