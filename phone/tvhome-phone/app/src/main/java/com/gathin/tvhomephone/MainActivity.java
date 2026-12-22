@@ -26,7 +26,10 @@ import com.gathin.tvhomephone.glass.LensBar;
  * bar and its rows on under the bar); Settings sits between the bars as before. A tablet the same, wider inside.
  */
 public class MainActivity extends AppCompatActivity {
-    private static final String TAB = "tab", SAVED_AT = "savedAt";
+    private static final String TAB = "tab", SAVED_AT = "savedAt", TRAIL = "trail";
+    /** The tabs links were followed from: Back goes to the last of them (LinkTrail). */
+    private final LinkTrail trail = new LinkTrail();
+    private androidx.activity.OnBackPressedCallback backToLink;
     /** Away from the screen this long, coming back counts as opening it again: Live TV (as Settings has it). */
     static final long BACK_AFTER_MS = 60_000L;
     /** When it last left the screen (not turned on its side), elapsed-time ms; 0 while it is here. */
@@ -116,7 +119,18 @@ public class MainActivity extends AppCompatActivity {
         ViewCompat.setOnApplyWindowInsetsListener(content, (v, ins) -> fillsWindow(shownId) ? ins : WindowInsetsCompat.CONSUMED);
         // Closed unexpectedly last time: said once, the details to copy.
         CrashNote.offer(this);
-        tabs.setOnPick(this::show);
+        tabs.setOnPick(this::picked);
+        // Back, when a link on one tab's page opened another: the tab it was on (under the pages' own Back, which are
+        // added after this one: a search or a panel closes first).
+        if (state != null) trail.restore(state.getIntArray(TRAIL));
+        backToLink = new androidx.activity.OnBackPressedCallback(trail.any()) {
+            @Override public void handleOnBackPressed() {
+                int to = trail.back();
+                setEnabled(trail.any());
+                if (to != 0) go(to);
+            }
+        };
+        getOnBackPressedDispatcher().addCallback(this, backToLink);
         int start = state != null ? state.getInt(TAB, R.id.tab_home) : R.id.tab_home;
         // Opened afresh from its icon: Live TV (it goes on with the channel last watched), or where Settings' Start on
         // says (live.StartOn; Home: as it was).
@@ -164,7 +178,7 @@ public class MainActivity extends AppCompatActivity {
         int startOn = com.gathin.tvhomephone.live.StartOn.tab(this);
         if (away > 0 && backToLive(android.os.SystemClock.elapsedRealtime() - away) && tabs != null
                 && startOn != 0 && tabs.selected() != startOn) {
-            open(startOn);
+            sent(startOn);
         }
     }
 
@@ -200,18 +214,18 @@ public class MainActivity extends AppCompatActivity {
         int startOn = com.gathin.tvhomephone.live.StartOn.tab(this);
         if (intent != null && android.content.Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(android.content.Intent.CATEGORY_LAUNCHER)
                 && intent.getStringExtra(EXTRA_OPEN) == null && startOn != 0) {
-            if (tabs.selected() != startOn) open(startOn);
+            if (tabs.selected() != startOn) sent(startOn);
             return;
         }
         // The full screen's "TV guide": the Live TV tab, the channel going on in its picture.
         if (OPEN_LIVE.equals(intent.getStringExtra(EXTRA_OPEN))) {
-            if (tabs.selected() != R.id.tab_live) open(R.id.tab_live);
+            if (tabs.selected() != R.id.tab_live) sent(R.id.tab_live);
             return;
         }
         if (OPEN_PLAYLISTS.equals(intent.getStringExtra(EXTRA_OPEN))) {
             com.gathin.tvhomephone.settings.SettingsFragment.toPlaylists = true;
             if (tabs.selected() == R.id.tab_settings) show(R.id.tab_settings);
-            else open(R.id.tab_settings);
+            else sent(R.id.tab_settings);
         }
     }
 
@@ -224,14 +238,39 @@ public class MainActivity extends AppCompatActivity {
     @Override protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
         out.putInt(TAB, tabs.selected());
+        out.putIntArray(TRAIL, trail.save());
         out.putLong(SAVED_AT, System.currentTimeMillis());
         out.putBoolean(UPRIGHT, com.gathin.tvhomephone.live.SideFull.upright(this));
     }
 
-    /** Opens a tab from anywhere in the app (a notification's "Open in Live TV", Home's cards): the lens slides there. */
+    /**
+     * Opens a tab from a link on another's page (Home's cards and search, a page's "playlists" link): the lens slides
+     * there, and Back comes back to the tab the link was on (LinkTrail).
+     */
     public void open(int tabId) {
+        if (tabId != shownId) trail.followed(shownId, tabId);
+        if (backToLink != null) backToLink.setEnabled(trail.any());
+        go(tabId);
+    }
+
+    /** A tab shown with the lens slid there, no link remembered (Back from a link, a notification, the app's icon). */
+    private void go(int tabId) {
         tabs.select(tabId, true);
         if (tabId != shownId) show(tabId);
+    }
+
+    /** A tab tapped on the bar: the family's own choice of section, so no link is left to go back along. */
+    private void picked(int id) {
+        trail.clear();
+        if (backToLink != null) backToLink.setEnabled(false);
+        show(id);
+    }
+
+    /** A notification or the app's icon says where to go: there, with no link to go back along. */
+    private void sent(int tabId) {
+        trail.clear();
+        if (backToLink != null) backToLink.setEnabled(false);
+        go(tabId);
     }
 
     private void show(int id) {

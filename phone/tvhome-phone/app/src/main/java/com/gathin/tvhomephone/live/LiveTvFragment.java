@@ -108,6 +108,8 @@ public class LiveTvFragment extends Fragment {
     private boolean autoPlay, started;
     private String group;
     private String selKey;
+    /** Opened afresh: the row kept from last time (or the channel played last) is put in sight once, as the channels come. */
+    private boolean toPlace;
     private long selStart, restoreLeft = -1;
     private String query = "";
     private int searchSeq;
@@ -193,7 +195,13 @@ public class LiveTvFragment extends Fragment {
         inlineOpen = ui(c).getBoolean("inline", false);
         fresh = saved == null;
         // A fresh visit (the tabs are made anew each time): the category chosen last time, checked once the playlist is in.
-        if (saved == null) group = ui(c).getString(LAST_GROUP, null);
+        if (saved == null) {
+            group = ui(c).getString(LAST_GROUP, null);
+            // And the row it was left on, while the same playlist is still the one in use; put in sight once the
+            // channels are in (refreshAll).
+            selKey = LastWatch.row(ui(c).getString(LAST_KEY, null), ui(c).getString(LAST_PLAYLIST, null), Sources.active(c));
+            toPlace = true;
+        }
         if (saved != null) {
             group = saved.getString(S_GROUP);
             selKey = saved.getString(S_KEY);
@@ -616,6 +624,18 @@ public class LiveTvFragment extends Fragment {
 
     /** The category chosen last; the picture closed with ✕ (so the last channel waits instead of playing). */
     private static final String LAST_GROUP = "last_group", STOPPED = "stopped";
+    /**
+     * The guide's row as the tab was left, and the playlist it was in (the family: back from another section "it should
+     * be on the last channel I was on with the same category I'm on in the same playlist"): LastWatch.row.
+     */
+    private static final String LAST_KEY = "last_key", LAST_PLAYLIST = "last_playlist";
+
+    /** The tab left (another section, or the app): the row it was on is kept with its playlist. */
+    private void keepPlace() {
+        if (!isAdded()) return;
+        Context c = requireContext();
+        ui(c).edit().putString(LAST_KEY, selKey).putString(LAST_PLAYLIST, Sources.active(c)).apply();
+    }
 
     private void stopped(boolean on) {
         if (isAdded()) ui(requireContext()).edit().putBoolean(STOPPED, on).apply();
@@ -1016,6 +1036,7 @@ public class LiveTvFragment extends Fragment {
     }
 
     @Override public void onStop() {
+        keepPlace();
         lib.removeListener(changed);
         h.removeCallbacks(tick);
         h.removeCallbacks(sample);
@@ -1161,7 +1182,13 @@ public class LiveTvFragment extends Fragment {
         grid.favouritesChanged();
         Channel sel = lib.byKey(selKey);
         if (sel == null || !grid.channels().contains(sel)) selectDefault(grid.channels());
+        else if (toPlace && selStart == 0) selectOnNow(sel);
         else select(sel, selStart, false);
+        if (toPlace) {
+            // Opened afresh (back from another section): the row it was left on in sight, not the list's top.
+            toPlace = false;
+            showRow(selKey);
+        }
         showInline();
         showBody();
         if (searching) searchNow();
@@ -1369,13 +1396,42 @@ public class LiveTvFragment extends Fragment {
             details.bind(null, -1);
             return;
         }
-        // What plays in the guide's picture, when it is in the list; otherwise the first channel.
+        // What plays in the guide's picture (opened afresh: the channel played last, playing again or waiting there),
+        // when it is in the list; otherwise the first channel.
         Channel ch = rows.get(0);
-        Channel shown = inline.live() ? inline.channel() : null;
+        Channel shown = inline.live() || toPlace ? inline.channel() : null;
         if (shown != null) for (Channel r : rows) if (r.key.equals(shown.key)) ch = r;
+        selectOnNow(ch);
+    }
+
+    /** A channel chosen with what is on it now, as the page chooses one itself (nothing tapped). */
+    private void selectOnNow(Channel ch) {
         Guide.Schedule s = lib.schedule(ch.key);
         int at = s == null ? -1 : s.at(System.currentTimeMillis());
         select(ch, at < 0 ? 0 : s.start[at], false);
+    }
+
+    /** The row of a channel put in sight in the guide and the list, one row kept above it (not at the very top). */
+    private void showRow(String key) {
+        int row = LastWatch.index(keys(grid.channels()), key);
+        if (row <= 0) return;
+        toRow(grid.rows, row);
+        toRow(list, row);
+    }
+
+    private static List<String> keys(List<Channel> rows) {
+        List<String> out = new ArrayList<>(rows.size());
+        for (Channel r : rows) out.add(r.key);
+        return out;
+    }
+
+    private static void toRow(RecyclerView v, int row) {
+        RecyclerView.LayoutManager m = v.getLayoutManager();
+        if (m instanceof androidx.recyclerview.widget.LinearLayoutManager) {
+            ((androidx.recyclerview.widget.LinearLayoutManager) m).scrollToPositionWithOffset(Math.max(0, row - 1), 0);
+        } else {
+            v.scrollToPosition(row);
+        }
     }
 
     private void select(Channel ch, long start, boolean touched) {

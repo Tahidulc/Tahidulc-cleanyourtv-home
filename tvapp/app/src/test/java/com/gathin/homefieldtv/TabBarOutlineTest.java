@@ -125,4 +125,31 @@ public class TabBarOutlineTest {
         Look.setBarOutline(app, Look.OUTLINE_NAMES.length - 1);
         assertEquals(0, count(bar, green));
     }
+
+    /** Previews (PREVIEW_OUT names a folder): the bar with the remote on a button, in each outline colour. */
+    @Test public void previews() throws Exception {
+        String out = System.getProperty("preview.out", "");
+        if (out.isEmpty()) return;
+        app = RuntimeEnvironment.getApplication();
+        Exec.inline = true;
+        tv = Robolectric.buildActivity(TvActivity.class).setup();
+        TvActivity a = tv.get();
+        idle();
+        press(a, KeyEvent.KEYCODE_DPAD_RIGHT);
+        TabBar bar = a.tabs();
+        java.io.File dir = new java.io.File(out);
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        for (int i = 0; i < Look.OUTLINE_NAMES.length; i++) {
+            Look.setBarOutline(app, i);
+            Bitmap b = Bitmap.createBitmap(1920, 200, Bitmap.Config.ARGB_8888);
+            b.eraseColor(0xFF101014);
+            bar.draw(new Canvas(b));
+            try (java.io.FileOutputStream f = new java.io.FileOutputStream(new java.io.File(dir, "topbar-outline-" + (i + 1) + "-"
+                    + Look.OUTLINE_NAMES[i].toLowerCase(java.util.Locale.ROOT) + ".png"))) {
+                b.compress(Bitmap.CompressFormat.PNG, 100, f);
+            }
+            b.recycle();
+        }
+    }
 }
