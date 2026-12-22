@@ -20,6 +20,7 @@ import android.view.View;
 import android.widget.FrameLayout;
 
 import com.gathin.broadcast.ComingUp;
+import com.gathin.broadcast.SkyTable;
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Guide;
@@ -945,11 +946,6 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     }
 
-    /** A table row's words as drawn (the name cut to fit, the goal difference signed), worked out once. */
-    private static final class TableLook {
-        String name = "", gd = "";
-    }
-
     /** The sections and the lists, drawn in design pixels (1920 x 1080). */
     private final class Hub extends View {
         /** Today's list and the big card beside it (the mock-ups' .sh-list, .sh-big). */
@@ -974,9 +970,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 evNameP = Type.paint(19f, Type.SEMIBOLD, Look07.L1), lblP = Type.label(15f, Look07.L3),
                 btnP = Type.paint(21f, Type.SEMIBOLD, Look07.L1), stepP = Type.paint(18f, Type.MEDIUM, Look07.L2),
                 hintP = Type.paint(17f, Type.MEDIUM, Look07.L3), noteP = Type.paint(19f, Type.MEDIUM, Look07.L3),
-                leagueP = Type.paint(21f, Type.MEDIUM, Look07.L2), tHeadP = Type.label(15f, Look07.L3),
-                cellP = Type.clock(21f, Type.REGULAR, Look07.L2), rankP = Type.clock(21f, Type.REGULAR, Look07.L1),
-                clubP = Type.paint(21f, Type.SEMIBOLD, Look07.L1), ptsP = Type.clock(21f, Type.EXTRABOLD, Look07.L1),
+                leagueP = Type.paint(21f, Type.MEDIUM, Look07.L2),
                 posP = Cine.text(26f, Cine.condensed(), Look07.L1), driverP = Type.paint(23f, Type.SEMIBOLD, Look07.L1),
                 driverSubP = Type.paint(17f, Type.MEDIUM, Look07.L3), pointsP = Cine.text(32f, Cine.condensed(), Look07.L1),
                 ptsUnitP = Type.paint(14f, Type.BOLD, Look07.L3), bigNumP = Cine.text(120f, Cine.condensed(), 0xE6FFFFFF),
@@ -997,7 +991,6 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         private final List<float[]> heads = new ArrayList<>();
         private final Map<SportsData.Item, RowLook> looks = new IdentityHashMap<>();
         private final Map<F1.Standing, DriverLook> driverLooks = new IdentityHashMap<>();
-        private final Map<String[], TableLook> tableLooks = new IdentityHashMap<>();
         private final List<String> headWords = new ArrayList<>();
         /** The big card's game and what it was made for (its colours and words). */
         private SportsData.Item bigFor;
@@ -1026,7 +1019,6 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             super(tv);
             cmpP.setLetterSpacing(0.08f);
             compBigP.setLetterSpacing(0.08f);
-            tHeadP.setLetterSpacing(0.08f);
             bigNumP.setTextSkewX(-0.22f);
             pointsP.setLetterSpacing(0f);
             bigNameP.setLetterSpacing(-0.02f);
@@ -1078,7 +1070,8 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             TextPaint liveP = Type.paint(16f, Type.BOLD, Look07.L1);
             liveP.setLetterSpacing(0.06f);
             liveW = x(38f) + liveP.measureText("LIVE");
-            tableLooks.clear();
+            skyTables.clear();
+            skyFrom.clear();
             driverLooks.clear();
             wordsFor = null;
             bigFor = null;
@@ -1799,11 +1792,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
 
         // ---- tables ----
 
-        private static final float LEAGUE_X = 90f, LEAGUE_W = 330f, LEAGUE_ROW = 58f, TABLE_X = 450f, TABLE_W = 1380f,
-                TABLE_ROW = 54f, TABLE_HEAD = 44f;
-        private final String[] heads7 = {"P", "W", "D", "L", "GD", "PTS"};
-        private final float[] cols = {1338f, 1418f, 1498f, 1578f, 1663f, 1753f};
-        private final int[] cells = {Espn.T_PLAYED, Espn.T_WON, Espn.T_DRAWN, Espn.T_LOST, Espn.T_GD, Espn.T_POINTS};
+        private static final float LEAGUE_X = 90f, LEAGUE_W = 330f, LEAGUE_ROW = 58f, TABLE_X = 450f, TABLE_W = 1380f;
 
         private boolean drawTables(Canvas c) {
             String slug = Espn.TABLES[league][0];
@@ -1837,90 +1826,80 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                         k > 0.5f ? Look07.INK : 0xFFFFFFFF, k > 0.5f || sel ? 255 : 0xC0);
                 OkKey.text(c, Espn.TABLES[i][1], x(LEAGUE_X + 30f + 24f + 10f), Type.centred(leagueP, r.centerY()), leagueP);
             }
-            // The table on glass: its head, then a row a club, kept in sight round the remote.
+            // The table in the Sky look (SkyTable, as the live table's pop-up and the match centre draw it): the competition's
+            // own colours, its logo in white and its name over the body, the crests on a white strip down the left, W, D, L,
+            // Pld, Pts and Gd; a row a club, kept in sight round the remote, the remote's row lifted white.
             int n = t == null ? 0 : t.size();
-            float rows = Math.min(n, 14);
-            float panelB = LIST_TOP + 14f + TABLE_HEAD + Math.max(1f, rows) * TABLE_ROW + 14f;
-            box.set(x(TABLE_X), x(LIST_TOP), x(TABLE_X + TABLE_W), x(Math.min(1076f, panelB)));
-            Frost.glass(c, box, x(Look07.R_PANEL), 1f);
-            float hy = LIST_TOP + 14f + TABLE_HEAD / 2f, inner = TABLE_X + 18f + 14f;
-            OkKey.text(c, "#", x(inner), Type.centred(tHeadP, x(hy)), tHeadP);
-            OkKey.text(c, "CLUB", x(inner + 112f), Type.centred(tHeadP, x(hy)), tHeadP);
-            for (int i = 0; i < heads7.length; i++) OkKey.text(c, heads7[i], x(cols[i]) - tHeadP.measureText(heads7[i]) / 2f, Type.centred(tHeadP, x(hy)), tHeadP);
+            String name = Espn.TABLES[league][1];
+            SkyTable.Data d = skyData(slug, name, t);
+            float k = x(SKY_K), px = x(TABLE_X), py = x(LIST_TOP), pw = x(TABLE_W);
+            float rowD = SkyTable.ROW * SKY_K, headD = SkyTable.HEAD * SKY_K, footD = SkyTable.FOOT * SKY_K;
+            float panelD = Math.min(1076f - LIST_TOP, headD + Math.max(1, n) * rowD + footD);
+            int[] col = SkyTable.colours(slug, name);
+            sky.ground(c, px, py, pw, x(panelD), k, col);
+            sky.head(c, px, py, pw, k, name, d.whiteLogo());
             String[] on = !onBar && zone == TABLE && t != null && row >= 0 && row < n ? t.get(row) : null;
             moving |= tableLift.step(on);
             if (n == 0) return moving;
-            float first = LIST_TOP + 14f + TABLE_HEAD, room = Math.min(1076f, panelB) - 14f - first;
-            float want = Math.max(0f, row * TABLE_ROW - 5f * TABLE_ROW), most = Math.max(0f, n * TABLE_ROW - room);
+            float first = LIST_TOP + headD, room = panelD - headD - footD;
+            float want = Math.max(0f, row * rowD - 5f * rowD), most = Math.max(0f, n * rowD - room);
             tableScroll.to(Math.min(want, most));
             moving |= tableScroll.step();
             c.save();
-            c.clipRect(x(TABLE_X), x(first - 4f), x(TABLE_X + TABLE_W), x(first + room + 4f));
+            c.clipRect(px, x(first), px + pw, x(first + room));
             float y0 = first - tableScroll.value();
-            int liftedAt = -1;
-            for (int i = 0; i < n; i++) {
-                float y = y0 + i * TABLE_ROW;
-                if (y < first - TABLE_ROW || y > first + room) continue;
-                if (t.get(i) == on) {
-                    liftedAt = i;
-                    continue;
+            for (int i = 0; i < n && i < d.rows.size(); i++) {
+                float y = y0 + i * rowD;
+                if (y < first - rowD || y > first + room) continue;
+                String[] rr = t.get(i);
+                SkyTable.Row sr = d.rows.get(i);
+                float lift = Math.max(0f, Math.min(1f, tableLift.of(rr)));
+                sky.row(c, sr, sr.logo.isEmpty() ? null : pic(sr.logo, SkyTable.ROW * SKY_K * 0.78f), px, x(y), pw, k, false, lift, col);
+                // the places that qualify or go down: a short bar in their colour at the strip's edge
+                int zc = zone(rr.length > Espn.T_NOTE ? rr[Espn.T_NOTE] : "");
+                if (zc != 0) {
+                    fill.setColor(zc);
+                    c.drawRect(px, x(y + 8f), px + x(4f), x(y + rowD - 8f), fill);
                 }
-                tableRow(c, t.get(i), y);
             }
-            if (liftedAt >= 0) tableRow(c, t.get(liftedAt), y0 + liftedAt * TABLE_ROW);
             c.restore();
             return moving;
         }
 
-        private void tableRow(Canvas c, String[] rr, float y) {
-            float up = tableLift.of(rr), k = Math.max(0f, Math.min(1f, up));
-            float left = TABLE_X + 18f, w = TABLE_W - 36f, grow = 1f + 0.015f * up;
-            c.save();
-            c.translate(x(left + w / 2f), x(y + TABLE_ROW / 2f));
-            c.scale(grow, grow);
-            c.translate(-x(w / 2f), -x(TABLE_ROW / 2f));
-            float cy = x(TABLE_ROW / 2f);
-            if (k > 0.01f) {
-                r.set(0, 0, x(w), x(TABLE_ROW));
-                Shadows.draw(c, r, x(16f), Look07.SH_ROW, k);
-                fill.setColor(Look07.FOCUS_FILL);
-                fill.setAlpha(Math.round(0xF2 * k));
-                c.drawRoundRect(r, x(16f), x(16f), fill);
-            }
-            boolean dark = k > 0.5f;
-            int zc = zone(rr.length > Espn.T_NOTE ? rr[Espn.T_NOTE] : "");
-            if (zc != 0) {
-                r.set(x(14f), cy - x(15f), x(19f), cy + x(15f));
-                fill.setColor(zc);
-                c.drawRoundRect(r, x(3f), x(3f), fill);
-            }
-            TableLook tl = tableLook(rr);
-            rankP.setColor(dark ? Look07.INK : Look07.L1);
-            OkKey.text(c, rr[Espn.T_RANK], x(29f), Type.centred(rankP, cy), rankP);
-            image(c, rr[Espn.T_LOGO], x(74f + 16f), cy, 32f, 255);
-            clubP.setColor(dark ? Look07.INK : Look07.L1);
-            OkKey.text(c, tl.name, x(126f), Type.centred(clubP, cy), clubP);
-            for (int i = 0; i < cells.length; i++) {
-                String v = i == 4 ? tl.gd : rr[cells[i]];
-                if (v == null) continue;
-                TextPaint p = i == cells.length - 1 ? ptsP : cellP;
-                p.setColor(i == cells.length - 1 ? (dark ? Look07.INK : Look07.L1) : dark ? 0x99000000 : Look07.L2);
-                float cx = x(cols[i] - left);
-                OkKey.text(c, v, cx - p.measureText(v) / 2f, Type.centred(p, cy), p);
-            }
-            c.restore();
-        }
+        /** The Sky look's scale on the page (design px a SkyTable unit: rows 50.6 high, thirteen in sight). */
+        private static final float SKY_K = 1.15f;
+        private final SkyTable.Painter sky = new SkyTable.Painter(getContext()).wide(true);
+        /** Each league's table as the Sky look draws it, made again when its rows are read again. */
+        private final Map<String, SkyTable.Data> skyTables = new HashMap<>();
+        private final Map<String, List<String[]>> skyFrom = new HashMap<>();
 
-        /** A table row's words, worked out the first time it is drawn: its name cut to fit, its goal difference signed. */
-        private TableLook tableLook(String[] rr) {
-            TableLook l = tableLooks.get(rr);
-            if (l != null) return l;
-            l = new TableLook();
-            l.name = Ui.fit(rr[Espn.T_NAME], clubP, x(640f));
-            String v = rr[Espn.T_GD] == null ? "" : rr[Espn.T_GD].trim();
-            l.gd = !v.isEmpty() && !v.startsWith("-") && !v.startsWith("+") && !"0".equals(v) ? "+" + v : v;
-            tableLooks.put(rr, l);
-            return l;
+        /** A league's table for the Sky look: its rows (won, drawn and lost with them) and its logo, worked out once a read. */
+        private SkyTable.Data skyData(String slug, String name, List<String[]> t) {
+            SkyTable.Data d = skyTables.get(slug);
+            if (d == null || skyFrom.get(slug) != t) {
+                d = new SkyTable.Data();
+                d.slug = slug;
+                d.name = name;
+                if (t != null) for (String[] rr : t) {
+                    d.rows.add(SkyTable.ofEspn(rr, Espn.T_RANK, Espn.T_ID, Espn.T_NAME, Espn.T_LOGO, Espn.T_PLAYED, Espn.T_GD,
+                            Espn.T_POINTS, Espn.T_GROUP, Espn.T_WON, Espn.T_DRAWN, Espn.T_LOST));
+                }
+                skyTables.put(slug, d);
+                skyFrom.put(slug, t);
+            }
+            if (d.logo == null) {
+                Bitmap b = previewCompLogos.get(slug);
+                if (b == null && !Exec.inline) {
+                    String url = compUrls.get(slug);
+                    if (url == null) {
+                        url = CompMark.url(null, slug);
+                        compUrls.put(slug, url);
+                    }
+                    if (!url.isEmpty()) b = pic(url, SkyTable.HEAD * SKY_K);
+                }
+                d.logo = b;
+            }
+            return d;
         }
 
         // ---- Formula 1 ----

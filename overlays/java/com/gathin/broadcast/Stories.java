@@ -412,6 +412,8 @@ public final class Stories {
     public static final class Table {
         public String gameId = "", homeId = "", awayId = "", note = "";
         public List<FullTime.Club> rows = new ArrayList<>();
+        /** The whole table as it stands (SkyTable draws its ten rows round the two clubs from it); empty: rows only. */
+        public List<FullTime.Club> all = new ArrayList<>();
         /** Full time: the table as the result leaves it ("THE TABLE NOW"). */
         public boolean over;
     }

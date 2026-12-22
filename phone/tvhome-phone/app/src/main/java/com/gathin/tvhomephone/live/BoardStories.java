@@ -65,6 +65,21 @@ final class BoardStories {
 
         /** Reduced motion: a plain fade. */
         boolean still();
+
+        /** Where the family puts the pop-ups for the board where it is (PopUps' place); null: the cards' own places. */
+        default String popPlace() {
+            return null;
+        }
+
+        /** The competition's logo as the board has it (the live table's header draws it in white; null: none). */
+        default Bitmap compLogo() {
+            return null;
+        }
+
+        /** A card's sound as it comes in and goes (the pop-up sound chosen); null: none. */
+        default com.gathin.broadcast.LivePopUpView.Sound sound(String kind) {
+            return null;
+        }
     }
 
     static SharedPreferences prefs(Context c) {
@@ -228,9 +243,18 @@ final class BoardStories {
             return true;
         }
         if (card instanceof Stories.Table) {
+            // the live table in the Sky look (SkyTable): ten rows round the match's two clubs, about a third of the picture,
+            // where the family puts the pop-ups
             Stories.Table d = (Stories.Table) card;
-            int[] wh = {Math.round(Stories.TABLE_W * sh / 1080f), Stories.tableHeight(d.rows, sh)};
-            drawThen(kind, () -> a.table(d, look, hc, ac, wh[0], wh[1], sh / 1080f), false, wh);
+            Game g = host.game();
+            com.gathin.broadcast.SkyTable.Data td = com.gathin.broadcast.SkyTable.ofStory(d, g == null ? "" : g.slug,
+                    g == null ? "" : g.leagueName, host.compLogo());
+            float k = com.gathin.broadcast.SkyTable.popScale(fr.width(), sh);
+            int[] wh = com.gathin.broadcast.SkyTable.popSize(td, k);
+            drawThen(kind, () -> {
+                com.gathin.broadcast.SkyTable.readCrests(c, td, com.gathin.broadcast.SkyTable.POP_CREST_PX);
+                return com.gathin.broadcast.SkyTable.popUp(c, td, k);
+            }, false, wh);
             return true;
         }
         if (card instanceof Stories.Summary) {
@@ -268,10 +292,13 @@ final class BoardStories {
                     return;
                 }
                 Rect fr = host.frame(), bd = host.board();
-                int[] at = Stories.at(middle, fr.width(), fr.height(), bd.left, bd.top, bd.width(), bd.height(), wh[0], wh[1]);
+                // the live table where the family puts the pop-ups (the board kept clear); the other cards in their own places
+                String place = Stories.TABLE.equals(kind) ? host.popPlace() : null;
+                int[] at = place != null ? com.gathin.broadcast.PopUps.at(place, fr.width(), fr.height(), bd.left, bd.top, bd.width(), bd.height(), wh[0], wh[1])
+                        : Stories.at(middle, fr.width(), fr.height(), bd.left, bd.top, bd.width(), bd.height(), wh[0], wh[1]);
                 host.place(view, fr.left + at[0], fr.top + at[1], wh[0], wh[1]);
                 long hold = Stories.FT.equals(kind) ? Stories.FT_MS : Stories.TABLE.equals(kind) ? Stories.TABLE_MS : Stories.REPLAY_MS;
-                view.show(kind, got, hold, host.still(), run::closed);
+                view.show(kind, got, hold, host.still(), host.sound(kind), run::closed);
             });
         });
     }

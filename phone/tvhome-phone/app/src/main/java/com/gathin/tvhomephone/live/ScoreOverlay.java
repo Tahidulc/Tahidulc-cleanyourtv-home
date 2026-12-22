@@ -193,6 +193,16 @@ final class ScoreOverlay implements ScoreBoard.Source {
         intro.liveVerdict(() -> board.play.verdict(System.currentTimeMillis()));
         // what comes out of the scoreboard waits while a pop-up is up, or a goal's restart pop-up is still to come
         board.introBusy(() -> intro.showing() || intro.restartWaiting());
+        // the live plates (the diagonal banner, the trophy goal alert): never over the board's own pop-ups, and the channel
+        // playing on their badge (its 4K version's name and logo where the playlist has one)
+        intro.othersUp(board::popUpsOut);
+        intro.channel(() -> {
+            Channel ch = host.current();
+            if (ch == null) return null;
+            Channel u = Names.uhd(ch.name) ? ch : LiveLinks.uhd(a, ch.name);
+            Channel best = u != null && u.logo != null && !u.logo.isEmpty() ? u : ch;
+            return new String[]{best.name, best.logo};
+        });
         // the board back by itself once no page is over the picture, even one that went without saying so
         board.pageUp(intro::hidesBoardNow);
         board.afterGoal(intro::restartShowed);
@@ -1032,6 +1042,7 @@ final class ScoreOverlay implements ScoreBoard.Source {
     @Override
     public void shown(Game g, long screenNow) {
         if (started) intro.tick(g, screenNow);
+        if (started) intro.warmPlates(g);
     }
 
     @Override
@@ -2686,6 +2697,11 @@ final class ScoreOverlay implements ScoreBoard.Source {
     /** The clubs' crests as the board has them, for the match centre. */
     android.graphics.Bitmap[] crests() {
         return board.crests();
+    }
+
+    /** The competition's logo as the board has it, for the match centre's table (null: none). */
+    android.graphics.Bitmap compLogo() {
+        return board.compLogo();
     }
 
     /** The channel's own clock read off the picture for game id (the match centre's moment), null without one. */

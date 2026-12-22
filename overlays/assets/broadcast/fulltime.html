@@ -76,6 +76,37 @@
   .chips b { display: inline-block; width: 14px; height: 20px; border-radius: 3px; margin-right: 7px; vertical-align: -3px; }
   .chips .y { background: #FFD43B; } .chips .rd { background: #E5322D; }
   .ln.cards { justify-content: space-between; }
+  /* The Sky look (cfg.sky: SkyTable's colours for the competition; the live table's pop-up and the Sports pages draw the
+     same): the body a diagonal gradient light to deep with four translucent chevron bands leaning right and a fine dot
+     halftone in its top right, a white strip down the left from under the header for the crests, square corners; the
+     match's two clubs white rows in the competition's colour, the rest white words with a fine line under. The box keeps
+     its size and place, so its rows still move after a result and the stats follow in the same box. */
+  .lt.sky { --strip: 56px; background:
+      linear-gradient(#F4F6FA, #F4F6FA) 0 74px / var(--strip) calc(100% - 74px) no-repeat,
+      linear-gradient(119deg, transparent 0 6%, rgba(255,255,255,.086) 6% 20%, transparent 20% 33%, rgba(255,255,255,.063) 33% 47%,
+        transparent 47% 59%, rgba(255,255,255,.078) 59% 73%, transparent 73% 84%, rgba(255,255,255,.055) 84% 97%, transparent 97%)
+        var(--strip) 0 / calc(100% - var(--strip)) 100% no-repeat,
+      linear-gradient(162deg, var(--skytop), var(--skyfoot)) var(--strip) 0 / calc(100% - var(--strip)) 100% no-repeat;
+    box-shadow: none; filter: drop-shadow(0 4px 14px rgba(0,0,0,.5)); }
+  .lt.sky::before { content: ''; position: absolute; right: 0; top: 0; width: 45%; height: 80%; pointer-events: none;
+    background: radial-gradient(circle, rgba(255,255,255,.17) 0 1.4px, transparent 1.8px) 0 0 / 7px 7px;
+    -webkit-mask-image: linear-gradient(225deg, #000 0%, transparent 72%); mask-image: linear-gradient(225deg, #000 0%, transparent 72%); }
+  .lt.sky .hd { padding-left: var(--strip); }
+  .lt.sky .comp .cn { color: #FFFFFF; }
+  .lt.sky .cols, .lt.sky .row { grid-template-columns: var(--strip) 28px 44px 50px 1fr 78px 78px 78px; margin: 0; }
+  .lt.sky .cols { color: #E1E8FF; font-weight: 500; }
+  .lt.sky .row { color: #FFFFFF; font-weight: 500; border-radius: 0; box-shadow: inset 0 -1px 0 rgba(255,255,255,.18); }
+  .lt.sky .row.me { font-weight: 700; box-shadow: none; }
+  .lt.sky .row.gap { box-shadow: none; background:
+      radial-gradient(circle, rgba(255,255,255,.75) 0 2.4px, transparent 2.9px) calc(50% + 16px) 50% / 8px 8px no-repeat,
+      radial-gradient(circle, rgba(255,255,255,.75) 0 2.4px, transparent 2.9px) calc(50% + 28px) 50% / 8px 8px no-repeat,
+      radial-gradient(circle, rgba(255,255,255,.75) 0 2.4px, transparent 2.9px) calc(50% + 40px) 50% / 8px 8px no-repeat; }
+  .lt.sky .r { text-align: center; padding-right: 0; }
+  .lt.sky .strip { display: flex; align-items: center; justify-content: center; height: 100%; }
+  .lt.sky .strip .crest { width: 24px; height: 24px; }
+  .lt.sky .mk { text-align: center; font-size: 24px; line-height: 1; }
+  .lt.sky .row.me .mv .up { color: #0A7A3E; } .lt.sky .row.me .mv .dn { color: #C0262D; }
+  .whiten .comp img.lg { filter: brightness(0) invert(1); }
   html.flat #stage * { filter: none !important; box-shadow: none !important; text-shadow: none !important; }
 </style>
 </head>

@@ -172,6 +172,12 @@ public final class FullTimeFeed {
                 put(o, "compLogo", BroadcastData.image(logo, null, false));
                 // the logo's shape: a wordmark already says the competition's name, an emblem is given it beside it
                 o.put("compLogoAspect", logo.getWidth() / (double) logo.getHeight());
+                // the Sky look's header: the logo in white as the live table draws it (its icon alone, all white)
+                Bitmap white = o.has("sky") ? SkyTable.white(logo, m.compId, m.compName) : null;
+                if (white != null && white.getHeight() > 0) {
+                    put(o, "compLogoWhite", BroadcastData.image(white, null, false));
+                    o.put("compLogoWhiteAspect", white.getWidth() / (double) white.getHeight());
+                }
             }
             for (int i = 0; i < row.length; i++) if (row[i] != null) put(rows.getJSONObject(i), "crest", (String) row[i].get(20, TimeUnit.SECONDS));
         } catch (java.util.concurrent.TimeoutException | java.util.concurrent.ExecutionException ignored) {

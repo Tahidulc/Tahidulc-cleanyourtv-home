@@ -2109,7 +2109,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 restartDueUntil = restartUntil;
                 if (go > 0) popup("restart", score, popScorer, minute);
                 // Held back while the picture is covered: the pop-up comes then (or not at all), not an alert as well.
-                if (go < 0 || popup == null && !popupMaking && goalPop == null && !goalMaking && held == null) goalAlert(side, scorer, minute);
+                if (go < 0 || popup == null && !popupMaking && goalPop == null && !goalMaking && held == null && !plateOn() && !plateMaking) {
+                    goalAlert(side, scorer, minute);
+                }
             }
         }, LivePlay.FIRST_MS);
     }
@@ -2152,7 +2154,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     private boolean popupShowing() {
         return popup != null && !popup.isOver() || popupMaking || lineupsMaking || lineupsOut() || goalOn() || goalMaking || cardView.busy()
-                || posterUp();
+                || posterUp() || plateOn() || plateMaking && SystemClock.uptimeMillis() - plateMakingAt < PLATE_MAKING_MS;
     }
 
     // ---- the match card (MatchCard): before kick-off, at half time, at full time, then its stats -------------------------------
@@ -2420,6 +2422,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         shown.add(key);
         Context c = getContext();
         String popStyle = BoardPrefs.popupStyle(c);
+        if (com.gathin.broadcast.LivePopUpPlates.plateFor(popStyle, com.gathin.broadcast.LivePopUpPlates.FOOTBALL) != null) {
+            // one of the live plates (the diagonal banner, the trophy goal alert): drawn here, at the family's pop-up place
+            platePopup(g, kind, score, scorer, minute, popStyle);
+            return;
+        }
         boolean strap = "strap".equals(popStyle);
         boolean looks = com.gathin.broadcast.PopLooks.isLook(popStyle);
         if (goalRoute(kind, popStyle) == GOAL_NATIVE) {
@@ -2503,6 +2510,221 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     static int goalSide(Game g, GoalInfo gi) {
         if (g == null || gi == null || g.id == null || !g.id.equals(gi.game)) return 0;
         return gi.side == 1 || gi.side == 2 ? gi.side : 0;
+    }
+
+    // ---- the live plates (LivePopUpPlates: the diagonal banner, the trophy goal alert) -----------------------------------
+
+    /** A live plate up now (coming, held or going), or null; one being made, and since when. */
+    private com.gathin.broadcast.LivePopUpView plate;
+    private boolean plateMaking;
+    private long plateMakingAt;
+    /** How often a plate made while another pop-up is up looks again, and how many times before it is let go. */
+    private static final long PLATE_WAIT_MS = 400L;
+    private static final int PLATE_TRIES = 25;
+    /** The longest a plate's making keeps the other pop-ups waiting (a picture that never comes). */
+    private static final long PLATE_MAKING_MS = 15_000L;
+    /** The game whose players were last read for the plates (warm), once a game. */
+    private String plateWarmed;
+
+    /**
+     * The players the live plates will show for g read now and kept (LivePopUps.warm: the match's two clubs', the table's
+     * top clubs'), once a game, while one of the plates is the pop-up style: its moments' plates then come at once.
+     */
+    private void warmPlates(Game g) {
+        Context c = getContext();
+        if (g == null || g.id == null || g.id.equals(plateWarmed) || Exec.inline || g.slug == null || g.slug.isEmpty()) return;
+        if (!com.gathin.broadcast.LivePopUpPlates.isPlate(BoardPrefs.popupStyle(c))) return;
+        plateWarmed = g.id;
+        String slug = g.slug, home = nz(g.homeId), away = nz(g.awayId);
+        Exec.io(() -> com.gathin.broadcast.LivePopUps.warm(c, slug, home, away));
+    }
+
+    /** A live plate up now (not gone). */
+    private boolean plateOn() {
+        return plate != null && plate.isOut();
+    }
+
+    /** The plate up now (tests), or null. */
+    com.gathin.broadcast.LivePopUpView plateUp() {
+        return plateOn() ? plate : null;
+    }
+
+    /** Another pop-up up or on its way (the plate waits for it rather than cover it). */
+    private boolean plateBlocked() {
+        return popup != null && !popup.isOver() || popupMaking || lineupsMaking || lineupsOut() || goalOn() || goalMaking || cardView.busy()
+                || posterUp() || stories.busy() || comingUp.busy() || ftView != null;
+    }
+
+    /**
+     * Pure: what a moment's plate is made of for game g, as the board has it: the clubs (ESPN's ids, codes, names, crests'
+     * addresses), the kits they wear in this game (Worn.pick: the kits named for it, else the clubs' colours with the away
+     * side's second on a clash), the competition, the score (the goal's, else the game's), the goal (gi, when it is this
+     * game's: the side, the scorer, his mark, minute and ESPN id), the clock as the board shows it, the channel (its name
+     * and logo: the 4K version's when it has one).
+     */
+    static com.gathin.broadcast.LivePopUps.Ask plateAsk(Game g, String kind, int[] score, String popScorer, String minute, String style, GoalInfo gi,
+            String clock, String channelName, String channelLogo) {
+        com.gathin.broadcast.LivePopUps.Ask a = new com.gathin.broadcast.LivePopUps.Ask();
+        a.style = style;
+        a.kind = kind;
+        a.gameId = nz(g.id);
+        a.slug = nz(g.slug);
+        a.compName = boardComp(g);
+        a.compLogoUrl = nz(g.leagueLogo);
+        a.homeId = nz(g.homeId);
+        a.awayId = nz(g.awayId);
+        a.homeCode = nz(g.home);
+        a.awayCode = nz(g.away);
+        a.homeName = full(g.homeFull, g.homeName);
+        a.awayName = full(g.awayFull, g.awayName);
+        a.homeCrestUrl = nz(g.homeLogo);
+        a.awayCrestUrl = nz(g.awayLogo);
+        int[] kit = com.gathin.broadcast.Worn.pick(com.gathin.broadcast.Worn.get(g.id), hex(own(g.homeOwn, g.homeColor)), hex(own(g.homeOwnAlt, g.homeAlt)),
+                hex(own(g.awayOwn, g.awayColor)), hex(own(g.awayOwnAlt, g.awayAlt)));
+        a.homeColour = kit[0];
+        a.homeTrim = kit[1];
+        a.awayColour = kit[2];
+        a.awayTrim = kit[3];
+        a.homeGoals = score != null && score.length == 2 ? score[0] : g.homeScore;
+        a.awayGoals = score != null && score.length == 2 ? score[1] : g.awayScore;
+        a.clock = clock == null ? "" : clock;
+        if ("restart".equals(kind) && gi != null && g.id != null && g.id.equals(gi.game) && (gi.side == 1 || gi.side == 2)) {
+            a.scoring = gi.side;
+            a.scorer = nz(gi.name);
+            a.mark = nz(gi.mark);
+            a.minute = nz(gi.minute).isEmpty() ? nz(minute) : nz(gi.minute);
+            a.athleteId = nz(gi.athlete);
+        } else if ("restart".equals(kind)) {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*?)\\s*\\((og|pen)\\)\\s*$", java.util.regex.Pattern.CASE_INSENSITIVE)
+                    .matcher(nz(popScorer));
+            a.scorer = m.matches() ? m.group(1) : nz(popScorer);
+            a.mark = m.matches() ? m.group(2).toLowerCase(Locale.ROOT) : "";
+            a.minute = nz(minute);
+            // the side that scored, and his ESPN id, from the game's own goals (the last one by him)
+            String[] row = com.gathin.broadcast.LivePopUps.goalRow(g.goals, a.scorer);
+            if (row != null) {
+                a.scoring = "away".equals(row[3]) ? 2 : 1;
+                if (a.mark.isEmpty() && row.length > 4) a.mark = nz(row[4]);
+                if (row.length > 5) a.athleteId = nz(row[5]);
+            }
+        }
+        a.channelName = nz(channelName);
+        a.channelLogoUrl = nz(channelLogo);
+        return a;
+    }
+
+    /** A club's own colour where ESPN gave it, else the one the game has. */
+    private static String own(String own, String game) {
+        return own == null || own.isEmpty() ? game : own;
+    }
+
+    /** The channel being watched as the plates show it: its 4K version (best first: Versions) where it has one. */
+    private Channel plateChannel() {
+        Channel c = ch;
+        if (c == null) return null;
+        com.gathin.homefieldtv.engine.Versions v = c.versions;
+        Channel best = v != null && v.all != null && v.all.length > 0 && v.all[0] != null ? v.all[0] : c;
+        return best.logo == null || best.logo.isEmpty() ? c : best;
+    }
+
+    /**
+     * A moment's live plate made off the main thread (LivePopUps: the crests large, the clubs' players, the scorer's own
+     * photo when it comes in time, the channel's logo), then shown at the family's pop-up place, clear of the board; a goal's
+     * that cannot be made gives the alert beside the board instead (never both).
+     */
+    private void platePopup(Game g, String kind, int[] score, String scorer, String minute, String style) {
+        Context c = getContext();
+        int sw = getWidth() > 0 ? getWidth() : 1920, sh = getHeight() > 0 ? getHeight() : 1080;
+        int[] size = com.gathin.broadcast.LivePopUpPlates.size(style, sw, sh, false);
+        if (size[0] <= 0 || size[1] <= 0) return;
+        BoardBug.Look l = bug.look();
+        Channel chn = plateChannel();
+        com.gathin.broadcast.LivePopUps.Ask a = plateAsk(g, kind, score, scorer, minute, style, goalInfo, l.live ? l.clock : "",
+                chn == null ? "" : chn.name, chn == null ? "" : chn.logo);
+        a.width = size[0];
+        a.homeCrest = crestHome;
+        a.awayCrest = crestAway;
+        a.compLogo = compPic;
+        String id = g.id;
+        boolean still = Motion.light();
+        plateMaking = true;
+        plateMakingAt = SystemClock.uptimeMillis();
+        Exec.io(() -> {
+            Bitmap made = null;
+            try {
+                made = com.gathin.broadcast.LivePopUps.make(c, a);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                Exec.trouble(e);
+            }
+            Bitmap got = made;
+            Exec.main(() -> plateReady(got, id, kind, a.scoring, scorer, minute, still, 0));
+        });
+    }
+
+    /** A plate made: shown when nothing else is up (waited for a few seconds while something is), else let go. */
+    private void plateReady(Bitmap got, String id, String kind, int side, String scorer, String minute, boolean still, int tries) {
+        boolean wanted = started && game != null && id != null && id.equals(game.id) && BoardPrefs.on(getContext()) && !covered;
+        if (got == null || !wanted) {
+            plateMaking = false;
+            if (got != null && !got.isRecycled()) got.recycle();
+            else if (wanted && "restart".equals(kind) && side != 0) goalAlert(side, scorer, minute);
+            return;
+        }
+        if (plateBlocked() || plateOn()) {
+            if (tries < PLATE_TRIES) {
+                h.postDelayed(() -> plateReady(got, id, kind, side, scorer, minute, still, tries + 1), PLATE_WAIT_MS);
+                return;
+            }
+            plateMaking = false;
+            got.recycle();
+            return;
+        }
+        plateMaking = false;
+        showPlate(got, kind, still);
+    }
+
+    /** The plate up at the family's pop-up place for the board where it is (PopUps.at: clear of it), under the menu. */
+    private void showPlate(Bitmap got, String kind, boolean still) {
+        int sw = getWidth(), sh = getHeight();
+        if (sw <= 0 || sh <= 0) {
+            got.recycle();
+            return;
+        }
+        int[] at = com.gathin.broadcast.LivePopUpPlates.place(BoardPrefs.notifyPlace(getContext(), boardAtTop()), sw, sh, boardRect.left,
+                boardRect.top, boardRect.width(), boardRect.height(), got.getWidth(), got.getHeight());
+        drop.fold(null);
+        Context c = getContext();
+        com.gathin.broadcast.LivePopUpView.Sound sound = in -> {
+            if (!BoardPrefs.swishOn(c)) return;
+            try {
+                Sfx.play(c, BoardPrefs.popSfx(c, false, in), 0f, popupGain(Sfx.level));
+            } catch (RuntimeException e) {
+                Exec.trouble(e);
+            }
+        };
+        com.gathin.broadcast.LivePopUpView[] made = new com.gathin.broadcast.LivePopUpView[1];
+        made[0] = com.gathin.broadcast.LivePopUps.show(this, indexOfChild(card), got, kind, at[0], at[1], sw, sh,
+                com.gathin.broadcast.LivePopUpPlates.hold(kind), still, sound, () -> plateGone(made[0]));
+        plate = made[0];
+        if ("restart".equals(kind)) goalPopsShown++;
+    }
+
+    private void plateGone(com.gathin.broadcast.LivePopUpView v) {
+        if (v == null) return;
+        if (v == plate) plate = null;
+        removeView(v);
+        pageGone();
+    }
+
+    /** The plate taken down at once (the screen going, the board switched off), no sound. */
+    private void endPlate() {
+        com.gathin.broadcast.LivePopUpView v = plate;
+        plate = null;
+        plateMaking = false;
+        if (v != null) {
+            v.stop();
+            removeView(v);
+        }
     }
 
     /** The strap's clock from the board's own as it shows now, while it runs: the two agree as the strap folds into it. */
@@ -3810,6 +4032,19 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return home ? crestHome : crestAway;
         }
 
+        @Override public android.graphics.Bitmap compLogo() {
+            return compPic;
+        }
+
+        @Override public com.gathin.broadcast.LivePopUpView.Sound sound(String kind) {
+            // the live table is a detailed panel: the pop-up sound chosen for those (Rush by default), in and out
+            if (!com.gathin.broadcast.Stories.TABLE.equals(kind)) return null;
+            Context c = getContext();
+            return in -> {
+                if (BoardPrefs.swishOn(c)) Sfx.play(c, BoardPrefs.popSfx(c, true, in), 0f, popupGain(Sfx.level));
+            };
+        }
+
         @Override public void face(String name, String club, String id, java.util.function.Consumer<android.graphics.Bitmap> then) {
             android.graphics.Bitmap ready = com.gathin.broadcast.LineupPhotos.inMemory(id, name, club);
             if (ready != null) {
@@ -4127,7 +4362,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     /** Something of the board's moments up now, or on its way: a pop-up or page, one being made (for a while), the goal's due. */
     private boolean pageUp(long t) {
         return popup != null && !popup.isOver() || posterUp() || ftView != null || lineupsOut() || restartDue() || goalOn() || pageBack != null
-                || stories.busy() || comingUp.busy()
+                || stories.busy() || comingUp.busy() || plateOn() || plateMaking && t - plateMakingAt < BoardKeep.MAKING_MS
                 || popupMaking && t - popupMakingAt < BoardKeep.MAKING_MS || lineupsMaking && t - lineupsMakingAt < BoardKeep.MAKING_MS
                 || goalMaking && t - goalMakingAt < BoardKeep.MAKING_MS;
     }
@@ -4282,6 +4517,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     private void hideAll(String why) {
         endGoalPop();
+        endPlate();
         endPageBack();
         noteHide(why);
         up = false;
@@ -4446,6 +4682,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         };
         crestHome = Pics.get(g.homeLogo, px, px, Pics.FIT, again);
         crestAway = Pics.get(g.awayLogo, px, px, Pics.FIT, again);
+        warmPlates(g);
         // the competition's logo larger: the boards cut its icon from part of it (CompIcons), once, and draw that
         int lp = Math.max(96, Ui.px(TryBoardsScreen.LOGO_PX));
         compPic = Pics.get(g.leagueLogo, lp, lp, Pics.FIT, again);
@@ -4712,6 +4949,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return new Bitmap[]{crestHome, crestAway};
         }
 
+        @Override public Bitmap compLogo() {
+            return compPic;
+        }
+
         @Override public void quiet(Runnable start) {
             // after the channel's stream has settled (4.73's quiet start), never during it
             com.gathin.homefieldtv.engine.StartQuiet.after(start);
@@ -4914,6 +5155,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return true;
         }
         if (comingUp.dismiss()) return true;
+        if (plateOn() && !plate.isGoing()) {
+            plate.dismiss();
+            return true;
+        }
         if (stories.dismiss()) return true;
         if (card.getVisibility() == VISIBLE) {
             card.away();

@@ -61,6 +61,11 @@ public final class MatchCentre {
             return null;
         }
 
+        /** The competition's logo as the app has it (the table's header draws it in white; null: none). */
+        default Bitmap compLogo() {
+            return null;
+        }
+
         /** The first read started when the app's start-up allows (the TV's quiet start); at once otherwise. */
         default void quiet(Runnable start) {
             start.run();
@@ -134,6 +139,7 @@ public final class MatchCentre {
         }
         Bitmap[] crests = host.crests();
         if (crests != null && crests.length >= 2) view.crests(crests[0], crests[1]);
+        view.compLogo(host.compLogo());
         open = true;
         drawn = "";
         if (!same) openedAt = SystemClock.elapsedRealtime();
