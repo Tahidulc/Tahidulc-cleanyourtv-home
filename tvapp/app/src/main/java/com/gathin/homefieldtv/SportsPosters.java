@@ -83,7 +83,8 @@ final class SportsPosters {
         FixtureStills.Want w = new FixtureStills.Want();
         w.in = inputs(c, g, rows);
         w.moment = FixtureStills.moment(g.state == Game.LIVE, g.halftime, g.state == Game.POST);
-        w.clock = g.state == Game.LIVE && g.detail != null ? g.detail : "";
+        // (its own label says LIVE alone: the clock turns each second on the page beside it, and no still is made each minute)
+        w.clock = "";
         boolean begun = g.state != Game.PRE;
         w.home = begun ? g.homeScore : -1;
         w.away = begun ? g.awayScore : -1;

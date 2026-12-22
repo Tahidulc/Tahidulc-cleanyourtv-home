@@ -98,6 +98,11 @@ public final class OtherSports {
             return t.isEmpty() ? "" : t.substring(0, 1).toUpperCase(Locale.UK) + t.substring(1);
         }
 
+        /** Pure: its name short enough for a game's row in a list ("URC", "Test match"), else its name. */
+        public String rowName() {
+            return "rugby.urc".equals(key) ? "URC" : "rugby.tests".equals(key) ? "Test match" : "rugby.prem".equals(key) ? "Prem Rugby" : name;
+        }
+
         /** Pure: what its table is called where tables are listed ("ATP rankings", "PGA Tour leaderboard", "Premiership"). */
         public String tableName() {
             return table == LEADERBOARD ? name + " leaderboard" : name;
@@ -117,8 +122,10 @@ public final class OtherSports {
             new Entry("cricket", "Cricket", "Cricket", "", CRICKET, NONE, "", null),
             new Entry("cricket.county", "Cricket", "County Championship", "", "", STANDINGS, "cricket/8052", CRICKET_COLS),
             new Entry("cricket.blast", "Cricket", "Vitality Blast", "", "", STANDINGS, "cricket/8053", CRICKET_COLS),
-            new Entry("cricket.ipl", "Cricket", "Indian Premier League", "", "", STANDINGS, "cricket/8048", CRICKET_COLS),
-            new Entry("cricket.bbl", "Cricket", "Big Bash League", "", "", STANDINGS, "cricket/8044", CRICKET_COLS),
+            new Entry("cricket.ipl", "Cricket", "Indian Premier League", "https://a.espncdn.com/i/leaguelogos/cricket/500/8048.png", "", STANDINGS,
+                    "cricket/8048", CRICKET_COLS),
+            new Entry("cricket.bbl", "Cricket", "Big Bash League", "https://a.espncdn.com/i/leaguelogos/cricket/500/8044.png", "", STANDINGS,
+                    "cricket/8044", CRICKET_COLS),
             new Entry("nfl", "American football", "NFL", LOGOS + "nfl.png", "football/nfl", STANDINGS, "football/nfl", GRIDIRON),
             new Entry("nba", "Basketball", "NBA", LOGOS + "nba.png", "basketball/nba", STANDINGS, "basketball/nba", HOOPS),
             new Entry("nhl", "Ice hockey", "NHL", "https://a.espncdn.com/i/teamlogos/leagues/500-dark/nhl.png", "hockey/nhl", STANDINGS, "hockey/nhl", HOCKEY),

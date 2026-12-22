@@ -58,6 +58,7 @@ final class MoreSportsPanel {
     private final List<float[]> groups = new ArrayList<>();
     private final List<String> groupWords = new ArrayList<>();
     private float tableH, colW;
+    private int strong;
     private String[] names = new String[0];
     private String title = "", note = "";
     /** Previews and tests: pictures drawn in place of the ones read (by their address). */
@@ -97,13 +98,66 @@ final class MoreSportsPanel {
 
     /** A picture drawn whole inside a size-square slot with its middle at cx, cy. */
     private void image(Canvas c, String url, float cx, float cy, float size, int alpha) {
-        Bitmap b = pic(url, size);
-        if (b == null || b.isRecycled()) return;
-        float s = x(size) / Math.max(b.getWidth(), b.getHeight()), bw = b.getWidth() * s, bh = b.getHeight() * s;
+        logo(c, pic(url, size), cx, cy, size, alpha);
+    }
+
+    /**
+     * A logo or a crest drawn whole in a size-square slot round cx, cy (design px). One too dark to read on the page's dark
+     * glass (a navy wordmark, a black crest) stands on a light tile of its own, a little smaller. Nothing for no picture.
+     */
+    void logo(Canvas c, Bitmap b, float cx, float cy, float size, int alpha) {
+        if (b == null || b.isRecycled() || b.getWidth() < 1 || b.getHeight() < 1) return;
+        float side = x(size);
+        if (dark(b)) {
+            r.set(cx - side / 2f, cy - side / 2f, cx + side / 2f, cy + side / 2f);
+            fill.setColor(0xFFF4F4F6);
+            fill.setAlpha(alpha);
+            c.drawRoundRect(r, side * 0.24f, side * 0.24f, fill);
+            side *= 0.8f;
+        }
+        float s = side / Math.max(b.getWidth(), b.getHeight()), bw = b.getWidth() * s, bh = b.getHeight() * s;
         r.set(cx - bw / 2f, cy - bh / 2f, cx + bw / 2f, cy + bh / 2f);
         bmp.setAlpha(alpha);
         c.drawBitmap(b, null, r, bmp);
     }
+
+    /**
+     * Pure: whether a picture's pixels (alpha in the top byte) are too dark to read on dark glass: what is not see-through
+     * is dark on the whole, by its brightest channel (a red or a green logo is not dark) and by its lightness.
+     */
+    static boolean dark(int[] px) {
+        long value = 0, luma = 0;
+        int n = 0;
+        for (int p : px) {
+            if ((p >>> 24) < 96) continue;
+            int rr = (p >> 16) & 0xFF, g = (p >> 8) & 0xFF, b = p & 0xFF;
+            value += Math.max(rr, Math.max(g, b));
+            luma += (rr * 54 + g * 183 + b * 19) >> 8;
+            n++;
+        }
+        return n > 0 && value / n < 150 && luma / n < 70;
+    }
+
+    /** Whether a picture is dark (above), looked at once: a small copy of it read, then let go. */
+    private boolean dark(Bitmap b) {
+        Boolean d = darkness.get(b);
+        if (d == null) {
+            try {
+                Bitmap small = Bitmap.createScaledBitmap(b, PROBE, PROBE, true);
+                small.getPixels(probe, 0, PROBE, 0, 0, PROBE, PROBE);
+                if (small != b) small.recycle();
+                d = dark(probe);
+            } catch (RuntimeException e) {
+                d = false;
+            }
+            darkness.put(b, d);
+        }
+        return d;
+    }
+
+    private static final int PROBE = 24;
+    private final int[] probe = new int[PROBE * PROBE];
+    private final java.util.WeakHashMap<Bitmap, Boolean> darkness = new java.util.WeakHashMap<>();
 
     // ---- what can be turned on ---------------------------------------------------------------------------------------------
 
@@ -182,15 +236,15 @@ final class MoreSportsPanel {
     /** An entry's logo in a size-square slot round cx, cy; where it has none, its first letter on a soft square (the app's own mark). */
     private void mark(Canvas c, OtherSports.Entry e, float cx, float cy, float size, boolean dark) {
         Bitmap b = pic(e.logo, size);
-        if (b != null) {
-            image(c, e.logo, cx, cy, size, 255);
+        if (b != null && !b.isRecycled()) {
+            logo(c, b, cx, cy, size, 255);
             return;
         }
+        // (also while its logo is on its way, or cannot be had: never an empty square)
         float half = x(size) / 2f;
         r.set(cx - half, cy - half, cx + half, cy + half);
         fill.setColor(dark ? 0x1F000000 : 0x1FFFFFFF);
         c.drawRoundRect(r, half * 0.36f, half * 0.36f, fill);
-        if (!e.logo.isEmpty()) return;
         String letter = e.sport.substring(0, 1);
         TextPaint p = size > 60f ? bigP : markP;
         int was = p.getColor();
@@ -298,6 +352,8 @@ final class MoreSportsPanel {
             y += T_ROW;
         }
         tableH = y;
+        // the column that decides the order in bold: a league's points (its last), a ranking's or a leaderboard's first
+        strong = e.table == OtherSports.STANDINGS ? t.heads.length - 1 : 0;
         title = Ui.fit(t.title.isEmpty() ? e.tableName() : t.title, titleP, x(TABLE_W - 28f - 56f - 14f - 420f));
         note = Ui.fit(t.note, noteP, x(380f));
     }
@@ -378,7 +434,16 @@ final class MoreSportsPanel {
         if (!row.logo.isEmpty()) {
             image(c, row.logo, nx + x(18f), cy, row.flag ? 30f : 36f, alpha);
             nx += x(50f);
-        } else if (!t.rows.isEmpty() && anyLogo(t)) {
+        } else if (anyLogo(t)) {
+            // one with no picture among those that have one: its first letter on a soft disc, the names kept in line
+            fill.setColor(dark ? 0x1F000000 : 0x1FFFFFFF);
+            c.drawCircle(nx + x(18f), cy, x(16f), fill);
+            if (!row.name.isEmpty()) {
+                String letter = row.name.substring(0, 1).toUpperCase(Locale.UK);
+                markP.setColor(dark ? 0xB3000000 : Look07.L2);
+                OkKey.text(c, letter, nx + x(18f) - markP.measureText(letter) / 2f, Type.centred(markP, cy), markP);
+                markP.setColor(Look07.L2);
+            }
             nx += x(50f);
         }
         teamP.setColor(dark ? Look07.INK : Look07.L1);
@@ -386,7 +451,7 @@ final class MoreSportsPanel {
         OkKey.text(c, names[i], nx, Type.centred(teamP, cy), teamP);
         float right = px + pw - x(28f);
         for (int col = 0; col < row.cells.length && col < t.heads.length; col++) {
-            boolean last = col == t.heads.length - 1 && t.heads.length > 1 || t.heads.length == 1;
+            boolean last = col == strong;
             TextPaint p = last ? lastP : cellP;
             p.setColor(dark ? Look07.INK : last ? Look07.L1 : Look07.L2);
             if (!dark) p.setAlpha(Math.round((last ? 255 : 0xBD) * alpha / 255f));

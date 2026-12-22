@@ -275,7 +275,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
 
     /** Previews and tests: a ticked sport's table as read, and its pictures by their address (MoreSportsPanel.preview). */
     void previewOther(String key, com.gathin.broadcast.OtherSports.Table t, Map<String, Bitmap> pictures) {
-        otherTables.put(key, t);
+        if (key != null && t != null) otherTables.put(key, t);
         if (pictures != null && hub != null) hub.more.preview.putAll(pictures);
         if (hub != null) hub.invalidate();
     }
@@ -372,8 +372,31 @@ final class SportsScreen extends Screen implements DialogCard.Host {
     /** The keys ticked under More sports (the list's switches). */
     private final Set<String> ticks = new HashSet<>();
 
+    /**
+     * Once a second while the page shows a game being played: only its clocks' own rectangles are drawn again (the hub
+     * notes them as it draws them), nothing made. It goes on from the draw that follows, so it stops by itself when no
+     * running clock is on the screen, and when the page is hidden.
+     */
+    private final Runnable clockTick = new Runnable() {
+        @Override public void run() {
+            clockTicking = false;
+            if (showing && hub != null) hub.clocksAgain();
+        }
+    };
+    private boolean clockTicking;
+
+    /** A running clock was drawn: the next second's turn asked for, once. */
+    private void clockSoon() {
+        if (clockTicking || !showing || Exec.inline) return;
+        clockTicking = true;
+        // on the next whole second, so every clock on the screen turns together
+        h.postDelayed(clockTick, 1000L - System.currentTimeMillis() % 1000L + 5L);
+    }
+
     @Override void hidden() {
         showing = false;
+        h.removeCallbacks(clockTick);
+        clockTicking = false;
         SportsPosters.leave();
         // the row's bitmaps let go (shown again at once from the shelf, ComingUpShelf, the next time)
         if (comingRow != null) comingRow.forget();
@@ -1081,6 +1104,9 @@ final class SportsScreen extends Screen implements DialogCard.Host {
     /** A row's look on Today, worked out when the list is read or the channels come (never each frame). */
     private static final class RowLook {
         String[] cmp;
+        /** Another sport's game (More sports): its competition's words drawn that much narrower, its pictures whole. */
+        boolean other;
+        float cmpSqueeze = 1f;
         String home = "", away = "", kickOff = "", clock = "", homeGoals = "", awayGoals = "";
         boolean scored, live, over, coloured;
         int homeC, awayC;
@@ -1155,6 +1181,8 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         /** The big card's game and what it was made for (its colours and words). */
         private SportsData.Item bigFor;
         private int bigGoals = -1, bigReds = -1;
+        private String bigNote = "";
+        private boolean bigOther;
         private String bigComp = "", bigHome = "", bigAway = "", bigScore = "", bigClock = "", homeScorers = "", awayScorers = "",
                 homeReds = "", awayReds = "", stepWords = "";
         private final List<String> buttons = new ArrayList<>();
@@ -1180,6 +1208,10 @@ final class SportsScreen extends Screen implements DialogCard.Host {
 
         Hub() {
             super(tv);
+            // a turning clock's figures all one width, so its words do not shift as the seconds go by
+            clockP.setFontFeatureSettings("tnum");
+            clockBigP.setFontFeatureSettings("tnum");
+            posterLineP.setFontFeatureSettings("tnum");
             cmpP.setLetterSpacing(0.08f);
             compBigP.setLetterSpacing(0.08f);
             bigNumP.setTextSkewX(-0.22f);
@@ -1437,8 +1469,19 @@ final class SportsScreen extends Screen implements DialogCard.Host {
         /** A row's look: its capitals, names cut to fit, score or kick-off, clock, and its sides' colours and wash. */
         private RowLook look(SportsData.Item it) {
             RowLook l = new RowLook();
-            l.cmp = tag(it.comp);
+            com.gathin.broadcast.OtherSports.Entry other = com.gathin.broadcast.OtherSports.of(it.kind);
+            l.other = other != null;
+            // (another sport's competition by its short name: "URC"; cricket's are the feed's own)
+            l.cmp = tag(other != null && !"cricket".equals(other.key) ? other.rowName() : it.comp);
+            if (l.other) {
+                // one long word ("PREMIERSHIP") drawn a little narrower before any of it is cut
+                float widest = 0f;
+                for (String s : l.cmp) widest = Math.max(widest, cmpP.measureText(s));
+                l.cmpSqueeze = widest > x(CMP_TEXT_W) ? Math.max(0.78f, x(CMP_TEXT_W) / widest) : 1f;
+                cmpP.setTextScaleX(l.cmpSqueeze);
+            }
             for (int i = 0; i < l.cmp.length; i++) l.cmp[i] = Ui.fit(l.cmp[i], cmpP, x(CMP_TEXT_W));
+            cmpP.setTextScaleX(1f);
             l.home = Ui.fit(it.home, sideP, x(260f));
             l.away = Ui.fit(it.away, sideP, x(260f));
             l.live = it.live;
@@ -1476,8 +1519,28 @@ final class SportsScreen extends Screen implements DialogCard.Host {
 
         /** A game's competition mark (CompMark), size design px square, its left at left and its middle at cy. */
         private void compMark(Canvas c, SportsData.Item it, float left, float cy, float size, int ink, int alpha) {
+            if (com.gathin.broadcast.OtherSports.of(it.kind) != null) {
+                otherMark(c, it.kind, it.compLogo, left, cy, size, alpha);
+                return;
+            }
             String slug = it.game != null && it.game.slug != null && !it.game.slug.isEmpty() ? it.game.slug : it.kind;
             compMark(c, slug, it.comp, it.compLogo, left, cy, size, ink, alpha);
+        }
+
+        /**
+         * Another sport's competition's logo, whole and in its own colours (football's are cut to their icons by rules made
+         * for them; these have none), a dark one on a light tile. Nothing for no logo, the gap kept.
+         */
+        private void otherMark(Canvas c, String key, String logo, float left, float cy, float size, int alpha) {
+            Bitmap b = previewCompLogos.get(key);
+            if (b == null && !Exec.inline && logo != null && !logo.isEmpty()) b = pic(logo, size);
+            more.logo(c, b, left + x(size) / 2f, cy, size, alpha);
+        }
+
+        /** A side's crest in a row or on the card: another sport's by MoreSportsPanel.logo, football's as ever. */
+        private void crest(Canvas c, boolean other, String url, float cx, float cy, float size) {
+            if (!other) image(c, url, cx, cy, size, 255);
+            else if (url != null && !url.isEmpty()) more.logo(c, pic(url, size), cx, cy, size, 255);
         }
 
         private void compMark(Canvas c, String slug, String name, String logo, float left, float cy, float size, int ink, int alpha) {
@@ -1588,7 +1651,39 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             return ProgrammePictures.get(tv, ch, s, at, SportsScreen.this::restSoon);
         }
 
+        /**
+         * A game being played's clock in minutes and seconds ("67:23", "45:00 +2" in added time: GameClock, going on between
+         * the scores' reads), written into clockBuf: how many characters, 0 when it has none running (before, at half time,
+         * after; another sport, which keeps the words its feed gives).
+         */
+        private int running(SportsData.Item it) {
+            if (it == null || !it.live || it.game == null || !SportsData.FOOTBALL.equals(it.kind)) return 0;
+            return com.gathin.homefieldtv.sports.GameClock.write(it.game, drawNow, clockBuf);
+        }
+
+        /** A running clock drawn in this rectangle (the view's px): drawn again next second, and only it. */
+        private void clockAt(float l, float t, float rr, float b) {
+            if (clocks >= clockRects.length / 4) return;
+            int i = clocks++ * 4;
+            clockRects[i] = (int) Math.floor(l);
+            clockRects[i + 1] = (int) Math.floor(t);
+            clockRects[i + 2] = (int) Math.ceil(rr);
+            clockRects[i + 3] = (int) Math.ceil(b);
+        }
+
+        /** The second has turned: each running clock's own rectangle drawn again. */
+        void clocksAgain() {
+            for (int i = 0; i < clocks; i++) invalidate(clockRects[i * 4], clockRects[i * 4 + 1], clockRects[i * 4 + 2], clockRects[i * 4 + 3]);
+        }
+
+        private final char[] clockBuf = new char[com.gathin.homefieldtv.sports.GameClock.MOST];
+        private final int[] clockRects = new int[4 * 16];
+        private int clocks;
+        private long drawNow;
+
         @Override protected void onDraw(Canvas c) {
+            drawNow = System.currentTimeMillis();
+            clocks = 0;
             boolean moving = ground.draw(c, getWidth(), getHeight());
             // The title, the sections' pills beside it, the line under them.
             OkKey.text(c, "Sports", x(Look07.MARGIN), x(176.6f), titleP);
@@ -1600,6 +1695,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             else if (section == MORE) moving |= drawMore(c);
             else moving |= drawToday(c);
             if (moving) postInvalidateOnAnimation();
+            if (clocks > 0) clockSoon();
         }
 
         private void subtitle(Canvas c, String words) {
@@ -1704,17 +1800,19 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             // Its mark first (the gap kept when it has none), its words beside it.
             compMark(c, it, x(16f), cy, CMP_MARK, Theme.mix(0xFFFFFFFF, 0xFF000000, k), cmpP.getAlpha());
             float cmpX = x(16f + CMP_MARK + CMP_GAP);
+            if (l.cmpSqueeze != 1f) cmpP.setTextScaleX(l.cmpSqueeze);
             if (l.cmp.length == 1) {
                 OkKey.text(c, l.cmp[0], cmpX, Type.centred(cmpP, cy), cmpP);
             } else {
                 OkKey.text(c, l.cmp[0], cmpX, Type.centred(cmpP, cy - x(7.8f)), cmpP);
                 OkKey.text(c, l.cmp[1], cmpX, Type.centred(cmpP, cy + x(7.8f)), cmpP);
             }
-            // The sides with their crests.
-            image(c, it.homeLogo, x(137f), cy, 34f, 255);
+            if (l.cmpSqueeze != 1f) cmpP.setTextScaleX(1f);
+            // The sides with their crests (another sport's whole, a dark one on a light tile: MoreSportsPanel.logo).
+            crest(c, l.other, it.homeLogo, x(137f), cy, 34f);
             sideP.setColor(ink);
             OkKey.text(c, l.home, x(166f), Type.centred(sideP, cy), sideP);
-            image(c, it.awayLogo, x(857f), cy, 34f, 255);
+            crest(c, l.other, it.awayLogo, x(857f), cy, 34f);
             OkKey.text(c, l.away, x(828f) - sideP.measureText(l.away), Type.centred(sideP, cy), sideP);
             // The score in the sides' colours, or the kick-off.
             if (l.scored) {
@@ -1733,7 +1831,22 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                     Icons07.draw(c, Icons07.BELL, r.right + x(16f), cy, x(20f), k > 0.5f ? Look07.INK : Look07.AMBER);
                 }
             }
-            if (!l.clock.isEmpty()) {
+            int ticking = running(it);
+            if (ticking > 0) {
+                // Being played: its clock in minutes and seconds, turning each second; the minutes added under it.
+                clockP.setColor(Theme.mix(0xFFFFB3AE, 0xFFC8231B, k));
+                clockP.setAlpha(255);
+                int sp = 0;
+                while (sp < ticking && clockBuf[sp] != ' ') sp++;
+                if (sp < ticking) {
+                    c.drawText(clockBuf, 0, sp, x(944f) - clockP.measureText(clockBuf, 0, sp), Type.centred(clockP, cy - x(9f)), clockP);
+                    c.drawText(clockBuf, sp + 1, ticking - sp - 1, x(944f) - clockP.measureText(clockBuf, sp + 1, ticking - sp - 1),
+                            Type.centred(clockP, cy + x(11f)), clockP);
+                } else {
+                    c.drawText(clockBuf, 0, ticking, x(944f) - clockP.measureText(clockBuf, 0, ticking), Type.centred(clockP, cy), clockP);
+                }
+                clockAt(x(LIST_X + 944f - 84f), x(y) - x(2f), x(LIST_X + LIST_W) + x(12f), x(y + ROW) + x(2f));
+            } else if (!l.clock.isEmpty()) {
                 clockP.setColor(l.live ? Theme.mix(0xFFFFB3AE, 0xFFC8231B, k) : Theme.mix(Look07.L3 | 0xFF000000, 0xFF8A8A8E, k));
                 clockP.setAlpha(l.live ? 255 : Math.round(0x85 + (0xFF - 0x85) * k));
                 OkKey.text(c, l.clock, x(944f) - clockP.measureText(l.clock), Type.centred(clockP, cy), clockP);
@@ -1774,9 +1887,12 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             bigHome = Ui.fit(it.home, teamBigP, x(190f));
             bigAway = Ui.fit(it.away, teamBigP, x(190f));
             bigScore = l.scored ? l.homeGoals + "–" + l.awayGoals : l.kickOff;
-            bigClock = it.live ? (it.status.isEmpty() ? "Live" : it.status) : it.over ? "Full time" : Ui.day(it.start, System.currentTimeMillis());
-            // a sport that says how its match stands in words (cricket): those words, which match it is before it starts
-            if (!it.note.isEmpty()) bigClock = Ui.fit(it.live || it.over ? it.note : bigClock + " · " + it.note, clockBigP, x(CARD_W - 64f));
+            bigOther = com.gathin.broadcast.OtherSports.of(it.kind) != null;
+            // (another sport's game over in its own word where its feed has one: cricket's "Result", baseball's "Final")
+            String done = bigOther && !it.status.isEmpty() && !"FT".equals(it.status) ? it.status : "Full time";
+            bigClock = it.live ? (it.status.isEmpty() ? "Live" : it.status) : it.over ? done : Ui.day(it.start, System.currentTimeMillis());
+            // a sport that says how its match stands in words (cricket: "Scorchers won by 6 wickets"): a line of its own
+            bigNote = it.note.isEmpty() ? "" : Ui.fit(it.note, clockBigP, x(CARD_W - 64f));
             bigRed = reds > 0;
             homeScorers = scorers(g, "home", g == null ? null : g.goals);
             awayScorers = scorers(g, "away", g == null ? null : g.goals);
@@ -1894,7 +2010,13 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 c.drawCircle(tx + x(5f), cy, x(5f), dot);
                 tx += x(22f);
             }
-            OkKey.text(c, bigClock, tx, Type.centred(posterLineP, cy), posterLineP);
+            int ticking = running(it);
+            if (ticking > 0) {
+                c.drawText(clockBuf, 0, ticking, tx, Type.centred(posterLineP, cy), posterLineP);
+                clockAt(x(CARD_X) + tx - x(4f), x(CARD_TOP) + cy - x(20f), x(CARD_X) + tx + x(190f), x(CARD_TOP) + cy + x(20f));
+            } else {
+                OkKey.text(c, bigClock, tx, Type.centred(posterLineP, cy), posterLineP);
+            }
             float right = cw - x(32f);
             if (l != null && l.scored) {
                 float hw = Math.max(x(42f), goalsP.measureText(l.homeGoals) + x(16f)), aw = Math.max(x(42f), goalsP.measureText(l.awayGoals) + x(16f));
@@ -1941,7 +2063,7 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                     r.inset(-x(1.5f), -x(1.5f));
                     c.drawRoundRect(r, x(27.5f), x(27.5f), ring);
                 }
-                image(c, s == 0 ? it.homeLogo : it.awayLogo, cx, x(152f), 100f, 255);
+                crest(c, bigOther, s == 0 ? it.homeLogo : it.awayLogo, cx, x(152f), 100f);
                 String nm = s == 0 ? bigHome : bigAway;
                 // Each name in its own side's ink (KitInk): dark on a white or yellow kit, white on navy or red.
                 teamBigP.setColor(s == 0 ? homeNameInk : awayNameInk);
@@ -1954,15 +2076,26 @@ final class SportsScreen extends Screen implements DialogCard.Host {
             }
             // The score huge, the clock under it (a red card when one has been shown).
             float mid = x(CARD_W / 2f);
-            OkKey.text(c, bigScore, mid - scoreBigP.measureText(bigScore) / 2f, x(197f), scoreBigP);
-            float cw = clockBigP.measureText(bigClock), rw = bigRed ? x(12f + 8f) : 0f;
+            // (a score too long for the room between the two sides, cricket's "158/4–156/8", in smaller figures)
+            float scoreSize = scoreBigP.getTextSize(), scoreW = scoreBigP.measureText(bigScore), scoreRoom = x(CARD_W - 2f * 236f);
+            if (scoreW > scoreRoom) scoreBigP.setTextSize(scoreSize * scoreRoom / scoreW);
+            OkKey.text(c, bigScore, mid - scoreBigP.measureText(bigScore) / 2f, x(197f) - (scoreSize - scoreBigP.getTextSize()) * 0.3f, scoreBigP);
+            scoreBigP.setTextSize(scoreSize);
+            if (!bigNote.isEmpty()) OkKey.text(c, bigNote, mid - clockBigP.measureText(bigNote) / 2f, Type.centred(clockBigP, x(300f)), clockBigP);
+            int ticking = running(it);
+            float cw = ticking > 0 ? clockBigP.measureText(clockBuf, 0, ticking) : clockBigP.measureText(bigClock), rw = bigRed ? x(12f + 8f) : 0f;
             float cx0 = mid - (cw + rw) / 2f;
             if (bigRed) {
                 r.set(cx0, x(225f), cx0 + x(12f), x(241f));
                 fill.setColor(Look07.RED_CARD);
                 c.drawRoundRect(r, x(2f), x(2f), fill);
             }
-            OkKey.text(c, bigClock, cx0 + rw, Type.centred(clockBigP, x(233f)), clockBigP);
+            if (ticking > 0) {
+                c.drawText(clockBuf, 0, ticking, cx0 + rw, Type.centred(clockBigP, x(233f)), clockBigP);
+                clockAt(x(CARD_X) + mid - x(120f), x(CARD_TOP + 214f), x(CARD_X) + mid + x(120f), x(CARD_TOP + 252f));
+            } else {
+                OkKey.text(c, bigClock, cx0 + rw, Type.centred(clockBigP, x(233f)), clockBigP);
+            }
         }
 
         /** The game card's body, lower by that much under a poster: the scorers and red cards, the channels, in step, what OK does. */
@@ -2126,8 +2259,12 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 leagueP.setTypeface(Type.face(sel ? Type.SEMIBOLD : Type.MEDIUM));
                 leagueP.setColor(k > 0.5f ? Look07.INK : sel ? Look07.L1 : Look07.L2);
                 com.gathin.broadcast.OtherSports.Entry e = i < Espn.TABLES.length ? null : com.gathin.broadcast.OtherSports.of(leagues[i][0]);
-                compMark(c, leagues[i][0], leagues[i][1], e == null ? "" : e.logo, x(LEAGUE_X + 30f), r.centerY(), 24f,
-                        k > 0.5f ? Look07.INK : 0xFFFFFFFF, k > 0.5f || sel ? 255 : 0xC0);
+                if (e != null) {
+                    otherMark(c, e.key, e.logo, x(LEAGUE_X + 30f), r.centerY(), 24f, k > 0.5f || sel ? 255 : 0xC0);
+                } else {
+                    compMark(c, leagues[i][0], leagues[i][1], "", x(LEAGUE_X + 30f), r.centerY(), 24f,
+                            k > 0.5f ? Look07.INK : 0xFFFFFFFF, k > 0.5f || sel ? 255 : 0xC0);
+                }
                 if (leagueNames[i] == null) leagueNames[i] = Ui.fit(leagues[i][1], leagueP, x(LEAGUE_W - 32f - 30f - 24f - 10f - 8f));
                 OkKey.text(c, leagueNames[i], x(LEAGUE_X + 30f + 24f + 10f), Type.centred(leagueP, r.centerY()), leagueP);
             }

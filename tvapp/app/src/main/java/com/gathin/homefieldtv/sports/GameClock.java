@@ -57,6 +57,61 @@ public final class GameClock {
         return show(secs + elapsed, g.period, g.displayClock);
     }
 
+    /** The most characters write() fills ("120:00 +15" and room to spare): the length of the buffer to give it. */
+    public static final int MOST = 16;
+
+    /**
+     * The clock as show() words it, written into buf with nothing made ("67:23"; in added time the minutes added after a
+     * space, "45:00 +2"): how many characters, 0 when the game is not running (before, at half time, after). For a clock
+     * drawn again every second: the only thing ever made is the note of a new minute, when ESPN's clock moves.
+     */
+    public static synchronized int write(Game g, long now, char[] buf) {
+        if (g == null || buf == null || buf.length < MOST || g.state != Game.LIVE || g.halftime) return 0;
+        double secs = g.clock > 0 ? g.clock : fromWords(g);
+        String key = g.id == null ? "" : g.id;
+        double[] seen = SEEN.get(key);
+        if (seen == null || seen[0] != secs) {
+            seen = new double[]{secs, now};
+            SEEN.put(key, seen);
+        }
+        long elapsed = Math.max(0, Math.min(59, (now - (long) seen[1]) / 1000));
+        return write(secs + elapsed, g.period, g.displayClock, buf);
+    }
+
+    /** Pure: show(total, period, displayClock)'s words written into buf, the minutes added after a space; their length. */
+    static int write(double total, int period, String displayClock, char[] buf) {
+        int whole = Math.max(0, (int) total);
+        if (period <= 0) {
+            int plus = Math.max(0, added(displayClock)), base = whole - plus * 60;
+            int in = plus > 0 ? 1 : 0;
+            period = base < 45 * 60 + in ? 1 : base < 90 * 60 + in ? 2 : base < 105 * 60 + in ? 3 : 4;
+        }
+        int end = period <= 1 ? 45 : period == 2 ? 90 : period == 3 ? 105 : 120;
+        int n = 0;
+        if (whole >= end * 60) {
+            int added = added(displayClock);
+            if (added <= 0) added = Math.max(1, (whole - end * 60) / 60 + 1);
+            n = figures(buf, n, end, 2);
+            buf[n++] = ':';
+            buf[n++] = '0';
+            buf[n++] = '0';
+            buf[n++] = ' ';
+            buf[n++] = '+';
+            return figures(buf, n, Math.min(999, added), 1);
+        }
+        n = figures(buf, n, Math.min(999, whole / 60), 2);
+        buf[n++] = ':';
+        return figures(buf, n, whole % 60, 2);
+    }
+
+    /** v (0 or more) written at n in at least that many figures ("07", "112"); where the next character goes. */
+    private static int figures(char[] buf, int n, int v, int atLeast) {
+        int count = v >= 100 ? 3 : v >= 10 ? 2 : 1;
+        for (int i = count; i < atLeast; i++) buf[n++] = '0';
+        for (int i = count - 1, rest = v; i >= 0; i--, rest /= 10) buf[n + i] = (char) ('0' + rest % 10);
+        return n + count;
+    }
+
     /** The clock in seconds as it stands now (going on from ESPN's last minute); -1 when the game is not running. */
     public static synchronized long seconds(Game g, long now) {
         if (g == null || g.state != Game.LIVE || g.halftime) return -1;
