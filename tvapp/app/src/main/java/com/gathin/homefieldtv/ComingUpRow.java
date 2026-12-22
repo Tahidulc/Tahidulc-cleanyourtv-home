@@ -79,14 +79,14 @@ final class ComingUpRow {
     Bitmap bitmap(ComingUp.Panel p, String look, float k, boolean focused, long now) {
         boolean set = ComingUpTv.isSet(c, p), posterLook = ComingUp.poster(look), collageLook = ComingUp.collage(look);
         float pad = ComingUpArt.RING * k;
-        Bitmap collage = collageLook ? ComingUpCollages.get(c, p, k) : null;
+        Bitmap collage = collageLook ? ComingUpCollages.get(c, p, k, look) : null;
         String state = ComingUp.look(look) + "|" + focused + "|" + set + "|" + p.live + "|" + p.start + "|" + p.channel + "|"
                 + Math.round(k * 1000f) + (posterLook ? "|" + ComingUpPhotos.state(p, k, pad) : "") + "|" + (collage != null);
         Bitmap b = drawn.get(p.key);
         if (b != null && b.isRecycled()) b = null;
         if (b != null && state.equals(drawnFor.get(p.key))) return b;
         boolean ready = !posterLook || ComingUpPhotos.ready(p, k, pad);
-        boolean last = collageLook && ComingUpCollages.can(p) ? collage != null : ready;
+        boolean last = collageLook && ComingUpCollages.can(p, look) ? collage != null : ready;
         if (!last && b == null) {
             // not in its final look yet: as kept on the shelf (the row just opened), till it can be drawn here
             Bitmap kept = shelf(p, look, k);

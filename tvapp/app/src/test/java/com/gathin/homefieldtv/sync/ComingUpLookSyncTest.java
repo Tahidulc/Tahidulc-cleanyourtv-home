@@ -39,9 +39,9 @@ public class ComingUpLookSyncTest {
         board().edit().clear().commit();
     }
 
-    @Test public void theCollageUntilCompactComesFromThePhone() throws Exception {
+    @Test public void theSofaUntilCompactComesFromThePhone() throws Exception {
         Context c = RuntimeEnvironment.getApplication();
-        assertEquals(ComingUp.COLLAGE, look());
+        assertEquals(ComingUp.DEFAULT, look());
         Map<String, JSONObject> said = TvSettingsList.read(c);
         assertFalse("nothing said until it is set", said.containsKey(ComingUp.LOOK_SYNC));
         TvSettingsList.write(c, Collections.singletonList(new JSONObject().put("key", ComingUp.LOOK_SYNC)
@@ -54,7 +54,23 @@ public class ComingUpLookSyncTest {
         TvSettingsList.write(c, Collections.singletonList(new JSONObject().put("key", ComingUp.LOOK_SYNC)
                 .put("data", TvSettingsList.data(ComingUp.POSTER, "s"))));
         assertEquals(ComingUp.POSTER, look());
+        // a matchday look from the phone comes through as it is; one this build does not know is the sofa
+        TvSettingsList.write(c, Collections.singletonList(new JSONObject().put("key", ComingUp.LOOK_SYNC)
+                .put("data", TvSettingsList.data("diagonal_six_slice", "s"))));
+        assertEquals("diagonal_six_slice", look());
         board().edit().putString(ComingUp.LOOK_KEY, "something else").commit();
-        assertEquals(ComingUp.COLLAGE, look());
+        assertEquals(ComingUp.DEFAULT, look());
+    }
+
+    @Test public void thePosterArtworksAddressComesFromThePhone() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        assertEquals("", com.gathin.broadcast.PosterArt.url(c));
+        TvSettingsList.write(c, Collections.singletonList(new JSONObject().put("key", com.gathin.broadcast.PosterArt.SYNC)
+                .put("data", TvSettingsList.data("https://art.example.org/posters/posters_manifest.json", "s"))));
+        assertEquals("https://art.example.org/posters/posters_manifest.json", com.gathin.broadcast.PosterArt.url(c));
+        assertEquals("https://art.example.org/posters/posters_manifest.json", board().getString(com.gathin.broadcast.PosterArt.KEY, ""));
+        // anything but an http(s) address is none
+        board().edit().putString(com.gathin.broadcast.PosterArt.KEY, "file:///sdcard/x.json").commit();
+        assertEquals("", com.gathin.broadcast.PosterArt.url(c));
     }
 }

@@ -311,10 +311,33 @@ public class FixturePostersTest {
         assertEquals(FixturePosters.POSTER, FixturePosters.of(null));
         assertEquals(FixturePosters.POSTER, FixturePosters.of("nonsense"));
         assertEquals(FixturePosters.CLASSIC, FixturePosters.of("classic"));
+        assertEquals("diagonal_six_slice", FixturePosters.of("diagonal_six_slice"));
+        assertEquals(PosterLooks.AUTO, FixturePosters.of("auto"));
         assertEquals("Fixture poster", FixturePosters.words(FixturePosters.POSTER));
         assertEquals("Classic card", FixturePosters.words(FixturePosters.CLASSIC));
-        assertEquals(FixturePosters.CLASSIC, FixturePosters.step(FixturePosters.POSTER, 1));
+        assertEquals("Studio sofa", FixturePosters.words("editorial_chesterfield"));
+        assertEquals("Auto", FixturePosters.words("auto"));
         assertEquals("board.card_reveal", FixturePosters.SYNC);
+        // the fixture poster, the eleven looks in the family's order, Auto, the classic card
+        assertEquals(14, FixturePosters.MODES.length);
+        assertEquals(FixturePosters.POSTER, FixturePosters.MODES[0]);
+        assertEquals("editorial_chesterfield", FixturePosters.MODES[1]);
+        assertEquals("diagonal_six_slice", FixturePosters.MODES[6]);
+        assertEquals("arena_spotlight_duel", FixturePosters.MODES[11]);
+        assertEquals(PosterLooks.AUTO, FixturePosters.MODES[12]);
+        assertEquals(FixturePosters.CLASSIC, FixturePosters.MODES[13]);
+    }
+
+    @Test public void leftAndRightCycleEveryStyle() {
+        // no longer a two-way toggle: every style in turn, round from the last to the first, either way
+        assertEquals("editorial_chesterfield", FixturePosters.step(FixturePosters.POSTER, 1));
+        assertEquals(FixturePosters.CLASSIC, FixturePosters.step(FixturePosters.POSTER, -1));
+        assertEquals(FixturePosters.POSTER, FixturePosters.step(FixturePosters.CLASSIC, 1));
+        assertEquals(PosterLooks.AUTO, FixturePosters.step(FixturePosters.CLASSIC, -1));
+        assertEquals("split_panel_chiaroscuro", FixturePosters.step(null, 2));
+        String v = FixturePosters.POSTER;
+        for (int i = 0; i < FixturePosters.MODES.length; i++) v = FixturePosters.step(v, 1);
+        assertEquals(FixturePosters.POSTER, v);
     }
 
     @Test public void theClassicCardAtOnceWhenNotReadyOrNotChosen() {
@@ -322,6 +345,10 @@ public class FixturePostersTest {
         assertFalse(FixturePosters.usePoster(FixturePosters.POSTER, FixturePosters.HT, false));
         assertFalse(FixturePosters.usePoster(FixturePosters.CLASSIC, FixturePosters.HT, true));
         assertFalse(FixturePosters.usePoster(FixturePosters.POSTER, "goal", true));
+        // a matchday look is a poster too (its own, else the fixture poster's)
+        assertTrue(FixturePosters.usePoster("monochrome_faceoff", FixturePosters.FT, true));
+        assertTrue(FixturePosters.poster("auto"));
+        assertFalse(FixturePosters.poster(FixturePosters.CLASSIC));
     }
 
     @Test public void builtAheadOfTheMatchCardsMomentAndMadeAroundEachMoment() {

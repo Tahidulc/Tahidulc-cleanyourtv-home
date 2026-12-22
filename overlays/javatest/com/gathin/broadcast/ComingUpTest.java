@@ -172,22 +172,37 @@ public class ComingUpTest {
         assertTrue(back.over(1L));
     }
 
-    @Test public void theLookIsTheCollageUnlessAnotherIsChosen() {
-        // the collage is the default: nothing saved, or anything not known, is the collage look
-        assertEquals(ComingUp.COLLAGE, ComingUp.look(null));
-        assertEquals(ComingUp.COLLAGE, ComingUp.look(""));
-        assertEquals(ComingUp.COLLAGE, ComingUp.look("compacts"));
+    @Test public void theLookIsTheStudioSofaUnlessAnotherIsChosen() {
+        // the Studio sofa is the default: nothing saved, or anything not known, is the sofa
+        assertEquals("editorial_chesterfield", ComingUp.DEFAULT);
+        assertEquals(ComingUp.DEFAULT, ComingUp.look(null));
+        assertEquals(ComingUp.DEFAULT, ComingUp.look(""));
+        assertEquals(ComingUp.DEFAULT, ComingUp.look("compacts"));
+        assertEquals(ComingUp.COLLAGE, ComingUp.look("collage"));
         assertEquals(ComingUp.POSTER, ComingUp.look("poster"));
         assertEquals(ComingUp.COMPACT, ComingUp.look("compact"));
+        assertEquals("wpap_pop_art", ComingUp.look("wpap_pop_art"));
+        assertEquals(PosterLooks.AUTO, ComingUp.look("auto"));
+        // the matchday looks and the collage are each made as one picture off the main thread (the collage their last)
         assertTrue(ComingUp.poster(null));
         assertTrue(ComingUp.collage(null));
+        assertTrue(ComingUp.collage(ComingUp.COLLAGE));
+        assertTrue(ComingUp.collage("auto"));
         assertTrue(ComingUp.poster(ComingUp.POSTER));
         assertFalse(ComingUp.collage(ComingUp.POSTER));
         assertFalse(ComingUp.poster(ComingUp.COMPACT));
-        assertEquals("Collage", ComingUp.lookWords(null));
+        assertEquals("Studio sofa", ComingUp.lookWords(null));
+        assertEquals("Collage", ComingUp.lookWords(ComingUp.COLLAGE));
         assertEquals("Poster", ComingUp.lookWords(ComingUp.POSTER));
         assertEquals("Compact", ComingUp.lookWords(ComingUp.COMPACT));
-        assertArrayEquals(new String[]{"collage", "poster", "compact"}, ComingUp.LOOKS);
+        assertEquals("Auto", ComingUp.lookWords("auto"));
+        // in the family's order: the six of the reference pictures, the other five, Auto, then the older looks, the
+        // collage always last
+        assertArrayEquals(new String[]{"editorial_chesterfield", "split_panel_chiaroscuro", "matchday_glow_split",
+                "split_grunge_profile", "monochrome_faceoff", "diagonal_six_slice", "wpap_pop_art", "broadcast_chevron",
+                "neon_energy_beam", "bokeh_tiered_collage", "arena_spotlight_duel", "auto", "compact", "poster", "collage"},
+                ComingUp.LOOKS);
+        assertEquals(ComingUp.COLLAGE, ComingUp.LOOKS[ComingUp.LOOKS.length - 1]);
         // the same key and sync name on both apps (SYNC.md: board.comingup_style), new with the collage: every device
         // came to the collage once
         assertEquals("coming_up_style", ComingUp.LOOK_KEY);
@@ -195,13 +210,31 @@ public class ComingUpTest {
     }
 
     @Test public void leftAndRightStepTheLook() {
-        assertEquals(ComingUp.POSTER, ComingUp.stepLook(ComingUp.COLLAGE, 1));
-        assertEquals(ComingUp.COMPACT, ComingUp.stepLook(ComingUp.POSTER, 1));
-        assertEquals(ComingUp.COLLAGE, ComingUp.stepLook(ComingUp.COMPACT, 1));
-        assertEquals(ComingUp.POSTER, ComingUp.stepLook(ComingUp.COMPACT, -1));
-        assertEquals(ComingUp.COMPACT, ComingUp.stepLook(ComingUp.COLLAGE, -1));
-        assertEquals(ComingUp.COLLAGE, ComingUp.stepLook(ComingUp.POSTER, 2));
-        assertEquals(ComingUp.POSTER, ComingUp.stepLook(null, 1));
+        // round every look, in the list's order, from the last back to the first
+        assertEquals(ComingUp.COLLAGE, ComingUp.stepLook(ComingUp.POSTER, 1));
+        assertEquals(ComingUp.POSTER, ComingUp.stepLook(ComingUp.COMPACT, 1));
+        assertEquals(ComingUp.DEFAULT, ComingUp.stepLook(ComingUp.COLLAGE, 1));
+        assertEquals(ComingUp.COMPACT, ComingUp.stepLook(ComingUp.POSTER, -1));
+        assertEquals(ComingUp.POSTER, ComingUp.stepLook(ComingUp.COLLAGE, -1));
+        assertEquals(ComingUp.COLLAGE, ComingUp.stepLook(ComingUp.DEFAULT, -1));
+        assertEquals("split_panel_chiaroscuro", ComingUp.stepLook(null, 1));
+        assertEquals("matchday_glow_split", ComingUp.stepLook(ComingUp.DEFAULT, 2));
+        String v = ComingUp.DEFAULT;
+        for (int i = 0; i < ComingUp.LOOKS.length; i++) v = ComingUp.stepLook(v, 1);
+        assertEquals(ComingUp.DEFAULT, v);
+    }
+
+    @Test public void aDeviceOnTheCollageComesToTheSofaOnce() {
+        // not moved yet: the collage (the old default) or nothing saved becomes the sofa; any other choice stays
+        assertEquals(ComingUp.DEFAULT, ComingUp.moved(ComingUp.COLLAGE, false));
+        assertEquals(ComingUp.DEFAULT, ComingUp.moved(null, false));
+        assertEquals(ComingUp.COMPACT, ComingUp.moved(ComingUp.COMPACT, false));
+        assertEquals(ComingUp.POSTER, ComingUp.moved(ComingUp.POSTER, false));
+        assertEquals("neon_energy_beam", ComingUp.moved("neon_energy_beam", false));
+        // moved already: the collage chosen since stays
+        assertEquals(ComingUp.COLLAGE, ComingUp.moved(ComingUp.COLLAGE, true));
+        assertEquals(ComingUp.DEFAULT, ComingUp.moved(null, true));
+        assertEquals("coming_up_sofa_moved", ComingUp.SOFA_MOVED_KEY);
     }
 
     @Test public void thePostersBigTimeIsTheClock() {

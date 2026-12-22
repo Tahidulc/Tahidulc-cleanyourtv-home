@@ -1,0 +1,1040 @@
+package com.gathin.broadcast;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
+
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The poster engine's rules, the same on Homefield TV and the phone: which look a game gets and what it falls back to
+ * (PosterLooks), which players it shows (PosterPlayers: never the staff, the injured only when too few others are left,
+ * each player and photo once), the poster worker's manifest and its plates (PosterArt: every field optional, addresses
+ * made whole, kept in memory and on disk), and every look drawn at every moment (MatchdayPoster), or not at all without
+ * its photos. The players here are plain shapes standing where a photo would (the tests' stand-ins, never a face).
+ */
+@RunWith(RobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = 34)
+public class PosterEngineTest {
+
+    // ---- which look, and what it falls back to ------------------------------------------------------------------------
+
+    @Test public void aLookFallsBackToTheNextInTheFamilysOrderThenRound() {
+        // the sofa, the first, is only ever the user's artwork: chosen, a game without it starts at the split panels, then
+        // the matchday glow and on down the list
+        List<PosterTheme> sofa = PosterLooks.chain(PosterLooks.SOFA, ComingUp.FOOTBALL);
+        assertEquals(Arrays.asList(PosterLooks.ORDER).subList(1, PosterLooks.ORDER.length), sofa);
+        assertFalse(sofa.contains(PosterTheme.EDITORIAL_CHESTERFIELD));
+        // the matchday glow: the looks after it, then round to the split panels (the sofa passed over)
+        assertEquals(Arrays.asList(PosterTheme.MATCHDAY_GLOW_SPLIT, PosterTheme.SPLIT_GRUNGE_PROFILE, PosterTheme.MONOCHROME_FACEOFF,
+                PosterTheme.DIAGONAL_SIX_SLICE, PosterTheme.WPAP_POP_ART, PosterTheme.BROADCAST_CHEVRON, PosterTheme.NEON_ENERGY_BEAM,
+                PosterTheme.BOKEH_TIERED_COLLAGE, PosterTheme.ARENA_SPOTLIGHT_DUEL,
+                PosterTheme.SPLIT_PANEL_CHIAROSCURO), PosterLooks.chain("matchday_glow_split", ComingUp.FOOTBALL));
+        // the last: round to the top, each look once, never the sofa
+        List<PosterTheme> arena = PosterLooks.chain("arena_spotlight_duel", ComingUp.NBA);
+        assertEquals(PosterTheme.ARENA_SPOTLIGHT_DUEL, arena.get(0));
+        assertEquals(PosterTheme.SPLIT_PANEL_CHIAROSCURO, arena.get(1));
+        assertEquals(10, arena.size());
+        assertEquals(10, new HashSet<>(arena).size());
+        // the drawn sofa stays a look (its drawing kept), only out of the chain
+        assertTrue(PosterLooks.known(PosterLooks.SOFA));
+        assertFalse(PosterLooks.drawn(PosterTheme.EDITORIAL_CHESTERFIELD));
+        assertTrue(PosterLooks.drawn(PosterTheme.SPLIT_PANEL_CHIAROSCURO));
+        // not a matchday look: none (the collage, the posters and compact draw themselves; the pop-ups' plates are not looks)
+        assertTrue(PosterLooks.chain(ComingUp.COLLAGE, ComingUp.FOOTBALL).isEmpty());
+        assertTrue(PosterLooks.chain(ComingUp.COMPACT, ComingUp.FOOTBALL).isEmpty());
+        assertTrue(PosterLooks.chain(null, ComingUp.FOOTBALL).isEmpty());
+        assertTrue(PosterLooks.chain("scoreboard_diagonal_banner", ComingUp.FOOTBALL).isEmpty());
+    }
+
+    @Test public void aRaceOrAFightGetsTheOneASideLooksOnly() {
+        for (String sport : new String[]{ComingUp.F1, ComingUp.FIGHT, ComingUp.TENNIS}) {
+            for (String choice : PosterLooks.NAMES) {
+                List<PosterTheme> chain = PosterLooks.chain(choice, sport);
+                assertEquals(choice + " for " + sport, 5, chain.size());
+                for (PosterTheme t : chain) assertEquals(1, t.perSide);
+            }
+        }
+        // three a side chosen, a race on: passed over, the next one-a-side look after it first
+        assertEquals(PosterTheme.BROADCAST_CHEVRON, PosterLooks.chain("diagonal_six_slice", ComingUp.F1).get(0));
+        assertEquals(PosterTheme.MATCHDAY_GLOW_SPLIT, PosterLooks.chain("split_panel_chiaroscuro", ComingUp.FIGHT).get(0));
+        assertEquals(PosterTheme.MATCHDAY_GLOW_SPLIT, PosterLooks.chain(PosterLooks.SOFA, ComingUp.TENNIS).get(0));
+    }
+
+    @Test public void autoIsEachGamesOwnTheSameOnEveryDevice() {
+        Set<PosterTheme> firsts = new HashSet<>();
+        for (int i = 0; i < 60; i++) {
+            String id = "4018" + i;
+            List<PosterTheme> a = PosterLooks.chain(PosterLooks.AUTO, ComingUp.FOOTBALL, id);
+            assertEquals("the same every time", a, PosterLooks.chain(PosterLooks.AUTO, ComingUp.FOOTBALL, id));
+            assertEquals(10, new HashSet<>(a).size());
+            assertFalse("never the drawn sofa", a.contains(PosterTheme.EDITORIAL_CHESTERFIELD));
+            firsts.add(a.get(0));
+            // then the looks needing as many players a side or fewer, before any needing more
+            int most = a.get(0).perSide;
+            boolean more = false;
+            for (PosterTheme t : a) {
+                if (t.perSide > most) more = true;
+                else assertFalse("fewer players before more: " + a, more);
+            }
+        }
+        assertTrue("a look of each game's own: " + firsts, firsts.size() >= 4);
+        // without a fixture: the suited looks in the family's order (the sofa only ever as the user's artwork)
+        List<PosterTheme> plain = new ArrayList<>(PosterLooks.suited(ComingUp.FOOTBALL));
+        plain.remove(PosterTheme.EDITORIAL_CHESTERFIELD);
+        assertEquals(plain, PosterLooks.chain(PosterLooks.AUTO, ComingUp.FOOTBALL, ""));
+        // a race's Auto: one a side only
+        for (PosterTheme t : PosterLooks.chain(PosterLooks.AUTO, ComingUp.F1, "f1-2026-22")) assertEquals(1, t.perSide);
+        // a chosen look is not turned round
+        assertEquals(PosterLooks.chain(PosterLooks.SOFA, ComingUp.FOOTBALL), PosterLooks.chain(PosterLooks.SOFA, ComingUp.FOOTBALL, "4018"));
+    }
+
+    @Test public void eachLookShowsItsOwnNumberOfPlayersASide() {
+        Map<PosterTheme, Integer> want = new HashMap<>();
+        want.put(PosterTheme.EDITORIAL_CHESTERFIELD, 1);
+        want.put(PosterTheme.SPLIT_PANEL_CHIAROSCURO, 2);
+        want.put(PosterTheme.MATCHDAY_GLOW_SPLIT, 1);
+        want.put(PosterTheme.SPLIT_GRUNGE_PROFILE, 1);
+        want.put(PosterTheme.MONOCHROME_FACEOFF, 2);
+        want.put(PosterTheme.DIAGONAL_SIX_SLICE, 3);
+        want.put(PosterTheme.WPAP_POP_ART, 4);
+        want.put(PosterTheme.BROADCAST_CHEVRON, 1);
+        want.put(PosterTheme.NEON_ENERGY_BEAM, 1);
+        want.put(PosterTheme.BOKEH_TIERED_COLLAGE, 3);
+        want.put(PosterTheme.ARENA_SPOTLIGHT_DUEL, 1);
+        MatchdayPoster.Data d = data(6);
+        for (PosterTheme t : PosterLooks.ORDER) {
+            assertEquals(t.name(), want.get(t).intValue(), t.perSide);
+            // the first players, that many and no more, each once
+            List<MatchdayPoster.Pic> home = MatchdayPoster.pics(t, d.home);
+            assertEquals(t.perSide, home.size());
+            assertEquals(t.perSide, new HashSet<>(home).size());
+            assertEquals(d.home.pics.get(0), home.get(0));
+        }
+        d.recycle();
+    }
+
+    // ---- which players ---------------------------------------------------------------------------------------------------
+
+    private static FixturePosters.Starter player(String name, String id, String pos, double goals, double known) {
+        FixturePosters.Starter s = new FixturePosters.Starter(name, pos, "G".equals(pos));
+        s.id = id;
+        s.goals = goals;
+        s.known = known;
+        s.starter = false;
+        return s;
+    }
+
+    private static List<String> names(List<FixturePosters.Starter> in) {
+        List<String> out = new ArrayList<>();
+        for (FixturePosters.Starter s : in) out.add(s.name);
+        return out;
+    }
+
+    @Test public void theStaffAreNeverWordsLikeManagerOrCoach() {
+        for (String r : new String[]{"Manager", "Head Coach", "Assistant", "Assistant Manager", "Goalkeeping coach", "Fitness Trainer",
+                "Staff", "coach"}) {
+            assertTrue(r, PosterPlayers.staff(r));
+        }
+        for (String r : new String[]{"Forward", "Midfielder", "G", "Centre-Back", "LEAD", "", null, "Coachman"}) {
+            assertFalse(String.valueOf(r), PosterPlayers.staff(r));
+        }
+        assertTrue(PosterPlayers.outStatus("Out"));
+        assertTrue(PosterPlayers.outStatus("Injured Reserve"));
+        assertTrue(PosterPlayers.outStatus("Suspension"));
+        assertFalse(PosterPlayers.outStatus("Active"));
+        assertFalse(PosterPlayers.outStatus("Day-To-Day"));
+        assertFalse(PosterPlayers.outStatus(null));
+    }
+
+    @Test public void aManagerIsNeverChosenEvenListedFirst() {
+        // before the line-ups: the roster, its manager first with the most goals and fame a list could give him
+        List<FixturePosters.Starter> roster = new ArrayList<>();
+        roster.add(player("Mikel Arteta", "m1", "Manager", 99, 99));
+        FixturePosters.Starter assistant = player("Albert Stuivenberg", "m2", "", 50, 50);
+        assistant.role = "Assistant Coach";
+        roster.add(assistant);
+        roster.add(player("David Raya", "g1", "G", 0, 80));
+        roster.add(player("Bukayo Saka", "p1", "F", 9, 90));
+        roster.add(player("Declan Rice", "p2", "M", 4, 85));
+        roster.add(player("Martin Odegaard", "p3", "M", 3, 88));
+        List<FixturePosters.Starter> got = PosterPlayers.order(null, null, roster, 3, 10);
+        assertEquals(Arrays.asList("Bukayo Saka", "Declan Rice", "Martin Odegaard"), names(got));
+        // with the line-ups: a FotMob coach row first among the starters
+        List<FixturePosters.Starter> lineup = new ArrayList<>();
+        lineup.add(new FixturePosters.Starter("Mikel Arteta", "Coach", false));
+        lineup.add(new FixturePosters.Starter("David Raya", "G", true));
+        for (String n : new String[]{"Jurrien Timber", "William Saliba", "Gabriel Magalhaes", "Riccardo Calafiori", "Declan Rice",
+                "Martin Odegaard", "Mikel Merino", "Bukayo Saka", "Leandro Trossard", "Viktor Gyokeres"}) {
+            lineup.add(new FixturePosters.Starter(n, "M", false));
+        }
+        got = PosterPlayers.order(lineup, Collections.singletonList("Martin Odegaard"), roster, 4, 10);
+        assertFalse(names(got).contains("Mikel Arteta"));
+        assertFalse("never the goalkeeper", names(got).contains("David Raya"));
+        assertEquals("the top scorer first", "Bukayo Saka", got.get(0).name);
+        assertEquals("then the captain", "Martin Odegaard", got.get(1).name);
+        assertEquals("then the best known", "Declan Rice", got.get(2).name);
+        for (FixturePosters.Starter s : got) assertFalse(PosterPlayers.staff(s));
+    }
+
+    @Test public void theInjuredOnlyWhenTooFewOthersAreLeft() {
+        List<FixturePosters.Starter> roster = new ArrayList<>();
+        FixturePosters.Starter star = player("Kai Havertz", "p9", "F", 20, 95);
+        star.out = true;
+        roster.add(star);
+        roster.add(player("Gabriel Martinelli", "p4", "F", 5, 70));
+        roster.add(player("Leandro Trossard", "p5", "F", 3, 60));
+        roster.add(player("David Raya", "g1", "G", 0, 80));
+        // enough fit players for two a side: not him
+        assertEquals(Arrays.asList("Gabriel Martinelli", "Leandro Trossard"), names(PosterPlayers.order(null, null, roster, 2, 10)));
+        // three a side and two fit: him, after them
+        assertEquals(Arrays.asList("Gabriel Martinelli", "Leandro Trossard", "Kai Havertz"),
+                names(PosterPlayers.order(null, null, roster, 3, 10)));
+    }
+
+    @Test public void eachPlayerOnceByHisIdElseHisName() {
+        List<FixturePosters.Starter> roster = new ArrayList<>();
+        roster.add(player("Bukayo Saka", "p1", "F", 9, 90));
+        roster.add(player("B. Saka", "p1", "F", 9, 90));
+        roster.add(player("Gabriel Magalhães", "", "D", 4, 70));
+        roster.add(player("Gabriel Magalhaes", "", "D", 4, 70));
+        roster.add(player("William Saliba", "p6", "D", 1, 75));
+        List<FixturePosters.Starter> got = PosterPlayers.order(null, null, roster, 3, 10);
+        assertEquals(Arrays.asList("Bukayo Saka", "Gabriel Magalhães", "William Saliba"), names(got));
+        // at most as many as asked to try
+        assertEquals(2, PosterPlayers.order(null, null, roster, 2, 2).size());
+    }
+
+    @Test public void theWorkersAthletesFirstThenTheAppsEachPlayerAndPhotoOnce() {
+        MatchdayPoster.Pic saka = figure("Bukayo Saka", "p1", 0xFF7A8899), rice = figure("Declan Rice", "p2", 0xFF7A8899);
+        rice.url = "https://cdn.example.org/rice.png";
+        MatchdayPoster.Pic sakaAgain = figure("bukayo saka", "p1", 0xFF7A8899);
+        MatchdayPoster.Pic samePhoto = figure("Martin Odegaard", "p3", 0xFF7A8899);
+        samePhoto.url = rice.url;
+        MatchdayPoster.Pic odegaard = figure("Martin Odegaard", "p3", 0xFF7A8899);
+        List<MatchdayPoster.Pic> got = PosterPlayers.merge(Arrays.asList(saka, rice), Arrays.asList(sakaAgain, samePhoto, odegaard));
+        assertEquals(Arrays.asList(saka, rice, odegaard), got);
+        // those let go are recycled (never drawn)
+        assertNull(sakaAgain.photo);
+        assertNull(samePhoto.photo);
+        for (MatchdayPoster.Pic p : got) p.recycle();
+    }
+
+    @Test public void aPhotoIsTakenOnlyWithOneClearFace() {
+        Bitmap b = figureBitmap(0xFF7A8899);
+        // {middle x, middle y, apart, confidence, faces}: one face, sure, far enough apart
+        assertNotNull(PosterPlayers.pic("A", "1", "u", b, new float[]{150, 100, 44, 1f, 1}));
+        assertNull("two faces", PosterPlayers.pic("A", "1", "u", b, new float[]{150, 100, 44, 1f, 2}));
+        assertNull("not sure", PosterPlayers.pic("A", "1", "u", b, new float[]{150, 100, 44, 0.1f, 1}));
+        assertNull("too small", PosterPlayers.pic("A", "1", "u", b, new float[]{150, 100, 4, 1f, 1}));
+        assertNull("no eyes", PosterPlayers.pic("A", "1", "u", b, null));
+        MatchdayPoster.Pic p = PosterPlayers.pic("A", "1", "u", b, new float[]{150, 100, 44, 1f, 1});
+        assertTrue("see-through round him: a cut-out", p.cutout);
+        assertTrue(p.below > 300f);
+        b.recycle();
+    }
+
+    // ---- the worker's manifest -------------------------------------------------------------------------------------------
+
+    static final String BASE = "https://art.example.org/v3/posters_manifest.json";
+    static final String SPLIT_TV = "https://art.example.org/v3/plates/740912-split-tv.webp";
+    static final String SPLIT_PHONE = "https://art.example.org/v3/plates/740912-split-phone.webp";
+    static final String GOAL_TV = "https://art.example.org/v3/goal/eng1-tv.webp";
+    static final String SAKA_FRONTAL = "https://art.example.org/v3/cut/saka-frontal.png";
+
+    static final String MANIFEST = "{\"promptVersion\": \"v3\", \"fixtures\": {"
+            + "\"740912\": {\"league\": \"eng.1\", \"sport\": \"soccer\", \"season\": \"2026\","
+            + "  \"home\": {\"id\": \"359\", \"name\": \"Arsenal\", \"abbr\": \"ARS\"},"
+            + "  \"away\": {\"id\": \"360\", \"name\": \"Manchester United\", \"abbr\": \"MUN\"},"
+            + "  \"venue\": {\"name\": \"Emirates Stadium\", \"city\": \"London\"},"
+            + "  \"resolvedHomeKit\": {\"primaryHex\": \"#EF0107\", \"secondaryHex\": \"#FFFFFF\", \"kitId\": \"ars-h\", \"type\": \"home\"},"
+            + "  \"resolvedAwayKit\": {\"primaryHex\": \"#1D2C5B\", \"type\": \"away\"},"
+            + "  \"athletes\": {\"home\": ["
+            + "    {\"id\": \"espn:1\", \"fullName\": \"Bukayo Saka\", \"role\": \"LEAD\", \"photo\": \"people/saka.png\","
+            + "     \"poses\": {\"frontal\": {\"url\": \"cut/saka-frontal.png\", \"w\": 300, \"h\": 450, \"eyes\": [150, 100, 44]},"
+            + "                \"profileLeft\": {\"url\": \"https://cdn.example.org/saka-left.png\"}}},"
+            + "    {\"id\": \"espn:2\", \"fullName\": \"Mikel Arteta\", \"role\": \"Head Coach\", \"photo\": \"people/arteta.png\"},"
+            + "    {\"id\": \"espn:3\", \"role\": \"LEAD\", \"photo\": \"people/nobody.png\"}],"
+            + "   \"away\": [{\"fullName\": \"Bruno Fernandes\", \"photo\": \"../shared/bruno.png\"}]},"
+            + "  \"themes\": {"
+            + "    \"SPLIT_PANEL_CHIAROSCURO\": {\"tvUrl\": \"plates/740912-split-tv.webp\", \"phoneUrl\": \"plates/740912-split-phone.webp\"},"
+            + "    \"EDITORIAL_CHESTERFIELD\": {\"phoneUrl\": \"plates/sofa-phone.webp\"},"
+            + "    \"HOLOGRAM_STAGE\": {\"tvUrl\": \"plates/hologram.webp\"}}},"
+            + "\"740913\": {}},"
+            + "\"competitionGoalPopups\": {\"eng.1\": {\"tvUrl\": \"goal/eng1-tv.webp\"}}}";
+
+    @Test public void theManifestIsReadWithAnyFieldMissing() {
+        PosterArt.Manifest m = PosterArt.parse(MANIFEST, BASE);
+        assertEquals("v3", m.promptVersion);
+        assertEquals(2, m.fixtures.size());
+        PosterArt.Fixture f = m.fixtures.get("740912");
+        assertEquals("Emirates Stadium", f.venue);
+        assertEquals("London", f.city);
+        assertEquals("ARS", f.homeAbbr);
+        assertEquals("Manchester United", f.awayName);
+        assertEquals(0xFFEF0107, f.homeKit);
+        assertEquals(0xFFFFFFFF, f.homeTrim);
+        assertEquals(0xFF1D2C5B, f.awayKit);
+        assertEquals("not given", 0, f.awayTrim);
+        assertEquals("away", f.awayKitType);
+        // the athletes: never the head coach, never one without a name; poses in the worker's order, the plain photo last
+        assertEquals(2, f.athletes.size());
+        PosterArt.Athlete saka = f.athletes.get(0);
+        assertTrue(saka.home);
+        assertEquals("Bukayo Saka", saka.name);
+        assertEquals(3, saka.poses.size());
+        assertEquals(MatchdayPoster.FRONTAL, saka.poses.get(0).pose);
+        assertEquals(SAKA_FRONTAL, saka.poses.get(0).url);
+        assertEquals(44f, saka.poses.get(0).eyes[2], 0.01f);
+        assertEquals("an address of its own kept as it is", "https://cdn.example.org/saka-left.png", saka.poses.get(1).url);
+        assertNull("no eyes given: looked for on the device", saka.poses.get(1).eyes);
+        assertEquals("", saka.poses.get(2).pose);
+        assertEquals("https://art.example.org/v3/people/saka.png", saka.poses.get(2).url);
+        PosterArt.Athlete bruno = f.athletes.get(1);
+        assertFalse(bruno.home);
+        assertEquals("https://art.example.org/shared/bruno.png", bruno.poses.get(0).url);
+        // the looks: one without its TV plate is none; one the app does not know is passed over
+        assertEquals(1, f.plates.size());
+        assertEquals(SPLIT_TV, f.plates.get(PosterTheme.SPLIT_PANEL_CHIAROSCURO).tvUrl);
+        assertEquals(SPLIT_PHONE, f.plates.get(PosterTheme.SPLIT_PANEL_CHIAROSCURO).phoneUrl);
+        assertFalse("no people unless the entry says so", f.plates.get(PosterTheme.SPLIT_PANEL_CHIAROSCURO).people);
+        // a fixture with nothing in it is still there, empty
+        PosterArt.Fixture empty = m.fixtures.get("740913");
+        assertTrue(empty.athletes.isEmpty());
+        assertTrue(empty.plates.isEmpty());
+        assertEquals(0, empty.homeKit);
+        assertEquals(GOAL_TV, m.goalPopups.get("eng.1")[0]);
+        assertEquals("", m.goalPopups.get("eng.1")[1]);
+        // nothing to read: an empty manifest, never a fault
+        for (String bad : new String[]{null, "", "{", "[]", "{\"fixtures\": 7}"}) {
+            PosterArt.Manifest e = PosterArt.parse(bad, BASE);
+            assertTrue(e.fixtures.isEmpty());
+            assertTrue(e.goalPopups.isEmpty());
+        }
+    }
+
+    @Test public void addressesAreMadeWholeAgainstTheManifests() {
+        assertEquals("https://art.example.org/v3/plates/a.webp", PosterArt.resolve(BASE, "plates/a.webp"));
+        assertEquals("https://art.example.org/root.webp", PosterArt.resolve(BASE, "/root.webp"));
+        assertEquals("https://art.example.org/shared/b.webp", PosterArt.resolve(BASE, "../shared/b.webp"));
+        assertEquals("https://other.example.org/c.webp", PosterArt.resolve(BASE, "https://other.example.org/c.webp"));
+        assertEquals("", PosterArt.resolve("", "plates/a.webp"));
+        assertEquals("", PosterArt.resolve(BASE, ""));
+        assertEquals("", PosterArt.resolve(BASE, "null"));
+        assertEquals("", PosterArt.resolve(BASE, null));
+        // the address as saved: only http(s)
+        assertEquals("https://art.example.org/m.json", PosterArt.clean("  https://art.example.org/m.json "));
+        assertEquals("", PosterArt.clean("file:///sdcard/m.json"));
+        assertEquals("", PosterArt.clean("javascript:alert(1)"));
+        assertEquals("", PosterArt.clean(null));
+        // a Coming up panel's fixture: ESPN's id, the last part of its key on either app
+        ComingUp.Panel p = new ComingUp.Panel();
+        p.key = "football:740912";
+        assertEquals("740912", PosterArt.fixtureId(p));
+        p.key = "game:nba:401810001";
+        assertEquals("401810001", PosterArt.fixtureId(p));
+        // decoded down by a power of two, never smaller than drawn
+        assertEquals(1, PosterArt.sample(1080, 1350, 1080, 1350));
+        assertEquals(2, PosterArt.sample(2160, 2700, 1080, 1350));
+        assertEquals(4, PosterArt.sample(2160, 2700, 540, 675));
+        assertEquals(1, PosterArt.sample(1000, 1000, 600, 600));
+    }
+
+    /** The network as the tests have it: the bytes kept for each address, and every address asked for. */
+    static final class FakeNet implements PosterArt.Fetch {
+        final Map<String, byte[]> at = new HashMap<>();
+        final List<String> asked = Collections.synchronizedList(new ArrayList<>());
+
+        @Override public byte[] get(String url, int max) {
+            asked.add(url);
+            byte[] b = at.get(url);
+            return b == null || b.length > max ? null : b;
+        }
+
+        int times(String url) {
+            return Collections.frequency(asked, url);
+        }
+    }
+
+    static byte[] png(int w, int h, int colour) {
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        b.eraseColor(colour);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.PNG, 100, out);
+        b.recycle();
+        return out.toByteArray();
+    }
+
+    static FakeNet net() {
+        FakeNet net = new FakeNet();
+        net.at.put(BASE, MANIFEST.getBytes(StandardCharsets.UTF_8));
+        net.at.put(SPLIT_TV, png(800, 1000, 0xFF20324A));
+        net.at.put(SPLIT_PHONE, png(400, 500, 0xFF20324A));
+        net.at.put(GOAL_TV, png(320, 180, 0xFF102040));
+        return net;
+    }
+
+    @Test public void aPlateComesOnceThenFromMemoryThenFromDisk() {
+        Context c = RuntimeEnvironment.getApplication();
+        FakeNet net = net();
+        PosterArt art = new PosterArt(c, net).at(BASE);
+        Bitmap b = art.plate(PosterTheme.SPLIT_PANEL_CHIAROSCURO, "740912", "eng.1", 1080, 1350);
+        assertNotNull(b);
+        assertEquals(1, net.times(SPLIT_TV));
+        assertEquals("the phone's plate only for a small poster", 0, net.times(SPLIT_PHONE));
+        // again: from memory, a copy of its own to recycle
+        Bitmap again = art.plate(PosterTheme.SPLIT_PANEL_CHIAROSCURO, "740912", "eng.1", 1080, 1350);
+        assertNotNull(again);
+        assertNotSame(b, again);
+        assertEquals(1, net.times(SPLIT_TV));
+        assertEquals(1, net.times(BASE));
+        b.recycle();
+        assertFalse("its own copy, still whole", again.isRecycled());
+        again.recycle();
+        // nothing in memory (a new start): the manifest asked again, the plate read from the disk
+        art.forget();
+        Bitmap third = art.plate(PosterTheme.SPLIT_PANEL_CHIAROSCURO, "740912", "eng.1", 1080, 1350);
+        assertNotNull(third);
+        assertEquals(2, net.times(BASE));
+        assertEquals(1, net.times(SPLIT_TV));
+        third.recycle();
+    }
+
+    @Test public void aPlateIsDecodedToTheSizeDrawnAndThePhonesForASmallPoster() {
+        Context c = RuntimeEnvironment.getApplication();
+        FakeNet net = net();
+        PosterArt art = new PosterArt(c, net).at(BASE);
+        // the TV's plate (800 across) drawn at 900: as it is, never decoded smaller than drawn
+        Bitmap big = art.plate(PosterTheme.SPLIT_PANEL_CHIAROSCURO, "740912", "eng.1", 900, 1125);
+        assertEquals(800, big.getWidth());
+        assertEquals(0, net.times(SPLIT_PHONE));
+        big.recycle();
+        Bitmap phone = art.plate(PosterTheme.SPLIT_PANEL_CHIAROSCURO, "740912", "eng.1", 100, 125);
+        assertEquals(1, net.times(SPLIT_PHONE));
+        assertEquals("the phone's 400 across decoded down to 100", 100, phone.getWidth());
+        phone.recycle();
+    }
+
+    @Test public void noPlateAndTheLookDrawsItsOwn() {
+        Context c = RuntimeEnvironment.getApplication();
+        FakeNet net = net();
+        PosterArt art = new PosterArt(c, net).at(BASE);
+        assertNull("no TV plate for the sofa", art.plate(PosterTheme.EDITORIAL_CHESTERFIELD, "740912", "eng.1", 1080, 1350));
+        assertNull("a fixture it has nothing for", art.plate(PosterTheme.SPLIT_PANEL_CHIAROSCURO, "999", "eng.1", 1080, 1350));
+        assertNull(art.plate(null, "740912", "eng.1", 1080, 1350));
+        assertNull(art.plate(PosterTheme.SPLIT_PANEL_CHIAROSCURO, "740912", "eng.1", 0, 0));
+        // the goal pop-up's by its competition
+        Bitmap goal = art.plate(PosterTheme.SCOREBOARD_TROPHY_GOAL_POPUP, "740912", "eng.1", 1600, 900);
+        assertNotNull(goal);
+        goal.recycle();
+        assertNull(art.plate(PosterTheme.SCOREBOARD_TROPHY_GOAL_POPUP, "1", "esp.1", 1600, 900));
+        // no address set: nothing asked of the network at all
+        FakeNet quiet = net();
+        assertNull(new PosterArt(c, quiet).at("").plate(PosterTheme.SPLIT_PANEL_CHIAROSCURO, "740912", "eng.1", 1080, 1350));
+        assertTrue(quiet.asked.isEmpty());
+        // a plate that does not come: none
+        net.at.remove(SPLIT_TV);
+        assertNull(new PosterArt(c, net).at(BASE).plate(PosterTheme.SPLIT_PANEL_CHIAROSCURO, "740912", "eng.1", 1080, 1350));
+        assertEquals(1, net.times(SPLIT_TV));
+        // a manifest that does not come (and none kept): none
+        assertNull(new PosterArt(c, net).at("https://art.example.org/v4/posters_manifest.json")
+                .plate(PosterTheme.SPLIT_PANEL_CHIAROSCURO, "740912", "eng.1", 1080, 1350));
+        // and the drawn poster as its plate: the look made all the same
+        MatchdayPoster.Data d = data(2);
+        assertNull(d.plate);
+        Bitmap made = MatchdayPoster.make(c, PosterTheme.SPLIT_PANEL_CHIAROSCURO, d, MatchdayPoster.PRE, -1, -1, 216, 270, 270);
+        assertNotNull(made);
+        made.recycle();
+        d.recycle();
+    }
+
+    @Test public void theManifestFromTheDiskWhenTheNetworkIsDown() {
+        Context c = RuntimeEnvironment.getApplication();
+        FakeNet net = net();
+        assertNotNull(new PosterArt(c, net).at(BASE).manifest(1_000L));
+        FakeNet down = new FakeNet();
+        PosterArt art = new PosterArt(c, down).at(BASE);
+        PosterArt.Manifest m = art.manifest(2_000L);
+        assertNotNull(m);
+        assertTrue(m.fixtures.containsKey("740912"));
+        assertEquals(1, down.times(BASE));
+        // not asked again until a while has passed
+        assertNotNull(art.manifest(3_000L));
+        assertEquals(1, down.times(BASE));
+        art.manifest(2_000L + PosterArt.RETRY_MS + 1);
+        assertEquals(2, down.times(BASE));
+        // a fresh one is kept for half an hour
+        FakeNet up = net();
+        PosterArt kept = new PosterArt(c, up).at(BASE);
+        kept.manifest(10_000L);
+        kept.manifest(10_000L + PosterArt.MANIFEST_MS - 1);
+        assertEquals(1, up.times(BASE));
+        kept.manifest(10_000L + PosterArt.MANIFEST_MS + 1);
+        assertEquals(2, up.times(BASE));
+    }
+
+    @Test public void theWorkersCutOutsAreItsPlayersWithTheirEyesAsSent() throws Exception {
+        Context c = RuntimeEnvironment.getApplication();
+        FakeNet net = net();
+        Bitmap cut = figureBitmap(0xFF7A8899);
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        cut.compress(Bitmap.CompressFormat.PNG, 100, bytes);
+        cut.recycle();
+        net.at.put(SAKA_FRONTAL, bytes.toByteArray());
+        PosterArt art = new PosterArt(c, net).at(BASE);
+        PosterArt.Fixture fx = art.fixture("740912", 1_000L);
+        assertNotNull(fx);
+        Set<String> used = new HashSet<>();
+        List<MatchdayPoster.Pic> home = PosterPlayers.manifest(art, fx, true, 300, used);
+        assertEquals(1, home.size());
+        MatchdayPoster.Pic saka = home.get(0);
+        assertEquals("Bukayo Saka", saka.name);
+        assertEquals(MatchdayPoster.FRONTAL, saka.pose);
+        assertTrue(saka.cutout);
+        assertEquals(150f, saka.cx, 0.5f);
+        assertEquals(44f, saka.ed, 0.5f);
+        assertTrue(used.contains(SAKA_FRONTAL));
+        // his photo taken: not again for anyone
+        assertTrue(PosterPlayers.manifest(art, fx, true, 300, used).isEmpty());
+        // the away side's photo does not come: none (the app's own follow)
+        assertTrue(PosterPlayers.manifest(art, fx, false, 300, new HashSet<>()).isEmpty());
+        saka.recycle();
+    }
+
+    // ---- the user's own artwork: full-art plates ---------------------------------------------------------------------------
+
+    static final String ART = "https://art.example.org/v2/posters_manifest.json";
+
+    /** A manifest with a fixture's own artwork and three pairs' (the reverse of one among them, a bad key, an unknown look). */
+    static final String ART_MANIFEST = "{"
+            + "\"fixtures\": {\"740912\": {\"themes\": {"
+            + "  \"SPLIT_GRUNGE_PROFILE\": {\"tvUrl\": \"own/grunge.webp\", \"people\": true, \"w\": 1227, \"h\": 1536, \"keep\": [0, 0, 1, 1]},"
+            + "  \"SPLIT_PANEL_CHIAROSCURO\": {\"tvUrl\": \"own/split.webp\", \"keep\": [0.6, 0, 0.4, 1]}"
+            + "}}},"
+            + "\"pairs\": {"
+            + "  \"football:359-360\": {\"homeName\": \"Arsenal\", \"awayName\": \"Manchester United\", \"themes\": {"
+            + "    \"SPLIT_GRUNGE_PROFILE\": {\"tvUrl\": \"pair/grunge.webp\", \"people\": true},"
+            + "    \"MONOCHROME_FACEOFF\": {\"tvUrl\": \"pair/faceoff.webp\", \"phoneUrl\": \"pair/faceoff-phone.webp\", \"people\": true,"
+            + "                             \"w\": 1037, \"h\": 1536, \"keep\": [0.1, 0.2, 0.9, 0.95]},"
+            + "    \"NOT_A_LOOK\": {\"tvUrl\": \"pair/x.webp\", \"people\": true}}},"
+            + "  \"Football:382-132\": {\"themes\": {\"EDITORIAL_CHESTERFIELD\": {\"tvUrl\": \"pair/sofa.webp\", \"people\": true, \"keep\": [0, 0, 1, 1, 1]}}},"
+            + "  \"football359-360\": {\"themes\": {\"WPAP_POP_ART\": {\"tvUrl\": \"pair/bad.webp\", \"people\": true}}},"
+            + "  \"football:86-83\": {\"themes\": {\"DIAGONAL_SIX_SLICE\": {\"people\": true}}}"
+            + "}}";
+
+    @Test public void aPlateWithThePlayersInItIsReadWithItsShapeAndThePartToKeep() {
+        PosterArt.Manifest m = PosterArt.parse(ART_MANIFEST, ART);
+        PosterArt.Plate own = m.fixtures.get("740912").plates.get(PosterTheme.SPLIT_GRUNGE_PROFILE);
+        assertTrue(own.people);
+        assertEquals("https://art.example.org/v2/own/grunge.webp", own.tvUrl);
+        assertEquals(1227, own.w);
+        assertEquals(1536, own.h);
+        assertEquals(4, own.keep.length);
+        assertEquals(1f, own.keep[3], 0f);
+        // without people: a background only; a part to keep the wrong way round: none
+        PosterArt.Plate split = m.fixtures.get("740912").plates.get(PosterTheme.SPLIT_PANEL_CHIAROSCURO);
+        assertFalse(split.people);
+        assertNull(split.keep);
+        assertEquals(0, split.w);
+        // five numbers, or out of 0..1: none
+        assertNull(m.pairs.get("football:382-132").plates.get(PosterTheme.EDITORIAL_CHESTERFIELD).keep);
+        assertNull(PosterArt.keep(new org.json.JSONArray(Arrays.asList(0, 0, 1.2, 1))));
+        assertNull(PosterArt.keep(null));
+        // the phone's picture for a small poster, the TV's otherwise
+        PosterArt.Plate faceoff = m.pairs.get("football:359-360").plates.get(PosterTheme.MONOCHROME_FACEOFF);
+        assertEquals("https://art.example.org/v2/pair/faceoff-phone.webp", faceoff.url(400));
+        assertEquals("https://art.example.org/v2/pair/faceoff.webp", faceoff.url(1080));
+        assertEquals(0.95f, faceoff.keep[3], 1e-6f);
+    }
+
+    @Test public void aPairIsItsHomeSideOnTheLeftNeverTheReverseFixture() {
+        assertEquals("football:359-360", PosterArt.pairKey("Football", " 359", "360 "));
+        assertEquals("", PosterArt.pairKey("football", "", "360"));
+        assertEquals("", PosterArt.pairKey(null, "359", "360"));
+        PosterArt.Manifest m = PosterArt.parse(ART_MANIFEST, ART);
+        // the keys read in one way (the sport's case), a key without its sport or its two sides let go, an entry without a
+        // picture none, a look the app does not know left out
+        assertEquals(new HashSet<>(Arrays.asList("football:359-360", "football:382-132")), m.pairs.keySet());
+        assertFalse(m.pairs.get("football:359-360").plates.containsKey(null));
+        assertEquals(2, m.pairs.get("football:359-360").plates.size());
+        assertEquals("Manchester United", m.pairs.get("football:359-360").awayName);
+        // Arsenal v Manchester United on any date: the pair's pictures
+        String ars = PosterArt.pairKey("football", "359", "360");
+        assertEquals("https://art.example.org/v2/pair/faceoff.webp", PosterArt.entry(m, PosterTheme.MONOCHROME_FACEOFF, "401", ars).tvUrl);
+        assertEquals(Arrays.asList(PosterTheme.SPLIT_GRUNGE_PROFILE, PosterTheme.MONOCHROME_FACEOFF), PosterArt.peopleLooks(m, "401", ars));
+        // the reverse fixture (United at home): never Arsenal's picture, never mirrored
+        String reverse = PosterArt.pairKey("football", "360", "359");
+        assertNull(PosterArt.entry(m, PosterTheme.MONOCHROME_FACEOFF, "402", reverse));
+        assertTrue(PosterArt.peopleLooks(m, "402", reverse).isEmpty());
+        // another sport with the same ids: not theirs
+        assertTrue(PosterArt.peopleLooks(m, "403", PosterArt.pairKey("nba", "359", "360")).isEmpty());
+    }
+
+    @Test public void aFixturesOwnArtworkWinsOverItsPairs() {
+        PosterArt.Manifest m = PosterArt.parse(ART_MANIFEST, ART);
+        String key = PosterArt.pairKey("football", "359", "360");
+        assertEquals("https://art.example.org/v2/own/grunge.webp", PosterArt.entry(m, PosterTheme.SPLIT_GRUNGE_PROFILE, "740912", key).tvUrl);
+        // a look the fixture has none for: the pair's
+        assertEquals("https://art.example.org/v2/pair/faceoff.webp", PosterArt.entry(m, PosterTheme.MONOCHROME_FACEOFF, "740912", key).tvUrl);
+        // the fixture's background (no people) is not a full-art look
+        assertEquals(Arrays.asList(PosterTheme.SPLIT_GRUNGE_PROFILE, PosterTheme.MONOCHROME_FACEOFF), PosterArt.peopleLooks(m, "740912", key));
+        assertNull(PosterArt.entry(m, PosterTheme.BROADCAST_CHEVRON, "740912", key));
+        assertNull(PosterArt.entry(null, PosterTheme.BROADCAST_CHEVRON, "740912", key));
+    }
+
+    @Test public void theAppsOwnPackIsReadFromItsAssetsUnderTheAddresssManifest() {
+        assertEquals("asset:///posters/sofa_rma_bar.webp", PosterArt.resolve(PosterArt.PACK_BASE, "sofa_rma_bar.webp"));
+        assertEquals("asset:///posters/sub/a.webp", PosterArt.resolve(PosterArt.PACK_BASE, "./sub/a.webp"));
+        assertEquals("posters/sofa_rma_bar.webp", PosterArt.assetPath("asset:///posters/sofa_rma_bar.webp"));
+        assertNull("never out of its folder", PosterArt.assetPath("asset:///posters/../secret.json"));
+        assertNull(PosterArt.assetPath("https://art.example.org/a.webp"));
+        // the pack under the address's: a fixture in both is the address's, the pack's looks it has none for added
+        PosterArt.Manifest pack = PosterArt.parse("{\"fixtures\": {\"740912\": {\"themes\": {"
+                + "\"SPLIT_GRUNGE_PROFILE\": {\"tvUrl\": \"g.webp\", \"people\": true},"
+                + "\"DIAGONAL_SIX_SLICE\": {\"tvUrl\": \"six.webp\", \"people\": true}}}},"
+                + "\"pairs\": {\"football:86-83\": {\"themes\": {\"EDITORIAL_CHESTERFIELD\": {\"tvUrl\": \"sofa.webp\", \"people\": true}}},"
+                + "            \"football:359-360\": {\"themes\": {\"BROADCAST_CHEVRON\": {\"tvUrl\": \"chev.webp\", \"people\": true}}}}}",
+                PosterArt.PACK_BASE);
+        PosterArt.Manifest remote = PosterArt.parse(ART_MANIFEST, ART);
+        PosterArt.Manifest both = PosterArt.merge(remote, pack);
+        assertEquals("https://art.example.org/v2/own/grunge.webp",
+                PosterArt.entry(both, PosterTheme.SPLIT_GRUNGE_PROFILE, "740912", "").tvUrl);
+        assertEquals("asset:///posters/six.webp", PosterArt.entry(both, PosterTheme.DIAGONAL_SIX_SLICE, "740912", "").tvUrl);
+        assertEquals("asset:///posters/sofa.webp", PosterArt.entry(both, PosterTheme.EDITORIAL_CHESTERFIELD, "1", "football:86-83").tvUrl);
+        assertEquals("asset:///posters/chev.webp", PosterArt.entry(both, PosterTheme.BROADCAST_CHEVRON, "1", "football:359-360").tvUrl);
+        assertEquals("https://art.example.org/v2/pair/faceoff.webp",
+                PosterArt.entry(both, PosterTheme.MONOCHROME_FACEOFF, "1", "football:359-360").tvUrl);
+        // the manifests as read are left as they were
+        assertNull(PosterArt.entry(remote, PosterTheme.DIAGONAL_SIX_SLICE, "740912", ""));
+        assertEquals(1, pack.pairs.get("football:359-360").plates.size());
+        // either alone
+        assertEquals(pack, PosterArt.merge(null, pack));
+        assertEquals(remote, PosterArt.merge(remote, null));
+    }
+
+    @Test public void thePackIsUsedWithNoAddressSetAndItsPicturesComeFromTheAssets() {
+        Context c = RuntimeEnvironment.getApplication();
+        Map<String, byte[]> files = new HashMap<>();
+        files.put(PosterArt.PACK, ("{\"pairs\": {\"football:359-360\": {\"themes\": {"
+                + "\"MONOCHROME_FACEOFF\": {\"tvUrl\": \"faceoff.webp\", \"people\": true, \"w\": 600, \"h\": 900}}}}}")
+                .getBytes(StandardCharsets.UTF_8));
+        files.put("posters/faceoff.webp", png(600, 900, 0xFF443322));
+        FakeNet quiet = new FakeNet();
+        PosterArt art = new PosterArt(c, quiet).at("").assets(path -> files.containsKey(path)
+                ? new java.io.ByteArrayInputStream(files.get(path)) : null);
+        assertEquals(Arrays.asList(PosterTheme.MONOCHROME_FACEOFF), art.peopleLooks("401", "football", "359", "360"));
+        PosterArt.Plate e = art.entry(PosterTheme.MONOCHROME_FACEOFF, "401", "football", "359", "360");
+        Bitmap b = art.picture(e, 300, 450);
+        assertNotNull(b);
+        assertEquals("decoded down to the size drawn", 300, b.getWidth());
+        b.recycle();
+        assertTrue("never fetched: the pack is the app's own", quiet.asked.isEmpty());
+        // a people plate is never handed out as a background (PlateSource)
+        assertNull(art.plate(PosterTheme.MONOCHROME_FACEOFF, "401", "eng.1", 300, 450));
+        // no pack at all: nothing
+        PosterArt none = new PosterArt(c, quiet).at("").assets(null);
+        assertTrue(none.peopleLooks("401", "football", "359", "360").isEmpty());
+    }
+
+    @Test public void theChosenLooksArtworkFirstElseTheFirstInTheFamilysOrder() {
+        List<PosterTheme> have = Arrays.asList(PosterTheme.MONOCHROME_FACEOFF, PosterTheme.SPLIT_GRUNGE_PROFILE);
+        // chosen and there: it
+        assertEquals(PosterTheme.MONOCHROME_FACEOFF, PosterLooks.withPeople("monochrome_faceoff", have, "1"));
+        // chosen and not there (the sofa): the first in the family's order that has one
+        assertEquals(PosterTheme.SPLIT_GRUNGE_PROFILE, PosterLooks.withPeople(PosterLooks.SOFA, have, "1"));
+        assertEquals(Arrays.asList(PosterTheme.SPLIT_GRUNGE_PROFILE, PosterTheme.MONOCHROME_FACEOFF),
+                PosterLooks.peopleChain(PosterLooks.SOFA, have, "1"));
+        assertEquals(Arrays.asList(PosterTheme.MONOCHROME_FACEOFF, PosterTheme.SPLIT_GRUNGE_PROFILE),
+                PosterLooks.peopleChain("monochrome_faceoff", have, "1"));
+        // the sport does not matter (the picture has its players): a race with a three-a-side look's picture
+        assertEquals(PosterTheme.DIAGONAL_SIX_SLICE,
+                PosterLooks.withPeople("broadcast_chevron", Collections.singletonList(PosterTheme.DIAGONAL_SIX_SLICE), "f1"));
+        // Auto: among those with artwork, the game's own, the same every time
+        List<PosterTheme> all = Arrays.asList(PosterLooks.ORDER);
+        Set<PosterTheme> picked = new HashSet<>();
+        for (int i = 0; i < 40; i++) {
+            PosterTheme t = PosterLooks.withPeople(PosterLooks.AUTO, have, "4018" + i);
+            assertTrue(have.contains(t));
+            assertEquals(t, PosterLooks.withPeople(PosterLooks.AUTO, have, "4018" + i));
+            picked.add(PosterLooks.withPeople(PosterLooks.AUTO, all, "4018" + i));
+        }
+        assertTrue("Auto turns among them: " + picked, picked.size() >= 4);
+        // none, or a choice that is not a poster look (the collage, compact, the fixture poster): as chosen
+        assertNull(PosterLooks.withPeople(PosterLooks.SOFA, Collections.<PosterTheme>emptyList(), "1"));
+        assertNull(PosterLooks.withPeople(ComingUp.COLLAGE, have, "1"));
+        assertNull(PosterLooks.withPeople(ComingUp.COMPACT, have, "1"));
+        assertNull(PosterLooks.withPeople(FixturePosters.POSTER, have, "1"));
+        assertTrue(PosterLooks.peopleChain(ComingUp.COLLAGE, have, "1").isEmpty());
+    }
+
+    @Test public void aPlateIsShownWholeNeverStretchedItsWordsInSight() {
+        // the sofa's tall picture in its own shape: all of it, nothing over
+        float[] own = MatchdayPoster.cover(PosterTheme.EDITORIAL_CHESTERFIELD, 1024, 1728, 512, 864, new float[]{0, 0, 1, 1});
+        float plateH = 1080f * 1728 / 1024;
+        assertEquals(plateH, own[3], 0.01f);
+        assertEquals(512f / 1080f, own[0], 1e-4f);
+        assertEquals(0f, own[1], 0.5f);
+        assertEquals(0f, own[2], 0.5f);
+        // in a wider panel: the whole picture in its middle (never cropped, never stretched)
+        float[] panel = MatchdayPoster.cover(PosterTheme.EDITORIAL_CHESTERFIELD, 1024, 1728, 380, 540, new float[]{0, 0, 1, 1});
+        assertEquals(540f / plateH, panel[0], 1e-4f);
+        float seen = 380f / panel[0];
+        assertTrue("wider than the picture", seen > 1080f);
+        assertEquals((1080f - seen) / 2f, panel[1], 0.01f);
+        assertEquals(0f, panel[2], 0.5f);
+        // in a shorter one: in its middle the other way
+        float[] wide = MatchdayPoster.cover(PosterTheme.SPLIT_PANEL_CHIAROSCURO, 1227, 1536, 1080, 600, new float[]{0, 0, 1, 1});
+        assertEquals(600f / (1080f * 1536 / 1227), wide[0], 1e-4f);
+        assertTrue(wide[1] < 0f);
+        // no part to keep given: cropped round the look's words, all of them in sight, as near the middle as that allows
+        float[] crop = MatchdayPoster.cover(PosterTheme.SPLIT_PANEL_CHIAROSCURO, 1227, 1536, 1080, 600, null);
+        float ph = 1080f * 1536 / 1227, vh = 600f / crop[0];
+        float[] words = MatchdayPoster.wordsBox(PosterTheme.SPLIT_PANEL_CHIAROSCURO);
+        assertTrue(crop[2] <= words[1] * ph + 0.5f);
+        assertTrue(crop[2] + vh >= words[3] * ph - 0.5f);
+        assertTrue("cropped, not squeezed", crop[0] > wide[0]);
+        // the window's place along a plate
+        assertEquals(10f, MatchdayPoster.place(100f, 40f, 10f, 30f), 1e-4f);
+        assertEquals(40f, MatchdayPoster.place(100f, 40f, 50f, 80f), 1e-4f);
+        assertEquals(30f, MatchdayPoster.place(100f, 40f, 0f, 100f), 1e-4f);
+        assertEquals("as near the middle as keeps 90..99 in", 59f, MatchdayPoster.place(100f, 40f, 90f, 99f), 1e-4f);
+        // the pop-up's poster in the picture's own shape
+        assertArrayEquals(new int[]{296, 500, 500}, MatchdayPanels.shape(1024, 1728, 400, 500));
+        assertArrayEquals(new int[]{400, 225, 225}, MatchdayPanels.shape(1600, 900, 400, 500));
+        assertArrayEquals(new int[]{400, 500, 500}, MatchdayPanels.shape(0, 0, 400, 500));
+    }
+
+    /** A made-up plate (never a person): bands of colour, a picture pw by ph. */
+    static Bitmap artPlate(int pw, int ph) {
+        Bitmap b = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        Paint p = new Paint();
+        for (int i = 0; i < 12; i++) {
+            p.setColor(0xFF000000 | (0x203040 + i * 0x0B0907));
+            cv.drawRect(0, ph * i / 12f, pw, ph * (i + 1) / 12f, p);
+        }
+        return b;
+    }
+
+    @Test public void anArtworkPosterIsItsPictureAndItsWordsAtEveryMoment() {
+        Context c = RuntimeEnvironment.getApplication();
+        for (PosterTheme t : PosterLooks.ORDER) {
+            MatchdayPoster.Data d = data(0);
+            d.theme = t;
+            int pw = t == PosterTheme.EDITORIAL_CHESTERFIELD ? 512 : 614, ph = t == PosterTheme.EDITORIAL_CHESTERFIELD ? 864 : 768;
+            MatchdayPanels.people(d, artPlate(pw, ph), null);
+            // no photos at all: the picture has its players
+            assertFalse(MatchdayPoster.enough(t, d));
+            assertTrue(t.name(), MatchdayPoster.fullArt(d));
+            assertTrue(t.name(), MatchdayPoster.ready(d));
+            for (String m : new String[]{MatchdayPoster.PRE, MatchdayPoster.HT, MatchdayPoster.FT}) {
+                Bitmap b = MatchdayPoster.make(c, t, d, m, 2, 1, pw / 2, ph / 2, ph / 2);
+                assertNotNull(t + " " + m, b);
+                assertTrue("drawn: " + t + " " + m, varied(b));
+                // the picture as it is where no words are (the foot's left corner, the top's for the six slices)
+                int x = 2, y = t == PosterTheme.DIAGONAL_SIX_SLICE ? 2 : b.getHeight() * 3 / 4;
+                if (t == PosterTheme.EDITORIAL_CHESTERFIELD || t == PosterTheme.SPLIT_GRUNGE_PROFILE || t == PosterTheme.DIAGONAL_SIX_SLICE) {
+                    assertEquals(t + ": never recoloured", d.plate.getPixel(x * 2, y * 2) & 0xF0F0F0, b.getPixel(x, y) & 0xF0F0F0);
+                }
+                b.recycle();
+            }
+            // Coming up's panel, wider than the picture: drawn whole in it, a soft backdrop round it
+            Bitmap panel = MatchdayPoster.make(c, t, d, MatchdayPoster.PRE, -1, -1, 228, 360, 324);
+            assertNotNull(t + " as a panel", panel);
+            panel.recycle();
+            // the card reveal: the picture's own shape, each moment over it
+            MatchdayPoster.Reveal r = MatchdayPoster.reveal(c, d, 1280, 720);
+            assertNotNull(t + " as the card reveal", r);
+            RectF at = r.placed();
+            assertEquals(t + ": its picture's shape", (float) pw / ph, at.width() / at.height(), 0.01f);
+            Bitmap frame = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888);
+            for (String m : new String[]{MatchdayPoster.PRE, MatchdayPoster.HT, MatchdayPoster.FT}) {
+                r.setMoment(c, m, 1, 1);
+                r.draw(new Canvas(frame), 1_500L);
+            }
+            frame.recycle();
+            r.recycle();
+            d.recycle();
+        }
+    }
+
+    // ---- the artwork's lettering ---------------------------------------------------------------------------------------
+
+    @Test public void aClubIsNamedAsBroadcastersShortenIt() {
+        assertEquals("Man United", MatchdayPoster.shortened("Manchester United"));
+        assertEquals("Man City", MatchdayPoster.shortened("Manchester City"));
+        assertEquals("Arsenal", MatchdayPoster.shortened("Arsenal"));
+        MatchdayPoster.Side s = new MatchdayPoster.Side(false);
+        s.name = "Manchester United";
+        s.code = "MUN";
+        assertEquals("the short name where it fits", "MAN UNITED", MatchdayPoster.nameFor(s, 12));
+        assertEquals("the code where it does not", "MUN", MatchdayPoster.nameFor(s, 8));
+        s.shortName = "Man Utd";
+        assertEquals("the feed's own short name first", "MAN UTD", MatchdayPoster.nameFor(s, 12));
+        s.name = "Arsenal";
+        assertEquals("ARSENAL", MatchdayPoster.nameFor(s, 12));
+    }
+
+    @Test public void aCompetitionsNameHalvesAtItsMiddleSpace() {
+        assertArrayEquals(new String[]{"Premier", "League"}, MatchdayPoster.halves("Premier League"));
+        assertArrayEquals(new String[]{"UEFA Champions", "League"}, MatchdayPoster.halves("UEFA Champions League"));
+        assertArrayEquals("a half under three letters", new String[]{"Serie A"}, MatchdayPoster.halves("Serie A"));
+        assertArrayEquals(new String[]{"LaLiga"}, MatchdayPoster.halves("LaLiga"));
+        assertArrayEquals(new String[]{""}, MatchdayPoster.halves(null));
+    }
+
+    @Test public void aCrestFilledLightIsDrawnInWhiteLinesForADarkGround() {
+        int navy = 0xFF1C2C5B, sky = 0xFF98C5E9, red = 0xFFDA291C, gold = 0xFFF7C42E;
+        // City's way: a sky-blue disc in a white ring, its lettering and outlines navy
+        int[] light = new int[100];
+        for (int i = 0; i < light.length; i++) light[i] = i % 5 == 0 ? navy : i % 3 == 0 ? 0xFFFFFFFF : sky;
+        int[] lines = MatchdayPoster.lineArt(light);
+        assertTrue("its navy lines white", (lines[0] >>> 24) > 200);
+        assertEquals("its sky-blue fill see-through", 0, lines[1] >>> 24);
+        assertTrue(MatchdayPoster.cover(FixturePoster.whiten(light), light) > MatchdayPoster.BLOB);
+        // United's way: red, gold and black, whitened as the app's other posters
+        int[] dark = new int[100];
+        for (int i = 0; i < dark.length; i++) dark[i] = i % 4 == 0 ? 0xFF000000 : i % 3 == 0 ? gold : red;
+        assertArrayEquals(FixturePoster.whiten(dark), MatchdayPoster.lineArt(dark));
+        // a one-colour mark stays solid white
+        int[] mark = new int[16];
+        Arrays.fill(mark, red);
+        assertArrayEquals(FixturePoster.whiten(mark), MatchdayPoster.lineArt(mark));
+    }
+
+    @Test public void aLightChannelLogoGetsAPillABoxedOneNone() {
+        int w = 20, h = 10;
+        int[] white = new int[w * h], boxed = new int[w * h], dark = new int[w * h], disc = new int[w * h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                boolean letter = (x + y) % 3 == 0;
+                white[y * w + x] = letter ? 0xFFFFFFFF : 0;
+                dark[y * w + x] = letter ? 0xFF101010 : 0;
+                boxed[y * w + x] = letter ? 0xFFFFD200 : 0xFF000000;
+                disc[y * w + x] = x < 8 ? 0xFFE6007E : letter ? 0xFFFFFFFF : 0;
+            }
+        }
+        assertTrue("white lettering on nothing", MatchdayPoster.lightLogo(white, w, h));
+        assertTrue("a coloured disc beside white lettering", MatchdayPoster.lightLogo(disc, w, h));
+        assertFalse("a logo with its own black box", MatchdayPoster.lightLogo(boxed, w, h));
+        assertFalse("dark lettering", MatchdayPoster.lightLogo(dark, w, h));
+        assertFalse("nothing", MatchdayPoster.lightLogo(new int[w * h], w, h));
+    }
+
+    @Test public void aLogosInkIsItsOwnColourNotItsWhite() {
+        int[] laLiga = {0xFFFF4B44, 0xFFFF4B44, 0xFFFFFFFF, 0x00000000, 0xFFFF4B44};
+        assertEquals(0xFFFF4B44, MatchdayPoster.inkOf(laLiga, 0xFF000000));
+        assertEquals("all white: the fallback", 0xFF123456, MatchdayPoster.inkOf(new int[]{0xFFFFFFFF, 0}, 0xFF123456));
+    }
+
+    @Test public void theSofaPicturesVIsTwoBarsInItsBox() {
+        RectF r = new RectF();
+        MatchdayPoster.sofaVee(500f, 300f, 92f, 98f).computeBounds(r, true);
+        assertEquals(454f, r.left, 0.5f);
+        assertEquals(546f, r.right, 0.5f);
+        assertEquals(251f, r.top, 0.5f);
+        assertEquals(347.7f, r.bottom, 0.5f);
+    }
+
+    // ---- every look drawn ------------------------------------------------------------------------------------------------
+
+    @Test public void everyLookDrawsEveryMomentAndAsAPanel() {
+        Context c = RuntimeEnvironment.getApplication();
+        MatchdayPoster.Data d = data(4);
+        for (PosterTheme t : PosterLooks.ORDER) {
+            d.theme = t;
+            assertTrue(t.name(), MatchdayPoster.enough(t, d));
+            int w = 324, h = t.heightFor(w);
+            for (String m : new String[]{MatchdayPoster.PRE, MatchdayPoster.HT, MatchdayPoster.FT}) {
+                Bitmap b = MatchdayPoster.make(c, t, d, m, 2, 1, w, h, h);
+                assertNotNull(t + " " + m, b);
+                assertEquals(w, b.getWidth());
+                assertEquals(h, b.getHeight());
+                assertTrue("drawn: " + t + " " + m, varied(b));
+                b.recycle();
+            }
+            // Coming up's panel: taller than the look, the bar's room below it
+            Bitmap p = MatchdayPoster.make(c, t, d, MatchdayPoster.PRE, -1, -1, 228, 360, 324);
+            assertNotNull(t + " as a panel", p);
+            p.recycle();
+            // the card reveal: the look and its moment over it, each moment in turn
+            MatchdayPoster.Reveal r = MatchdayPoster.reveal(c, d, w, h);
+            assertNotNull(t + " as the card reveal", r);
+            Bitmap frame = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+            for (String m : new String[]{MatchdayPoster.PRE, MatchdayPoster.HT, MatchdayPoster.FT}) {
+                r.setMoment(c, m, 1, 1);
+                r.draw(new Canvas(frame), 1_500L);
+            }
+            frame.recycle();
+            r.recycle();
+        }
+        d.recycle();
+    }
+
+    @Test public void aLookWithoutItsPhotosIsNeverMade() {
+        Context c = RuntimeEnvironment.getApplication();
+        MatchdayPoster.Data none = data(0), one = data(1), two = data(2);
+        for (PosterTheme t : PosterLooks.ORDER) {
+            assertFalse(MatchdayPoster.enough(t, none));
+            assertNull("never a poster without its players", MatchdayPoster.make(c, t, none, MatchdayPoster.PRE, -1, -1, 200, 250, 250));
+            assertEquals(t.name(), t.perSide == 1, MatchdayPoster.enough(t, one));
+            assertEquals(t.name(), t.perSide <= 2, MatchdayPoster.enough(t, two));
+        }
+        // a match photo (not a cut-out) for the looks that clip one into their column, never for those standing over the art
+        MatchdayPoster.Pic photo = figure("A", "1", 0xFF7A8899);
+        photo.cutout = false;
+        assertTrue(MatchdayPoster.usable(PosterTheme.SPLIT_PANEL_CHIAROSCURO, photo));
+        assertFalse(MatchdayPoster.usable(PosterTheme.EDITORIAL_CHESTERFIELD, photo));
+        // a head-and-shoulders cut-out too short to stand behind the sofa
+        MatchdayPoster.Pic head = figure("B", "2", 0xFF7A8899);
+        head.below = head.ed;
+        assertFalse(MatchdayPoster.usable(PosterTheme.EDITORIAL_CHESTERFIELD, head));
+        assertTrue(MatchdayPoster.usable(PosterTheme.BROADCAST_CHEVRON, head));
+        photo.recycle();
+        head.recycle();
+        none.recycle();
+        one.recycle();
+        two.recycle();
+    }
+
+    @Test public void aBadgeFilledEdgeToEdgeKeepsItsLightLinesInWhite() {
+        // a white figure on a red box, the box filled edge to edge (the NBA's kind of badge): all in white it would be a box
+        Bitmap badge = Bitmap.createBitmap(60, 120, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(badge);
+        Paint p = new Paint();
+        p.setColor(0xFFC8102E);
+        cv.drawRoundRect(new RectF(0, 0, 60, 120), 12, 12, p);
+        p.setColor(0xFFFFFFFF);
+        cv.drawRect(24, 20, 36, 100, p);
+        int[] px = new int[60 * 120];
+        badge.getPixels(px, 0, 60, 0, 0, 60, 120);
+        assertTrue(MatchdayPoster.filled(px, 60, 120));
+        // a ring is see-through inside: its own white shape says what it is
+        Bitmap ring = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888);
+        Paint stroke = new Paint();
+        stroke.setStyle(Paint.Style.STROKE);
+        stroke.setStrokeWidth(12f);
+        stroke.setColor(0xFFFFFFFF);
+        new Canvas(ring).drawCircle(50, 50, 40, stroke);
+        int[] rp = new int[100 * 100];
+        ring.getPixels(rp, 0, 100, 0, 0, 100, 100);
+        assertFalse(MatchdayPoster.filled(rp, 100, 100));
+        // the badge's mark: its figure white and solid, its red let go most of the way (never a plain white box)
+        Bitmap mark = MatchdayPoster.lightMark(new CompIcons.Icon(badge, true));
+        assertNotNull(mark);
+        assertEquals(255, mark.getPixel(30, 60) >>> 24);
+        assertTrue("the red all but see-through", (mark.getPixel(8, 60) >>> 24) < 80);
+        mark.recycle();
+        badge.recycle();
+        ring.recycle();
+    }
+
+    // ---- the tests' stand-ins ------------------------------------------------------------------------------------------------
+
+    /** A plain shape where a player would stand: a round top and a body, no face (never a person), see-through round it. */
+    static Bitmap figureBitmap(int colour) {
+        Bitmap b = Bitmap.createBitmap(300, 450, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(colour);
+        cv.drawCircle(150, 110, 70, p);
+        cv.drawRoundRect(new RectF(40, 190, 260, 450), 60, 60, p);
+        return b;
+    }
+
+    /** The stand-in as a poster's photo, its "eyes" where a face's would be. */
+    static MatchdayPoster.Pic figure(String name, String id, int colour) {
+        MatchdayPoster.Pic pic = new MatchdayPoster.Pic();
+        pic.name = name;
+        pic.id = id;
+        pic.url = "test://" + id + "/" + name;
+        pic.photo = figureBitmap(colour);
+        pic.cx = 150;
+        pic.cy = 100;
+        pic.ed = 44;
+        pic.cutout = true;
+        pic.below = 449 - 100;
+        return pic;
+    }
+
+    static Bitmap disc(int colour) {
+        Bitmap b = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(colour);
+        new Canvas(b).drawCircle(60, 60, 56, p);
+        return b;
+    }
+
+    /** Arsenal v Manchester United with n stand-ins a side, the kits as Worn picks them. */
+    static MatchdayPoster.Data data(int n) {
+        MatchdayPoster.Data d = new MatchdayPoster.Data();
+        d.fixtureId = "740912";
+        d.sport = ComingUp.FOOTBALL;
+        d.comp = "Premier League";
+        d.compSlug = "eng.1";
+        d.compShades = FixturePoster.compShades(null, "eng.1", "Premier League");
+        d.compLogo = disc(0xFF3D195B);
+        d.round = 16;
+        d.venue = "Emirates Stadium";
+        d.city = "London";
+        d.start = ZonedDateTime.of(2026, 12, 20, 16, 30, 0, 0, ZoneId.of("Europe/London")).toInstant().toEpochMilli();
+        d.zone = ZoneId.of("Europe/London");
+        d.channel = "Sky Sports Main Event";
+        d.home.name = "Arsenal";
+        d.home.shortName = "Arsenal";
+        d.home.code = "ARS";
+        d.away.name = "Manchester United";
+        d.away.shortName = "Man United";
+        d.away.code = "MUN";
+        int[] worn = Worn.pick(null, 0xFFEF0107, 0xFFFFFFFF, 0xFFDA291C, 0xFF1D2C5B);
+        d.home.kit = worn[0];
+        d.home.trim = worn[1];
+        d.away.kit = worn[2];
+        d.away.trim = worn[3];
+        d.home.crest = disc(0xFFEF0107);
+        d.away.crest = disc(0xFFDA291C);
+        for (int i = 0; i < n; i++) {
+            d.home.pics.add(figure("Home " + (i + 1), "h" + i, 0xFF8899AA));
+            d.away.pics.add(figure("Away " + (i + 1), "a" + i, 0xFFAA9988));
+        }
+        return d;
+    }
+
+    /** Whether a picture has something drawn in it (more than a few colours). */
+    static boolean varied(Bitmap b) {
+        Set<Integer> seen = new HashSet<>();
+        for (int y = 0; y < b.getHeight(); y += 7) {
+            for (int x = 0; x < b.getWidth(); x += 7) seen.add(b.getPixel(x, y));
+        }
+        return seen.size() > 20;
+    }
+}

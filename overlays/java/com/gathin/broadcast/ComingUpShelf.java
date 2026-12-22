@@ -159,7 +159,7 @@ public final class ComingUpShelf {
                 JSONObject o = new JSONObject();
                 o.put("key", p.key).put("sport", p.sport).put("comp", p.comp).put("compLogo", p.compLogo).put("start", p.start)
                         .put("live", p.live).put("over", p.over).put("status", p.status).put("home", p.home).put("away", p.away)
-                        .put("event", p.event).put("homeCode", p.homeCode).put("awayCode", p.awayCode).put("venue", p.venue)
+                        .put("event", p.event).put("homeCode", p.homeCode).put("awayCode", p.awayCode).put("venue", p.venue).put("city", p.city)
                         .put("homeKit", p.homeKit).put("awayKit", p.awayKit).put("homeCrest", p.homeCrest).put("awayCrest", p.awayCrest)
                         .put("channel", p.channel).put("channelLogo", p.channelLogo).put("compSlug", p.compSlug)
                         .put("homeTeam", p.homeTeam).put("awayTeam", p.awayTeam).put("homeWho", p.homeWho).put("awayWho", p.awayWho)
@@ -195,6 +195,7 @@ public final class ComingUpShelf {
                 p.homeCode = o.optString("homeCode");
                 p.awayCode = o.optString("awayCode");
                 p.venue = o.optString("venue");
+                p.city = o.optString("city");
                 p.homeKit = o.optInt("homeKit");
                 p.awayKit = o.optInt("awayKit");
                 p.homeCrest = o.optString("homeCrest");

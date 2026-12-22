@@ -132,8 +132,9 @@ public final class ComingUpView extends View {
     /** The look (ComingUp.COMPACT or POSTER, each app's "Coming up look"): the panels drawn anew in it. */
     public void setLook(String look) {
         boolean p = ComingUp.poster(look), cl = ComingUp.collage(look);
+        String was = lookName;
         lookName = ComingUp.look(look);
-        if (p == posterLook && cl == collageLook) return;
+        if (p == posterLook && cl == collageLook && lookName.equals(was)) return;
         posterLook = p;
         collageLook = cl;
         forget();
@@ -163,6 +164,11 @@ public final class ComingUpView extends View {
     }
 
     private float rowLeadDp = 16f, rowGapDp = 12f, rowCardDp;
+
+    /** Its look as saved (ComingUp.look): the pictures made for its panels are made in it (ComingUpCollages). */
+    public String look() {
+        return lookName;
+    }
 
     /** Whether it shows the collage look (ComingUp.COLLAGE: its panels' collages made where they can be). */
     public boolean collageLook() {
@@ -531,12 +537,12 @@ public final class ComingUpView extends View {
         boolean set = host != null && host.isSet(p);
         float pk = mode == ROW ? cardK() : k(), pad = mode == ROW ? 0f : ComingUpArt.RING * pk;
         // the collage look: the panel's collage once made (ComingUpCollages, off the main thread), the poster's till then
-        Bitmap collage = collageLook ? ComingUpCollages.get(getContext(), p, pk) : null;
+        Bitmap collage = collageLook ? ComingUpCollages.get(getContext(), p, pk, lookName) : null;
         String state = focused + "|" + set + "|" + getWidth() + "x" + getHeight() + "|" + posterLook
                 + (posterLook ? "|" + ComingUpPhotos.state(p, pk, pad) : "") + "|" + (collage != null);
         Bitmap b = drawn.get(i);
         if (b != null && state.equals(drawnFor.get(i)) && !b.isRecycled()) return b;
-        boolean ready = !posterLook || ComingUpPhotos.ready(p, pk, pad), last = collageLook && ComingUpCollages.can(p) ? collage != null : ready;
+        boolean ready = !posterLook || ComingUpPhotos.ready(p, pk, pad), last = collageLook && ComingUpCollages.can(p, lookName) ? collage != null : ready;
         if (!last && (b == null || b.isRecycled())) {
             // not in its final look yet: as kept on the shelf (the row just opened), till it is drawn anew
             Bitmap kept = shelf(p, pk);

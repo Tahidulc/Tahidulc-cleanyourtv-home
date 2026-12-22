@@ -2,12 +2,16 @@ package com.gathin.tvhomephone.live;
 
 import android.app.Activity;
 import android.content.Context;
+import android.net.Uri;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.gathin.broadcast.SportBoard;
 import com.gathin.tvhomephone.App;
@@ -155,11 +159,14 @@ final class BoardMenus {
                 goalLooks, goalNames, ScoreBoard.goalLook(c), k -> ScoreBoard.setGoalLook(c, k));
         m.toggle(p, "Coming up pop-ups", "Games on your channels, before and after a match", BoardComingUp.on(c),
                 on -> BoardComingUp.setOn(c, on));
-        // Coming up's look in Sports (and on the TVs): the collage posters (the default), the posters, or the compact panels
+        // Coming up's look in Sports (and on the TVs): the Studio sofa (the default), another matchday poster look or Auto, the
+        // compact panels, the posters, or the collage (each look without its photos for a game: the next, the collage last)
         String[] upLooks = com.gathin.broadcast.ComingUp.LOOKS, upWords = new String[upLooks.length];
         for (int i = 0; i < upLooks.length; i++) upWords[i] = com.gathin.broadcast.ComingUp.lookWords(upLooks[i]);
-        m.choice(p, "Coming up look", "Collage or posters with the players, or compact panels with the crests", upLooks, upWords,
+        m.choice(p, "Coming up look", "Poster looks with the players (the next look, then the collage, when one can't be made), "
+                        + "the collage, or compact panels with the crests", upLooks, upWords,
                 com.gathin.tvhomephone.sports.ComingUpPhone.look(c), v -> com.gathin.tvhomephone.sports.ComingUpPhone.setLook(c, v));
+        posterArt(a, m, p);
         m.toggle(p, "Sponsor strap under alerts", "Stride, the family's own made-up sponsor", ScoreBoard.sponsored(c), on -> ScoreBoard.setSponsored(c, on));
 
         LinearLayout sd = m.section("Sound", EVERY);
@@ -186,7 +193,8 @@ final class BoardMenus {
                 on -> ScoreBoard.setMatchCardOn(c, on));
         String[] revealWords = new String[com.gathin.broadcast.FixturePosters.MODES.length];
         for (int i = 0; i < revealWords.length; i++) revealWords[i] = com.gathin.broadcast.FixturePosters.words(com.gathin.broadcast.FixturePosters.MODES[i]);
-        m.choice(before, "Card reveal", "At the match card's moments: the fixture poster, or the classic card", com.gathin.broadcast.FixturePosters.MODES,
+        m.choice(before, "Card reveal", "At the match card's moments: the fixture poster, a poster look (the fixture poster when it "
+                        + "can't be made), or the classic card", com.gathin.broadcast.FixturePosters.MODES,
                 revealWords, ScoreBoard.cardReveal(c), v -> ScoreBoard.setCardReveal(c, v));
         m.toggle(before, "Line-ups beside the board", "Before kick-off", ScoreBoard.lineupsOn(c), on -> ScoreBoard.setLineupsOn(c, on));
         m.toggle(before, "Family predictions", "Picks before kick-off, the leaderboard at full time", com.gathin.tvhomephone.sports.Predictions.on(c),
@@ -480,6 +488,52 @@ final class BoardMenus {
     }
 
     /** A made-up game for the looks' pictures. */
+    /**
+     * The matchday posters' artwork (PosterArt): the poster worker's manifest's address, typed here and synced to the TVs
+     * (board.poster_art_url); none: every poster draws its own background.
+     */
+    private static void posterArt(Activity a, OverlayMenu m, LinearLayout card) {
+        Context c = a;
+        LinearLayout box = m.more(card, "Poster artwork", "The poster worker's backgrounds for the poster looks; sent to your TVs");
+        box.setPadding(Ui.dp(c, 16), 0, Ui.dp(c, 12), Ui.dp(c, 8));
+        TextView now = Ui.text(c, "", 14, Ui.TEXT, false);
+        now.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 4));
+        box.addView(now);
+        Runnable show = () -> {
+            String u = ScoreBoard.posterArt(c);
+            now.setText(u.isEmpty() ? "None: each poster draws its own background" : "From " + Uri.parse(u).getHost());
+        };
+        show.run();
+        LinearLayout row = new LinearLayout(c);
+        TextView set = Ui.chip(c, "Set address", false);
+        set.setOnClickListener(v -> {
+            EditText e = new EditText(a);
+            e.setSingleLine(true);
+            e.setHint("https://…/posters_manifest.json");
+            e.setText(ScoreBoard.posterArt(c));
+            e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+            new android.app.AlertDialog.Builder(a).setTitle("Poster artwork").setMessage("The address of posters_manifest.json")
+                    .setView(e).setPositiveButton("Keep", (d, w) -> {
+                        String u = e.getText().toString().trim();
+                        ScoreBoard.setPosterArt(c, u);
+                        show.run();
+                        if (!u.isEmpty() && ScoreBoard.posterArt(c).isEmpty()) {
+                            Toast.makeText(c, "Not kept: the address starts with https://", Toast.LENGTH_LONG).show();
+                        }
+                    }).setNegativeButton("Cancel", null).show();
+        });
+        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
+        gap.rightMargin = Ui.dp(c, 8);
+        row.addView(set, gap);
+        TextView clear = Ui.chip(c, "Clear", false);
+        clear.setOnClickListener(v -> {
+            ScoreBoard.setPosterArt(c, "");
+            show.run();
+        });
+        row.addView(clear, new LinearLayout.LayoutParams(-2, -2));
+        box.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
     static OverlayBug.Look sample() {
         OverlayBug.Look l = new OverlayBug.Look();
         l.home = "HOM";

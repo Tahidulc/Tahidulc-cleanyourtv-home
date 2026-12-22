@@ -32,41 +32,78 @@ public final class ComingUp {
     // ---- its look ---------------------------------------------------------------------------------------------------
 
     /**
-     * How its panels look ("Coming up look", each app's scoreboard settings, synced from the phone): COLLAGE, the default,
+     * How its panels look ("Coming up look", each app's scoreboard settings, synced from the phone): DEFAULT, the Studio
+     * sofa, or another of the matchday posters' eleven looks, or Auto (PosterLooks: MatchdayPanels makes them; a panel
+     * whose look has not the photos it needs takes the next look in their order, the collage last); COLLAGE,
      * ComingUpCollageArt's (the players' match photos in a black-and-white collage of the home ground, both crests, the
      * day, the time and the channel's logo; a panel whose collage cannot be made, POSTER's instead); POSTER,
      * ComingUpPoster's: two players' faces either side of a centre column; or COMPACT, the light panels with the two crests.
      */
     public static final String COMPACT = "compact", POSTER = "poster", COLLAGE = "collage";
-    public static final String[] LOOKS = {COLLAGE, POSTER, COMPACT};
+    /** The default: the Studio sofa (PosterLooks.SOFA). */
+    public static final String DEFAULT = PosterLooks.SOFA;
+    /** The looks in the menus' order: the eleven matchday looks, Auto, the compact panels, the poster, the collage last. */
+    public static final String[] LOOKS = looks();
+
+    private static String[] looks() {
+        String[] out = new String[PosterLooks.NAMES.length + 4];
+        System.arraycopy(PosterLooks.NAMES, 0, out, 0, PosterLooks.NAMES.length);
+        int n = PosterLooks.NAMES.length;
+        out[n] = PosterLooks.AUTO;
+        out[n + 1] = COMPACT;
+        out[n + 2] = POSTER;
+        out[n + 3] = COLLAGE;
+        return out;
+    }
+
     /**
      * Its preference key (each app's scoreboard file) and the sync's setting name (SYNC.md). New keys with the collage:
      * every device comes to it once, whatever it had (the old coming_up_look is no longer read), then keeps what is chosen.
      */
     public static final String LOOK_KEY = "coming_up_style", LOOK_SYNC = "board.comingup_style";
+    /**
+     * Set once a device has come to the Studio sofa (each app's scoreboard file): a device still on the collage (the old
+     * default) is moved to it once; whatever is chosen after stays.
+     */
+    public static final String SOFA_MOVED_KEY = "coming_up_sofa_moved";
 
-    /** Pure: a look as saved (anything else: the default, COLLAGE). */
+    /** Pure: a look as saved (anything else: the default, the Studio sofa). */
     public static String look(String v) {
-        if (COMPACT.equals(v)) return COMPACT;
-        return POSTER.equals(v) ? POSTER : COLLAGE;
+        if (COMPACT.equals(v) || POSTER.equals(v) || COLLAGE.equals(v)) return v;
+        return PosterLooks.known(v) ? v : DEFAULT;
     }
 
-    /** Pure: whether a look as saved shows the players' photos (the poster's or the collage's). */
+    /**
+     * Pure: the one-time move to the Studio sofa: a look as saved (null: none saved) and whether the move was made already
+     * give the look to keep; the collage (the old default) or nothing saved becomes the sofa, once.
+     */
+    public static String moved(String saved, boolean done) {
+        if (done) return look(saved);
+        return saved == null || COLLAGE.equals(saved) ? DEFAULT : look(saved);
+    }
+
+    /** Pure: whether a look as saved shows the players' photos (the posters', the poster's or the collage's). */
     public static boolean poster(String v) {
         return !COMPACT.equals(look(v));
     }
 
-    /** Pure: whether a look as saved is the collage's. */
+    /**
+     * Pure: whether a look as saved draws each panel as one picture made off the main thread (ComingUpCollages): the
+     * collage, or a matchday poster's (its collage the last fallback).
+     */
     public static boolean collage(String v) {
-        return COLLAGE.equals(look(v));
+        String l = look(v);
+        return COLLAGE.equals(l) || PosterLooks.known(l);
     }
 
     /** Pure: a look in the menus' words. */
     public static String lookWords(String v) {
-        switch (look(v)) {
+        String l = look(v);
+        switch (l) {
             case COMPACT: return "Compact";
             case POSTER: return "Poster";
-            default: return "Collage";
+            case COLLAGE: return "Collage";
+            default: return PosterLooks.words(l);
         }
     }
 
@@ -129,6 +166,8 @@ public final class ComingUp {
         public String home = "", away = "", event = "";
         /** Each side's short code as its feed gives it ("LIV"; "" for none: its name's first letters) and the ground (the collage poster's). */
         public String homeCode = "", awayCode = "", venue = "";
+        /** The ground's town ("" when not known; the matchday posters show it). */
+        public String city = "";
         /** Each side's colour (0: none): its crest's stand-in while it has no crest (a shield in it, the side's initials). */
         public int homeKit, awayKit;
         /**

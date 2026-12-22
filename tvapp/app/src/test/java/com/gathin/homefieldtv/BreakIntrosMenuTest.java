@@ -68,7 +68,10 @@ public class BreakIntrosMenuTest {
         assertEquals(BoardMenu.M_COMING_UP_LOOK + 1, BoardMenu.M_BROADCAST);
         assertEquals(BoardMenu.M_BROADCAST + 1, BoardMenu.M_BREAK_CLIPS);
         assertEquals(BoardMenu.M_BREAK_CLIPS + 1, BoardMenu.M_BREAK_STATS);
-        assertEquals(BoardMenu.M_GFX_BREAK + 1, BoardMenu.LINES);
+        // then the poster artwork's address, shown here, set on the phone
+        assertEquals(BoardMenu.M_GFX_BREAK + 1, BoardMenu.M_POSTER_ART);
+        assertEquals(BoardMenu.M_POSTER_ART + 1, BoardMenu.LINES);
+        assertEquals("Notifications", BoardMenu.where(BoardMenu.M_POSTER_ART));
     }
 
     @Test public void lookAheadForBreaksIsOnUnlessSwitchedOff() {

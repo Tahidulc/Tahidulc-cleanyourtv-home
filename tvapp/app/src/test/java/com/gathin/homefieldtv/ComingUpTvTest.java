@@ -341,15 +341,42 @@ public class ComingUpTvTest {
         assertEquals("not two: the race on its own", "", q.homeWho);
     }
 
-    @Test public void theLookIsTheCollageUntilChosen() {
-        assertEquals(ComingUp.COLLAGE, BoardPrefs.comingUpLook(app));
-        // the old key's poster, chosen before the collage came, is no longer read: the collage once
+    @Test public void theLookIsTheStudioSofaUntilChosen() {
+        assertEquals(ComingUp.DEFAULT, BoardPrefs.comingUpLook(app));
+        // nothing to move: nothing written among the board's own settings (Try scoreboards keeps nothing until Save)
+        android.content.SharedPreferences board = app.getSharedPreferences("scoreboard", android.content.Context.MODE_PRIVATE);
+        assertFalse(board.contains(ComingUp.SOFA_MOVED_KEY));
+        assertFalse(board.contains(ComingUp.LOOK_KEY));
+        // the old key's poster, chosen before the collage came, is no longer read
         app.getSharedPreferences("scoreboard", android.content.Context.MODE_PRIVATE).edit().putString("coming_up_look", ComingUp.POSTER).commit();
-        assertEquals(ComingUp.COLLAGE, BoardPrefs.comingUpLook(app));
+        assertEquals(ComingUp.DEFAULT, BoardPrefs.comingUpLook(app));
         BoardPrefs.setComingUpLook(app, ComingUp.COMPACT);
         assertEquals(ComingUp.COMPACT, BoardPrefs.comingUpLook(app));
         BoardPrefs.setComingUpLook(app, ComingUp.POSTER);
         assertEquals(ComingUp.POSTER, BoardPrefs.comingUpLook(app));
+        BoardPrefs.setComingUpLook(app, "matchday_glow_split");
+        assertEquals("matchday_glow_split", BoardPrefs.comingUpLook(app));
+    }
+
+    @Test public void aTvOnTheCollageComesToTheSofaOnceThenKeepsWhatIsChosen() {
+        android.content.SharedPreferences p = app.getSharedPreferences("scoreboard", android.content.Context.MODE_PRIVATE),
+                once = app.getSharedPreferences(BoardPrefs.MOVES, android.content.Context.MODE_PRIVATE);
+        // the collage, the old default, as saved before the sofa came (no move made yet)
+        once.edit().clear().commit();
+        p.edit().clear().putString(ComingUp.LOOK_KEY, ComingUp.COLLAGE).commit();
+        assertEquals(ComingUp.DEFAULT, BoardPrefs.comingUpLook(app));
+        // saved, so the sofa is what the TV passes on too (the synced value); the move noted apart from the board's settings
+        assertEquals(ComingUp.DEFAULT, p.getString(ComingUp.LOOK_KEY, ""));
+        assertTrue(once.getBoolean(ComingUp.SOFA_MOVED_KEY, false));
+        assertFalse(p.contains(ComingUp.SOFA_MOVED_KEY));
+        // the collage chosen again afterwards stays
+        BoardPrefs.setComingUpLook(app, ComingUp.COLLAGE);
+        assertEquals(ComingUp.COLLAGE, BoardPrefs.comingUpLook(app));
+        assertEquals(ComingUp.COLLAGE, BoardPrefs.comingUpLook(app));
+        // any other look saved before the move is kept by it
+        p.edit().clear().putString(ComingUp.LOOK_KEY, ComingUp.COMPACT).commit();
+        assertEquals(ComingUp.COMPACT, BoardPrefs.comingUpLook(app));
+        p.edit().clear().commit();
     }
 
     private static F1.Weekend weekend() {

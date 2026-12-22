@@ -629,12 +629,29 @@ final class BoardPrefs {
     }
 
     /**
-     * Coming up's look (ComingUp.LOOK_KEY; synced as board.comingup_style): ComingUp.COLLAGE, the collage posters (the
-     * default), ComingUp.POSTER, the posters with the players' photos, or ComingUp.COMPACT, the panels with the crests.
+     * Coming up's look (ComingUp.LOOK_KEY; synced as board.comingup_style): ComingUp.DEFAULT, the Studio sofa, or another of
+     * the matchday posters' looks or Auto (PosterLooks), ComingUp.COLLAGE, the collage posters, ComingUp.POSTER, the
+     * posters with the players' photos, or ComingUp.COMPACT, the panels with the crests. Once, a TV still on the collage
+     * (the old default) comes to the sofa (ComingUp.SOFA_MOVED_KEY, noted in MOVES: the board's own settings are left
+     * as they are when there is nothing to move).
      */
     static String comingUpLook(Context c) {
-        return com.gathin.broadcast.ComingUp.look(prefs(c).getString(com.gathin.broadcast.ComingUp.LOOK_KEY, com.gathin.broadcast.ComingUp.COLLAGE));
+        SharedPreferences p = prefs(c);
+        String saved = p.getString(com.gathin.broadcast.ComingUp.LOOK_KEY, null);
+        SharedPreferences once = c.getApplicationContext().getSharedPreferences(MOVES, Context.MODE_PRIVATE);
+        if (!once.getBoolean(com.gathin.broadcast.ComingUp.SOFA_MOVED_KEY, false)) {
+            // once: a TV still on the collage (the old default) comes to the Studio sofa; a look chosen after stays
+            once.edit().putBoolean(com.gathin.broadcast.ComingUp.SOFA_MOVED_KEY, true).apply();
+            if (com.gathin.broadcast.ComingUp.COLLAGE.equals(saved)) {
+                p.edit().putString(com.gathin.broadcast.ComingUp.LOOK_KEY, com.gathin.broadcast.ComingUp.DEFAULT).apply();
+            }
+            return com.gathin.broadcast.ComingUp.moved(saved, false);
+        }
+        return com.gathin.broadcast.ComingUp.look(saved);
     }
+
+    /** The TV's own one-time moves (Coming up's to the Studio sofa): never synced, never among the board's settings. */
+    static final String MOVES = "coming_up_moves";
 
     static void setComingUpLook(Context c, String look) {
         prefs(c).edit().putString(com.gathin.broadcast.ComingUp.LOOK_KEY, com.gathin.broadcast.ComingUp.look(look)).apply();
