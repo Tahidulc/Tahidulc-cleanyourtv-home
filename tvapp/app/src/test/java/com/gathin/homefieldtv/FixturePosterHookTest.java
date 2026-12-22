@@ -111,6 +111,40 @@ public class FixturePosterHookTest {
         assertEquals(BoardMenu.M_CARD_NOW, before[reveal + 1]);
     }
 
+    // ---- the look chosen is shown whenever any picture for it exists (the family: "The preview card isn't showing the
+    // sofa look even though I've selected that I wanted to see it") ----
+
+    @Test public void whatThePreviewShowedIsSaidOnItsRowAsTheMenuComesBack() {
+        // an example from the artwork, or another of the day's matches: its line as it is
+        assertEquals("Example: Northgate v Southbank",
+                BoardLayer.previewLine(com.gathin.broadcast.PosterPreviews.exampleNote("Northgate", "Southbank")));
+        // another look stood in: both halves of the note, in one line
+        assertEquals("Studio sofa can't be made: grunge profiles instead for this match",
+                BoardLayer.previewLine(FixturePosters.previewNote("editorial_chesterfield", "split_grunge_profile")));
+        assertEquals("", BoardLayer.previewLine(null));
+        BoardMenu.MenuState m = new BoardMenu.MenuState();
+        m.cardNote = "Example: Northgate v Southbank";
+        assertEquals("Example: Northgate v Southbank", BoardMenu.desc(m, BoardMenu.M_CARD_NOW));
+        // the flat line the tests pin says what OK does, whatever was last shown
+        assertTrue(BoardMenu.menuLines(m)[BoardMenu.M_CARD_NOW].endsWith(BoardMenu.CARD_NOW_WORDS));
+        m.cardNote = "";
+        assertEquals(BoardMenu.CARD_NOW_WORDS, BoardMenu.desc(m, BoardMenu.M_CARD_NOW));
+    }
+
+    @Test public void aGameIsHandedToThePreviewsChoiceByItsIdAndItsSides() {
+        com.gathin.homefieldtv.sports.Game g = game("740912", "eng.1", com.gathin.homefieldtv.sports.Game.PRE, 0);
+        g.homeId = "359";
+        g.awayId = "360";
+        com.gathin.broadcast.PosterPreviews.Match m = BoardLayer.previewMatch(g);
+        assertEquals("740912", m.id);
+        assertEquals("359", m.homeId);
+        assertEquals("360", m.awayId);
+        // a game with no ids read yet: none, never null
+        com.gathin.broadcast.PosterPreviews.Match bare = BoardLayer.previewMatch(game("x", "eng.1", com.gathin.homefieldtv.sports.Game.PRE, 0));
+        assertEquals("", bare.homeId);
+        assertEquals(null, BoardLayer.previewMatch(null));
+    }
+
     private static com.gathin.homefieldtv.sports.Game game(String id, String slug, int state, long kickoff) {
         com.gathin.homefieldtv.sports.Game g = new com.gathin.homefieldtv.sports.Game();
         g.id = id;

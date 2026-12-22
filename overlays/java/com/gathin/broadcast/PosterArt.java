@@ -83,6 +83,8 @@ public final class PosterArt implements PlateSource {
         /** The kits it resolved: {primary, secondary} colours (0: not given), their ids and types ("home", "away", "third"). */
         public int homeKit, homeTrim, awayKit, awayTrim;
         public String homeKitId = "", awayKitId = "", homeKitType = "", awayKitType = "";
+        /** When it starts (the manifest's "kickoff"), ms since 1970; 0 when the manifest does not say. */
+        public long kickoff;
         public final List<Athlete> athletes = new ArrayList<>();
         /** Each look's plate (its addresses made whole). */
         public final Map<PosterTheme, Plate> plates = new HashMap<>();
@@ -111,6 +113,7 @@ public final class PosterArt implements PlateSource {
             awayKitId = o.awayKitId;
             homeKitType = o.homeKitType;
             awayKitType = o.awayKitType;
+            kickoff = o.kickoff;
             athletes.addAll(o.athletes);
             plates.putAll(o.plates);
         }
@@ -272,6 +275,25 @@ public final class PosterArt implements PlateSource {
         return "home".equals(k) || "away".equals(k) || "third".equals(k) ? k : "";
     }
 
+    /**
+     * Pure: a fixture's start as the manifest writes it ("2026-12-26T15:00:00Z", or with an offset; a plain number: ms
+     * since 1970), in ms since 1970; 0 for none or one it cannot read.
+     */
+    static long when(String s) {
+        String v = s == null ? "" : s.trim();
+        if (v.isEmpty()) return 0;
+        try {
+            return java.time.OffsetDateTime.parse(v).toInstant().toEpochMilli();
+        } catch (java.time.DateTimeException e) {
+            // a plain number, then
+        }
+        try {
+            return Math.max(0, Long.parseLong(v));
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
     /** Pure: the manifest read from its JSON (base: its own address, for relative ones); empty when it cannot be read. */
     public static Manifest parse(String json, String base) {
         Manifest m = new Manifest();
@@ -295,6 +317,7 @@ public final class PosterArt implements PlateSource {
             f.league = o.optString("league", o.optString("competitionId", ""));
             f.sport = o.optString("sport", "");
             f.season = o.optString("season", "");
+            f.kickoff = when(o.optString("kickoff", ""));
             JSONObject home = o.optJSONObject("home"), away = o.optJSONObject("away"), venue = o.optJSONObject("venue");
             if (home != null) {
                 f.homeId = home.optString("id", "");

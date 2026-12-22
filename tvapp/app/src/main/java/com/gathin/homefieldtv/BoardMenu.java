@@ -108,6 +108,8 @@ final class BoardMenu extends View {
         String reveal = com.gathin.broadcast.FixturePosters.POSTER;
         /** The moment the card's preview plays at (FixturePosters.MOMENTS): before kick-off, half time, full time. */
         String cardMoment = com.gathin.broadcast.FixturePosters.PRE;
+        /** What the card's last preview said beside it ("Example: Inter v Milan"), shown on its row as the menu comes back; "" for nothing. */
+        String cardNote = "";
         /** Family predictions (BoardPicks): the facts' line, the picker and the leaderboard at full time. */
         boolean predict = true;
         /**
@@ -646,7 +648,7 @@ final class BoardMenu extends View {
             case M_COMING_UP: return "Games on your channels, before and after a match";
             case M_COMING_UP_LOOK: return comingUpWords(m.comingUpLook);
             case M_POSTER_ART: return POSTER_ART_WORDS;
-            case M_CARD_NOW: return CARD_NOW_WORDS;
+            case M_CARD_NOW: return m.cardNote.isEmpty() ? CARD_NOW_WORDS : m.cardNote;
             case M_COVER_MATCHES: return "The logo cover only while a match is on";
             case M_NOTIFY_LOOK: return m.notifyScreen ? "Broadcast, or in the board's own look" : "Only with Pop up on screen";
             case M_MATCH_CARD: return "Before kick-off, half time and full time, then the stats";
