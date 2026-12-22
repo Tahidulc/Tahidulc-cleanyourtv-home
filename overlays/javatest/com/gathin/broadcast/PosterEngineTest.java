@@ -1337,6 +1337,147 @@ public class PosterEngineTest {
         assertArrayEquals(new String[]{""}, MatchdayPoster.halves(null));
     }
 
+    /**
+     * A sofa picture as the service draws one: a plaster wall darker at its sides and lighter down it, with a little
+     * grain, a hairline crack down it and one across; two heads from top of the way down, in one flat colour (anything
+     * drawn on them shows), then the shoulders and the sofa, claret one side and cream the other.
+     */
+    static Bitmap sofaPicture(int w, int h, float top, int head) {
+        int[] px = new int[w * h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                float side = Math.abs(x - w / 2f) / (w / 2f);
+                int v = Math.round(214 - 46 * side * side + 14f * y / h);
+                if ((x * 7 + y * 13) % 97 == 0) v -= 9;
+                px[y * w + x] = 0xFF000000 | v << 16 | (v - 4) << 8 | (v - 12);
+            }
+        }
+        for (int y = h / 20; y < h / 3; y++) px[y * w + w / 3 + y / 9] = 0xFF4A4640;
+        for (int x = w / 5; x < w * 4 / 5; x++) px[(h / 4) * w + x] = 0xFF4A4640;
+        for (int y = Math.round(top * h); y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                float fx = (float) x / w, fy = (float) y / h;
+                if (fy < top + 0.14f) {
+                    if ((fx > 0.27f && fx < 0.39f) || (fx > 0.61f && fx < 0.73f)) px[y * w + x] = head;
+                } else if (fx > 0.08f && fx < 0.92f) {
+                    px[y * w + x] = fx < 0.5f ? 0xFF6B1F33 : 0xFFE9E4DA;
+                }
+            }
+        }
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        b.setPixels(px, 0, w, 0, 0, w, h);
+        return b;
+    }
+
+    /** The sofa's poster over a sofa picture whose heads begin at top, drawn by the service or the household's own. */
+    static Bitmap sofaOver(float top, boolean drawn, String moment) {
+        MatchdayPoster.Data d = data(0);
+        d.theme = PosterTheme.EDITORIAL_CHESTERFIELD;
+        PosterArt.Plate e = new PosterArt.Plate();
+        e.people = true;
+        e.drawn = drawn;
+        MatchdayPanels.people(d, sofaPicture(600, 750, top, 0xFFFF00FF), e);
+        Bitmap b = MatchdayPoster.make(RuntimeEnvironment.getApplication(), PosterTheme.EDITORIAL_CHESTERFIELD, d, moment, 2, 1, 300, 375, 375);
+        d.plate.recycle();
+        return b;
+    }
+
+    /** How many pixels of the two heads' insides (a poster 300 by 375 of sofaPicture, its heads from top) are not the heads' own colour. */
+    static int onTheHeads(Bitmap poster, float top) {
+        int n = 0, y0 = Math.round(top * 375) + 3, y1 = Math.round((top + 0.14f) * 375) - 3;
+        for (int[] xs : new int[][]{{84, 114}, {186, 216}}) {
+            for (int y = y0; y < y1; y++) {
+                for (int x = xs[0]; x < xs[1]; x++) if (poster.getPixel(x, y) != 0xFFFF00FF) n++;
+            }
+        }
+        return n;
+    }
+
+    /** How many dark pixels (the sofa's words' ink) a poster has between two heights (fractions of it), across its middle. */
+    static int inkBetween(Bitmap poster, float y0, float y1) {
+        int n = 0;
+        for (int y = Math.round(y0 * poster.getHeight()); y < Math.round(y1 * poster.getHeight()); y++) {
+            for (int x = poster.getWidth() / 8; x < poster.getWidth() * 7 / 8; x++) {
+                if (MatchdayPoster.luma(poster.getPixel(x, y)) < 0.3f) n++;
+            }
+        }
+        return n;
+    }
+
+    /**
+     * The service draws its sofa pictures with the people as high as it likes: in its first live one their heads began
+     * at 0.405 of the picture, and the day's line ran through their hair (the reference picture's words reach 0.505).
+     * Over a picture the service drew, the words are fitted in the wall above the heads; the household's own pictures
+     * keep their words where the pictures had them.
+     */
+    @Test public void theSofasWordsAreFittedAboveTheHeadsOfADrawnPicture() {
+        // where the people begin: found on a wall with shading, grain and cracks, and nothing found on a bare one
+        for (float top : new float[]{0.34f, 0.405f, 0.47f}) {
+            Bitmap pic = sofaPicture(600, 750, top, 0xFF2A211D);
+            assertEquals("heads from " + top, top, MatchdayPoster.figuresTop(pic), 0.012f);
+            pic.recycle();
+        }
+        Bitmap bare = sofaPicture(600, 750, 2f, 0);
+        assertEquals("a bare wall", 1f, MatchdayPoster.figuresTop(bare), 0.0001f);
+        bare.recycle();
+        assertEquals(1f, MatchdayPoster.figuresTop(null), 0.0001f);
+        // a wall that changes all the way across (a second paint, a shadow line) is still wall; one thin line is not a figure
+        int nx = 40, ny = 30;
+        int[] grid = new int[nx * ny];
+        for (int j = 0; j < ny; j++) for (int i = 0; i < nx; i++) grid[j * nx + i] = j < 12 ? 0xFFD0CCC4 : 0xFF8A8F96;
+        assertEquals("two paints", ny, MatchdayPoster.figuresRow(grid, nx, ny));
+        for (int i = 10; i < 18; i++) grid[5 * nx + i] = 0xFF202020;
+        assertEquals("a line one row deep", ny, MatchdayPoster.figuresRow(grid, nx, ny));
+        for (int j = 20; j < ny; j++) for (int i = 10; i < 18; i++) grid[j * nx + i] = 0xFF202020;
+        assertEquals("a head", 20, MatchdayPoster.figuresRow(grid, nx, ny));
+        assertEquals(ny, MatchdayPoster.figuresRow(null, nx, ny));
+
+        // the fit: as the reference has them when they clear the heads; moved up; then smaller too; none without room
+        float block = MatchdayPoster.WORDS_FOOT - MatchdayPoster.WORDS_TOP;
+        assertArrayEquals(new float[]{1f, MatchdayPoster.WORDS_TOP}, MatchdayPoster.sofaFit(1f), 0.0001f);
+        assertArrayEquals(new float[]{1f, MatchdayPoster.WORDS_TOP}, MatchdayPoster.sofaFit(0.56f), 0.0001f);
+        float[] up = MatchdayPoster.sofaFit(0.5f);
+        assertEquals("full size", 1f, up[0], 0.0001f);
+        assertEquals("its foot clear of the heads", 0.5f - MatchdayPoster.SOFA_CLEAR, up[1] + block, 0.0001f);
+        float[] live = MatchdayPoster.sofaFit(0.405f);
+        assertTrue("smaller: " + live[0], live[0] < 0.85f && live[0] >= MatchdayPoster.SOFA_SMALL);
+        assertEquals(MatchdayPoster.SOFA_HIGH, live[1], 0.0001f);
+        assertEquals("its foot clear of the heads", 0.405f - MatchdayPoster.SOFA_CLEAR, live[1] + block * live[0], 0.0001f);
+        assertArrayEquals("no room worth having", new float[]{1f, MatchdayPoster.WORDS_TOP}, MatchdayPoster.sofaFit(0.25f), 0.0001f);
+
+        // drawn: nothing on the heads, the words all there above them; and with room already, exactly as it was
+        for (String m : new String[]{MatchdayPoster.PRE, MatchdayPoster.HT, MatchdayPoster.FT}) {
+            Bitmap fitted = sofaOver(0.405f, true, m), own = sofaOver(0.405f, false, m);
+            assertNotNull(m, fitted);
+            assertEquals(m + ": nothing drawn on the heads", 0, onTheHeads(fitted, 0.405f));
+            assertTrue(m + ": the household's own picture keeps its words where it had them", onTheHeads(own, 0.405f) > 0);
+            int words = inkBetween(fitted, MatchdayPoster.SOFA_HIGH, 0.39f), all = inkBetween(own, MatchdayPoster.WORDS_TOP, 0.4f);
+            assertTrue(m + ": the words are there (" + words + " of ink, " + all + " at full size)", words > all / 3);
+            assertEquals(m + ": none left under the fitted words' foot", 0, inkBetween(fitted, 0.39f, 0.4f));
+            fitted.recycle();
+            own.recycle();
+        }
+        Bitmap room = sofaOver(0.56f, true, MatchdayPoster.PRE), roomOwn = sofaOver(0.56f, false, MatchdayPoster.PRE);
+        assertTrue("with room already: not a pixel moved", same(room, roomOwn));
+        room.recycle();
+        roomOwn.recycle();
+
+        // a poster shape that crops the picture keeps the fitted words in sight; the moment made later lands with them
+        MatchdayPoster.Data d = data(0);
+        PosterArt.Plate e = new PosterArt.Plate();
+        e.people = true;
+        e.drawn = true;
+        MatchdayPanels.people(d, sofaPicture(600, 750, 0.405f, 0xFF2A211D), e);
+        float[] keep = MatchdayPoster.Frame.keepFor(PosterTheme.EDITORIAL_CHESTERFIELD, d);
+        assertNotNull(keep);
+        assertEquals(MatchdayPoster.SOFA_HIGH, keep[1], 0.0001f);
+        assertSame("another look's picture: its own part", d.keep, MatchdayPoster.Frame.keepFor(PosterTheme.NEON_ENERGY_BEAM, d));
+        MatchdayPoster.Data later = MatchdayPoster.words(d);
+        d.plate.recycle();
+        assertArrayEquals("kept for the moment made when the picture is gone", MatchdayPoster.sofaFit(d), MatchdayPoster.sofaFit(later), 0.0001f);
+        assertTrue(MatchdayPoster.sofaFit(later)[0] < 1f);
+    }
+
     @Test public void aCrestFilledLightIsDrawnInWhiteLinesForADarkGround() {
         int navy = 0xFF1C2C5B, sky = 0xFF98C5E9, red = 0xFFDA291C, gold = 0xFFF7C42E;
         // City's way: a sky-blue disc in a white ring, its lettering and outlines navy

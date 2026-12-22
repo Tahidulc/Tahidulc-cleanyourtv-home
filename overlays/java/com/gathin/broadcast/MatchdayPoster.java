@@ -240,12 +240,19 @@ public final class MatchdayPoster {
         public boolean drawn;
         public int plateW, plateH;
         public float[] keep;
+        /**
+         * The sofa's words fitted to this game's drawn picture (MatchdayPoster.sofaFit: their scale, their top), measured
+         * once a picture and kept for the moment made after the picture is let go (words).
+         */
+        float[] fit;
+        Bitmap fitFor;
 
         public void recycle() {
             home.recycle();
             away.recycle();
             for (Bitmap b : new Bitmap[]{compLogo, compDark, compIcon, compLight, channelLogo, channelLight, stadium, plate}) FixturePoster.free(b);
             compLogo = compDark = compIcon = compLight = channelLogo = channelLight = channelOf = stadium = plate = null;
+            fitFor = null;
         }
 
         /**
@@ -510,7 +517,16 @@ public final class MatchdayPoster {
                 ph = t.aspectH;
             }
             int ch = Math.max(1, Math.min(Math.max(1, h), contentH));
-            return new Frame(c, cv, t, d, w, h, ch, cover(t, pw, ph, Math.max(1, w), ch, d.keep));
+            return new Frame(c, cv, t, d, w, h, ch, cover(t, pw, ph, Math.max(1, w), ch, keepFor(t, d)));
+        }
+
+        /** The part of a game's full-art plate to keep in sight: its own, and the sofa's words where they were moved up a drawn picture. */
+        static float[] keepFor(PosterTheme t, Data d) {
+            if (t != PosterTheme.EDITORIAL_CHESTERFIELD || !d.drawn) return d.keep;
+            float[] fit = sofaFit(d);
+            if (fit[1] >= WORDS_TOP) return d.keep;
+            float[] k = d.keep == null ? wordsBox(t) : d.keep;
+            return new float[]{k[0], Math.min(k[1], fit[1]), k[2], k[3]};
         }
 
         /**
@@ -2730,10 +2746,12 @@ public final class MatchdayPoster {
     static void guard(Frame f) {
         if (f.d.plate == null || f.d.plate.isRecycled()) return;
         switch (f.t) {
-            case EDITORIAL_CHESTERFIELD:
+            case EDITORIAL_CHESTERFIELD: {
                 // everything on the wall is dark: the heading, the crests' line and the V, the day, the ground, LIVE ON
-                paleBand(f, 0.115f, 0.505f, 0xEEEAE4);
+                float[] fit = sofaFit(f.d);
+                paleBand(f, fit[1], fit[1] + (WORDS_FOOT - WORDS_TOP) * fit[0], 0xEEEAE4);
                 break;
+            }
             case SPLIT_PANEL_CHIAROSCURO:
                 // the crests in white lines and VS down the spine; the lockup, the day and LIVE ON, dark in the mist; the foot's line
                 spot(f, 0.5013f, 0.2877f, 0.075f, 0.125f, SPREAD, true, 0);
@@ -2820,6 +2838,16 @@ public final class MatchdayPoster {
     private static void sofaWords(Frame f) {
         Data d = f.d;
         float cx = W / 2f;
+        // On a picture the service drew the people sit as it drew them: the words are fitted in the wall above their heads
+        // (sofaFit), all of them together, smaller and higher; as the reference has them otherwise.
+        float[] fit = sofaFit(d);
+        float k = fit[0], y0 = f.y(WORDS_TOP), yT = f.y(fit[1]);
+        boolean fitted = k != 1f || fit[1] != WORDS_TOP;
+        if (fitted) {
+            f.cv.save();
+            f.cv.translate(cx * (1f - k), yT - y0 * k);
+            f.cv.scale(k, k);
+        }
         if (f.base) {
             float iconH = f.hy(0.0427f);
             Bitmap icon = d.compLight != null ? d.compLight : d.iconLight();
@@ -2852,7 +2880,9 @@ public final class MatchdayPoster {
             f.liveOnArt(cx, f.y(0.4816f), 0.0275f * W, INTER6, 0.27f * W, f.hy(0.04f), ART_SOFA_LIVE, ART_PILL, W * 0.6f);
         }
         float vy = f.y(0.2824f), vh = f.hy(0.0569f);
-        if (f.moment(cx - 0.095f * W, vy - f.hy(0.07f), cx + 0.095f * W, vy + f.hy(0.07f))) {
+        // the moment's place as it lands on the poster (fitted with the rest)
+        float mw = 0.095f * W * k, mt = yT + (vy - f.hy(0.07f) - y0) * k, mb = yT + (vy + f.hy(0.07f) - y0) * k;
+        if (f.moment(cx - mw, mt, cx + mw, mb)) {
             String lab = label(f.moment), sc = score(f.hs, f.as);
             if (lab == null) {
                 Path v = sofaVee(0.501f * W, vy, 0.0855f * W, vh);
@@ -2870,6 +2900,141 @@ public final class MatchdayPoster {
                 if (sc != null) f.text(sc, cx, vy + vh * 0.75f, 0.068f * W, MONT8, ART_SOFA_HEAD, 0, 0f, 0.18f * W);
             }
         }
+        if (fitted) f.cv.restore();
+    }
+
+    // ---- the sofa's words fitted to a picture the service drew --------------------------------------------------------
+
+    /** The sofa's words' block on its picture as the reference has it: its top and its foot (fractions of the picture). */
+    static final float WORDS_TOP = 0.115f, WORDS_FOOT = 0.505f;
+    /**
+     * Fitting that block over a drawn picture: the wall kept clear between the words and the heads; as high as the block's
+     * top may go; as small as the words may get (less room than that is no room: they stay as the reference has them).
+     */
+    static final float SOFA_CLEAR = 0.02f, SOFA_HIGH = 0.075f, SOFA_SMALL = 0.62f;
+    /** The block as the reference picture has it: {its scale, its top}. */
+    private static final float[] SOFA_AS_IS = {1f, WORDS_TOP};
+    /** The part of a sofa picture looked at for its people (fractions of it), in so many places across and rows down. */
+    static final float FIG_X0 = 0.07f, FIG_X1 = 0.93f, FIG_Y0 = 0.03f, FIG_Y1 = 0.62f;
+    static final int FIG_NX = 96, FIG_NY = 148;
+    /**
+     * A place is something on the wall when it is unlike the wall by more than FIG_UNLIKE (the largest of its red, green
+     * and blue's differences, of 255); a row has a figure in it with FIG_NEED such places side by side (a head is many;
+     * a crack is one); the figures begin where FIG_RUN rows on end have one.
+     */
+    static final int FIG_UNLIKE = 38, FIG_NEED = 3, FIG_RUN = 4;
+
+    private static int unlike(int c, float r, float g, float b) {
+        return Math.round(Math.max(Math.abs(((c >> 16) & 0xFF) - r), Math.max(Math.abs(((c >> 8) & 0xFF) - g), Math.abs((c & 0xFF) - b))));
+    }
+
+    /**
+     * Pure: the row where figures begin down a wall, in a grid of colours nx across by ny down (row by row, the top
+     * first); ny when nothing stands on it. The wall is known two ways, and a place is a figure's only when it is unlike
+     * both: the colour its own column had above (followed as the wall slowly changes down the picture: a wall darker
+     * at its sides is still wall) and the middle colour of its own row (a wall that changes all the way across, a shadow
+     * line or a second paint, is still wall).
+     */
+    static int figuresRow(int[] px, int nx, int ny) {
+        if (px == null || nx < FIG_NEED || ny <= 1 || px.length < nx * ny) return Math.max(0, ny);
+        float[] r = new float[nx], g = new float[nx], b = new float[nx];
+        for (int i = 0; i < nx; i++) {
+            r[i] = (px[i] >> 16) & 0xFF;
+            g[i] = (px[i] >> 8) & 0xFF;
+            b[i] = px[i] & 0xFF;
+        }
+        int[] sr = new int[nx], sg = new int[nx], sb = new int[nx];
+        int run = 0;
+        for (int j = 1; j < ny; j++) {
+            for (int i = 0; i < nx; i++) {
+                int c = px[j * nx + i];
+                sr[i] = (c >> 16) & 0xFF;
+                sg[i] = (c >> 8) & 0xFF;
+                sb[i] = c & 0xFF;
+            }
+            java.util.Arrays.sort(sr);
+            java.util.Arrays.sort(sg);
+            java.util.Arrays.sort(sb);
+            float mr = sr[nx / 2], mg = sg[nx / 2], mb = sb[nx / 2];
+            int side = 0, most = 0;
+            for (int i = 0; i < nx; i++) {
+                int c = px[j * nx + i];
+                boolean column = unlike(c, r[i], g[i], b[i]) > FIG_UNLIKE, row = unlike(c, mr, mg, mb) > FIG_UNLIKE;
+                if (column && row) {
+                    most = Math.max(most, ++side);
+                    continue;
+                }
+                side = 0;
+                // wall: its column follows it (at once where the column's colour was out of date)
+                float q = column ? 1f : 0.25f;
+                r[i] += (((c >> 16) & 0xFF) - r[i]) * q;
+                g[i] += (((c >> 8) & 0xFF) - g[i]) * q;
+                b[i] += ((c & 0xFF) - b[i]) * q;
+            }
+            if (most < FIG_NEED) run = 0;
+            else if (++run >= FIG_RUN) return j - FIG_RUN + 1;
+        }
+        return ny;
+    }
+
+    /**
+     * Where the people begin down a sofa picture (the top of their heads), a fraction of its height: the picture read in
+     * FIG_NY rows of FIG_NX places (each the mean of the pixels across it: a speck or a hairline crack is nothing). 1 when
+     * nothing stands on its wall as far down as it is looked at, or it cannot be read (let go, or held by the graphics chip).
+     */
+    static float figuresTop(Bitmap p) {
+        if (p == null || p.isRecycled()) return 1f;
+        int pw = p.getWidth(), ph = p.getHeight();
+        int l = Math.round(FIG_X0 * pw), span = Math.round(FIG_X1 * pw) - l;
+        if (span < FIG_NX || ph < FIG_NY) return 1f;
+        int[] row = new int[span], grid = new int[FIG_NX * FIG_NY];
+        try {
+            for (int j = 0; j < FIG_NY; j++) {
+                int y = Math.min(ph - 1, Math.round((FIG_Y0 + (FIG_Y1 - FIG_Y0) * j / (FIG_NY - 1)) * ph));
+                p.getPixels(row, 0, span, l, y, span, 1);
+                for (int i = 0; i < FIG_NX; i++) {
+                    int a = i * span / FIG_NX, z = Math.max(a + 1, (i + 1) * span / FIG_NX), n = z - a;
+                    int tr = 0, tg = 0, tb = 0;
+                    for (int x = a; x < z; x++) {
+                        tr += (row[x] >> 16) & 0xFF;
+                        tg += (row[x] >> 8) & 0xFF;
+                        tb += row[x] & 0xFF;
+                    }
+                    grid[j * FIG_NX + i] = 0xFF000000 | (tr / n) << 16 | (tg / n) << 8 | (tb / n);
+                }
+            }
+        } catch (RuntimeException e) {
+            return 1f;
+        }
+        int at = figuresRow(grid, FIG_NX, FIG_NY);
+        return at >= FIG_NY ? 1f : FIG_Y0 + (FIG_Y1 - FIG_Y0) * at / (FIG_NY - 1);
+    }
+
+    /**
+     * Pure: the sofa's words fitted above people whose heads begin at top (a fraction of the picture): {their scale, their
+     * block's top}. As the reference has them when they clear the heads already; moved up when that is enough; then made
+     * smaller as well, from as high as they may go. With less room than their smallest takes they stay as the reference
+     * has them (whatever was measured is in their way wherever they go).
+     */
+    static float[] sofaFit(float top) {
+        float foot = top - SOFA_CLEAR, block = WORDS_FOOT - WORDS_TOP;
+        if (!(foot < WORDS_FOOT)) return SOFA_AS_IS.clone();
+        float k = (foot - SOFA_HIGH) / block;
+        if (k < SOFA_SMALL) return SOFA_AS_IS.clone();
+        return k >= 1f ? new float[]{1f, foot - block} : new float[]{k, SOFA_HIGH};
+    }
+
+    /**
+     * The sofa's words' fit over a game's picture: measured once a picture the service drew (the household's own pictures
+     * have their words where the pictures had them), and kept for the moment made when the picture is gone.
+     */
+    static float[] sofaFit(Data d) {
+        if (!d.drawn) return SOFA_AS_IS;
+        if (d.plate != null && !d.plate.isRecycled() && (d.fit == null || d.fitFor != d.plate)) {
+            d.fit = sofaFit(figuresTop(d.plate));
+            d.fitFor = d.plate;
+        }
+        return d.fit != null ? d.fit : SOFA_AS_IS;
     }
 
     /** A crest in its own colours fitted in bw by bh about cx, standing on foot (the sofa picture's crests share one line). */
@@ -3375,6 +3540,7 @@ public final class MatchdayPoster {
         o.plateW = o.people ? d.plate.getWidth() : d.plateW;
         o.plateH = o.people ? d.plate.getHeight() : d.plateH;
         o.keep = d.keep == null ? null : d.keep.clone();
+        o.fit = d.fit == null ? null : d.fit.clone();
         return o;
     }
 }

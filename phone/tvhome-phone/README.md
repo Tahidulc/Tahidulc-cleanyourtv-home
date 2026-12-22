@@ -1056,6 +1056,8 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 
 **Steady scoreboard (6.10).** The board no longer flickers away in false replays: the channel's own scoreboard must be gone 3 s before it goes, and a channel where it keeps flipping is left alone for 10 minutes.
 
+**Sofa posters fitted to the poster service's pictures (6.13).** The poster service draws its people as high in the picture as it likes; in its first live sofa picture the day's line ran through the players' hair. Over a picture the service drew, the app now measures where the people begin and fits the sofa's words into the wall above their heads (moved up, and made smaller when that is not enough), at kick-off, half time and full time, on the poster, the Coming up panel and the card. A picture with room already is drawn exactly as before; your own pictures keep their words where they had them. To use the service's pictures, paste its list's address under Scoreboard, Poster artwork: it is sent to your TVs.
+
 **A clearer channel logo on posters (6.12).** On a poster with a light wall (the sofa look, the split panels) the channel's logo is drawn see-through with no dark box behind it, its light lettering turned dark so it reads, and larger. A crest whose figure and shield are both light (Aston Villa's) is no longer drawn as an empty shield in the one-colour crest styles.
 
 **Poster looks (6.11).** Eleven poster looks for Coming up and the match card, with Auto. A game's own artwork is drawn whole with live lettering on top, the same picture before kick-off, at half time and at full time; without artwork the looks are built from real photos, the collage last, never plain crests.
