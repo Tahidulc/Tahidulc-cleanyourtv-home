@@ -159,8 +159,17 @@ public final class Sources {
         }
         if (!replaced) all.add(e);
         save(c, all);
-        // Another account now: what the old one's provider said of it (its date, its connections) is not this one's.
-        if (another) prefs(c).edit().remove("info." + id).apply();
+        if (another) {
+            // Another account now: what the old one's provider said of it (its date, its connections) is not this one's.
+            prefs(c).edit().remove("info." + id).apply();
+            // The order the family arranged names it by its key: by its new one from now on.
+            List<String> order = arranged(c);
+            int at = order == null ? -1 : order.indexOf(syncKey(old.source));
+            if (at >= 0) {
+                order.set(at, syncKey(s));
+                setArranged(c, order);
+            }
+        }
         // The family's other devices get it at the next sync, in a few seconds (sync.LiveSync).
         com.gathin.tvhomephone.sync.SyncStartup.soon();
         return e;
@@ -203,7 +212,7 @@ public final class Sources {
     }
 
     /** Pure: earlier names tidied: each once, the newest last, never the name it has now, at most WAS_MAX. */
-    static List<String> earlier(List<String> names, String now) {
+    public static List<String> earlier(List<String> names, String now) {
         List<String> out = new ArrayList<>();
         for (String n : names) {
             if (n == null || n.isEmpty() || n.equals(now)) continue;

@@ -3,6 +3,7 @@ package com.gathin.homefieldtv.sync;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.gathin.broadcast.PlaylistOrder;
 import com.gathin.homefieldtv.engine.Catalog;
 import com.gathin.homefieldtv.engine.Library;
 import com.gathin.homefieldtv.engine.RecentChannels;
@@ -148,7 +149,10 @@ public final class TvLiveSync {
         switch (type) {
             case PLAYLIST: {
                 Map<String, JSONObject> out = new LinkedHashMap<>();
-                for (Sources.Entry e : Sources.list(c)) if (shared(e.source)) out.put(keyOf(e.source), playlistData(e.name, e.source));
+                for (Sources.Entry e : Sources.list(c)) if (shared(e.source)) out.put(keyOf(e.source), playlistData(e.name, e.source, e.was));
+                // The order the family put them in, once someone has (here by hand, or the family's taken here).
+                List<String> order = Sources.arranged(c);
+                if (order != null) out.put(ORDER, orderData(order));
                 return out;
             }
             case LIVEFAV: return listItem(c, LIVEFAV, Library.get(c).favourites(), FAVS_MAX);
@@ -173,6 +177,70 @@ public final class TvLiveSync {
             // plain values
         }
         return d;
+    }
+
+    /**
+     * Pure: as above, with the keys the playlist had before its address or username was changed (was: none leaves the
+     * data as it always was). A device that still has it under one of those changes its own where it is, so the
+     * channels' favourites, order and history stay with it (applyPlaylists).
+     */
+    static JSONObject playlistData(String name, Source s, List<String> was) {
+        JSONObject d = playlistData(name, s);
+        try {
+            if (was != null && !was.isEmpty()) d.put("was", new JSONArray(was));
+        } catch (JSONException ignored) {
+            // plain values
+        }
+        return d;
+    }
+
+    /** Pure: the earlier keys an item's data carries (only keys: anything else is left out). */
+    static List<String> wasOf(JSONObject d) {
+        List<String> out = new ArrayList<>();
+        JSONArray a = d == null ? null : d.optJSONArray("was");
+        for (int i = 0; a != null && i < a.length() && out.size() < 12; i++) {
+            String k = a.optString(i);
+            if (k.startsWith("pl:") && k.length() <= 40 && !out.contains(k)) out.add(k);
+        }
+        return out;
+    }
+
+    /**
+     * The family's order of the playlists: one item of the playlists' own type under this key, its data
+     * {"order": [the playlists' keys]}. A build from before it leaves it alone (it describes no playlist).
+     */
+    static final String ORDER = "order";
+
+    /** Pure: the order's item data. */
+    static JSONObject orderData(List<String> keys) {
+        JSONObject d = new JSONObject();
+        try {
+            d.put("order", new JSONArray(keys));
+        } catch (JSONException ignored) {
+            // plain values
+        }
+        return d;
+    }
+
+    /** Pure: the order an item's data gives (the playlists' keys), or null when it gives none. */
+    static List<String> orderOf(JSONObject d) {
+        JSONArray a = d == null ? null : d.optJSONArray("order");
+        if (a == null) return null;
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < a.length() && out.size() < 64; i++) {
+            String k = a.optString(i);
+            if (k.startsWith("pl:") && !out.contains(k)) out.add(k);
+        }
+        return out;
+    }
+
+    /** Pure: the playlist here that an item's earlier keys name (the newest of them first), of the same kind; null for none. */
+    static Sources.Entry earlier(Map<String, Sources.Entry> here, List<String> was, String kind) {
+        for (int i = was.size() - 1; i >= 0; i--) {
+            Sources.Entry e = here.get(was.get(i));
+            if (e != null && e.source.type.equals(kind)) return e;
+        }
+        return null;
     }
 
     /** Pure: the playlist an item's data describes. */
@@ -386,6 +454,8 @@ public final class TvLiveSync {
                 String key = id.substring(type.length() + 1);
                 // Another profile's items are left as they are: only the profile in use's go out.
                 if (mine.containsKey(key) || !inSpace(type, key, tag)) continue;
+                // (The family's order of the playlists is never taken away: it is only ever replaced.)
+                if (PLAYLIST.equals(type) && ORDER.equals(key)) continue;
                 if (SyncItems.get(c, type, key) != null) SyncItems.delete(c, type, key);
                 ed.remove(id);
             }
@@ -442,9 +512,10 @@ public final class TvLiveSync {
     private static void applyPlaylists(Context c, List<JSONObject> items, boolean fresh) {
         Map<String, Sources.Entry> here = new HashMap<>();
         for (Sources.Entry e : Sources.list(c)) here.put(keyOf(e.source), e);
-        boolean changed = false;
+        boolean changed = renamed(c, items, here);
         for (JSONObject it : items) {
             String key = it.optString("key");
+            if (ORDER.equals(key)) continue;
             Sources.Entry e = here.get(key);
             if (it.optBoolean("deleted")) {
                 // The first time, one this TV still has stays (and goes out to the others).
@@ -461,11 +532,13 @@ public final class TvLiveSync {
             if (e == null) {
                 Sources.put(c, null, d.optString("name"), s);
                 changed = true;
-            } else if (!playlistData(e.name, e.source).toString().equals(playlistData(d.optString("name"), s).toString())) {
-                Sources.put(c, e.id, d.optString("name"), s);
+            } else if (!playlistData(e.name, e.source, e.was).toString()
+                    .equals(playlistData(d.optString("name"), s, Sources.earlier(wasOf(d), key)).toString())) {
+                Sources.put(c, e.id, d.optString("name"), s, wasOf(d));
                 changed = true;
             }
         }
+        ordered(c, items);
         if (!changed) return;
         Runnable r = refresh;
         if (r != null) {
@@ -474,6 +547,51 @@ public final class TvLiveSync {
         }
         Library.get(c).refresh(null);
         Catalog.get(c).refresh(true);
+    }
+
+    /**
+     * A playlist whose address or username was changed on another device comes under a new key, with the keys it had
+     * before (was): the one here is changed where it is, under the id it has (so its channels keep their keys, and
+     * with them their favourites, order, history and reminders), before the old key's tombstone is met. here is kept
+     * in step. True when one was.
+     */
+    private static boolean renamed(Context c, List<JSONObject> items, Map<String, Sources.Entry> here) {
+        boolean any = false;
+        for (JSONObject it : items) {
+            String key = it.optString("key");
+            JSONObject d = it.optJSONObject("data");
+            if (it.optBoolean("deleted") || d == null || ORDER.equals(key) || here.containsKey(key)) continue;
+            Source s = sourceOf(d);
+            if (!shared(s) || !s.usable() || !key.equals(keyOf(s))) continue;
+            List<String> was = wasOf(d);
+            Sources.Entry old = earlier(here, was, s.type);
+            if (old == null) continue;
+            here.remove(keyOf(old.source));
+            here.put(key, Sources.put(c, old.id, d.optString("name"), s, was));
+            any = true;
+        }
+        return any;
+    }
+
+    /**
+     * The family's order taken, once every playlist is as the family has it: this TV's playlists put in it (one only
+     * this TV has stays where it is), and kept as the order this TV sends, so it is not sent back as a change.
+     * Only how they are listed changes: nothing is read again for it.
+     */
+    private static void ordered(Context c, List<JSONObject> items) {
+        for (JSONObject it : items) {
+            if (!ORDER.equals(it.optString("key")) || it.optBoolean("deleted")) continue;
+            List<String> want = orderOf(it.optJSONObject("data"));
+            if (want == null) continue;
+            List<String> ids = new ArrayList<>();
+            Map<String, String> keys = new HashMap<>();
+            for (Sources.Entry e : Sources.list(c)) {
+                ids.add(e.id);
+                keys.put(e.id, keyOf(e.source));
+            }
+            Sources.arrange(c, PlaylistOrder.arranged(ids, keys, want));
+            if (!want.equals(Sources.arranged(c))) Sources.setArranged(c, want);
+        }
     }
 
     /** The family's list as this TV's channel keys (those of playlists not on this TV left out); null for none. */

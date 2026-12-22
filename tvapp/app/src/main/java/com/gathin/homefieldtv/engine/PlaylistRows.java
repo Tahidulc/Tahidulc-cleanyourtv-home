@@ -35,15 +35,41 @@ public final class PlaylistRows {
     public static List<CategorySet.Entry> of(Context c, String page) {
         Catalog cat = Catalog.get(c);
         List<VodRows.Cat> all = new ArrayList<>();
+        // One playlist's categories after another's, in the order the family lists the playlists (Settings › Playlists):
+        // the catalogue keeps them in the order the playlists were added, so moving one makes nothing again.
+        List<Sources.Entry> listed = Sources.list(c);
+        java.util.Map<String, Integer> place = new java.util.HashMap<>();
+        for (int i = 0; i < listed.size(); i++) place.put(listed.get(i).id, i);
         for (int pass = 0; pass < 2; pass++) {
             boolean series = pass == 1;
+            List<VodRows.Cat> part = new ArrayList<>();
             for (Catalog.Category k : cat.playlistCategories(series)) {
-                Sources.Entry src = Sources.get(c, k.playlist);
-                all.add(new VodRows.Cat(k.playlist, src == null ? k.playlist : src.name, k.name, series, k.count));
+                Integer at = place.get(k.playlist);
+                part.add(new VodRows.Cat(k.playlist, at == null ? k.playlist : listed.get(at).name, k.name, series, k.count));
             }
+            all.addAll(inOrder(part, place));
         }
         Set<String> locked = Parental.hasPin(c) && !Parental.open() ? Parental.lockedGroups(c) : java.util.Collections.emptySet();
         return of(page, VodRows.shown(all, name -> Categories.isHidden(c, name) || locked.contains(name)));
+    }
+
+    /**
+     * Pure: the categories with each playlist's together, the playlists in the family's order (place: a playlist's id to
+     * where it is listed; one not listed last), each playlist's own as they came. The very list when it already is.
+     */
+    static List<VodRows.Cat> inOrder(List<VodRows.Cat> cats, java.util.Map<String, Integer> place) {
+        boolean sorted = true;
+        for (int i = 1; i < cats.size() && sorted; i++) sorted = rank(place, cats.get(i - 1)) <= rank(place, cats.get(i));
+        if (sorted) return cats;
+        List<VodRows.Cat> out = new ArrayList<>(cats);
+        // (List.sort keeps equal ones as they were: a playlist's categories stay in its provider's order.)
+        out.sort((a, b) -> Integer.compare(rank(place, a), rank(place, b)));
+        return out;
+    }
+
+    private static int rank(java.util.Map<String, Integer> place, VodRows.Cat k) {
+        Integer at = place.get(k.playlist);
+        return at == null ? Integer.MAX_VALUE : at;
     }
 
     /** Pure: a page's rows from the categories that may show (VodRows.shown), the carousel first. */
