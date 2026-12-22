@@ -218,7 +218,8 @@ public final class PosterPops {
         String between = kickoff ? " v " : " " + home + "–" + away + " ";
         String hn = clean(homeName), an = clean(awayName), hc = clean(homeCode), ac = clean(awayCode);
         w.main = (hn.isEmpty() ? hc : hn) + between + (an.isEmpty() ? ac : an);
-        w.brief = (hc.isEmpty() ? hn : hc) + between + (ac.isEmpty() ? an : ac);
+        // a side with no code of its own: its three letters, as its kit's tag has them
+        w.brief = (hc.isEmpty() ? BroadcastData.shortOf("", hn) : hc) + between + (ac.isEmpty() ? BroadcastData.shortOf("", an) : ac);
         w.chip = p.goal ? "GOAL" : p.headline;
         w.sub = p.goal ? LivePopUpPlates.scorerLine(scorer, mark, minute) : clean(compName);
         return w;
@@ -230,6 +231,12 @@ public final class PosterPops {
 
     // ---- the card (off the main thread) ---------------------------------------------------------------------------------
 
+    /** The least the line beside the chip is shrunk to on a narrow card (then cut, an ellipsis at its end). */
+    static final float SUB_LEAST = 0.74f;
+    /** The names are kept while they fit at this much of their size (else the codes); the least the line is shrunk to. */
+    static final float NAMES_LEAST = 0.78f, MAIN_LEAST = 0.5f;
+    /** A line shrunk to its room is lettered a hair under it, so that rounding never cuts it. */
+    static final float SNUG = 0.985f;
     /** The card's ground and its lettering: the app's dark glass, white, the chip in the accent handed in. */
     static final int GROUND = 0xFF0E1222, INK = 0xFFFFFFFF, SOFT = 0xE6FFFFFF, RIM = 0x59FFFFFF, CHIP_INK = 0xFF0E1222;
 
@@ -274,15 +281,21 @@ public final class PosterPops {
         float pad = band * 0.2f, room = cw - 2f * pad;
         TextPaint big = text(bold, band * 0.36f, INK);
         big.setTextAlign(Paint.Align.CENTER);
-        String main = big.measureText(w.main) <= room ? w.main : w.brief;
+        // the names where they fit, a little smaller if that is all it takes; else the codes; either lettered smaller
+        // still on a narrow card, and only then cut (the score is what the line is there for)
+        float full = big.getTextSize(), wide = big.measureText(w.main);
+        String main = w.main;
+        if (wide > room && wide * NAMES_LEAST > room && !w.brief.isEmpty()) main = w.brief;
         float need = big.measureText(main);
-        // codes still too long for a narrow card: lettered smaller, never cut (the score is what it is there for)
-        if (need > room && need > 0f) big.setTextSize(Math.max(band * 0.2f, big.getTextSize() * room / need));
-        cv.drawText(main, cw / 2f, ph + band * 0.47f, big);
+        if (need > room && need > 0f) big.setTextSize(Math.max(full * MAIN_LEAST, full * SNUG * room / need));
+        cv.drawText(fit(big, main, room), cw / 2f, ph + band * 0.47f, big);
         TextPaint chipP = text(bold, band * 0.17f, CHIP_INK), subP = text(semi, band * 0.2f, SOFT);
         chipP.setLetterSpacing(0.06f);
         float chipPad = band * 0.1f, chipW = w.chip.isEmpty() ? 0f : chipP.measureText(w.chip) + 2f * chipPad, between = w.chip.isEmpty() ? 0f : band * 0.1f;
-        String sub = fit(subP, w.sub, room - chipW - between);
+        // the line beside the chip (the scorer, the competition): lettered a little smaller on a narrow card before it is cut
+        float subRoom = room - chipW - between, subNeed = subP.measureText(w.sub == null ? "" : w.sub);
+        if (subNeed > subRoom && subRoom > 0f) subP.setTextSize(subP.getTextSize() * Math.max(SUB_LEAST, SNUG * subRoom / subNeed));
+        String sub = fit(subP, w.sub, subRoom);
         float subW = subP.measureText(sub), total = chipW + (sub.isEmpty() ? 0f : between + subW);
         float x = (cw - total) / 2f, base = ph + band * 0.8f, chipH = band * 0.27f;
         if (chipW > 0f) {

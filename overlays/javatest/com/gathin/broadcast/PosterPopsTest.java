@@ -174,8 +174,8 @@ public class PosterPopsTest {
         assertEquals("NOR 1–1 HAR", s.brief);
         PosterPops.Words f = PosterPops.words("full", "Northgate", "Harbourside", "", "", 3, 1, "", "", "", "");
         assertEquals("FULL TIME", f.chip);
-        // no codes: the names in their place; no competition: nothing beside the chip
-        assertEquals("Northgate 3–1 Harbourside", f.brief);
+        // no codes: each side's three letters (as its kit's tag has them); no competition: nothing beside the chip
+        assertEquals("NOR 3–1 HAR", f.brief);
         assertEquals("", f.sub);
         // a score not known: the fixture
         assertEquals("NOR v HAR", PosterPops.words("second", null, null, "NOR", "HAR", -1, -1, null, null, null, null).main);

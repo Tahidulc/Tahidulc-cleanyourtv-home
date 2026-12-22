@@ -366,6 +366,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         statsRun = new BoardStatsRun(tv, statsHost);
         addView(statsRun.view, new LayoutParams(1, 1));
         posters = new com.gathin.broadcast.FixturePosters.Run(tv);
+        pops = new com.gathin.broadcast.PosterPops.Run(tv, false);
         // Before kick-off: the strip of match facts under the board, behind it (BoardPreKick)
         preKick = new BoardPreKick(tv);
         addView(preKick.strip, new LayoutParams(1, 1));
@@ -868,6 +869,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         previewStop(false);
         endPoster();
         posters.gone();
+        pops.gone();
         cardGone();
         lastSummary = null;
         preKick.reset();
@@ -2437,7 +2439,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         shown.add(key);
         Context c = getContext();
-        String popStyle = BoardPrefs.popupStyle(c);
+        String chosen = BoardPrefs.popupStyle(c);
+        // the card poster as the pop-up (PosterPops): its picture made ahead; when it is not ready, the Classic style plays instead
+        boolean poster = com.gathin.broadcast.PosterPops.isPoster(chosen);
+        if (poster && posterPopup(g, kind, score, scorer, minute)) return;
+        String popStyle = poster ? com.gathin.broadcast.PopLooks.CLASSIC : chosen;
         if (com.gathin.broadcast.LivePopUpPlates.plateFor(popStyle, com.gathin.broadcast.LivePopUpPlates.FOOTBALL) != null) {
             // one of the live plates (the diagonal banner, the trophy goal alert): drawn here, at the family's pop-up place
             platePopup(g, kind, score, scorer, minute, popStyle);
@@ -2673,12 +2679,76 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 Exec.trouble(e);
             }
             Bitmap got = made;
-            Exec.main(() -> plateReady(got, id, kind, a.scoring, scorer, minute, still, 0));
+            Exec.main(() -> plateReady(got, id, kind, a.scoring, scorer, minute, still, 0, false));
         });
     }
 
-    /** A plate made: shown when nothing else is up (waited for a few seconds while something is), else let go. */
-    private void plateReady(Bitmap got, String id, String kind, int side, String scorer, String minute, boolean still, int tries) {
+    // ---- the card poster's looks as pop-ups (PosterPops) -----------------------------------------------------------------
+
+    /** The game's poster as a pop-up card's picture, made ahead (popTick) while a poster style is the pop-up style. */
+    private final com.gathin.broadcast.PosterPops.Run pops;
+
+    /**
+     * Each second: the picture of the game's poster made ahead for the pop-ups (from FixturePosters.BUILD_MS before
+     * kick-off, kept all game), only while one of the card poster's looks is the pop-up style and the board is on; made
+     * off the main thread, in that look with the card reveal's fallbacks, at the Pop-up size the menu has.
+     */
+    private void popTick(long now) {
+        Context c = getContext();
+        Game g = game;
+        String look = com.gathin.broadcast.PosterPops.look(BoardPrefs.popupStyle(c));
+        if (g == null || g.id == null || look == null || !BoardPrefs.on(c)) {
+            pops.tick(null, false, 0, 0, 1f, now);
+            return;
+        }
+        com.gathin.broadcast.FixturePosters.Inputs in = com.gathin.broadcast.FixturePosters.buildDue(g.state == Game.PRE, g.kickoff - now)
+                ? posterInputs(g, look, true) : null;
+        pops.tick(in, true, getWidth(), getHeight(), com.gathin.broadcast.PosterPops.scale(BoardPrefs.notifySize(c)), now);
+    }
+
+    /**
+     * A moment's pop-up as the card poster (the pop-up style one of PosterPops'): the picture made ahead for the game,
+     * whole, with what the moment says in the band under it (the fixture at kick-off; the new score, the scorer and his
+     * minute after a goal), composed off the main thread (a copy and a few lines) and shown as the live plates are
+     * (plateReady: the same waiting for another pop-up, sounds, time up and Back). False when the picture is not ready,
+     * or the card has no room clear of the board: the caller plays the Classic style instead.
+     */
+    private boolean posterPopup(Game g, String kind, int[] score, String scorer, String minute) {
+        Context c = getContext();
+        int sw = getWidth(), sh = getHeight();
+        com.gathin.broadcast.PosterPops.Still s = pops.ready(g.id);
+        if (s == null || sw <= 0 || sh <= 0) return false;
+        int[] box = com.gathin.broadcast.PosterPops.fit(BoardPrefs.notifyPlace(c, boardAtTop()), s.aspect(), sw, sh, boardRect.left, boardRect.top,
+                boardRect.width(), boardRect.height(), com.gathin.broadcast.PosterPops.scale(BoardPrefs.notifySize(c)), false);
+        if (box == null) return false;
+        // the goal as the plates read it: the side that scored, the scorer, his mark and minute
+        com.gathin.broadcast.LivePopUps.Ask a = plateAsk(g, kind, score, scorer, minute, "", goalInfo, "", "", "");
+        com.gathin.broadcast.PosterPops.Words w = com.gathin.broadcast.PosterPops.words(kind, a.homeName, a.awayName, a.homeCode, a.awayCode,
+                a.homeGoals, a.awayGoals, a.scorer, a.mark, a.minute, a.compName);
+        Bitmap picture = s.picture;
+        String id = g.id;
+        boolean still = Motion.light();
+        int accent = Dark.ACCENT;
+        plateMaking = true;
+        plateMakingAt = SystemClock.uptimeMillis();
+        Exec.io(() -> {
+            Bitmap made = null;
+            try {
+                made = com.gathin.broadcast.PosterPops.compose(c, picture, w, box[2], box[3], box[4], accent);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                Exec.trouble(e);
+            }
+            Bitmap got = made;
+            Exec.main(() -> plateReady(got, id, kind, a.scoring, scorer, minute, still, 0, true));
+        });
+        return true;
+    }
+
+    /**
+     * A plate made (poster: the card poster's, placed by its own rules): shown when nothing else is up (waited for a few
+     * seconds while something is), else let go.
+     */
+    private void plateReady(Bitmap got, String id, String kind, int side, String scorer, String minute, boolean still, int tries, boolean poster) {
         boolean wanted = started && game != null && id != null && id.equals(game.id) && BoardPrefs.on(getContext()) && !covered;
         if (got == null || !wanted) {
             plateMaking = false;
@@ -2688,7 +2758,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         if (plateBlocked() || plateOn()) {
             if (tries < PLATE_TRIES) {
-                h.postDelayed(() -> plateReady(got, id, kind, side, scorer, minute, still, tries + 1), PLATE_WAIT_MS);
+                h.postDelayed(() -> plateReady(got, id, kind, side, scorer, minute, still, tries + 1, poster), PLATE_WAIT_MS);
                 return;
             }
             plateMaking = false;
@@ -2696,18 +2766,26 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return;
         }
         plateMaking = false;
-        showPlate(got, kind, still);
+        showPlate(got, kind, still, poster);
     }
 
-    /** The plate up at the family's pop-up place for the board where it is (PopUps.at: clear of it), under the menu. */
-    private void showPlate(Bitmap got, String kind, boolean still) {
+    /**
+     * The plate up at the family's pop-up place for the board where it is (PopUps.at: clear of it), under the menu; the
+     * card poster's by its own rules (PosterPops.at: a tall card's, the board as it stands now), let go if the board has
+     * since moved to where it has no room.
+     */
+    private void showPlate(Bitmap got, String kind, boolean still, boolean poster) {
         int sw = getWidth(), sh = getHeight();
-        if (sw <= 0 || sh <= 0) {
+        String place = BoardPrefs.notifyPlace(getContext(), boardAtTop());
+        int[] at = sw <= 0 || sh <= 0 ? null
+                : poster ? com.gathin.broadcast.PosterPops.at(place, sw, sh, boardRect.left, boardRect.top, boardRect.width(), boardRect.height(),
+                        got.getWidth(), got.getHeight())
+                : com.gathin.broadcast.LivePopUpPlates.place(place, sw, sh, boardRect.left, boardRect.top, boardRect.width(), boardRect.height(),
+                        got.getWidth(), got.getHeight());
+        if (at == null) {
             got.recycle();
             return;
         }
-        int[] at = com.gathin.broadcast.LivePopUpPlates.place(BoardPrefs.notifyPlace(getContext(), boardAtTop()), sw, sh, boardRect.left,
-                boardRect.top, boardRect.width(), boardRect.height(), got.getWidth(), got.getHeight());
         drop.fold(null);
         Context c = getContext();
         com.gathin.broadcast.LivePopUpView.Sound sound = in -> {
@@ -4530,6 +4608,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         } catch (RuntimeException e) {
             // never the board's own second: the classic card at the moment
             posters.gone();
+        }
+        try {
+            popTick(now);
+        } catch (RuntimeException e) {
+            // nor the pop-ups' picture: the Classic style at the moment
+            pops.gone();
         }
         try {
             statsRun.tick(now);

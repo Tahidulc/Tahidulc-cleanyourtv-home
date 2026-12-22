@@ -1043,6 +1043,7 @@ final class ScoreOverlay implements ScoreBoard.Source {
     public void shown(Game g, long screenNow) {
         if (started) intro.tick(g, screenNow);
         if (started) intro.warmPlates(g);
+        if (started) intro.posterTick(g);
     }
 
     @Override
