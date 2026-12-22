@@ -830,8 +830,9 @@ final class Editorial extends View {
             // The remote's row whole; the next dimmed; one going up fades as it passes under the tab bar.
             float fade = top >= rowY - 1f ? 1f : Math.max(0f, Math.min(1f, (top + faded - rowY) / faded));
             if (fade <= 0.01f) continue;
+            if (Probe.off(Probe.ROWS)) continue;
             moving |= drawRow(c, rows.get(i), top, here, here ? 255 : DIM, Math.round(255 * fade));
-            if (here) drawInfo(c, top, Math.min(words, Math.round(255 * fade)));
+            if (here && !Probe.off(Probe.WORDS)) drawInfo(c, top, Math.min(words, Math.round(255 * fade)));
         }
         if (hero.isEmpty() && rows.isEmpty()) drawNote(c);
         if (cardsDrawn > 0 && missing == 0 && allPictures != null) {
@@ -894,6 +895,7 @@ final class Editorial extends View {
     /** One carousel card at (x, y); the remote's (here) with its words and View Details. */
     private void heroCard(Canvas c, Card card, float x, float y, float w, float h, boolean here, int alpha, int words) {
         heroDrawn++;
+        if (Probe.off(Probe.HERO)) return;
         float rad = Ui.f(HERO_R);
         float up = here ? Math.max(0f, Math.min(1.1f, heroLift.of(card))) : 0f;
         c.save();
@@ -908,7 +910,7 @@ final class Editorial extends View {
         else Shadows.under(c, r, rad, Look07.SH_HERO, k);
         c.translate(x, y);
         // The card in front, whole: its picture with its words' shade and its foot over it, in one draw.
-        boolean shaded = here && b != null && alpha >= 255 && Composed.able();
+        boolean shaded = here && b != null && alpha >= 255 && Composed.able() && !Probe.off(Probe.SHADE);
         if (b != null) {
             Paint p = shaders.paint(b, w, h, 0f);
             if (shaded) p = overHero.paint(b, p, heroShade(w, h));
@@ -953,7 +955,7 @@ final class Editorial extends View {
     private void heroOver(Canvas c, Card card, float w, float h, float up, int alpha, int words, boolean shadeToo) {
         float rad = Ui.f(HERO_R);
         float fadeEnd = w * 0.64f;
-        if (shadeToo) {
+        if (shadeToo && !Probe.off(Probe.SHADE)) {
             shade.setAlpha(alpha);
             foot.setAlpha(alpha);
             c.save();
@@ -966,7 +968,7 @@ final class Editorial extends View {
             c.restore();
         }
         heroWords(card);
-        int a = Math.min(alpha, words);
+        int a = Probe.off(Probe.WORDS) ? 0 : Math.min(alpha, words);
         if (a > 2) {
             float tx = Ui.f(64f), rise = Ui.f(14f) * (1f - a / 255f);
             // From the foot up: View Details, the story, the facts, the mark, what it is.
@@ -1207,6 +1209,13 @@ final class Editorial extends View {
             else Shadows.under(c, r, rad, spec, k);
         }
         c.translate(x, y);
+        if (Probe.off(Probe.CARDS)) {
+            fill.setColor(Palette.alpha(PosterArt.blank(card.name), a));
+            c.drawRoundRect(0, 0, w, h, rad, rad, fill);
+            cardsDrawn++;
+            c.restore();
+            return;
+        }
         // A key held: the backdrops of the cards the remote passes are not read (only those read already are drawn);
         // the one it lands on is, once it is let go.
         Bitmap wide = null;
@@ -1282,8 +1291,10 @@ final class Editorial extends View {
             c.restore();
             p.setAlpha(255);
         }
-        cardWords(c, card, w, h, g > 0.5f ? Math.round(a * Math.min(1f, (g - 0.5f) * 2f)) : 0, a, !footed, up);
-        marks(c, card, w, h, a);
+        if (!Probe.off(Probe.WORDS)) {
+            cardWords(c, card, w, h, g > 0.5f ? Math.round(a * Math.min(1f, (g - 0.5f) * 2f)) : 0, a, !footed, up);
+            marks(c, card, w, h, a);
+        }
         c.restore();
     }
 

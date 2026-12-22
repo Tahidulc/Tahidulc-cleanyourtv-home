@@ -117,6 +117,7 @@ public final class TvActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Probe.read(getIntent());
         // What the scoreboard has said is remembered from here (BoardOnce): a new start says what comes from now on.
         BoardOnce.clear();
         // The start timed (engine.StartClock): the refreshes wait for the first screen to be drawn. (Not in the JVM tests,
@@ -414,6 +415,7 @@ public final class TvActivity extends Activity {
 
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (Probe.read(intent)) Probe.redraw(getWindow().getDecorView());
         // Opened again from the TV's Home (Start on: Last channel plays it as the app comes back: onResume).
         // A reminder's card or the phone's channel brings its own channel instead.
         boolean own = intent == null || intent.hasExtra(ReminderCard.EXTRA_KEY) || intent.hasExtra(Cast.EXTRA_KEY)

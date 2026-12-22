@@ -1056,6 +1056,8 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 
 **Steady scoreboard (6.10).** The board no longer flickers away in false replays: the channel's own scoreboard must be gone 3 s before it goes, and a channel where it keeps flipping is left alone for 10 minutes.
 
+**A clearer channel logo on posters (6.12).** On a poster with a light wall (the sofa look, the split panels) the channel's logo is drawn see-through with no dark box behind it, its light lettering turned dark so it reads, and larger. A crest whose figure and shield are both light (Aston Villa's) is no longer drawn as an empty shield in the one-colour crest styles.
+
 **Poster looks (6.11).** Eleven poster looks for Coming up and the match card, with Auto. A game's own artwork is drawn whole with live lettering on top, the same picture before kick-off, at half time and at full time; without artwork the looks are built from real photos, the collage last, never plain crests.
 
 **The playlist's own categories.** Watch's Movies is every film category your IPTV playlist gives (Xtream's get_vod_categories, an M3U's group-title) in the provider's order and with its names, TV shows its series categories, and Discover Continue watching, My list and a mix of the two; Home's films and TV rows are the first of each. With several playlists, each category is named for its playlist. A category for adults (XXX, Adult, 18+) or one hidden from Live TV's groups never shows. TMDB only gives a title's pictures and words, found by its name and year as it is opened; a title plays from its playlist and from your TorBox, both listed under Play, and TorBox is looked in only for the title opened.

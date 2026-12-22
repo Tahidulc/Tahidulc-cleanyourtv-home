@@ -122,6 +122,69 @@ public class ComingUpRowsTest {
         assertTrue(new ComingUpRow(c, ComingUpTv.HOME_ROW, () -> { }).shown(both, ComingUp.COLLAGE, k).isEmpty());
     }
 
+    /**
+     * A panel keeps two bitmaps, its own and the remote's (5.01): moving along the row draws nothing once both are made,
+     * where to 5.00 every move drew two posters whole inside a frame (70 ms of it on the Streamer).
+     */
+    @Test public void aMoveAlongTheRowDrawsNothingOnceBothLooksAreKept() {
+        Context c = RuntimeEnvironment.getApplication();
+        Exec.inline = true;
+        long soon = System.currentTimeMillis() + 3_600_000L, now = System.currentTimeMillis();
+        float k = SportsScreen.COMING_K;
+        List<ComingUp.Panel> games = new ArrayList<>();
+        for (int i = 0; i < 7; i++) games.add(game("football:two-" + i, "Home " + i, "Away " + i, "HO" + i, "AW" + i, soon + i * 60_000L));
+        ComingUp.Panel a = games.get(0), b = games.get(1);
+        ComingUpRow row = new ComingUpRow(c, ComingUpTv.SPORTS_ROW, () -> { });
+        // The row as it opens: every panel's own, the remote's on the first.
+        Bitmap a0 = row.bitmap(a, ComingUp.COMPACT, k, false, now), b0 = row.bitmap(b, ComingUp.COMPACT, k, false, now);
+        assertNotNull(a0);
+        assertNotNull(b0);
+        assertEquals(2, row.draws);
+        Bitmap a1 = row.bitmap(a, ComingUp.COMPACT, k, true, now);
+        assertNotNull(a1);
+        assertTrue("the remote's is another bitmap", a1 != a0);
+        assertEquals(3, row.draws);
+        assertTrue("its own is kept beside it", !a0.isRecycled());
+        // At rest: the panel beside it made ready in the remote's look, once.
+        assertTrue(row.warm(b, ComingUp.COMPACT, k, now));
+        assertEquals(4, row.draws);
+        assertTrue("made already: nothing more", !row.warm(b, ComingUp.COMPACT, k, now));
+        Bitmap b1 = row.bitmap(b, ComingUp.COMPACT, k, true, now);
+        assertEquals(4, row.draws);
+        // The remote going right and back, again and again: the same four bitmaps, nothing drawn.
+        for (int i = 0; i < 6; i++) {
+            assertSame(a0, row.bitmap(a, ComingUp.COMPACT, k, false, now));
+            assertSame(b1, row.bitmap(b, ComingUp.COMPACT, k, true, now));
+            assertSame(a1, row.bitmap(a, ComingUp.COMPACT, k, true, now));
+            assertSame(b0, row.bitmap(b, ComingUp.COMPACT, k, false, now));
+        }
+        assertEquals("a move draws nothing", 4, row.draws);
+        // A reminder set on one: both of its bitmaps drawn again, the other game's let be.
+        row.changed(a);
+        assertTrue(row.bitmap(a, ComingUp.COMPACT, k, false, now) != null && row.bitmap(a, ComingUp.COMPACT, k, true, now) != null);
+        assertEquals(6, row.draws);
+        assertSame(b1, row.bitmap(b, ComingUp.COMPACT, k, true, now));
+        assertEquals(6, row.draws);
+        // Only a few of the remote's are kept: along a long row the oldest goes (its own bitmap stays), drawn again if
+        // the remote comes back to it.
+        for (ComingUp.Panel p : games) row.bitmap(p, ComingUp.COMPACT, k, false, now);
+        int before = row.draws;
+        Bitmap first = row.bitmap(games.get(2), ComingUp.COMPACT, k, true, now);
+        for (int i = 3; i < 3 + ComingUpRow.LIT_KEPT; i++) row.bitmap(games.get(i), ComingUp.COMPACT, k, true, now);
+        assertEquals(before + 1 + ComingUpRow.LIT_KEPT, row.draws);
+        assertTrue("the oldest of the remote's let go", first.isRecycled());
+        assertTrue("its own kept", !row.bitmap(games.get(2), ComingUp.COMPACT, k, false, now).isRecycled());
+        assertEquals("(and not drawn again for that)", before + 1 + ComingUpRow.LIT_KEPT, row.draws);
+        // A game gone from the list: both of its bitmaps go.
+        Bitmap own = row.bitmap(games.get(6), ComingUp.COMPACT, k, false, now), lit = row.bitmap(games.get(6), ComingUp.COMPACT, k, true, now);
+        List<String> keys = new ArrayList<>();
+        for (int i = 0; i < 6; i++) keys.add(games.get(i).key);
+        row.keepOnly(keys);
+        assertTrue(own.isRecycled() && lit.isRecycled());
+        assertTrue("the others kept", !row.bitmap(games.get(5), ComingUp.COMPACT, k, false, now).isRecycled());
+        row.forget();
+    }
+
     // ---- previews ------------------------------------------------------------------------------------------------------
 
     /** The players of the preview's pics folder: file, eyes (cx, cy, eye distance) as measured. */

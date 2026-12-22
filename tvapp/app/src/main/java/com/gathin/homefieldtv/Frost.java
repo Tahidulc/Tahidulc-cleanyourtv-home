@@ -79,7 +79,7 @@ final class Frost {
     void draw(Canvas c, RectF r, float radius, float alpha) {
         int a = Math.round(255 * Math.max(0f, Math.min(1f, alpha)));
         if (a <= 0) return;
-        if (Motion.light()) {
+        if (Motion.light() || Probe.off(Probe.GLASS)) {
             // Light: one flat fill, no shadow, nothing sampled from the ground, no lit top or ring (one pass, not four).
             int colour = kind == Look07.GLASS ? Look07.MAT_TOP[Look07.GLASS] : Palette.over(Ground.flat(), Look07.MAT_TOP[kind]) | 0xFF000000;
             tinted.setColor(colour);

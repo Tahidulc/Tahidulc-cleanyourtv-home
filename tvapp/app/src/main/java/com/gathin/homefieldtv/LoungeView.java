@@ -436,8 +436,8 @@ final class LoungeView extends View {
         c.save();
         c.clipRect(Ui.f(PANEL_L), Ui.f(CLIP_T), Ui.f(PANEL_R), Ui.f(PANEL_B));
         float up = rise.value();
-        drawSpot(c, -up);
-        for (int w = RESUME; w <= RECS; w++) if (!list(w).isEmpty()) drawRow(c, w, -up);
+        if (!Probe.off(Probe.HERO)) drawSpot(c, -up);
+        for (int w = RESUME; w <= RECS; w++) if (!list(w).isEmpty() && !Probe.off(Probe.ROWS)) drawRow(c, w, -up);
         c.restore();
         // At the panel's top, the rows rising out of sight fade into it (a strip, only while the page has risen).
         if (up > 1f) {
@@ -909,7 +909,8 @@ final class LoungeView extends View {
     /**
      * The ground and the panel under the page, their own view: the deep dark gradient over the screen, the panel's frame
      * and its graphite glass (a flat gradient and a 1 px highlight along its top), drawn once and never again as the
-     * remote moves (nothing over it is translucent across the screen).
+     * remote moves (nothing over it is translucent across the screen): a hardware layer, so the graphics chip keeps the
+     * picture of it too.
      */
     static final class Panel extends View {
         static final int FRAME = 0xFF1F1F27;
@@ -922,6 +923,11 @@ final class LoungeView extends View {
             super(c);
             frame.setColor(FRAME);
             edge.setStyle(Paint.Style.STROKE);
+            // Kept by the graphics chip as one picture of itself, drawn under the page as that picture each frame (one
+            // plain fill). Without it the chip worked the gradients and the rounded panels out again for every pixel of
+            // every frame the page moved: on the Google TV Streamer that alone was 50 of a frame's 75 ms (5.00; 21 ms
+            // with the picture kept, as fast as with no panel at all).
+            setLayerType(LAYER_TYPE_HARDWARE, null);
         }
 
         @Override protected void onDraw(Canvas c) {
@@ -932,6 +938,12 @@ final class LoungeView extends View {
                 ground.setShader(new LinearGradient(0, 0, w, h, new int[]{0xFF1E1B2B, 0xFF14141C, 0xFF0E1015},
                         new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
                 glass.setShader(new LinearGradient(0, Ui.f(PANEL_T), 0, Ui.f(PANEL_B), PANEL_TOP, PANEL_FOOT, Shader.TileMode.CLAMP));
+            }
+            int layer = Probe.off(Probe.LAYER) ? LAYER_TYPE_NONE : LAYER_TYPE_HARDWARE;
+            if (getLayerType() != layer) post(() -> setLayerType(layer, null));
+            if (Probe.off(Probe.GROUND)) {
+                c.drawColor(0xFF14141C);
+                return;
             }
             c.drawRect(0, 0, w, h, ground);
             // The frame round the panel (the picture's outer rim), then the panel's glass.

@@ -26,7 +26,12 @@ import java.util.Set;
  * its collage) and only moved as the row slides. In the poster and collage looks a panel is shown at once as Coming up's
  * shelf kept it last (ComingUpShelf: the app's last run included) until it can be drawn in its final look here, then
  * drawn anew at the same size in its place, without a jump; each drawn in its final look is put on the shelf in turn.
- * Main thread.
+ *
+ * <p>A panel has two bitmaps, each kept: its own, and the remote's (lit: the ring's room, its button lit). To 5.00 it had
+ * one, drawn again whenever the remote came onto it or left it, so every move along the row drew two posters whole
+ * inside one frame (measured on the Google TV Streamer on Sports' front page: 70 ms of a frame that should take 16, each
+ * move). Now a move draws nothing when both are kept, and the panels beside the remote's are made ready in the remote's
+ * look while nothing moves (warm). A few of the remote's are kept (LIT_KEPT), the oldest let go. Main thread.
  */
 final class ComingUpRow {
     private final Context c;
@@ -34,10 +39,41 @@ final class ComingUpRow {
     private final String row;
     private ComingUpArt art;
     private ComingUpPoster poster;
+    /** The bitmaps by place (slot: a panel's own, or the remote's of it) and the state each was drawn for. */
     private final Map<String, Bitmap> drawn = new HashMap<>();
     private final Map<String, String> drawnFor = new HashMap<>();
-    /** The panels drawn without one of their pictures (a crest, a logo): drawn again when pictures come (picturesCame). */
+    /** The places drawn without one of their pictures (a crest, a logo): drawn again when pictures come (picturesCame). */
     private final Set<String> missing = new HashSet<>();
+    /** How many of the remote's (lit) bitmaps are kept: the one it is on, those either side made ready, the one it left. */
+    static final int LIT_KEPT = 4;
+    private static final String LIT = "\u0001lit";
+    /** The remote's bitmaps' places, the one used longest ago first. */
+    private final java.util.ArrayDeque<String> litOrder = new java.util.ArrayDeque<>();
+    /** How many panels were drawn whole (tests: none for a move between panels kept). */
+    int draws;
+
+    /** A panel's place among the bitmaps: its own, or the remote's (focused). */
+    static String slot(String key, boolean focused) {
+        return focused ? key + LIT : key;
+    }
+
+    /** The game a place is of. */
+    private static String gameOf(String slot) {
+        return slot.endsWith(LIT) ? slot.substring(0, slot.length() - LIT.length()) : slot;
+    }
+
+    /** One of the remote's bitmaps used now: the last to be let go; more than LIT_KEPT of them, the oldest goes. */
+    private void used(String slot) {
+        litOrder.remove(slot);
+        litOrder.addLast(slot);
+        while (litOrder.size() > LIT_KEPT) {
+            String old = litOrder.removeFirst();
+            Bitmap b = drawn.remove(old);
+            drawnFor.remove(old);
+            missing.remove(old);
+            if (b != null) b.recycle();
+        }
+    }
     private final ComingUpArt.Pics pics;
 
     /** changed: run when a picture the panels need comes (they are drawn again). */
@@ -82,9 +118,13 @@ final class ComingUpRow {
         Bitmap collage = collageLook ? ComingUpCollages.get(c, p, k, look) : null;
         String state = ComingUp.look(look) + "|" + focused + "|" + set + "|" + p.live + "|" + p.start + "|" + p.channel + "|"
                 + Math.round(k * 1000f) + (posterLook ? "|" + ComingUpPhotos.state(p, k, pad) : "") + "|" + (collage != null);
-        Bitmap b = drawn.get(p.key);
+        String slot = slot(p.key, focused);
+        Bitmap b = drawn.get(slot);
         if (b != null && b.isRecycled()) b = null;
-        if (b != null && state.equals(drawnFor.get(p.key))) return b;
+        if (b != null && state.equals(drawnFor.get(slot))) {
+            if (focused) used(slot);
+            return b;
+        }
         boolean ready = !posterLook || ComingUpPhotos.ready(p, k, pad);
         boolean last = collageLook && ComingUpCollages.can(p, look) ? collage != null : ready;
         if (!last && b == null) {
@@ -111,10 +151,12 @@ final class ComingUpRow {
             if (art == null) art = new ComingUpArt(c, ZoneId.systemDefault());
             b = art.panel(p, k, focused, set, true, now, noted, false);
         }
-        drawn.put(p.key, b);
-        drawnFor.put(p.key, state);
-        if (miss[0]) missing.add(p.key);
-        else missing.remove(p.key);
+        draws++;
+        drawn.put(slot, b);
+        drawnFor.put(slot, state);
+        if (focused) used(slot);
+        if (miss[0]) missing.add(slot);
+        else missing.remove(slot);
         // in its final look with every picture in: kept on the shelf for the next time a row of them opens
         if (posterLook && last && !miss[0] && !focused) ComingUpShelf.put(c, ComingUpShelf.name(look, p, row, set), b);
         return b;
@@ -128,17 +170,35 @@ final class ComingUpRow {
         missing.clear();
     }
 
+    /**
+     * The remote's bitmap of panel p made ahead (a panel beside the one it is on, while nothing moves), so the move onto
+     * it draws nothing. True when one was made: one a call, each being a poster drawn whole.
+     */
+    boolean warm(ComingUp.Panel p, String look, float k, long now) {
+        if (p == null) return false;
+        String slot = slot(p.key, true);
+        Bitmap had = drawn.get(slot);
+        if (had != null && !had.isRecycled()) return false;
+        int before = draws;
+        bitmap(p, look, k, true, now);
+        return draws > before;
+    }
+
     /** A panel's state changed (its reminder): drawn again. */
     void changed(ComingUp.Panel p) {
-        if (p != null) drawnFor.remove(p.key);
+        if (p == null) return;
+        drawnFor.remove(slot(p.key, false));
+        drawnFor.remove(slot(p.key, true));
     }
 
     /** The panels' bitmaps of games no longer in keys let go. */
     void keepOnly(Collection<String> keys) {
         for (String k : new ArrayList<>(drawn.keySet())) {
-            if (keys.contains(k)) continue;
+            if (keys.contains(gameOf(k))) continue;
             Bitmap b = drawn.remove(k);
             drawnFor.remove(k);
+            missing.remove(k);
+            litOrder.remove(k);
             if (b != null) b.recycle();
         }
     }
@@ -149,5 +209,6 @@ final class ComingUpRow {
         drawn.clear();
         drawnFor.clear();
         missing.clear();
+        litOrder.clear();
     }
 }

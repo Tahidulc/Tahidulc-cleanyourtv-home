@@ -1231,12 +1231,38 @@ final class SportsScreen extends Screen implements DialogCard.Host {
                 c.restore();
             }
             c.restore();
+            // At rest on a panel: the ones either side made ready in the remote's look, so the move onto one draws nothing.
+            if (lit && !moving && n > 1 && !Exec.inline && !warming) {
+                warming = true;
+                post(warmComing);
+            }
             // More either side: a chevron at the row's edge.
             if (comingFirst > 0) Ui.chevron(c, x(LIST_X - 30f), x(y + COMING_HEAD + slot * 0.75f), x(14f), Ui.LEFT, comingChev);
             if (comingFirst + COMING_ACROSS < n) {
                 Ui.chevron(c, x(LIST_X + LIST_W + 14f), x(y + COMING_HEAD + slot * 0.75f), x(14f), Ui.RIGHT, comingChev);
             }
             return moving;
+        }
+
+        /** Coming up's panels beside the remote's being made ready (one a turn of the main thread, between frames). */
+        private boolean warming;
+        private final Runnable warmComing = this::warmComing;
+
+        private void warmComing() {
+            warming = false;
+            if (!isShown() || onBar || zone != COMING || coming.isEmpty() || comingScroll.moving(SystemClock.uptimeMillis())) return;
+            String look = BoardPrefs.comingUpLook(tv);
+            float k = x(1f) * COMING_K;
+            long now = System.currentTimeMillis();
+            ComingUpRow row = comingRow();
+            for (int d : new int[]{1, -1}) {
+                int i = comingFocus + d;
+                if (i < 0 || i >= coming.size() || !row.warm(coming.get(i), look, k, now)) continue;
+                // One made: the other side's on the next turn (a key pressed meanwhile is answered first).
+                warming = true;
+                post(warmComing);
+                return;
+            }
         }
 
         private String sectionOf(SportsData.Item it) {

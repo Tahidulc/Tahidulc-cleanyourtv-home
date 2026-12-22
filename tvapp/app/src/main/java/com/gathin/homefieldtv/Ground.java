@@ -268,6 +268,103 @@ final class Ground {
     }
 
     /**
+     * The ground as one small picture of all of it: what is under (a blurred picture, else a colour) with what comes in
+     * over it at an opacity and the page's dim over both, put together on the processor at the blurred pictures' own
+     * small size (240 x 135 for a 1080p screen: three small draws, a tenth of a millisecond) and stretched over the
+     * screen as a plain opaque picture. That is the cheapest thing a graphics chip fills a screen with but one flat
+     * colour: one read of a small picture a pixel, nothing blended, no gradient worked out a pixel. Measured on the
+     * Google TV Streamer (4.98 to 5.00, its PowerVR chip): the ground as a shader (the picture, the dim's four-stop
+     * gradient and, cross-fading, a second picture mixed in, all worked out for each of 2 million pixels) took the
+     * Movies page from 8 ms a frame to 32 while the carousel slid, and from 15 to 29 along a row; nothing else on the
+     * page cost a third of that. Put together again only when what it shows changes (each frame of a cross-fade: its
+     * 130 KB go to the chip again; none while it rests).
+     */
+    static final class Face {
+        private Bitmap bitmap;
+        private Canvas canvas;
+        private final Paint mixing = new Paint(Paint.FILTER_BITMAP_FLAG), dimmed = new Paint(Paint.DITHER_FLAG),
+                drawn = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final Matrix place = new Matrix();
+        private final RectF dst = new RectF();
+        private int screenH;
+        /** What it holds now (the pictures by what they are and their marks of change): -1 for nothing. */
+        private Bitmap heldUnder, heldOver;
+        private int heldUnderMark, heldOverMark, heldUnderColour, heldOverColour, heldA = -1;
+        /** How often it was put together (tests: none while the ground rests). */
+        int made;
+
+        /** Where the ground lies (screen px) on a screen h tall: its dim made again for it. */
+        void placed(RectF where, int h) {
+            dst.set(where);
+            screenH = h;
+            dimmed.setShader(null);
+            heldA = -1;
+        }
+
+        /** Nothing held (the screen gone): the next draw puts it together again. */
+        void forget() {
+            heldUnder = heldOver = null;
+            heldA = -1;
+        }
+
+        /**
+         * One draw of the screen (w x h): under (a picture; null: the colour) with over (a picture; null: the colour
+         * overColour) at alpha a (0-255) over it, the dim over both. False (nothing drawn) when the ground isn't placed.
+         */
+        boolean draw(Canvas c, int w, int h, Bitmap under, int colour, Bitmap over, int overColour, int a) {
+            if (dst.isEmpty() || screenH <= 0 || w <= 0 || h <= 0) return false;
+            a = Math.max(0, Math.min(255, a));
+            // (Wholly in: what is under it doesn't show. Not in at all: nor does it.)
+            if (a >= 255) {
+                under = null;
+                colour = 0;
+            }
+            if (a <= 0) {
+                over = null;
+                overColour = 0;
+            }
+            Bitmap sized = over != null ? over : under;
+            int bw = sized != null ? sized.getWidth() : Math.max(2, Math.round(w / (float) Look07.BLUR_DOWNSCALE));
+            int bh = sized != null ? sized.getHeight() : Math.max(2, Math.round(h / (float) Look07.BLUR_DOWNSCALE));
+            if (bitmap == null || bitmap.getWidth() != bw || bitmap.getHeight() != bh) {
+                // (The one before is left to the collector: a frame being drawn may still hold it.)
+                bitmap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+                bitmap.setHasAlpha(false);
+                canvas = new Canvas(bitmap);
+                dimmed.setShader(null);
+                heldA = -1;
+            }
+            if (dimmed.getShader() == null) {
+                // The picture placed as the ground places it (covering dst, its middle at dst's), and the dim where the
+                // screen's top and foot fall on the small picture.
+                float s = Math.max(dst.width() / bw, dst.height() / bh);
+                float ox = dst.centerX() - bw * s / 2f, oy = dst.centerY() - bh * s / 2f;
+                place.setScale(s, s);
+                place.postTranslate(ox, oy);
+                dimmed.setShader(new LinearGradient(0, -oy / s, 0, (screenH - oy) / s, Look07.DIM, Look07.DIM_AT, Shader.TileMode.CLAMP));
+            }
+            int um = under != null ? under.getGenerationId() : 0, om = over != null ? over.getGenerationId() : 0;
+            boolean same = heldA == a && heldUnder == under && heldOver == over && heldUnderMark == um && heldOverMark == om
+                    && (under != null || heldUnderColour == colour) && (over != null || a <= 0 || heldOverColour == overColour);
+            if (!same) {
+                mix(canvas, mixing, under, colour, over, overColour, a);
+                canvas.drawPaint(dimmed);
+                touched(bitmap);
+                heldA = a;
+                heldUnder = under;
+                heldOver = over;
+                heldUnderMark = um;
+                heldOverMark = om;
+                heldUnderColour = colour;
+                heldOverColour = overColour;
+                made++;
+            }
+            c.drawBitmap(bitmap, place, drawn);
+            return true;
+        }
+    }
+
+    /**
      * Into canvas (a picture of the small size): under (a picture, else the colour) with over (a picture, else the colour
      * overColour) at alpha a (0-255) over it, using paint p. Pictures of another size are drawn to fill it.
      */
@@ -377,6 +474,8 @@ final class Ground {
     private int plainColour = Look07.GROUND;
     /** Cross-fades mixed into one picture (one screen of fill). */
     private final Mixer mixer = new Mixer();
+    /** The ground as one small opaque picture stretched over the screen (the dim in it): what is drawn. */
+    final Face face = new Face();
     /** Where the blurred picture lies (screen px): past the screen's edges, as the mock-ups' -90 px and scale 1.1. */
     final RectF dst = new RectF();
     /** Lite: the colour shown (cross-fading from tintFrom to tintTo since tintAt) and how far the picture is in (0-1). */
@@ -463,21 +562,22 @@ final class Ground {
                 e.layer.set(e.pic, dst, dim);
             }
             mixer.placed(dst, dim);
+            face.placed(dst, h);
             if (dimmedFor != h) {
                 tintNow.setShader(null);
                 tintWas.setShader(null);
             }
         }
         if (current.get() != this) current = new WeakReference<>(this);
-        if (Motion.light()) {
+        if (Motion.light() || Probe.off(Probe.GROUND)) {
             // Light: one flat colour, the theme's under the dim's middle: no picture read or drawn, no gradient, nothing
             // changing colour as the remote moves (an opaque fill, the cheapest a screen can be).
             c.drawColor(flat());
             return false;
         }
         if (solid) {
-            // One colour under the dim: one opaque gradient over the screen, never moving.
-            c.drawRect(0, 0, w, h, plain);
+            // One colour under the dim, never moving: the small picture of it (made once), else one opaque gradient.
+            if (Probe.off(Probe.SHADED) || !face.draw(c, w, h, null, plainColour, null, 0, 0)) c.drawRect(0, 0, w, h, plain);
             return false;
         }
         return lites() ? lite(c) : blend(c);
@@ -503,6 +603,11 @@ final class Ground {
         boolean fading = e < 1f;
         if (!fading && fadeFrom.pic != null) fadeFrom.release();
         int a = Math.round(255 * e);
+        // All of it (a picture or a colour at either end) as one small picture, stretched over the screen (Face).
+        if (!Probe.off(Probe.SHADED)
+                && face.draw(c, w, h, fading ? fadeFrom.pic : null, fadeFrom.colour, fadeTo.pic, fadeTo.colour, fading ? a : 255)) {
+            return fading;
+        }
         if (!fading) {
             // Settled: one draw (the picture with its dim, or the colour under it) covers the screen.
             if (fadeTo.pic != null) {
@@ -627,7 +732,12 @@ final class Ground {
         boolean colour = a < 255 || shown.bitmap == null, picture = shown.bitmap != null && a > 0;
         float tk = Math.min(1f, (now - tintAt) / (float) TINT_MS);
         if (colour && tk < 1f) moving = true;
-        // Two or three layers (the colour cross-fading, the picture coming in over it): mixed into one picture, one draw.
+        // The picture (coming in over the colour, or wholly in) or the colour (cross-fading, or at rest): all of it as
+        // one small picture, stretched over the screen (Face).
+        if (!Probe.off(Probe.SHADED) && face.draw(c, w, h, null, tint(now), picture ? shown.bitmap : null, 0, picture ? a : 0)) {
+            colour = picture = false;
+        }
+        // (Else two or three layers, mixed into one picture, one draw.)
         if (colour && (tk < 1f || picture) && mixer.draw(c, w, h, null, tint(now), picture ? shown.bitmap : null, a)) {
             colour = picture = false;
         }
