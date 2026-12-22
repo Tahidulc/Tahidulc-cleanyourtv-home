@@ -114,7 +114,7 @@ public class StrapLookTest {
         assertEquals("look_angled", BoardPrefs.nextPopup("classic", 1));
         assertEquals("look_glossy", BoardPrefs.nextPopup("look_angled", 1));
         assertEquals("banner", BoardPrefs.nextPopup("look_mint", 1));
-        assertEquals("off", BoardPrefs.nextPopup("trophy", 1));
+        assertEquals("off", BoardPrefs.nextPopup("poster_auto", 1));
         assertEquals("strap", BoardPrefs.nextPopup("off", 1));
         assertEquals("off", BoardPrefs.nextPopup("strap", -1));
         assertEquals("strap", BoardPrefs.nextPopup("classic", -1));
@@ -124,7 +124,11 @@ public class StrapLookTest {
         assertEquals("Angled yellow (BT Sport style)", BoardPrefs.popupWords("look_angled"));
         // the same choices, ids and words as the phone's menu (PopLooks)
         assertEquals(java.util.Arrays.asList(com.gathin.broadcast.PopLooks.styles()), java.util.Arrays.asList(BoardPrefs.POPUPS));
-        assertEquals(20, BoardPrefs.POPUPS.length);
+        assertEquals(33, BoardPrefs.POPUPS.length);
+        // the card poster's looks are pop-up styles too (PosterPops), in the card reveal's words
+        assertEquals("Fixture poster", BoardPrefs.popupWords("poster_poster"));
+        assertEquals("Studio sofa poster", BoardPrefs.popupWords("poster_editorial_chesterfield"));
+        assertEquals("poster_poster", BoardPrefs.nextPopup("trophy", 1));
         assertEquals("Diagonal banner (live score, both clubs' players)", BoardPrefs.popupWords("banner"));
         assertEquals("Trophy goal alert (six clubs' players, gold)", BoardPrefs.popupWords("trophy"));
         for (String l : com.gathin.broadcast.PopLooks.LOOKS) {

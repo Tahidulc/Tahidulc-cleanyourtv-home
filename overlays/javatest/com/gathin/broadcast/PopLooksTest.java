@@ -76,7 +76,7 @@ public class PopLooksTest {
     @Test
     public void theStylesAreTheStrapClassicTheLooksAndOff() {
         String[] s = PopLooks.styles();
-        assertEquals(20, s.length);
+        assertEquals(33, s.length);
         assertEquals("strap", s[0]);
         assertEquals("classic", s[1]);
         assertEquals("look_angled", s[2]);
@@ -84,7 +84,18 @@ public class PopLooksTest {
         // the two live plates drawn in the app, after the looks
         assertEquals("banner", s[17]);
         assertEquals("trophy", s[18]);
-        assertEquals("off", s[19]);
+        // the card poster's looks (PosterPops): the fixture poster, the eleven matchday looks, Auto; off stays last
+        assertEquals("poster_poster", s[19]);
+        assertEquals("poster_editorial_chesterfield", s[20]);
+        assertEquals("poster_auto", s[31]);
+        assertEquals("off", s[32]);
+        assertTrue(PopLooks.isPoster("poster_editorial_chesterfield"));
+        assertFalse(PopLooks.isPoster("banner"));
+        assertFalse(PopLooks.isPlate("poster_poster"));
+        assertFalse(PopLooks.isLook("poster_poster"));
+        assertEquals("poster_auto", PopLooks.known("poster_auto"));
+        assertNull(PopLooks.known("poster_classic"));
+        assertEquals("Studio sofa poster", PopLooks.words("poster_editorial_chesterfield"));
         assertTrue(PopLooks.isPlate("banner"));
         assertTrue(PopLooks.isPlate("trophy"));
         assertFalse(PopLooks.isPlate("look_angled"));
@@ -109,8 +120,9 @@ public class PopLooksTest {
         assertEquals("look_angled", PopLooks.step("classic", 1));
         assertEquals("banner", PopLooks.step("look_mint", 1));
         assertEquals("trophy", PopLooks.step("banner", 1));
-        assertEquals("off", PopLooks.step("trophy", 1));
-        assertEquals("trophy", PopLooks.step("off", -1));
+        assertEquals("poster_poster", PopLooks.step("trophy", 1));
+        assertEquals("off", PopLooks.step("poster_auto", 1));
+        assertEquals("poster_auto", PopLooks.step("off", -1));
         assertEquals("strap", PopLooks.step("off", 1));
         assertEquals("off", PopLooks.step("strap", -1));
         assertEquals("classic", PopLooks.step("look_angled", -1));
