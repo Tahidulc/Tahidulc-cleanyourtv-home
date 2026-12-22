@@ -718,7 +718,8 @@ public class HoldOkMenuTest {
 
     @Test public void onlyInPlainLivePlaybackElsewhereOkHeldIsAsBefore() throws Exception {
         TvActivity a = tv.get();
-        a.watch(ch.get(2));
+        // (The start's channel: Back from its picture is the TV guide.)
+        a.tune(ch.get(2));
         idle();
         LiveScreen live = (LiveScreen) a.top();
         BoardLayer b = board(live);

@@ -125,7 +125,7 @@ public class GuideScreenTest {
 
         // Back from the player (its card first): the guide, the channel playing in its preview at the top left, the remote
         // on it.
-        a.watch(ch.get(2));
+        a.tune(ch.get(2));
         idle();
         assertTrue(a.top() instanceof LiveScreen);
         for (int i = 0; i < 3 && a.top() instanceof LiveScreen; i++) press(a, KeyEvent.KEYCODE_BACK);

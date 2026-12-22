@@ -76,7 +76,8 @@ public class PlayerKeysTest {
         tv = Robolectric.buildActivity(TvActivity.class).setup();
         TvActivity a = tv.get();
         idle();
-        a.watch(ch.get(3));
+        // (The start's channel: tune. One a page's link opened goes back to that page: BackToLinkTest.)
+        a.tune(ch.get(3));
         idle();
         assertTrue(a.top() instanceof LiveScreen);
         assertEquals(ch.get(3).key, playing(a));

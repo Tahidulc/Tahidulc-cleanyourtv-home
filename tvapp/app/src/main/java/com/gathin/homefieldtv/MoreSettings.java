@@ -124,7 +124,7 @@ final class MoreSettings implements SettingsScreen.Pages {
     static String pageOf(String key) {
         switch (key) {
             case "start": return "general";
-            case "text": case "posters": case "times": case "motion": return "appearance";
+            case "text": case "posters": case "times": case "motion": case "baroutline": return "appearance";
             case "rows": case "csort": case "editor": case "gstyle": case "ctiles": return "appearance.guide";
             case "clock": case "banner": case "infostay": case "tiles": return "appearance.player";
             case "logos": case "lpriority": return "appearance.logos";
@@ -225,6 +225,7 @@ final class MoreSettings implements SettingsScreen.Pages {
         out.add(PictureSettings.row(tv));
         out.add(pick("text", "Font size", FONT_NAMES[Look.textSize]));
         out.add(page("theme", "Color theme", Theme.name()));
+        out.add(pick("baroutline", "Top bar outline", Look.OUTLINE_NAMES[Look.barOutline]));
         out.add(pick("homestyle", "Home style", HomeStyle.NAMES[HomeStyle.get(tv)]));
         out.add(page(HomeSettings.PAGE, "Home", HomeSettings.value(tv)));
         out.add(pick("posters", "Posters", POSTER_NAMES[PosterArt.landscape ? 1 : 0]));
@@ -539,6 +540,8 @@ final class MoreSettings implements SettingsScreen.Pages {
                             + "Also when you come back to Homefield TV, not only when it starts afresh. Never a locked channel, a "
                             + "programme from catch-up or a film. The others: when it starts afresh.");
             case "text": return new SettingsScreen.Picker("Font size", FONT_NAMES, Look.textSize, "The screens start again in it.");
+            case "baroutline": return new SettingsScreen.Picker("Top bar outline", Look.OUTLINE_NAMES, Look.barOutline,
+                    "The outline round the top bar's button while the remote is on it, so you can see which one you are on.");
             case "homestyle": return new SettingsScreen.Picker("Home style", HomeStyle.NAMES, HomeStyle.get(tv), HomeStyle.ABOUT);
             case "posters": return new SettingsScreen.Picker("Posters", POSTER_NAMES, PosterArt.landscape ? 1 : 0,
                     "Landscape: each film's and show's wide picture with its title at the foot. On the film and TV show rows, "
@@ -667,6 +670,10 @@ final class MoreSettings implements SettingsScreen.Pages {
             case "rows": Look.setRows(tv, i); break;
             case "skip": OtherPrefs.setSkip(tv, i); break;
             case "clock": Look.setClock(tv, i); break;
+            case "baroutline":
+                Look.setBarOutline(tv, i);
+                if (tv.tabs() != null) tv.tabs().invalidate();
+                break;
             case "banner": PlayerPrefs.setBannerSeconds(tv, PlayerPrefs.BANNER_SECONDS[i]); break;
             case "infostay": PlayerPrefs.setInfoSeconds(tv, PlayerPrefs.INFO_SECONDS[i]); break;
             case "tiles": Look.setLogos(tv, i == 1); break;

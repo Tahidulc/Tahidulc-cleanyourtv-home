@@ -20,6 +20,11 @@ final class ChannelListScreen extends Screen implements ChannelList.Host {
         super(tv);
     }
 
+    /** Live TV's own: a channel from here goes over Home, Back from its picture the TV guide. */
+    @Override boolean keptUnderLive() {
+        return false;
+    }
+
     @Override boolean overVideo() {
         return true;
     }

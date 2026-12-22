@@ -102,6 +102,11 @@ final class CatchupScreen extends Screen implements LiveTv.Listener {
         this.startEnd = programmeEnd;
     }
 
+    /** Live TV's own: a channel from here goes over Home, Back from its picture the TV guide. */
+    @Override boolean keptUnderLive() {
+        return false;
+    }
+
     @Override boolean overVideo() {
         return true;
     }

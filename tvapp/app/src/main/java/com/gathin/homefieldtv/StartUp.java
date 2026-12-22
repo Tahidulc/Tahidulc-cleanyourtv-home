@@ -113,7 +113,7 @@ final class StartUp {
         Library lib = Library.get(tv);
         Channel c = lib.ready() ? tv.channelToPlay() : null;
         if (c == null) return false;
-        tv.watch(c);
+        tv.tune(c);
         return true;
     }
 
@@ -121,7 +121,7 @@ final class StartUp {
     private static void live(TvActivity tv) {
         Library lib = Library.get(tv);
         if (lib.ready() && tv.channelToPlay() != null) {
-            tv.watch(tv.channelToPlay());
+            tv.tune(tv.channelToPlay());
             return;
         }
         long until = System.currentTimeMillis() + WAIT_MS;
@@ -130,7 +130,7 @@ final class StartUp {
             Channel c = lib.ready() ? tv.channelToPlay() : null;
             if (c == null && System.currentTimeMillis() < until) return;
             lib.removeListener(once[0]);
-            if (c != null && !tv.isFinishing() && tv.top() instanceof HomeScreen) tv.watch(c);
+            if (c != null && !tv.isFinishing() && tv.top() instanceof HomeScreen) tv.tune(c);
         };
         lib.addListener("StartUp", once[0]);
     }

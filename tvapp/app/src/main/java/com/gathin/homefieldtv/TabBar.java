@@ -455,6 +455,17 @@ final class TabBar extends View {
             pill.setColor(Theme.mix(Look07.FOCUS_FILL, Look07.PILL_FILL, Math.min(1f, up)));
             pill.setAlpha(Math.round(((Look07.FOCUS_FILL >>> 24) + ((Look07.PILL_FILL >>> 24) - (Look07.FOCUS_FILL >>> 24)) * Math.min(1f, up)) * shown));
             c.drawRoundRect(r, ph / 2f, ph / 2f, pill);
+            // The remote on the bar: an outline round its button, in the colour Settings › Appearance gives it, a little
+            // clear of the pill so it reads on the white (it comes and goes with the pill's lift, and slides with it).
+            int oc = com.gathin.homefieldtv.prefs.Look.barOutlineColour();
+            if (oc != 0 && up > 0.01f) {
+                float gap = Ui.f(OUTLINE_GAP), w = Ui.f(OUTLINE_W);
+                outline.setStrokeWidth(w);
+                outline.setColor(oc);
+                outline.setAlpha(Math.round(255 * Math.min(1f, up) * shown));
+                ro.set(r.left - gap - w / 2f, r.top - gap - w / 2f, r.right + gap + w / 2f, r.bottom + gap + w / 2f);
+                c.drawRoundRect(ro, ro.height() / 2f, ro.height() / 2f, outline);
+            }
         }
         if (avatar()) drawAvatar(c, a, cy);
         // The tabs' words and icons: dark on the pill, light on the glass, turning as the pill comes and goes.
@@ -484,6 +495,16 @@ final class TabBar extends View {
         return moving;
     }
 
+    /** The outline round the button the remote is on: its gap from the pill and its width (design px). */
+    static final float OUTLINE_GAP = 3f, OUTLINE_W = 3f;
+    private final Paint outline = ringPaint();
+    private final android.graphics.RectF ro = new android.graphics.RectF();
+
+    /** The outline's rectangle as last drawn (tests), empty before the remote was on the bar. */
+    android.graphics.RectF outlineBox() {
+        return ro;
+    }
+
     /** Whether the profile in use shows right of the bar: there are several. */
     private boolean avatar() {
         return Profiles.several(getContext());
@@ -495,6 +516,9 @@ final class TabBar extends View {
         boolean here = focus == AVATAR && active;
         Avatars.draw(c, Profiles.active(getContext()), cx, cy, here ? rad * 1.08f : rad, a);
         if (here) {
+            // The same outline as the tabs' (Settings › Appearance › Top bar outline); white where that is Off.
+            int oc = com.gathin.homefieldtv.prefs.Look.barOutlineColour();
+            ring.setColor(oc != 0 ? oc : 0xFFFFFFFF);
             ring.setAlpha(a);
             ring.setStrokeWidth(Ui.f(3f));
             c.drawCircle(cx, cy, rad * 1.08f + Ui.f(4f), ring);

@@ -49,6 +49,25 @@ public final class Look {
     public static final String[] CHANNEL_TILES = {"Classic", "Tinted"};
     public static volatile int channelTiles = TILES_CLASSIC;
     public static final String[] QUALITY_LABELS = {"Lines (2160p, 1080p, 720p)", "Names (UHD, FHD, HD, SD)"};
+    /**
+     * Settings › Appearance › Top bar outline: the outline drawn round the top bar's button while the remote is on it
+     * (the family: "have an outline on the top buttons so I can see I'm actually on that button. Give us the option to
+     * change the outline colour in settings"). Blue as it comes; Off draws none. Kept on this TV.
+     */
+    public static final String[] OUTLINE_NAMES = {"Blue", "White", "Gold", "Green", "Red", "Pink", "Purple", "Off"};
+    public static final int[] OUTLINE_COLOURS = {0xFF3B9DFF, 0xFFFFFFFF, 0xFFFFC53D, 0xFF32D74B, 0xFFFF453A, 0xFFFF5CA8, 0xFFB07CFF, 0};
+    public static volatile int barOutline;
+
+    /** The outline's colour now, 0 for none. */
+    public static int barOutlineColour() {
+        int i = barOutline;
+        return i >= 0 && i < OUTLINE_COLOURS.length ? OUTLINE_COLOURS[i] : OUTLINE_COLOURS[0];
+    }
+
+    public static void setBarOutline(Context c, int v) {
+        barOutline = PlayerPrefs.clamp(v, 0, OUTLINE_COLOURS.length - 1);
+        prefs(c).edit().putInt("bar_outline", barOutline).apply();
+    }
 
     static SharedPreferences prefs(Context c) {
         return c.getApplicationContext().getSharedPreferences("look", Context.MODE_PRIVATE);
@@ -68,6 +87,7 @@ public final class Look {
         guideStyle = PlayerPrefs.clamp(p.getInt("guide_style", GUIDE_GRID), 0, 1);
         qualityNames = qualityNames(p);
         channelTiles = PlayerPrefs.clamp(p.getInt("channel_tiles", TILES_CLASSIC), 0, 1);
+        barOutline = PlayerPrefs.clamp(p.getInt("bar_outline", 0), 0, OUTLINE_COLOURS.length - 1);
     }
 
     public static void setChannelTiles(Context c, int v) {

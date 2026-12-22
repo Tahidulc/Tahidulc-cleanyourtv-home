@@ -70,6 +70,11 @@ import java.util.Map;
  * up, and its OK at kick-off. Catch-up plays over this screen (CatchupScreen).
  */
 final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Host {
+    /**
+     * Opened by a link on a page (TvActivity.watch: a card on Home, a result in Search, a game in Sports…): that page is
+     * kept under the picture, and Back from the plain picture goes back to it rather than to the TV guide.
+     */
+    boolean linked;
     /** TiviMate's "Panels timeout, sec": 10; the list, the description and the rows a little longer. */
     static final long PANELS_MS = 10_000L, LIST_MS = 15_000L, DESC_MS = 30_000L, BROWSE_MS = 12_000L;
     static final int NONE = 0, BANNER = 1, OVERLAY = 2, BAR = 3, LIST = 4, DESC = 5, BROWSE = 6;
@@ -241,6 +246,11 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
             seen = false;
             if (tv.isTop(this)) shown();
         });
+    }
+
+    /** Live TV's own: a channel from here goes over Home, Back from its picture the TV guide. */
+    @Override boolean keptUnderLive() {
+        return false;
     }
 
     @Override boolean overVideo() {
@@ -1017,6 +1027,8 @@ final class LiveScreen extends Screen implements LiveTv.Listener, DialogCard.Hos
             setMode(NONE);
             return true;
         }
+        // Opened by a link on a page (Home, Search, Sports, My list…): that page again, as it was left.
+        if (tv.backToLink(this)) return true;
         // TiviMate: Back from the picture is the TV guide, this channel in its picture.
         tv.toGuide();
         return true;

@@ -135,7 +135,7 @@ public class ThreeSixTest {
     @Test public void theGuidesPreviewHasNothingOverItsPicture() throws Exception {
         List<Channel> ch = new ArrayList<>();
         TvActivity a = open(ch);
-        a.watch(ch.get(2));
+        a.tune(ch.get(2));
         idle();
         for (int i = 0; i < 3 && a.top() instanceof LiveScreen; i++) press(a, KeyEvent.KEYCODE_BACK);
         assertTrue(a.top() instanceof GuideScreen);

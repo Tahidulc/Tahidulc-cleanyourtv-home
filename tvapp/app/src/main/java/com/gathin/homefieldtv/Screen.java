@@ -69,6 +69,15 @@ abstract class Screen {
         return false;
     }
 
+    /**
+     * Whether a channel asked for on this page (TvActivity.watch) keeps the page under its picture, so Back from the
+     * picture is this page again, as it was left. Live TV's own screens say no (the guide, the picture, the archive, the
+     * channel list): Back from the picture is the TV guide there.
+     */
+    boolean keptUnderLive() {
+        return true;
+    }
+
     /** On top: the first time, or again after the screen over it closed (or a film ended). */
     void shown() {}
 

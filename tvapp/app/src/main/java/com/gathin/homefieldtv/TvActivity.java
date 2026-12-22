@@ -598,7 +598,12 @@ public final class TvActivity extends Activity {
      * series is open under it but Home (Movies under the guide would show nothing while they were read back).
      */
     private boolean onlyLiveTv() {
-        if (!liveOnly(beneath(top()))) return false;
+        Screen t = beneath(top());
+        if (!liveOnly(t)) return false;
+        // A picture a page's link opened (watch): the pages kept under it are out of sight and keep what they show
+        // (Catalog.sleep tells no screen), so the films and series are let go as under any picture, and read back when
+        // one of those pages is come back to.
+        if (t instanceof LiveScreen && ((LiveScreen) t).linked) return true;
         for (int i = 1; i < stack.size(); i++) if (showsCatalogue(stack.get(i))) return false;
         return true;
     }
@@ -1094,11 +1099,76 @@ public final class TvActivity extends Activity {
 
     // ---- where the screens go ----------------------------------------------------------------------------------
 
-    /** A channel full screen, with its banner. */
+    /**
+     * A channel full screen, with its banner, asked for on a page (a card on Home, a result in Search, a game in Sports,
+     * My list…): that page is kept under the picture as it was, and Back from the picture is that page again (the family:
+     * "if I click on a link from the home section and it takes me to another section, I should be able to click back and
+     * it will take me back to the home section. The same with the search section too. Make sure the same logic is
+     * followed for every section"). From live TV's own screens (the guide, the picture, the archive: Screen
+     * .keptUnderLive), under a Kids profile, or with a picture already under the page: over Home, Back the TV guide, as
+     * tune() has it.
+     */
     void watch(Channel c) {
         if (c == null) return;
         // Settings → Parental control: a locked channel after its PIN.
+        PinScreen.forChannel(this, c, () -> play(new LiveScreen(this, c)));
+    }
+
+    /**
+     * A channel full screen that no page's link asked for (the start, coming back to the app, the launcher's channel):
+     * over Home, and Back from its picture is the TV guide, as TiviMate's.
+     */
+    void tune(Channel c) {
+        if (c == null) return;
         PinScreen.forChannel(this, c, () -> fromHome(new LiveScreen(this, c)));
+    }
+
+    /** watch()'s: the picture over the page its link was followed on (linkPage), else over Home. */
+    private void play(LiveScreen s) {
+        Screen from = linkPage();
+        if (from == null) {
+            fromHome(s);
+            return;
+        }
+        s.linked = true;
+        if (from == stack.get(0)) {
+            // Home is under every page already.
+            fromHome(s);
+            return;
+        }
+        // What is over the page (a card, the voice panel) taken away; the page itself stays as it is, out of sight.
+        Screen was = top();
+        if (was != from && resumed) was.hidden();
+        while (top() != from) {
+            Screen x = stack.remove(stack.size() - 1);
+            x.view().animate().cancel();
+            detach(x.view());
+        }
+        push(s);
+    }
+
+    /**
+     * The page a link is being followed on: the page on top (under any overlay: a card, the voice panel), unless it is
+     * one of live TV's own (Screen.keptUnderLive), a Kids profile is in use, or a picture or a film is already open
+     * under it (one picture at a time). Null for none.
+     */
+    private Screen linkPage() {
+        if (kidsHome != null && stack.contains(kidsHome)) return null;
+        Screen s = top();
+        while (s != null && s.overlay() && below(s) != null) s = below(s);
+        if (s == null || !s.keptUnderLive()) return null;
+        for (Screen x : stack) if (x instanceof LiveScreen || x instanceof CatchupScreen || x instanceof PlayerScreen) return null;
+        return s;
+    }
+
+    /**
+     * Back from the plain picture of a channel a page's link opened (LiveScreen.linked): that page again, as it was
+     * left. False when it was not (LiveScreen then goes to the TV guide).
+     */
+    boolean backToLink(LiveScreen s) {
+        if (!s.linked || top() != s || stack.size() < 2) return false;
+        pop();
+        return true;
     }
 
     /** A programme on a channel from its start (catch-up, CatchupScreen), over the channel's live screen. */

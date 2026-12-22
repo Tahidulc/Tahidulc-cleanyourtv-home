@@ -186,6 +186,11 @@ final class ArchiveScreen extends Screen implements GuideMenu.Host, DialogCard.H
 
     // ---- the screen ---------------------------------------------------------------------------------------------
 
+    /** Live TV's own: a channel from here goes over Home, Back from its picture the TV guide. */
+    @Override boolean keptUnderLive() {
+        return false;
+    }
+
     @Override void shown() {
         // A full screen of its own: the stream let go, as other screens do (the guide plays it again).
         tv.live.stop();

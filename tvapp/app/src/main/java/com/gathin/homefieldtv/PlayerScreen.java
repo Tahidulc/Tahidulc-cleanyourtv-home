@@ -90,6 +90,11 @@ final class PlayerScreen extends Screen {
         return f;
     }
 
+    /** Live TV's own: a channel from here goes over Home, Back from its picture the TV guide. */
+    @Override boolean keptUnderLive() {
+        return false;
+    }
+
     @Override void shown() {
         tv.live.stop();
         tv.live.place(null);

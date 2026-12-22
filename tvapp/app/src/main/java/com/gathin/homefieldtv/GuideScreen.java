@@ -587,6 +587,11 @@ final class GuideScreen extends Screen implements GuideGrid.Host, GroupsPanel.Ho
 
     // ---- the screen ---------------------------------------------------------------------------------------------
 
+    /** Live TV's own: a channel from here goes over Home, Back from its picture the TV guide. */
+    @Override boolean keptUnderLive() {
+        return false;
+    }
+
     @Override void shown() {
         tv.live.addListener(this);
         // The preview's frame goes over the live picture while the guide is on top.

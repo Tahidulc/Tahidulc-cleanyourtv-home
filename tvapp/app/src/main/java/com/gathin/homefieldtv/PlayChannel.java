@@ -216,7 +216,7 @@ final class PlayChannel {
             boolean pin = com.gathin.homefieldtv.prefs.Parental.blocks(tv, c);
             if (pin && tv.top() == home) tv.homeView();
             else if (starting && home.built()) home.view().setVisibility(View.GONE);
-            tv.watch(c);
+            tv.tune(c);
         }
 
         /** Not found (or the channels not in): Live TV's guide rather than nothing, with a note. */
