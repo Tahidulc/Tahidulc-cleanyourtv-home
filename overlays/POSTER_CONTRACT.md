@@ -144,6 +144,12 @@ make none. Its manifest is the one with `"schemaVersion"`, and PosterArt reads i
   `competitionGoalPopups` have the players drawn in. The apps' pop-ups put real photos on a background,
   so both are passed over.
 - `competitionId` is read as the league, and a kit's `kitId` of `home`, `away` or `third` as its type.
+- A fixture can be listed with nothing drawn for it (`"themes": {}`, since 22 December 2026 every
+  fixture of the week is): that is no plate, never an error, and it hides nothing under it (the
+  household's own picture for the game, or its pair's, is still found). A fixture usually has its
+  `curatedTheme` and the three whole-scene looks (the sofa, the arena duel, the pop art), not every look.
+- Its `athletes` come without pictures and are not kept; the top-level `portraits` (each club's cut-out
+  photos) is not read. The apps find their own photos.
 - The plates must stay free of lettering, with each look's empty areas kept: the apps draw their own
   words over them, the home side on the left.
 - The room for the words is asked for, not promised: a plate can come back bright where white words go

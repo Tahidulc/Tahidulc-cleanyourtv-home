@@ -1006,6 +1006,74 @@ public class PosterEngineTest {
         return b;
     }
 
+    /**
+     * The service's manifest as it now lists a week (22 December 2026): a fixture with its sides, kits and athletes and no
+     * plate at all ("themes": {}), one with only the looks drawn for it, and the clubs' portraits at the top level.
+     */
+    static final String LISTED_MANIFEST = "{"
+            + "\"schemaVersion\": 1, \"promptVersion\": \"pv3\", \"season\": \"2026-27\", \"likeness\": \"named\","
+            + "\"fixtures\": {"
+            + " \"football:740912\": {\"sport\": \"football\", \"competitionId\": \"eng.1\", \"competitionName\": \"Premier League\","
+            + "  \"home\": {\"id\": \"359\", \"name\": \"Arsenal\", \"abbr\": \"ARS\"},"
+            + "  \"away\": {\"id\": \"360\", \"name\": \"Manchester United\", \"abbr\": \"MUN\"},"
+            + "  \"resolvedHomeKit\": {\"kitId\": \"home\", \"primaryHex\": \"#EF0107\", \"secondaryHex\": \"#FFFFFF\"},"
+            + "  \"resolvedAwayKit\": {\"kitId\": \"away\", \"primaryHex\": \"#1D2C5B\", \"secondaryHex\": \"#FFFFFF\"},"
+            + "  \"athletes\": {\"home\": [{\"id\": \"11\", \"shortName\": \"Saka\", \"role\": \"FW\"}],"
+            + "               \"away\": [{\"id\": \"22\", \"shortName\": \"Fernandes\", \"role\": \"MF\"}]},"
+            + "  \"curatedTheme\": \"SPLIT_GRUNGE_PROFILE\", \"themes\": {}},"
+            + " \"football:740913\": {\"sport\": \"football\", \"competitionId\": \"eng.1\","
+            + "  \"home\": {\"id\": \"364\", \"name\": \"Liverpool\", \"abbr\": \"LIV\"},"
+            + "  \"away\": {\"id\": \"382\", \"name\": \"Manchester City\", \"abbr\": \"MCI\"},"
+            + "  \"curatedTheme\": \"NEON_ENERGY_BEAM\", \"themes\": {"
+            + "   \"NEON_ENERGY_BEAM\": {\"tvUrl\": \"football/740913/neon-tv.webp\", \"phoneUrl\": \"football/740913/neon-phone.webp\", \"w\": 1280, \"h\": 1600},"
+            + "   \"EDITORIAL_CHESTERFIELD\": {\"tvUrl\": \"football/740913/sofa-tv.webp\", \"w\": 1280, \"h\": 1600},"
+            + "   \"ARENA_SPOTLIGHT_DUEL\": {\"thumbUrl\": \"football/740913/arena-thumb.webp\"},"
+            + "   \"SCOREBOARD_DIAGONAL_BANNER\": {\"aspect\": \"21:9\", \"variants\": {}}}}"
+            + "},"
+            + "\"portraits\": {\"football:359\": {\"players\": [{\"id\": \"11\", \"name\": \"Bukayo Saka\", \"shortName\": \"Saka\","
+            + "  \"number\": \"7\", \"kit\": \"home\", \"url\": \"portraits/359/11.webp\", \"thumbUrl\": \"portraits/359/11-thumb.webp\"}]}},"
+            + "\"competitionGoalPopups\": {}}";
+
+    @Test public void aFixtureTheServiceListsWithNoPlateIsNoPlateAndHidesNothing() {
+        PosterArt.Manifest service = PosterArt.parse(LISTED_MANIFEST, SERVICE_BASE);
+        // listed, though nothing is drawn for it: its sides, kits and athletes read, no plate, never an error
+        PosterArt.Fixture f = service.fixtures.get("740912");
+        assertNotNull(f);
+        assertTrue(f.plates.isEmpty());
+        assertEquals("359", f.homeId);
+        assertEquals("away", f.awayKitType);
+        assertEquals(0xFF1D2C5B, f.awayKit);
+        for (PosterTheme t : PosterLooks.ORDER) assertNull(t.name(), PosterArt.entry(service, t, "740912", ""));
+        assertTrue(PosterArt.peopleLooks(service, "740912", "").isEmpty());
+        // its athletes come without pictures: none is kept, none is a poster's photo (the app's own photos follow)
+        assertTrue(f.athletes.isEmpty());
+        assertTrue(PosterPlayers.manifest(new PosterArt(RuntimeEnvironment.getApplication(), (url, max) -> null), f, true, 512,
+                new HashSet<>()).isEmpty());
+        // the other fixture: only the looks drawn for it; a look with no picture of its own is no plate
+        PosterArt.Fixture g = service.fixtures.get("740913");
+        assertEquals(2, g.plates.size());
+        assertTrue(g.plates.get(PosterTheme.NEON_ENERGY_BEAM).people);
+        assertTrue(g.plates.get(PosterTheme.NEON_ENERGY_BEAM).drawn);
+        assertNull(g.plates.get(PosterTheme.ARENA_SPOTLIGHT_DUEL));
+        assertEquals(Arrays.asList(PosterTheme.EDITORIAL_CHESTERFIELD, PosterTheme.NEON_ENERGY_BEAM), PosterArt.peopleLooks(service, "740913", ""));
+        // over the household's own pack (the address's manifest over the built-in one): the household's picture for the
+        // same game, and its pair's, are still found under the service's empty entry
+        PosterArt.Manifest own = PosterArt.parse(ART_MANIFEST, ART);
+        PosterArt.Manifest both = PosterArt.merge(service, own);
+        String pair = PosterArt.pairKey("football", "359", "360");
+        PosterArt.Plate grunge = PosterArt.entry(both, PosterTheme.SPLIT_GRUNGE_PROFILE, "740912", pair);
+        assertNotNull(grunge);
+        assertTrue(grunge.tvUrl.endsWith("own/grunge.webp"));
+        assertFalse("the household's own picture", grunge.drawn);
+        PosterArt.Plate faceoff = PosterArt.entry(both, PosterTheme.MONOCHROME_FACEOFF, "740912", pair);
+        assertNotNull(faceoff);
+        assertTrue(faceoff.tvUrl.endsWith("pair/faceoff.webp"));
+        // and the other way up (the household's pack over the service's, as the two built-in packs are merged)
+        PosterArt.Manifest packs = PosterArt.merge(own, service);
+        assertTrue(PosterArt.entry(packs, PosterTheme.SPLIT_GRUNGE_PROFILE, "740912", pair).tvUrl.endsWith("own/grunge.webp"));
+        assertTrue(PosterArt.entry(packs, PosterTheme.NEON_ENERGY_BEAM, "740913", "").drawn);
+    }
+
     // ---- a drawn plate's light, and the ground its words need --------------------------------------------------------
 
     /** A plate of one colour (a picture that left no room: white under white words, black under dark ones). */
