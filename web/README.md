@@ -40,7 +40,10 @@ It runs on Linux or macOS; the first run downloads Electron for macOS. **The app
 Mac, unzip it, move Homefield.app to Applications, then **right-click it and choose Open** the first time (or System
 Settings → Privacy & Security → Open Anyway). `npm run electron` runs it from the source on any platform.
 
-The Mac app starts the same server inside itself on a free port on 127.0.0.1, so nothing else needs to run.
+The Mac app starts the same server inside itself on a free port on 127.0.0.1, so nothing else needs to run. Its icon
+is drawn when it is packaged (`scripts/make-icon.mjs`, an amber goalpost on graphite: no picture is kept in the
+repository), the window's title follows the screen and the channel, and the window opens where it was left: its size,
+its place (if that screen is still there), maximised or full screen.
 
 ## Using it
 
@@ -75,12 +78,49 @@ Guide tab has two views, the **Guide** grid and the **Channels** list.
 
 A tab playing in the background keeps playing.
 
+### Home, Settings, backups and sync
+
+- **Home** is the TV's new Home: the spotlight, **Continue watching** (the films and episodes left part-way: Movies and
+  TV Shows), **Live now** (favourites first), **Coming up on your channels** (the games on the family's channels, on
+  now and to come, as Coming up's posters: Sports), **Recommended for you** (a slot for posters, still empty), then the
+  day's rows (Up next on your channels, Late night, On now in each genre: what the TV's DayRows picks for the time of
+  day). Until films and shows fill it, the spotlight shows programmes on now that have a picture. Home opens at once from the copy
+  kept at the last visit, then fills in as the channels and guide come.
+- **What's new** comes once over the screen Homefield opens on after an update, never on the very first start (a data
+  folder the server starts afresh has this version's notes noted as seen). Every version's notes stay in Settings ›
+  About › What's new.
+- **Settings** is the TV's panel in two panes, with the TV's sections in its order: **General** (Start on, Button
+  sounds, Back up and Restore data, Sync, Remove everything), **Playlists** (the one signed in with, Your playlists ›,
+  TorBox ›),
+  **EPG** (the latest update, the guide's time shift, Update EPG), **Appearance** (times, clock, progress bars,
+  Performance, posters, Home's trailers and the blur behind them, What's new after updates, programme pictures),
+  **Channels & categories** (one row per channel, quality, sorting, Edit channels ›), **Playback**, **Remote
+  control**, **Parental controls**, **Profiles**, **Other** (Reminders ›, Recording ›, VOD ›, Subtitles ›), then
+  **Data and cache** and
+  **About**. The arrows walk the sections, Right or OK goes into a page, Back comes out; a "›" row that opens a
+  screen (Edit channels, Your playlists, Manage profiles, Recordings) comes back to it with Back.
+- **Start on**: where you left off (the default: the page or the channel you were on), Home, the last channel, or the
+  guide. A browser may hold a channel's sound until you click once (its autoplay rule); the Mac app doesn't.
+- **Remote control** gives any of the remote's buttons a key of your own (OK on it, then press the key), and can swap
+  channel up and down. The arrows, Enter, Esc and the digits never change, so the remote can't be lost.
+- **Button sounds**: the TV's click as OK is pressed and its own sound for Back.
+- **Back up data** saves `homefield-backup-<date>.json`: favourites, recent channels, the player's choices and the
+  settings. Never the provider's login or a playlist's address, and not what belongs to one computer (the window, the
+  last page). **Restore data** puts a file's back at once. On a new computer, sign in first (or let Sync bring the
+  family's playlists).
+- **Sync** (General › Sync) keeps favourites, recent channels, playlists and settings the same as Homefield on your TV
+  (and, through the TV, your phone), as they keep them between themselves: there is no cloud. Type the TV's address
+  or name, then the four digits it shows. Each kind can be switched off. **Playlists** sends this computer's provider,
+  its login with it, to the paired TV as the phone and the TV do, so the family can sign in with it: switch it off to
+  keep the login here. Only a TV on your home network (or your tailnet) can be paired.
+
 ## Live TV
 
 Around the channel list, the guide and the player, the rest of the TV app's live side: several playlists, a channel's
 versions, channel edits, the parents' PIN, catch-up, reminders, recordings, programme pictures, profiles and Kids. The
-Guide tab's views are **Guide**, **Channels**, **Recordings**, **Reminders** and **Edit channels**; Settings has a
-**Live TV** section (with **Playlists** and **Profiles**) and **Parental control**.
+Guide tab's views are **Guide**, **Channels**, **Recordings**, **Reminders** and **Edit channels**; their settings are
+in Settings' **EPG**, **Channels & categories**, **Parental controls**, **Profiles** and **Other** (`live/settings.ts`),
+and Settings › Playlists › **Your playlists**.
 
 **M** (or the keyboard's menu key) is the remote's menu button: the options of what the remote is on. On a programme
 in the guide: Remind me, Record, Start over or Play from the archive, the programme archive, Change picture and the
@@ -153,10 +193,12 @@ entries), dressed with TMDB's pictures and words, with your TorBox's own copies 
   (the copy's own, or OpenSubtitles' in your languages, their timing moved half a second at a time), Sound (the copy's
   tracks), Speed, Next episode. **Up next** comes 20 s before an episode ends.
 
-**Keys.** TMDB, TorBox and OpenSubtitles each need your own key, entered in **Settings › Movies and TV Shows** (TMDB:
-an API key or read access token; TorBox: the API key; OpenSubtitles: an API key, and your account to download more a
-day). They are kept only in the data folder's `vod-keys.json` (mode 600), never sent back to the page (Settings shows
-**Set** or **Not set**), never logged, and **Check** tries each. Without keys the lists still come from the playlist.
+**Keys.** TMDB, TorBox and OpenSubtitles each need your own key, entered where the TV app has them: **Settings ›
+Playlists › TorBox** (the API key, and whether its copies come first), **Settings › Other › VOD** (TMDB: an API key or
+read access token; trailers on title pages) and **Settings › Other › Subtitles** (OpenSubtitles: an API key, your
+account to download more a day, and your languages), all in `vod/settings.ts`. They are typed as dots and kept only in
+the data folder's `vod-keys.json` (mode 600), never sent back to the page (Settings says whether each is set), never
+logged, and **Check** tries each. Without keys the lists still come from the playlist.
 TMDB is sent titles, years and ids; OpenSubtitles a title's IMDb or TMDB id, season, episode and your languages; TorBox
 only your key. The playlist's film addresses and TorBox's download links stay on the server (`/api/vod/stream`).
 
@@ -169,13 +211,16 @@ Choosing among sound tracks needs HLS (or Safari). The Mac app's mini player is 
 ```
 web/
   shared/types.ts        the JSON the server and the UI exchange (checked on both sides)
+  shared/settings.ts     every setting: its kind, default and choices; which sync and which stay on this computer
   server/src/            Node, TypeScript, node:http, one dependency (sax)
     main.ts              npm run start: env → startServer
     server.ts            routes, the host/site guard, static files
     library.ts           the source, its channels, the guide (loaded, matched, cached)
     proxy.ts             /proxy and /api/stream: streaming, Range, redirects, HLS rewriting, sealed addresses
     upstream.ts          fetching (timeouts, user agent, gzip by its bytes)
-    config.ts            ~/.homefield-web: config.json, prefs.json (mode 600)
+    config.ts            ~/.homefield-web: config.json, prefs.json, settings.json (mode 600)
+    backup.ts            Back up and Restore data (never the login)
+    sync/                sync.ts (pairing and syncing with the family's TV, sync.json), keys.ts (the shared items' names)
     redact.ts            logins taken out of every message
     sources/m3u.ts       M3U, as tvapp engine/M3u.java
     sources/xtream.ts    Xtream Codes, as tvapp engine/Xtream.java and Library.xtream
@@ -188,20 +233,27 @@ web/
                          (OpenSubtitles, SRT to WebVTT), state (keys, resume, My List), vod.ts (the cache, the rows)
   server/test/           vitest: the parsers, and the server against a made-up provider (fakeProvider.ts)
   app/src/               the UI: TypeScript + Vite, no framework
-    main.ts, router.ts   boot, hash routes (#/guide, #/watch/<key>/<group>), the remote's keys
-    screens/             one file a screen: signin, home, guide, channels, player, search, settings, placeholder
-    data/                api.ts (the server), store.ts (channels, now/next, favourites, recent), epg.ts (the grid's)
+    main.ts, router.ts   boot (Home from its kept copy at once), hash routes (#/guide, #/watch/<key>/<group>), the keys
+    shell.ts, where.ts   the window's title, the page and channel kept, where Homefield opens (Start on), Sync's polling
+    whatsnew.ts          What's new: each version's notes (RELEASES), when the card shows
+    screens/             one file a screen: signin, home (lounge.ts draws it), guide, channels, player, search,
+                         settings, whatsnew, placeholder
+    data/                api.ts (the server), store.ts (channels, now/next, favourites, recent), epg.ts (the grid's),
+                         settings.ts (Settings' values), livehome.ts + dayrows.ts (Home's live rows), homecache.ts
     player/              live.ts (one <video>, mpegts.js / hls.js, CH±, last), pip.ts, mini.ts
-    live/                Live TV's menus (actions.ts, M), layers and PIN pad, reminders' cards, Settings › Live TV,
-                         and its screens (screens/: catch-up and recordings' player, archive, recordings, reminders,
-                         edit channels, playlists, profiles and Kids Home)
+    live/                Live TV's menus (actions.ts, M), layers and PIN pad, reminders' cards, its parts of Settings
+                         (settings.ts), and its screens (screens/: catch-up and recordings' player, archive, recordings,
+                         reminders, edit channels, playlists, profiles and Kids Home)
     vod/                 Movies and TV Shows: api.ts, player.ts (the film player and its PiP), art.ts (posters at
-                         the size shown, lazily), cards.ts, sources.ts (PLAY FROM), trailer.ts, settings.ts, home.ts
-                         and search.ts (Home's row, Search's source), vod.css; screens/ browse, title, vodplayer, mylist
-    ui/                  dom.ts (h()), focus.ts (spatial navigation), keys.ts, topbar.ts, widgets.ts, time.ts
+                         the size shown, lazily), cards.ts, sources.ts (PLAY FROM), trailer.ts, settings.ts (its parts
+                         of Settings), home.ts and search.ts (Home's Continue watching, Search's source), vod.css;
+                         screens/ browse, title, vodplayer, mylist
+    ui/                  dom.ts (h()), focus.ts (spatial navigation), keys.ts, topbar.ts, widgets.ts, time.ts,
+                         dialog.ts (a question, What's new's card), sounds.ts (button sounds), veil.ts (trailer blur)
     styles.css           the 07 look: near-black, amber, the white focus pill
   mac/                   Electron: main.cjs (server in-process, the window, the mini player), preload.cjs
-  scripts/               package-mac.mjs, screenshots.mjs and screenshots-live.mjs (browser checks with screenshots)
+  scripts/               package-mac.mjs, make-icon.mjs (the Mac icon), screenshots.mjs, screenshots-home.mjs and
+                         screenshots-live.mjs (browser checks with screenshots)
 ```
 
 ### The server's API
@@ -219,6 +271,14 @@ web/
 | `GET /api/stream/<key>[?alt=1]` | The channel's stream (alt: its HLS when it is a TS channel with one) |
 | `GET /proxy?url=…` | Any http(s) address: logos now, posters and sports data later |
 | `GET /proxy?s=…` | An address the server sealed (a channel's HLS segments) |
+| `GET/PUT /api/settings` | Settings' values, each checked against `shared/settings.ts`; a synced one changed is sent to the TV |
+| `GET /api/about` | The version, the data folder (the home folder as `~`) and the size of each file kept there |
+| `GET/POST /api/backup` | A backup file to save (no login in it); a backup file put back |
+| `POST /api/cache/guide` | The guide's cache let go and the guide read again |
+| `POST /api/everything/remove` | This computer's provider and login, guide, favourites and recents removed |
+| `GET/DELETE /api/sync` | Sync's state: the TV's name, when it last synced, what syncs (never its address or token); forget the TV |
+| `POST /api/sync/pair`, `/confirm` | Pair with a TV: it shows a code, then the code |
+| `POST /api/sync/now`, `PUT /api/sync/kinds`, `POST /api/sync/use` | Sync now; switch a kind; sign in with one of the family's playlists |
 | `/api/live/…`, `/api/catchup/<key>` | Live TV: playlists, channel edits, settings, the PIN, profiles, reminders, recordings, catch-up, programme pictures (listed in `server/src/live/routes.ts`) |
 | `/api/vod/…` | Movies and TV Shows: lists, rows, title pages, sources (newline-delimited, as they answer), play and stream, resume, My List, keys, subtitles (listed in `server/src/vod/routes.ts`) |
 
@@ -240,6 +300,11 @@ Nothing is remuxed or transcoded: a codec the browser can't decode (some HEVC, A
 - The server listens on 127.0.0.1. It refuses requests sent by other web sites (`Sec-Fetch-Site`) and requests for
   other host names (against DNS rebinding), so a web page you visit can't use it as a proxy.
 - Tests and fixtures use made-up hosts only (`example.invalid`, `192.168.1.50`, and a fake provider on 127.0.0.1).
+- A backup never has the login or a playlist's address in it: it is made for the page, which never sees them.
+- Sync is done by the server, never the page. The TV's link is plain http on another address with no CORS, so a page
+  couldn't reach it anyway, and the token it gives must not sit in a page: the server keeps it in `sync.json` (mode
+  600) and tells the page only the TV's name and when it last synced. It talks only to the TV you paired, which must
+  be on your home network or tailnet. The family's playlists reach the page as names and hosts, never their logins.
 
 ### Sports and the scoreboard
 
@@ -280,7 +345,11 @@ npm test               # vitest: M3U, Xtream, XMLTV parsers; the server against 
 npm run typecheck
 npm run build
 npm run screenshots -- /some/folder   # Playwright: sign-in, guide, channels, Home, player, PiP, CH±, last channel
+npm run screenshots:home -- /some/folder   # Home and its keys (Coming up from a made-up ESPN), What's new, every
+                                           # Settings page (Live TV's too), backup and restore, the remote's keys,
+                                           # pairing and syncing with a made-up TV, Start on
 npm run screenshots:live -- /some/folder   # Live TV: pictures, catch-up, reminders, recordings, edits, PIN, profiles
+npm run screenshots:sports -- /some/folder # Sports, the match centre, a club, the scoreboard over live TV
 npm run screenshots:vod -- /some/folder    # Movies and TV Shows against a made-up provider, TMDB, TorBox, OpenSubtitles
 ```
 
@@ -298,19 +367,30 @@ Keep to the shape: the server reads and caches what comes from outside, the UI a
 file.
 
 1. **A screen**: write `app/src/screens/<name>.ts` exporting a `ScreenDef` (`screens/screen.ts`: `tab`, `mount`,
-   optional `onKey` and `unmount`), and put it in the `SCREENS` table in `app/src/router.ts`. Movies, TV Shows,
-   Sports and My List are already routed to `comingSoon(...)` placeholders under those names: replace the entry.
+   optional `onKey` and `unmount`), and put it in the `SCREENS` table in `app/src/router.ts`. A tab whose part is
+   still to come can be routed to a `comingSoon(...)` placeholder (`screens/placeholder.ts`) meanwhile.
    Mark what the remote can land on with `data-nav`; `ui/focus.ts` moves between them by position. A screen that
    moves its own way (the guide grid) handles the arrows in `onKey`.
 2. **Server data**: add a module under `server/src/` (for example `sources/vod.ts`, `sports/espn.ts`) and a route in
    `routes` in `server/src/server.ts`; put the shapes the UI sees in `shared/types.ts`. Fetch with `upstream.ts`, send
    pictures through `/proxy`, cache to the data folder with `DataDir.writeJson`, and pass any message through `redact`.
-3. **Home rows**: add a `HomeRow` to `HOME_ROWS` in `app/src/screens/home.ts` (a title and a function returning
-   cards). Coming up in sport, continue watching a film, recently added: each is one entry.
+3. **Home rows**: add a `HomeRow` to `HOME_ROWS` in `app/src/screens/home.ts` (an id, a title, a `shape` and a
+   function returning `HomeCard`s; an empty row isn't shown). Four rows are slots waiting for their part: give your
+   row the slot's id and it takes the slot's place and title. `spotlight` (films and shows: backdrops, genres, pills,
+   score rings), `continue` (Continue watching: progress, the time left, the title's logo), `coming` (Coming up on your
+   channels: each game's poster; Sports' `sportsHomeRow` fills it) and `recs` (Recommended for you: posters).
+   Movies and TV Shows' `vodHomeRow` fills `continue`. A card's
+   `href` lets the copy kept for a fast start open it before the live data is in. The rows are asked together, and a
+   row that takes longer than a moment is drawn as it was last time until it answers.
 4. **Search**: add a `SearchSource` to `SOURCES` in `app/src/screens/search.ts`.
-5. **Settings**: add a section in `app/src/screens/settings.ts`; keep the setting in `Prefs` (`shared/types.ts`,
-   validated in the `PUT /api/prefs` route).
-6. **Playing something else** (a film, an episode, catch-up): `live.ts` plays a `ChannelInfo`; a VOD player should be
+5. **Settings**: add the setting to `SPEC` in `shared/settings.ts` (its kind and default; `local` if it belongs to this
+   computer only, and in `SYNCED` if the TV and phone know it by a name), then a row to a page in `SETTINGS_SECTIONS`
+   in `app/src/screens/settings.ts` (a switch, a choice, a page of its own, a `link` to a screen), or a section of its
+   own (as `live/settings.ts`'s). Read it in the page with `settings.bool/str/num` from `data/settings.ts`, and listen
+   with `settings.on` to follow a change; a page whose rows change by themselves gives `on`.
+6. **A trailer over a page**: `ui/veil.ts` blurs and dims the page behind a playing trailer and lifts the trailer out of
+   it, as the TV's TrailerVeil, following Settings › Appearance › Home › Blur behind trailer.
+7. **Playing something else** (a film, an episode, catch-up): `live.ts` plays a `ChannelInfo`; a VOD player should be
    its own module beside it reusing the engines (`playHls`, `playTs`, a plain `<video src>` for MP4), with seeking,
    resume points and subtitles, and the server's stream route extended with the film's or episode's key
    (`xtream.movie()` and `xtream.episode()` already make the addresses; `parseM3u` already sets films and series apart
@@ -335,7 +415,9 @@ What the TV app has and this doesn't yet, by the parts that can be built side by
    names (`engine/LogoPack.java`, `LogoMatch.java`; here a logo is the playlist's own or an address typed in Edit
    channels), recording from the provider's archive as the TV app does (here a recording takes a second connection),
    and pausing live TV and moving back in the live stream's own window (`LiveTv.java`, "behind live").
-4. **Home and the shell** — Home's carousel and day rows, the hero and billboard, What's new, Settings pages, backups
-   and sync with the phone. Read: `HomeScreen.java`, `EditorialPage.java`, `engine/DayRows.java`, `Rows.java`,
-   `PlaylistRows.java`, `Hero07.java`, `Billboard.java`, `HomeCard.java`, `LiveNowRow.java`, `HighlightsRow.java`,
-   `SettingsScreen.java` and `*Settings.java`, `backups/`, `sync/`, `Look07.java`, `Cine.java`, `TabBar.java`.
+4. **Home and the shell** — done: the new Home (LoungePage), What's new, Settings, backups, sync with the TV (and the
+   phone through it), button sounds, the trailer veil, the Mac icon and window. Still to come: rows ranked by what the
+   family watches (`engine/Rows.java`'s history), the TV's two older Home styles (Settings › Appearance › Home style:
+   Editorial's carousel, `EditorialPage.java`, and Classic's one big card, `HomeCard.java`), rows of the playlist's own
+   groups (`PlaylistRows.java`), and using the synced "where you're up to" items (kept as they come for Movies and TV
+   Shows).

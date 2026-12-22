@@ -222,7 +222,7 @@
 .kids-picker { width: min(32rem, 100%); }
 .kids-groups { max-height: 55vh; overflow: auto; gap: 0.4rem; }
 /* A switch that is off, on the white pill: its track darkened so that it still shows. */
-:is(.layer, .profiles-actions, .live-settings) .settings-toggle:focus:not(.on) .toggle-knob { background: rgba(0, 0, 0, 0.22); }
+:is(.layer, .profiles-actions) .settings-toggle:focus:not(.on) .toggle-knob { background: rgba(0, 0, 0, 0.22); }
 
 .kids { width: 100%; display: flex; flex-direction: column; gap: 1.6rem; padding: 1.6rem 0 2rem; }
 .kids-head { display: flex; align-items: center; gap: 1rem; }
@@ -238,13 +238,27 @@
 .kids-now { color: var(--muted); font-size: 0.9rem; min-height: 1.2em; }
 .kids-tile:focus .kids-now { color: rgba(0, 0, 0, 0.6); }
 
-/* ---- settings ---------------------------------------------------------------------------------------------- */
-.live-settings { display: flex; flex-direction: column; gap: 1.6rem; }
-.choice-value { color: var(--amber); font-weight: 700; white-space: nowrap; }
-.settings-toggle:focus .choice-value { color: var(--ink); }
-.settings-stepper { display: flex; align-items: center; gap: 0.7rem; border: 1px solid var(--edge); border-radius: 1rem; padding: 0.7rem 1rem; }
-.settings-stepper .toggle-words { flex: 1; }
-.settings-stepper .choice-value { min-width: 5rem; text-align: center; }
+/* ---- Playlists and Who's watching? (Settings itself is styles.css's panel, with Live TV's rows: live/settings.ts) ---- */
+.settings { max-width: 48rem; margin: 1rem auto 0; display: flex; flex-direction: column; gap: 1.6rem; }
+.settings h1 { font-size: 2rem; }
+.settings-group { background: var(--ground-2); border: 1px solid var(--rule); border-radius: 1.2rem; padding: 1.4rem 1.6rem; display: flex; flex-direction: column; gap: 0.9rem; }
+.settings-group h2 { font-size: 1.05rem; color: var(--amber); }
+.settings-item { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid var(--rule); padding-bottom: 0.7rem; }
+.settings-label { color: var(--muted); }
+.settings-value { text-align: right; }
+.settings-actions { display: flex; gap: 0.7rem; flex-wrap: wrap; }
+.settings-toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: 1rem; text-align: left; border: 1px solid var(--edge);
+  background: transparent; border-radius: 1rem; padding: 0.9rem 1rem; cursor: pointer;
+}
+.settings-toggle:focus { background: var(--pill); color: var(--ink); }
+.toggle-words { display: flex; flex-direction: column; gap: 0.2rem; }
+.toggle-words span { color: var(--muted); font-size: 0.88rem; }
+.settings-toggle:focus .toggle-words span { color: rgba(0, 0, 0, 0.6); }
+.toggle-knob { width: 2.8rem; height: 1.6rem; border-radius: 999px; background: rgba(255, 255, 255, 0.2); position: relative; flex: none; transition: background 0.15s; }
+.toggle-knob::after { content: ""; position: absolute; left: 0.2rem; top: 0.2rem; width: 1.2rem; height: 1.2rem; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.settings-toggle.on .toggle-knob { background: var(--amber); }
+.settings-toggle.on .toggle-knob::after { transform: translateX(1.2rem); }
 
 @media (max-width: 900px) {
   .edit-body { grid-template-columns: 1fr; }

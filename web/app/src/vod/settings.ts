@@ -1,191 +1,253 @@
 /**
- * Settings › Movies and TV Shows: the keys the family enters for TMDB (posters, cast, trailers, Top 10 and Trending),
- * TorBox (their own files as sources, and titles only it has) and OpenSubtitles (subtitles for every film and episode),
- * whether TorBox's copies come first, the subtitles' languages, and whether trailers play by themselves.
+ * Movies and TV Shows' part of Settings, where the TV app has it (SettingsScreen, MoreSettings, TorBoxSettings,
+ * SubtitleSettings): screens/settings.ts puts the rows below in its Playlists and Other sections.
+ *
+ *   Playlists › TorBox      the TorBox key (the family's own finished files as sources, and the titles only TorBox has),
+ *                           whether its copies come first, Check, Remove
+ *   Other › VOD             the TMDB key (posters, backdrops, logos, cast, trailers, Top 10 and Trending), whether
+ *                           trailers play on title pages (this browser), Read films and shows again
+ *   Other › Subtitles       the OpenSubtitles key and account (optional), the subtitles' languages, Check the login
  *
  * A key goes one way, to this computer's Homefield server (vod-keys.json in its data folder, readable by the family's
- * account alone): the page is told only whether each is set, so a field is never filled in with one.
+ * account alone): the page is told only whether each is set, so a field is never filled in with one, and what is typed
+ * in one is never kept by the page once it is sent.
  */
 
-import type { VodKeysStatus } from "../../../shared/vod";
-import { append, h } from "../ui/dom";
+import type { VodKeysInput, VodKeysStatus } from "../../../shared/vod";
+import type { Page, PageHost, Row } from "../screens/settings";
+import { ask } from "../ui/dialog";
 import { vodApi } from "./api";
 import { setTrailersOn, trailersOn } from "./trailer";
 
 type Service = "tmdb" | "torbox" | "opensubtitles";
 
-function toggle(label: string, words: string, on: boolean, change: (on: boolean) => void): HTMLElement {
-  const el = h(
-    "button.settings-toggle" + (on ? ".on" : ""),
-    {
-      "data-nav": "",
-      role: "switch",
-      "aria-checked": String(on),
-      onclick: () => {
-        on = !on;
-        el.classList.toggle("on", on);
-        el.setAttribute("aria-checked", String(on));
-        change(on);
+const note = (title: string): Row => ({ kind: "note", title });
+const header = (title: string): Row => ({ kind: "header", title });
+
+const KEYS_STAY =
+  "Keys stay on this computer, in Homefield's own data folder, readable by you alone. They are never shown again, sent to this page, or logged.";
+
+function keys(): Promise<VodKeysStatus | null> {
+  return vodApi.keys(true).catch(() => null);
+}
+
+/** Keys set (or removed), the page drawn again, then the service asked whether it answers to it. */
+async function setKeys(k: VodKeysInput, view: PageHost, id: string, service?: Service): Promise<void> {
+  view.say(id, "Saving…");
+  try {
+    await vodApi.setKeys(k);
+  } catch (e) {
+    view.say(id, (e as Error).message);
+    return;
+  }
+  view.redraw();
+  if (service) await check(service, view, id);
+}
+
+async function check(service: Service, view: PageHost, id: string): Promise<void> {
+  view.say(id, "Checking…");
+  const r = await vodApi.checkKey(service).catch((e: Error) => ({ ok: false, message: e.message }));
+  view.say(id, r.message);
+}
+
+/** A service's key: typed as dots, sent with OK, never shown again. */
+function keyRow(id: string, title: string, set: boolean, notSet: string, send: (words: string) => VodKeysInput, service: Service): Row {
+  return {
+    kind: "field",
+    id,
+    title,
+    value: set ? "Set · type a new one to replace it" : notSet,
+    field: {
+      placeholder: set ? "Set" : "Not set",
+      mode: "secret",
+      max: 400,
+      submit: async (words, view) => {
+        const v = words.trim();
+        if (!v) return view.say(id, "Type the key first");
+        await setKeys(send(v), view, id, service);
       },
     },
-    h("span.toggle-words", null, h("b", null, label), h("span", null, words)),
-    h("span.toggle-knob"),
-  );
-  return el;
-}
-
-function secret(name: string, label: string, set: boolean, auto = "off"): HTMLInputElement {
-  return h("input.field-input", {
-    type: "password",
-    name,
-    autocomplete: auto,
-    spellcheck: "false",
-    "aria-label": label,
-    placeholder: set ? `${label}: set · enter a new one to replace it` : `${label}: not set`,
-    "data-nav": "",
-  }) as HTMLInputElement;
-}
-
-export function vodSettings(): HTMLElement {
-  const box = h("section.settings-group.vset", null, h("h2", null, "Movies and TV Shows"), h("p.muted", null, "Loading…"));
-  vodApi
-    .keys(true)
-    .then((s) => draw(box, s))
-    .catch((e: Error) => box.replaceChildren(h("h2", null, "Movies and TV Shows"), h("p.form-message.error", null, e.message)));
-  return box;
-}
-
-function draw(box: HTMLElement, s: VodKeysStatus): void {
-  const redraw = (n: VodKeysStatus) => draw(box, n);
-  const key = (service: Service, name: string, words: string, set: boolean, extra?: (form: HTMLFormElement) => HTMLElement[]) => {
-    const message = h("p.form-message", { role: "status" });
-    const say = (m: string, bad = false) => {
-      message.textContent = m;
-      message.classList.toggle("error", bad);
-    };
-    const input = secret(service, `${name} key`, set);
-    const form = h("form.vset-form", null, input) as HTMLFormElement;
-    const more = extra ? extra(form) : [];
-    const check = async () => {
-      say("Checking…");
-      const r = await vodApi.checkKey(service).catch((e: Error) => ({ ok: false, message: e.message }));
-      say(r.message, !r.ok);
-    };
-    form.addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const v = input.value.trim();
-      const fields = Object.fromEntries(more.filter((m): m is HTMLInputElement => m instanceof HTMLInputElement).map((m) => [m.name, m.value]));
-      if (!v && !Object.values(fields).some(Boolean)) return say("Enter the key first.", true);
-      say("Saving…");
-      try {
-        const n = await vodApi.setKeys({
-          ...(v ? { [service]: v } : {}),
-          ...(fields.osUser !== undefined && fields.osUser !== "" ? { opensubtitlesUser: fields.osUser } : {}),
-          ...(fields.osPass ? { opensubtitlesPassword: fields.osPass } : {}),
-        });
-        input.value = "";
-        for (const m of more) if (m instanceof HTMLInputElement) m.value = "";
-        redraw(n);
-        const again = box.querySelector<HTMLElement>(`[data-service="${service}"] .form-message`);
-        if (again) {
-          again.textContent = "Saved. Checking…";
-          const r = await vodApi.checkKey(service).catch((err: Error) => ({ ok: false, message: err.message }));
-          again.textContent = r.message;
-          again.classList.toggle("error", !r.ok);
-        }
-      } catch (err) {
-        say((err as Error).message, true);
-      }
-    });
-    append(form, [
-      ...more,
-      h("button.button", { type: "submit", "data-nav": "" }, "Save"),
-      set ? h("button.button", { type: "button", "data-nav": "", onclick: check }, "Check") : null,
-      set
-        ? h(
-            "button.button.button-danger",
-            {
-              type: "button",
-              "data-nav": "",
-              onclick: async () => redraw(await vodApi.setKeys(service === "opensubtitles" ? { opensubtitles: "", opensubtitlesUser: "", opensubtitlesPassword: "" } : { [service]: "" })),
-            },
-            "Remove",
-          )
-        : null,
-    ]);
-    return h(
-      "div.vset-key",
-      { dataset: { service } },
-      h("div.vset-head", null, h("b", null, name), h("span.vset-state" + (set ? ".on" : ""), null, set ? "Set" : "Not set")),
-      h("p.vset-words", null, words),
-      form,
-      message,
-    );
   };
+}
 
-  const langs = h("input.field-input", { name: "langs", value: s.subLanguages.join(", "), spellcheck: "false", "aria-label": "Subtitle languages", "data-nav": "" }) as HTMLInputElement;
-  const langMessage = h("p.form-message", { role: "status" });
-  const langForm = h("form.vset-form", null, langs, h("button.button", { type: "submit", "data-nav": "" }, "Save")) as HTMLFormElement;
-  langForm.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const list = langs.value.split(/[\s,]+/).filter(Boolean);
-    try {
-      const n = await vodApi.setKeys({ subLanguages: list });
-      langs.value = n.subLanguages.join(", ");
-      langMessage.textContent = "Saved.";
-    } catch (err) {
-      langMessage.textContent = (err as Error).message;
-    }
-  });
+function checkRow(id: string, title: string, service: Service, sayOn: string): Row {
+  return { kind: "item", id, title, value: "Asks " + sayOn + " once", ok: (view) => check(service, view, id) };
+}
 
-  const reloadMessage = h("p.form-message", { role: "status" });
-  box.replaceChildren(
-    h("h2", null, "Movies and TV Shows"),
-    h(
-      "p.muted.vset-words",
-      null,
-      "Keys stay on this computer, in Homefield's own data folder, readable by you alone. They are never shown again, sent to this page, or logged.",
-    ),
-    key("tmdb", "TMDB", "Posters, backdrops, logos, cast, trailers, Top 10 and Trending for every film and show. A free API key (or read access token) from themoviedb.org.", s.tmdb),
-    key("torbox", "TorBox", "Your own finished TorBox files of a film or episode as sources (marked green), and the films and shows only your TorBox has.", s.torbox),
-    toggle("TorBox's copies first", "Offer your TorBox files before the playlist's copies.", s.torboxFirst, async (on) => {
-      await vodApi.setKeys({ torboxFirst: on }).catch(() => undefined);
-    }),
-    key(
-      "opensubtitles",
-      "OpenSubtitles",
-      `Subtitles for every film and episode, in your languages. An API key from opensubtitles.com${s.opensubtitlesAccount ? "; your account is set" : "; your account (optional) allows more downloads a day"}.`,
-      s.opensubtitles,
-      () => [
-        h("input.field-input", { name: "osUser", autocomplete: "off", spellcheck: "false", placeholder: s.opensubtitlesAccount ? "Username: set" : "Username (optional)", "aria-label": "OpenSubtitles username", "data-nav": "" }),
-        secret("osPass", "Password", s.opensubtitlesAccount, "new-password"),
-      ],
-    ),
-    h(
-      "div.vset-key",
-      null,
-      h("div.vset-head", null, h("b", null, "Subtitle languages")),
-      h("p.vset-words", null, "Two-letter codes, your first choice first: en, fr, es…"),
-      langForm,
-      langMessage,
-    ),
-    toggle("Trailers play on title pages", "The trailer plays in the poster's place, without sound, when you rest on a title's page (this browser).", trailersOn(), setTrailersOn),
-    h(
-      "div.settings-actions",
-      null,
-      h(
-        "button.button",
-        {
-          "data-nav": "",
-          onclick: async () => {
-            reloadMessage.textContent = "Reading your films and shows again…";
-            const b = await vodApi.reload(false).catch((e: Error) => ({ error: e.message, total: 0 }));
-            reloadMessage.textContent = b.error ? b.error : "Up to date.";
+function removeRow(id: string, title: string, what: string, k: VodKeysInput): Row {
+  return {
+    kind: "item",
+    id,
+    title,
+    value: "From this computer",
+    danger: true,
+    ok: async (view) => {
+      const yes = await ask({ title: `Remove ${what}?`, body: "Homefield forgets it on this computer. You can add it again at any time.", yes: "Remove", danger: true });
+      if (yes) await setKeys(k, view, id);
+    },
+  };
+}
+
+// ---- Playlists › TorBox ---------------------------------------------------------------------------------------------
+
+const torboxPage: Page = {
+  id: "playlists.torbox",
+  title: "TorBox",
+  about: "Your own TorBox files as sources for films and episodes, and the titles only your TorBox has.",
+  async rows() {
+    const s = await keys();
+    if (!s) return [note("Homefield's server isn't answering.")];
+    const rows: Row[] = [
+      keyRow("torbox.key", "TorBox key", s.torbox, "Not set: your API key from torbox.app", (v) => ({ torbox: v }), "torbox"),
+      {
+        kind: "switch",
+        id: "torbox.first",
+        title: "TorBox's copies first",
+        on: s.torboxFirst,
+        value: s.torboxFirst ? "Your TorBox files are offered before the playlist's copies" : "The playlist's copies come first",
+        ok: async (view) => {
+          await vodApi.setKeys({ torboxFirst: !s.torboxFirst }).catch((e: Error) => view.say("torbox.first", e.message));
+          view.redraw();
+        },
+      },
+    ];
+    if (s.torbox) rows.push(checkRow("torbox.check", "Check the key", "torbox", "TorBox"), removeRow("torbox.remove", "Remove the key", "the TorBox key", { torbox: "" }));
+    rows.push(note("A film's or an episode's own TorBox files are marked green among its sources. " + KEYS_STAY));
+    return rows;
+  },
+};
+
+/** Playlists' row that opens TorBox's page. */
+export async function vodPlaylistsRows(): Promise<Row[]> {
+  const s = await vodApi.keys().catch(() => null);
+  return [{ kind: "page", id: torboxPage.id, title: "TorBox", value: s?.torbox ? "On" : "Off", page: torboxPage }];
+}
+
+// ---- Other › VOD ----------------------------------------------------------------------------------------------------
+
+const vodPage: Page = {
+  id: "other.vod",
+  title: "VOD",
+  about: "Movies and TV Shows: their pictures and trailers, and the films and shows read again.",
+  async rows() {
+    const s = await keys();
+    if (!s) return [note("Homefield's server isn't answering.")];
+    const rows: Row[] = [
+      header("TMDB"),
+      keyRow(
+        "tmdb.key",
+        "TMDB key",
+        s.tmdb,
+        "Not set: a free API key (or read access token) from themoviedb.org",
+        (v) => ({ tmdb: v }),
+        "tmdb",
+      ),
+    ];
+    if (s.tmdb) rows.push(checkRow("tmdb.check", "Check the key", "tmdb", "TMDB"), removeRow("tmdb.remove", "Remove the key", "the TMDB key", { tmdb: "" }));
+    rows.push(
+      note("TMDB gives every film and show its posters, backdrops, logos, cast, trailers, Top 10 and Trending."),
+      header("Title pages"),
+      {
+        kind: "switch",
+        id: "vod.trailers",
+        title: "Trailers play on title pages",
+        on: trailersOn(),
+        value: trailersOn() ? "In the poster's place, without sound, as you rest on a title (this browser)" : "Not played",
+        ok: (view) => {
+          setTrailersOn(!trailersOn());
+          view.redraw();
+        },
+      },
+      {
+        kind: "item",
+        id: "vod.reload",
+        title: "Read films and shows again",
+        value: "From your playlist and TorBox, now",
+        ok: async (view) => {
+          view.say("vod.reload", "Reading your films and shows again…");
+          const b = await vodApi.reload(false).catch((e: Error) => ({ error: e.message }));
+          view.say("vod.reload", b.error ? b.error : "Up to date");
+        },
+      },
+      note(KEYS_STAY),
+    );
+    return rows;
+  },
+};
+
+// ---- Other › Subtitles ----------------------------------------------------------------------------------------------
+
+const subtitlesPage: Page = {
+  id: "other.subtitles",
+  title: "Subtitles",
+  about: "Subtitles for every film and episode, from OpenSubtitles, in your languages.",
+  async rows() {
+    const s = await keys();
+    if (!s) return [note("Homefield's server isn't answering.")];
+    const rows: Row[] = [
+      keyRow("os.key", "OpenSubtitles key", s.opensubtitles, "Not set: an API key from opensubtitles.com", (v) => ({ opensubtitles: v }), "opensubtitles"),
+      {
+        kind: "field",
+        id: "os.user",
+        title: "Username",
+        value: s.opensubtitlesAccount ? "Your account is set · type another to replace it" : "Optional: your account allows more downloads a day",
+        field: {
+          placeholder: s.opensubtitlesAccount ? "Set" : "Username (optional)",
+          max: 200,
+          submit: async (words, view) => {
+            const v = words.trim();
+            if (!v) return view.say("os.user", "Type the username first");
+            await setKeys({ opensubtitlesUser: v }, view, "os.user");
           },
         },
-        "Read films and shows again",
-      ),
-    ),
-    reloadMessage,
-  );
+      },
+      {
+        kind: "field",
+        id: "os.pass",
+        title: "Password",
+        value: s.opensubtitlesAccount ? "Set · type a new one to replace it" : "With the username, optional",
+        field: {
+          placeholder: s.opensubtitlesAccount ? "Set" : "Password (optional)",
+          mode: "secret",
+          max: 200,
+          submit: async (words, view) => {
+            if (!words) return view.say("os.pass", "Type the password first");
+            await setKeys({ opensubtitlesPassword: words }, view, "os.pass", s.opensubtitles ? "opensubtitles" : undefined);
+          },
+        },
+      },
+      {
+        kind: "field",
+        id: "os.langs",
+        title: "Languages",
+        value: (s.subLanguages.length ? s.subLanguages.join(", ") : "None") + " · two-letter codes, your first choice first",
+        field: {
+          placeholder: "en, fr, es",
+          initial: s.subLanguages.join(", "),
+          max: 120,
+          submit: async (words, view) => {
+            const list = words.split(/[\s,]+/).filter(Boolean);
+            await setKeys({ subLanguages: list }, view, "os.langs");
+          },
+        },
+      },
+    ];
+    if (s.opensubtitles)
+      rows.push(
+        checkRow("os.check", "Check the login", "opensubtitles", "OpenSubtitles"),
+        removeRow("os.remove", "Remove the key and account", "OpenSubtitles' key and account", { opensubtitles: "", opensubtitlesUser: "", opensubtitlesPassword: "" }),
+      );
+    rows.push(note("OpenSubtitles is asked in these languages, and its results come in this order. " + KEYS_STAY));
+    return rows;
+  },
+};
+
+/** Other's rows that open VOD's and Subtitles' pages. */
+export async function vodOtherRows(): Promise<Row[]> {
+  const s = await vodApi.keys().catch(() => null);
+  const subs = !s ? "" : s.opensubtitles ? `OpenSubtitles ${s.opensubtitlesAccount ? "signed in" : "with your key"} · ${s.subLanguages.join(", ") || "no languages"}` : "Films and episodes: add your OpenSubtitles key";
+  return [
+    { kind: "page", id: vodPage.id, title: "VOD", value: !s ? "" : s.tmdb ? "TMDB's pictures and trailers" : "Movies and TV Shows: add your TMDB key", page: vodPage },
+    { kind: "page", id: subtitlesPage.id, title: "Subtitles", value: subs, page: subtitlesPage },
+  ];
 }

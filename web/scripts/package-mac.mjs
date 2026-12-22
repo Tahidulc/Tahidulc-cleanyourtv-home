@@ -1,4 +1,5 @@
-// `npm run mac`: Homefield.app for macOS, Apple silicon (arm64) and Intel (x64), as unsigned zips in dist-mac/.
+// `npm run mac`: Homefield.app for macOS, Apple silicon (arm64) and Intel (x64), as unsigned zips in dist-mac/, with
+// Homefield's own icon (scripts/make-icon.mjs draws it into dist-mac/icon/ first).
 // Runs on Linux or macOS (electron-packager downloads Electron for darwin the first time). The app is not signed or
 // notarised: on the Mac, right-click Homefield.app and choose Open the first time (or System Settings → Privacy &
 // Security → Open Anyway).
@@ -8,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { makeIcon } from "./make-icon.mjs";
 
 const require = createRequire(import.meta.url);
 const web = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -20,6 +22,7 @@ if (!fs.existsSync(path.join(web, "dist/server/server/src/server.js")) || !fs.ex
   process.exit(1);
 }
 
+const icon = makeIcon(path.join(out, "icon"));
 const keep = /^\/(dist(\/(app|server)(\/|$)|$)|mac(\/|$)|package\.json$|node_modules(\/|$))/;
 const paths = await packager({
   dir: web,
@@ -29,6 +32,7 @@ const paths = await packager({
   appBundleId: "org.homefield.web",
   appCategoryType: "public.app-category.entertainment",
   appVersion: pkg.version,
+  icon,
   electronVersion: pkg.devDependencies.electron.replace(/^[^\d]*/, ""),
   platform: "darwin",
   arch: ["arm64", "x64"],

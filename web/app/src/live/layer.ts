@@ -7,6 +7,7 @@
 import { h } from "../ui/dom";
 import { focus, focusFirst, move } from "../ui/focus";
 import { remoteKey, RemoteKey } from "../ui/keys";
+import { forKey, play } from "../ui/sounds";
 
 export interface Layer {
   el: HTMLElement;
@@ -29,6 +30,8 @@ window.addEventListener(
     const k = remoteKey(e);
     if (!k) return; // typing in a field
     e.stopImmediatePropagation();
+    // The button sounds' own listener doesn't hear a key taken here (ui/sounds.ts).
+    play(forKey(k, e.repeat));
     if (top.onKey?.(k)) {
       e.preventDefault();
       return;

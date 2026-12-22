@@ -126,30 +126,23 @@ export function posterView(g: SportsGame, f: Faces | null): PosterView {
   };
 }
 
-/** Coming up's poster card (a canvas, drawn again as its pictures arrive). */
-export function posterCard(g: SportsGame): HTMLElement {
-  const c = canvas(10, 10);
-  c.className = "sp-poster-canvas";
+/** A game's poster on a canvas of w x hgt pixels, drawn again as its pictures (crests, the players) arrive. */
+function posterCanvas(g: SportsGame, w: number, hgt: number, cls: string): HTMLCanvasElement {
+  const c = canvas(w, hgt);
+  c.className = cls;
   let f: Faces | null = null;
+  let drawnOnce = false;
   const draw = () => {
-    const dpr = window.devicePixelRatio || 1;
-    const w = Math.round(220 * dpr);
-    const hgt = Math.round(w / POSTER_RATIO);
     c.width = w;
     c.height = hgt;
     const ctx = ctx2d(c);
     ctx.clearRect(0, 0, w, hgt);
     drawPoster(ctx, posterView(g, f), 0, 0, w, hgt);
+    drawnOnce = true;
   };
-  const best = g.channels[0];
-  const el = h(
-    "div.sp-poster",
-    { "data-nav": "", "data-game": g.id, title: `${g.home.name} v ${g.away.name}`, onclick: () => (best && g.kickoff - Date.now() < 10 * 60_000 ? watch(best) : g.sport === "soccer" ? matchCentre(g) : best && watch(best)) },
-    c,
-  );
   void loadFaces().then(draw);
   const off = onPicture(() => {
-    if (!el.isConnected && f !== null) off();
+    if (!c.isConnected && drawnOnce && f !== null) off();
     else draw();
   });
   void facesOf(g).then((x) => {
@@ -160,7 +153,18 @@ export function posterCard(g: SportsGame): HTMLElement {
   });
   for (const u of [g.home.logo, g.away.logo, g.leagueLogo]) if (u) void loaded(u);
   draw();
-  return el;
+  return c;
+}
+
+/** Coming up's poster card (a canvas, drawn again as its pictures arrive). */
+export function posterCard(g: SportsGame): HTMLElement {
+  const w = Math.round(220 * (window.devicePixelRatio || 1));
+  const best = g.channels[0];
+  return h(
+    "div.sp-poster",
+    { "data-nav": "", "data-game": g.id, title: `${g.home.name} v ${g.away.name}`, onclick: () => (best && g.kickoff - Date.now() < 10 * 60_000 ? watch(best) : g.sport === "soccer" ? matchCentre(g) : best && watch(best)) },
+    posterCanvas(g, w, Math.round(w / POSTER_RATIO), "sp-poster-canvas"),
+  );
 }
 
 // ---- today, kept a minute, for Home and Search -----------------------------------------------------------------------
@@ -178,14 +182,36 @@ export function today(maxAgeMs = 60_000): Promise<TodayResponse> {
 
 // ---- Sports on Home and in Search --------------------------------------------------------------------------------------
 
-function fixtureArt(g: SportsGame): HTMLElement {
-  return h("div.sp-fixture-art", null, crest(g.home.logo, g.home.name), h("span.sp-fixture-v", null, g.state === "in" ? stateWords(g) : hm(g.kickoff)), crest(g.away.logo, g.away.name));
+/**
+ * Home's Coming up poster (the TV's ComingUpArt shape, 380 x 600, as tall as Recommended's posters), drawn at the
+ * size Home shows it; one per game and kick-off, kept, so Home's minute-by-minute draws keep the same picture.
+ */
+const HOME_POSTER_W = 380, HOME_POSTER_H = 600;
+const homePosters = new Map<string, HTMLCanvasElement>();
+
+function homePoster(g: SportsGame): HTMLCanvasElement {
+  const k = `${g.id}|${g.state}|${g.kickoff}|${g.channels[0]?.name ?? ""}`;
+  let c = homePosters.get(k);
+  if (!c) {
+    // Home's card is 262.2 x 414 of a 1920 x 1080 screen's px (styles.css .lc-coming); drawn at the window's.
+    const u = Math.max(0.5, Math.min(window.innerWidth / 1920, window.innerHeight / 1080));
+    const k2 = Math.min(2, window.devicePixelRatio || 1) * u * (414 / HOME_POSTER_H);
+    c = posterCanvas(g, Math.round(HOME_POSTER_W * k2), Math.round(HOME_POSTER_H * k2), "lc-fill");
+    if (homePosters.size > 40) homePosters.clear();
+    homePosters.set(k, c);
+  }
+  return c;
 }
 
-/** Home's "Coming up in sport": live games on the family's channels, then the next to come. */
+/**
+ * Home's Coming up on your channels (the TV's LoungePage row, screens/home.ts's "coming" slot): live games on the
+ * family's channels, then the next to come, as Coming up's posters. OK watches a game on now (or about to start) on its
+ * channel, else opens its match centre.
+ */
 export const sportsHomeRow: HomeRow = {
-  id: "sport",
-  title: "Coming up in sport",
+  id: "coming",
+  title: "Coming up on your channels",
+  shape: "coming",
   async cards() {
     const t = await today().catch(() => null);
     if (!t) return [];
@@ -196,7 +222,7 @@ export const sportsHomeRow: HomeRow = {
       key: g.id,
       title: `${g.home.name} v ${g.away.name}`,
       subtitle: `${g.state === "in" ? stateWords(g) + " · " : whenWords(g.kickoff).toLowerCase().replace(/^\w/, (c) => c.toUpperCase()) + " · "}${g.channels[0]?.name ?? g.leagueName}`,
-      art: fixtureArt(g),
+      art: homePoster(g),
       progress: null,
       open: () => (g.channels[0] && (g.state === "in" || g.kickoff - Date.now() < 10 * 60_000) ? watch(g.channels[0]) : g.sport === "soccer" ? matchCentre(g) : undefined),
     }));

@@ -171,20 +171,37 @@ try {
   check((await page.locator(".vgrid-where").textContent())?.includes("16") === true, "the grid says how many");
   await shot("03-movies-grid");
 
-  // ---- Settings: the OpenSubtitles key typed in, as the family would ---------------------------------------------
-  await go("#/settings");
-  await page.waitForSelector(".vset [data-service=opensubtitles]");
-  await page.fill(".vset input[name=opensubtitles]", KEYS.opensubtitles);
-  await page.press(".vset input[name=opensubtitles]", "Enter");
-  await page.waitForSelector("[data-service=opensubtitles] .vset-state.on", { timeout: 10000 });
-  await page.waitForFunction(() => !/Checking/.test(document.querySelector("[data-service=opensubtitles] .form-message")?.textContent ?? "Checking"), null, { timeout: 10000 });
-  const states = await page.locator(".vset .vset-state").allTextContents();
-  check(states.join(",") === "Set,Set,Set", "Settings says the three keys are set");
-  check((await page.locator("[data-service=opensubtitles] .form-message").textContent()) === "Connected", "the OpenSubtitles key is checked");
-  check(await page.evaluate((keys) => ![...document.querySelectorAll("input")].some((i) => keys.some((k) => i.value.includes(k))) && !keys.some((k) => document.documentElement.outerHTML.includes(k)), secrets), "no key shows in Settings");
+  // ---- Settings: the OpenSubtitles key typed in, as the family would (Other › Subtitles, as on the TV) -------------
+  const noKeyShown = () =>
+    page.evaluate((keys) => ![...document.querySelectorAll("input")].some((i) => keys.some((k) => i.value.includes(k))) && !keys.some((k) => document.documentElement.outerHTML.includes(k)), secrets);
+  const osKey = '[data-row-id="os.key"]';
+  await go("#/settings/other/other.subtitles");
+  await page.waitForSelector(osKey + " input");
+  check((await page.locator(osKey + " input").getAttribute("type")) === "password", "a key is typed as dots");
+  await page.fill(osKey + " input", KEYS.opensubtitles);
+  await page.press(osKey + " input", "Enter");
+  await page.waitForFunction((sel) => !/Saving|Checking/.test(document.querySelector(sel + " .st-value")?.textContent ?? "Checking"), osKey, { timeout: 10000 });
+  check((await page.locator(osKey + " .st-value").textContent()) === "Connected", "the OpenSubtitles key is saved and checked");
+  check((await page.locator(osKey + " input").inputValue()) === "", "and its field is empty again");
+  check(await noKeyShown(), "no key shows in Settings");
   check((fs.statSync(path.join(dataDir, "vod-keys.json")).mode & 0o777) === 0o600, "the keys are kept in a file only this account can read");
-  await page.locator(".vset").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(500);
   await shot("04-settings");
+  // Each key on its page, where the TV has it: Playlists › TorBox, Other › VOD (TMDB), Other › Subtitles.
+  const states = [];
+  for (const [hash, row, name] of [
+    ["#/settings/playlists/playlists.torbox", "torbox.key", "04-settings-torbox"],
+    ["#/settings/other/other.vod", "tmdb.key", "04-settings-vod"],
+    ["#/settings/other/other.subtitles", "os.key", ""],
+  ]) {
+    await go(hash);
+    await page.waitForSelector(`[data-row-id="${row}"] .st-value`);
+    await page.waitForTimeout(300);
+    states.push((await page.locator(`[data-row-id="${row}"] .st-value`).textContent())?.startsWith("Set") ? "Set" : "Not set");
+    if (!(await noKeyShown())) states.push("a key shown on " + hash);
+    if (name) await shot(name);
+  }
+  check(states.join(",") === "Set,Set,Set", "Settings says the three keys are set");
 
   // ---- a film's page: its sources, then its trailer ----------------------------------------------------------------
   await page.evaluate(() => localStorage.setItem("homefield.vod.trailers", "off"));
@@ -344,10 +361,15 @@ try {
   await shot("14-mylist");
 
   await go("#/home");
-  await page.waitForSelector(".card");
+  await page.waitForSelector(".lounge-panel .lc", { timeout: 10000 });
+  if (filmPlays) await page.waitForSelector('.lr[data-row="continue"] .lc-resume', { timeout: 8000 }).catch(() => undefined);
   await page.waitForTimeout(900);
-  const homeRows = await page.locator(".row-title").allTextContents();
-  if (filmPlays) check(homeRows.includes("Continue watching films and shows"), "Home has the films and shows to carry on with");
+  const homeRows = await page.locator(".lr-label").allTextContents();
+  console.log("home:", homeRows.join(" | "));
+  if (filmPlays) {
+    check(homeRows[0] === "Continue watching", "Home's first row is Continue watching");
+    check((await page.locator('.lr[data-row="continue"] .lc-resume').count()) >= 2, "with the films and shows to carry on with");
+  }
   await shot("15-home");
 
   await go("#/search");

@@ -14,6 +14,7 @@ import { channels } from "./screens/channels";
 import { player } from "./screens/player";
 import { settings } from "./screens/settings";
 import { search } from "./screens/search";
+import { whatsNew } from "./screens/whatsnew";
 import { browse } from "./screens/browse";
 import { titleScreen } from "./screens/title";
 import { myList } from "./screens/mylist";
@@ -33,6 +34,7 @@ const SCREENS: Record<string, ScreenDef> = {
   watch: player,
   settings,
   search,
+  whatsnew: whatsNew,
   movies: browse(false),
   shows: browse(true),
   sports,
@@ -50,9 +52,13 @@ const SCREENS: Record<string, ScreenDef> = {
 export class Router {
   readonly bar = new TopBar();
   readonly page: HTMLElement;
+  /** Told after each screen opens (the shell: the window's title, the page Homefield was on). */
+  readonly opened = new Set<(name: string) => void>();
   private screen: Screen | null = null;
   private name = "";
   private mounting = 0;
+  /** A screen opened from another (Settings' Edit channels ›): Back on its page goes back there (openFrom). */
+  private backTo: { from: string; to: string } | null = null;
 
   constructor(private root: HTMLElement) {
     this.page = document.createElement("main");
@@ -75,11 +81,18 @@ export class Router {
     else location.hash = hash;
   }
 
+  /** Opens a screen from this one, as the TV's Settings opens one: Back on its page comes back here. */
+  openFrom(hash: string): void {
+    this.backTo = { from: location.hash, to: hash };
+    this.go(hash);
+  }
+
   current(): string {
     return this.name;
   }
 
   async route(): Promise<void> {
+    if (this.backTo && location.hash !== this.backTo.to) this.backTo = null;
     const parts = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
     let name = parts[0] || "home";
     if (!store.status?.configured && name !== "signin") name = "signin";
@@ -106,7 +119,10 @@ export class Router {
       return;
     }
     this.screen = s;
-    if (!this.page.contains(document.activeElement)) focusFirst(this.page) || focusFirst(this.bar.el);
+    // The remote onto the new screen, unless a card over it (What's new, a question) has it.
+    const at = document.activeElement;
+    if (!this.page.contains(at) && !at?.closest("[data-nav-scope]")) focusFirst(this.page) || focusFirst(this.bar.el);
+    for (const fn of this.opened) fn(name);
   }
 
   private key(e: KeyboardEvent): void {
@@ -137,6 +153,13 @@ export class Router {
       }
       case "back": {
         if (this.name === "signin") return false;
+        // On a screen opened from another (openFrom): back to that one.
+        if (this.backTo && location.hash === this.backTo.to && !this.bar.has(document.activeElement)) {
+          const from = this.backTo.from;
+          this.backTo = null;
+          this.go(from);
+          return true;
+        }
         // Back on a page: up to the top bar on its tab; on the bar: to Home.
         if (!this.bar.has(document.activeElement) && !this.bar.el.hidden) {
           const tab = this.bar.el.querySelector<HTMLElement>(".tab.on");

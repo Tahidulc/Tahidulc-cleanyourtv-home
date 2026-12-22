@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { Prefs, SourceInput } from "../../shared/types";
+import { clean as cleanSettings, Settings } from "../../shared/settings";
 
 export interface StoredSource {
   type: "m3u" | "xtream";
@@ -77,7 +78,16 @@ export class DataDir {
   }
 
   loadPrefs(): Prefs {
-    const p = this.readJson<Partial<Prefs>>(this.prefsFile) ?? {};
+    return this.loadPrefsOf(this.prefsFile);
+  }
+
+  savePrefs(p: Prefs): void {
+    this.savePrefsOf(p, this.prefsFile);
+  }
+
+  /** One profile's favourites and recent channels by its file (prefs.json: the first profile's, which Sync swaps). */
+  loadPrefsOf(file: string): Prefs {
+    const p = this.readJson<Partial<Prefs>>(file) ?? {};
     return {
       favourites: Array.isArray(p.favourites) ? p.favourites.map(String) : [],
       recent: Array.isArray(p.recent) ? p.recent.map(String).slice(0, 20) : [],
@@ -85,8 +95,26 @@ export class DataDir {
     };
   }
 
-  savePrefs(p: Prefs): void {
-    this.writeJson(this.prefsFile, p);
+  savePrefsOf(p: Prefs, file: string): void {
+    this.writeJson(file, p);
+  }
+
+  /** Every profile's prefs file there is (prefs.json, prefs.p<id>.json). */
+  prefsFiles(): string[] {
+    try {
+      return fs.readdirSync(this.dir).filter((f) => /^prefs(\.p\d+)?\.json$/.test(f));
+    } catch {
+      return [];
+    }
+  }
+
+  /** Settings' values (shared/settings.ts), each checked against its spec, the rest as Homefield comes. */
+  loadSettings(): Settings {
+    return cleanSettings(this.readJson<unknown>("settings.json"));
+  }
+
+  saveSettings(s: Settings): void {
+    this.writeJson("settings.json", cleanSettings(s));
   }
 }
 

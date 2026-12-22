@@ -11,6 +11,7 @@
  */
 
 import { store } from "../data/store";
+import { settings } from "../data/settings";
 import { live } from "../player/live";
 import { enterMini, inMini, miniSupported } from "../player/mini";
 import { inPip, pipSupported, togglePip } from "../player/pip";
@@ -27,7 +28,8 @@ import { pictureInto } from "../live/pictures";
 import { unlock } from "../live/pin";
 import { focus } from "../ui/focus";
 
-const BANNER_MS = 5000;
+/** How long the channel's banner stays (Settings › Playback › Information panel stays for). */
+const bannerMs = () => Number(settings.str("play.infoStays")) * 1000 || 5000;
 
 export const player: ScreenDef = {
   tab: null,
@@ -72,7 +74,7 @@ export const player: ScreenDef = {
     let typedTimer = 0;
     let shownKey = "";
 
-    const showBanner = (ms = BANNER_MS) => {
+    const showBanner = (ms = bannerMs()) => {
       drawBanner();
       banner.hidden = false;
       page.classList.add("chrome");

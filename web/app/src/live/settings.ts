@@ -1,16 +1,27 @@
 /**
- * Live TV's part of Settings (the TV app's prefs/ pages for channels, the guide, recordings and parental control):
- * the way to Playlists, Edit channels, Profiles, Recordings and Reminders; one row per channel and its quality; the
- * channels' order; the guide's time shift; programme pictures; recording margins; and the parents' PIN, its locks,
- * hide mode and the lock on Settings. screens/settings.ts puts it in its page with liveSettings().
+ * Live TV's part of Settings, in the TV app's sections and with its names (SettingsScreen.SECTIONS, prefs/): screens/
+ * settings.ts puts LIVE_SECTIONS among its own, in the TV's order, and the rows below in its Playlists and Appearance.
+ *
+ *   EPG                    the latest update, the guide's time shift, Update EPG
+ *   Channels & categories  One row per channel (a channel's versions as one), Quality, Channels sorting, Edit channels ›
+ *   Parental controls      the PIN (set, change, remove), Lock now or Enter the PIN, how locked channels show, the PIN
+ *                          for Settings, what is locked (Edit channels ›)
+ *   Profiles               who's watching, Switch profile ›, Manage profiles ›, Ask at the start
+ *   Other                  Reminders ›, Recording › (the minutes before and after, the recordings ›)
+ *
+ * and livePlaylistsRow (Playlists: the playlists beside the one signed in with ›), liveAppearanceRows (Appearance:
+ * Programme pictures). Each page is read from the server as it is drawn, and drawn again as the PIN's state and the
+ * profiles change (Page.on).
  */
 
 import type { LiveSettings, QualityPick, SortKind } from "../../../shared/live";
-import { h } from "../ui/dom";
-import { focus } from "../ui/focus";
+import type { Page, PageHost, Row, Section } from "../screens/settings";
+import { forgetGuide } from "../data/epg";
+import { shellApi } from "../data/settings";
+import { store } from "../data/store";
+import { ask } from "../ui/dialog";
 import { time } from "../ui/time";
 import { liveApi, liveData, refreshChannels } from "./api";
-import { ask, toast } from "./layer";
 import { choosePin, unlock, withPin } from "./pin";
 
 const QUALITY: Array<[QualityPick, string]> = [
@@ -25,147 +36,371 @@ const SORT: Array<[SortKind, string]> = [
   ["name", "By name"],
   ["number", "By number"],
 ];
+/** The TV's recording margins (OtherPrefs.MARGINS), in minutes. */
+const MARGINS = [0, 1, 2, 3, 5, 10, 15, 30];
+/** The guide's time shift: −12 h to +12 h in half hours. */
+const SHIFTS = Array.from({ length: 49 }, (_, i) => (i - 24) * 30);
 
-export function liveSettings(): HTMLElement {
-  const box = h("div.live-settings");
-  let s: LiveSettings | null = null;
+/** The sections' icons, an SVG's inner markup on a 24 x 24 grid in the current colour (as screens/settings.ts's). */
+const ICONS = {
+  grid: '<rect x="3" y="4.5" width="18" height="15" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3 10h18M3 14.75h18M9.5 10v9.5M15 10v9.5" fill="none" stroke="currentColor" stroke-width="1.6"/>',
+  tv: '<rect x="2.5" y="5.5" width="19" height="13" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8 21.2h8M8.8 2.6 12 5.5l3.2-2.9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
+  lock: '<rect x="4.8" y="10.4" width="14.4" height="10.4" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.3 10.4V7.9a3.7 3.7 0 0 1 7.4 0v2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="15.6" r="1.5" fill="currentColor"/>',
+  eye: '<path d="M2.4 12S5.9 5.6 12 5.6 21.6 12 21.6 12 18.1 18.4 12 18.4 2.4 12 2.4 12z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" stroke-width="1.9"/>',
+  menu: '<rect x="3" y="3" width="18" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="8" cy="12" r="1.45" fill="currentColor"/><circle cx="12" cy="12" r="1.45" fill="currentColor"/><circle cx="16" cy="12" r="1.45" fill="currentColor"/>',
+};
 
-  const save = async (p: Partial<LiveSettings>, guideMoved = false) => {
-    try {
-      s = await liveApi.saveSettings(p);
-      draw();
-      await refreshChannels(guideMoved);
-    } catch (e) {
-      toast((e as Error).message, "error");
-    }
+const note = (title: string): Row => ({ kind: "note", title });
+const header = (title: string): Row => ({ kind: "header", title });
+const info = (title: string, value: string): Row => ({ kind: "item", title, value });
+const link = (title: string, value: string, href: string): Row => ({ kind: "link", id: "link:" + href, title, value, href });
+const some = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+
+/** Drawn again as the PIN's state, the profiles, the reminders or the recordings change. */
+const onLive = (fn: () => void) => liveData.on(fn);
+
+function liveSettings(): Promise<LiveSettings> {
+  return liveApi.settings();
+}
+
+/** Live TV's settings changed, the channels read again (and the guide when it moved). */
+async function save(p: Partial<LiveSettings>, view: PageHost, id: string, guideMoved = false): Promise<boolean> {
+  try {
+    await liveApi.saveSettings(p);
+    await refreshChannels(guideMoved);
+    return true;
+  } catch (e) {
+    view.say(id, (e as Error).message);
+    return false;
+  }
+}
+
+/** A switch for one of Live TV's settings. */
+function liveSwitch(s: LiveSettings, key: "mergeVersions" | "pictureLookup", title: string, words: (on: boolean) => string): Row {
+  const on = s[key];
+  return {
+    kind: "switch",
+    id: "live." + key,
+    title,
+    on,
+    value: words(on),
+    ok: async (view) => {
+      if (await save({ [key]: !on }, view, "live." + key)) view.redraw();
+    },
   };
-  const parental = async (change: Parameters<typeof liveApi.changeParental>[0]) => {
-    try {
-      const st = await withPin(() => liveApi.changeParental(change));
-      if (st) liveData.set({ parental: st });
-      await refreshChannels();
-    } catch (e) {
-      toast((e as Error).message, "error");
-    }
+}
+
+/** One of Live TV's settings with choices: its value under it, OK opens them as radio rows. */
+function livePick<T extends string | number>(
+  key: keyof LiveSettings,
+  title: string,
+  about: string,
+  choices: Array<[T, string]>,
+  now: T,
+  change: (v: T) => Partial<LiveSettings>,
+  guideMoved = false,
+): Row {
+  const id = "live." + key;
+  return {
+    kind: "pick",
+    id,
+    title,
+    value: choices.find(([v]) => v === now)?.[1] ?? String(now),
+    page: {
+      id: "pick:" + id,
+      title,
+      about,
+      rows: () =>
+        choices.map(([v, name]) => ({
+          kind: "radio" as const,
+          id: String(v),
+          title: name,
+          on: v === now,
+          ok: async (view: PageHost) => {
+            if (await save(change(v), view, String(v), guideMoved)) view.back();
+          },
+        })),
+    },
   };
+}
 
-  const toggle = (id: string, label: string, words: string, on: boolean, change: (on: boolean) => void) =>
-    h(
-      "button.settings-toggle" + (on ? ".on" : ""),
-      { "data-nav": "", "data-set": id, role: "switch", "aria-checked": String(on), onclick: () => change(!on) },
-      h("span.toggle-words", null, h("b", null, label), h("span", null, words)),
-      h("span.toggle-knob"),
-    );
-  /** A setting with a few values: OK goes to the next. */
-  const choice = <T extends string | number>(id: string, label: string, words: string, values: Array<[T, string]>, now: T, change: (v: T) => void) => {
-    const i = Math.max(0, values.findIndex(([v]) => v === now));
-    return h(
-      "button.settings-toggle.settings-choice",
-      { "data-nav": "", "data-set": id, onclick: () => change(values[(i + 1) % values.length][0]) },
-      h("span.toggle-words", null, h("b", null, label), h("span", null, words)),
-      h("span.choice-value", null, values[i][1], " ›"),
-    );
-  };
-  /** A number with − and + beside it. */
-  const stepper = (id: string, label: string, words: string, value: string, down: () => void, up: () => void) =>
-    h(
-      "div.settings-stepper",
-      null,
-      h("span.toggle-words", null, h("b", null, label), h("span", null, words)),
-      h("button.round", { "data-nav": "", "data-set": id + "-", "aria-label": "Less", onclick: down }, "−"),
-      h("span.choice-value", null, value),
-      h("button.round", { "data-nav": "", "data-set": id + "+", "aria-label": "More", onclick: up }, "+"),
-    );
+function shiftWords(m: number): string {
+  if (m === 0) return "None";
+  const a = Math.abs(m);
+  const words = a >= 60 ? `${Math.floor(a / 60)} h${a % 60 ? ` ${a % 60} min` : ""}` : `${a} min`;
+  return `${m > 0 ? "+" : "−"}${words}`;
+}
 
-  const shift = (m: number) => (m === 0 ? "None" : `${m > 0 ? "+" : "−"}${Math.abs(m) >= 60 ? `${Math.floor(Math.abs(m) / 60)} h${Math.abs(m) % 60 ? ` ${Math.abs(m) % 60} min` : ""}` : `${Math.abs(m)} min`}`);
+function guideWords(): string {
+  const s = store.status;
+  if (!s) return "";
+  const g = s.guide;
+  if (g.loading) return "Reading…";
+  if (g.error) return g.error;
+  if (g.fetchedAt) return `${g.programmes.toLocaleString()} programmes · read at ${time(g.fetchedAt)}`;
+  return s.source?.hasGuide ? "Not read yet" : "Your playlist names no guide";
+}
 
-  const draw = () => {
-    const had = (document.activeElement as HTMLElement | null)?.dataset?.set;
+// ---- EPG ------------------------------------------------------------------------------------------------------------
+
+const epgPage: Page = {
+  id: "epg",
+  title: "EPG",
+  about: "Where the guide comes from, and when it is read.",
+  async rows() {
+    const [s] = await Promise.all([liveSettings(), store.refreshStatus().catch(() => null)]);
+    return [
+      info("Latest update", guideWords()),
+      livePick("guideShiftMin", "Guide time shift", "When the guide's times are off by a time zone: they are moved by this much.", SHIFTS.map((m) => [m, shiftWords(m)] as [number, string]), s.guideShiftMin, (m) => ({ guideShiftMin: m }), true),
+      {
+        kind: "item",
+        id: "epg.update",
+        title: "Update EPG",
+        value: "Read the guide from your provider again now",
+        ok: async (view) => {
+          view.say("epg.update", "Reading the guide again…");
+          try {
+            await shellApi.clearGuide();
+            forgetGuide();
+            for (let i = 0; i < 120; i++) {
+              const st = await store.refreshStatus().catch(() => null);
+              if (!st || !st.guide.loading) break;
+              await new Promise((ok) => setTimeout(ok, 500));
+            }
+            await store.refreshNowNext();
+            view.say("epg.update", store.status?.guide.error || "Up to date");
+            view.redraw();
+          } catch (e) {
+            view.say("epg.update", (e as Error).message);
+          }
+        },
+      },
+      note("A programme's picture comes from the guide, else from its show on TVMaze by the programme's title (Appearance › Programme pictures)."),
+    ];
+  },
+};
+
+// ---- Channels & categories --------------------------------------------------------------------------------------------
+
+const channelsPage: Page = {
+  id: "channels",
+  title: "Channels & categories",
+  about: "One row a channel, hidden channels, categories and names.",
+  async rows() {
+    const s = await liveSettings();
+    return [
+      liveSwitch(s, "mergeVersions", "One row per channel", (on) => (on ? "A channel's SD, HD, FHD and UHD versions as one row" : "Each version of a channel on its own row")),
+      livePick("quality", "Quality", "Which version plays, unless one is chosen for the channel (its menu, Quality).", QUALITY, s.quality, (v) => ({ quality: v })),
+      livePick("sort", "Channels sorting", "Within each category (a channel moved by hand keeps its place).", SORT, s.sort === "manual" ? "playlist" : s.sort, (v) => ({ sort: v })),
+      link("Edit channels", "Rename, hide, move, merge and lock channels; show, hide, rename and order the categories", "#/edit"),
+    ];
+  },
+};
+
+// ---- Parental controls ------------------------------------------------------------------------------------------------
+
+/** A change to the PIN's settings (asking for the PIN when the server wants it), then the lists read again. */
+async function parental(change: Parameters<typeof liveApi.changeParental>[0], view: PageHost, id: string): Promise<void> {
+  try {
+    const st = await withPin(() => liveApi.changeParental(change));
+    if (st) liveData.set({ parental: st });
+    await refreshChannels();
+  } catch (e) {
+    view.say(id, (e as Error).message);
+  }
+  view.redraw();
+}
+
+const parentalPage: Page = {
+  id: "parental",
+  title: "Parental controls",
+  about: "A PIN for what the family chooses.",
+  on: onLive,
+  async rows() {
+    await liveData.ensure().catch(() => undefined);
     const p = liveData.parental;
-    const links = h(
-      "div.settings-actions",
-      null,
-      ...[
-        ["#/playlists", "Playlists"],
-        ["#/edit", "Edit channels"],
-        ["#/profiles/manage", "Profiles"],
-        ["#/recordings", "Recordings"],
-        ["#/reminders", "Reminders"],
-      ].map(([href, words]) => h("a.button", { href, "data-nav": "", "data-set": "link" + href }, words)),
-    );
-    const parts: HTMLElement[] = [h("h2", null, "Live TV"), links];
-    if (s) {
-      const cur = s;
-      parts.push(
-        toggle("merge", "One row per channel", "A channel's SD, HD, FHD and UHD versions as one row.", cur.mergeVersions, (on) => save({ mergeVersions: on })),
-        choice("quality", "Quality", "Which version plays, unless chosen for the channel (its menu, Quality).", QUALITY, cur.quality, (v) => save({ quality: v })),
-        choice("sort", "Channel order", "Within each category (one moved by hand keeps its own order).", SORT, cur.sort === "manual" ? "playlist" : cur.sort, (v) => save({ sort: v })),
-        stepper(
-          "shift",
-          "Guide time shift",
-          "When the guide's times are off by a time zone.",
-          shift(cur.guideShiftMin),
-          () => save({ guideShiftMin: Math.max(-720, cur.guideShiftMin - 30) }, true),
-          () => save({ guideShiftMin: Math.min(720, cur.guideShiftMin + 30) }, true),
-        ),
-        toggle("pictures", "Programme pictures", "Look up a picture by the programme's title (TVMaze) when the guide has none.", cur.pictureLookup, (on) => save({ pictureLookup: on })),
-        stepper("before", "Record from", "Minutes before a programme starts.", `${cur.recordBefore} min`, () => save({ recordBefore: Math.max(0, cur.recordBefore - 1) }), () => save({ recordBefore: Math.min(30, cur.recordBefore + 1) })),
-        stepper("after", "Record until", "Minutes after it ends.", `${cur.recordAfter} min`, () => save({ recordAfter: Math.max(0, cur.recordAfter - 5) }), () => save({ recordAfter: Math.min(60, cur.recordAfter + 5) })),
-      );
-    }
-    const pin: HTMLElement[] = [h("h2", null, "Parental control")];
     if (!p.hasPin) {
-      pin.push(
-        h("p.muted", null, "A PIN locks channels and categories (Edit channels, or a channel's menu), keeps Kids profiles in, and can lock Settings."),
-        h("div.settings-actions", null, h("button.button", { "data-nav": "", "data-set": "pin-set", onclick: () => choosePin().then(draw) }, "Set a PIN")),
-      );
-    } else {
-      const openNow = liveData.open;
-      pin.push(
-        h(
-          "div.settings-item",
-          null,
-          h("span.settings-label", null, "Now"),
-          h("span.settings-value", null, openNow ? `Open until ${time(p.openUntil)}` : "Locked", ` · ${p.channels.length} channel${p.channels.length === 1 ? "" : "s"} and ${p.groups.length} categor${p.groups.length === 1 ? "y" : "ies"} locked`),
-        ),
-        toggle("hide", "Hide locked channels", "Left out of the lists until the PIN is entered (else they ask for it).", p.hide, (on) => parental({ hide: on })),
-        toggle("lock-settings", "Lock Settings", "Settings, Edit channels and Playlists ask for the PIN.", p.settingsLocked, (on) => parental({ settingsLocked: on })),
-        h(
-          "div.settings-actions",
-          null,
-          openNow
-            ? h("button.button", { "data-nav": "", "data-set": "pin-lock", onclick: async () => (liveData.set({ parental: await liveApi.lock() }), await refreshChannels(), toast("Locked")) }, "Lock now")
-            : h("button.button", { "data-nav": "", "data-set": "pin-open", onclick: () => unlock().then(draw) }, "Enter the PIN"),
-          h("button.button", { "data-nav": "", "data-set": "pin-change", onclick: () => choosePin().then(draw) }, "Change the PIN"),
-          h(
-            "button.button.button-danger",
-            {
-              "data-nav": "",
-              "data-set": "pin-remove",
-              onclick: async () => {
-                if (!(await ask("Remove the PIN?", "Every lock goes with it.", "Remove", true))) return;
-                await parental({ newPin: "" });
-                toast("The PIN is removed");
-              },
-            },
-            "Remove the PIN",
-          ),
-        ),
-      );
+      return [
+        note("A four-digit PIN locks channels and categories (Edit channels, or a channel's menu), keeps a Kids profile in, and can lock Settings."),
+        {
+          kind: "item",
+          id: "pin.set",
+          title: "Set a PIN",
+          value: "Four digits the children don't know",
+          ok: async (view) => {
+            await choosePin();
+            view.redraw();
+          },
+        },
+      ];
     }
-    box.replaceChildren(h("section.settings-group", null, ...parts), h("section.settings-group", null, ...pin));
-    const back = had && box.querySelector<HTMLElement>(`[data-set="${CSS.escape(had)}"]`);
-    if (back) focus(back);
-  };
+    const open = liveData.open;
+    const locked = `${some(p.channels.length, "channel")} and ${some(p.groups.length, "category", "categories")} locked`;
+    return [
+      info("Now", `${open ? `Open until ${time(p.openUntil)}` : "Locked"} · ${locked}`),
+      open
+        ? {
+            kind: "item",
+            id: "pin.lock",
+            title: "Lock now",
+            value: "What is locked asks for the PIN again",
+            ok: async (view) => {
+              try {
+                const st = await liveApi.lock();
+                // The lists read again first (their channels locked), then the page drawn as locked.
+                await refreshChannels();
+                liveData.set({ parental: st });
+              } catch (e) {
+                view.say("pin.lock", (e as Error).message);
+              }
+              view.redraw();
+            },
+          }
+        : {
+            kind: "item",
+            id: "pin.open",
+            title: "Enter the PIN",
+            value: "Opens what is locked for a while",
+            ok: async (view) => {
+              await unlock();
+              view.redraw();
+            },
+          },
+      {
+        kind: "switch",
+        id: "pin.hide",
+        title: "Hide locked channels",
+        on: p.hide,
+        value: p.hide ? "Left out of the lists until the PIN is entered" : "In the lists, asking for the PIN",
+        ok: (view) => parental({ hide: !p.hide }, view, "pin.hide"),
+      },
+      {
+        kind: "switch",
+        id: "pin.settings",
+        title: "Require PIN for Settings",
+        on: p.settingsLocked,
+        value: p.settingsLocked ? "Settings, Edit channels and Playlists ask for the PIN" : "Settings open without it",
+        ok: (view) => parental({ settingsLocked: !p.settingsLocked }, view, "pin.settings"),
+      },
+      link("What is locked", "Lock channels and categories in Edit channels, or from a channel's menu (M)", "#/edit"),
+      {
+        kind: "item",
+        id: "pin.change",
+        title: "Change PIN",
+        value: "The PIN you have now, then the new one twice",
+        ok: async (view) => {
+          await choosePin();
+          view.redraw();
+        },
+      },
+      {
+        kind: "item",
+        id: "pin.remove",
+        title: "Remove the PIN",
+        value: "Every lock goes with it",
+        danger: true,
+        ok: async (view) => {
+          if (!(await ask({ title: "Remove the PIN?", body: "Every lock goes with it, and Settings open without it.", yes: "Remove the PIN", danger: true }))) return;
+          await parental({ newPin: "" }, view, "pin.remove");
+        },
+      },
+    ];
+  },
+};
 
-  draw();
-  // Drawn again as the PIN's state changes; once the page is gone, the listener goes at the next change.
-  const off = liveData.on(() => (box.isConnected ? draw() : off()));
-  Promise.all([liveApi.settings(), liveData.ensure()])
-    .then(([got]) => {
-      s = got;
-      draw();
-    })
-    .catch(() => undefined);
-  return box;
+// ---- Profiles -----------------------------------------------------------------------------------------------------------
+
+const profilesPage: Page = {
+  id: "profiles",
+  title: "Profiles",
+  about: "Who's watching, and a Kids profile.",
+  on: onLive,
+  async rows() {
+    await liveData.ensure().catch(() => undefined);
+    const pr = liveData.profiles;
+    const me = liveData.profile;
+    return [
+      info("Who's watching", me ? me.name + (me.kids ? " (Kids)" : "") : "Family"),
+      link("Switch profile", some(Math.max(1, pr.list.length), "profile"), "#/profiles"),
+      link("Manage profiles", "Add, rename, recolour or remove them; a Kids profile", "#/profiles/manage"),
+      {
+        kind: "switch",
+        id: "profiles.ask",
+        title: "Ask at the start",
+        on: pr.ask,
+        value: pr.ask ? "Who's watching? each time Homefield opens (with more than one profile)" : "Homefield opens on the profile used last",
+        ok: async (view) => {
+          try {
+            liveData.set({ profiles: await liveApi.setAsk(!pr.ask) });
+          } catch (e) {
+            view.say("profiles.ask", (e as Error).message);
+          }
+          view.redraw();
+        },
+      },
+      note("Up to five profiles, each with its own favourites and recent channels. A Kids profile sees only the children's categories, and leaving it takes the parents' PIN."),
+    ];
+  },
+};
+
+// ---- Other ----------------------------------------------------------------------------------------------------------------
+
+const recordingPage: Page = {
+  id: "other.recording",
+  title: "Recording",
+  about: "How much of a programme is recorded.",
+  async rows() {
+    const s = await liveSettings();
+    const minutes = (now: number, most: number) =>
+      [...new Set([...MARGINS.filter((m) => m <= most), now])].sort((a, b) => a - b).map((m) => [m, m === 0 ? "None" : `${m} min`] as [number, string]);
+    return [
+      livePick("recordBefore", "Start recording before program start, min", "Minutes recorded before the guide's start.", minutes(s.recordBefore, 30), s.recordBefore, (m) => ({ recordBefore: m })),
+      livePick("recordAfter", "Stop recording after program end, min", "Minutes recorded after the guide's end.", minutes(s.recordAfter, 60), s.recordAfter, (m) => ({ recordAfter: m })),
+      link("Recordings", some(liveData.recordings.length, "recording"), "#/recordings"),
+      note("Homefield records a programme on this computer while it is running (the Mac app: while it is open), into its data folder."),
+    ];
+  },
+};
+
+const otherPage: Page = {
+  id: "other",
+  title: "Other",
+  about: "Reminders and recording.",
+  on: onLive,
+  async rows() {
+    await liveData.ensure().catch(() => undefined);
+    const s = await liveSettings();
+    return [
+      link("Reminders", some(liveData.reminders.length, "reminder") + " set", "#/reminders"),
+      {
+        kind: "page",
+        id: recordingPage.id,
+        title: "Recording",
+        value: `${s.recordBefore} min before, ${s.recordAfter} min after · ${some(liveData.recordings.length, "recording")}`,
+        page: recordingPage,
+      },
+    ];
+  },
+};
+
+// ---- what screens/settings.ts puts in its sections ------------------------------------------------------------------------
+
+export const LIVE_SECTIONS: Record<"epg" | "channels" | "parental" | "profiles" | "other", Section> = {
+  epg: { id: "epg", name: "EPG", icon: ICONS.grid, page: epgPage },
+  channels: { id: "channels", name: "Channels & categories", icon: ICONS.tv, page: channelsPage },
+  parental: { id: "parental", name: "Parental controls", icon: ICONS.lock, page: parentalPage },
+  profiles: { id: "profiles", name: "Profiles", icon: ICONS.eye, page: profilesPage },
+  other: { id: "other", name: "Other", icon: ICONS.menu, page: otherPage },
+};
+
+/** Playlists: the playlists beside the one signed in with (screens: live/screens/playlists.ts). */
+export function livePlaylistsRow(): Row {
+  return link("Your playlists", "Add more playlists, and show them all together or one at a time", "#/playlists");
+}
+
+/** Appearance: programme pictures (TVMaze, by the programme's title) where the guide has none. */
+export async function liveAppearanceRows(): Promise<Row[]> {
+  const s = await liveSettings().catch(() => null);
+  if (!s) return [];
+  return [header("Programme pictures"), liveSwitch(s, "pictureLookup", "Look up pictures", (on) => (on ? "A programme's picture from TVMaze by its title, when the guide has none (only the title is sent)" : "Only the guide's own pictures"))];
 }

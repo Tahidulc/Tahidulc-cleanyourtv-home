@@ -388,12 +388,11 @@ try {
   check(find("World Report")?.backups?.length === 1 && channels.filter((c) => c.name === "World Report").length === 1, "its copy of World Report is one row with it, standing in when it drops");
   await shot("16-playlists");
 
-  // The parents' PIN, from Settings.
+  // The parents' PIN, from Settings › Parental controls.
   await toastsGone();
-  await go("#/settings");
-  await page.waitForSelector(".live-settings [data-set=pin-set]");
-  await page.evaluate(() => document.querySelector(".live-settings")?.scrollIntoView());
-  await page.click(".live-settings [data-set=pin-set]");
+  await go("#/settings/parental");
+  await page.waitForSelector('[data-row-id="pin.set"]');
+  await page.click('[data-row-id="pin.set"]');
   await page.waitForSelector(".layer .pin");
   await page.keyboard.type("24", { delay: 50 });
   await page.waitForTimeout(200);
@@ -402,8 +401,8 @@ try {
   await page.waitForSelector(".layer .pin h2:text-is('Enter it again')");
   await page.keyboard.type("2468", { delay: 50 });
   check(await until(async () => (await api("/api/live/parental")).hasPin, 5000), "a PIN is set from Settings (chosen, then again)");
+  await page.waitForSelector('[data-row-id="pin.change"]', { timeout: 5000 });
   await page.waitForTimeout(800);
-  await page.evaluate(() => document.querySelector(".live-settings")?.scrollIntoView());
   await shot("18-settings-live-tv");
 
   // A locked channel: locked from its menu, Lock now, then the player asks for the PIN.
@@ -413,12 +412,13 @@ try {
   await openMenu();
   await chooseItem("Lock with the PIN");
   check(await until(async () => (await api("/api/live/parental")).channels.includes(cinema.key), 5000), "Lock with the PIN locks the channel");
-  await go("#/settings");
-  await page.waitForSelector(".live-settings [data-set=pin-lock]");
-  await page.click(".live-settings [data-set=pin-lock]");
+  await go("#/settings/parental");
+  await page.waitForSelector('[data-row-id="pin.lock"]');
+  await page.click('[data-row-id="pin.lock"]');
   check(await until(async () => !(await api("/api/live/parental")).openUntil, 5000), "Lock now closes what the PIN opened");
-  // "Locked" once the page's lists have the lock: the player then asks for the PIN before asking for the stream.
-  await page.waitForSelector(".toast:text-is('Locked')", { timeout: 5000 });
+  // Enter the PIN in its place once the page's lists have the lock: the player then asks for the PIN before asking
+  // for the stream.
+  await page.waitForSelector('[data-row-id="pin.open"]', { timeout: 5000 });
   await toastsGone();
   const refused = await fetch(new URL("/api/stream/" + enc(cinema.key), app.url));
   check(refused.status === 423, `the server refuses a locked channel's stream (${refused.status})`);

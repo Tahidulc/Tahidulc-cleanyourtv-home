@@ -1,11 +1,12 @@
 /**
  * A made-up IPTV provider on 127.0.0.1 for the tests and the screenshot script: an M3U, an Xtream player API (user
- * "demo", password "demo-pass"), a gzip'd XMLTV guide around the current time, MPEG-TS bytes, an HLS playlist, a
- * redirect and a file that answers Range. Nothing here is a real service or login.
+ * "demo", password "demo-pass"), a gzip'd XMLTV guide around the current time (each programme with a made-up
+ * landscape, /art/), MPEG-TS bytes, an HLS playlist, a redirect and a file that answers Range. Nothing here is a real
+ * service or login.
  *
  * With `live: true`, what Live TV's own features need too: a channel in three qualities (Arena Sport 1 FHD and SD),
  * catch-up (M3U catchup-source and Xtream tv_archive, with /archive/ and /timeshift/ answering), a guide that goes back
- * a day with programme pictures (<icon>), a second playlist (/list2.m3u, one channel a copy of World Report), Xtream's
+ * a day with programme pictures (<icon>, every other one: /pic/), a second playlist (/list2.m3u, one channel a copy of World Report), Xtream's
  * get_short_epg, and a stand-in for TVMaze under /tvmaze/.
  */
 
@@ -56,6 +57,14 @@ function stamp(ms: number): string {
   return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}00 +0000`;
 }
 
+/** A made-up programme picture (a landscape in the group's colours), for the guide's <icon> and Home's cards. */
+function art(group: string, n: number): string {
+  const hues: Record<string, number> = { News: 210, Sport: 140, Movies: 330, Documentary: 95, Kids: 45, Music: 175 };
+  const h = ((hues[group] ?? 260) + n * 23) % 360;
+  const sun = 260 + ((n * 211) % 760);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="hsl(${h},55%,22%)"/><stop offset="1" stop-color="hsl(${(h + 40) % 360},70%,58%)"/></linearGradient></defs><rect width="1280" height="720" fill="url(#s)"/><circle cx="${sun}" cy="300" r="${90 + (n % 3) * 30}" fill="hsl(${(h + 180) % 360},90%,75%)" opacity=".85"/><path d="M0 520 Q320 ${400 + (n % 4) * 30} 640 500 T1280 470 V720 H0Z" fill="hsl(${h},45%,16%)"/><path d="M0 600 Q400 540 820 610 T1280 590 V720 H0Z" fill="hsl(${h},40%,9%)"/></svg>`;
+}
+
 /** Live mode's extra channels: Arena Sport 1's other qualities (the same guide id), in its category. */
 const VERSIONS = [
   { id: 31, name: "Arena Sport 1 FHD", group: "Sport", tvg: "arena1.hf", colour: "#2fa36b" },
@@ -80,7 +89,12 @@ export function guideXml(now: number, o: { live?: boolean; base?: string } = {})
       const len = [30, 60, 90, 45, 120][(i + ci) % 5] * 60_000;
       const title = titles[i % titles.length];
       // Live mode: every other programme has the guide's own picture; the rest are found by title (/tvmaze/).
-      const icon = o.live && o.base && i % 2 === 0 ? `<icon src="${o.base}/pic/${encodeURIComponent(title)}.svg"/>` : "";
+      // Otherwise each has a landscape (/art/: Home's spotlight and cards).
+      const icon = !o.base
+        ? ""
+        : o.live
+          ? i % 2 === 0 ? `<icon src="${o.base}/pic/${encodeURIComponent(title)}.svg"/>` : ""
+          : `<icon src="${o.base}/art/${c.group}/${i % titles.length}.svg"/>`;
       out.push(
         `<programme start="${stamp(t)}" stop="${stamp(t + len)}" channel="${c.tvg || "weather.hf"}"><title>${title}</title><desc>${title} on ${c.name}: a made-up programme for testing Homefield's guide, with a description long enough to fill two lines of the info banner.</desc><category>${c.group}</category>${icon}</programme>`,
       );
@@ -178,6 +192,10 @@ export function startFakeProvider(now = Date.now(), o: { tsFile?: string; live?:
       res.writeHead(200, { "content-type": "application/gzip" }).end(zlib.gzipSync(guideXml(now, { live: o.live, base })));
     } else if (p === "/guide.xml") {
       res.writeHead(200, { "content-type": "text/xml" }).end(guideXml(now, { live: o.live, base }));
+    } else if (p.startsWith("/art/")) {
+      const m = /^\/art\/(\w+)\/(\d+)\.svg$/.exec(p);
+      if (!m) return void res.writeHead(404).end();
+      res.writeHead(200, { "content-type": "image/svg+xml" }).end(art(m[1], Number(m[2])));
     } else if (p.startsWith("/pic/")) {
       const title = decodeURIComponent(p.slice(5).replace(/\.svg$/, ""));
       res.writeHead(200, { "content-type": "image/svg+xml" }).end(picture(title, hueOf(title)));

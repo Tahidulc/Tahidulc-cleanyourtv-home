@@ -184,9 +184,12 @@ try {
 
   // Home's row and Search
   await page.goto(app.url + "#/home");
-  await page.waitForSelector(".card");
+  await page.waitForSelector('.lr[data-row="coming"] .lc-coming canvas', { timeout: 10000 });
   await page.waitForTimeout(1200);
-  check((await page.locator(".row-title").allTextContents()).includes("Coming up in sport"), "Home has Coming up in sport");
+  check((await page.locator(".lr-label").allTextContents()).includes("Coming up on your channels"), "Home has Coming up on your channels");
+  check((await page.locator('.lr[data-row="coming"] .lc-coming').count()) >= 2, "its games as Coming up's posters");
+  await page.locator('.lr[data-row="coming"] .lc-coming').first().focus();
+  await page.waitForTimeout(800);
   await shot("16-home-sport-row");
   await page.goto(app.url + "#/search");
   await page.fill(".search-input", "harbour");
