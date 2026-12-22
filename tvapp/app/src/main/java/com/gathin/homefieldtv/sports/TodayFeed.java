@@ -179,6 +179,8 @@ public final class TodayFeed {
             days = SportsData.days(startedAt, zoneNow());
             for (LocalDate d : days) for (String[] l : Espn.LEAGUES) keys.add("fb|" + l[0] + "|" + d);
             for (String m : SportsData.MORE) keys.add("more|" + m);
+            // the sports ticked under More sports, a feed each
+            for (String m : MoreFeeds.feeds()) keys.add("more|" + m);
             pending = keys.size() + 1;
         }
 
@@ -193,6 +195,7 @@ public final class TodayFeed {
                 if (!pruned) {
                     pruned = true;
                     ScoreStore.prune(dir, today(startedAt));
+                    com.gathin.broadcast.OtherSports.prune(dir);
                 }
                 ZoneId z = zoneNow();
                 for (String k : keys) {
@@ -212,6 +215,8 @@ public final class TodayFeed {
                         synchronized (MORE_KEPT) {
                             got = MORE_KEPT.get(k.substring(5));
                         }
+                        // a ticked sport not read since the app started: its file from last time
+                        if (got == null && k.startsWith("more|" + MoreFeeds.PREFIX)) got = MoreFeeds.keptToday(k.substring(5 + MoreFeeds.PREFIX.length()));
                     }
                     if (got != null && !got.isEmpty()) {
                         synchronized (this) {

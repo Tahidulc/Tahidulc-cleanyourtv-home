@@ -33,6 +33,8 @@ public final class SportsData {
         public String home = "", away = "", homeLogo = "", awayLogo = "", comp = "", compLogo = "";
         /** The score ("2–1"), "" before the start; how far on ("67'", "HT", "Q3 4:12", "Set 2", "FT"); the start's time. */
         public String score = "", status = "";
+        /** A line about it where its sport has one (a cricket match's result, a rugby game's ground), else "". */
+        public String note = "";
         public long start;
         public boolean live, over;
     }
@@ -146,6 +148,8 @@ public final class SportsData {
                     for (SportBoard b : MoreSports.ufc()) out.add(item(FIGHT, b.event.isEmpty() ? "UFC" : b.event, b));
                     break;
                 default:
+                    // a sport the family ticked under More sports
+                    if (feed.startsWith(MoreFeeds.PREFIX)) out.addAll(MoreFeeds.today(feed.substring(MoreFeeds.PREFIX.length())));
                     break;
             }
         } catch (RuntimeException ignored) {
@@ -213,7 +217,7 @@ public final class SportsData {
     }
 
     /** Another sport's game in a football game's shape, so the playlist's channels for it are found the same way. */
-    private static Game shape(Item it, String homeFull, String awayFull) {
+    static Game shape(Item it, String homeFull, String awayFull) {
         Game g = new Game();
         g.id = it.key;
         g.slug = it.kind;
