@@ -1006,6 +1006,201 @@ public class PosterEngineTest {
         return b;
     }
 
+    // ---- a drawn plate's light, and the ground its words need --------------------------------------------------------
+
+    /** A plate of one colour (a picture that left no room: white under white words, black under dark ones). */
+    static Bitmap flat(int pw, int ph, int colour) {
+        Bitmap b = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888);
+        b.eraseColor(colour);
+        return b;
+    }
+
+    /** The light of a poster's rows y0 to y1 (fractions), across it: its mean, 0..1. */
+    static float meanLight(Bitmap b, float y0, float y1) {
+        float sum = 0f;
+        int n = 0;
+        for (int y = Math.round(y0 * b.getHeight()); y < Math.round(y1 * b.getHeight()); y += 2) {
+            for (int x = 2; x < b.getWidth() - 2; x += 3) {
+                sum += MatchdayPoster.luma(b.getPixel(x, y));
+                n++;
+            }
+        }
+        return n == 0 ? 0f : sum / n;
+    }
+
+    static boolean same(Bitmap a, Bitmap b) {
+        if (a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight()) return false;
+        int[] x = new int[a.getWidth() * a.getHeight()], y = new int[x.length];
+        a.getPixels(x, 0, a.getWidth(), 0, 0, a.getWidth(), a.getHeight());
+        b.getPixels(y, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
+        return java.util.Arrays.equals(x, y);
+    }
+
+    /** A look's poster over a plate of one colour, the plate drawn by the service or the household's own. */
+    static Bitmap over(PosterTheme t, int colour, boolean drawn, String moment) {
+        MatchdayPoster.Data d = data(0);
+        d.theme = t;
+        PosterArt.Plate e = new PosterArt.Plate();
+        e.people = true;
+        e.drawn = drawn;
+        MatchdayPanels.people(d, flat(600, 750, colour), e);
+        Bitmap b = MatchdayPoster.make(RuntimeEnvironment.getApplication(), t, d, moment, 2, 1, 300, 375, 375);
+        d.plate.recycle();
+        return b;
+    }
+
+    @Test public void aGroundIsOnlyAsStrongAsTheLightNeeds() {
+        assertEquals(1f, MatchdayPoster.luma(0xFFFFFFFF), 0.001f);
+        assertEquals(0f, MatchdayPoster.luma(0xFF000000), 0.001f);
+        assertTrue(MatchdayPoster.luma(0xFF00FF00) > MatchdayPoster.luma(0xFFFF0000));
+        float[] t = MatchdayPoster.thirds(new float[]{0.9f, 0.1f, 0.5f, 0.2f, 0.8f, 0.6f}, 6);
+        assertEquals(0.15f, t[0], 0.001f);
+        assertEquals(0.85f, t[1], 0.001f);
+        assertEquals(0f, MatchdayPoster.thirds(null, 0)[0], 0f);
+        // dark under light words: none on a dark ground, more the lighter it is, never past the most
+        assertEquals(0, MatchdayPoster.darkFor(0.1f));
+        assertEquals(0, MatchdayPoster.darkFor(MatchdayPoster.GROUND_DARK));
+        assertEquals("too little to be worth laying", 0, MatchdayPoster.darkFor(0.36f));
+        assertTrue(MatchdayPoster.darkFor(0.6f) > 0);
+        assertTrue(MatchdayPoster.darkFor(1f) > MatchdayPoster.darkFor(0.6f));
+        assertTrue(MatchdayPoster.darkFor(1f) <= MatchdayPoster.SCRIM_MAX);
+        // a white ground under that dark is brought down to what white words can stand on
+        assertEquals(MatchdayPoster.GROUND_DARK, 1f - MatchdayPoster.darkFor(1f) / 255f, 0.01f);
+        // names in their kits' colours stand on a deeper ground than white words: more is laid, and sooner
+        assertTrue(MatchdayPoster.darkFor(0.3f, MatchdayPoster.GROUND_DEEP) > 0);
+        assertEquals(0, MatchdayPoster.darkFor(0.3f));
+        assertEquals(0, MatchdayPoster.darkFor(0.09f, MatchdayPoster.GROUND_DEEP));
+        assertTrue(MatchdayPoster.darkFor(1f, MatchdayPoster.GROUND_DEEP) <= MatchdayPoster.SCRIM_MAX);
+        // light under dark words, the same the other way
+        assertEquals(0, MatchdayPoster.paleFor(0.9f, 0xEEEAE4));
+        assertEquals(0, MatchdayPoster.paleFor(MatchdayPoster.GROUND_LIGHT, 0xEEEAE4));
+        assertTrue(MatchdayPoster.paleFor(0.3f, 0xEEEAE4) > 0);
+        assertTrue(MatchdayPoster.paleFor(0f, 0xEEEAE4) > MatchdayPoster.paleFor(0.3f, 0xEEEAE4));
+        assertTrue(MatchdayPoster.paleFor(0f, 0xEEEAE4) <= MatchdayPoster.VEIL_MAX);
+        // the household's own six pictures at their lightest and darkest behind their words: nothing laid
+        assertEquals(0, MatchdayPoster.darkFor(0.33f));
+        assertEquals(0, MatchdayPoster.paleFor(0.72f, 0xF2F3F5));
+    }
+
+    @Test public void aPicturesLightIsReadWhereTheWordsGo() {
+        // white above, black below
+        Bitmap b = Bitmap.createBitmap(200, 300, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        Paint p = new Paint();
+        p.setColor(0xFFFFFFFF);
+        cv.drawRect(0, 0, 200, 150, p);
+        p.setColor(0xFF000000);
+        cv.drawRect(0, 150, 200, 300, p);
+        float[] top = MatchdayPoster.lightIn(b, 0f, 0f, 1f, 0.45f), foot = MatchdayPoster.lightIn(b, 0f, 0.55f, 1f, 1f);
+        assertEquals(1f, top[0], 0.01f);
+        assertEquals(0f, foot[1], 0.01f);
+        // across the two: its darkest third dark, its brightest light
+        float[] both = MatchdayPoster.lightIn(b, 0.2f, 0.3f, 0.8f, 0.7f);
+        assertEquals(0f, both[0], 0.01f);
+        assertEquals(1f, both[1], 0.01f);
+        // a part off the picture's edge is read at the edge; a picture let go is not read
+        assertNotNull(MatchdayPoster.lightIn(b, 0.9f, 0.9f, 1.4f, 1.3f));
+        b.recycle();
+        assertNull(MatchdayPoster.lightIn(b, 0f, 0f, 1f, 1f));
+        assertNull(MatchdayPoster.lightIn(null, 0f, 0f, 1f, 1f));
+    }
+
+    @Test public void theServicesPlatesAreMarkedDrawnTheHouseholdsOwnAreNot() throws Exception {
+        PosterArt.Manifest service = PosterArt.parse(SERVICE_MANIFEST, SERVICE_BASE);
+        PosterArt.Fixture f = service.fixtures.get("740912");
+        assertNotNull(f);
+        for (PosterArt.Plate p : f.plates.values()) assertTrue("the service drew it", p.drawn);
+        String own = "{\"fixtures\":{\"740912\":{\"themes\":{\"MATCHDAY_GLOW_SPLIT\":{\"tvUrl\":\"glow.webp\",\"people\":true}}}}}";
+        PosterArt.Plate mine = PosterArt.parse(own, "asset:///posters/posters_manifest.json").fixtures.get("740912").plates
+                .get(PosterTheme.MATCHDAY_GLOW_SPLIT);
+        assertTrue(mine.people);
+        assertFalse("the household's own picture: never touched", mine.drawn);
+        // and it reaches the poster's data
+        MatchdayPoster.Data d = data(0);
+        MatchdayPanels.people(d, flat(60, 75, 0xFF202020), f.plates.values().iterator().next());
+        assertTrue(d.drawn);
+        MatchdayPanels.people(d, d.plate, mine);
+        assertFalse(d.drawn);
+        MatchdayPanels.people(d, d.plate, null);
+        assertFalse(d.drawn);
+        d.plate.recycle();
+    }
+
+    @Test public void aDrawnPlateThatLeftNoRoomGetsTheGroundItsWordsNeed() {
+        // where each look's light words go (a band of the poster), over a plate drawn white all over
+        Object[][] lightWords = {
+                {PosterTheme.MATCHDAY_GLOW_SPLIT, 0.07f, 0.26f}, {PosterTheme.SPLIT_PANEL_CHIAROSCURO, 0.94f, 0.99f},
+                {PosterTheme.SPLIT_GRUNGE_PROFILE, 0.88f, 0.99f}, {PosterTheme.MONOCHROME_FACEOFF, 0.7f, 0.99f},
+                {PosterTheme.WPAP_POP_ART, 0.87f, 0.99f}, {PosterTheme.BROADCAST_CHEVRON, 0.7f, 0.99f},
+                {PosterTheme.NEON_ENERGY_BEAM, 0.8f, 0.99f}, {PosterTheme.BOKEH_TIERED_COLLAGE, 0.82f, 0.99f},
+                {PosterTheme.ARENA_SPOTLIGHT_DUEL, 0.85f, 0.99f}};
+        for (Object[] row : lightWords) {
+            PosterTheme t = (PosterTheme) row[0];
+            for (String m : new String[]{MatchdayPoster.PRE, MatchdayPoster.FT}) {
+                Bitmap guarded = over(t, 0xFFFFFFFF, true, m);
+                assertNotNull(t + " " + m, guarded);
+                float light = meanLight(guarded, (Float) row[1], (Float) row[2]);
+                assertTrue(t + " " + m + ": white words on a ground they can be read on (" + light + ")", light < 0.5f);
+                boolean kitNames = t == PosterTheme.MATCHDAY_GLOW_SPLIT || t == PosterTheme.NEON_ENERGY_BEAM;
+                if (kitNames) assertTrue(t + " " + m + ": names in kit colours on a deep ground (" + light + ")", light < 0.3f);
+                guarded.recycle();
+            }
+        }
+        // where the dark words go, over a plate drawn black all over
+        Object[][] darkWords = {{PosterTheme.EDITORIAL_CHESTERFIELD, 0.14f, 0.48f}};
+        for (Object[] row : darkWords) {
+            PosterTheme t = (PosterTheme) row[0];
+            Bitmap guarded = over(t, 0xFF000000, true, MatchdayPoster.PRE);
+            float light = meanLight(guarded, (Float) row[1], (Float) row[2]);
+            assertTrue(t + ": dark words on a ground they can be read on (" + light + ")", light > 0.5f);
+            guarded.recycle();
+        }
+        // the six slices' two corners, and the split's mist, lifted where the plate is black
+        Bitmap six = over(PosterTheme.DIAGONAL_SIX_SLICE, 0xFF000000, true, MatchdayPoster.PRE);
+        assertTrue(MatchdayPoster.luma(six.getPixel(Math.round(six.getWidth() * 0.3f), Math.round(six.getHeight() * 0.925f))) > 0.5f);
+        assertTrue(MatchdayPoster.luma(six.getPixel(Math.round(six.getWidth() * 0.97f), Math.round(six.getHeight() * 0.115f))) > 0.4f);
+        six.recycle();
+        Bitmap split = over(PosterTheme.SPLIT_PANEL_CHIAROSCURO, 0xFF000000, true, MatchdayPoster.PRE);
+        assertTrue(MatchdayPoster.luma(split.getPixel(Math.round(split.getWidth() * 0.5f), Math.round(split.getHeight() * 0.74f))) > 0.5f);
+        split.recycle();
+    }
+
+    @Test public void aPlateThatLeftTheRoomIsShownExactlyAsDrawn() {
+        // dark where the light words go: nothing is laid, at any moment (the look's own soft darks are there either way)
+        PosterTheme[] lightWords = {PosterTheme.MATCHDAY_GLOW_SPLIT, PosterTheme.SPLIT_GRUNGE_PROFILE, PosterTheme.MONOCHROME_FACEOFF,
+                PosterTheme.WPAP_POP_ART, PosterTheme.BROADCAST_CHEVRON, PosterTheme.NEON_ENERGY_BEAM, PosterTheme.BOKEH_TIERED_COLLAGE,
+                PosterTheme.ARENA_SPOTLIGHT_DUEL};
+        for (PosterTheme t : lightWords) {
+            for (String m : new String[]{MatchdayPoster.PRE, MatchdayPoster.HT}) {
+                Bitmap guarded = over(t, 0xFF14161C, true, m), plain = over(t, 0xFF14161C, false, m);
+                assertTrue(t + " " + m + ": as drawn", same(guarded, plain));
+                guarded.recycle();
+                plain.recycle();
+            }
+        }
+        // light where the dark words go
+        for (PosterTheme t : new PosterTheme[]{PosterTheme.EDITORIAL_CHESTERFIELD, PosterTheme.DIAGONAL_SIX_SLICE}) {
+            Bitmap guarded = over(t, 0xFFEEEAE4, true, MatchdayPoster.PRE), plain = over(t, 0xFFEEEAE4, false, MatchdayPoster.PRE);
+            assertTrue(t + ": as drawn", same(guarded, plain));
+            guarded.recycle();
+            plain.recycle();
+        }
+    }
+
+    @Test public void theHouseholdsOwnPictureIsNeverGivenAGround() {
+        // the worst there is (white all over under white words): its words are where the picture had them, its ground its own
+        for (PosterTheme t : PosterLooks.ORDER) {
+            Bitmap own = over(t, 0xFFFFFFFF, false, MatchdayPoster.PRE);
+            assertNotNull(t.name(), own);
+            // the plate's corner as it was (no band, no veil)
+            int x = 2, y = t == PosterTheme.DIAGONAL_SIX_SLICE ? 2 : own.getHeight() - 3;
+            if (t != PosterTheme.SPLIT_GRUNGE_PROFILE && t != PosterTheme.MONOCHROME_FACEOFF) {
+                assertEquals(t + ": untouched", 0xFFFFFF, own.getPixel(x, y) & 0xFFFFFF);
+            }
+            own.recycle();
+        }
+    }
+
     @Test public void anArtworkPosterIsItsPictureAndItsWordsAtEveryMoment() {
         Context c = RuntimeEnvironment.getApplication();
         for (PosterTheme t : PosterLooks.ORDER) {

@@ -233,6 +233,8 @@ public final class MatchdayPoster {
          * crops it (keep: x0, y0, x1, y1 fractions; null: the look's words).
          */
         public boolean people;
+        /** The full-art plate was drawn by the poster service (PosterArt.Plate.drawn): its words get the ground they need (guard). */
+        public boolean drawn;
         public int plateW, plateH;
         public float[] keep;
 
@@ -2430,7 +2432,10 @@ public final class MatchdayPoster {
         cv.save();
         cv.scale(f.s, f.s);
         cv.translate(-f.ox, -f.oy);
-        if (f.base) f.fullPlate(f.d.plate);
+        if (f.base) {
+            f.fullPlate(f.d.plate);
+            if (f.d.drawn) guard(f);
+        }
         switch (f.t) {
             case EDITORIAL_CHESTERFIELD: sofaWords(f); break;
             case SPLIT_PANEL_CHIAROSCURO: splitWords(f); break;
@@ -2447,6 +2452,220 @@ public final class MatchdayPoster {
         }
         f.shadow(0f, 0f, 0);
         cv.restore();
+    }
+
+    // ---- a drawn plate's light, and the ground its words need (the poster service's pictures) --------------------------
+
+    /**
+     * A ground as light as one may be under light words (GROUND_DARK) and as dark as one may be under dark words
+     * (GROUND_LIGHT), 0..1 (luma). Set from the household's own six pictures, whose words read well where the pictures
+     * had them: the lightest there is under 0.34 behind white words, the darkest over 0.7 behind dark ones, so a picture
+     * that left the room as they do is not touched. The most a ground is laid on (SCRIM_MAX, VEIL_MAX), and the least
+     * worth laying (GROUND_LEAST), as alphas.
+     */
+    static final float GROUND_DARK = 0.34f, GROUND_LIGHT = 0.68f;
+    /** As light as a ground may be under names in their kits' colours (they are made readable on near-black: the glow's, the neon's). */
+    static final float GROUND_DEEP = 0.14f;
+    static final int SCRIM_MAX = 214, VEIL_MAX = 224, GROUND_LEAST = 26;
+    /** Places a part of a plate is looked at, each way. */
+    private static final int LOOKS = 28;
+    /** A spot's ground past the part measured (the words' ends are inside it), and how far out it is whole before it melts. */
+    private static final float SPREAD = 1.6f, CORE = 0.62f;
+
+    /** Pure: a colour's light, 0..1 (as the eye weighs its red, green and blue). */
+    static float luma(int c) {
+        return (0.299f * ((c >> 16) & 0xFF) + 0.587f * ((c >> 8) & 0xFF) + 0.114f * (c & 0xFF)) / 255f;
+    }
+
+    /** Pure: of the first n lights (sorted here): {the darkest third's mean, the brightest third's}; with none: {0, 1}. */
+    static float[] thirds(float[] a, int n) {
+        if (a == null || n <= 0) return new float[]{0f, 1f};
+        n = Math.min(n, a.length);
+        java.util.Arrays.sort(a, 0, n);
+        int k = Math.max(1, n / 3);
+        float lo = 0f, hi = 0f;
+        for (int i = 0; i < k; i++) {
+            lo += a[i];
+            hi += a[n - 1 - i];
+        }
+        return new float[]{lo / k, hi / k};
+    }
+
+    /**
+     * A picture's light in a part of it (x0, y0 to x1, y1, fractions of it), looked at in LOOKS places each way: {its
+     * darkest third, its brightest third}. Null when the picture cannot be read (let go, or held by the graphics chip).
+     */
+    static float[] lightIn(Bitmap p, float x0, float y0, float x1, float y1) {
+        if (p == null || p.isRecycled()) return null;
+        int pw = p.getWidth(), ph = p.getHeight();
+        if (pw <= 0 || ph <= 0) return null;
+        int l = Math.max(0, Math.min(pw - 1, Math.round(x0 * pw))), r = Math.max(l + 1, Math.min(pw, Math.round(x1 * pw)));
+        int t = Math.max(0, Math.min(ph - 1, Math.round(y0 * ph))), b = Math.max(t + 1, Math.min(ph, Math.round(y1 * ph)));
+        int nx = Math.min(LOOKS, r - l), ny = Math.min(LOOKS, b - t), n = 0;
+        int[] row = new int[r - l];
+        float[] lights = new float[nx * ny];
+        try {
+            for (int j = 0; j < ny; j++) {
+                p.getPixels(row, 0, r - l, l, t + (int) ((j + 0.5f) * (b - t) / ny), r - l, 1);
+                for (int i = 0; i < nx; i++) lights[n++] = luma(row[(int) ((i + 0.5f) * (r - l) / nx)]);
+            }
+        } catch (RuntimeException e) {
+            return null;
+        }
+        return thirds(lights, n);
+    }
+
+    /**
+     * Pure: the black (its alpha, 0 to SCRIM_MAX) to lay under light words on a ground whose brightest third is this
+     * light: enough to bring it down to the light the words can stand on (GROUND_DARK for white ones, GROUND_DEEP for
+     * names in their kits' colours), none when it is about that dark already.
+     */
+    static int darkFor(float bright, float target) {
+        if (!(bright > target)) return 0;
+        int a = Math.round(255f * (1f - target / Math.min(1f, bright)));
+        return a < GROUND_LEAST ? 0 : Math.min(SCRIM_MAX, a);
+    }
+
+    static int darkFor(float bright) {
+        return darkFor(bright, GROUND_DARK);
+    }
+
+    /**
+     * Pure: the veil of a light colour (its alpha, 0 to VEIL_MAX) to lay under dark words where the ground's darkest
+     * third is this dim: enough to lift it to GROUND_LIGHT, none when it is about that light already.
+     */
+    static int paleFor(float dim, int veil) {
+        if (!(dim < GROUND_LIGHT)) return 0;
+        float d = Math.max(0f, dim), v = Math.max(GROUND_LIGHT + 0.1f, luma(veil));
+        int a = Math.round(255f * (GROUND_LIGHT - d) / (v - d));
+        return a < GROUND_LEAST ? 0 : Math.min(VEIL_MAX, a);
+    }
+
+    /**
+     * A ground across the plate from y0 to y1 (fractions of it), melting away above and below it (not past the plate's own
+     * top or foot, where it runs on with the plate's carried-on edge).
+     */
+    private static void band(Frame f, float y0, float y1, int colour) {
+        float m = f.hy(0.045f), top = f.hy(y0), bot = f.hy(y1);
+        boolean fromTop = y0 <= 0f, toFoot = y1 >= 1f;
+        // a sliver of frame past the plate's top or foot shows its edge carried on: the ground goes with it (not onto a backdrop)
+        float a = fromTop ? (f.oy < top && f.oy >= top - Frame.MARGIN ? f.oy : top) : top - m;
+        float b = toFoot ? (f.full > bot && f.full <= bot + Frame.MARGIN ? f.full : bot) : bot + m, h = Math.max(1f, b - a);
+        int clear = colour & 0xFFFFFF;
+        float p1 = Math.max(0f, Math.min(1f, (top - a) / h)), p2 = Math.max(p1, Math.min(1f, (bot - a) / h));
+        Paint p = new Paint();
+        p.setShader(new LinearGradient(0f, a, 0f, b, new int[]{fromTop ? colour : clear, colour, colour, toFoot ? colour : clear},
+                new float[]{0f, p1, p2, 1f}, Shader.TileMode.CLAMP));
+        float right = f.ox + f.w / f.s;
+        f.cv.drawRect(f.ox >= -Frame.MARGIN ? Math.min(0f, f.ox) : 0f, a, right <= W + Frame.MARGIN ? Math.max(W, right) : W, b, p);
+    }
+
+    /** A soft oval ground about (cx, cy), rx by ry (design units): whole to CORE of the way out, melting away from there. */
+    private static void oval(Frame f, float cx, float cy, float rx, float ry, int colour) {
+        RadialGradient g = new RadialGradient(0f, 0f, 1f, new int[]{colour, colour, colour & 0xFFFFFF}, new float[]{0f, CORE, 1f},
+                Shader.TileMode.CLAMP);
+        Matrix m = new Matrix();
+        m.setScale(rx, ry);
+        m.postTranslate(cx, cy);
+        g.setLocalMatrix(m);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(g);
+        f.cv.drawRect(cx - rx, cy - ry, cx + rx, cy + ry, p);
+    }
+
+    /** A dark ground for light words across the plate from y0 to y1, as dark as the plate there needs (none where it is dark already). */
+    private static void darkBand(Frame f, float y0, float y1, float target) {
+        float[] l = lightIn(f.d.plate, 0f, y0, 1f, y1);
+        int a = l == null ? SCRIM_MAX : darkFor(l[1], target);
+        if (a > 0) band(f, y0, y1, a << 24);
+    }
+
+    private static void darkBand(Frame f, float y0, float y1) {
+        darkBand(f, y0, y1, GROUND_DARK);
+    }
+
+    /** A light ground for dark words across the plate from y0 to y1, as light as the plate there needs (none where it is light already). */
+    private static void paleBand(Frame f, float y0, float y1, int rgb) {
+        float[] l = lightIn(f.d.plate, 0f, y0, 1f, y1);
+        int a = l == null ? VEIL_MAX : paleFor(l[0], rgb);
+        if (a > 0) band(f, y0, y1, a << 24 | (rgb & 0xFFFFFF));
+    }
+
+    /**
+     * A soft ground for words in the middle of the picture: the plate measured mx by my either side of (cx, cy) (fractions
+     * of it), the ground laid spread times that wide and tall; dark for light words (rgb 0), else a veil of that colour.
+     */
+    private static void spot(Frame f, float cx, float cy, float mx, float my, float spread, boolean dark, int rgb) {
+        float[] l = lightIn(f.d.plate, cx - mx, cy - my, cx + mx, cy + my);
+        int a = dark ? (l == null ? SCRIM_MAX : darkFor(l[1])) : (l == null ? VEIL_MAX : paleFor(l[0], rgb));
+        if (a > 0) oval(f, cx * W, f.hy(cy), mx * W * spread, f.hy(my) * spread, a << 24 | (dark ? 0 : rgb & 0xFFFFFF));
+    }
+
+    /**
+     * Over a plate the poster service drew (Data.drawn): the ground each look's words need where the picture did not leave
+     * it (a white kit under white names, a bright sky behind the competition's mark, a dark wall behind the sofa's dark
+     * words). The service asks its pictures for room for the words and cannot promise it, so the room is measured here,
+     * part by part, where this look's words go; a part that is right already is left exactly as it was drawn. Before the
+     * words, once (with the plate: the moment's words sit on the same grounds). The household's own pictures never come
+     * here: their words are in the places and colours the pictures themselves had them.
+     */
+    static void guard(Frame f) {
+        if (f.d.plate == null || f.d.plate.isRecycled()) return;
+        switch (f.t) {
+            case EDITORIAL_CHESTERFIELD:
+                // everything on the wall is dark: the heading, the crests' line and the V, the day, the ground, LIVE ON
+                paleBand(f, 0.115f, 0.505f, 0xEEEAE4);
+                break;
+            case SPLIT_PANEL_CHIAROSCURO:
+                // the crests in white lines and VS down the spine; the lockup, the day and LIVE ON, dark in the mist; the foot's line
+                spot(f, 0.5013f, 0.2877f, 0.075f, 0.125f, SPREAD, true, 0);
+                spot(f, 0.5f, 0.6825f, 0.16f, 0.0475f, 2.5f, false, 0xE6E8EC);
+                darkBand(f, 0.93f, 1f);
+                break;
+            case MATCHDAY_GLOW_SPLIT:
+                // the lockup, the names (in their kits' colours) and the day along the top; the crests and the mark stacked down the middle
+                darkBand(f, 0.06f, 0.275f, GROUND_DEEP);
+                spot(f, 0.5035f, 0.47f, 0.07f, 0.145f, SPREAD, true, 0);
+                break;
+            case SPLIT_GRUNGE_PROFILE:
+                // the mark over the seam, the city under the banner (its own ground), then the foot (under its own soft dark)
+                spot(f, 0.4983f, 0.4257f, 0.075f, 0.065f, SPREAD, true, 0);
+                spot(f, 0.5f, 0.545f, 0.21f, 0.024f, 1.35f, true, 0);
+                darkBand(f, 0.865f, 1f);
+                break;
+            case MONOCHROME_FACEOFF:
+                // the stack in cream; the competition, the names, the mark, the ground and the time (under their own soft dark)
+                spot(f, 0.5f, 0.245f, 0.09f, 0.05f, SPREAD, true, 0);
+                darkBand(f, 0.685f, 1f);
+                break;
+            case DIAGONAL_SIX_SLICE:
+                // the competition top right and the fixture's lines foot left, dark on the plaster
+                spot(f, 0.9128f, 0.077f, 0.085f, 0.045f, SPREAD, false, 0xF2F3F5);
+                spot(f, 0.2513f, 0.953f, 0.2f, 0.03f, SPREAD, false, 0xF2F3F5);
+                break;
+            case WPAP_POP_ART:
+                darkBand(f, 0f, 0.135f);
+                darkBand(f, 0.855f, 1f);
+                break;
+            case BROADCAST_CHEVRON:
+                darkBand(f, 0.685f, 1f);
+                break;
+            case NEON_ENERGY_BEAM:
+                // the competition at the top; the names in neon (their kits' colours), the day and the channel at the foot
+                spot(f, 0.5f, 0.065f, 0.12f, 0.04f, SPREAD, true, 0);
+                darkBand(f, 0.785f, 1f, GROUND_DEEP);
+                break;
+            case BOKEH_TIERED_COLLAGE:
+                darkBand(f, 0.8f, 1f);
+                break;
+            case ARENA_SPOTLIGHT_DUEL:
+                darkBand(f, 0f, 0.14f);
+                spot(f, 0.5f, 0.47f, 0.11f, 0.06f, SPREAD, true, 0);
+                darkBand(f, 0.83f, 1f);
+                break;
+            default:
+                break;
+        }
     }
 
     /** A crest fitted in a box bw by bh about (cx, cy) (white: in white lines, Side.lines); its initials in a disc without one. */
@@ -3034,6 +3253,7 @@ public final class MatchdayPoster {
         o.channel = d.channel;
         // a full-art plate's shape and part to keep (its words are drawn in its places; the picture itself not copied)
         o.people = fullArt(d);
+        o.drawn = d.drawn;
         o.plateW = o.people ? d.plate.getWidth() : d.plateW;
         o.plateH = o.people ? d.plate.getHeight() : d.plateH;
         o.keep = d.keep == null ? null : d.keep.clone();

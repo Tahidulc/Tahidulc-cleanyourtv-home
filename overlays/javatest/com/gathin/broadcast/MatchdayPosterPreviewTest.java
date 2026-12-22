@@ -533,6 +533,94 @@ public class MatchdayPosterPreviewTest {
         assertTrue("the service's manifest lists a picture the folder does not have", drawn > 0);
     }
 
+    /** A plate that left no room for the words: white all over, black all over, or a night ground with a bright sky and white shirts. */
+    static Bitmap worst(String kind) {
+        Bitmap b = Bitmap.createBitmap(1080, 1350, Bitmap.Config.ARGB_8888);
+        if ("white".equals(kind) || "black".equals(kind)) {
+            b.eraseColor("white".equals(kind) ? 0xFFFFFFFF : 0xFF000000);
+            return b;
+        }
+        android.graphics.Canvas cv = new android.graphics.Canvas(b);
+        android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new android.graphics.LinearGradient(0, 0, 0, 1350, new int[]{0xFFCFE2F4, 0xFF7FA6CC, 0xFF1A2238, 0xFF0A0D16},
+                new float[]{0f, 0.16f, 0.34f, 1f}, android.graphics.Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, 1080, 1350, p);
+        p.setShader(null);
+        // two figures in white shirts, shoulders to the foot
+        for (float cx : new float[]{300f, 780f}) {
+            p.setColor(0xFFC9A28A);
+            cv.drawOval(cx - 95f, 330f, cx + 95f, 590f, p);
+            p.setColor(0xFFF4F4F2);
+            cv.drawRoundRect(cx - 250f, 600f, cx + 250f, 1500f, 120f, 120f, p);
+            p.setColor(0xFFD8D8D4);
+            cv.drawRect(cx - 6f, 640f, cx + 6f, 1350f, p);
+        }
+        return b;
+    }
+
+    /**
+     * The ground a drawn plate's words get (MatchdayPoster.guard): each look over the plates that left no room, with the
+     * ground and without it; then the household's own pictures as if the service had drawn them, which must come out
+     * exactly as they are (they left the room: the measure the ground is set from).
+     */
+    @Test
+    public void grounds() throws Exception {
+        File out = out();
+        assumeTrue(out != null);
+        File pics = new File(out, "pics");
+        Context c = RuntimeEnvironment.getApplication();
+        for (PosterTheme t : PosterLooks.ORDER) {
+            for (String kind : new String[]{"white", "black", "kit"}) {
+                for (boolean drawn : new boolean[]{true, false}) {
+                    MatchdayPoster.Data d = football(pics);
+                    d.theme = t;
+                    PosterArt.Plate e = new PosterArt.Plate();
+                    e.people = true;
+                    e.drawn = drawn;
+                    MatchdayPanels.people(d, worst(kind), e);
+                    Bitmap b = MatchdayPoster.make(c, t, d, MatchdayPoster.PRE, -1, -1, 540, 675, 675);
+                    save(b, new File(out, "ground/" + PosterLooks.name(t) + "-" + kind + (drawn ? "-guarded" : "-plain") + ".png"));
+                    b.recycle();
+                    d.plate.recycle();
+                }
+            }
+        }
+        File own = new File(out.getParentFile(), "art-pack/posters");
+        String[][] looks = {{"sofa", "EDITORIAL_CHESTERFIELD"}, {"five", "SPLIT_PANEL_CHIAROSCURO"}, {"glow", "MATCHDAY_GLOW_SPLIT"},
+                {"grunge", "SPLIT_GRUNGE_PROFILE"}, {"faceoff", "MONOCHROME_FACEOFF"}, {"six", "DIAGONAL_SIX_SLICE"}};
+        StringBuilder report = new StringBuilder();
+        File[] files = own.listFiles((dir, n) -> n.endsWith(".webp"));
+        for (File file : files == null ? new File[0] : files) {
+            PosterTheme t = null;
+            for (String[] l : looks) if (file.getName().startsWith(l[0] + "_")) t = PosterTheme.valueOf(l[1]);
+            if (t == null) continue;
+            Bitmap plate = BitmapFactory.decodeFile(file.getPath());
+            if (plate == null) continue;
+            Bitmap[] made = new Bitmap[2];
+            for (int i = 0; i < 2; i++) {
+                MatchdayPoster.Data d = football(pics);
+                d.theme = t;
+                PosterArt.Plate e = new PosterArt.Plate();
+                e.people = true;
+                e.drawn = i == 0;
+                MatchdayPanels.people(d, plate, e);
+                made[i] = MatchdayPoster.make(c, t, d, MatchdayPoster.FT, 2, 1, plate.getWidth() / 2, plate.getHeight() / 2, plate.getHeight() / 2);
+            }
+            int differ = 0;
+            for (int y = 0; y < made[0].getHeight(); y++) {
+                for (int x = 0; x < made[0].getWidth(); x++) if (made[0].getPixel(x, y) != made[1].getPixel(x, y)) differ++;
+            }
+            report.append(file.getName()).append(": ").append(differ).append(" pixels differ\n");
+            if (differ > 0) save(made[0], new File(out, "ground/own-" + file.getName().replace(".webp", "") + "-as-drawn.png"));
+            made[0].recycle();
+            made[1].recycle();
+            plate.recycle();
+        }
+        new File(out, "ground").mkdirs();
+        Files.write(new File(out, "ground/own-plates.txt").toPath(), report.toString().getBytes(StandardCharsets.UTF_8));
+        assertTrue("the household's own pictures left the room: no ground on any of them\n" + report, !report.toString().matches("(?s).*: [1-9].*"));
+    }
+
     /** One picture for each step of the fallback: each look when the ones before it in the order cannot be made. */
     @Test
     public void fallbackSteps() throws Exception {

@@ -140,6 +140,7 @@ public final class MatchdayPanels {
     static void people(MatchdayPoster.Data d, Bitmap plate, PosterArt.Plate e) {
         d.plate = plate;
         d.people = true;
+        d.drawn = e != null && e.drawn;
         d.plateW = plate.getWidth();
         d.plateH = plate.getHeight();
         d.keep = e == null || e.keep == null ? null : e.keep.clone();

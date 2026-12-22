@@ -146,6 +146,14 @@ make none. Its manifest is the one with `"schemaVersion"`, and PosterArt reads i
 - `competitionId` is read as the league, and a kit's `kitId` of `home`, `away` or `third` as its type.
 - The plates must stay free of lettering, with each look's empty areas kept: the apps draw their own
   words over them, the home side on the left.
+- The room for the words is asked for, not promised: a plate can come back bright where white words go
+  (a white kit under the names) or dark where dark ones go. So these plates are marked as drawn
+  (`PosterArt.Plate.drawn`), and the poster measures each one where its look's words sit and lays just
+  enough ground under them (`MatchdayPoster.guard`): dark under light words, a pale veil under dark
+  ones, deeper under names in their kits' colours. A part that is right already is shown exactly as
+  drawn. The household's own pictures are never measured or touched: their words are where the pictures
+  had them. The limits come from those pictures (rendered as if drawn, all eight come out unchanged:
+  `MatchdayPosterPreviewTest.grounds`, which also draws every look over plates that left no room).
 
 Two ways in:
 - Its address set as "Poster artwork" on the phone (`{server}/posters/posters_manifest.json`), synced to

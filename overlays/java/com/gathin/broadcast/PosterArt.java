@@ -125,6 +125,12 @@ public final class PosterArt implements PlateSource {
     public static final class Plate {
         public String tvUrl = "", phoneUrl = "";
         public boolean people;
+        /**
+         * The poster service drew the picture (its manifest's plates): the room for the words was asked for, not checked by
+         * eye, so the poster measures it and lays the ground the words need (MatchdayPoster.guard). False for the
+         * household's own pictures, whose words are in the places the pictures had them: those are never touched.
+         */
+        public boolean drawn;
         public int w, h;
         public float[] keep;
 
@@ -376,6 +382,7 @@ public final class PosterArt implements PlateSource {
             p.phoneUrl = resolve(base, te.optString("phoneUrl", ""));
             if (p.tvUrl.isEmpty() || whole && !t.poster()) continue;
             p.people = te.has("people") ? te.optBoolean("people", false) : whole;
+            p.drawn = whole;
             p.w = Math.max(0, te.optInt("w", 0));
             p.h = Math.max(0, te.optInt("h", 0));
             p.keep = keep(te.optJSONArray("keep"));
