@@ -403,36 +403,7 @@ public class MatchdayPosterPreviewTest {
             String home = (String) g[0], away = (String) g[1];
             MatchdayPoster.Data d = (MatchdayPoster.Data) g[2];
             String name = (d.home.code + "-" + d.away.code).toLowerCase(java.util.Locale.ROOT);
-            for (PosterTheme t : art.peopleLooks(d.fixtureId, ComingUp.FOOTBALL, home, away)) {
-                PosterArt.Plate e = art.entry(t, d.fixtureId, ComingUp.FOOTBALL, home, away);
-                Bitmap plate = art.picture(e, e.w, e.h);
-                if (plate == null) continue;
-                d.theme = t;
-                MatchdayPanels.people(d, plate, e);
-                int pw = plate.getWidth(), ph = plate.getHeight();
-                for (int i = 0; i < moments.length; i++) {
-                    Bitmap b = MatchdayPoster.make(c, t, d, moments[i], scores[i][0], scores[i][1], pw, ph, ph);
-                    save(b, new File(out, "art/" + name + "-" + PosterLooks.name(t) + "-" + moments[i] + ".png"));
-                    b.recycle();
-                }
-                // Coming up's panel (its own shape: the picture whole in it, a soft backdrop round it)
-                Bitmap panel = MatchdayPoster.make(c, t, d, MatchdayPoster.PRE, -1, -1, 760, 1200, 1080);
-                save(panel, new File(out, "art/panel-" + name + "-" + PosterLooks.name(t) + ".png"));
-                panel.recycle();
-                // the card reveal at full time, its moment made over the picture
-                MatchdayPoster.Reveal r = MatchdayPoster.reveal(c, d, 1920, 1080);
-                if (r != null) {
-                    r.setMoment(c, MatchdayPoster.FT, 2, 1);
-                    Bitmap frame = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
-                    r.draw(new android.graphics.Canvas(frame), 2_000L);
-                    save(frame, new File(out, "art/reveal-" + name + "-" + PosterLooks.name(t) + "-ft.png"));
-                    frame.recycle();
-                    r.recycle();
-                }
-                FixturePoster.free(d.plate);
-                d.plate = null;
-                d.people = false;
-            }
+            artwork(c, art, d, ComingUp.FOOTBALL, home, away, new File(out, "art"), name);
             d.recycle();
         }
         // a fixture without artwork: Manchester United at home to Arsenal (the pair is Arsenal's at home: never its picture)
@@ -452,6 +423,114 @@ public class MatchdayPosterPreviewTest {
             b.recycle();
         }
         d.recycle();
+    }
+
+    /**
+     * A game's artwork with the apps' own words over it, for each look it has a picture with the players in: before
+     * kick-off, at half time and at full time at the picture's own size, as a Coming up panel, and as the card reveal at
+     * full time. Returns how many looks were drawn.
+     */
+    static int artwork(Context c, PosterArt art, MatchdayPoster.Data d, String sport, String home, String away, File dir,
+                       String name) throws Exception {
+        String[] moments = {MatchdayPoster.PRE, MatchdayPoster.HT, MatchdayPoster.FT};
+        int[][] scores = {{-1, -1}, {1, 0}, {2, 1}};
+        int drawn = 0;
+        for (PosterTheme t : art.peopleLooks(d.fixtureId, sport, home, away)) {
+            PosterArt.Plate e = art.entry(t, d.fixtureId, sport, home, away);
+            Bitmap plate = art.picture(e, e.w, e.h);
+            if (plate == null) continue;
+            drawn++;
+            d.theme = t;
+            MatchdayPanels.people(d, plate, e);
+            int pw = plate.getWidth(), ph = plate.getHeight();
+            for (int i = 0; i < moments.length; i++) {
+                Bitmap b = MatchdayPoster.make(c, t, d, moments[i], scores[i][0], scores[i][1], pw, ph, ph);
+                save(b, new File(dir, name + "-" + PosterLooks.name(t) + "-" + moments[i] + ".png"));
+                b.recycle();
+            }
+            // Coming up's panel (its own shape: the picture whole in it, a soft backdrop round it)
+            Bitmap panel = MatchdayPoster.make(c, t, d, MatchdayPoster.PRE, -1, -1, 760, 1200, 1080);
+            save(panel, new File(dir, "panel-" + name + "-" + PosterLooks.name(t) + ".png"));
+            panel.recycle();
+            // the card reveal at full time, its moment made over the picture
+            MatchdayPoster.Reveal r = MatchdayPoster.reveal(c, d, 1920, 1080);
+            if (r != null) {
+                r.setMoment(c, MatchdayPoster.FT, 2, 1);
+                Bitmap frame = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+                r.draw(new android.graphics.Canvas(frame), 2_000L);
+                save(frame, new File(dir, "reveal-" + name + "-" + PosterLooks.name(t) + "-ft.png"));
+                frame.recycle();
+                r.recycle();
+            }
+            FixturePoster.free(d.plate);
+            d.plate = null;
+            d.people = false;
+        }
+        return drawn;
+    }
+
+    /** The preview's logo files for a competition ("pl" for pl-dark.png and pl-light.png); "" when it has none. */
+    static String logos(String competition) {
+        switch (competition == null ? "" : competition) {
+            case "eng.1": return "pl";
+            case "esp.1": return "laliga";
+            case "ita.1": return "seriea";
+            case "uefa.champions": return "ucl";
+            default: return "";
+        }
+    }
+
+    /**
+     * The sports app's poster service's pictures (its output folder as it is, in the private pack beside the previews at
+     * "art-pack/posters/service": never committed): every game in its manifest, each of its pictures with the apps' own
+     * words over it. The sides, kits, competition, ground and kick-off are the manifest's own; the crests come from the
+     * "pics" folder by the sides' short names where the preview's shell step put them. The user's own pack is left out,
+     * so every picture here is the service's.
+     */
+    @Test
+    public void servicePack() throws Exception {
+        File out = out();
+        assumeTrue(out != null);
+        File root = new File(out.getParentFile(), "art-pack");
+        File list = new File(root, PosterArt.SERVICE);
+        assumeTrue(list.isFile());
+        File pics = new File(out, "pics");
+        Context c = RuntimeEnvironment.getApplication();
+        PosterArt art = new PosterArt(c, (url, max) -> null).at("").assets(path -> {
+            File f = new File(root, path);
+            return !PosterArt.PACK.equals(path) && f.isFile() ? new java.io.FileInputStream(f) : null;
+        });
+        JSONObject fixtures = new JSONObject(new String(Files.readAllBytes(list.toPath()), StandardCharsets.UTF_8)).optJSONObject("fixtures");
+        assumeTrue(fixtures != null);
+        int drawn = 0;
+        for (java.util.Iterator<String> it = fixtures.keys(); it.hasNext(); ) {
+            String key = it.next(), id = PosterArt.id(key);
+            JSONObject o = fixtures.optJSONObject(key);
+            if (o == null || id.isEmpty()) continue;
+            JSONObject home = o.optJSONObject("home"), away = o.optJSONObject("away"), venue = o.optJSONObject("venue");
+            JSONObject hk = o.optJSONObject("resolvedHomeKit"), ak = o.optJSONObject("resolvedAwayKit");
+            if (home == null || away == null) continue;
+            String sport = o.optString("sport", ComingUp.FOOTBALL), league = o.optString("competitionId", "");
+            long start;
+            try {
+                start = java.time.OffsetDateTime.parse(o.optString("start", "")).toInstant().toEpochMilli();
+            } catch (Exception e) {
+                start = at(2026, 12, 26, 15, 0, "Europe/London");
+            }
+            MatchdayPoster.Data d = game(pics, home.optString("name", ""), home.optString("abbr", ""),
+                    PosterArt.hex(hk == null ? "" : hk.optString("primaryHex", "")), PosterArt.hex(hk == null ? "" : hk.optString("secondaryHex", "")),
+                    away.optString("name", ""), away.optString("abbr", ""),
+                    PosterArt.hex(ak == null ? "" : ak.optString("primaryHex", "")), PosterArt.hex(ak == null ? "" : ak.optString("secondaryHex", "")),
+                    o.optString("competitionName", ""), league, logos(league),
+                    venue == null ? "" : venue.optString("name", ""), venue == null ? "" : venue.optString("city", ""), start,
+                    "Sky Sports Main Event", "ch-sky-sports-main-event-uk.png", 0);
+            d.fixtureId = id;
+            d.sport = sport;
+            String name = (d.home.code + "-" + d.away.code).toLowerCase(java.util.Locale.ROOT);
+            drawn += artwork(c, art, d, sport, home.optString("id", ""), away.optString("id", ""), new File(out, "service"), name);
+            d.recycle();
+        }
+        assertTrue("the service's manifest lists a picture the folder does not have", drawn > 0);
     }
 
     /** One picture for each step of the fallback: each look when the ones before it in the order cannot be made. */
