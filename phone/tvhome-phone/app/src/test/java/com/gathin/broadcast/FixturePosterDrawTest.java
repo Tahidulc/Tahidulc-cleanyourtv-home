@@ -183,7 +183,7 @@ public class FixturePosterDrawTest {
     }
 
     /** Two made-up sides: Northbridge (red, the one-colour mark) at home to Southgate (navy, the lined crest), mannequins. */
-    private static FixturePoster.Model model(boolean withGround) {
+    static FixturePoster.Model model(boolean withGround) {
         FixturePoster.Model m = new FixturePoster.Model();
         m.gameId = "made-up";
         m.home.name = "Northbridge";
