@@ -49,9 +49,11 @@ public class BreakIntrosMenuTest {
         int[] before = BoardMenu.PAGES[BoardMenu.P_BEFORE];
         int reveal = -1;
         for (int i = 0; i < before.length; i++) if (before[i] == BoardMenu.M_REVEAL) reveal = i;
-        assertEquals(BoardMenu.M_INTROS, before[reveal + 1]);
-        assertEquals(BoardMenu.M_INTRO_NOW, before[reveal + 2]);
-        assertEquals(BoardMenu.M_LOOK_AHEAD, before[reveal + 3]);
+        // (the card's own preview sits right under Card reveal)
+        assertEquals(BoardMenu.M_CARD_NOW, before[reveal + 1]);
+        assertEquals(BoardMenu.M_INTROS, before[reveal + 2]);
+        assertEquals(BoardMenu.M_INTRO_NOW, before[reveal + 3]);
+        assertEquals(BoardMenu.M_LOOK_AHEAD, before[reveal + 4]);
         assertEquals("Before kick-off", BoardMenu.where(BoardMenu.M_INTROS));
         assertEquals("Before kick-off", BoardMenu.where(BoardMenu.M_INTRO_NOW));
         assertEquals("Before kick-off", BoardMenu.where(BoardMenu.M_LOOK_AHEAD));
@@ -70,7 +72,9 @@ public class BreakIntrosMenuTest {
         assertEquals(BoardMenu.M_BREAK_CLIPS + 1, BoardMenu.M_BREAK_STATS);
         // then the poster artwork's address, shown here, set on the phone
         assertEquals(BoardMenu.M_GFX_BREAK + 1, BoardMenu.M_POSTER_ART);
-        assertEquals(BoardMenu.M_POSTER_ART + 1, BoardMenu.LINES);
+        // and the card's preview, the newest line
+        assertEquals(BoardMenu.M_POSTER_ART + 1, BoardMenu.M_CARD_NOW);
+        assertEquals(BoardMenu.M_CARD_NOW + 1, BoardMenu.LINES);
         assertEquals("Notifications", BoardMenu.where(BoardMenu.M_POSTER_ART));
     }
 

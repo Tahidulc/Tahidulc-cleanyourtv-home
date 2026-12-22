@@ -1118,6 +1118,11 @@ final class ScoreOverlay implements ScoreBoard.Source {
         }
     };
 
+    /** The menu's Preview card: the card over the picture now, at the moment tapped (ScoreBoard.previewCard). */
+    void previewCard(String slot) {
+        board.previewCard(slot);
+    }
+
     /** The scoreboard editor's board as it stands, on the board over the picture now (null: back to the board as chosen). */
     void previewBoard(com.gathin.broadcast.BoardSpec s) {
         if (s == null) {

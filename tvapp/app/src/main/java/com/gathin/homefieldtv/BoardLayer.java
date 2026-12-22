@@ -498,6 +498,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             editor.close();
             closeCentre();
             endMove(true);
+            // a card's preview goes with the picture (nothing of it left playing unseen)
+            previewStop(false);
             if (popup != null) {
                 BroadcastView v = popup;
                 popup = null;
@@ -863,6 +865,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         dropping = false;
         drop.gone();
         statsRun.gone();
+        previewStop(false);
         endPoster();
         posters.gone();
         cardGone();
@@ -2203,20 +2206,31 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         return true;
     }
 
-    /** The classic match card drawn ready off the main thread (the poster not chosen, or never made in time). */
-    private void classicCard(String card, Game g) {
-        cardMaking = true;
+    /**
+     * The classic card's words, kits and pictures for a game: the board's own kits, crests and competition logo when it
+     * is the board's game (mine); another game's (the preview's) from its own colours, its pictures fetched by the caller.
+     */
+    private com.gathin.broadcast.MatchCard.Card classicOf(Game g, boolean mine) {
         com.gathin.broadcast.MatchCard.Card mc = new com.gathin.broadcast.MatchCard.Card();
         mc.home = full(g.homeName, g.home);
         mc.away = full(g.awayName, g.away);
         mc.slug = nz(g.slug);
         mc.comp = boardComp(g);
-        com.gathin.broadcast.TilesBoard.Kit hk = bug.lineupsKit(true), ak = bug.lineupsKit(false);
+        com.gathin.broadcast.TilesBoard.Kit hk = mine ? bug.lineupsKit(true) : null, ak = mine ? bug.lineupsKit(false) : null;
         mc.homeKit = hk != null ? 0xFF000000 | hk.body : kit(g.homeColor, 0xFFC8102E);
         mc.awayKit = ak != null ? 0xFF000000 | ak.body : kit(g.awayColor, 0xFF1B3F8F);
-        mc.homeCrest = crestHome;
-        mc.awayCrest = crestAway;
-        mc.logo = bug.lineupsPicture(null);
+        if (mine) {
+            mc.homeCrest = crestHome;
+            mc.awayCrest = crestAway;
+            mc.logo = bug.lineupsPicture(null);
+        }
+        return mc;
+    }
+
+    /** The classic match card drawn ready off the main thread (the poster not chosen, or never made in time). */
+    private void classicCard(String card, Game g) {
+        cardMaking = true;
+        com.gathin.broadcast.MatchCard.Card mc = classicOf(g, true);
         Context c = getContext().getApplicationContext();
         int sw = getWidth() > 0 ? getWidth() : 1920, sh = getHeight() > 0 ? getHeight() : 1080;
         String id = g.id;
@@ -2263,7 +2277,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return;
         }
         if (!started || !up || covered || !clear() || popupShowing() || drop.isOut() || dropping || menu.open || editor.open
-                || ftView != null || stories.busy()) return;
+                || ftView != null || stories.busy() || previewOn) return;
         if (statsRun.view.isOut()) {
             statsRun.view.fold(null);
             return;
@@ -2366,6 +2380,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** The card let go (switched off, the game gone): its view stopped, its pictures freed. */
     private void cardGone() {
+        // a preview playing goes with it (a moment's own card is coming, or the board is going)
+        previewStop(false);
         posterWaitUntil = -1;
         cardDue = null;
         cardGame = null;
@@ -4172,25 +4188,221 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         boolean pre = g.state == Game.PRE, over = st == com.gathin.broadcast.AsSeen.OVER || g.state == Game.POST;
         long toKick = g.kickoff - now;
         int minute = p == null || p.secs < 0 ? -1 : p.secs / 60;
-        com.gathin.broadcast.FixturePosters.Inputs in = null;
-        if (com.gathin.broadcast.FixturePosters.buildDue(pre, toKick)) {
-            in = new com.gathin.broadcast.FixturePosters.Inputs();
-            in.gameId = g.id;
-            in.match = match(g);
-            in.espnLeague = g.slug == null || g.slug.isEmpty() ? "" : "soccer/" + g.slug;
-            in.kind = com.gathin.broadcast.CompBug.forGame(g.slug, g.leagueName);
-            in.homeLineup.addAll(com.gathin.broadcast.FixturePosters.lineup(espnHome, Espn.P_NAME, Espn.P_POSITION, Espn.P_STARTER, Espn.P_PLACE, Espn.P_ID));
-            in.awayLineup.addAll(com.gathin.broadcast.FixturePosters.lineup(espnAway, Espn.P_NAME, Espn.P_POSITION, Espn.P_STARTER, Espn.P_PLACE, Espn.P_ID));
-            in.fotmob = () -> FotMob.detailsFor(g);
-            // a matchday look's poster: its look, the channel it is watched on (its logo), the ground's town
-            in.look = reveal;
-            Channel on = ch;
-            in.channel = on == null || on.name == null ? "" : on.name;
-            in.channelLogoUrl = on == null || on.logo == null ? "" : on.logo;
-            in.city = g.city == null ? "" : g.city;
-        }
+        com.gathin.broadcast.FixturePosters.Inputs in = com.gathin.broadcast.FixturePosters.buildDue(pre, toKick) ? posterInputs(g, reveal, true) : null;
         posters.tick(in, true, pre, toKick, st == com.gathin.broadcast.AsSeen.BREAK || g.halftime, over, periodOf(g), minute,
                 getWidth(), getHeight(), now);
+    }
+
+    /**
+     * What a game's poster is made from, copied on the main thread for the builder: the match, its look, the channel it
+     * is watched on (its logo), the ground's town; the line-ups as read only for the board's own game (mine), another
+     * game's poster (the preview's, with no match on the channel) from the clubs' squads.
+     */
+    private com.gathin.broadcast.FixturePosters.Inputs posterInputs(Game g, String look, boolean mine) {
+        com.gathin.broadcast.FixturePosters.Inputs in = new com.gathin.broadcast.FixturePosters.Inputs();
+        in.gameId = g.id;
+        in.match = match(g);
+        in.espnLeague = g.slug == null || g.slug.isEmpty() ? "" : "soccer/" + g.slug;
+        in.kind = com.gathin.broadcast.CompBug.forGame(g.slug, g.leagueName);
+        if (mine) {
+            in.homeLineup.addAll(com.gathin.broadcast.FixturePosters.lineup(espnHome, Espn.P_NAME, Espn.P_POSITION, Espn.P_STARTER, Espn.P_PLACE, Espn.P_ID));
+            in.awayLineup.addAll(com.gathin.broadcast.FixturePosters.lineup(espnAway, Espn.P_NAME, Espn.P_POSITION, Espn.P_STARTER, Espn.P_PLACE, Espn.P_ID));
+        }
+        in.fotmob = () -> FotMob.detailsFor(g);
+        // a matchday look's poster: its look, the channel it is watched on (its logo), the ground's town
+        in.look = look;
+        Channel on = ch;
+        in.channel = on == null || on.name == null ? "" : on.name;
+        in.channelLogoUrl = on == null || on.logo == null ? "" : on.logo;
+        in.city = g.city == null ? "" : g.city;
+        return in;
+    }
+
+    // ---- the card's preview (the menu's Preview card) ----------------------------------------------------------------
+
+    /** The moment the preview plays at (the menu's Preview card: Left and Right); not kept between launches. */
+    private String previewSlot = com.gathin.broadcast.FixturePosters.PRE;
+    /** A preview being made or played; each its own (one let go drops what comes back for it). */
+    private boolean previewOn;
+    private int previewGen;
+    /** The menu's line it was asked from: the menu comes back on it once the card has gone (-1: none). */
+    private int previewFrom = -1;
+    /** With no match on the channel: football is looked for today, then this many days ahead. */
+    static final int PREVIEW_DAYS = 5;
+
+    /**
+     * The card over the picture now, as it comes at its moments (the family: "a setting where I can preview the card
+     * posters and they'll come up on screen"): in the look Card reveal has, at the moment the menu's line has, for the
+     * match on the channel, else the best of today's football (FixturePosters.previewRank), else the next days'. What it
+     * shows is what the moment itself would: the look chosen, the next that can be made, the fixture poster, the classic
+     * card (the note says when it is not the one chosen). Its stats do not follow, and the match's own moments are not
+     * touched (FixturePosters.Run.preview). Back takes it away.
+     */
+    private void previewCard(int from) {
+        if (previewOn || posterPlaying != null || cardDue != null || cardMaking || cardView.busy()) {
+            card.note("A card is on its way", "Preview it once it has gone");
+            return;
+        }
+        if (getWidth() <= 0 || getHeight() <= 0) return;
+        previewOn = true;
+        previewFrom = from;
+        int gen = ++previewGen;
+        Game on = game;
+        if (on != null) {
+            previewFor(on, gen);
+            return;
+        }
+        card.hold("Card preview", "Finding a match to show");
+        Exec.io(() -> {
+            List<Game> all = previewGames();
+            Exec.main(() -> {
+                if (gen != previewGen || !previewOn) return;
+                Game g = previewPick(all, System.currentTimeMillis());
+                if (g == null) {
+                    previewOn = false;
+                    card.note("No match to preview", "No football found in the next " + PREVIEW_DAYS + " days");
+                    return;
+                }
+                previewFor(g, gen);
+            });
+        });
+    }
+
+    /** Off the main thread: football to preview with when the channel has none: today's, else the next day's that has any. */
+    private static List<Game> previewGames() {
+        List<Game> out = new ArrayList<>();
+        try {
+            out.addAll(SportsData.football(5 * 60_000L));
+        } catch (RuntimeException ignored) {
+            // the next days' then
+        }
+        for (int d = 1; out.isEmpty() && d <= PREVIEW_DAYS; d++) {
+            try {
+                for (SportsData.Item it : SportsData.footballOn(d, 30 * 60_000L)) if (it.game != null) out.add(it.game);
+            } catch (RuntimeException ignored) {
+                // the day after
+            }
+        }
+        return out;
+    }
+
+    /** Pure: the game a preview shows from a list (FixturePosters.previewRank: the big leagues first, one on now, the next); null for none. */
+    static Game previewPick(List<Game> games, long now) {
+        Game best = null;
+        long least = Long.MAX_VALUE;
+        if (games == null) return null;
+        for (Game g : games) {
+            if (g == null || g.id == null || g.id.isEmpty() || nz(g.homeName).isEmpty() || nz(g.awayName).isEmpty()) continue;
+            long rank = com.gathin.broadcast.FixturePosters.previewRank(g.slug, g.state == Game.LIVE, g.state == Game.PRE, g.kickoff - now);
+            if (rank < least) {
+                least = rank;
+                best = g;
+            }
+        }
+        return best;
+    }
+
+    private void previewFor(Game g, int gen) {
+        Context c = getContext();
+        String reveal = BoardPrefs.cardReveal(c), slot = previewSlot;
+        boolean mine = g == game;
+        int[] score = com.gathin.broadcast.FixturePosters.previewScore(slot,
+                mine && g.state != Game.PRE ? new int[]{g.homeScore, g.awayScore} : null);
+        if (!com.gathin.broadcast.FixturePosters.poster(reveal)) {
+            previewClassic(g, gen, null);
+            return;
+        }
+        card.hold("Card preview", com.gathin.broadcast.FixturePosters.words(reveal) + " · " + full(g.homeName, g.home) + " v " + full(g.awayName, g.away));
+        // never left waiting: the classic card once the poster has had as long as a moment gives it
+        postDelayed(() -> {
+            if (gen != previewGen || !previewOn || posterPlaying != null || cardView.busy()) return;
+            posters.previewGone();
+            previewClassic(g, gen, com.gathin.broadcast.FixturePosters.previewNote(reveal, com.gathin.broadcast.FixturePosters.CLASSIC));
+        }, POSTER_WAIT_MS);
+        posters.preview(posterInputs(g, reveal, mine), getWidth(), getHeight(), p -> {
+            if (gen != previewGen || !previewOn || posterPlaying != null || cardView.busy()) {
+                if (p != null) p.recycle();
+                return;
+            }
+            if (p == null || !p.fits(getWidth(), getHeight())) {
+                if (p != null) p.recycle();
+                previewClassic(g, gen, com.gathin.broadcast.FixturePosters.previewNote(reveal, com.gathin.broadcast.FixturePosters.CLASSIC));
+                return;
+            }
+            p.setMoment(c, slot, score == null ? -1 : score[0], score == null ? -1 : score[1]);
+            String[] note = com.gathin.broadcast.FixturePosters.previewNote(reveal, p.lookName());
+            if (note == null) card.away();
+            else card.note(note[0], note[1]);
+            playPoster(p, () -> previewDone(gen));
+        });
+    }
+
+    /** The classic card as the preview (the classic chosen, or no poster could be made: note says so), drawn off the main thread. */
+    private void previewClassic(Game g, int gen, String[] note) {
+        if (gen != previewGen || !previewOn) return;
+        boolean mine = g == game;
+        com.gathin.broadcast.MatchCard.Card mc = classicOf(g, mine);
+        Context app = getContext().getApplicationContext();
+        int sw = getWidth() > 0 ? getWidth() : 1920, sh = getHeight() > 0 ? getHeight() : 1080;
+        if (note == null) card.hold("Card preview", "Classic card · " + full(g.homeName, g.home) + " v " + full(g.awayName, g.away));
+        Exec.io(() -> {
+            com.gathin.broadcast.MatchCard.Frames f = null;
+            try {
+                if (!mine) {
+                    // another game's crests and its competition's logo: fetched here (the board's own are its match's)
+                    com.gathin.broadcast.FixturePosters.World w = com.gathin.broadcast.FixturePosters.live(app);
+                    mc.homeCrest = w.picture(nz(g.homeLogo), 256);
+                    mc.awayCrest = w.picture(nz(g.awayLogo), 256);
+                    mc.logo = w.picture(nz(g.leagueLogo), 256);
+                }
+                f = com.gathin.broadcast.MatchCard.render(app, mc, sw, sh);
+            } catch (RuntimeException | OutOfMemoryError ignored) {
+                // none, then
+            }
+            com.gathin.broadcast.MatchCard.Frames got = f;
+            Exec.main(() -> {
+                if (gen != previewGen || !previewOn || posterPlaying != null || cardView.busy() || got == null || !got.usable()) {
+                    if (got != null) got.recycle();
+                    if (gen == previewGen && previewOn && posterPlaying == null && !cardView.busy()) {
+                        previewOn = false;
+                        card.note("Card preview", "The card couldn't be made just now");
+                    }
+                    return;
+                }
+                if (note == null) card.away();
+                else card.note(note[0], note[1]);
+                cardView.play(got, Motion.light(), () -> cardSwish(true), () -> cardSwish(false), () -> previewDone(gen));
+            });
+        });
+    }
+
+    /** The preview has played: the menu back on the line it was asked from, for the next look or moment. */
+    private void previewDone(int gen) {
+        if (gen != previewGen) return;
+        previewOn = false;
+        int from = previewFrom;
+        previewFrom = -1;
+        if (from < 0 || !started || covered || menu.open || editor.open || moving != 0) return;
+        resetEvery = false;
+        menu.show();
+        menu.at = from;
+        menu.refresh();
+    }
+
+    /** The preview taken away now (Back, or the board going): what is being made let go, what is playing stopped. */
+    private void previewStop(boolean menuBack) {
+        if (!previewOn) return;
+        int gen = ++previewGen;
+        posters.previewGone();
+        endPoster();
+        cardView.stop();
+        card.away();
+        if (menuBack) {
+            previewDone(gen);
+        } else {
+            previewOn = false;
+            previewFrom = -1;
+        }
     }
 
     /**
@@ -4530,6 +4742,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         bug.setVisibility(INVISIBLE);
         drop.gone();
         statsRun.gone();
+        previewStop(false);
         endPoster();
         cardView.stop();
         logoUp(false);
@@ -5156,6 +5369,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         // A page of the menu back to its home page; the home page closes it.
         if (menu.open) return menu.back();
+        // The card's preview: away now, the menu back on its line.
+        if (previewOn) {
+            previewStop(true);
+            return true;
+        }
         if (centreOpen()) {
             closeCentre(true);
             return true;
@@ -5440,6 +5658,13 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             if (moving == 0) h.postDelayed(gone, CARD_DONE_MS);
         }
 
+        /** A note that stays until the next one, or away (the card's preview while its poster is made). */
+        void hold(String t, String l) {
+            asking = false;
+            set(t, l, "", false);
+            h.removeCallbacks(gone);
+        }
+
         /** Its words, fitted once: the card as wide as they need, W to MOST. */
         private void set(String t, String l, String a, boolean withKey) {
             key = withKey;
@@ -5692,6 +5917,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.lineups = BoardPrefs.lineupsOn(c);
             m.preKick = BoardPrefs.preKick(c);
             m.reveal = BoardPrefs.cardReveal(c);
+            m.cardMoment = previewSlot;
             m.predict = PicksStore.on(c);
             int d = InStep.delay(c, chKey);
             m.timing = d <= 0 ? "Live" : d + " s behind";
@@ -5800,6 +6026,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 case BoardMenu.M_HAND: stepHand(step); break;
                 case BoardMenu.M_LINEUPS: BoardPrefs.setLineupsOn(c, !BoardPrefs.lineupsOn(c)); break;
                 case BoardMenu.M_PREKICK: BoardPrefs.setPreKick(c, com.gathin.broadcast.PreKick.step(BoardPrefs.preKick(c), step)); break;
+                case BoardMenu.M_CARD_NOW: previewSlot = com.gathin.broadcast.FixturePosters.stepMoment(previewSlot, step); break;
                 case BoardMenu.M_REVEAL:
                     BoardPrefs.setCardReveal(c, com.gathin.broadcast.FixturePosters.step(BoardPrefs.cardReveal(c), step));
                     // the classic card: nothing made ahead any more (another look: made again in it, FixturePosters.Run)
@@ -5932,6 +6159,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
         @Override public boolean ok(int line) {
             Context c = getContext();
+            // Preview card: the card over the picture now, in the look chosen, the menu back on this line after it.
+            if (line == BoardMenu.M_CARD_NOW) {
+                menu.close();
+                previewCard(line);
+                return true;
+            }
             // Choose a game: every game today, whatever the channel shows; the one picked pinned (GamePickerScreen).
             if (line == BoardMenu.M_HAND) {
                 menu.close();

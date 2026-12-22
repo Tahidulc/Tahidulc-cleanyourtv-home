@@ -106,6 +106,8 @@ final class BoardMenu extends View {
         String preKick = com.gathin.broadcast.PreKick.FACTS;
         /** The card reveal before a moment's stats (FixturePosters: the fixture poster, a matchday look or Auto, the classic card). */
         String reveal = com.gathin.broadcast.FixturePosters.POSTER;
+        /** The moment the card's preview plays at (FixturePosters.MOMENTS): before kick-off, half time, full time. */
+        String cardMoment = com.gathin.broadcast.FixturePosters.PRE;
         /** Family predictions (BoardPicks): the facts' line, the picker and the leaderboard at full time. */
         boolean predict = true;
         /**
@@ -190,8 +192,11 @@ final class BoardMenu extends View {
             // the match graphics (MatchGfx) by group: before kick-off, in the match, at half time and full time
             M_GFX_BEFORE = 74, M_GFX_DURING = 75, M_GFX_BREAK = 76,
             // the matchday posters' artwork (PosterArt): set on the phone, shown here
-            M_POSTER_ART = 77;
-    static final int LINES = 78;
+            M_POSTER_ART = 77,
+            // the card's preview (the family: "a setting where I can preview the card posters and they'll come up on
+            // screen"): Left and Right choose its moment, OK plays it over the picture now in the look Card reveal has
+            M_CARD_NOW = 78;
+    static final int LINES = 79;
 
     // ---- where each setting is ------------------------------------------------------------------------------------------
 
@@ -213,7 +218,7 @@ final class BoardMenu extends View {
             {M_NOTIFY, M_NOTIFY_AT, M_NOTIFY_SIZE, M_NOTIFY_LOOK, M_VAR, M_POPUPS, M_GOAL, M_ALERTS, M_COMING_UP, M_COMING_UP_LOOK,
                     M_POSTER_ART},
             {M_SOUND, M_SWISH, M_POP_SOUND},
-            {M_BROADCAST, M_PREKICK, M_MATCH_CARD, M_REVEAL, M_INTROS, M_INTRO_NOW, M_LOOK_AHEAD, M_BREAK_CLIPS, M_BREAK_STATS,
+            {M_BROADCAST, M_PREKICK, M_MATCH_CARD, M_REVEAL, M_CARD_NOW, M_INTROS, M_INTRO_NOW, M_LOOK_AHEAD, M_BREAK_CLIPS, M_BREAK_STATS,
                     M_LINEUPS, M_PREDICT, M_ASK, M_GFX_BEFORE},
             {M_STATS, M_STAT_PICK, M_SPOT, M_BANS, M_AGG, M_REPLAY, M_TICKER, M_UPNEXT, M_LIVE_TABLE, M_MATCH, M_GFX_DURING},
             {M_FULLTIME, M_FT_CARD, M_GFX_BREAK},
@@ -512,6 +517,7 @@ final class BoardMenu extends View {
             case M_COMING_UP: return "Coming up pop-ups";
             case M_COMING_UP_LOOK: return "Coming up look";
             case M_POSTER_ART: return "Poster artwork";
+            case M_CARD_NOW: return "Preview card";
             case M_COVER_MATCHES: return "Only in matches";
             case M_NOTIFY_LOOK: return "Pop-up look";
             case M_MATCH_CARD: return "Match card";
@@ -551,6 +557,7 @@ final class BoardMenu extends View {
             case M_REVEAL: return com.gathin.broadcast.FixturePosters.words(m.reveal);
             case M_COMING_UP_LOOK: return com.gathin.broadcast.ComingUp.lookWords(m.comingUpLook);
             case M_POSTER_ART: return m.posterArt.isEmpty() ? "None" : "Set";
+            case M_CARD_NOW: return com.gathin.broadcast.FixturePosters.momentWords(m.cardMoment);
             case M_MINE: return m.mine.isEmpty() ? "None" : m.mine;
             case M_TIMING: return m.timing;
             case M_USUAL: return m.usual;
@@ -639,6 +646,7 @@ final class BoardMenu extends View {
             case M_COMING_UP: return "Games on your channels, before and after a match";
             case M_COMING_UP_LOOK: return comingUpWords(m.comingUpLook);
             case M_POSTER_ART: return POSTER_ART_WORDS;
+            case M_CARD_NOW: return CARD_NOW_WORDS;
             case M_COVER_MATCHES: return "The logo cover only while a match is on";
             case M_NOTIFY_LOOK: return m.notifyScreen ? "Broadcast, or in the board's own look" : "Only with Pop up on screen";
             case M_MATCH_CARD: return "Before kick-off, half time and full time, then the stats";
@@ -737,8 +745,15 @@ final class BoardMenu extends View {
                 "Graphics before kick-off:  ‹  " + onOff(m.gfxBefore) + "  ›  ·  " + lower(GFX_BEFORE_WORDS),
                 "Graphics in the match:  ‹  " + onOff(m.gfxDuring) + "  ›  ·  " + lower(GFX_DURING_WORDS),
                 "xG at half and full time:  ‹  " + onOff(m.gfxBreak) + "  ›  ·  " + lower(GFX_BREAK_WORDS),
-                "Poster artwork:  ‹  " + (m.posterArt.isEmpty() ? "None" : "Set") + "  ›  ·  " + lower(POSTER_ART_WORDS)};
+                "Poster artwork:  ‹  " + (m.posterArt.isEmpty() ? "None" : "Set") + "  ›  ·  " + lower(POSTER_ART_WORDS),
+                "Preview card:  ‹  " + com.gathin.broadcast.FixturePosters.momentWords(m.cardMoment) + "  ›  ·  " + CARD_NOW_WORDS};
     }
+
+    /**
+     * The card's preview: OK plays the card over the picture now, in the look Card reveal has, at the moment Left and
+     * Right choose (OK on Card reveal plays it too), for the match on the channel, else one of today's.
+     */
+    static final String CARD_NOW_WORDS = "OK plays it over the picture now, in the look above";
 
     /** The poster artwork's line: its address is typed on the phone (the TV has no keyboard to speak of), synced here. */
     static final String POSTER_ART_WORDS = "Set on the phone";

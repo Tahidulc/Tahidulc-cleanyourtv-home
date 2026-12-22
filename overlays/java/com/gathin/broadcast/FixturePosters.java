@@ -142,6 +142,71 @@ public final class FixturePosters {
         return poster(style) && moment(slot) && ready;
     }
 
+    // ---- the settings' preview -----------------------------------------------------------------------------------------
+
+    /** The moments a preview plays at, in the menus' order: before kick-off, half time, full time. */
+    public static final String[] MOMENTS = {PRE, HT, FT};
+
+    /** Pure: a moment as chosen (anything else: before kick-off). */
+    public static String momentOf(String slot) {
+        return HT.equals(slot) ? HT : FT.equals(slot) ? FT : PRE;
+    }
+
+    /** Pure: a moment in the menus' words. */
+    public static String momentWords(String slot) {
+        String m = momentOf(slot);
+        return HT.equals(m) ? "Half time" : FT.equals(m) ? "Full time" : "Kick-off";
+    }
+
+    /** Pure: the moment a step away in MOMENTS' order, round from the last to the first (either way). */
+    public static String stepMoment(String slot, int step) {
+        String m = momentOf(slot);
+        int at = 0;
+        for (int i = 0; i < MOMENTS.length; i++) if (MOMENTS[i].equals(m)) at = i;
+        int n = MOMENTS.length;
+        return MOMENTS[((at + step) % n + n) % n];
+    }
+
+    /**
+     * Pure: the score a preview shows at a moment: none before kick-off (VS); at half and full time the board's own when
+     * the match is on it (board: {home, away}, each 0 or more), else a made-up one (1-0 at half time, 2-1 at full time),
+     * so the middle is seen as it will be.
+     */
+    public static int[] previewScore(String slot, int[] board) {
+        String m = momentOf(slot);
+        if (PRE.equals(m)) return null;
+        if (board != null && board.length >= 2 && board[0] >= 0 && board[1] >= 0) return new int[]{board[0], board[1]};
+        return HT.equals(m) ? new int[]{1, 0} : new int[]{2, 1};
+    }
+
+    /**
+     * Pure: what a preview says when the look that came up is not the one chosen (the chosen one could not be made for
+     * this match, so the next that could stands in, as at the moment itself): {its heading, its line}, each short enough
+     * for a small note; null when it is the one chosen, or Auto chose it. made: FixturePoster.lookName, or CLASSIC for
+     * the classic card.
+     */
+    public static String[] previewNote(String chosen, String made) {
+        String c = of(chosen);
+        if (made == null || made.isEmpty() || c.equals(made) || PosterLooks.AUTO.equals(c)) return null;
+        return new String[]{words(c) + " can't be made", words(made) + " instead for this match"};
+    }
+
+    /** The competitions whose players' photos are surest to be there (ESPN's slugs): a preview's game from these first. */
+    static final String[] PREVIEW_FIRST = {"eng.1", "uefa.champions", "esp.1", "ita.1", "ger.1", "fra.1", "uefa.europa", "eng.fa", "eng.league_cup"};
+
+    /**
+     * Pure: how well a game suits a preview when the channel has no match (the lower the better): one of PREVIEW_FIRST
+     * before the rest, then one being played, the next to kick off, one finished; among those the nearest to now
+     * (toKickMs: its kick-off from now, either way).
+     */
+    public static long previewRank(String slug, boolean live, boolean pre, long toKickMs) {
+        int rest = 1;
+        for (String s : PREVIEW_FIRST) if (s.equals(slug)) rest = 0;
+        int when = live ? 0 : pre ? 1 : 2;
+        long far = Math.min(Math.abs(toKickMs) / 60_000L, 999_999L);
+        return rest * 10_000_000L + when * 1_000_000L + far;
+    }
+
     // ---- the players ---------------------------------------------------------------------------------------------------
 
     /** One player as the line-ups (ESPN's rows) or the club's roster have him. */
@@ -1010,6 +1075,56 @@ public final class FixturePosters {
                     }
                 });
             });
+        }
+
+        /** What a preview hands back (main thread): the poster made, the host's to play and recycle; null when none could be. */
+        public interface Got {
+            void poster(FixturePoster p);
+        }
+
+        /** Each preview its own: one asked for again, or let go, drops the one before as it comes back. */
+        private int previews;
+
+        /**
+         * The settings' preview (the family: "a setting where I can preview the card posters and they'll come up on
+         * screen"): a game's poster in in.look, built and made off the main thread as a moment's is (the chosen look, the
+         * next that can be made, the fixture poster), handed to got on the main thread. None of the run's own state is
+         * touched, so the match's own moments come as they would have.
+         */
+        public void preview(Inputs in, int w, int h, Got got) {
+            int gen = ++previews;
+            if (in == null || w <= 0 || h <= 0) {
+                got.poster(null);
+                return;
+            }
+            work.execute(() -> {
+                FixturePoster p = null;
+                FixturePoster.Model m = null;
+                try {
+                    m = FixturePosters.build(in, world);
+                    // short of its pictures: no poster (the host shows the classic card, as at the moment itself)
+                    if (m != null && FixturePoster.complete(m)) p = maker.make(m, w, h);
+                } catch (RuntimeException | OutOfMemoryError ignored) {
+                    // none then
+                } finally {
+                    // the poster keeps copies of what it needs
+                    if (m != null) m.recycle();
+                }
+                FixturePoster out = p;
+                main.execute(() -> {
+                    if (gen != previews) {
+                        if (out != null) out.recycle();
+                        return;
+                    }
+                    if (out != null && onMade != null) onMade.run();
+                    got.poster(out);
+                });
+            });
+        }
+
+        /** A preview asked for and not yet handed back is let go (Back, or the host gone). */
+        public void previewGone() {
+            previews++;
         }
 
         /** A moment is waiting for the poster: a build or a make held back by an earlier miss is tried again at once. */

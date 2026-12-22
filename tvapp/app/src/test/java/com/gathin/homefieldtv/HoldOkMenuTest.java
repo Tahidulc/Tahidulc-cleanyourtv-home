@@ -273,7 +273,8 @@ public class HoldOkMenuTest {
                 "Graphics before kick-off:  ‹  On  ›  ·  formations, officials, the tunnel, milestones in reach",
                 "Graphics in the match:  ‹  On  ›  ·  penalties, milestones, Golden Boot, streaks, the table late on, injuries, shoot-outs",
                 "xG at half and full time:  ‹  On  ›  ·  the expected goals graph, where your pop-ups go",
-                "Poster artwork:  ‹  None  ›  ·  set on the phone"},
+                "Poster artwork:  ‹  None  ›  ·  set on the phone",
+                "Preview card:  ‹  Kick-off  ›  ·  OK plays it over the picture now, in the look above"},
                 BoardMenu.menuLines(m));
         // None of My scoreboards in use: the launcher's words.
         assertTrue(BoardMenu.menuLines(new BoardMenu.MenuState())[BoardMenu.M_MINE].startsWith("My scoreboards:  ‹  None (the look above)  ›"));

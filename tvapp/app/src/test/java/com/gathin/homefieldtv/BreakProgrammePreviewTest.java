@@ -193,6 +193,14 @@ public class BreakProgrammePreviewTest {
         menu.at = BoardMenu.M_BREAK_STATS;
         menu.refresh();
         save(drawn(menu), "menu-before-kick-off-highlights-and-stats.png");
+        // the card's preview, right under Card reveal: its moment chosen with Left and Right, OK plays it
+        m.reveal = com.gathin.broadcast.PosterLooks.SOFA;
+        m.cardMoment = com.gathin.broadcast.FixturePosters.HT;
+        menu.at = BoardMenu.M_CARD_NOW;
+        menu.refresh();
+        save(drawn(menu), "menu-before-kick-off-preview-card.png");
+        m.reveal = com.gathin.broadcast.FixturePosters.POSTER;
+        m.cardMoment = com.gathin.broadcast.FixturePosters.PRE;
         // off: the finer switches say they count only with it
         m.broadcast = false;
         menu.at = BoardMenu.M_BROADCAST;

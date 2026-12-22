@@ -3386,6 +3386,11 @@ public final class MatchdayPoster {
         private final Matrix m = new Matrix();
         private boolean recycled;
 
+        /** The look it was made in. */
+        PosterTheme theme() {
+            return t;
+        }
+
         Reveal(int w, int h, Bitmap poster, RectF at, RectF slot, float s, Data text, PosterTheme t) {
             this.w = w;
             this.h = h;

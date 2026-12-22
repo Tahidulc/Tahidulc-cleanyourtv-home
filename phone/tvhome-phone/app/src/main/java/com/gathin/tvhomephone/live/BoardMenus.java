@@ -196,6 +196,14 @@ final class BoardMenus {
         m.choice(before, "Card reveal", "At the match card's moments: the fixture poster, a poster look (the fixture poster when it "
                         + "can't be made), or the classic card", com.gathin.broadcast.FixturePosters.MODES,
                 revealWords, ScoreBoard.cardReveal(c), v -> ScoreBoard.setCardReveal(c, v));
+        // The card's preview (the family: "a setting where I can preview the card posters and they'll come up on screen"):
+        // a tap plays it over the picture now at that moment, in the look chosen above; none stays lit.
+        String[] moments = com.gathin.broadcast.FixturePosters.MOMENTS, momentWords = new String[moments.length];
+        for (int i = 0; i < moments.length; i++) momentWords[i] = com.gathin.broadcast.FixturePosters.momentWords(moments[i]);
+        m.choice(before, "Preview card", PREVIEW_CARD_WORDS, moments, momentWords, "", slot -> {
+            m.close();
+            o.previewCard(slot);
+        });
         m.toggle(before, "Line-ups beside the board", "Before kick-off", ScoreBoard.lineupsOn(c), on -> ScoreBoard.setLineupsOn(c, on));
         m.toggle(before, "Family predictions", "Picks before kick-off, the leaderboard at full time", com.gathin.tvhomephone.sports.Predictions.on(c),
                 on -> com.gathin.tvhomephone.sports.Predictions.setOn(c, on));
@@ -486,6 +494,9 @@ final class BoardMenus {
             });
         }
     }
+
+    /** The Preview card row's line: what a tap does. */
+    static final String PREVIEW_CARD_WORDS = "Tap a moment: the card plays over the picture now, in the look chosen above";
 
     /** A made-up game for the looks' pictures. */
     /**

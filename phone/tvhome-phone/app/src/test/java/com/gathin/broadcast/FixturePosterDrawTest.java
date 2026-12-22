@@ -1,5 +1,6 @@
 package com.gathin.broadcast;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -444,6 +445,115 @@ public class FixturePosterDrawTest {
         // the poster switched off: everything let go
         r.tick(null, false, false, 0, false, false, 0, -1, 0, 0, 5L);
         assertNull(r.model());
+    }
+
+    // ---- the settings' preview: a one-off beside the run's own posters ------------------------------------------------------
+
+    @Test public void aPreviewIsMadeAndHandedOverWithoutTouchingTheMoments() {
+        FixturePosters.Run r = new FixturePosters.Run(GOOD, (m, w, h) -> FixturePoster.prepare(ctx(), m, w, h), Runnable::run, Runnable::run);
+        // the match's own poster made ahead, as ever
+        r.tick(inputs(), true, true, 15 * 60_000L, false, false, 0, -1, 1280, 720, 1L);
+        r.tick(inputs(), true, true, 15 * 60_000L, false, false, 0, -1, 1280, 720, 2L);
+        assertTrue(r.ready("g1", 1280, 720));
+        int builds = r.builds, makes = r.makes;
+        List<FixturePoster> got = new ArrayList<>();
+        r.preview(inputs(), 1280, 720, got::add);
+        assertEquals(1, got.size());
+        FixturePoster p = got.get(0);
+        assertNotNull(p);
+        assertTrue(p.fits(1280, 720));
+        // the fixture poster's own look, set for any moment
+        assertEquals(FixturePosters.POSTER, p.lookName());
+        p.setMoment(ctx(), FixturePosters.FT, 2, 1);
+        assertEquals(FixturePosters.FT, p.moment());
+        // nothing of the run's own was built, made, taken or let go for it
+        assertEquals(builds, r.builds);
+        assertEquals(makes, r.makes);
+        assertTrue(r.ready("g1", 1280, 720));
+        assertNotNull(r.model());
+        FixturePoster own = r.take("g1", FixturePosters.PRE, 1280, 720);
+        assertNotNull(own);
+        assertFalse(own.recycled());
+        own.recycle();
+        p.recycle();
+    }
+
+    @Test public void aPreviewThatCannotBeMadeHandsOverNothing() {
+        // its making fails: null, the classic card then (as at the moment itself)
+        FixturePosters.Run r = new FixturePosters.Run(GOOD, (m, w, h) -> null, Runnable::run, Runnable::run);
+        List<FixturePoster> got = new ArrayList<>();
+        r.preview(inputs(), 1280, 720, got::add);
+        assertEquals(1, got.size());
+        assertNull(got.get(0));
+        // no game, or no screen: none either, at once
+        r.preview(null, 1280, 720, got::add);
+        r.preview(inputs(), 0, 720, got::add);
+        assertEquals(3, got.size());
+        assertNull(got.get(1));
+        assertNull(got.get(2));
+    }
+
+    @Test public void aPreviewLetGoOrAskedAgainDropsTheOneBefore() {
+        // the work held back, as on its own thread: let go before it comes back
+        List<Runnable> work = new ArrayList<>();
+        FixturePosters.Run r = new FixturePosters.Run(GOOD, (m, w, h) -> FixturePoster.prepare(ctx(), m, w, h), work::add, Runnable::run);
+        List<FixturePoster> got = new ArrayList<>();
+        r.preview(inputs(), 1280, 720, got::add);
+        r.previewGone();
+        work.remove(0).run();
+        assertTrue(got.isEmpty());
+        // asked twice: only the second is handed over
+        r.preview(inputs(), 1280, 720, p -> got.add(null));
+        r.preview(inputs(), 1280, 720, got::add);
+        work.remove(0).run();
+        assertTrue(got.isEmpty());
+        work.remove(0).run();
+        assertEquals(1, got.size());
+        assertNotNull(got.get(0));
+        got.get(0).recycle();
+    }
+
+    @Test public void thePreviewsMomentsScoreNoteAndGame() {
+        // the moments, in the menus' order and words, round both ways
+        assertArrayEquals(new String[]{FixturePosters.PRE, FixturePosters.HT, FixturePosters.FT}, FixturePosters.MOMENTS);
+        assertEquals("Kick-off", FixturePosters.momentWords(FixturePosters.PRE));
+        assertEquals("Half time", FixturePosters.momentWords(FixturePosters.HT));
+        assertEquals("Full time", FixturePosters.momentWords(FixturePosters.FT));
+        assertEquals("Kick-off", FixturePosters.momentWords(null));
+        assertEquals(FixturePosters.PRE, FixturePosters.momentOf("nonsense"));
+        assertEquals(FixturePosters.HT, FixturePosters.stepMoment(FixturePosters.PRE, 1));
+        assertEquals(FixturePosters.FT, FixturePosters.stepMoment(FixturePosters.HT, 1));
+        assertEquals(FixturePosters.PRE, FixturePosters.stepMoment(FixturePosters.FT, 1));
+        assertEquals(FixturePosters.FT, FixturePosters.stepMoment(FixturePosters.PRE, -1));
+        // before kick-off no score (VS); the board's own when the match is on it, else a made-up one
+        assertNull(FixturePosters.previewScore(FixturePosters.PRE, new int[]{3, 2}));
+        assertArrayEquals(new int[]{3, 2}, FixturePosters.previewScore(FixturePosters.HT, new int[]{3, 2}));
+        assertArrayEquals(new int[]{0, 0}, FixturePosters.previewScore(FixturePosters.FT, new int[]{0, 0}));
+        assertArrayEquals(new int[]{1, 0}, FixturePosters.previewScore(FixturePosters.HT, null));
+        assertArrayEquals(new int[]{2, 1}, FixturePosters.previewScore(FixturePosters.FT, null));
+        assertArrayEquals(new int[]{2, 1}, FixturePosters.previewScore(FixturePosters.FT, new int[]{-1, -1}));
+        // nothing to say when the look chosen came up, or Auto chose; else which stood in, short enough for a small note
+        assertNull(FixturePosters.previewNote(FixturePosters.POSTER, FixturePosters.POSTER));
+        assertNull(FixturePosters.previewNote(FixturePosters.CLASSIC, FixturePosters.CLASSIC));
+        assertNull(FixturePosters.previewNote(PosterLooks.AUTO, PosterLooks.SOFA));
+        assertNull(FixturePosters.previewNote(PosterLooks.SOFA, PosterLooks.SOFA));
+        String[] note = FixturePosters.previewNote(PosterLooks.SOFA, FixturePosters.POSTER);
+        assertEquals(FixturePosters.words(PosterLooks.SOFA) + " can't be made", note[0]);
+        assertEquals("Fixture poster instead for this match", note[1]);
+        assertEquals("Classic card instead for this match", FixturePosters.previewNote(FixturePosters.POSTER, FixturePosters.CLASSIC)[1]);
+        for (String look : FixturePosters.MODES) {
+            String[] n = FixturePosters.previewNote(look, FixturePosters.CLASSIC);
+            if (n != null) assertTrue(look, n[0].length() <= 40 && n[1].length() <= 40);
+        }
+        // the game for a channel with no match: a big league first, then one on now, the next, one finished; the nearest
+        long min = 60_000L;
+        long plLater = FixturePosters.previewRank("eng.1", false, true, 300 * min), plLive = FixturePosters.previewRank("eng.1", true, false, -20 * min);
+        long otherLive = FixturePosters.previewRank("sco.1", true, false, -20 * min), plDone = FixturePosters.previewRank("eng.1", false, false, -200 * min);
+        assertTrue(plLive < plLater);
+        assertTrue(plLater < plDone);
+        assertTrue(plDone < otherLive);
+        assertTrue(FixturePosters.previewRank("eng.1", false, true, 30 * min) < FixturePosters.previewRank("eng.1", false, true, 90 * min));
+        assertTrue(FixturePosters.previewRank(null, false, true, 30 * min) > plDone);
     }
 
     @Test public void anotherGameLetsTheOldOneGo() {

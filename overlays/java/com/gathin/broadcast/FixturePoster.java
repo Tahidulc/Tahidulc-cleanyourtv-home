@@ -524,6 +524,11 @@ public final class FixturePoster {
         return look != null;
     }
 
+    /** The look it was made in, as the card reveal saves it: a matchday look's name, else the fixture poster's. */
+    public String lookName() {
+        return look == null ? FixturePosters.POSTER : PosterLooks.name(look.theme());
+    }
+
     /** The layout it was made for. */
     public Layout layout() {
         return l;

@@ -63,8 +63,8 @@ public class FixturePosterHookTest {
                 .putString(com.gathin.broadcast.PosterArt.KEY, "https://art.example.org/posters_manifest.json").commit();
         m.posterArt = com.gathin.broadcast.PosterArt.url(app);
         assertEquals("Set", BoardMenu.value(m, BoardMenu.M_POSTER_ART));
-        // the menu's last line: the TV shows it, the phone sets it
-        assertEquals(BoardMenu.M_POSTER_ART, BoardMenu.LINES - 1);
+        // the TV shows it, the phone sets it; only the card's preview comes after it
+        assertEquals(BoardMenu.M_POSTER_ART, BoardMenu.M_CARD_NOW - 1);
     }
 
     @Test public void theMenuHasItsRowBesideTheMatchCard() {
@@ -85,5 +85,63 @@ public class FixturePosterHookTest {
         m.reveal = FixturePosters.CLASSIC;
         assertEquals("Classic card", BoardMenu.value(m, BoardMenu.M_REVEAL));
         assertFalse(BoardMenu.menuLines(m)[BoardMenu.M_REVEAL].contains("Fixture poster"));
+    }
+
+    // ---- the card's preview (the family: "a setting where I can preview the card posters and they'll come up on screen") ----
+
+    @Test public void theMenuHasThePreviewRightUnderCardReveal() {
+        BoardMenu.MenuState m = new BoardMenu.MenuState();
+        assertEquals("Preview card", BoardMenu.title(m, BoardMenu.M_CARD_NOW));
+        // Left and Right choose its moment (kick-off first), OK plays it
+        assertEquals(BoardMenu.CHOICE, BoardMenu.kind(BoardMenu.M_CARD_NOW));
+        assertEquals("Kick-off", BoardMenu.value(m, BoardMenu.M_CARD_NOW));
+        m.cardMoment = FixturePosters.stepMoment(m.cardMoment, 1);
+        assertEquals("Half time", BoardMenu.value(m, BoardMenu.M_CARD_NOW));
+        m.cardMoment = FixturePosters.stepMoment(m.cardMoment, 1);
+        assertEquals("Full time", BoardMenu.value(m, BoardMenu.M_CARD_NOW));
+        assertEquals("OK plays it over the picture now, in the look above", BoardMenu.desc(m, BoardMenu.M_CARD_NOW));
+        assertEquals("Before kick-off", BoardMenu.where(BoardMenu.M_CARD_NOW));
+        assertEquals(1, BoardMenu.places(BoardMenu.M_CARD_NOW));
+        String[] lines = BoardMenu.menuLines(m);
+        assertEquals(BoardMenu.LINES, lines.length);
+        assertEquals("Preview card:  ‹  Full time  ›  ·  OK plays it over the picture now, in the look above", lines[BoardMenu.M_CARD_NOW]);
+        int[] before = BoardMenu.PAGES[BoardMenu.P_BEFORE];
+        int reveal = -1;
+        for (int i = 0; i < before.length; i++) if (before[i] == BoardMenu.M_REVEAL) reveal = i;
+        assertEquals(BoardMenu.M_CARD_NOW, before[reveal + 1]);
+    }
+
+    private static com.gathin.homefieldtv.sports.Game game(String id, String slug, int state, long kickoff) {
+        com.gathin.homefieldtv.sports.Game g = new com.gathin.homefieldtv.sports.Game();
+        g.id = id;
+        g.slug = slug;
+        g.state = state;
+        g.kickoff = kickoff;
+        g.homeName = "Northbridge";
+        g.awayName = "Southgate";
+        return g;
+    }
+
+    @Test public void withNoMatchOnTheChannelThePreviewTakesTheBestOfTheDaysFootball() {
+        long now = 1_000_000_000_000L, min = 60_000L;
+        int PRE = com.gathin.homefieldtv.sports.Game.PRE, LIVE = com.gathin.homefieldtv.sports.Game.LIVE, POST = com.gathin.homefieldtv.sports.Game.POST;
+        java.util.List<com.gathin.homefieldtv.sports.Game> all = new java.util.ArrayList<>();
+        assertEquals(null, BoardLayer.previewPick(all, now));
+        assertEquals(null, BoardLayer.previewPick(null, now));
+        all.add(game("a", "sco.1", LIVE, now - 20 * min));
+        all.add(game("b", "eng.1", POST, now - 200 * min));
+        // a big league's game, even one finished, before a smaller league's on now (its players' photos are there)
+        assertEquals("b", BoardLayer.previewPick(all, now).id);
+        all.add(game("c", "eng.1", PRE, now + 300 * min));
+        assertEquals("c", BoardLayer.previewPick(all, now).id);
+        all.add(game("d", "eng.1", PRE, now + 40 * min));
+        assertEquals("d", BoardLayer.previewPick(all, now).id);
+        all.add(game("e", "uefa.champions", LIVE, now - 50 * min));
+        assertEquals("e", BoardLayer.previewPick(all, now).id);
+        // one with no clubs' names (not read yet) is passed over
+        com.gathin.homefieldtv.sports.Game bare = game("f", "eng.1", LIVE, now - 5 * min);
+        bare.awayName = "";
+        all.add(bare);
+        assertEquals("e", BoardLayer.previewPick(all, now).id);
     }
 }
