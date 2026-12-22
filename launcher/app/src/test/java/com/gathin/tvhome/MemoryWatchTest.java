@@ -65,6 +65,7 @@ public class MemoryWatchTest {
         s.big = "home:30000K,guide:8000K";
         s.fonts = 12;
         s.webViews = 1;
+        s.pages = 3;
         s.gpu = 2;
         s.shots = 120;
         s.parts = 180;
@@ -74,7 +75,7 @@ public class MemoryWatchTest {
         String l = MemoryWatch.line(s);
         assertTrue(l, l.startsWith("t=2026-11-17T15:17:00 up=387m nat=1539000K/1600000K(+6012K) java=34000K/512000K"));
         for (String key : new String[]{" rss=507000K", " swap=1200000K", " thr=123", " avail=190M", " low=1", " caches=48000K/14",
-                " big=home:30000K,guide:8000K", " fonts=12", " web=1", " intro=0", " gpu=2", " shots=120", " parts=180", " ocr=3",
+                " big=home:30000K,guide:8000K", " fonts=12", " web=1", " intro=0", " pages=3", " gpu=2", " shots=120", " parts=180", " ocr=3",
                 " ocrOpen=1", " front=homefield", " board=0"}) {
             assertTrue(key + " in " + l, l.contains(key));
         }

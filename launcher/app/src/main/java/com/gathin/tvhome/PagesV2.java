@@ -267,6 +267,7 @@ final class PagesV2 {
                 }
             };
             layer.setClipChildren(false);
+            MemoryWatch.page(layer);
         }
 
         void open() {

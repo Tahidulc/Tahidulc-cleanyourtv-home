@@ -28,14 +28,25 @@ final class Fluid {
     static final PathInterpolator EASE = new PathInterpolator(0.2f, 0.9f, 0.1f, 1f);
     static final PathInterpolator EASE_IN = new PathInterpolator(0.4f, 0f, 0.8f, 0.4f);
 
-    /** The springs running on each view, by property, so a new one on the same property takes over from the last. */
-    private static final java.util.Map<View, java.util.Map<DynamicAnimation.ViewProperty, SpringAnimation>> RUNNING =
-            new java.util.WeakHashMap<>();
+    /**
+     * The springs on a view, by property, so a new one on the same property takes over from the last. Kept on the view
+     * itself (its tag), never in a table of this class's own: a spring holds its view, so a table of them, weak keys
+     * or not, held every view ever sprung for good, with the page around it and its pictures (5.10 to 5.83: a page of
+     * posters opened and closed stayed, and the launcher's memory grew by its pictures each time).
+     */
+    @SuppressWarnings("unchecked")
+    static java.util.Map<DynamicAnimation.ViewProperty, SpringAnimation> springs(View v, boolean make) {
+        Object o = v.getTag(R.id.fluid_springs);
+        if (o instanceof java.util.Map) return (java.util.Map<DynamicAnimation.ViewProperty, SpringAnimation>) o;
+        if (!make) return null;
+        java.util.Map<DynamicAnimation.ViewProperty, SpringAnimation> mine = new java.util.HashMap<>(4);
+        v.setTag(R.id.fluid_springs, mine);
+        return mine;
+    }
 
     /** A spring on one property of v to the given end, from where it is now; an earlier one on it is retargeted. */
     static SpringAnimation spring(View v, DynamicAnimation.ViewProperty p, float to, float stiffness, float damping) {
-        java.util.Map<DynamicAnimation.ViewProperty, SpringAnimation> mine = RUNNING.get(v);
-        if (mine == null) { mine = new java.util.HashMap<>(); RUNNING.put(v, mine); }
+        java.util.Map<DynamicAnimation.ViewProperty, SpringAnimation> mine = springs(v, true);
         SpringAnimation s = mine.get(p);
         if (s == null) {
             s = new SpringAnimation(v, p);
@@ -50,7 +61,7 @@ final class Fluid {
 
     /** The spring on that property of v stopped where it is (before a timed movement takes the property over). */
     static void stop(View v, DynamicAnimation.ViewProperty p) {
-        java.util.Map<DynamicAnimation.ViewProperty, SpringAnimation> mine = RUNNING.get(v);
+        java.util.Map<DynamicAnimation.ViewProperty, SpringAnimation> mine = springs(v, false);
         SpringAnimation s = mine == null ? null : mine.get(p);
         if (s != null && s.isRunning()) s.cancel();
     }

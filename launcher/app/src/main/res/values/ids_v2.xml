@@ -2,6 +2,8 @@
 <resources>
     <!-- Launcher v2: the picture an ImageView is waiting for, so a late answer for an older one is dropped. -->
     <item type="id" name="v2_url" />
+    <!-- Fluid: a view's own springs, by property, kept on the view so nothing outlives it. -->
+    <item type="id" name="fluid_springs" />
     <!-- Launcher v2: a channel logo's own room (max height, height), before a block-shaped logo was given more. -->
     <item type="id" name="v2_logo_h" />
     <!-- Launcher v2: the look a view was last painted with, so a key press restyles only the views that change. -->

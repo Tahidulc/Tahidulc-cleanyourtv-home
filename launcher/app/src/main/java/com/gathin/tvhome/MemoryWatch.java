@@ -56,7 +56,8 @@ final class MemoryWatch {
     static final String HEADER = "# memlog (MemoryWatch): a line a minute. nat=native heap allocated/size and its change"
             + " since the last line; java=Java heap used/limit; rss, swap, thr=this process's resident and swapped memory and"
             + " threads; avail=memory the TV has free, low=1 when it says it is low; caches=picture caches' bytes/count, big=the"
-            + " largest; fonts=fonts held; web=web views alive (launcher's own), intro=pop-up pages alive; gpu=screenshot part"
+            + " largest; fonts=fonts held; web=web views alive (launcher's own), intro=pop-up pages alive, pages=Home's pages"
+            + " (Movies, TV shows, Search and the rest) still held, open or closed (more than a few: closed ones are being kept); gpu=screenshot part"
             + " renderers held; shots, parts, ocr=screenshots, parts and text reads in the minute; ocrOpen=text readers held;"
             + " front=what is in front; board=1 while the scoreboard or logo cover is up; frames, slow (over 16.7 ms),"
             + " frozen (over 700 ms), p90, worst=Home's frames in the minute (PerfLog), idle=those drawn with no key for 5 s;"
@@ -134,6 +135,7 @@ final class MemoryWatch {
         s.fonts = Fonts.count();
         s.webViews = WebViews.alive();
         s.intro = ClassicIntro.alive();
+        s.pages = pagesAlive();
         s.gpu = android.os.Build.VERSION.SDK_INT >= 30 ? GpuParts.held() : 0;
         s.shots = shots - lastShots;
         s.parts = parts - lastParts;
@@ -195,6 +197,26 @@ final class MemoryWatch {
         return s.toString();
     }
 
+    // ---- Home's pages still held -----------------------------------------------------------------------------------------
+
+    /**
+     * Each of Home's pages by its layer, weakly (the set's values hold nothing of it): counted for the log's line until
+     * the memory tidy takes it. A page is made when it opens and dropped when it closes, so more than a few here means
+     * closed ones are being kept, with their posters (as Fluid's table of springs kept every one from 5.10 to 5.83).
+     */
+    private static final java.util.Set<android.view.View> PAGES =
+            java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+
+    /** A page just made (PagesV2.Page). */
+    static void page(android.view.View layer) {
+        if (layer != null) PAGES.add(layer);
+    }
+
+    /** How many pages are still held now. */
+    static int pagesAlive() {
+        return PAGES.size();
+    }
+
     // ---- memory warnings --------------------------------------------------------------------------------------------------
 
     /**
@@ -254,7 +276,7 @@ final class MemoryWatch {
         LocalDateTime time;
         long upMin, nativeKb, nativeSizeKb, nativeDeltaKb, javaKb, javaMaxKb, rssKb, swapKb, threads, availMb, cachesKb;
         long shots, parts, ocr;
-        int caches, fonts, webViews, intro, gpu, ocrOpen;
+        int caches, fonts, webViews, intro, pages, gpu, ocrOpen;
         boolean low, board;
         String big = "", front = "?";
         /** Home's frames in the minute (PerfLog), or "" before any. */
@@ -281,6 +303,7 @@ final class MemoryWatch {
         b.append(" fonts=").append(s.fonts);
         b.append(" web=").append(s.webViews);
         b.append(" intro=").append(s.intro);
+        b.append(" pages=").append(s.pages);
         b.append(" gpu=").append(s.gpu);
         b.append(" shots=").append(s.shots);
         b.append(" parts=").append(s.parts);
