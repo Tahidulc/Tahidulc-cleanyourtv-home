@@ -125,7 +125,6 @@ public final class CaptionTimeline {
 
     private final ArrayDeque<Piece> queue = new ArrayDeque<>();
     private Row upper, lower;
-    private long lastDue = Long.MIN_VALUE;
     private double late;
 
     /**
@@ -169,7 +168,11 @@ public final class CaptionTimeline {
         gone(upper);
         gone(lower);
         upper = lower = null;
-        lastDue = Long.MIN_VALUE;
+    }
+
+    /** What was waiting for its time is dropped; what is on screen stays until its own time is up. */
+    public void dropWaiting() {
+        queue.clear();
     }
 
     private static void gone(Row r) {
@@ -252,7 +255,6 @@ public final class CaptionTimeline {
                 lower = new Row(p, now);
             }
             if (now - p.due < 10_000) late += (Math.max(0, now - p.due) - late) * 0.2;
-            lastDue = p.due;
         }
     }
 

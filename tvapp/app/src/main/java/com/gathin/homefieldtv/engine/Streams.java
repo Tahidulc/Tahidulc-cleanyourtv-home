@@ -14,10 +14,16 @@ import androidx.media3.datasource.DataSpec;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.datasource.HttpDataSource;
 import androidx.media3.datasource.TransferListener;
+import androidx.media3.exoplayer.hls.DefaultHlsExtractorFactory;
+import androidx.media3.exoplayer.hls.HlsMediaSource;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
 import androidx.media3.exoplayer.source.MediaSource;
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy;
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy;
+import androidx.media3.extractor.DefaultExtractorsFactory;
+import androidx.media3.extractor.text.DefaultSubtitleParserFactory;
+
+import com.gathin.homefieldtv.captions.AudioTee;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
@@ -61,6 +67,15 @@ public final class Streams {
      */
     public static MediaSource source(String url, String userAgent, String referrer, boolean asHls, int kind,
             @Nullable SegmentTee.Sink tee) {
+        return source(url, userAgent, referrer, asHls, kind, tee, null);
+    }
+
+    /**
+     * As above; and the stream's sound, as it is read out of what loads, also handed to sound (the automatic
+     * subtitles' look-ahead: captions.AudioTee), when there is one: its extractors are wrapped, nothing else changes.
+     */
+    public static MediaSource source(String url, String userAgent, String referrer, boolean asHls, int kind,
+            @Nullable SegmentTee.Sink tee, @Nullable AudioTee sound) {
         String agent = userAgent == null || userAgent.isEmpty() ? Fetch.AGENT : userAgent;
         int session = StreamGate.newSession();
         boolean live = kind == LIVE;
@@ -91,9 +106,35 @@ public final class Streams {
         if (live && asHls) {
             item.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder().setMinOffsetMs(LIVE_MIN_OFFSET_MS).build());
         }
+        if (sound != null) {
+            try {
+                return heard(f, item.build(), asHls, live, sound);
+            } catch (RuntimeException | LinkageError e) {
+                // The usual way, then: the subtitles listen at the speaker.
+            }
+        }
         DefaultMediaSourceFactory media = new DefaultMediaSourceFactory(f);
         if (live) media.setLoadErrorHandlingPolicy(new LiveRetries(!asHls));
         return media.createMediaSource(item.build());
+    }
+
+    /**
+     * The same source as Media3's default factory makes for the item, with its extractors wrapped so the sound they
+     * read is also handed on. HLS is given its extractors only by its own factory, set up here as the default one
+     * sets it up (subtitles parsed as they are read).
+     */
+    private static MediaSource heard(DataSource.Factory f, MediaItem item, boolean asHls, boolean live, AudioTee sound) {
+        if (asHls) {
+            HlsMediaSource.Factory hls = new HlsMediaSource.Factory(f)
+                    .setExtractorFactory(sound.wrap(new DefaultHlsExtractorFactory()))
+                    .setSubtitleParserFactory(new DefaultSubtitleParserFactory())
+                    .experimentalParseSubtitlesDuringExtraction(true);
+            if (live) hls.setLoadErrorHandlingPolicy(new LiveRetries(false));
+            return hls.createMediaSource(item);
+        }
+        DefaultMediaSourceFactory media = new DefaultMediaSourceFactory(f, sound.wrap(new DefaultExtractorsFactory()));
+        if (live) media.setLoadErrorHandlingPolicy(new LiveRetries(true));
+        return media.createMediaSource(item);
     }
 
     /**

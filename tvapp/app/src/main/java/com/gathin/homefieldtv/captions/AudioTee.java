@@ -41,8 +41,10 @@ import java.util.Map;
  */
 @OptIn(markerClass = UnstableApi.class)
 public final class AudioTee {
-    /** Sound tracks followed at most (the main one and one more: a second language, audio description). */
-    static final int TRACKS = 2;
+    /** Sound tracks followed at most (the main one, other languages, audio description). */
+    static final int TRACKS = 4;
+    /** A track with no sound this long after another's newest belongs to a stream the player has left. */
+    static final long STALE_MS = 20_000;
     /** A sample bigger than this is not sound as the subtitles know it. */
     private static final int SAMPLE_MOST = 512 * 1024;
 
@@ -52,6 +54,9 @@ public final class AudioTee {
         volatile Format format;
         /** The name the stream's playlist gives the stream it came in (HLS). */
         volatile String listId;
+        /** When its newest sample came (ms on a clock that only runs forward); whether its samples are kept at all. */
+        volatile long lastAdd;
+        volatile boolean wanted = true;
         private SampleRing ring;
 
         Track(TrackOutput owner) {
@@ -100,13 +105,36 @@ public final class AudioTee {
         dead = true;
     }
 
+    private static long clock() {
+        return System.nanoTime() / 1_000_000L;
+    }
+
     private synchronized Track trackFor(TrackOutput owner) {
         for (int i = 0; i < count; i++) if (tracks[i].owner == owner) return tracks[i];
-        if (count == TRACKS) return null;
         Track t = new Track(owner);
-        tracks[count] = t;
-        count++;
+        t.lastAdd = clock();
+        if (count < TRACKS) {
+            tracks[count] = t;
+            count++;
+            return t;
+        }
+        // Full: the one silent longest makes way (the player prepared the stream again and has new outputs for it).
+        int oldest = 0;
+        for (int i = 1; i < count; i++) if (tracks[i].lastAdd < tracks[oldest].lastAdd) oldest = i;
+        tracks[oldest].wanted = false;
+        tracks[oldest].drop();
+        tracks[oldest] = t;
         return t;
+    }
+
+    /** Only this track's sound is kept from now on (the one being played); the others' is let go. */
+    synchronized void keepOnly(Track keep) {
+        for (int i = 0; i < count; i++) {
+            Track t = tracks[i];
+            boolean want = t == keep;
+            if (t.wanted && !want) t.drop();
+            t.wanted = want;
+        }
     }
 
     int trackCount() {
@@ -121,18 +149,25 @@ public final class AudioTee {
      * The track the player is playing, by the format it says it plays: the same kind of sound and the same name (the
      * stream's own, or its playlist's); or the only track of that kind there is. Null when it can't be told.
      */
-    @Nullable Track playing(@Nullable Format played) {
+    @Nullable synchronized Track playing(@Nullable Format played) {
         if (played == null || dead) return null;
-        Track lone = null;
+        long newest = Long.MIN_VALUE;
+        for (int i = 0; i < count; i++) newest = Math.max(newest, tracks[i].lastAdd);
+        Track lone = null, named = null;
         int alike = 0;
         for (int i = 0; i < count; i++) {
             Track t = tracks[i];
             Format f = t.format;
             if (f == null || f.sampleMimeType == null || !f.sampleMimeType.equals(played.sampleMimeType)) continue;
-            if (played.id != null && (played.id.equals(f.id) || played.id.equals(t.listId))) return t;
+            // An output the player has left behind (it prepared the stream again) says nothing about now.
+            if (newest - t.lastAdd > STALE_MS) continue;
+            if (played.id != null && (played.id.equals(f.id) || played.id.equals(t.listId))) {
+                if (named == null || t.lastAdd > named.lastAdd) named = t;
+            }
             alike++;
             lone = t;
         }
+        if (named != null) return named;
         return alike == 1 && !packed ? lone : null;
     }
 
@@ -337,7 +372,7 @@ public final class AudioTee {
 
         /** Whether this call's bytes are copied; coming on between samples starts at the next whole one. */
         private boolean copying() {
-            boolean now = on();
+            boolean now = on() && track.wanted;
             if (now && !was) {
                 filled = 0;
                 partial = true;
@@ -402,6 +437,7 @@ public final class AudioTee {
                 int end = filled - offset;
                 boolean whole = !partial && size > 0 && offset >= 0 && end - size >= 0;
                 boolean plain = cryptoData == null && (flags & C.BUFFER_FLAG_ENCRYPTED) == 0;
+                track.lastAdd = clock();
                 if (whole && plain && track.format != null) {
                     track.ring().add(buf, end - size, size, timeUs, flags, track.format);
                 }

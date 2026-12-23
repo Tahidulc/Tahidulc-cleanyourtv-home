@@ -31,8 +31,11 @@ final class AheadFeed {
         /** A piece of 16 kHz sound whose first sample is at this stream time; it may wait. False: no more wanted. */
         boolean pcm(AheadFeed feed, short[] chunk, int n, long firstUs);
 
-        /** It can't go on, and why (plain words for the log, nothing of the stream's). */
-        void failed(AheadFeed feed, String why);
+        /**
+         * It can't go on, and why (plain words for the log, nothing of the stream's); again when another feed may
+         * well work (the family chose another sound track: that one's sound is only now being kept).
+         */
+        void failed(AheadFeed feed, String why, boolean again);
     }
 
     /** How far ahead of what is heard the sound is fed. */
@@ -48,9 +51,19 @@ final class AheadFeed {
     /** What the picture has passed by this much is let go. */
     static final long KEEP_BEHIND_US = 3_000_000L;
 
+    /** The playing sound not found among those read within this long, or never under the picture's place: given up. */
+    static final long FIND_MS = 20_000L, MEET_MS = 120_000L;
+
     private static final class Stop extends Exception {
+        final boolean again;
+
         Stop(String why) {
+            this(why, false);
+        }
+
+        Stop(String why, boolean again) {
             super(why);
+            this.again = again;
         }
     }
 
@@ -59,10 +72,11 @@ final class AheadFeed {
     private final AheadDecoder.Maker maker;
     private final Pcm.Resampler resampler = new Pcm.Resampler();
     private final SampleRing.Sample sample = new SampleRing.Sample();
+    private final Pcm.Out pieces = this::piece;
     private Thread thread;
     private volatile boolean running;
     private volatile long beginUs;
-    private volatile int begins, jumps;
+    private volatile int begins;
     private volatile long leadUs = Long.MIN_VALUE;
     private volatile String decoderName = "", mime = "";
 
@@ -100,11 +114,6 @@ final class AheadFeed {
         begins++;
     }
 
-    /** The player jumped: what was being fed is no use; ready() comes again when the new place is covered. */
-    void jumped() {
-        jumps++;
-    }
-
     /** How far ahead of what is heard it has fed (µs; Long.MIN_VALUE before it has begun). */
     long leadUs() {
         return leadUs;
@@ -135,8 +144,9 @@ final class AheadFeed {
             Format decFormat = null;
             AudioTee.Track track = null;
             long seq = -1, lastUs = 0, firstSkip = 0;
-            int epoch = -1, seenBegins = begins, seenJumps = jumps, skips = 0, n = 0;
+            int epoch = -1, seenBegins = begins, skips = 0, n = 0;
             boolean asked = false;
+            long began = System.nanoTime() / 1_000_000L;
             AheadDecoder.Out out = this::decoded;
             while (running) {
                 if (tee.dead()) throw new Stop("the copy of the sound stopped");
@@ -144,14 +154,15 @@ final class AheadFeed {
                 AudioTee.Track t = tee.playing(played);
                 if (t == null) {
                     if (played != null && tee.packed()) throw new Stop("this stream's sound can't be read ahead");
+                    if (track != null) throw new Stop("another sound track was chosen", true);
+                    if (System.nanoTime() / 1_000_000L - began > FIND_MS) throw new Stop("the sound being played wasn't found among those read");
                     pause(100);
                     continue;
                 }
                 if (t != track) {
-                    // Another sound track chosen (or the first found): from the start.
+                    if (track != null) throw new Stop("another sound track was chosen", true);
                     track = t;
-                    seq = -1;
-                    asked = false;
+                    tee.keepOnly(t);
                 }
                 long heard = host.heardUs();
                 if (heard == Long.MIN_VALUE) {
@@ -159,16 +170,13 @@ final class AheadFeed {
                     continue;
                 }
                 SampleRing ring = track.ring();
-                if (seenJumps != jumps) {
-                    seenJumps = jumps;
-                    seq = -1;
-                    asked = false;
-                    leadUs = Long.MIN_VALUE;
-                }
                 if (seq < 0) {
                     if (!asked) {
                         long first = ring.firstUs(), last = ring.lastUs();
                         if (first == Long.MIN_VALUE || first > heard || last < heard + START_AHEAD_US) {
+                            // Not yet under the picture's place: it comes there as the picture plays on (a stream
+                            // whose sound was not being kept when it started), or the player holds too little ahead.
+                            if (System.nanoTime() / 1_000_000L - began > MEET_MS) throw new Stop("the sound read ahead never met the picture's place");
                             pause(100);
                             continue;
                         }
@@ -251,10 +259,10 @@ final class AheadFeed {
         } catch (InterruptedException e) {
             // stopped
         } catch (Stop e) {
-            if (running) host.failed(this, e.getMessage());
+            if (running) host.failed(this, e.getMessage(), e.again);
         } catch (Throwable e) {
             // Whatever it was (a decoder, a format no one expected): the old way carries on.
-            if (running) host.failed(this, "the look-ahead stopped (" + e.getClass().getSimpleName() + ")");
+            if (running) host.failed(this, "the look-ahead stopped (" + e.getClass().getSimpleName() + ")", false);
         } finally {
             running = false;
             if (dec != null) dec.release();
@@ -282,7 +290,7 @@ final class AheadFeed {
             cut = false;
         }
         inFrames += frames;
-        resampler.feed(data, this::piece);
+        resampler.feed(data, pieces);
     }
 
     private void piece(short[] pcm, int n) {

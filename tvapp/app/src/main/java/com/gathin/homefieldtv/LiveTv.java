@@ -1198,7 +1198,7 @@ final class LiveTv {
             boolean hls = asHls || Streams.looksHls(url);
             diag.starting(hls ? "archive-HLS" : "archive-TS");
             player.setMediaSource(Streams.source(url, PlayerPrefs.agent(app, s.key, s.userAgent), s.referrer, hls,
-                    Streams.ARCHIVE), arc.offset);
+                    Streams.ARCHIVE, null, subs.sound()), arc.offset);
         } else {
             Channel s = stream();
             // The provider's HLS form of an MPEG-TS channel first, so a drop is ridden out on its segments and the
@@ -1220,7 +1220,7 @@ final class LiveTv {
             // live edge, its segments copied to the look-ahead's reader as they load; any other, as it always was.
             AheadSource.Plan plan = look == null ? null : look.plan(cur, hls);
             MediaSource live = Streams.source(url, PlayerPrefs.agent(app, s.key, s.userAgent), s.referrer, hls, Streams.LIVE,
-                    plan == null ? null : look);
+                    plan == null ? null : look, subs.sound());
             player.setMediaSource(plan == null ? live : new AheadSource(live, plan));
         }
         player.prepare();
