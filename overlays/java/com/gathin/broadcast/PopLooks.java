@@ -49,16 +49,25 @@ public final class PopLooks {
 
     /**
      * Every style in the order OK and the arrows step through them: the strap, the classic, the fifteen looks, the two
-     * live plates drawn in the app (LivePopUpPlates: the diagonal banner, the trophy goal alert), off.
+     * live plates drawn in the app (LivePopUpPlates: the diagonal banner, the trophy goal alert), the card poster's looks
+     * (PosterPops: the fixture poster, the eleven matchday looks, Auto), off.
      */
     public static String[] styles() {
-        String[] out = new String[LOOKS.length + 3 + LivePopUpPlates.STYLES.length];
+        String[] posters = PosterPops.styles();
+        String[] out = new String[LOOKS.length + 3 + LivePopUpPlates.STYLES.length + posters.length];
         out[0] = STRAP;
         out[1] = CLASSIC;
-        for (int i = 0; i < LOOKS.length; i++) out[i + 2] = PREFIX + LOOKS[i];
-        for (int i = 0; i < LivePopUpPlates.STYLES.length; i++) out[LOOKS.length + 2 + i] = LivePopUpPlates.STYLES[i];
-        out[out.length - 1] = OFF;
+        int n = 2;
+        for (String look : LOOKS) out[n++] = PREFIX + look;
+        for (String plate : LivePopUpPlates.STYLES) out[n++] = plate;
+        for (String poster : posters) out[n++] = poster;
+        out[n] = OFF;
         return out;
+    }
+
+    /** Pure: whether a style is one of the card poster's looks (PosterPops), drawn in the app as the live plates are. */
+    public static boolean isPoster(String style) {
+        return PosterPops.isPoster(style);
     }
 
     /** Pure: the style of a look ("angled": "look_angled"). */
@@ -100,10 +109,12 @@ public final class PopLooks {
         return LivePopUpPlates.isPlate(style);
     }
 
-    /** Pure: a look's words ("Angled yellow (BT Sport style)"), or a live plate's; null for any other style. */
+    /** Pure: a look's words ("Angled yellow (BT Sport style)"), a live plate's or a poster's ("Studio sofa poster"); null for any other style. */
     public static String words(String style) {
         String plate = LivePopUpPlates.words(style);
         if (plate != null) return plate;
+        String poster = PosterPops.words(style);
+        if (poster != null) return poster;
         String l = lookOf(style);
         if (l == null) return null;
         for (int i = 0; i < LOOKS.length; i++) if (LOOKS[i].equals(l)) return WORDS[i];

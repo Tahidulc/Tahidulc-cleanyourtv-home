@@ -714,7 +714,11 @@ final class PlayerIntro {
         if (shown.contains(key) || showing() || !canShow.getAsBoolean()) return;
         shown.add(key);
         BroadcastData.Match m = match(g);
-        String style = popupStyle(a);
+        String chosen = popupStyle(a);
+        // the card poster as the pop-up (PosterPops): its picture made ahead; when it is not ready, the Classic style plays instead
+        boolean poster = com.gathin.broadcast.PosterPops.isPoster(chosen);
+        if (poster && posterPopup(g, kind, score, scorer, minute)) return;
+        String style = poster ? com.gathin.broadcast.PopLooks.CLASSIC : chosen;
         if (com.gathin.broadcast.LivePopUpPlates.plateFor(style, com.gathin.broadcast.LivePopUpPlates.FOOTBALL) != null) {
             // one of the live plates (the diagonal banner, the trophy goal alert): drawn here, at the family's pop-up place
             platePopup(g, kind, score, scorer, minute, style);
@@ -985,12 +989,108 @@ final class PlayerIntro {
                 // none, then
             }
             android.graphics.Bitmap got = made;
-            h.post(() -> plateReady(got, g, kind, score, still, 0));
+            h.post(() -> plateReady(got, g, kind, score, still, 0, false));
         });
     }
 
-    /** A plate made: shown when nothing else is up (waited for a few seconds while something is), else let go. */
-    private void plateReady(android.graphics.Bitmap got, Game g, String kind, int[] score, boolean still, int tries) {
+    // ---- the card poster's looks as pop-ups (PosterPops) -----------------------------------------------------------------
+
+    /** The game's poster as a pop-up card's picture, made ahead (posterTick) while a poster style is the pop-up style. */
+    private com.gathin.broadcast.PosterPops.Run pops;
+
+    /** The picture's size as the pop-ups are laid out on it (the player's own when the picture's place is not known yet). */
+    private int[] popScreen() {
+        return new int[]{pw > 0 ? Math.round(pw) : root.getWidth(), ph > 0 ? Math.round(ph) : root.getHeight()};
+    }
+
+    /**
+     * Each time the scoreboard draws its game: the picture of the game's poster made ahead for the pop-ups (from
+     * FixturePosters.BUILD_MS before kick-off, kept all game), only while one of the card poster's looks is the pop-up
+     * style; made off the main thread, in that look with the card reveal's fallbacks, at the Pop-up size the menu has.
+     * Its players are the clubs' squads' (the line-ups are the scoreboard's own).
+     */
+    void posterTick(Game g) {
+        String look = com.gathin.broadcast.PosterPops.look(popupStyle(a));
+        long now = System.currentTimeMillis();
+        if (g == null || g.id == null || look == null || !ScoreBoard.on(a)) {
+            if (pops != null) pops.tick(null, false, 0, 0, 1f, now);
+            return;
+        }
+        if (pops == null) pops = new com.gathin.broadcast.PosterPops.Run(a, true);
+        int[] screen = popScreen();
+        pops.tick(com.gathin.broadcast.FixturePosters.buildDue(g.state == Game.PRE, g.kickoff - now) ? posterInputs(g, look) : null, true,
+                screen[0], screen[1], com.gathin.broadcast.PosterPops.scale(ScoreBoard.notifySize(a)), now);
+    }
+
+    /** What a game's poster is made from for the pop-ups, copied on the main thread: the match, the look, the channel, the ground's town. */
+    private com.gathin.broadcast.FixturePosters.Inputs posterInputs(Game g, String look) {
+        com.gathin.broadcast.FixturePosters.Inputs in = new com.gathin.broadcast.FixturePosters.Inputs();
+        in.gameId = g.id;
+        in.match = match(g);
+        in.espnLeague = g.slug == null || g.slug.isEmpty() ? "" : "soccer/" + g.slug;
+        in.kind = com.gathin.broadcast.CompBug.forGame(g.slug, g.leagueName);
+        String home = g.homeName, away = g.awayName, id = g.id;
+        long kick = g.kickoff;
+        in.fotmob = () -> FotMob.matchJson(id, home, away, kick);
+        in.look = look;
+        String[] chn = channel.get();
+        in.channel = chn != null && chn.length > 0 ? nz(chn[0]) : "";
+        in.channelLogoUrl = chn != null && chn.length > 1 ? nz(chn[1]) : "";
+        in.city = g.city == null ? "" : g.city;
+        return in;
+    }
+
+    /** The board's place on the picture (sw by sh) as the pop-ups keep clear of it: {left, top, width, height}, all 0 for none. */
+    private int[] boardOn(int sw, int sh) {
+        float[] b = boardAt.get();
+        float k = sw / 1920f, kh = sh / 1080f;
+        return b == null ? new int[]{0, 0, 0, 0} : new int[]{Math.round(b[0] * k), Math.round(b[1] * kh), Math.round(b[2] * k), Math.round(b[3] * kh)};
+    }
+
+    /**
+     * A moment's pop-up as the card poster (the pop-up style one of PosterPops'): the picture made ahead for the game,
+     * whole, with what the moment says in the band under it, composed off the main thread and shown as the live plates
+     * are (plateReady). False when the picture is not ready, or the card has no room clear of the board: the caller
+     * plays the Classic style instead.
+     */
+    private boolean posterPopup(Game g, String kind, int[] score, String scorer, String minute) {
+        com.gathin.broadcast.PosterPops.Still s = pops == null ? null : pops.ready(g.id);
+        int[] screen = popScreen();
+        int sw = screen[0], sh = screen[1];
+        if (s == null || sw <= 0 || sh <= 0) return false;
+        int[] b = boardOn(sw, sh);
+        boolean top = b[2] <= 0 || com.gathin.broadcast.PopUps.boardAtTop(b[1], b[3], sh);
+        int[] box = com.gathin.broadcast.PosterPops.fit(ScoreBoard.notifyPlace(a, top), s.aspect(), sw, sh, b[0], b[1], b[2], b[3],
+                com.gathin.broadcast.PosterPops.scale(ScoreBoard.notifySize(a)), true);
+        if (box == null) return false;
+        int side = "restart".equals(kind) && g.id != null && g.id.equals(restartGame) ? restartSide : 0;
+        com.gathin.broadcast.LivePopUps.Ask ask = plateAsk(g, kind, score, scorer, minute, "", side, null);
+        com.gathin.broadcast.PosterPops.Words w = com.gathin.broadcast.PosterPops.words(kind, ask.homeName, ask.awayName, ask.homeCode, ask.awayCode,
+                ask.homeGoals, ask.awayGoals, ask.scorer, ask.mark, ask.minute, ask.compName);
+        android.graphics.Bitmap picture = s.picture;
+        boolean still = com.gathin.tvhomephone.glass.Motion.reduced(a);
+        Context app = a.getApplicationContext();
+        int accent = Theme.accent();
+        plateMaking = true;
+        plateMakingAt = android.os.SystemClock.uptimeMillis();
+        io.execute(() -> {
+            android.graphics.Bitmap made = null;
+            try {
+                made = com.gathin.broadcast.PosterPops.compose(app, picture, w, box[2], box[3], box[4], accent);
+            } catch (RuntimeException | OutOfMemoryError ignored) {
+                // none, then
+            }
+            android.graphics.Bitmap got = made;
+            h.post(() -> plateReady(got, g, kind, score, still, 0, true));
+        });
+        return true;
+    }
+
+    /**
+     * A plate made (poster: the card poster's, placed by its own rules, PosterPops.at): shown when nothing else is up
+     * (waited for a few seconds while something is), else let go.
+     */
+    private void plateReady(android.graphics.Bitmap got, Game g, String kind, int[] score, boolean still, int tries, boolean poster) {
         boolean wanted = canShow.getAsBoolean() && !a.isFinishing();
         if (got == null || !wanted) {
             plateMaking = false;
@@ -999,7 +1099,7 @@ final class PlayerIntro {
         }
         if (othersUp.getAsBoolean() || view != null && !view.isOver() || plateOn()) {
             if (tries < PLATE_TRIES) {
-                h.postDelayed(() -> plateReady(got, g, kind, score, still, tries + 1), PLATE_WAIT_MS);
+                h.postDelayed(() -> plateReady(got, g, kind, score, still, tries + 1, poster), PLATE_WAIT_MS);
                 return;
             }
             plateMaking = false;
@@ -1013,7 +1113,13 @@ final class PlayerIntro {
         int bl = b == null ? 0 : Math.round(b[0] * k), bt = b == null ? 0 : Math.round(b[1] * kh);
         int bw = b == null ? 0 : Math.round(b[2] * k), bh = b == null ? 0 : Math.round(b[3] * kh);
         boolean top = b == null || com.gathin.broadcast.PopUps.boardAtTop(bt, bh, sh);
-        int[] at = com.gathin.broadcast.LivePopUpPlates.place(ScoreBoard.notifyPlace(a, top), sw, sh, bl, bt, bw, bh, got.getWidth(), got.getHeight());
+        int[] at = poster ? com.gathin.broadcast.PosterPops.at(ScoreBoard.notifyPlace(a, top), sw, sh, bl, bt, bw, bh, got.getWidth(), got.getHeight())
+                : com.gathin.broadcast.LivePopUpPlates.place(ScoreBoard.notifyPlace(a, top), sw, sh, bl, bt, bw, bh, got.getWidth(), got.getHeight());
+        if (at == null) {
+            // the board has moved to where the card has no room: let go
+            got.recycle();
+            return;
+        }
         int x = Math.round((pw > 0 ? px : 0) + at[0]), y = Math.round((ph > 0 ? py : 0) + at[1]);
         com.gathin.broadcast.LivePopUpView.Sound sound = in -> {
             if (swishOn(a)) com.gathin.broadcast.Sfx.play(a, popSfx(a, false, in), 0f, 0.7f);
@@ -1063,6 +1169,7 @@ final class PlayerIntro {
     /** Taken down at once (the player stopping, the small window). */
     void stop() {
         endPlate();
+        if (pops != null && a.isFinishing()) pops.gone();
         if (view != null) view.stop();
         endFullTime();
         restartUntil = 0;
@@ -1203,6 +1310,66 @@ final class PlayerIntro {
                     return;
                 }
                 show(BroadcastView.page(a, strap ? "strap" : "kickoff", got, this::gone), strap ? "strap" : kind);
+            });
+        });
+    }
+
+    /** Pure: the score a tried goal pop-up shows: the game's own once it has a goal, else one made up (1–0). */
+    static int[] tryScore(int home, int away) {
+        return home + away > 0 ? new int[]{home, away} : new int[]{1, 0};
+    }
+
+    /**
+     * The menu's Try it: the kick-off and goal pop-up in the style chosen, now, at a moment ("kickoff", "restart"). The
+     * classic and the strap as their tests play them (the game watched, else a recent or a made-up one); a pop-up look, a
+     * live plate or a card poster through the pop-up's own path, on the game watched, else a made-up one (a poster not
+     * made for it: the classic plays, as at the moment itself, and say tells so). Nothing stays marked shown, so the real
+     * moments still come. note: why not now.
+     */
+    void tryPopup(String kind, Game watching, IntConsumer note, Consumer<String> say) {
+        String style = popupStyle(a);
+        if (com.gathin.broadcast.PopLooks.OFF.equals(style)) {
+            say.accept("They are off: choose a look first");
+            return;
+        }
+        if ("strap".equals(style) || com.gathin.broadcast.PopLooks.CLASSIC.equals(style)) {
+            testPopup(style, kind, watching, note);
+            return;
+        }
+        if (showing() || fetching) {
+            note.accept(R.string.live7_wait);
+            return;
+        }
+        fetching = true;
+        Context app = a.getApplicationContext();
+        io.execute(() -> {
+            Game made = null;
+            try {
+                made = watching != null && watching.id != null ? watching : com.gathin.tvhomephone.sports.TestAlerts.sample(app, null);
+            } catch (RuntimeException ignored) {
+                // none, then
+            }
+            Game g = made;
+            h.post(() -> {
+                fetching = false;
+                if (g == null || g.id == null) {
+                    note.accept(R.string.live7_no_game);
+                    return;
+                }
+                if (showing() || a.isFinishing() || !canShow.getAsBoolean()) {
+                    note.accept(R.string.live7_wait);
+                    return;
+                }
+                boolean goal = "restart".equals(kind);
+                int[] score = goal ? tryScore(g.homeScore, g.awayScore) : null;
+                String key = g.id + "|" + kind + (score == null ? "" : "|" + score[0] + "-" + score[1]);
+                boolean had = shown.remove(key);
+                if (com.gathin.broadcast.PosterPops.isPoster(style) && (pops == null || pops.ready(g.id) == null)) {
+                    say.accept("This match's poster isn't made yet: the classic plays");
+                }
+                popup(g, kind, score, goal ? com.gathin.broadcast.TrySamples.SCORER : null, goal ? "67'" : null);
+                // (the pop-up's own moment still comes: only what was marked before stays marked)
+                if (!had) shown.remove(key);
             });
         });
     }

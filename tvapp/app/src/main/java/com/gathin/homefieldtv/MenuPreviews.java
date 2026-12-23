@@ -24,11 +24,26 @@ import com.gathin.homefieldtv.engine.Exec;
  */
 final class MenuPreviews {
     /** What is shown: nothing, the board's looks, My scoreboards, the logo's looks, the 54 styles, this channel's logo. */
-    static final int NONE = 0, BOARD = 1, MINE = 2, LOGO = 3, STYLE = 4, HERE = 5;
+    static final int NONE = 0, BOARD = 1, MINE = 2, LOGO = 3, STYLE = 4, HERE = 5,
+            // the board mid-goal in each goal animation; the cover with each of its details (what is on it, the channel's
+            // name, the picture's tag, its background)
+            GOAL = 6, COVER_WHAT = 7, COVER_CHANNEL = 8, COVER_TAG = 9, COVER_GROUND = 10,
+            // small screens, the board where it stands: the notifications' kind, place, size and look, the kick-off and
+            // goal pop-ups' style, the card reveal's look
+            NOTIFY = 11, PLACE = 12, SIZE = 13, NOTIFY_LOOK = 14, POPUP = 15, REVEAL = 16;
     /** The slide from one to the next, as the Coming up panels' focus. */
     static final long SLIDE_MS = 180L;
+    /** How long the remote rests on a line before its previews are drawn (flicking through the lines makes nothing), and their popping out. */
+    static final long SETTLE_MS = 140L, POP_MS = 170L;
     /** The bitmaps' size in design pixels (Ui.f): wide enough for the widest board at a readable height. */
     static final float W = 520f, H = 116f;
+    /** The small screens' (16:9), for what is shown by where and how big it is on the picture. */
+    static final float SCREEN_W = 400f, SCREEN_H = 225f;
+
+    /** Pure: whether a kind is drawn as small screens (else as wide strips, a board or a cover in each). */
+    static boolean screens(int kind) {
+        return kind >= NOTIFY;
+    }
 
     /** Draws the previews (BoardLayer: its board and cover drawing). */
     interface Painter {
@@ -50,15 +65,36 @@ final class MenuPreviews {
             case BoardMenu.M_LOGO_LOOK: return LOGO;
             case BoardMenu.M_LOGO_STYLE: return STYLE;
             case BoardMenu.M_LOGO_HERE: return HERE;
+            case BoardMenu.M_GOAL: return GOAL;
+            case BoardMenu.M_LOGO_WHAT: return COVER_WHAT;
+            case BoardMenu.M_LOGO_CHANNEL: return COVER_CHANNEL;
+            case BoardMenu.M_LOGO_TAG: return COVER_TAG;
+            case BoardMenu.M_LOGO_GROUND: return COVER_GROUND;
+            case BoardMenu.M_NOTIFY: return NOTIFY;
+            case BoardMenu.M_NOTIFY_AT: return PLACE;
+            case BoardMenu.M_NOTIFY_SIZE: return SIZE;
+            case BoardMenu.M_NOTIFY_LOOK: return NOTIFY_LOOK;
+            case BoardMenu.M_POPUPS: return POPUP;
+            case BoardMenu.M_REVEAL: return REVEAL;
             default: return NONE;
         }
     }
 
     private final Painter painter;
     private final View view;
-    /** The three on the screen and the three drawn into, and their canvases (made once per opening of the menu). */
-    private Bitmap[] front, back;
-    private Canvas[] backCanvas, frontCanvas;
+    /**
+     * The three on the screen and the three drawn into, and their canvases, for each shape (0: the wide strips, 1: the
+     * small screens), each made once per opening of the menu, the first time a line of its shape is rested on.
+     */
+    private final Bitmap[][] front = new Bitmap[2][], back = new Bitmap[2][];
+    private final Canvas[][] backCanvas = new Canvas[2][], frontCanvas = new Canvas[2][];
+    private int shownShape;
+    /** The kind the remote has rested on (drawn for), a rest just ended (its previews pop out), and when they did. */
+    private int settledKind = NONE;
+    private boolean fresh;
+    private long popAt;
+    private final android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable settle = this::settled;
     /** Bitmaps made so far (tests: stepping makes none). */
     int made;
     /** What is on the screen now and what was asked for last. */
@@ -97,13 +133,24 @@ final class MenuPreviews {
      */
     void want(int kind, int dir) {
         wantKind = kind;
-        if (kind == NONE) return;
+        if (kind == NONE) {
+            settledKind = NONE;
+            h.removeCallbacks(settle);
+            return;
+        }
+        if (kind != settledKind) {
+            // only just come onto this line: drawn once the remote rests there
+            h.removeCallbacks(settle);
+            h.postDelayed(settle, SETTLE_MS);
+            return;
+        }
         String[] names = new String[3];
         Object snap = painter.snapshot(kind, names);
         if (snap == null) {
             wantKind = NONE;
             return;
         }
+        for (int i = 0; i < 3; i++) if (names[i] == null) names[i] = "";
         String key = kind + "|" + names[0] + "|" + names[1] + "|" + names[2];
         if (busy) {
             if (key.equals(flightKey)) {
@@ -117,8 +164,37 @@ final class MenuPreviews {
             nextDir = dir;
             return;
         }
-        if (key.equals(shownKey)) return;
+        if (key.equals(shownKey)) {
+            // back on a line whose previews are still there: out again at once
+            if (fresh) popOut();
+            return;
+        }
         start(snap, names, key, kind, dir);
+    }
+
+    /** The remote has rested on its line: its previews drawn now. */
+    private void settled() {
+        if (wantKind == NONE) return;
+        settledKind = wantKind;
+        fresh = true;
+        want(wantKind, 0);
+    }
+
+    private void popOut() {
+        fresh = false;
+        popAt = SystemClock.uptimeMillis();
+        view.invalidate();
+    }
+
+    /** How far the previews have popped out for the line rested on (0 to 1, eased). */
+    float popped() {
+        float p = Math.min(1f, Math.max(0f, (SystemClock.uptimeMillis() - popAt) / (float) POP_MS));
+        return 1f - (1f - p) * (1f - p) * (1f - p);
+    }
+
+    /** Whether what is shown is small screens (taller than the strips). */
+    boolean screensShown() {
+        return shownShape == 1;
     }
 
     /** A picture they draw came in (a channel's logo read): drawn again. */
@@ -133,30 +209,33 @@ final class MenuPreviews {
     }
 
     private void start(Object snap, String[] names, String key, int kind, int dir) {
-        if (front == null) {
-            int w = Math.max(8, Ui.px(W)), h = Math.max(8, Ui.px(H));
-            front = new Bitmap[3];
-            back = new Bitmap[3];
-            frontCanvas = new Canvas[3];
-            backCanvas = new Canvas[3];
+        int shape = screens(kind) ? 1 : 0;
+        if (front[shape] == null) {
+            int w = Math.max(8, Ui.px(shape == 1 ? SCREEN_W : W)), h = Math.max(8, Ui.px(shape == 1 ? SCREEN_H : H));
+            front[shape] = new Bitmap[3];
+            back[shape] = new Bitmap[3];
+            frontCanvas[shape] = new Canvas[3];
+            backCanvas[shape] = new Canvas[3];
             for (int i = 0; i < 3; i++) {
-                front[i] = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                back[i] = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
-                frontCanvas[i] = new Canvas(front[i]);
-                backCanvas[i] = new Canvas(back[i]);
+                front[shape][i] = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                back[shape][i] = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+                frontCanvas[shape][i] = new Canvas(front[shape][i]);
+                backCanvas[shape][i] = new Canvas(back[shape][i]);
                 made += 2;
             }
         }
         dropped = false;
         busy = true;
         flightKey = key;
-        Bitmap[] into = back;
-        Canvas[] on = backCanvas;
+        Bitmap[] into = back[shape];
+        Canvas[] on = backCanvas[shape];
         int g = gen;
         Exec.work(() -> {
             int w = into[0].getWidth(), h = into[0].getHeight();
             for (int i = 0; i < 3; i++) {
                 into[i].eraseColor(0);
+                // (a line with one thing to show, or two: the empty ones not drawn)
+                if (i != 1 && names[i].isEmpty()) continue;
                 try {
                     painter.paint(on[i], w, h, kind, i - 1, snap);
                 } catch (RuntimeException e) {
@@ -171,13 +250,16 @@ final class MenuPreviews {
     private void done(int g, String key, String[] names, int kind, int dir) {
         if (g != gen) return;
         busy = false;
-        if (dropped || front == null) return;
-        Bitmap[] b = front;
-        front = back;
-        back = b;
-        Canvas[] cv = frontCanvas;
-        frontCanvas = backCanvas;
-        backCanvas = cv;
+        int shape = screens(kind) ? 1 : 0;
+        if (dropped || front[shape] == null) return;
+        Bitmap[] b = front[shape];
+        front[shape] = back[shape];
+        back[shape] = b;
+        Canvas[] cv = frontCanvas[shape];
+        frontCanvas[shape] = backCanvas[shape];
+        backCanvas[shape] = cv;
+        if (fresh || kind != shownKind) popOut();
+        shownShape = shape;
         shownKey = key;
         shownKind = kind;
         System.arraycopy(names, 0, shown, 0, 3);
@@ -195,16 +277,19 @@ final class MenuPreviews {
         dropped = true;
         gen++;
         busy = false;
-        wantKind = shownKind = NONE;
+        wantKind = shownKind = settledKind = NONE;
+        h.removeCallbacks(settle);
         shownKey = "";
         nextSnap = null;
-        front = back = null;
-        frontCanvas = backCanvas = null;
+        for (int i = 0; i < 2; i++) {
+            front[i] = back[i] = null;
+            frontCanvas[i] = backCanvas[i] = null;
+        }
     }
 
-    /** Whether there is something to draw for the line the remote is on. */
+    /** Whether there is something to draw for the line the remote is on (and has rested on). */
     boolean showing() {
-        return wantKind != NONE && shownKind == wantKind && front != null;
+        return wantKind != NONE && shownKind == wantKind && settledKind == wantKind && front[shownShape] != null;
     }
 
     /** Tests: what is shown (NONE before the first drawing), the one chosen's name, the bitmaps on the screen. */
@@ -217,7 +302,7 @@ final class MenuPreviews {
     }
 
     Bitmap bitmap(int step) {
-        return front == null ? null : front[step + 1];
+        return front[shownShape] == null ? null : front[shownShape][step + 1];
     }
 
     /**
@@ -226,17 +311,21 @@ final class MenuPreviews {
      */
     boolean draw(Canvas c, RectF area) {
         if (!showing()) return false;
+        Bitmap[] front = this.front[shownShape];
         Bitmap mid = front[1];
+        // one thing to show (nothing either side): it alone, as big as fits
+        boolean one = shown[0].isEmpty() && shown[2].isEmpty();
         float nameH = nameP.getFontSpacing() + Ui.f(6);
         float room = area.height() - nameH - Ui.f(8);
         float side = 0.6f, gap = Ui.f(18);
         // the middle one and both sides (at 0.6) fit across: bw * (1 + 2 * 0.6) + 2 gaps
-        float k = Math.min(1f, Math.min(room / mid.getHeight(), (area.width() - 2 * gap) / ((1f + 2 * side) * mid.getWidth())));
+        float k = Math.min(1f, Math.min(room / mid.getHeight(), one ? area.width() / mid.getWidth()
+                : (area.width() - 2 * gap) / ((1f + 2 * side) * mid.getWidth())));
         float bw = mid.getWidth() * k, bh = mid.getHeight() * k;
         float sw = bw * side;
         if (fittedFor != area.width()) {
             fittedFor = area.width();
-            fitted[1] = Ui.fit(shown[1], nameP, bw + gap);
+            fitted[1] = Ui.fit(shown[1], nameP, one ? area.width() : bw + gap);
             float sideRoom = Math.max(Ui.f(40), (area.width() - bw) / 2f - gap);
             fitted[0] = Ui.fit("‹  " + shown[0], sideP, sideRoom);
             fitted[2] = Ui.fit(shown[2] + "  ›", sideP, sideRoom);
@@ -250,6 +339,7 @@ final class MenuPreviews {
         // the ones either side, smaller and dimmed, their names under them
         float sx = bw / 2f + gap + sw / 2f;
         for (int s = -1; s <= 1; s += 2) {
+            if (shown[s + 1].isEmpty()) continue;
             float x = cx + s * sx;
             slot.set(x - sw / 2f, cy - bh * side / 2f, x + sw / 2f, cy + bh * side / 2f);
             c.drawBitmap(front[s + 1], null, slot, dim);

@@ -1043,6 +1043,7 @@ final class ScoreOverlay implements ScoreBoard.Source {
     public void shown(Game g, long screenNow) {
         if (started) intro.tick(g, screenNow);
         if (started) intro.warmPlates(g);
+        if (started) intro.posterTick(g);
     }
 
     @Override
@@ -2418,6 +2419,28 @@ final class ScoreOverlay implements ScoreBoard.Source {
         if (onBoard && !started) return R.string.live7_board_off;
         if (onBoard && !ScoreBoard.boardShown(a)) return R.string.live7_board_hidden;
         return 0;
+    }
+
+    private int tryTurn, tryPopTurn;
+
+    /**
+     * The menu's Try it (the family: "the option to press ok for the scoreboards, pop ups, logos etc to come up to test what
+     * it looks like"): what (BoardMenus.TRY_*) over the picture now, as chosen: a notification (a goal's and a card's, a
+     * substitution, a scorer, in turn), the kick-off and goal pop-up (kick-off, then a goal), or a goal on the board in the
+     * goal animation chosen. The tests' own paths (testBoard, PlayerIntro), so the sounds play and nothing real is marked.
+     */
+    void tryIt(int what) {
+        IntConsumer note = id -> android.widget.Toast.makeText(a, a.getString(id), android.widget.Toast.LENGTH_SHORT).show();
+        if (what == BoardMenus.TRY_GOAL) {
+            testBoard("goal_home", note);
+        } else if (what == BoardMenus.TRY_ALERT) {
+            testBoard(BoardMenus.tryAlert(tryTurn++), note);
+        } else {
+            int no = testBlocked(false);
+            if (no != 0) note.accept(no);
+            else intro.tryPopup(BoardMenus.tryKind(tryPopTurn++), host.game(), note,
+                    words -> android.widget.Toast.makeText(a, words, android.widget.Toast.LENGTH_LONG).show());
+        }
     }
 
     /** Tests: the kick-off pop-up in a style at a moment, now (PlayerIntro.testPopup). */

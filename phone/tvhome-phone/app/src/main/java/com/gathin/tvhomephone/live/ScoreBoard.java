@@ -2257,13 +2257,18 @@ public final class ScoreBoard implements LiveAlerts.Listener {
     /** With no match on the channel: football is looked for today, then this many days ahead. */
     static final int PREVIEW_DAYS = 5;
 
+    /** The preview's walk down what it tries (PosterPreviews.Walk), let go with the preview. */
+    private com.gathin.broadcast.PosterPreviews.Walk previewWalk;
+
     /**
      * The card over the picture now, as it comes at its moments (the family: "a setting where I can preview the card
-     * posters and they'll come up on screen"): in the look Card reveal has, at the moment tapped (FixturePosters.MOMENTS),
-     * for the match on the channel, else the best of today's football (FixturePosters.previewRank), else the next days'.
-     * What it shows is what the moment itself would: the look chosen, the next that can be made, the fixture poster, the
-     * classic card (a line says when it is not the one chosen). Its stats do not follow, and the match's own moments are
-     * not touched (FixturePosters.Run.preview).
+     * posters and they'll come up on screen"): in the look Card reveal has, at the moment tapped (FixturePosters.MOMENTS).
+     * The look chosen is shown whenever any picture for it exists (the family: "The preview card isn't showing the sofa
+     * look even though I've selected that I wanted to see it"): the match on the channel (else the best of today's
+     * football, FixturePosters.previewRank, else the next days'), another of those with artwork in the look, an example
+     * from the artwork itself (PosterPreviews.plan); only then what the moment itself would show for the match: the next
+     * look that can be made, the fixture poster, the classic card. A line says when it is an example or not the look
+     * chosen. Its stats do not follow, and the match's own moments are not touched (FixturePosters.Run.preview).
      */
     void previewCard(String slot) {
         if (previewOn || posterUp() || cardDue != null || cardMaking || cardView.busy()) {
@@ -2276,29 +2281,49 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         }
         previewOn = true;
         int gen = ++previewGen;
-        Game on = mode == FOOTBALL_MODE && channelGame ? lastGot : null;
-        if (on != null && on.id != null) {
-            previewFor(on, true, slot, gen);
+        Game on = mode == FOOTBALL_MODE && channelGame && lastGot != null && lastGot.id != null ? lastGot : null;
+        String reveal = cardReveal(c);
+        boolean poster = com.gathin.broadcast.FixturePosters.poster(reveal) && posterRoom()[0] > 0;
+        if (on != null && !poster) {
+            previewClassic(on, true, gen, null);
             return;
         }
-        say("Card preview: finding a match to show");
+        if (on == null) say("Card preview: finding a match to show");
+        com.gathin.broadcast.PosterPreviews.Match mine = on == null ? null : previewMatch(on);
         App.io.execute(() -> {
-            List<Game> all = previewGames();
+            // the artwork there is (the household's pack, the service's list) and, where another match may be shown, the
+            // day's football: both read here, never on the main thread
+            com.gathin.broadcast.PosterArt.Manifest m = null;
+            if (poster) {
+                try {
+                    m = com.gathin.broadcast.PosterArt.shared(c).manifest(System.currentTimeMillis());
+                } catch (RuntimeException ignored) {
+                    // no artwork, then
+                }
+            }
+            List<Game> all = com.gathin.broadcast.PosterPreviews.wantsOthers(reveal, mine, m) ? previewGames() : new ArrayList<>();
+            com.gathin.broadcast.PosterArt.Manifest art = m;
             App.main.post(() -> {
                 if (gen != previewGen || !previewOn) return;
-                Game g = previewPick(all, System.currentTimeMillis());
-                if (g == null) {
-                    previewOn = false;
-                    say("No football found in the next " + PREVIEW_DAYS + " days to preview");
-                    return;
-                }
-                previewFor(g, false, slot, gen);
+                previewFor(on != null ? on : previewPick(all, System.currentTimeMillis()), on != null, all, art, slot, gen);
             });
         });
     }
 
+    /** Pure: a game as the preview's choice has it (its id, its two sides' ESPN ids). */
+    static com.gathin.broadcast.PosterPreviews.Match previewMatch(Game g) {
+        return g == null ? null : new com.gathin.broadcast.PosterPreviews.Match(g.id, g.homeId, g.awayId);
+    }
+
     private void say(String words) {
         android.widget.Toast.makeText(c, words, android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    /** What a preview is showing when it is not the plain thing asked for (an example, another look): up for longer, to be read. */
+    private void tell(String[] note) {
+        if (note == null) return;
+        String words = com.gathin.broadcast.PosterPreviews.HEADING.equals(note[0]) ? note[0] + " · " + note[1] : note[0] + ": " + note[1];
+        android.widget.Toast.makeText(c, words, android.widget.Toast.LENGTH_LONG).show();
     }
 
     /** Off the main thread: football to preview with when the channel has none: today's, else the next day's that has any. */
@@ -2338,38 +2363,79 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         return best;
     }
 
-    private void previewFor(Game g, boolean mine, String slot, int gen) {
+    /**
+     * The preview for the match picked (null: no football found; mine: the board's own), the day's matches and the artwork
+     * read: the classic card when that is the reveal (or the screen has no room for a poster); else the plan walked
+     * (PosterPreviews.Walk), each try's poster made off the main thread until one comes up in the look chosen, and what
+     * it ends on played with its line.
+     */
+    private void previewFor(Game g, boolean mine, List<Game> all, com.gathin.broadcast.PosterArt.Manifest art, String slot, int gen) {
         String reveal = cardReveal(c);
-        int[] score = com.gathin.broadcast.FixturePosters.previewScore(slot,
-                mine && g.state != Game.PRE ? new int[]{g.homeScore, g.awayScore} : null);
         int[] room = posterRoom();
         // the classic card chosen, or no room for a poster on this screen (as at the moment itself)
         if (!com.gathin.broadcast.FixturePosters.poster(reveal) || room[0] <= 0) {
-            previewClassic(g, mine, gen, null);
+            if (g == null) previewNone();
+            else previewClassic(g, mine, gen, null);
             return;
         }
-        say("Card preview: " + com.gathin.broadcast.FixturePosters.words(reveal) + " · " + name(g.homeName, g.home) + " v " + name(g.awayName, g.away));
-        // never left waiting: the classic card once the poster has had as long as a moment gives it
+        List<com.gathin.broadcast.PosterPreviews.Match> others = new ArrayList<>();
+        for (Game o : all) others.add(previewMatch(o));
+        List<com.gathin.broadcast.PosterPreviews.Try> plan = com.gathin.broadcast.PosterPreviews.plan(reveal, previewMatch(g), others, art,
+                System.currentTimeMillis());
+        if (plan.isEmpty()) {
+            previewNone();
+            return;
+        }
+        say("Card preview: " + com.gathin.broadcast.FixturePosters.words(reveal)
+                + (g == null ? "" : " · " + name(g.homeName, g.home) + " v " + name(g.awayName, g.away)));
+        // never left waiting: the classic card once the posters have had as long as a moment gives one
         App.main.postDelayed(() -> {
             if (gen != previewGen || !previewOn || posterUp() || cardView.busy()) return;
-            posters.previewGone();
-            previewClassic(g, mine, gen, com.gathin.broadcast.FixturePosters.previewNote(reveal, com.gathin.broadcast.FixturePosters.CLASSIC));
+            if (previewWalk != null) previewWalk.stop();
+            previewWalk = null;
+            if (g == null) previewNone();
+            else previewClassic(g, mine, gen, com.gathin.broadcast.FixturePosters.previewNote(reveal, com.gathin.broadcast.FixturePosters.CLASSIC));
         }, POSTER_WAIT_MS);
-        posters.preview(posterInputs(g, reveal), room[0], room[1], p -> {
+        previewWalk = com.gathin.broadcast.PosterPreviews.Walk.start(posters, plan, reveal, room[0], room[1], e -> {
+            if (e.kind == com.gathin.broadcast.PosterPreviews.Try.PICKED) return g == null ? null : posterInputs(g, reveal);
+            if (e.kind == com.gathin.broadcast.PosterPreviews.Try.OTHER) {
+                return e.index < 0 || e.index >= all.size() ? null : posterInputs(all.get(e.index), reveal);
+            }
+            // an example from the artwork: its words from its own entry, the channel on now as where it is watched
+            com.gathin.broadcast.FixturePosters.Inputs in = com.gathin.broadcast.PosterPreviews.inputs(e, reveal);
+            Channel on = src.channel();
+            in.channel = on == null || on.name == null ? "" : on.name;
+            in.channelLogoUrl = on == null || on.logo == null ? "" : on.logo;
+            return in;
+        }, (p, of) -> {
+            previewWalk = null;
             if (gen != previewGen || !previewOn || posterUp() || cardView.busy()) {
                 if (p != null) p.recycle();
                 return;
             }
             if (p == null || !p.fits(frameW, frameH)) {
                 if (p != null) p.recycle();
-                previewClassic(g, mine, gen, com.gathin.broadcast.FixturePosters.previewNote(reveal, com.gathin.broadcast.FixturePosters.CLASSIC));
+                if (g == null) previewNone();
+                else previewClassic(g, mine, gen, com.gathin.broadcast.FixturePosters.previewNote(reveal, com.gathin.broadcast.FixturePosters.CLASSIC));
                 return;
             }
+            // whose poster it is: the match picked, another of the day's, or the artwork's own example
+            Game shown = of.kind == com.gathin.broadcast.PosterPreviews.Try.PICKED ? g
+                    : of.kind == com.gathin.broadcast.PosterPreviews.Try.OTHER ? all.get(of.index) : null;
+            String[] sides = shown != null ? new String[]{name(shown.homeName, shown.home), name(shown.awayName, shown.away)}
+                    : com.gathin.broadcast.PosterPreviews.names(of);
+            int[] score = com.gathin.broadcast.FixturePosters.previewScore(slot,
+                    shown != null && shown == g && mine && shown.state != Game.PRE ? new int[]{shown.homeScore, shown.awayScore} : null);
             p.setMoment(c, slot, score == null ? -1 : score[0], score == null ? -1 : score[1]);
-            String[] note = com.gathin.broadcast.FixturePosters.previewNote(reveal, p.lookName());
-            if (note != null) say(note[0] + ": " + note[1]);
+            tell(com.gathin.broadcast.PosterPreviews.note(reveal, p.lookName(), of, sides[0], sides[1]));
             playPoster(p, () -> previewDone(gen));
         });
+    }
+
+    /** Nothing to preview with: no football found, and no artwork in the look to show as an example. */
+    private void previewNone() {
+        previewOn = false;
+        say("No football found in the next " + PREVIEW_DAYS + " days to preview");
     }
 
     /** The classic card as the preview (the classic chosen, or no poster could be made: note says so), drawn off the main thread. */
@@ -2402,7 +2468,7 @@ public final class ScoreBoard implements LiveAlerts.Listener {
                     }
                     return;
                 }
-                if (note != null) say(note[0] + ": " + note[1]);
+                tell(note);
                 placeCard();
                 cardView.play(got, com.gathin.tvhomephone.glass.Motion.reduced(c), () -> cardSwish(true), () -> cardSwish(false),
                         () -> previewDone(gen));
@@ -2419,6 +2485,8 @@ public final class ScoreBoard implements LiveAlerts.Listener {
         if (!previewOn) return;
         previewGen++;
         previewOn = false;
+        if (previewWalk != null) previewWalk.stop();
+        previewWalk = null;
         posters.previewGone();
         endPoster();
         cardView.stop();

@@ -429,6 +429,41 @@ public class BoardMenuTest {
         assertEquals("thunder", PlayerIntro.goalSound(act));
     }
 
+    /**
+     * The family's "give me the option to press ok for the scoreboards, pop ups, logos etc to come up to test what it looks
+     * like": on the phone, Try it beside the words of each row whose choice can be played; a tap puts the sheet away and
+     * plays it (the sheet is drawn by BoardMenuSheetPreviewTest).
+     */
+    @Test public void tryItSitsOnEveryRowThatCanBePlayedAndATapPutsTheSheetAway() {
+        // which test a tried notification plays, the pop-up's moments in turn, a tried goal's score
+        assertEquals("milestones", BoardMenus.tryAlert(0));
+        assertEquals("sub", BoardMenus.tryAlert(1));
+        assertEquals("scorer", BoardMenus.tryAlert(2));
+        assertEquals("milestones", BoardMenus.tryAlert(3));
+        assertEquals("kickoff", BoardMenus.tryKind(0));
+        assertEquals("restart", BoardMenus.tryKind(1));
+        assertEquals("kickoff", BoardMenus.tryKind(2));
+        org.junit.Assert.assertArrayEquals(new int[]{1, 0}, PlayerIntro.tryScore(0, 0));
+        org.junit.Assert.assertArrayEquals(new int[]{2, 1}, PlayerIntro.tryScore(2, 1));
+        o.boardMenu();
+        View panel = o.menu().panel;
+        String[] rows = {"Notifications", "Pop-ups, board at the top", "Pop-ups, board at the bottom", "Pop-up size", "Pop-up look",
+                "Kick-off pop-up", "Goal animation"};
+        for (String r : rows) {
+            View t = viewNamed(panel, r + ": " + OverlayMenu.TRY_WORDS);
+            assertNotNull("Try it on " + r, t);
+            assertTrue("big enough for a finger", ((TextView) t).getMinHeight() >= Math.round(48 * act.getResources().getDisplayMetrics().density));
+        }
+        // rows with nothing to play have none
+        org.junit.Assert.assertNull(viewNamed(panel, "Goal sound: " + OverlayMenu.TRY_WORDS));
+        org.junit.Assert.assertNull(viewNamed(panel, "Card reveal: " + OverlayMenu.TRY_WORDS));
+        View pop = viewNamed(panel, "Kick-off pop-up: " + OverlayMenu.TRY_WORDS);
+        assertTrue(o.menu().open());
+        pop.performClick();
+        settle(600);
+        assertTrue("the sheet put away", o.menu() == null || !o.menu().open());
+    }
+
     @Test public void everyLogoOptionIsInItsMenu() {
         o.logoMenu();
         List<String> words = words(o.menu().panel);

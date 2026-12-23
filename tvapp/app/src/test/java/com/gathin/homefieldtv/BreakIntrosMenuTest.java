@@ -74,7 +74,10 @@ public class BreakIntrosMenuTest {
         assertEquals(BoardMenu.M_GFX_BREAK + 1, BoardMenu.M_POSTER_ART);
         // and the card's preview, the newest line
         assertEquals(BoardMenu.M_POSTER_ART + 1, BoardMenu.M_CARD_NOW);
-        assertEquals(BoardMenu.M_CARD_NOW + 1, BoardMenu.LINES);
+        // then the tries of their own: the scoreboard's and the logo cover's
+        assertEquals(BoardMenu.M_CARD_NOW + 1, BoardMenu.M_BOARD_NOW);
+        assertEquals(BoardMenu.M_BOARD_NOW + 1, BoardMenu.M_LOGO_NOW);
+        assertEquals(BoardMenu.M_LOGO_NOW + 1, BoardMenu.LINES);
         assertEquals("Notifications", BoardMenu.where(BoardMenu.M_POSTER_ART));
     }
 

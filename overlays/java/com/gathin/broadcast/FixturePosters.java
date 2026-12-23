@@ -1202,6 +1202,14 @@ public final class FixturePosters {
         }
     }
 
+    /**
+     * The card posters' own thread (Run's: one making at a time, at background priority), for what else is made from the
+     * same pictures (the poster pop-ups' cards, PosterPops), so the two never decode at once.
+     */
+    public static Executor worker() {
+        return Run.worker();
+    }
+
     // ---- ESPN's roster, for the players (football) ---------------------------------------------------------------------
 
     /** Pure: ESPN's headshot of a footballer by his id; "" for none. */

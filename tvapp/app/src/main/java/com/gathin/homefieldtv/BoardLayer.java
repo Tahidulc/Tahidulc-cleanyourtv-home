@@ -23,6 +23,7 @@ import com.gathin.broadcast.BroadcastView;
 import com.gathin.broadcast.LivePlay;
 import com.gathin.broadcast.Moments;
 import com.gathin.broadcast.Sfx;
+import com.gathin.broadcast.TrySamples;
 import com.gathin.homefieldtv.engine.Channel;
 import com.gathin.homefieldtv.engine.Exec;
 import com.gathin.homefieldtv.engine.Library;
@@ -366,6 +367,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         statsRun = new BoardStatsRun(tv, statsHost);
         addView(statsRun.view, new LayoutParams(1, 1));
         posters = new com.gathin.broadcast.FixturePosters.Run(tv);
+        pops = new com.gathin.broadcast.PosterPops.Run(tv, false);
         // Before kick-off: the strip of match facts under the board, behind it (BoardPreKick)
         preKick = new BoardPreKick(tv);
         addView(preKick.strip, new LayoutParams(1, 1));
@@ -498,8 +500,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             editor.close();
             closeCentre();
             endMove(true);
-            // a card's preview goes with the picture (nothing of it left playing unseen)
+            // a card's preview goes with the picture (nothing of it left playing unseen), and a try
             previewStop(false);
+            tryStop(false);
             if (popup != null) {
                 BroadcastView v = popup;
                 popup = null;
@@ -868,6 +871,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         previewStop(false);
         endPoster();
         posters.gone();
+        pops.gone();
         cardGone();
         lastSummary = null;
         preKick.reset();
@@ -2380,8 +2384,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** The card let go (switched off, the game gone): its view stopped, its pictures freed. */
     private void cardGone() {
-        // a preview playing goes with it (a moment's own card is coming, or the board is going)
+        // a preview playing goes with it (a moment's own card is coming, or the board is going), and a try
         previewStop(false);
+        tryStop(false);
         posterWaitUntil = -1;
         cardDue = null;
         cardGame = null;
@@ -2429,15 +2434,39 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         // The board's own pop-ups go with it: none while the menu's Scoreboard is off.
         if (g == null || !BoardPrefs.on(getContext())) return;
         String key = g.id + "|" + kind + (score == null ? "" : "|" + score[0] + "-" + score[1]);
-        if (shown.contains(key) || popupShowing()) return;
+        if (shown.contains(key)) return;
+        // a real moment's comes before a try's (the menu's): the try goes, this one plays (held a moment if the try's is
+        // still being taken away)
+        if (tryOn) {
+            tryStop(false);
+            if (popupShowing()) {
+                held = new BoardGate.Held(kind, score, scorer, minute, System.currentTimeMillis());
+                return;
+            }
+        }
+        if (popupShowing()) return;
         if (!clear()) {
             // Something covers the picture: held until it is clear (shown then while still fresh: BoardGate).
             held = new BoardGate.Held(kind, score, scorer, minute, System.currentTimeMillis());
             return;
         }
         shown.add(key);
+        popupNow(g, kind, score, scorer, minute, false);
+    }
+
+    /**
+     * The pop-up itself, in the style chosen (sample: the menu's try, a made-up goal's scorer: nothing of it counted as
+     * the game's own, so the real moment still plays when it comes).
+     */
+    private void popupNow(Game g, String kind, int[] score, String scorer, String minute, boolean sample) {
         Context c = getContext();
-        String popStyle = BoardPrefs.popupStyle(c);
+        GoalInfo gi = sample ? sampleGoal(g, kind) : goalInfo;
+        int tried = tryGen;
+        String chosen = BoardPrefs.popupStyle(c);
+        // the card poster as the pop-up (PosterPops): its picture made ahead; when it is not ready, the Classic style plays instead
+        boolean poster = com.gathin.broadcast.PosterPops.isPoster(chosen);
+        if (poster && posterPopup(g, kind, score, scorer, minute)) return;
+        String popStyle = poster ? com.gathin.broadcast.PopLooks.CLASSIC : chosen;
         if (com.gathin.broadcast.LivePopUpPlates.plateFor(popStyle, com.gathin.broadcast.LivePopUpPlates.FOOTBALL) != null) {
             // one of the live plates (the diagonal banner, the trophy goal alert): drawn here, at the family's pop-up place
             platePopup(g, kind, score, scorer, minute, popStyle);
@@ -2447,16 +2476,16 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         boolean looks = com.gathin.broadcast.PopLooks.isLook(popStyle);
         if (goalRoute(kind, popStyle) == GOAL_NATIVE) {
             // a goal's in my scoreboard's look: native (the score ticking from the one before, the scorer, the hand-back)
-            goalPopup(g, score, scorer, minute);
+            goalPopup(g, score, scorer, minute, gi, sample);
             return;
         }
         // a goal's in the classic look: the classic page made quick (its "tick": no kick-off opening, the score before the
         // goal ticking, the scorer's tab, the bar handed back to the board), with what it shows found off the main thread
         int route = goalRoute(kind, popStyle);
         boolean quick = route == GOAL_CLASSIC_PAGE, lookGoal = route == GOAL_LOOK_PAGE;
-        int goalSide = quick || lookGoal ? goalSide(g, goalInfo) : 0;
+        int goalSide = quick || lookGoal ? goalSide(g, gi) : 0;
         String assist = lookGoal ? GoalPop.assistFor(lastEvents, scorer, minute) : "";
-        String athlete = quick && goalInfo != null && g.id != null && g.id.equals(goalInfo.game) ? goalInfo.athlete : "";
+        String athlete = quick && gi != null && g.id != null && g.id.equals(gi.game) ? gi.athlete : "";
         List<String[]> events = lastEvents;
         boolean quickLight = Motion.light();
         popupMaking = true;
@@ -2490,6 +2519,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             JSONObject got = cfg;
             Exec.main(() -> {
                 popupMaking = false;
+                // (a try's whose try has gone meanwhile: not shown)
+                if (sample && (tried != tryGen || !tryOn)) return;
                 if (got == null || !started || popup != null || !BoardPrefs.on(getContext())) return;
                 if (strap) clockFromBoard(got);
                 try {
@@ -2500,7 +2531,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 }
                 String page = strap ? "strap" : looks ? com.gathin.broadcast.PopLooks.PAGE : "kickoff";
                 showPopup(BroadcastView.page(getContext(), page, got, this::popupGone), strap ? "strap" : kind);
-                if (quick || lookGoal) goalPopsShown++;
+                if ((quick || lookGoal) && !sample) goalPopsShown++;
             });
         });
     }
@@ -2673,12 +2704,78 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 Exec.trouble(e);
             }
             Bitmap got = made;
-            Exec.main(() -> plateReady(got, id, kind, a.scoring, scorer, minute, still, 0));
+            Exec.main(() -> plateReady(got, id, kind, a.scoring, scorer, minute, still, 0, false));
         });
     }
 
-    /** A plate made: shown when nothing else is up (waited for a few seconds while something is), else let go. */
-    private void plateReady(Bitmap got, String id, String kind, int side, String scorer, String minute, boolean still, int tries) {
+    // ---- the card poster's looks as pop-ups (PosterPops) -----------------------------------------------------------------
+
+    /** The game's poster as a pop-up card's picture, made ahead (popTick) while a poster style is the pop-up style. */
+    private final com.gathin.broadcast.PosterPops.Run pops;
+
+    /**
+     * Each second: the picture of the game's poster made ahead for the pop-ups (from FixturePosters.BUILD_MS before
+     * kick-off, kept all game), only while one of the card poster's looks is the pop-up style and the board is on; made
+     * off the main thread, in that look with the card reveal's fallbacks, at the Pop-up size the menu has.
+     */
+    private void popTick(long now) {
+        Context c = getContext();
+        Game g = game;
+        // (a try of the menu's makes its own)
+        if (tryOn) return;
+        String look = com.gathin.broadcast.PosterPops.look(BoardPrefs.popupStyle(c));
+        if (g == null || g.id == null || look == null || !BoardPrefs.on(c)) {
+            pops.tick(null, false, 0, 0, 1f, now);
+            return;
+        }
+        com.gathin.broadcast.FixturePosters.Inputs in = com.gathin.broadcast.FixturePosters.buildDue(g.state == Game.PRE, g.kickoff - now)
+                ? posterInputs(g, look, true) : null;
+        pops.tick(in, true, getWidth(), getHeight(), com.gathin.broadcast.PosterPops.scale(BoardPrefs.notifySize(c)), now);
+    }
+
+    /**
+     * A moment's pop-up as the card poster (the pop-up style one of PosterPops'): the picture made ahead for the game,
+     * whole, with what the moment says in the band under it (the fixture at kick-off; the new score, the scorer and his
+     * minute after a goal), composed off the main thread (a copy and a few lines) and shown as the live plates are
+     * (plateReady: the same waiting for another pop-up, sounds, time up and Back). False when the picture is not ready,
+     * or the card has no room clear of the board: the caller plays the Classic style instead.
+     */
+    private boolean posterPopup(Game g, String kind, int[] score, String scorer, String minute) {
+        Context c = getContext();
+        int sw = getWidth(), sh = getHeight();
+        com.gathin.broadcast.PosterPops.Still s = pops.ready(g.id);
+        if (s == null || sw <= 0 || sh <= 0) return false;
+        int[] box = com.gathin.broadcast.PosterPops.fit(BoardPrefs.notifyPlace(c, boardAtTop()), s.aspect(), sw, sh, boardRect.left, boardRect.top,
+                boardRect.width(), boardRect.height(), com.gathin.broadcast.PosterPops.scale(BoardPrefs.notifySize(c)), false);
+        if (box == null) return false;
+        // the goal as the plates read it: the side that scored, the scorer, his mark and minute
+        com.gathin.broadcast.LivePopUps.Ask a = plateAsk(g, kind, score, scorer, minute, "", goalInfo, "", "", "");
+        com.gathin.broadcast.PosterPops.Words w = com.gathin.broadcast.PosterPops.words(kind, a.homeName, a.awayName, a.homeCode, a.awayCode,
+                a.homeGoals, a.awayGoals, a.scorer, a.mark, a.minute, a.compName);
+        Bitmap picture = s.picture;
+        String id = g.id;
+        boolean still = Motion.light();
+        int accent = Dark.ACCENT;
+        plateMaking = true;
+        plateMakingAt = SystemClock.uptimeMillis();
+        Exec.io(() -> {
+            Bitmap made = null;
+            try {
+                made = com.gathin.broadcast.PosterPops.compose(c, picture, w, box[2], box[3], box[4], accent);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                Exec.trouble(e);
+            }
+            Bitmap got = made;
+            Exec.main(() -> plateReady(got, id, kind, a.scoring, scorer, minute, still, 0, true));
+        });
+        return true;
+    }
+
+    /**
+     * A plate made (poster: the card poster's, placed by its own rules): shown when nothing else is up (waited for a few
+     * seconds while something is), else let go.
+     */
+    private void plateReady(Bitmap got, String id, String kind, int side, String scorer, String minute, boolean still, int tries, boolean poster) {
         boolean wanted = started && game != null && id != null && id.equals(game.id) && BoardPrefs.on(getContext()) && !covered;
         if (got == null || !wanted) {
             plateMaking = false;
@@ -2688,7 +2785,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
         if (plateBlocked() || plateOn()) {
             if (tries < PLATE_TRIES) {
-                h.postDelayed(() -> plateReady(got, id, kind, side, scorer, minute, still, tries + 1), PLATE_WAIT_MS);
+                h.postDelayed(() -> plateReady(got, id, kind, side, scorer, minute, still, tries + 1, poster), PLATE_WAIT_MS);
                 return;
             }
             plateMaking = false;
@@ -2696,18 +2793,26 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             return;
         }
         plateMaking = false;
-        showPlate(got, kind, still);
+        showPlate(got, kind, still, poster);
     }
 
-    /** The plate up at the family's pop-up place for the board where it is (PopUps.at: clear of it), under the menu. */
-    private void showPlate(Bitmap got, String kind, boolean still) {
+    /**
+     * The plate up at the family's pop-up place for the board where it is (PopUps.at: clear of it), under the menu; the
+     * card poster's by its own rules (PosterPops.at: a tall card's, the board as it stands now), let go if the board has
+     * since moved to where it has no room.
+     */
+    private void showPlate(Bitmap got, String kind, boolean still, boolean poster) {
         int sw = getWidth(), sh = getHeight();
-        if (sw <= 0 || sh <= 0) {
+        String place = BoardPrefs.notifyPlace(getContext(), boardAtTop());
+        int[] at = sw <= 0 || sh <= 0 ? null
+                : poster ? com.gathin.broadcast.PosterPops.at(place, sw, sh, boardRect.left, boardRect.top, boardRect.width(), boardRect.height(),
+                        got.getWidth(), got.getHeight())
+                : com.gathin.broadcast.LivePopUpPlates.place(place, sw, sh, boardRect.left, boardRect.top, boardRect.width(), boardRect.height(),
+                        got.getWidth(), got.getHeight());
+        if (at == null) {
             got.recycle();
             return;
         }
-        int[] at = com.gathin.broadcast.LivePopUpPlates.place(BoardPrefs.notifyPlace(getContext(), boardAtTop()), sw, sh, boardRect.left,
-                boardRect.top, boardRect.width(), boardRect.height(), got.getWidth(), got.getHeight());
         drop.fold(null);
         Context c = getContext();
         com.gathin.broadcast.LivePopUpView.Sound sound = in -> {
@@ -3155,8 +3260,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     /** A goal's pop-up made (its parts drawn off the main thread: the scorer's photo, the assist), then shown. */
-    private void goalPopup(Game g, int[] score, String popScorer, String minute) {
+    private void goalPopup(Game g, int[] score, String popScorer, String minute, GoalInfo goalInfo, boolean sample) {
         Context c = getContext();
+        int tried = tryGen;
         goalMaking = true;
         goalMakingAt = SystemClock.uptimeMillis();
         BoardBug.Look l = bug.look();
@@ -3183,7 +3289,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             GoalPop.Parts got = parts;
             Exec.main(() -> {
                 goalMaking = false;
-                if (got == null || !started || goalPop != null || popup != null && !popup.isOver() || !BoardPrefs.on(getContext())) {
+                if (sample && (tried != tryGen || !tryOn) || got == null || !started || goalPop != null || popup != null && !popup.isOver()
+                        || !BoardPrefs.on(getContext())) {
                     pageGone();
                     return;
                 }
@@ -4230,15 +4337,529 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     /** With no match on the channel: football is looked for today, then this many days ahead. */
     static final int PREVIEW_DAYS = 5;
 
+    // ---- the menu's tries (BoardMenu.tryOf): OK plays the real thing over the picture, then the menu again --------------
+
+    /** How long a try stays in sight when nothing of its own ends it: the board or the cover, a goal's animation; the most any waits. */
+    static final long TRY_LOOK_MS = 5_000L, TRY_GOAL_MS = 6_500L, TRY_COMING_MS = 45_000L, TRY_MOST_MS = 30_000L;
+    /** A try playing (each its own: one let go drops what comes back for it), the line it was asked from, what takes it away. */
+    private boolean tryOn;
+    private int tryGen, tryFrom = -1;
+    private Runnable tryEnd;
+    /** The sample pop-ups in turn (a goal, a card, a substitution), and the kick-off and goal pop-ups' (kick-off, then a goal). */
+    private int tryTurn, tryPopTurn;
+    /** What a try could not show, said on its line as the menu comes back ("" for nothing), and the line it is said on. */
+    private String tryNote = "";
+    private int tryNoteLine = -1;
+    /** The logo cover held up by its try, whatever its switches say. */
+    private boolean tryLogo;
+    /** The sample board of a try with no match on the channel (made-up clubs), over the picture for its few seconds. */
+    private BoardBug tryBug;
+
+    /** Whether one of the menu's tries is playing over the picture: the card's preview waits for it. */
+    private boolean trying() {
+        return tryOn;
+    }
+
+    /** Pure: the sample pop-up tried in its turn: a goal, a yellow card, a substitution, round again. */
+    static TrySamples.Moment trySample(int turn) {
+        switch (Math.floorMod(turn, 3)) {
+            case 0: return TrySamples.Moment.GOAL_HOME;
+            case 1: return TrySamples.Moment.YELLOW;
+            default: return TrySamples.Moment.SUB;
+        }
+    }
+
+    /** Pure: the kick-off and goal pop-ups' moment tried in its turn: the kick-off, then a goal ("restart"), round again. */
+    static String tryPopKind(int turn) {
+        return Math.floorMod(turn, 2) == 0 ? "kickoff" : "restart";
+    }
+
+    /** OK on a line that tries something: the menu away, it plays as it really would, the menu back on the line. */
+    private void tryPlay(int line) {
+        if (previewOn || tryOn) return;
+        tryNote = "";
+        tryNoteLine = -1;
+        menu.close();
+        switch (BoardMenu.tryOf(line)) {
+            case BoardMenu.T_BOARD: tryBoard(line, false); break;
+            case BoardMenu.T_GOAL: tryBoard(line, true); break;
+            case BoardMenu.T_ALERT: tryAlert(line); break;
+            case BoardMenu.T_POPUP: tryPopup(line); break;
+            case BoardMenu.T_LOGO: tryCover(line); break;
+            case BoardMenu.T_COMING: tryComing(line); break;
+            default: tryBack(line); break;
+        }
+    }
+
+    /** A try under way from line `from`, away after ms at the latest (end takes what it put up away). */
+    private int tryStart(int from, long ms, Runnable end) {
+        tryOn = true;
+        int gen = ++tryGen;
+        tryFrom = from;
+        tryEnd = end;
+        h.postDelayed(() -> tryDone(gen), ms);
+        return gen;
+    }
+
+    /** The try has played: what it put up taken away, the menu back on the line it was asked from. */
+    private void tryDone(int gen) {
+        if (gen != tryGen || !tryOn) return;
+        tryOn = false;
+        Runnable end = tryEnd;
+        tryEnd = null;
+        if (end != null) end.run();
+        int from = tryFrom;
+        tryFrom = -1;
+        tryBack(from);
+    }
+
+    /** The menu back on a line (unless something else has the screen now). */
+    private void tryBack(int from) {
+        if (from < 0 || !started || covered || menu.open || editor.open || moving != 0) return;
+        resetEvery = false;
+        menu.show();
+        menu.at = from;
+        menu.refresh();
+    }
+
+    /** The try taken away now (Back: the menu again; the board going or a real moment coming: not). */
+    private void tryStop(boolean menuBack) {
+        if (!tryOn) return;
+        if (menuBack) {
+            tryDone(tryGen);
+            return;
+        }
+        tryOn = false;
+        tryGen++;
+        tryFrom = -1;
+        Runnable end = tryEnd;
+        tryEnd = null;
+        if (end != null) end.run();
+    }
+
+    /** A try that cannot play: said on its line, the menu back at once. */
+    private void tryNone(int from, String why) {
+        tryNote = why;
+        tryNoteLine = from;
+        tryBack(from);
+    }
+
+    /** A try that could not play after all (gen's): what it put up away, said on its line, the menu back. */
+    private void tryFail(int gen, String why) {
+        if (gen != tryGen || !tryOn) return;
+        int line = tryFrom;
+        tryStop(false);
+        card.away();
+        tryNone(line, why);
+    }
+
+    /**
+     * The scoreboard tried: the match's own board coming in again in the style and size chosen (goal: its goal animation
+     * and sound, as a goal brings them); with the board not up (no match on the channel, or the scoreboard off) a board
+     * in its place for those seconds: the match's, else made-up clubs.
+     */
+    private void tryBoard(int from, boolean goal) {
+        Context c = getContext();
+        if (popupShowing() || !clear()) {
+            tryNone(from, "Can't show it just now");
+            return;
+        }
+        boolean real = game != null && up && bug.getVisibility() == VISIBLE && BoardPrefs.on(c) && !bug.closing();
+        BoardBug b = real ? bug : sampleBug();
+        if (b == null) {
+            tryNone(from, "Can't show it just now");
+            return;
+        }
+        b.shownAt(goal ? 1f : 0f);
+        if (!goal) b.open();
+        long ms = TRY_LOOK_MS;
+        if (goal) {
+            b.goalLook(BoardPrefs.goalLook(c));
+            b.goal(1);
+            if (!Exec.inline) {
+                try {
+                    Sfx.goal(c, BoardPrefs.goalSound(c));
+                } catch (RuntimeException e) {
+                    Exec.trouble(e);
+                }
+            }
+            ms = Math.max(TRY_LOOK_MS, BoardBug.goalMs(b.goalSetNow()) + 1_200L);
+        }
+        tryStart(from, ms, this::endTryBug);
+    }
+
+    /** A board over the picture where the board goes (the style, the saved board and the size chosen); null with no room. */
+    private BoardBug sampleBug() {
+        int sw = getWidth(), sh = getHeight();
+        if (sw <= 0 || sh <= 0) return null;
+        endTryBug();
+        Context c = getContext();
+        BoardBug b = new BoardBug(c);
+        if (shownCustom != null) b.custom(shownCustom);
+        else b.style(BoardPrefs.style(c));
+        Game g = game;
+        BoardBug.Look l = bug.look();
+        if (g != null && l != null && !l.home.isEmpty()) {
+            b.game(g.id);
+            b.competition(g.slug, boardComp(g));
+            b.names(full(g.homeFull, g.homeName), full(g.awayFull, g.awayName));
+            b.clubNames(g.homeFull, g.homeName, g.awayFull, g.awayName);
+            b.teams(g.homeId, g.awayId);
+            b.crests(g.homeLogo != null || g.awayLogo != null);
+            b.images(crestHome, crestAway, compPic);
+            b.set(l);
+        } else {
+            b.competition(null, null);
+            b.names("Home", "Away");
+            b.crests(false);
+            b.images(null, null, null);
+            b.set(sampleLook());
+        }
+        b.goalLook(BoardPrefs.goalLook(c));
+        int e = Math.max(2, Math.round(2f * sw / 1920f));
+        b.inset(e);
+        int[] at = placeOf(place(), sw, sh, b.tall(), b::natural);
+        LayoutParams lp = new LayoutParams(at[2] + 2 * e, at[3] + 2 * e);
+        lp.leftMargin = at[0] - e;
+        lp.topMargin = at[1] - e;
+        addView(b, Math.max(0, indexOfChild(bug)) + 1, lp);
+        tryBug = b;
+        return b;
+    }
+
+    private void endTryBug() {
+        BoardBug b = tryBug;
+        tryBug = null;
+        if (b != null) removeView(b);
+    }
+
+    /**
+     * A sample pop-up (a goal, a card, a substitution in turn, made-up names) where the pop-ups go now: out of the board,
+     * or on the screen in the place, size and look chosen (with no board up: on the screen, as a real one would be).
+     */
+    private void tryAlert(int from) {
+        Context c = getContext();
+        // (as nextDrop has it: out of the board, or on the screen with none; nowhere with the scoreboard off)
+        if (!up && !(!covered && !(game != null && wantBase) && BoardPrefs.on(c))) {
+            tryNone(from, BoardPrefs.on(c) ? "Can't show it just now" : "Pop-ups show with the scoreboard on");
+            return;
+        }
+        BoardDrop.Drop d = sampleDrop(trySample(tryTurn++));
+        int gen = tryStart(from, TRY_MOST_MS, () -> {
+            // not out yet (the board was busy): never after the menu is back; out: folded away
+            if (drops.remove(d)) queuedAt.remove(d);
+            else if (drop.showing() == d) hideDrop();
+        });
+        queuedAt.put(d, System.currentTimeMillis());
+        drops.addLast(d);
+        if (!dropping) nextDrop();
+        tryWatchDrop(gen, d);
+    }
+
+    /** Each half second while a tried alert waits or is out: once it has gone, the menu again. */
+    private void tryWatchDrop(int gen, BoardDrop.Drop d) {
+        h.postDelayed(() -> {
+            if (gen != tryGen || !tryOn) return;
+            if (!drops.contains(d) && drop.showing() != d) {
+                tryDone(gen);
+                return;
+            }
+            tryWatchDrop(gen, d);
+        }, 500L);
+    }
+
+    /** A sample alert in the match's colours (the try's own with no match): never queued as a real one, never the game's own. */
+    private BoardDrop.Drop sampleDrop(TrySamples.Moment m) {
+        BoardDrop.Drop d;
+        int px = Math.max(64, Ui.px(160));
+        boolean none = game == null;
+        switch (m) {
+            case YELLOW:
+                d = own("YELLOW CARD", BoardPrefs.YELLOW);
+                d.side = 2;
+                d.line = TrySamples.BOOKED + " 67'";
+                d.title = d.line;
+                break;
+            case SUB:
+                d = own("SUBSTITUTION", SUB);
+                d.side = 1;
+                d.subs = SubsPage.of(TrySamples.subRows("home"));
+                d.title = String.join(", ", d.subs.on);
+                d.line = d.subs.minute;
+                break;
+            default:
+                d = own("GOAL", GOAL);
+                d.side = 1;
+                d.line = TrySamples.SCORER + " 67'";
+                d.title = d.line;
+                break;
+        }
+        // (not the board's game's: no line of its stats after it, none of its facts said in it)
+        d.gameId = TrySamples.GAME_ID;
+        if (none) {
+            d.homeColour = 0xFF1E5BB8;
+            d.awayColour = 0xFFC8102E;
+        }
+        if (d.subs != null) {
+            d.subs.colour = d.homeColour;
+            if (d.subs.onFaces.length > 0) d.subs.onFaces[0] = TrySamples.player(d.homeColour, px);
+        } else if ("GOAL".equals(d.chip)) {
+            d.photo = TrySamples.player(d.homeColour, px);
+        }
+        d.what = d.chip + " " + d.title;
+        d.checked = true;
+        return d;
+    }
+
+    /**
+     * The kick-off and goal pop-up tried in the style chosen (the kick-off, then a goal, in turn): for the match on the
+     * channel as its moments play it (a made-up scorer); a card poster's look as the card preview chooses (the match's
+     * own when the look can be made for it, else a fixture there is artwork for, said as an example). With no match on
+     * the channel only the posters can play (the other styles fold into the match's board).
+     */
+    private void tryPopup(int from) {
+        Context c = getContext();
+        Game g = game;
+        String style = BoardPrefs.popupStyle(c);
+        if (com.gathin.broadcast.PopLooks.OFF.equals(style)) {
+            tryNone(from, "They are off: choose a look first");
+            return;
+        }
+        if (popupShowing() || !clear()) {
+            tryNone(from, "Can't show it just now");
+            return;
+        }
+        String kind = tryPopKind(tryPopTurn++);
+        if (com.gathin.broadcast.PosterPops.isPoster(style)) {
+            tryPosterPop(from, com.gathin.broadcast.PosterPops.look(style), kind);
+            return;
+        }
+        if (g == null || !up || !BoardPrefs.on(c)) {
+            tryNone(from, "This look shows with a match on the channel");
+            return;
+        }
+        boolean goal = "restart".equals(kind);
+        if (com.gathin.broadcast.LivePopUpPlates.plateFor(style, com.gathin.broadcast.LivePopUpPlates.FOOTBALL) != null) {
+            tryPlate(from, g, kind, style);
+            return;
+        }
+        int gen = tryStart(from, TRY_MOST_MS, this::tryPopEnd);
+        popupNow(g, kind, sampleScore(g, kind), goal ? TrySamples.SCORER : "", goal ? "67'" : "", true);
+        tryWatchPop(gen, SystemClock.uptimeMillis());
+    }
+
+    /** Pure: the score a tried pop-up shows: nil-nil at kick-off, a home goal more than the game's for a goal. */
+    static int[] sampleScore(Game g, String kind) {
+        if (g == null || "kickoff".equals(kind)) return new int[]{0, 0};
+        return new int[]{Math.max(0, g.homeScore) + 1, Math.max(0, g.awayScore)};
+    }
+
+    /** Pure: the made-up goal a tried pop-up shows for g: the home side's, by the samples' scorer (no one's photo); null at kick-off. */
+    static GoalInfo sampleGoal(Game g, String kind) {
+        if (g == null || !"restart".equals(kind)) return null;
+        GoalInfo gi = new GoalInfo();
+        gi.game = nz(g.id);
+        gi.side = 1;
+        gi.name = TrySamples.SCORER;
+        gi.minute = "67'";
+        return gi;
+    }
+
+    /** A tried pop-up taken away with its try (Back, the board going, a real moment's coming). */
+    private void tryPopEnd() {
+        endPlate();
+        endGoalPop();
+        endPageBack();
+        if (popup != null && !popup.isOver()) popup.back();
+    }
+
+    /** Each half second while a tried pop-up plays: once it has come and gone (or never came), the menu again. */
+    private void tryWatchPop(int gen, long since) {
+        h.postDelayed(() -> {
+            if (gen != tryGen || !tryOn) return;
+            boolean out = popupShowing() || pageBack != null;
+            if (!out && SystemClock.uptimeMillis() - since > 1_500L) {
+                tryDone(gen);
+                return;
+            }
+            tryWatchPop(gen, since);
+        }, 500L);
+    }
+
+    /** One of the live plates as the tried pop-up: made now with the made-up goal, shown as at its moments. */
+    private void tryPlate(int from, Game g, String kind, String style) {
+        Context c = getContext();
+        int sw = getWidth() > 0 ? getWidth() : 1920, sh = getHeight() > 0 ? getHeight() : 1080;
+        int[] size = com.gathin.broadcast.LivePopUpPlates.size(style, sw, sh, false);
+        if (size[0] <= 0 || size[1] <= 0) {
+            tryNone(from, "Can't show it just now");
+            return;
+        }
+        boolean goal = "restart".equals(kind), still = Motion.light();
+        BoardBug.Look l = bug.look();
+        Channel chn = plateChannel();
+        com.gathin.broadcast.LivePopUps.Ask a = plateAsk(g, kind, sampleScore(g, kind), goal ? TrySamples.SCORER : "", goal ? "67'" : "", style,
+                sampleGoal(g, kind), l.live ? l.clock : "", chn == null ? "" : chn.name, chn == null ? "" : chn.logo);
+        a.width = size[0];
+        a.homeCrest = crestHome;
+        a.awayCrest = crestAway;
+        a.compLogo = compPic;
+        int gen = tryStart(from, TRY_MOST_MS, this::tryPopEnd);
+        plateMaking = true;
+        plateMakingAt = SystemClock.uptimeMillis();
+        Exec.io(() -> {
+            Bitmap made = null;
+            try {
+                made = com.gathin.broadcast.LivePopUps.make(c, a);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                Exec.trouble(e);
+            }
+            Bitmap got = made;
+            Exec.main(() -> {
+                if (gen != tryGen || !tryOn) {
+                    if (got != null) got.recycle();
+                    return;
+                }
+                plateMaking = false;
+                if (got == null || popupShowing()) {
+                    if (got != null) got.recycle();
+                    tryFail(gen, got == null ? "It could not be made just now" : "Can't show it just now");
+                    return;
+                }
+                showPlate(got, kind, still, false);
+                tryWatchPop(gen, SystemClock.uptimeMillis());
+            });
+        });
+    }
+
+    /**
+     * A card poster's look as the tried pop-up: its picture made now (the try does not wait for kick-off), for the match
+     * on the channel when the look can be made for it, else a fixture the artwork has in that look (an example, said so
+     * on the line), else the look the match really gets; composed and shown as at a real moment.
+     */
+    private void tryPosterPop(int from, String look, String kind) {
+        Context c = getContext();
+        Context app = c.getApplicationContext();
+        Game g = game;
+        int sw = getWidth(), sh = getHeight();
+        if (sw <= 0 || sh <= 0) {
+            tryNone(from, "Can't show it just now");
+            return;
+        }
+        float scale = com.gathin.broadcast.PosterPops.scale(BoardPrefs.notifySize(c));
+        String place = BoardPrefs.notifyPlace(c, boardAtTop());
+        android.graphics.Rect board = new android.graphics.Rect(boardRect);
+        com.gathin.broadcast.FixturePosters.Inputs mine = g == null ? null : posterInputs(g, look, true);
+        com.gathin.broadcast.PosterPreviews.Match picked = g == null ? null : previewMatch(g);
+        String channel = ch == null || ch.name == null ? "" : ch.name, logoUrl = ch == null || ch.logo == null ? "" : ch.logo;
+        boolean goal = "restart".equals(kind), still = Motion.light();
+        int[] own = sampleScore(g, kind), other = goal ? new int[]{1, 0} : new int[]{0, 0};
+        int accent = Dark.ACCENT;
+        int gen = tryStart(from, TRY_MOST_MS, this::tryPopEnd);
+        card.hold("Pop-up", "Making the poster…");
+        com.gathin.broadcast.FixturePosters.worker().execute(() -> {
+            Bitmap made = null;
+            String[] note = null;
+            try {
+                PosterShot shot = posterShot(app, look, picked, mine, channel, logoUrl, sw, sh, scale);
+                com.gathin.broadcast.PosterPops.Still got = shot == null ? null : shot.still;
+                String[] names = shot == null ? null : shot.names;
+                if (shot != null) note = shot.note;
+                if (got != null) {
+                    int[] box = com.gathin.broadcast.PosterPops.fit(place, got.aspect(), sw, sh, board.left, board.top, board.width(), board.height(), scale, false);
+                    boolean example = names != null;
+                    int[] sc = example ? other : own;
+                    com.gathin.broadcast.PosterPops.Words w = com.gathin.broadcast.PosterPops.words(kind,
+                            example ? names[0] : g == null ? "" : full(g.homeName, g.home), example ? names[1] : g == null ? "" : full(g.awayName, g.away),
+                            example || g == null ? "" : nz(g.home), example || g == null ? "" : nz(g.away), sc[0], sc[1],
+                            goal ? TrySamples.SCORER : "", "", goal ? "67'" : "", example || g == null ? "" : boardComp(g));
+                    if (box != null) made = com.gathin.broadcast.PosterPops.compose(app, got.picture, w, box[2], box[3], box[4], accent);
+                    got.recycle();
+                }
+            } catch (RuntimeException | OutOfMemoryError e) {
+                Exec.trouble(e);
+            }
+            Bitmap card0 = made;
+            String[] say = note;
+            Exec.main(() -> {
+                if (gen != tryGen || !tryOn) {
+                    if (card0 != null) card0.recycle();
+                    return;
+                }
+                card.away();
+                if (card0 == null || popupShowing()) {
+                    if (card0 != null) card0.recycle();
+                    tryFail(gen, card0 == null ? "No poster could be made just now" : "Can't show it just now");
+                    return;
+                }
+                if (say != null && say.length > 1) {
+                    tryNote = previewLine(say);
+                    tryNoteLine = tryFrom;
+                }
+                showPlate(card0, kind, still, true);
+                tryWatchPop(gen, SystemClock.uptimeMillis());
+            });
+        });
+    }
+
+    /**
+     * The logo cover tried: up over the channel's logo for a few seconds in the look and with the parts chosen, whatever
+     * its switches say (a channel that keeps its own logo has none to show).
+     */
+    private void tryCover(int from) {
+        Context c = getContext();
+        String look = BoardPrefs.logoLookHere(c, chKey);
+        if (BoardPrefs.LEAVE.equals(look)) {
+            tryNone(from, "This channel keeps its own logo");
+            return;
+        }
+        if (getWidth() <= 0 || !clear()) {
+            tryNone(from, "Can't show it just now");
+            return;
+        }
+        logo.look = look;
+        logoParts(logo.parts);
+        tryLogo = true;
+        layoutAll();
+        logoUp(true);
+        logo.invalidate();
+        tryStart(from, TRY_LOOK_MS, () -> {
+            tryLogo = false;
+            // as its switches have it again
+            logoUp(game != null && BoardPrefs.logoOn(getContext()) && logo.getVisibility() == VISIBLE && up);
+        });
+    }
+
+    /** The Coming up panels tried now in the look chosen (the games on the family's channels, read as at its moments). */
+    private void tryComing(int from) {
+        if (comingUp.busy() || !clear()) {
+            tryNone(from, "Can't show it just now");
+            return;
+        }
+        int gen = tryStart(from, TRY_COMING_MS, () -> {
+            comingUp.tryOver();
+            comingUp.gone();
+        });
+        comingUp.tryNow(() -> tryFail(gen, "No games coming up on your channels to show"), () -> tryDone(gen));
+    }
+
+    /** The preview's walk down what it tries (PosterPreviews.Walk), let go with the preview. */
+    private com.gathin.broadcast.PosterPreviews.Walk previewWalk;
+    /** What the last preview said beside its card (its note in one line), for the menu's row as it comes back; "" for nothing. */
+    private String previewSaid = "";
+
     /**
      * The card over the picture now, as it comes at its moments (the family: "a setting where I can preview the card
-     * posters and they'll come up on screen"): in the look Card reveal has, at the moment the menu's line has, for the
-     * match on the channel, else the best of today's football (FixturePosters.previewRank), else the next days'. What it
-     * shows is what the moment itself would: the look chosen, the next that can be made, the fixture poster, the classic
-     * card (the note says when it is not the one chosen). Its stats do not follow, and the match's own moments are not
-     * touched (FixturePosters.Run.preview). Back takes it away.
+     * posters and they'll come up on screen"): in the look Card reveal has, at the moment the menu's line has. The look
+     * chosen is shown whenever any picture for it exists (the family: "The preview card isn't showing the sofa look even
+     * though I've selected that I wanted to see it"): the match on the channel (else the best of the day's football,
+     * FixturePosters.previewRank, else the next days'), another of those with artwork in the look, an example from the
+     * artwork itself (PosterPreviews.plan); only then what the moment itself would show for the match: the next look
+     * that can be made, the fixture poster, the classic card. The note says when it is an example or not the look chosen.
+     * Its stats do not follow, and the match's own moments are not touched (FixturePosters.Run.preview). Back takes it away.
      */
     private void previewCard(int from) {
+        if (trying()) return;
         if (previewOn || posterPlaying != null || cardDue != null || cardMaking || cardView.busy()) {
             card.note("A card is on its way", "Preview it once it has gone");
             return;
@@ -4246,26 +4867,42 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         if (getWidth() <= 0 || getHeight() <= 0) return;
         previewOn = true;
         previewFrom = from;
+        previewSaid = "";
         int gen = ++previewGen;
         Game on = game;
-        if (on != null) {
-            previewFor(on, gen);
+        Context app = getContext().getApplicationContext();
+        String reveal = BoardPrefs.cardReveal(app);
+        boolean poster = com.gathin.broadcast.FixturePosters.poster(reveal);
+        if (on != null && !poster) {
+            previewClassic(on, gen, null);
             return;
         }
-        card.hold("Card preview", "Finding a match to show");
+        card.hold(com.gathin.broadcast.PosterPreviews.HEADING, on == null ? "Finding a match to show"
+                : com.gathin.broadcast.FixturePosters.words(reveal) + " · " + full(on.homeName, on.home) + " v " + full(on.awayName, on.away));
+        com.gathin.broadcast.PosterPreviews.Match mine = on == null ? null : previewMatch(on);
         Exec.io(() -> {
-            List<Game> all = previewGames();
+            // the artwork there is (the household's pack, the service's list) and, where another match may be shown, the
+            // day's football: both read here, never on the main thread
+            com.gathin.broadcast.PosterArt.Manifest m = null;
+            if (poster) {
+                try {
+                    m = com.gathin.broadcast.PosterArt.shared(app).manifest(System.currentTimeMillis());
+                } catch (RuntimeException ignored) {
+                    // no artwork, then
+                }
+            }
+            List<Game> all = com.gathin.broadcast.PosterPreviews.wantsOthers(reveal, mine, m) ? previewGames() : new ArrayList<>();
+            com.gathin.broadcast.PosterArt.Manifest art = m;
             Exec.main(() -> {
                 if (gen != previewGen || !previewOn) return;
-                Game g = previewPick(all, System.currentTimeMillis());
-                if (g == null) {
-                    previewOn = false;
-                    card.note("No match to preview", "No football found in the next " + PREVIEW_DAYS + " days");
-                    return;
-                }
-                previewFor(g, gen);
+                previewFor(on != null ? on : previewPick(all, System.currentTimeMillis()), all, art, gen);
             });
         });
+    }
+
+    /** Pure: a game as the preview's choice has it (its id, its two sides' ESPN ids). */
+    static com.gathin.broadcast.PosterPreviews.Match previewMatch(Game g) {
+        return g == null ? null : new com.gathin.broadcast.PosterPreviews.Match(g.id, g.homeId, g.awayId);
     }
 
     /** Off the main thread: football to preview with when the channel has none: today's, else the next day's that has any. */
@@ -4302,39 +4939,96 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         return best;
     }
 
-    private void previewFor(Game g, int gen) {
+    /**
+     * The preview for the match picked (null: no football found), the day's matches and the artwork read: the classic
+     * card when that is the reveal; else the plan walked (PosterPreviews.Walk), each try's poster made off the main thread
+     * until one comes up in the look chosen, and what it ends on played with its note.
+     */
+    private void previewFor(Game g, List<Game> all, com.gathin.broadcast.PosterArt.Manifest art, int gen) {
         Context c = getContext();
         String reveal = BoardPrefs.cardReveal(c), slot = previewSlot;
-        boolean mine = g == game;
-        int[] score = com.gathin.broadcast.FixturePosters.previewScore(slot,
-                mine && g.state != Game.PRE ? new int[]{g.homeScore, g.awayScore} : null);
         if (!com.gathin.broadcast.FixturePosters.poster(reveal)) {
-            previewClassic(g, gen, null);
+            if (g == null) previewNone();
+            else previewClassic(g, gen, null);
             return;
         }
-        card.hold("Card preview", com.gathin.broadcast.FixturePosters.words(reveal) + " · " + full(g.homeName, g.home) + " v " + full(g.awayName, g.away));
-        // never left waiting: the classic card once the poster has had as long as a moment gives it
+        List<com.gathin.broadcast.PosterPreviews.Match> others = new ArrayList<>();
+        for (Game o : all) others.add(previewMatch(o));
+        List<com.gathin.broadcast.PosterPreviews.Try> plan = com.gathin.broadcast.PosterPreviews.plan(reveal, previewMatch(g), others, art,
+                System.currentTimeMillis());
+        if (plan.isEmpty()) {
+            previewNone();
+            return;
+        }
+        card.hold(com.gathin.broadcast.PosterPreviews.HEADING, com.gathin.broadcast.FixturePosters.words(reveal)
+                + (g == null ? "" : " · " + full(g.homeName, g.home) + " v " + full(g.awayName, g.away)));
+        // never left waiting: the classic card once the posters have had as long as a moment gives one
         postDelayed(() -> {
             if (gen != previewGen || !previewOn || posterPlaying != null || cardView.busy()) return;
-            posters.previewGone();
-            previewClassic(g, gen, com.gathin.broadcast.FixturePosters.previewNote(reveal, com.gathin.broadcast.FixturePosters.CLASSIC));
+            if (previewWalk != null) previewWalk.stop();
+            previewWalk = null;
+            if (g == null) previewNone();
+            else previewClassic(g, gen, com.gathin.broadcast.FixturePosters.previewNote(reveal, com.gathin.broadcast.FixturePosters.CLASSIC));
         }, POSTER_WAIT_MS);
-        posters.preview(posterInputs(g, reveal, mine), getWidth(), getHeight(), p -> {
+        int sw = getWidth(), sh = getHeight();
+        previewWalk = com.gathin.broadcast.PosterPreviews.Walk.start(posters, plan, reveal, sw, sh, e -> {
+            if (e.kind == com.gathin.broadcast.PosterPreviews.Try.PICKED) return g == null ? null : posterInputs(g, reveal, g == game);
+            if (e.kind == com.gathin.broadcast.PosterPreviews.Try.OTHER) {
+                return e.index < 0 || e.index >= all.size() ? null : posterInputs(all.get(e.index), reveal, false);
+            }
+            // an example from the artwork: its words from its own entry, the channel on now as where it is watched
+            com.gathin.broadcast.FixturePosters.Inputs in = com.gathin.broadcast.PosterPreviews.inputs(e, reveal);
+            Channel on = ch;
+            in.channel = on == null || on.name == null ? "" : on.name;
+            in.channelLogoUrl = on == null || on.logo == null ? "" : on.logo;
+            return in;
+        }, (p, of) -> {
+            previewWalk = null;
             if (gen != previewGen || !previewOn || posterPlaying != null || cardView.busy()) {
                 if (p != null) p.recycle();
                 return;
             }
             if (p == null || !p.fits(getWidth(), getHeight())) {
                 if (p != null) p.recycle();
-                previewClassic(g, gen, com.gathin.broadcast.FixturePosters.previewNote(reveal, com.gathin.broadcast.FixturePosters.CLASSIC));
+                if (g == null) previewNone();
+                else previewClassic(g, gen, com.gathin.broadcast.FixturePosters.previewNote(reveal, com.gathin.broadcast.FixturePosters.CLASSIC));
                 return;
             }
+            // whose poster it is: the match picked, another of the day's, or the artwork's own example
+            Game shown = of.kind == com.gathin.broadcast.PosterPreviews.Try.PICKED ? g
+                    : of.kind == com.gathin.broadcast.PosterPreviews.Try.OTHER ? all.get(of.index) : null;
+            String[] sides = shown != null ? new String[]{full(shown.homeName, shown.home), full(shown.awayName, shown.away)}
+                    : com.gathin.broadcast.PosterPreviews.names(of);
+            int[] score = com.gathin.broadcast.FixturePosters.previewScore(slot,
+                    shown != null && shown == game && shown.state != Game.PRE ? new int[]{shown.homeScore, shown.awayScore} : null);
             p.setMoment(c, slot, score == null ? -1 : score[0], score == null ? -1 : score[1]);
-            String[] note = com.gathin.broadcast.FixturePosters.previewNote(reveal, p.lookName());
-            if (note == null) card.away();
-            else card.note(note[0], note[1]);
+            previewSay(com.gathin.broadcast.PosterPreviews.note(reveal, p.lookName(), of, sides[0], sides[1]));
             playPoster(p, () -> previewDone(gen));
         });
+    }
+
+    /** Nothing to preview with: no football found, and no artwork in the look to show as an example. */
+    private void previewNone() {
+        previewOn = false;
+        previewFrom = -1;
+        card.note("No match to preview", "No football found in the next " + PREVIEW_DAYS + " days");
+    }
+
+    /**
+     * A preview's note as its card comes up (null: nothing to say, the note away): in the note card's bigger, brighter
+     * form, held for as long as the card plays (it was easy to miss as a small note gone in a few seconds), and kept in
+     * one line for the menu's row as the menu comes back.
+     */
+    private void previewSay(String[] note) {
+        previewSaid = note == null ? "" : previewLine(note);
+        if (note == null) card.away();
+        else card.tell(note[0], note[1]);
+    }
+
+    /** Pure: a preview's note in one line for the menu's row: its line, with its heading before it when that says more than "Card preview". */
+    static String previewLine(String[] note) {
+        if (note == null || note.length < 2) return "";
+        return com.gathin.broadcast.PosterPreviews.HEADING.equals(note[0]) ? note[1] : note[0] + ": " + BoardMenu.lower(note[1]);
     }
 
     /** The classic card as the preview (the classic chosen, or no poster could be made: note says so), drawn off the main thread. */
@@ -4369,8 +5063,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     }
                     return;
                 }
-                if (note == null) card.away();
-                else card.note(note[0], note[1]);
+                previewSay(note);
                 cardView.play(got, Motion.light(), () -> cardSwish(true), () -> cardSwish(false), () -> previewDone(gen));
             });
         });
@@ -4380,6 +5073,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private void previewDone(int gen) {
         if (gen != previewGen) return;
         previewOn = false;
+        card.away();
         int from = previewFrom;
         previewFrom = -1;
         if (from < 0 || !started || covered || menu.open || editor.open || moving != 0) return;
@@ -4393,6 +5087,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private void previewStop(boolean menuBack) {
         if (!previewOn) return;
         int gen = ++previewGen;
+        if (previewWalk != null) previewWalk.stop();
+        previewWalk = null;
         posters.previewGone();
         endPoster();
         cardView.stop();
@@ -4442,6 +5138,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         } catch (RuntimeException e) {
             // never the board's own second: the classic card at the moment
             posters.gone();
+        }
+        try {
+            popTick(now);
+        } catch (RuntimeException e) {
+            // nor the pop-ups' picture: the Classic style at the moment
+            pops.gone();
         }
         try {
             statsRun.tick(now);
@@ -4728,6 +5430,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     }
 
     private void logoUp(boolean want) {
+        // (its try holds it up, whatever its switches say)
+        if (tryLogo) want = true;
         logo.setVisibility(want ? VISIBLE : INVISIBLE);
         // Event's extras go with the cover.
         extras.setVisibility(want ? VISIBLE : INVISIBLE);
@@ -4743,6 +5447,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         drop.gone();
         statsRun.gone();
         previewStop(false);
+        tryStop(false);
+        tryLogo = false;
         endPoster();
         cardView.stop();
         logoUp(false);
@@ -5374,6 +6080,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             previewStop(true);
             return true;
         }
+        // One of the menu's tries: away now, the menu back on its line.
+        if (tryOn) {
+            tryStop(true);
+            return true;
+        }
         if (centreOpen()) {
             closeCentre(true);
             return true;
@@ -5634,6 +6345,14 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 clock = Dark.line(0xFF3DDC84, 2.6f), pill = Dark.fill(0xFFFFFFFF);
         private final TextPaint titleP = Dark.text(23, 700, 0xFFFFFFFF), lineP = Dark.text(18, 500, 0xB3FFFFFF),
                 keyP = Dark.text(11, 800, 0xFF0E1222);
+        /**
+         * The bigger form (tell), for a note that must be read from the sofa while something plays under it (a preview's
+         * "Example: Inter v Milan"): everything BIG times the size, its line in full white, its rim in the accent.
+         */
+        private static final float BIG = 1.45f, BIG_MOST = 760f;
+        private final TextPaint bigTitleP = Dark.text(23 * BIG, 700, 0xFFFFFFFF), bigLineP = Dark.text(18 * BIG, 600, 0xFFFFFFFF);
+        private final Paint bigRim = Dark.line(Dark.ACCENT, 3f);
+        private boolean big;
         private final RectF r = new RectF(), k = new RectF();
         private final Runnable gone = this::away;
         private float w = Ui.f(W);
@@ -5646,6 +6365,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
         void ask(boolean second) {
             asking = true;
+            big = false;
             set("Sync the clock", "Press ", second ? " at the second half" : " at kick-off", true);
             h.removeCallbacks(gone);
             h.postDelayed(gone, CARD_WAIT_MS);
@@ -5653,6 +6373,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
         void note(String t, String l) {
             asking = false;
+            big = false;
             set(t, l, "", false);
             h.removeCallbacks(gone);
             if (moving == 0) h.postDelayed(gone, CARD_DONE_MS);
@@ -5661,20 +6382,31 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         /** A note that stays until the next one, or away (the card's preview while its poster is made). */
         void hold(String t, String l) {
             asking = false;
+            big = false;
             set(t, l, "", false);
             h.removeCallbacks(gone);
         }
 
-        /** Its words, fitted once: the card as wide as they need, W to MOST. */
+        /** A note in the bigger form, that stays until the next one, or away (what a preview is showing, while it plays). */
+        void tell(String t, String l) {
+            asking = false;
+            big = true;
+            set(t, l, "", false);
+            h.removeCallbacks(gone);
+        }
+
+        /** Its words, fitted once: the card as wide as they need, W to MOST (the bigger form's to BIG_MOST). */
         private void set(String t, String l, String a, boolean withKey) {
             key = withKey;
-            float pad = Ui.f(68 + 22), keyW = withKey ? Ui.f(36) : 0f;
-            float need = Math.max(titleP.measureText(t), lineP.measureText(l) + keyW + lineP.measureText(a)) + pad;
-            w = Math.max(Ui.f(W), Math.min(Ui.f(MOST), need));
+            float s = big ? BIG : 1f;
+            TextPaint tp = big ? bigTitleP : titleP, lp = big ? bigLineP : lineP;
+            float pad = Ui.f((68 + 22) * s), keyW = withKey ? Ui.f(36) : 0f;
+            float need = Math.max(tp.measureText(t), lp.measureText(l) + keyW + lp.measureText(a)) + pad;
+            w = Math.max(Ui.f(W * s), Math.min(Ui.f(big ? BIG_MOST : MOST), need));
             float room = w - pad;
-            title = TextFit.fit(t, titleP, room);
-            line = withKey ? l : TextFit.fit(l, lineP, room);
-            after = withKey ? TextFit.fit(a, lineP, Math.max(0f, room - lineP.measureText(l) - keyW)) : "";
+            title = TextFit.fit(t, tp, room);
+            line = withKey ? l : TextFit.fit(l, lp, room);
+            after = withKey ? TextFit.fit(a, lp, Math.max(0f, room - lp.measureText(l) - keyW)) : "";
             setVisibility(VISIBLE);
             invalidate();
         }
@@ -5686,8 +6418,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         }
 
         @Override protected void onDraw(Canvas c) {
-            float right = getWidth() - Ui.f(EDGE), top = Ui.f(EDGE), rad = Ui.f(RAD);
-            r.set(right - w, top, right, top + Ui.f(H));
+            float s = big ? BIG : 1f;
+            TextPaint titleP = big ? bigTitleP : this.titleP, lineP = big ? bigLineP : this.lineP;
+            Paint rim = big ? bigRim : this.rim;
+            float right = getWidth() - Ui.f(EDGE), top = Ui.f(EDGE), rad = Ui.f(RAD * s);
+            r.set(right - w, top, right, top + Ui.f(H * s));
             // the soft shadow: a few faint layers under it, lower and wider each time
             for (int i = 3; i >= 1; i--) {
                 shade.setColor((14 * (4 - i)) << 24);
@@ -5698,14 +6433,14 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             float in = rim.getStrokeWidth() / 2f;
             c.drawRoundRect(r.left + in, r.top + in, r.right - in, r.bottom - in, rad, rad, rim);
             // the clock: a ring and its two hands
-            float cx = r.left + Ui.f(38), cy = r.centerY(), cr = Ui.f(14);
+            float cx = r.left + Ui.f(38 * s), cy = r.centerY(), cr = Ui.f(14 * s);
             clock.setColor(asking ? 0xFF3DDC84 : Dark.ACCENT);
             c.drawCircle(cx, cy, cr, clock);
             c.drawLine(cx, cy, cx, cy - cr * 0.6f, clock);
             c.drawLine(cx, cy, cx + cr * 0.45f, cy, clock);
-            float tx = r.left + Ui.f(68);
-            OkKey.text(c, title, tx, r.top + Ui.f(34), titleP);
-            float base = r.top + Ui.f(62);
+            float tx = r.left + Ui.f(68 * s);
+            OkKey.text(c, title, tx, r.top + Ui.f(34 * s), titleP);
+            float base = r.top + Ui.f(62 * s);
             OkKey.text(c, line, tx, base, lineP);
             if (!key) return;
             // the remote's OK key, drawn
@@ -5918,6 +6653,9 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             m.preKick = BoardPrefs.preKick(c);
             m.reveal = BoardPrefs.cardReveal(c);
             m.cardMoment = previewSlot;
+            m.cardNote = previewSaid;
+            m.tryNote = tryNote;
+            m.tryNoteLine = tryNoteLine;
             m.predict = PicksStore.on(c);
             int d = InStep.delay(c, chKey);
             m.timing = d <= 0 ? "Live" : d + " s behind";
@@ -6026,8 +6764,12 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 case BoardMenu.M_HAND: stepHand(step); break;
                 case BoardMenu.M_LINEUPS: BoardPrefs.setLineupsOn(c, !BoardPrefs.lineupsOn(c)); break;
                 case BoardMenu.M_PREKICK: BoardPrefs.setPreKick(c, com.gathin.broadcast.PreKick.step(BoardPrefs.preKick(c), step)); break;
-                case BoardMenu.M_CARD_NOW: previewSlot = com.gathin.broadcast.FixturePosters.stepMoment(previewSlot, step); break;
+                case BoardMenu.M_CARD_NOW:
+                    previewSlot = com.gathin.broadcast.FixturePosters.stepMoment(previewSlot, step);
+                    previewSaid = "";
+                    break;
                 case BoardMenu.M_REVEAL:
+                    previewSaid = "";
                     BoardPrefs.setCardReveal(c, com.gathin.broadcast.FixturePosters.step(BoardPrefs.cardReveal(c), step));
                     // the classic card: nothing made ahead any more (another look: made again in it, FixturePosters.Run)
                     if (!com.gathin.broadcast.FixturePosters.poster(BoardPrefs.cardReveal(c))) posters.gone();
@@ -6165,6 +6907,11 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 previewCard(line);
                 return true;
             }
+            // A line that tries its choice over the picture (BoardMenu.tryOf): the real thing now, then the menu again.
+            if (BoardMenu.tryOf(line) != BoardMenu.T_NONE) {
+                tryPlay(line);
+                return true;
+            }
             // Choose a game: every game today, whatever the channel shows; the one picked pinned (GamePickerScreen).
             if (line == BoardMenu.M_HAND) {
                 menu.close();
@@ -6278,6 +7025,148 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         String gameId, slug, comp, home, away, homeFull, homeShort, awayFull, awayShort, homeId, awayId, goalLook;
         boolean crests;
         Bitmap homeCrest, awayCrest, compPic, compLight;
+        /** Goal animation's previews: each one's look, the board drawn this far into a home goal (-1: no goal). */
+        String[] goalLooks;
+        long goalAt = -1;
+    }
+
+    /** How far into its goal the board is drawn for Goal animation's previews: its moment well under way. */
+    static final long PREVIEW_GOAL_MS = 900L;
+
+    /** The small screens' pop-up kinds: none; out of the board; a strip on screen in the board's look; the broadcast
+     * lower third; the classic pop-up's bar; a page only OK can show; a live plate; a card poster; the card itself. */
+    static final int MAP_OFF = 0, MAP_OUT = 1, MAP_STRIP = 2, MAP_BROADCAST = 3, MAP_BAR = 4, MAP_PAGE = 5, MAP_PLATE = 6, MAP_POSTER = 7,
+            MAP_CARD = 8;
+
+    /** What a small-screen preview needs: the screen, the board where it stands, and for each of the three what pops up and where. */
+    private static final class MapSnap {
+        int sw, sh, dropW, dropH;
+        final Rect board = new Rect();
+        BoardSnap bs;
+        final int[] type = new int[3];
+        final String[] place = new String[3], style = new String[3];
+        final float[] factor = new float[3], scale = new float[3];
+        final Bitmap[] thumb = new Bitmap[3];
+        com.gathin.broadcast.BroadcastPop.Spec spec;
+        BoardBug.StripLook strip;
+        boolean sideLeft;
+    }
+
+    /** Pure: the small screen's pop-up kind for a kick-off and goal pop-up style. */
+    static int mapOf(String style) {
+        if (com.gathin.broadcast.PopLooks.OFF.equals(style)) return MAP_OFF;
+        if (com.gathin.broadcast.PosterPops.isPoster(style)) return MAP_POSTER;
+        if (com.gathin.broadcast.LivePopUpPlates.plateFor(style, com.gathin.broadcast.LivePopUpPlates.FOOTBALL) != null) return MAP_PLATE;
+        return com.gathin.broadcast.PopLooks.CLASSIC.equals(style) ? MAP_BAR : MAP_PAGE;
+    }
+
+    /** Pure: a poster look's name under its small picture: as it is, an example fixture's, or the look really shown in its place. */
+    static String thumbName(String words, String wanted, String made, boolean example, boolean tried) {
+        if (!tried) return words;
+        if (made == null || made.isEmpty()) return words + "  ·  no picture for it";
+        if (com.gathin.broadcast.PosterLooks.known(wanted) && !com.gathin.broadcast.PosterLooks.AUTO.equals(wanted) && !wanted.equals(made)) {
+            return words + "  ·  shows " + com.gathin.broadcast.FixturePosters.words(made);
+        }
+        return example ? words + "  ·  an example" : words;
+    }
+
+    /** The poster looks' small pictures for the menu's previews ({picture or null, the look made, "1" for an example}), the last few. */
+    final java.util.LinkedHashMap<String, Object[]> posterThumbs = new java.util.LinkedHashMap<>(8, 0.75f, true);
+    private final java.util.HashSet<String> thumbsMaking = new java.util.HashSet<>();
+    static final int THUMBS_MOST = 8;
+
+    /**
+     * A poster look's small picture for the menu (main thread): the one kept, else asked for now on the posters' thread
+     * (the match's own when the look can be made for it, else an example the artwork has, else the look it really gets)
+     * and null until it is in, when the previews are drawn again.
+     */
+    private Object[] posterThumb(String look) {
+        Game g = game;
+        String key = look + "|" + (g == null ? "" : g.id);
+        Object[] have = posterThumbs.get(key);
+        int sw = getWidth(), sh = getHeight();
+        if (have != null || thumbsMaking.contains(key) || Exec.inline || sw <= 0 || sh <= 0) return have;
+        thumbsMaking.add(key);
+        Context app = getContext().getApplicationContext();
+        com.gathin.broadcast.FixturePosters.Inputs mine = g == null ? null : posterInputs(g, look, true);
+        com.gathin.broadcast.PosterPreviews.Match picked = g == null ? null : previewMatch(g);
+        String channel = ch == null || ch.name == null ? "" : ch.name, logoUrl = ch == null || ch.logo == null ? "" : ch.logo;
+        int tall = Math.max(64, Ui.px(MenuPreviews.SCREEN_H));
+        com.gathin.broadcast.FixturePosters.worker().execute(() -> {
+            Object[] got = {null, "", ""};
+            try {
+                PosterShot shot = posterShot(app, look, picked, mine, channel, logoUrl, sw, sh, 1f);
+                if (shot != null) {
+                    Bitmap big = shot.still.picture;
+                    int w = Math.max(8, Math.round(tall * shot.still.aspect()));
+                    got = new Object[]{Bitmap.createScaledBitmap(big, w, tall, true), shot.still.look, shot.names != null ? "1" : ""};
+                    shot.still.recycle();
+                }
+            } catch (RuntimeException | OutOfMemoryError e) {
+                Exec.trouble(e);
+            }
+            Object[] made = got;
+            Exec.main(() -> {
+                thumbsMaking.remove(key);
+                posterThumbs.put(key, made);
+                java.util.Iterator<String> it = posterThumbs.keySet().iterator();
+                while (posterThumbs.size() > THUMBS_MOST && it.hasNext()) {
+                    it.next();
+                    it.remove();
+                }
+                if (menu.open && menu.previews != null) menu.previews.again();
+            });
+        });
+        return null;
+    }
+
+    /** A poster made for the menu (a try, a small picture): its picture, the example fixture's clubs (null: the match's own), what to say of it. */
+    private static final class PosterShot {
+        com.gathin.broadcast.PosterPops.Still still;
+        String[] names, note;
+    }
+
+    /**
+     * The posters' thread: the poster in look at the pop-up's size, as the card preview chooses: the match's own (mine,
+     * picked) when the look can be made for it, else a fixture the artwork has in that look (an example), else the look
+     * the match really gets; null when none can be made.
+     */
+    private static PosterShot posterShot(Context app, String look, com.gathin.broadcast.PosterPreviews.Match picked,
+            com.gathin.broadcast.FixturePosters.Inputs mine, String channel, String logoUrl, int sw, int sh, float scale) {
+        long now = System.currentTimeMillis();
+        com.gathin.broadcast.PosterArt.Manifest art = com.gathin.broadcast.PosterArt.shared(app).manifest(now);
+        com.gathin.broadcast.FixturePosters.World world = com.gathin.broadcast.FixturePosters.live(app);
+        List<com.gathin.broadcast.PosterPreviews.Try> plan = com.gathin.broadcast.PosterPreviews.plan(look, picked, new ArrayList<>(), art, now);
+        boolean free = !com.gathin.broadcast.PosterLooks.known(look) || com.gathin.broadcast.PosterLooks.AUTO.equals(look);
+        PosterShot out = new PosterShot();
+        com.gathin.broadcast.PosterPops.Still kept = null;
+        for (com.gathin.broadcast.PosterPreviews.Try t : plan) {
+            com.gathin.broadcast.FixturePosters.Inputs in = t.example() ? com.gathin.broadcast.PosterPreviews.inputs(t, look) : mine;
+            if (in == null) continue;
+            if (t.example()) {
+                in.channel = channel;
+                in.channelLogoUrl = logoUrl;
+            }
+            com.gathin.broadcast.PosterPops.Still st = com.gathin.broadcast.PosterPops.make(app, in, world, sw, sh, scale, false);
+            if (st == null) continue;
+            if (free || look.equals(st.look)) {
+                out.still = st;
+                out.names = t.example() ? com.gathin.broadcast.PosterPreviews.names(t) : null;
+                break;
+            }
+            // the match's own in the next look: kept in hand, shown if no picture in the look chosen is found
+            if (!t.example() && kept == null) kept = st;
+            else st.recycle();
+        }
+        if (out.still == null) {
+            out.still = kept;
+            kept = null;
+            if (out.still != null) out.note = com.gathin.broadcast.FixturePosters.previewNote(look, out.still.look);
+        } else if (out.names != null) {
+            out.note = com.gathin.broadcast.PosterPreviews.exampleNote(out.names[0], out.names[1]);
+        }
+        if (kept != null) kept.recycle();
+        return out.still == null ? null : out;
     }
 
     /** What a cover preview needs: the three looks (or styles), what the cover shows besides, the board's colours, its shape. */
@@ -6285,6 +7174,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         final String[] looks = new String[3];
         final int[] styles = new int[3];
         final com.gathin.broadcast.CoverLooks.Parts parts = new com.gathin.broadcast.CoverLooks.Parts();
+        /** The cover's details' previews: each one's own parts (null: the same for all three). */
+        com.gathin.broadcast.CoverLooks.Parts[] partsAt;
         BoardBug.StripLook strip;
         Channel ch;
         boolean live;
@@ -6311,6 +7202,21 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private final MenuPreviews.Painter menuPainter = new MenuPreviews.Painter() {
         @Override public Object snapshot(int kind, String[] names) {
             Context c = getContext();
+            // (the preview beside the line keeps off the board itself: where it stands now)
+            menu.avoid.set(boardRect);
+            if (MenuPreviews.screens(kind)) return mapSnap(kind, names);
+            if (kind == MenuPreviews.GOAL) {
+                // the board as it is, mid-goal, in each goal animation
+                BoardSnap s = boardNow();
+                String now = BoardPrefs.goalLook(c);
+                s.goalLooks = new String[3];
+                for (int i = 0; i < 3; i++) {
+                    s.goalLooks[i] = i == 1 ? now : com.gathin.broadcast.GoalLooks.next(now, i - 1, false);
+                    names[i] = com.gathin.broadcast.GoalLooks.name(s.goalLooks[i]);
+                }
+                s.goalAt = PREVIEW_GOAL_MS;
+                return s;
+            }
             if (kind == MenuPreviews.BOARD || kind == MenuPreviews.MINE) {
                 if (previewBug == null) previewBug = new BoardBug(c);
                 BoardSnap s = new BoardSnap();
@@ -6332,28 +7238,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                         names[i] = n < 0 ? "None (" + s.styles[i].label + ")" : all.get(n).name;
                     }
                 }
-                Game g = game;
-                BoardBug.Look l = bug.look();
-                s.look = g == null || l == null || l.home.isEmpty() ? sampleLook() : l;
-                if (g != null) {
-                    s.gameId = g.id;
-                    s.slug = g.slug;
-                    s.comp = boardComp(g);
-                    s.home = full(g.homeFull, g.homeName);
-                    s.away = full(g.awayFull, g.awayName);
-                    s.homeFull = g.homeFull;
-                    s.homeShort = g.homeName;
-                    s.awayFull = g.awayFull;
-                    s.awayShort = g.awayName;
-                    s.homeId = g.homeId;
-                    s.awayId = g.awayId;
-                    s.crests = g.homeLogo != null || g.awayLogo != null;
-                    s.homeCrest = crestHome;
-                    s.awayCrest = crestAway;
-                    s.compPic = compPic;
-                    s.compLight = bug.competitionLight();
-                }
-                s.goalLook = BoardPrefs.goalLook(c);
+                matchInto(s);
                 return s;
             }
             if (previewArt == null) previewArt = new CoverArt(c);
@@ -6361,9 +7246,38 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             logoParts(s.parts);
             String general = BoardPrefs.logoLook(c), here = BoardPrefs.logoLookHere(c, chKey);
             int style = BoardPrefs.logoStyle(c);
+            boolean detail = kind >= MenuPreviews.COVER_WHAT && kind <= MenuPreviews.COVER_GROUND;
+            if (detail) s.partsAt = new com.gathin.broadcast.CoverLooks.Parts[3];
+            String chName = ch == null ? "" : ch.name;
             for (int i = 0; i < 3; i++) {
                 int step = i - 1;
                 s.styles[i] = style;
+                if (detail) {
+                    // the cover as it is on this channel, with each choice of the detail the line sets
+                    com.gathin.broadcast.CoverLooks.Parts p = new com.gathin.broadcast.CoverLooks.Parts();
+                    logoParts(p);
+                    s.partsAt[i] = p;
+                    s.looks[i] = BoardPrefs.LEAVE.equals(here) ? general : here;
+                    if (kind == MenuPreviews.COVER_WHAT) {
+                        String now = BoardPrefs.logoWhat(c), v = step == 0 ? now : BoardPrefs.nextWhat(now, step);
+                        p.what = whatOn(v, game);
+                        names[i] = v.isEmpty() ? "Auto (" + p.what + ")" : v;
+                    } else if (kind == MenuPreviews.COVER_TAG) {
+                        String now = BoardPrefs.logoTag(c), v = step == 0 ? now : com.gathin.broadcast.CoverLooks.nextTag(now, step);
+                        p.tag = com.gathin.broadcast.CoverLooks.tagShown(v, chName);
+                        names[i] = com.gathin.broadcast.CoverLooks.tagWords(v, chName);
+                    } else if (kind == MenuPreviews.COVER_GROUND) {
+                        int now = BoardPrefs.logoGround(c), v = step == 0 ? now : BoardPrefs.nextGround(now, step);
+                        p.ground = v;
+                        names[i] = com.gathin.broadcast.CoverLooks.groundWords(v);
+                    } else {
+                        // two choices: the one now, and the other once
+                        boolean only = step == 0 ? p.nameOnly : !p.nameOnly;
+                        p.nameOnly = only;
+                        names[i] = step < 0 ? "" : only ? "General" : "Sports";
+                    }
+                    continue;
+                }
                 if (kind == MenuPreviews.LOGO) {
                     s.looks[i] = BoardPrefs.nextLogoLook(general, step);
                     names[i] = BoardPrefs.logoLookWords(s.looks[i]);
@@ -6398,29 +7312,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 BoardSnap s = (BoardSnap) snap;
                 BoardBug b = previewBug;
                 int i = step + 1;
-                if (s.specs[i] != null) b.custom(s.specs[i]);
-                else {
-                    b.custom(null);
-                    b.style(s.styles[i]);
-                }
-                if (s.gameId != null) {
-                    b.game(s.gameId);
-                    b.competition(s.slug, s.comp);
-                    b.names(s.home, s.away);
-                    b.clubNames(s.homeFull, s.homeShort, s.awayFull, s.awayShort);
-                    b.teams(s.homeId, s.awayId);
-                    b.crests(s.crests);
-                    b.images(s.homeCrest, s.awayCrest, s.compPic);
-                    if (s.compLight != null) b.competitionLight(s.compLight);
-                } else {
-                    b.competition(null, null);
-                    b.names("Home", "Away");
-                    b.crests(false);
-                    b.images(null, null, null);
-                }
-                b.goalLook(s.goalLook);
-                b.set(s.look);
-                b.shownAt(1f);
+                dress(b, s, i);
                 // as big as fits, at its own shape (as placeOf sizes it over the picture)
                 float tall = b.tall();
                 int bh = Math.max(8, Math.round(hh * 0.9f));
@@ -6437,17 +7329,349 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 cv.restoreToCount(saved);
                 return;
             }
+            if (snap instanceof MapSnap) {
+                paintMap(cv, w, hh, step + 1, (MapSnap) snap);
+                return;
+            }
             LogoSnap s = (LogoSnap) snap;
             int i = step + 1;
             if (BoardPrefs.LEAVE.equals(s.looks[i])) return;
             float cw = Math.min(w * 0.94f, hh * 0.92f * s.aspect), ch2 = cw / s.aspect;
-            s.parts.style = s.styles[i];
+            com.gathin.broadcast.CoverLooks.Parts parts = s.partsAt != null ? s.partsAt[i] : s.parts;
+            parts.style = s.styles[i];
             int saved = cv.save();
             cv.translate((w - cw) / 2f, (hh - ch2) / 2f);
-            previewArt.draw(cv, cw, ch2, s.looks[i], s.strip, s.ch, s.edge, s.live, false, menu.previews::again, s.parts);
+            previewArt.draw(cv, cw, ch2, s.looks[i], s.strip, s.ch, s.edge, s.live, false, menu.previews::again, parts);
             cv.restoreToCount(saved);
         }
     };
+
+    /** The worker's thread: the previews' board dressed as its i-th preview (the look or saved board, the match, the goal). */
+    private static void dress(BoardBug b, BoardSnap s, int i) {
+        if (s.specs[i] != null) b.custom(s.specs[i]);
+        else {
+            b.custom(null);
+            b.style(s.styles[i]);
+        }
+        if (s.gameId != null) {
+            b.game(s.gameId);
+            b.competition(s.slug, s.comp);
+            b.names(s.home, s.away);
+            b.clubNames(s.homeFull, s.homeShort, s.awayFull, s.awayShort);
+            b.teams(s.homeId, s.awayId);
+            b.crests(s.crests);
+            b.images(s.homeCrest, s.awayCrest, s.compPic);
+            if (s.compLight != null) b.competitionLight(s.compLight);
+        } else {
+            b.competition(null, null);
+            b.names("Home", "Away");
+            b.crests(false);
+            b.images(null, null, null);
+        }
+        b.goalLook(s.goalLooks != null ? s.goalLooks[i] : s.goalLook);
+        b.set(s.look);
+        b.shownAt(1f);
+        // (the one board draws every preview: a goal only where it is asked for)
+        b.goalNow(s.goalAt >= 0 ? 1 : -1, s.goalAt);
+    }
+
+    /** The match as the previews' board shows it (main thread): the game on the channel, else a made-up one. */
+    private void matchInto(BoardSnap s) {
+        Game g = game;
+        BoardBug.Look l = bug.look();
+        s.look = g == null || l == null || l.home.isEmpty() ? sampleLook() : l;
+        if (g != null) {
+            s.gameId = g.id;
+            s.slug = g.slug;
+            s.comp = boardComp(g);
+            s.home = full(g.homeFull, g.homeName);
+            s.away = full(g.awayFull, g.awayName);
+            s.homeFull = g.homeFull;
+            s.homeShort = g.homeName;
+            s.awayFull = g.awayFull;
+            s.awayShort = g.awayName;
+            s.homeId = g.homeId;
+            s.awayId = g.awayId;
+            s.crests = g.homeLogo != null || g.awayLogo != null;
+            s.homeCrest = crestHome;
+            s.awayCrest = crestAway;
+            s.compPic = compPic;
+            s.compLight = bug.competitionLight();
+        }
+        s.goalLook = BoardPrefs.goalLook(getContext());
+    }
+
+    /** The board as it is now, for a preview that only shows it (all three the same). */
+    private BoardSnap boardNow() {
+        if (previewBug == null) previewBug = new BoardBug(getContext());
+        BoardSnap s = new BoardSnap();
+        for (int i = 0; i < 3; i++) {
+            s.styles[i] = BoardPrefs.style(getContext());
+            s.specs[i] = shownCustom;
+        }
+        matchInto(s);
+        return s;
+    }
+
+    /** A small-screen preview's three (main thread): what each of the line's choices pops up, and where. */
+    private MapSnap mapSnap(int kind, String[] names) {
+        Context c = getContext();
+        MapSnap s = new MapSnap();
+        s.sw = getWidth() > 0 ? getWidth() : 1920;
+        s.sh = getHeight() > 0 ? getHeight() : 1080;
+        s.board.set(boardRect);
+        s.bs = boardNow();
+        s.strip = bug.stripLook();
+        s.sideLeft = sideLeft;
+        boolean top = boardAtTop();
+        String mode = BoardPrefs.notifyMode(c), place = BoardPrefs.notifyPlace(c, top), size = BoardPrefs.notifySize(c),
+                look = BoardPrefs.notifyLook(c);
+        s.dropH = dropHeight(Math.max(8, boardRect.height()));
+        s.dropW = Math.min(popRoom(), Math.round(s.dropH * 7.5f));
+        int onScreen = com.gathin.broadcast.PopUps.broadcast(look) ? MAP_BROADCAST : MAP_STRIP;
+        for (int i = 0; i < 3; i++) {
+            int step = i - 1;
+            s.place[i] = place;
+            s.factor[i] = com.gathin.broadcast.BroadcastPop.sizeFactor(size);
+            s.scale[i] = com.gathin.broadcast.PopUps.scale(size);
+            s.type[i] = onScreen;
+            switch (kind) {
+                case MenuPreviews.NOTIFY: {
+                    String m = step == 0 ? mode : com.gathin.broadcast.PopUps.step(com.gathin.broadcast.PopUps.MODES, mode, 1);
+                    if (!com.gathin.broadcast.PopUps.onScreen(m)) s.type[i] = MAP_OUT;
+                    names[i] = com.gathin.broadcast.PopUps.modeWords(m);
+                    break;
+                }
+                case MenuPreviews.PLACE:
+                    if (step != 0) s.place[i] = com.gathin.broadcast.PopUps.step(com.gathin.broadcast.PopUps.places(top), place, step);
+                    names[i] = com.gathin.broadcast.PopUps.placeWords(s.place[i]);
+                    break;
+                case MenuPreviews.SIZE: {
+                    String z = step == 0 ? size : com.gathin.broadcast.PopUps.step(com.gathin.broadcast.PopUps.SIZES, size, step);
+                    s.factor[i] = com.gathin.broadcast.BroadcastPop.sizeFactor(z);
+                    s.scale[i] = com.gathin.broadcast.PopUps.scale(z);
+                    names[i] = com.gathin.broadcast.PopUps.sizeWords(z);
+                    break;
+                }
+                case MenuPreviews.NOTIFY_LOOK: {
+                    String l = step == 0 ? look : com.gathin.broadcast.PopUps.step(com.gathin.broadcast.PopUps.LOOKS, look, 1);
+                    s.type[i] = com.gathin.broadcast.PopUps.broadcast(l) ? MAP_BROADCAST : MAP_STRIP;
+                    names[i] = com.gathin.broadcast.PopUps.lookWords(l);
+                    break;
+                }
+                case MenuPreviews.POPUP: {
+                    String now = BoardPrefs.popupStyle(c), st = step == 0 ? now : BoardPrefs.nextPopup(now, step);
+                    s.style[i] = st;
+                    s.type[i] = mapOf(st);
+                    s.scale[i] = com.gathin.broadcast.PosterPops.scale(size);
+                    names[i] = BoardPrefs.popupWords(st);
+                    if (s.type[i] == MAP_POSTER) names[i] = thumbInto(s, i, com.gathin.broadcast.PosterPops.look(st), names[i]);
+                    break;
+                }
+                default: {
+                    String now = BoardPrefs.cardReveal(c), md = step == 0 ? now : com.gathin.broadcast.FixturePosters.step(now, step);
+                    s.style[i] = md;
+                    names[i] = com.gathin.broadcast.FixturePosters.words(md);
+                    if (com.gathin.broadcast.FixturePosters.CLASSIC.equals(md)) s.type[i] = MAP_PAGE;
+                    else {
+                        s.type[i] = MAP_CARD;
+                        names[i] = thumbInto(s, i, md, names[i]);
+                    }
+                    break;
+                }
+            }
+        }
+        // a line of two choices: the one now, and the other once
+        if (kind == MenuPreviews.NOTIFY || kind == MenuPreviews.NOTIFY_LOOK) names[0] = "";
+        boolean lower = false;
+        for (int i = 0; i < 3; i++) lower |= s.type[i] == MAP_BROADCAST && names[i] != null && !names[i].isEmpty();
+        if (lower) {
+            // the sample goal's lower third, as the pop-ups read it (rendered on the worker's thread, for this screen)
+            BoardDrop.Drop d = own("GOAL", GOAL);
+            d.side = 1;
+            d.line = TrySamples.SCORER + " 67'";
+            d.title = d.line;
+            d.gameId = TrySamples.GAME_ID;
+            try {
+                com.gathin.broadcast.LowerThird.Note n = notes.note(d);
+                s.spec = n == null ? null : com.gathin.broadcast.BroadcastPop.of(n);
+            } catch (RuntimeException e) {
+                Exec.trouble(e);
+            }
+        }
+        return s;
+    }
+
+    /** A poster look's small picture into the i-th of s (asked for when it is not in yet); its name as it then reads. */
+    private String thumbInto(MapSnap s, int i, String look, String words) {
+        Object[] t = posterThumb(look);
+        if (t == null) return words;
+        s.thumb[i] = (Bitmap) t[0];
+        return thumbName(words, look, (String) t[1], "1".equals(t[2]), true);
+    }
+
+    /** The small screens' own paints and shapes (the worker's thread only). */
+    private final Paint mapP = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final TextPaint mapT = Dark.text(40, Type.SEMIBOLD, 0xFFFFFFFF);
+    private final RectF mapR = new RectF();
+
+    /** The worker's thread: the i-th small screen: the picture, the board where it stands, what pops up and where (screen pixels, scaled). */
+    private void paintMap(Canvas cv, int w, int hh, int i, MapSnap s) {
+        Context c = getContext();
+        float k = Math.min(w / (float) s.sw, hh / (float) s.sh), ox = (w - s.sw * k) / 2f, oy = (hh - s.sh * k) / 2f;
+        Paint p = mapP;
+        TextPaint tp = mapT;
+        int type = s.type[i], sw = s.sw, sh = s.sh;
+        Rect b = s.board;
+        // the picture: a dark ground, a paler band low down as a pitch would be, a thin edge
+        mapR.set(ox, oy, ox + sw * k, oy + sh * k);
+        int saved = cv.save();
+        cv.clipRect(mapR);
+        cv.translate(ox, oy);
+        cv.scale(k, k);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF15222C);
+        cv.drawRect(0, 0, sw, sh, p);
+        p.setColor(0xFF1D3A33);
+        cv.drawRect(0, sh * 0.56f, sw, sh, p);
+        if (type != MAP_CARD && s.bs != null && !b.isEmpty()) {
+            dress(previewBug, s.bs, i);
+            previewBug.layout(0, 0, b.width(), b.height());
+            int at = cv.save();
+            cv.translate(b.left, b.top);
+            previewBug.draw(cv);
+            cv.restoreToCount(at);
+        }
+        tp.setTextSize(sh * 0.062f);
+        tp.setColor(0xFFFFFFFF);
+        switch (type) {
+            case MAP_OUT: {
+                float x = s.sideLeft ? b.left - s.dropW : b.right;
+                paintStrip(cv, s, x, b.top, s.dropW, s.dropH);
+                break;
+            }
+            case MAP_BROADCAST: {
+                com.gathin.broadcast.BroadcastPop.Frames f = s.spec == null ? null
+                        : com.gathin.broadcast.BroadcastPop.render(c, s.spec, sw, sh, s.factor[i]);
+                if (f != null && f.usable()) {
+                    int[] at = com.gathin.broadcast.PopUps.at(s.place[i], sw, sh, b.left, b.top, b.width(), b.height(), f.width, f.height);
+                    if (at != null) {
+                        int in = cv.save();
+                        cv.translate(at[0], at[1]);
+                        com.gathin.broadcast.BroadcastPop.draw(cv, f, 1f);
+                        cv.restoreToCount(in);
+                    }
+                    f.recycle();
+                    break;
+                }
+                if (f != null) f.recycle();
+            }
+            // fall through: the lower third can't be drawn just now: the strip where it would be
+            case MAP_STRIP: {
+                int pw = Math.round(s.dropW * s.scale[i]), ph = Math.round(s.dropH * s.scale[i]);
+                int[] at = com.gathin.broadcast.PopUps.at(s.place[i], sw, sh, b.left, b.top, b.width(), b.height(), pw, ph);
+                if (at != null) paintStrip(cv, s, at[0], at[1], pw, ph);
+                break;
+            }
+            case MAP_BAR: {
+                // the classic pop-up's bar where its page draws it (kickoff.js: its 1920 x 1080 stage, centred)
+                float ks = Math.min(sw / 1920f, sh / 1080f), bx = (sw - 1920f * ks) / 2f, by = (sh - 1080f * ks) / 2f;
+                mapR.set(bx + 411f * ks, by + 824f * ks, bx + 1509f * ks, by + 1012f * ks);
+                plate(cv, mapR, "Home v Away", tp, p);
+                break;
+            }
+            case MAP_PLATE: {
+                int[] size = com.gathin.broadcast.LivePopUpPlates.size(s.style[i], sw, sh, false);
+                int[] at = size[0] <= 0 ? null
+                        : com.gathin.broadcast.LivePopUpPlates.place(s.place[i], sw, sh, b.left, b.top, b.width(), b.height(), size[0], size[1]);
+                if (at != null) {
+                    mapR.set(at[0], at[1], at[0] + size[0], at[1] + size[1]);
+                    plate(cv, mapR, "Home v Away", tp, p);
+                }
+                break;
+            }
+            case MAP_POSTER: {
+                Bitmap t = s.thumb[i];
+                float aspect = t != null && !t.isRecycled() ? t.getWidth() / (float) Math.max(1, t.getHeight()) : 0.5f;
+                int[] box = com.gathin.broadcast.PosterPops.fit(s.place[i], aspect, sw, sh, b.left, b.top, b.width(), b.height(), s.scale[i], false);
+                if (box == null) break;
+                mapR.set(box[0], box[1], box[0] + box[2], box[1] + box[3]);
+                p.setColor(0xFF0E1222);
+                cv.drawRoundRect(mapR, box[2] * 0.05f, box[2] * 0.05f, p);
+                mapR.bottom -= box[4];
+                if (t != null && !t.isRecycled()) cv.drawBitmap(t, null, mapR, p);
+                p.setColor(Dark.ACCENT);
+                cv.drawRect(mapR.left, mapR.bottom, mapR.right, mapR.bottom + Math.max(2f, box[4] * 0.06f), p);
+                break;
+            }
+            case MAP_CARD: {
+                // the card: over the whole picture, dimmed; the look's poster in its tall form
+                Bitmap t = s.thumb[i];
+                p.setColor(0xB3000000);
+                cv.drawRect(0, 0, sw, sh, p);
+                float th = sh * 0.94f, tw = t != null && !t.isRecycled() ? th * t.getWidth() / Math.max(1, t.getHeight()) : th * 0.5f;
+                mapR.set((sw - tw) / 2f, (sh - th) / 2f, (sw + tw) / 2f, (sh + th) / 2f);
+                if (t != null && !t.isRecycled()) cv.drawBitmap(t, null, mapR, p);
+                else {
+                    p.setColor(0xFF1B2433);
+                    cv.drawRoundRect(mapR, tw * 0.05f, tw * 0.05f, p);
+                }
+                break;
+            }
+            case MAP_PAGE:
+                words(cv, "Try it to see this one", sw / 2f, sh * 0.5f, tp);
+                break;
+            default:
+                words(cv, "Off", sw / 2f, sh * 0.5f, tp);
+                break;
+        }
+        cv.restoreToCount(saved);
+        // its edge
+        mapR.set(ox + 1f, oy + 1f, ox + sw * k - 1f, oy + sh * k - 1f);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2f);
+        p.setColor(0x4DFFFFFF);
+        cv.drawRect(mapR, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    /** A pop-up's strip in the board's look, with the sample goal: its chip, the scorer and the minute. */
+    private void paintStrip(Canvas cv, MapSnap s, float x, float y, float w, float h) {
+        Paint p = mapP;
+        TextPaint tp = mapT;
+        mapR.set(x, y, x + w, y + h);
+        p.setColor(s.strip.ground | 0xFF000000);
+        cv.drawRoundRect(mapR, h * 0.16f, h * 0.16f, p);
+        float pad = h * 0.16f, cw = h * 1.5f;
+        mapR.set(x + pad, y + h * 0.22f, x + pad + cw, y + h * 0.78f);
+        p.setColor(GOAL);
+        cv.drawRoundRect(mapR, h * 0.1f, h * 0.1f, p);
+        tp.setTextSize(h * 0.34f);
+        tp.setColor(0xFF06210F);
+        words(cv, "GOAL", mapR.centerX(), mapR.centerY(), tp);
+        tp.setColor(s.strip.ink);
+        tp.setTextSize(h * 0.36f);
+        String who = TrySamples.SCORER + " 67'";
+        float tx = mapR.right + pad, room = x + w - pad - tx;
+        if (tp.measureText(who) > room) tp.setTextSize(tp.getTextSize() * Math.max(0.5f, room / tp.measureText(who)));
+        cv.drawText(who, tx, y + h / 2f - (tp.ascent() + tp.descent()) / 2f, tp);
+        tp.setColor(0xFFFFFFFF);
+    }
+
+    /** A dark plate with a line across it and words in its middle: a pop-up shown by where it is and how big. */
+    private static void plate(Canvas cv, RectF r, String say, TextPaint tp, Paint p) {
+        p.setColor(0xF2101828);
+        cv.drawRoundRect(r, r.height() * 0.12f, r.height() * 0.12f, p);
+        p.setColor(Dark.ACCENT);
+        cv.drawRect(r.left + r.height() * 0.12f, r.bottom - r.height() * 0.1f, r.right - r.height() * 0.12f, r.bottom - r.height() * 0.06f, p);
+        tp.setTextSize(Math.min(r.height() * 0.4f, r.width() * 0.09f));
+        words(cv, say, r.centerX(), r.centerY() - r.height() * 0.06f, tp);
+    }
+
+    /** Words centred on a point. */
+    private static void words(Canvas cv, String say, float cx, float cy, TextPaint tp) {
+        cv.drawText(say, cx - tp.measureText(say) / 2f, cy - (tp.ascent() + tp.descent()) / 2f, tp);
+    }
 
     /** Timing: the board (its clock, its score and its alerts) a step later (1) or sooner (-1), as the launcher's. */
     private void timing(int step) {

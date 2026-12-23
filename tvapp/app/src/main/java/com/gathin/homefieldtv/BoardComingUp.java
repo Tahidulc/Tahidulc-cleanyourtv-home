@@ -55,6 +55,8 @@ final class BoardComingUp {
     private final Host host;
     private final ComingUp.Gate gate = new ComingUp.Gate();
     private boolean reading;
+    /** The menu's try up now: what to do when it has gone (once). */
+    private Runnable tried;
 
     BoardComingUp(TvActivity tv, Host host) {
         this.tv = tv;
@@ -73,7 +75,10 @@ final class BoardComingUp {
             }
 
             @Override public void closed() {
-                // nothing to put back: the board's own moments carry on as they were
+                // nothing to put back: the board's own moments carry on as they were (the menu's try: the menu again)
+                Runnable after = tried;
+                tried = null;
+                if (after != null) after.run();
             }
         });
         collage = new ComingUpCollageView(tv, true);
@@ -189,6 +194,53 @@ final class BoardComingUp {
                 }
             });
         });
+    }
+
+    /**
+     * The menu's try ("Coming up look", OK): the panels up now in the look chosen, read as at their moments but whatever
+     * the time, and not counted as the match's own (those still come). none: nothing to show (no games coming up on the
+     * family's channels, or the screen no longer plain); closed: it has been and gone.
+     */
+    void tryNow(Runnable none, Runnable closed) {
+        if (reading || busy()) {
+            none.run();
+            return;
+        }
+        look(BoardPrefs.comingUpLook(tv));
+        view.setSound(BoardPrefs.swishOn(tv));
+        view.setPopSound(BoardPrefs.popSound(tv));
+        view.setStill(Motion.light());
+        reading = true;
+        Game g = host.game();
+        Channel playing = host.playing();
+        java.util.Set<String> watched = g == null ? Collections.<String>emptySet() : Collections.singleton(SportsData.FOOTBALL + ":" + g.id);
+        boolean poster = view.posterLook(), collageLook = view.collageLook();
+        String look = view.look();
+        float k = view.panelK();
+        Exec.io(() -> {
+            List<ComingUp.Panel> all;
+            try {
+                all = ComingUpTv.load(tv, playing);
+            } catch (RuntimeException e) {
+                all = Collections.emptyList();
+            }
+            List<ComingUp.Panel> pick = ComingUp.pick(poster ? ComingUpPhotos.withPhotos(all) : all, watched, System.currentTimeMillis(), ComingUp.MAX);
+            if (poster && !pick.isEmpty()) ComingUpPhotos.warm(pick, pick.size(), k, ComingUpArt.RING * k);
+            if (collageLook && !pick.isEmpty()) com.gathin.broadcast.ComingUpCollages.warm(tv, pick, ComingUp.ACROSS, k, look);
+            Exec.main(() -> {
+                reading = false;
+                if (pick.isEmpty() || !host.clear() || busy() || !view.show(pick)) {
+                    none.run();
+                    return;
+                }
+                tried = closed;
+            });
+        });
+    }
+
+    /** The try let go (the menu took it away, or something real came): what was to follow it does not. */
+    void tryOver() {
+        tried = null;
     }
 
     /** Up (or going): the rest of the board's moments wait. */
