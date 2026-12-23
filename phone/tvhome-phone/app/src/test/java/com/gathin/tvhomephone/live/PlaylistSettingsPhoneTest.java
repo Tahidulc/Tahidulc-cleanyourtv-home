@@ -58,7 +58,7 @@ import java.util.List;
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
-@Config(sdk = 34)
+@Config(sdk = 34, qualifiers = "w360dp-h780dp-xxhdpi")
 public class PlaylistSettingsPhoneTest {
     private static final long DAY = 86_400_000L;
     private static final String USER = "harbourfamily", PASS = "s3cret-Pass", WRONG = "wr0ng-Pass", NEXT = "harbour2027";
@@ -244,6 +244,11 @@ public class PlaylistSettingsPhoneTest {
         Sources.Entry b = Sources.put(c, null, "Riverside", xtream("riverside4", "an0ther-Pass"));
         Sources.Entry m = Sources.put(c, null, "Weekend lists", new Source(Source.M3U,
                 http.base() + "/get.php?username=weekend&password=made-up&type=m3u_plus", "", "", "", ""));
+        // All three answer, so the page's own first read finds nothing wrong.
+        serve(USER, PASS, 1, 4);
+        serve("riverside4", "an0ther-Pass", 1, 3);
+        http.put("/get.php?username=weekend&password=made-up&type=m3u_plus", b("#EXTM3U\n#EXTINF:-1 tvg-id=\"weekend1.uk\" "
+                + "group-title=\"Films\",Weekend 1\nhttp://stream.invalid/weekend1.ts\n"), "audio/x-mpegurl", true);
         Sources.Entry[] f = {a, b, m};
         states(f);
         return f;
@@ -513,9 +518,12 @@ public class PlaylistSettingsPhoneTest {
     @Test public void theNoticeInTheAppHasEditOnIt() throws Exception {
         Sources.Entry[] f = family();
         FragmentActivity a = quietPage();
+        set(PlaylistNotices.class, "front", a);
         states(f);
         PlaylistStatus.told(c, f[2].id);
-        set(PlaylistNotices.class, "front", a);
+        // As a refresh ends: the page draws its cards again, and what is due is told (here at once, were it not already).
+        told();
+        idle(10);
         PlaylistNotices.tell(c, PlaylistNotices.due(c, now));
         idle(30);
         View root = root(a);

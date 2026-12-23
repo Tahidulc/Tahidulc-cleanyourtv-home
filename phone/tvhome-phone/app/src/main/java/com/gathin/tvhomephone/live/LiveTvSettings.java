@@ -181,6 +181,7 @@ public final class LiveTvSettings {
         col.addView(actions);
         // Remove everything on a line of its own, so the row fits a narrow phone.
         LinearLayout second = new LinearLayout(c);
+        second.setGravity(Gravity.CENTER_VERTICAL);
         second.setPadding(0, Ui.dp(c, 6), 0, 0);
         MaterialButton removeAll = button(c, R.string.live_remove_all, false);
         // Change order (with two or more): the playlists dragged into the family's order (PlaylistOrderSheet).
@@ -466,7 +467,8 @@ public final class LiveTvSettings {
         String line = used ? PlaylistStatus.line(kept, now) : "";
         if (!line.isEmpty()) {
             boolean wrong = kept.troubled();
-            TextView st = Ui.text(c, line, 13, wrong ? AMBER : Ui.SOFT, wrong);
+            // Its two halves on a line each: a narrow card would break them mid-way.
+            TextView st = Ui.text(c, line.replace("  ·  ", "\n"), 13, wrong ? AMBER : Ui.SOFT, wrong);
             st.setPadding(0, Ui.dp(c, 2), 0, 0);
             if (wrong) st.setOnClickListener(v -> edit.run());
             st.setTag("status:" + e.id);
