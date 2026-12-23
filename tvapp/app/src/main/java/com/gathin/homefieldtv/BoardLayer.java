@@ -4761,39 +4761,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             Bitmap made = null;
             String[] note = null;
             try {
-                long now = System.currentTimeMillis();
-                com.gathin.broadcast.PosterArt.Manifest art = com.gathin.broadcast.PosterArt.shared(app).manifest(now);
-                com.gathin.broadcast.FixturePosters.World world = com.gathin.broadcast.FixturePosters.live(app);
-                List<com.gathin.broadcast.PosterPreviews.Try> plan = com.gathin.broadcast.PosterPreviews.plan(look, picked, new ArrayList<>(), art, now);
-                com.gathin.broadcast.PosterPops.Still kept = null, got = null;
-                String[] names = null;
-                boolean free = !com.gathin.broadcast.PosterLooks.known(look) || com.gathin.broadcast.PosterLooks.AUTO.equals(look);
-                for (com.gathin.broadcast.PosterPreviews.Try t : plan) {
-                    com.gathin.broadcast.FixturePosters.Inputs in = t.example() ? com.gathin.broadcast.PosterPreviews.inputs(t, look) : mine;
-                    if (in == null) continue;
-                    if (t.example()) {
-                        in.channel = channel;
-                        in.channelLogoUrl = logoUrl;
-                    }
-                    com.gathin.broadcast.PosterPops.Still st = com.gathin.broadcast.PosterPops.make(app, in, world, sw, sh, scale, false);
-                    if (st == null) continue;
-                    if (free || look.equals(st.look)) {
-                        got = st;
-                        names = t.example() ? com.gathin.broadcast.PosterPreviews.names(t) : null;
-                        break;
-                    }
-                    // the match's own in the next look: kept in hand, shown if no picture in the look chosen is found
-                    if (!t.example() && kept == null) kept = st;
-                    else st.recycle();
-                }
-                if (got == null) {
-                    got = kept;
-                    kept = null;
-                    if (got != null) note = com.gathin.broadcast.FixturePosters.previewNote(look, got.look);
-                } else if (names != null) {
-                    note = com.gathin.broadcast.PosterPreviews.exampleNote(names[0], names[1]);
-                }
-                if (kept != null) kept.recycle();
+                PosterShot shot = posterShot(app, look, picked, mine, channel, logoUrl, sw, sh, scale);
+                com.gathin.broadcast.PosterPops.Still got = shot == null ? null : shot.still;
+                String[] names = shot == null ? null : shot.names;
+                if (shot != null) note = shot.note;
                 if (got != null) {
                     int[] box = com.gathin.broadcast.PosterPops.fit(place, got.aspect(), sw, sh, board.left, board.top, board.width(), board.height(), scale, false);
                     boolean example = names != null;
@@ -7054,6 +7025,148 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         String gameId, slug, comp, home, away, homeFull, homeShort, awayFull, awayShort, homeId, awayId, goalLook;
         boolean crests;
         Bitmap homeCrest, awayCrest, compPic, compLight;
+        /** Goal animation's previews: each one's look, the board drawn this far into a home goal (-1: no goal). */
+        String[] goalLooks;
+        long goalAt = -1;
+    }
+
+    /** How far into its goal the board is drawn for Goal animation's previews: its moment well under way. */
+    static final long PREVIEW_GOAL_MS = 900L;
+
+    /** The small screens' pop-up kinds: none; out of the board; a strip on screen in the board's look; the broadcast
+     * lower third; the classic pop-up's bar; a page only OK can show; a live plate; a card poster; the card itself. */
+    static final int MAP_OFF = 0, MAP_OUT = 1, MAP_STRIP = 2, MAP_BROADCAST = 3, MAP_BAR = 4, MAP_PAGE = 5, MAP_PLATE = 6, MAP_POSTER = 7,
+            MAP_CARD = 8;
+
+    /** What a small-screen preview needs: the screen, the board where it stands, and for each of the three what pops up and where. */
+    private static final class MapSnap {
+        int sw, sh, dropW, dropH;
+        final Rect board = new Rect();
+        BoardSnap bs;
+        final int[] type = new int[3];
+        final String[] place = new String[3], style = new String[3];
+        final float[] factor = new float[3], scale = new float[3];
+        final Bitmap[] thumb = new Bitmap[3];
+        com.gathin.broadcast.BroadcastPop.Spec spec;
+        BoardBug.StripLook strip;
+        boolean sideLeft;
+    }
+
+    /** Pure: the small screen's pop-up kind for a kick-off and goal pop-up style. */
+    static int mapOf(String style) {
+        if (com.gathin.broadcast.PopLooks.OFF.equals(style)) return MAP_OFF;
+        if (com.gathin.broadcast.PosterPops.isPoster(style)) return MAP_POSTER;
+        if (com.gathin.broadcast.LivePopUpPlates.plateFor(style, com.gathin.broadcast.LivePopUpPlates.FOOTBALL) != null) return MAP_PLATE;
+        return com.gathin.broadcast.PopLooks.CLASSIC.equals(style) ? MAP_BAR : MAP_PAGE;
+    }
+
+    /** Pure: a poster look's name under its small picture: as it is, an example fixture's, or the look really shown in its place. */
+    static String thumbName(String words, String wanted, String made, boolean example, boolean tried) {
+        if (!tried) return words;
+        if (made == null || made.isEmpty()) return words + "  ·  no picture for it";
+        if (com.gathin.broadcast.PosterLooks.known(wanted) && !com.gathin.broadcast.PosterLooks.AUTO.equals(wanted) && !wanted.equals(made)) {
+            return words + "  ·  shows " + com.gathin.broadcast.FixturePosters.words(made);
+        }
+        return example ? words + "  ·  an example" : words;
+    }
+
+    /** The poster looks' small pictures for the menu's previews ({picture or null, the look made, "1" for an example}), the last few. */
+    final java.util.LinkedHashMap<String, Object[]> posterThumbs = new java.util.LinkedHashMap<>(8, 0.75f, true);
+    private final java.util.HashSet<String> thumbsMaking = new java.util.HashSet<>();
+    static final int THUMBS_MOST = 8;
+
+    /**
+     * A poster look's small picture for the menu (main thread): the one kept, else asked for now on the posters' thread
+     * (the match's own when the look can be made for it, else an example the artwork has, else the look it really gets)
+     * and null until it is in, when the previews are drawn again.
+     */
+    private Object[] posterThumb(String look) {
+        Game g = game;
+        String key = look + "|" + (g == null ? "" : g.id);
+        Object[] have = posterThumbs.get(key);
+        int sw = getWidth(), sh = getHeight();
+        if (have != null || thumbsMaking.contains(key) || Exec.inline || sw <= 0 || sh <= 0) return have;
+        thumbsMaking.add(key);
+        Context app = getContext().getApplicationContext();
+        com.gathin.broadcast.FixturePosters.Inputs mine = g == null ? null : posterInputs(g, look, true);
+        com.gathin.broadcast.PosterPreviews.Match picked = g == null ? null : previewMatch(g);
+        String channel = ch == null || ch.name == null ? "" : ch.name, logoUrl = ch == null || ch.logo == null ? "" : ch.logo;
+        int tall = Math.max(64, Ui.px(MenuPreviews.SCREEN_H));
+        com.gathin.broadcast.FixturePosters.worker().execute(() -> {
+            Object[] got = {null, "", ""};
+            try {
+                PosterShot shot = posterShot(app, look, picked, mine, channel, logoUrl, sw, sh, 1f);
+                if (shot != null) {
+                    Bitmap big = shot.still.picture;
+                    int w = Math.max(8, Math.round(tall * shot.still.aspect()));
+                    got = new Object[]{Bitmap.createScaledBitmap(big, w, tall, true), shot.still.look, shot.names != null ? "1" : ""};
+                    shot.still.recycle();
+                }
+            } catch (RuntimeException | OutOfMemoryError e) {
+                Exec.trouble(e);
+            }
+            Object[] made = got;
+            Exec.main(() -> {
+                thumbsMaking.remove(key);
+                posterThumbs.put(key, made);
+                java.util.Iterator<String> it = posterThumbs.keySet().iterator();
+                while (posterThumbs.size() > THUMBS_MOST && it.hasNext()) {
+                    it.next();
+                    it.remove();
+                }
+                if (menu.open && menu.previews != null) menu.previews.again();
+            });
+        });
+        return null;
+    }
+
+    /** A poster made for the menu (a try, a small picture): its picture, the example fixture's clubs (null: the match's own), what to say of it. */
+    private static final class PosterShot {
+        com.gathin.broadcast.PosterPops.Still still;
+        String[] names, note;
+    }
+
+    /**
+     * The posters' thread: the poster in look at the pop-up's size, as the card preview chooses: the match's own (mine,
+     * picked) when the look can be made for it, else a fixture the artwork has in that look (an example), else the look
+     * the match really gets; null when none can be made.
+     */
+    private static PosterShot posterShot(Context app, String look, com.gathin.broadcast.PosterPreviews.Match picked,
+            com.gathin.broadcast.FixturePosters.Inputs mine, String channel, String logoUrl, int sw, int sh, float scale) {
+        long now = System.currentTimeMillis();
+        com.gathin.broadcast.PosterArt.Manifest art = com.gathin.broadcast.PosterArt.shared(app).manifest(now);
+        com.gathin.broadcast.FixturePosters.World world = com.gathin.broadcast.FixturePosters.live(app);
+        List<com.gathin.broadcast.PosterPreviews.Try> plan = com.gathin.broadcast.PosterPreviews.plan(look, picked, new ArrayList<>(), art, now);
+        boolean free = !com.gathin.broadcast.PosterLooks.known(look) || com.gathin.broadcast.PosterLooks.AUTO.equals(look);
+        PosterShot out = new PosterShot();
+        com.gathin.broadcast.PosterPops.Still kept = null;
+        for (com.gathin.broadcast.PosterPreviews.Try t : plan) {
+            com.gathin.broadcast.FixturePosters.Inputs in = t.example() ? com.gathin.broadcast.PosterPreviews.inputs(t, look) : mine;
+            if (in == null) continue;
+            if (t.example()) {
+                in.channel = channel;
+                in.channelLogoUrl = logoUrl;
+            }
+            com.gathin.broadcast.PosterPops.Still st = com.gathin.broadcast.PosterPops.make(app, in, world, sw, sh, scale, false);
+            if (st == null) continue;
+            if (free || look.equals(st.look)) {
+                out.still = st;
+                out.names = t.example() ? com.gathin.broadcast.PosterPreviews.names(t) : null;
+                break;
+            }
+            // the match's own in the next look: kept in hand, shown if no picture in the look chosen is found
+            if (!t.example() && kept == null) kept = st;
+            else st.recycle();
+        }
+        if (out.still == null) {
+            out.still = kept;
+            kept = null;
+            if (out.still != null) out.note = com.gathin.broadcast.FixturePosters.previewNote(look, out.still.look);
+        } else if (out.names != null) {
+            out.note = com.gathin.broadcast.PosterPreviews.exampleNote(out.names[0], out.names[1]);
+        }
+        if (kept != null) kept.recycle();
+        return out.still == null ? null : out;
     }
 
     /** What a cover preview needs: the three looks (or styles), what the cover shows besides, the board's colours, its shape. */
@@ -7061,6 +7174,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         final String[] looks = new String[3];
         final int[] styles = new int[3];
         final com.gathin.broadcast.CoverLooks.Parts parts = new com.gathin.broadcast.CoverLooks.Parts();
+        /** The cover's details' previews: each one's own parts (null: the same for all three). */
+        com.gathin.broadcast.CoverLooks.Parts[] partsAt;
         BoardBug.StripLook strip;
         Channel ch;
         boolean live;
@@ -7087,6 +7202,19 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private final MenuPreviews.Painter menuPainter = new MenuPreviews.Painter() {
         @Override public Object snapshot(int kind, String[] names) {
             Context c = getContext();
+            if (MenuPreviews.screens(kind)) return mapSnap(kind, names);
+            if (kind == MenuPreviews.GOAL) {
+                // the board as it is, mid-goal, in each goal animation
+                BoardSnap s = boardNow();
+                String now = BoardPrefs.goalLook(c);
+                s.goalLooks = new String[3];
+                for (int i = 0; i < 3; i++) {
+                    s.goalLooks[i] = i == 1 ? now : com.gathin.broadcast.GoalLooks.next(now, i - 1, false);
+                    names[i] = com.gathin.broadcast.GoalLooks.name(s.goalLooks[i]);
+                }
+                s.goalAt = PREVIEW_GOAL_MS;
+                return s;
+            }
             if (kind == MenuPreviews.BOARD || kind == MenuPreviews.MINE) {
                 if (previewBug == null) previewBug = new BoardBug(c);
                 BoardSnap s = new BoardSnap();
@@ -7108,28 +7236,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                         names[i] = n < 0 ? "None (" + s.styles[i].label + ")" : all.get(n).name;
                     }
                 }
-                Game g = game;
-                BoardBug.Look l = bug.look();
-                s.look = g == null || l == null || l.home.isEmpty() ? sampleLook() : l;
-                if (g != null) {
-                    s.gameId = g.id;
-                    s.slug = g.slug;
-                    s.comp = boardComp(g);
-                    s.home = full(g.homeFull, g.homeName);
-                    s.away = full(g.awayFull, g.awayName);
-                    s.homeFull = g.homeFull;
-                    s.homeShort = g.homeName;
-                    s.awayFull = g.awayFull;
-                    s.awayShort = g.awayName;
-                    s.homeId = g.homeId;
-                    s.awayId = g.awayId;
-                    s.crests = g.homeLogo != null || g.awayLogo != null;
-                    s.homeCrest = crestHome;
-                    s.awayCrest = crestAway;
-                    s.compPic = compPic;
-                    s.compLight = bug.competitionLight();
-                }
-                s.goalLook = BoardPrefs.goalLook(c);
+                matchInto(s);
                 return s;
             }
             if (previewArt == null) previewArt = new CoverArt(c);
@@ -7137,9 +7244,38 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             logoParts(s.parts);
             String general = BoardPrefs.logoLook(c), here = BoardPrefs.logoLookHere(c, chKey);
             int style = BoardPrefs.logoStyle(c);
+            boolean detail = kind >= MenuPreviews.COVER_WHAT && kind <= MenuPreviews.COVER_GROUND;
+            if (detail) s.partsAt = new com.gathin.broadcast.CoverLooks.Parts[3];
+            String chName = ch == null ? "" : ch.name;
             for (int i = 0; i < 3; i++) {
                 int step = i - 1;
                 s.styles[i] = style;
+                if (detail) {
+                    // the cover as it is on this channel, with each choice of the detail the line sets
+                    com.gathin.broadcast.CoverLooks.Parts p = new com.gathin.broadcast.CoverLooks.Parts();
+                    logoParts(p);
+                    s.partsAt[i] = p;
+                    s.looks[i] = BoardPrefs.LEAVE.equals(here) ? general : here;
+                    if (kind == MenuPreviews.COVER_WHAT) {
+                        String now = BoardPrefs.logoWhat(c), v = step == 0 ? now : BoardPrefs.nextWhat(now, step);
+                        p.what = whatOn(v, game);
+                        names[i] = v.isEmpty() ? "Auto (" + p.what + ")" : v;
+                    } else if (kind == MenuPreviews.COVER_TAG) {
+                        String now = BoardPrefs.logoTag(c), v = step == 0 ? now : com.gathin.broadcast.CoverLooks.nextTag(now, step);
+                        p.tag = com.gathin.broadcast.CoverLooks.tagShown(v, chName);
+                        names[i] = com.gathin.broadcast.CoverLooks.tagWords(v, chName);
+                    } else if (kind == MenuPreviews.COVER_GROUND) {
+                        int now = BoardPrefs.logoGround(c), v = step == 0 ? now : BoardPrefs.nextGround(now, step);
+                        p.ground = v;
+                        names[i] = com.gathin.broadcast.CoverLooks.groundWords(v);
+                    } else {
+                        // two choices: the one now, and the other once
+                        boolean only = step == 0 ? p.nameOnly : !p.nameOnly;
+                        p.nameOnly = only;
+                        names[i] = step < 0 ? "" : only ? "General · the name alone" : "Sports";
+                    }
+                    continue;
+                }
                 if (kind == MenuPreviews.LOGO) {
                     s.looks[i] = BoardPrefs.nextLogoLook(general, step);
                     names[i] = BoardPrefs.logoLookWords(s.looks[i]);
@@ -7174,29 +7310,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 BoardSnap s = (BoardSnap) snap;
                 BoardBug b = previewBug;
                 int i = step + 1;
-                if (s.specs[i] != null) b.custom(s.specs[i]);
-                else {
-                    b.custom(null);
-                    b.style(s.styles[i]);
-                }
-                if (s.gameId != null) {
-                    b.game(s.gameId);
-                    b.competition(s.slug, s.comp);
-                    b.names(s.home, s.away);
-                    b.clubNames(s.homeFull, s.homeShort, s.awayFull, s.awayShort);
-                    b.teams(s.homeId, s.awayId);
-                    b.crests(s.crests);
-                    b.images(s.homeCrest, s.awayCrest, s.compPic);
-                    if (s.compLight != null) b.competitionLight(s.compLight);
-                } else {
-                    b.competition(null, null);
-                    b.names("Home", "Away");
-                    b.crests(false);
-                    b.images(null, null, null);
-                }
-                b.goalLook(s.goalLook);
-                b.set(s.look);
-                b.shownAt(1f);
+                dress(b, s, i);
                 // as big as fits, at its own shape (as placeOf sizes it over the picture)
                 float tall = b.tall();
                 int bh = Math.max(8, Math.round(hh * 0.9f));
@@ -7213,17 +7327,349 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 cv.restoreToCount(saved);
                 return;
             }
+            if (snap instanceof MapSnap) {
+                paintMap(cv, w, hh, step + 1, (MapSnap) snap);
+                return;
+            }
             LogoSnap s = (LogoSnap) snap;
             int i = step + 1;
             if (BoardPrefs.LEAVE.equals(s.looks[i])) return;
             float cw = Math.min(w * 0.94f, hh * 0.92f * s.aspect), ch2 = cw / s.aspect;
-            s.parts.style = s.styles[i];
+            com.gathin.broadcast.CoverLooks.Parts parts = s.partsAt != null ? s.partsAt[i] : s.parts;
+            parts.style = s.styles[i];
             int saved = cv.save();
             cv.translate((w - cw) / 2f, (hh - ch2) / 2f);
-            previewArt.draw(cv, cw, ch2, s.looks[i], s.strip, s.ch, s.edge, s.live, false, menu.previews::again, s.parts);
+            previewArt.draw(cv, cw, ch2, s.looks[i], s.strip, s.ch, s.edge, s.live, false, menu.previews::again, parts);
             cv.restoreToCount(saved);
         }
     };
+
+    /** The worker's thread: the previews' board dressed as its i-th preview (the look or saved board, the match, the goal). */
+    private static void dress(BoardBug b, BoardSnap s, int i) {
+        if (s.specs[i] != null) b.custom(s.specs[i]);
+        else {
+            b.custom(null);
+            b.style(s.styles[i]);
+        }
+        if (s.gameId != null) {
+            b.game(s.gameId);
+            b.competition(s.slug, s.comp);
+            b.names(s.home, s.away);
+            b.clubNames(s.homeFull, s.homeShort, s.awayFull, s.awayShort);
+            b.teams(s.homeId, s.awayId);
+            b.crests(s.crests);
+            b.images(s.homeCrest, s.awayCrest, s.compPic);
+            if (s.compLight != null) b.competitionLight(s.compLight);
+        } else {
+            b.competition(null, null);
+            b.names("Home", "Away");
+            b.crests(false);
+            b.images(null, null, null);
+        }
+        b.goalLook(s.goalLooks != null ? s.goalLooks[i] : s.goalLook);
+        b.set(s.look);
+        b.shownAt(1f);
+        // (the one board draws every preview: a goal only where it is asked for)
+        b.goalNow(s.goalAt >= 0 ? 1 : -1, s.goalAt);
+    }
+
+    /** The match as the previews' board shows it (main thread): the game on the channel, else a made-up one. */
+    private void matchInto(BoardSnap s) {
+        Game g = game;
+        BoardBug.Look l = bug.look();
+        s.look = g == null || l == null || l.home.isEmpty() ? sampleLook() : l;
+        if (g != null) {
+            s.gameId = g.id;
+            s.slug = g.slug;
+            s.comp = boardComp(g);
+            s.home = full(g.homeFull, g.homeName);
+            s.away = full(g.awayFull, g.awayName);
+            s.homeFull = g.homeFull;
+            s.homeShort = g.homeName;
+            s.awayFull = g.awayFull;
+            s.awayShort = g.awayName;
+            s.homeId = g.homeId;
+            s.awayId = g.awayId;
+            s.crests = g.homeLogo != null || g.awayLogo != null;
+            s.homeCrest = crestHome;
+            s.awayCrest = crestAway;
+            s.compPic = compPic;
+            s.compLight = bug.competitionLight();
+        }
+        s.goalLook = BoardPrefs.goalLook(getContext());
+    }
+
+    /** The board as it is now, for a preview that only shows it (all three the same). */
+    private BoardSnap boardNow() {
+        if (previewBug == null) previewBug = new BoardBug(getContext());
+        BoardSnap s = new BoardSnap();
+        for (int i = 0; i < 3; i++) {
+            s.styles[i] = BoardPrefs.style(getContext());
+            s.specs[i] = shownCustom;
+        }
+        matchInto(s);
+        return s;
+    }
+
+    /** A small-screen preview's three (main thread): what each of the line's choices pops up, and where. */
+    private MapSnap mapSnap(int kind, String[] names) {
+        Context c = getContext();
+        MapSnap s = new MapSnap();
+        s.sw = getWidth() > 0 ? getWidth() : 1920;
+        s.sh = getHeight() > 0 ? getHeight() : 1080;
+        s.board.set(boardRect);
+        s.bs = boardNow();
+        s.strip = bug.stripLook();
+        s.sideLeft = sideLeft;
+        boolean top = boardAtTop();
+        String mode = BoardPrefs.notifyMode(c), place = BoardPrefs.notifyPlace(c, top), size = BoardPrefs.notifySize(c),
+                look = BoardPrefs.notifyLook(c);
+        s.dropH = dropHeight(Math.max(8, boardRect.height()));
+        s.dropW = Math.min(popRoom(), Math.round(s.dropH * 7.5f));
+        int onScreen = com.gathin.broadcast.PopUps.broadcast(look) ? MAP_BROADCAST : MAP_STRIP;
+        for (int i = 0; i < 3; i++) {
+            int step = i - 1;
+            s.place[i] = place;
+            s.factor[i] = com.gathin.broadcast.BroadcastPop.sizeFactor(size);
+            s.scale[i] = com.gathin.broadcast.PopUps.scale(size);
+            s.type[i] = onScreen;
+            switch (kind) {
+                case MenuPreviews.NOTIFY: {
+                    String m = step == 0 ? mode : com.gathin.broadcast.PopUps.step(com.gathin.broadcast.PopUps.MODES, mode, 1);
+                    if (!com.gathin.broadcast.PopUps.onScreen(m)) s.type[i] = MAP_OUT;
+                    names[i] = com.gathin.broadcast.PopUps.modeWords(m);
+                    break;
+                }
+                case MenuPreviews.PLACE:
+                    if (step != 0) s.place[i] = com.gathin.broadcast.PopUps.step(com.gathin.broadcast.PopUps.places(top), place, step);
+                    names[i] = com.gathin.broadcast.PopUps.placeWords(s.place[i]);
+                    break;
+                case MenuPreviews.SIZE: {
+                    String z = step == 0 ? size : com.gathin.broadcast.PopUps.step(com.gathin.broadcast.PopUps.SIZES, size, step);
+                    s.factor[i] = com.gathin.broadcast.BroadcastPop.sizeFactor(z);
+                    s.scale[i] = com.gathin.broadcast.PopUps.scale(z);
+                    names[i] = com.gathin.broadcast.PopUps.sizeWords(z);
+                    break;
+                }
+                case MenuPreviews.NOTIFY_LOOK: {
+                    String l = step == 0 ? look : com.gathin.broadcast.PopUps.step(com.gathin.broadcast.PopUps.LOOKS, look, 1);
+                    s.type[i] = com.gathin.broadcast.PopUps.broadcast(l) ? MAP_BROADCAST : MAP_STRIP;
+                    names[i] = com.gathin.broadcast.PopUps.lookWords(l);
+                    break;
+                }
+                case MenuPreviews.POPUP: {
+                    String now = BoardPrefs.popupStyle(c), st = step == 0 ? now : BoardPrefs.nextPopup(now, step);
+                    s.style[i] = st;
+                    s.type[i] = mapOf(st);
+                    s.scale[i] = com.gathin.broadcast.PosterPops.scale(size);
+                    names[i] = BoardPrefs.popupWords(st);
+                    if (s.type[i] == MAP_POSTER) names[i] = thumbInto(s, i, com.gathin.broadcast.PosterPops.look(st), names[i]);
+                    break;
+                }
+                default: {
+                    String now = BoardPrefs.cardReveal(c), md = step == 0 ? now : com.gathin.broadcast.FixturePosters.step(now, step);
+                    s.style[i] = md;
+                    names[i] = com.gathin.broadcast.FixturePosters.words(md);
+                    if (com.gathin.broadcast.FixturePosters.CLASSIC.equals(md)) s.type[i] = MAP_PAGE;
+                    else {
+                        s.type[i] = MAP_CARD;
+                        names[i] = thumbInto(s, i, md, names[i]);
+                    }
+                    break;
+                }
+            }
+        }
+        // a line of two choices: the one now, and the other once
+        if (kind == MenuPreviews.NOTIFY || kind == MenuPreviews.NOTIFY_LOOK) names[0] = "";
+        boolean lower = false;
+        for (int i = 0; i < 3; i++) lower |= s.type[i] == MAP_BROADCAST && names[i] != null && !names[i].isEmpty();
+        if (lower) {
+            // the sample goal's lower third, as the pop-ups read it (rendered on the worker's thread, for this screen)
+            BoardDrop.Drop d = own("GOAL", GOAL);
+            d.side = 1;
+            d.line = TrySamples.SCORER + " 67'";
+            d.title = d.line;
+            d.gameId = TrySamples.GAME_ID;
+            try {
+                com.gathin.broadcast.LowerThird.Note n = notes.note(d);
+                s.spec = n == null ? null : com.gathin.broadcast.BroadcastPop.of(n);
+            } catch (RuntimeException e) {
+                Exec.trouble(e);
+            }
+        }
+        return s;
+    }
+
+    /** A poster look's small picture into the i-th of s (asked for when it is not in yet); its name as it then reads. */
+    private String thumbInto(MapSnap s, int i, String look, String words) {
+        Object[] t = posterThumb(look);
+        if (t == null) return words;
+        s.thumb[i] = (Bitmap) t[0];
+        return thumbName(words, look, (String) t[1], "1".equals(t[2]), true);
+    }
+
+    /** The small screens' own paints and shapes (the worker's thread only). */
+    private final Paint mapP = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final TextPaint mapT = Dark.text(40, Type.SEMIBOLD, 0xFFFFFFFF);
+    private final RectF mapR = new RectF();
+
+    /** The worker's thread: the i-th small screen: the picture, the board where it stands, what pops up and where (screen pixels, scaled). */
+    private void paintMap(Canvas cv, int w, int hh, int i, MapSnap s) {
+        Context c = getContext();
+        float k = Math.min(w / (float) s.sw, hh / (float) s.sh), ox = (w - s.sw * k) / 2f, oy = (hh - s.sh * k) / 2f;
+        Paint p = mapP;
+        TextPaint tp = mapT;
+        int type = s.type[i], sw = s.sw, sh = s.sh;
+        Rect b = s.board;
+        // the picture: a dark ground, a paler band low down as a pitch would be, a thin edge
+        mapR.set(ox, oy, ox + sw * k, oy + sh * k);
+        int saved = cv.save();
+        cv.clipRect(mapR);
+        cv.translate(ox, oy);
+        cv.scale(k, k);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF15222C);
+        cv.drawRect(0, 0, sw, sh, p);
+        p.setColor(0xFF1D3A33);
+        cv.drawRect(0, sh * 0.56f, sw, sh, p);
+        if (type != MAP_CARD && s.bs != null && !b.isEmpty()) {
+            dress(previewBug, s.bs, i);
+            previewBug.layout(0, 0, b.width(), b.height());
+            int at = cv.save();
+            cv.translate(b.left, b.top);
+            previewBug.draw(cv);
+            cv.restoreToCount(at);
+        }
+        tp.setTextSize(sh * 0.062f);
+        tp.setColor(0xFFFFFFFF);
+        switch (type) {
+            case MAP_OUT: {
+                float x = s.sideLeft ? b.left - s.dropW : b.right;
+                paintStrip(cv, s, x, b.top, s.dropW, s.dropH);
+                break;
+            }
+            case MAP_BROADCAST: {
+                com.gathin.broadcast.BroadcastPop.Frames f = s.spec == null ? null
+                        : com.gathin.broadcast.BroadcastPop.render(c, s.spec, sw, sh, s.factor[i]);
+                if (f != null && f.usable()) {
+                    int[] at = com.gathin.broadcast.PopUps.at(s.place[i], sw, sh, b.left, b.top, b.width(), b.height(), f.width, f.height);
+                    if (at != null) {
+                        int in = cv.save();
+                        cv.translate(at[0], at[1]);
+                        com.gathin.broadcast.BroadcastPop.draw(cv, f, 1f);
+                        cv.restoreToCount(in);
+                    }
+                    f.recycle();
+                    break;
+                }
+                if (f != null) f.recycle();
+            }
+            // fall through: the lower third can't be drawn just now: the strip where it would be
+            case MAP_STRIP: {
+                int pw = Math.round(s.dropW * s.scale[i]), ph = Math.round(s.dropH * s.scale[i]);
+                int[] at = com.gathin.broadcast.PopUps.at(s.place[i], sw, sh, b.left, b.top, b.width(), b.height(), pw, ph);
+                if (at != null) paintStrip(cv, s, at[0], at[1], pw, ph);
+                break;
+            }
+            case MAP_BAR: {
+                // the classic pop-up's bar where its page draws it (kickoff.js: its 1920 x 1080 stage, centred)
+                float ks = Math.min(sw / 1920f, sh / 1080f), bx = (sw - 1920f * ks) / 2f, by = (sh - 1080f * ks) / 2f;
+                mapR.set(bx + 411f * ks, by + 824f * ks, bx + 1509f * ks, by + 1012f * ks);
+                plate(cv, mapR, "Home v Away", tp, p);
+                break;
+            }
+            case MAP_PLATE: {
+                int[] size = com.gathin.broadcast.LivePopUpPlates.size(s.style[i], sw, sh, false);
+                int[] at = size[0] <= 0 ? null
+                        : com.gathin.broadcast.LivePopUpPlates.place(s.place[i], sw, sh, b.left, b.top, b.width(), b.height(), size[0], size[1]);
+                if (at != null) {
+                    mapR.set(at[0], at[1], at[0] + size[0], at[1] + size[1]);
+                    plate(cv, mapR, "Home v Away", tp, p);
+                }
+                break;
+            }
+            case MAP_POSTER: {
+                Bitmap t = s.thumb[i];
+                float aspect = t != null && !t.isRecycled() ? t.getWidth() / (float) Math.max(1, t.getHeight()) : 0.5f;
+                int[] box = com.gathin.broadcast.PosterPops.fit(s.place[i], aspect, sw, sh, b.left, b.top, b.width(), b.height(), s.scale[i], false);
+                if (box == null) break;
+                mapR.set(box[0], box[1], box[0] + box[2], box[1] + box[3]);
+                p.setColor(0xFF0E1222);
+                cv.drawRoundRect(mapR, box[2] * 0.05f, box[2] * 0.05f, p);
+                mapR.bottom -= box[4];
+                if (t != null && !t.isRecycled()) cv.drawBitmap(t, null, mapR, p);
+                p.setColor(Dark.ACCENT);
+                cv.drawRect(mapR.left, mapR.bottom, mapR.right, mapR.bottom + Math.max(2f, box[4] * 0.06f), p);
+                break;
+            }
+            case MAP_CARD: {
+                // the card: over the whole picture, dimmed; the look's poster in its tall form
+                Bitmap t = s.thumb[i];
+                p.setColor(0xB3000000);
+                cv.drawRect(0, 0, sw, sh, p);
+                float th = sh * 0.94f, tw = t != null && !t.isRecycled() ? th * t.getWidth() / Math.max(1, t.getHeight()) : th * 0.5f;
+                mapR.set((sw - tw) / 2f, (sh - th) / 2f, (sw + tw) / 2f, (sh + th) / 2f);
+                if (t != null && !t.isRecycled()) cv.drawBitmap(t, null, mapR, p);
+                else {
+                    p.setColor(0xFF1B2433);
+                    cv.drawRoundRect(mapR, tw * 0.05f, tw * 0.05f, p);
+                }
+                break;
+            }
+            case MAP_PAGE:
+                words(cv, "Try it to see this one", sw / 2f, sh * 0.5f, tp);
+                break;
+            default:
+                words(cv, "Off", sw / 2f, sh * 0.5f, tp);
+                break;
+        }
+        cv.restoreToCount(saved);
+        // its edge
+        mapR.set(ox + 1f, oy + 1f, ox + sw * k - 1f, oy + sh * k - 1f);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(2f);
+        p.setColor(0x4DFFFFFF);
+        cv.drawRect(mapR, p);
+        p.setStyle(Paint.Style.FILL);
+    }
+
+    /** A pop-up's strip in the board's look, with the sample goal: its chip, the scorer and the minute. */
+    private void paintStrip(Canvas cv, MapSnap s, float x, float y, float w, float h) {
+        Paint p = mapP;
+        TextPaint tp = mapT;
+        mapR.set(x, y, x + w, y + h);
+        p.setColor(s.strip.ground | 0xFF000000);
+        cv.drawRoundRect(mapR, h * 0.16f, h * 0.16f, p);
+        float pad = h * 0.16f, cw = h * 1.5f;
+        mapR.set(x + pad, y + h * 0.22f, x + pad + cw, y + h * 0.78f);
+        p.setColor(GOAL);
+        cv.drawRoundRect(mapR, h * 0.1f, h * 0.1f, p);
+        tp.setTextSize(h * 0.34f);
+        tp.setColor(0xFF06210F);
+        words(cv, "GOAL", mapR.centerX(), mapR.centerY(), tp);
+        tp.setColor(s.strip.ink);
+        tp.setTextSize(h * 0.36f);
+        String who = TrySamples.SCORER + " 67'";
+        float tx = mapR.right + pad, room = x + w - pad - tx;
+        if (tp.measureText(who) > room) tp.setTextSize(tp.getTextSize() * Math.max(0.5f, room / tp.measureText(who)));
+        cv.drawText(who, tx, y + h / 2f - (tp.ascent() + tp.descent()) / 2f, tp);
+        tp.setColor(0xFFFFFFFF);
+    }
+
+    /** A dark plate with a line across it and words in its middle: a pop-up shown by where it is and how big. */
+    private static void plate(Canvas cv, RectF r, String say, TextPaint tp, Paint p) {
+        p.setColor(0xF2101828);
+        cv.drawRoundRect(r, r.height() * 0.12f, r.height() * 0.12f, p);
+        p.setColor(Dark.ACCENT);
+        cv.drawRect(r.left + r.height() * 0.12f, r.bottom - r.height() * 0.1f, r.right - r.height() * 0.12f, r.bottom - r.height() * 0.06f, p);
+        tp.setTextSize(Math.min(r.height() * 0.4f, r.width() * 0.09f));
+        words(cv, say, r.centerX(), r.centerY() - r.height() * 0.06f, tp);
+    }
+
+    /** Words centred on a point. */
+    private static void words(Canvas cv, String say, float cx, float cy, TextPaint tp) {
+        cv.drawText(say, cx - tp.measureText(say) / 2f, cy - (tp.ascent() + tp.descent()) / 2f, tp);
+    }
 
     /** Timing: the board (its clock, its score and its alerts) a step later (1) or sooner (-1), as the launcher's. */
     private void timing(int step) {

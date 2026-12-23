@@ -804,7 +804,10 @@ final class BoardMenu extends View {
 
     /** Pure: a tried line's words under its name: the hint, then what it said before. */
     static String tried(String words) {
-        return words == null || words.isEmpty() ? TRY_HINT : TRY_HINT + "  ·  " + lower(words);
+        if (words == null || words.isEmpty()) return TRY_HINT;
+        // (a name or letters at its start keep their capital: Whitebrook Road, HD)
+        boolean name = words.startsWith("Whitebrook") || words.length() > 1 && Character.isUpperCase(words.charAt(1));
+        return TRY_HINT + "  ·  " + (name ? words : lower(words));
     }
 
     /** The tries of their own: what OK shows. */
@@ -1226,12 +1229,21 @@ final class BoardMenu extends View {
         } else {
             drawPage(c);
             if (previews != null && previews.showing()) {
-                float sw = Math.min(Ui.f(640), sub.left - Ui.f(48)), sh = Ui.f(150);
+                // beside the line the remote rests on (the small screens taller than the strips), popping out from
+                // under the page: slid out to the left, never over the page itself
+                boolean screens = previews.screensShown();
+                float sw = Math.min(Ui.f(screens ? 940 : 640), sub.left - Ui.f(48)), sh = Ui.f(screens ? 300 : 150);
                 float cy = Math.max(sh / 2f + Ui.f(24), Math.min(getHeight() - sh / 2f - Ui.f(24), now.centerY()));
                 strip.set(sub.left - Ui.f(20) - sw, cy - sh / 2f, sub.left - Ui.f(20), cy + sh / 2f);
+                float out = Motion.light() ? 1f : previews.popped();
+                int saved = c.save();
+                c.clipRect(0f, 0f, sub.left - Ui.f(6), getHeight());
+                c.translate((1f - out) * Math.min(sw * 0.35f, Ui.f(180)), 0f);
                 plain(c, strip, Ui.f(22));
                 r.set(strip.left + Ui.f(16), strip.top + Ui.f(14), strip.right - Ui.f(16), strip.bottom - Ui.f(10));
                 moving |= previews.draw(c, r);
+                c.restoreToCount(saved);
+                moving |= out < 1f;
             }
         }
         if (moving) postInvalidateOnAnimation();

@@ -74,6 +74,9 @@ public class MenuTriesTest {
         }
         assertEquals("OK tries it  ·  at each kick-off and after goals", BoardMenu.desc(m, BoardMenu.M_POPUPS));
         assertEquals("OK tries it", BoardMenu.tried(""));
+        // a name or letters at the start keep their capital
+        assertEquals("OK tries it  ·  HD, UHD or 4K on the logo", BoardMenu.desc(m, BoardMenu.M_LOGO_TAG));
+        assertEquals("OK tries it  ·  Whitebrook Road's styles", BoardMenu.desc(m, BoardMenu.M_LOGO_STYLE));
         // what the last try could not show, or showed instead, in the line's place
         m.tryNote = "Example: Northgate v Southbank";
         m.tryNoteLine = BoardMenu.M_POPUPS;
