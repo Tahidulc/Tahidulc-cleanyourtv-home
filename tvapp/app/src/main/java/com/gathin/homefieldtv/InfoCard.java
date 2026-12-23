@@ -118,7 +118,7 @@ final class InfoCard {
             nextShade = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
     private final TextPaint titleP = Type.paint(44f, Type.BOLD, Look07.L1);
     private final TextPaint metaP = Type.clock(21f, Type.MEDIUM, Look07.L2), descP = Type.paint(DESC_SIZE, Type.REGULAR, Look07.L2);
-    private final FormatMarks.Style marks = new FormatMarks.Style(BADGE_H, Look07.L1, BADGE_LINE);
+    private final FormatMarks.Style marks = FormatMarks.Style.smoked(BADGE_H, Look07.L1);
     private final TextPaint nextLabelP = Type.label(Type.LABEL, Look07.L3);
     private final TextPaint nextTitleP = Type.paint(22f, Type.SEMIBOLD, Look07.L1), nextTimeP = Type.clock(18f, Type.MEDIUM, Look07.L3);
     private final RectF r = new RectF();

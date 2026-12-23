@@ -299,26 +299,32 @@ public class GuideMarksTest {
                 continue;
             }
             assertFalse(name + ": its row drawn", m.isEmpty());
-            // The live card's size: 30 high, each box 78 wide, 8 apart; inside the panel, from the words' left.
+            // The live card's size and look: 30 high, smoked glass, each box as wide as what it holds, 6 apart; inside
+            // the panel, from the words' left.
             assertEquals(InfoCard.BADGE_H, m.height() / Ui.s, 0.5f);
             assertEquals(GuideBand.TEXT_X, m.left / Ui.s, 0.5f);
             assertTrue(name + ": in the panel (" + m + ")", m.bottom / Ui.s <= GuideBand.CARD_B - GuideBand.MARKS_FOOT + 0.5f);
             assertTrue(name + ": under its line", m.top / Ui.s > GuideBand.TITLE_Y + 33.5f);
-            float boxes = FormatMarks.width(app, want, new FormatMarks.Style(InfoCard.BADGE_H, Look07.L1, InfoCard.BADGE_LINE));
+            FormatMarks.Style smoked = FormatMarks.Style.smoked(InfoCard.BADGE_H, Look07.L1);
+            float boxes = FormatMarks.width(app, want, smoked);
             assertEquals(name, boxes, m.width(), 1f);
-            float one = FormatMarks.width(FormatMarks.pieces("UHD").get(0), new FormatMarks.Style(InfoCard.BADGE_H, Look07.L1, InfoCard.BADGE_LINE)) / Ui.s;
-            assertEquals("a box 78 wide (at 30 high)", BOX_W, one, 0.5f);
-            // Its boxes' outlines are on the screen (light on the dark panel at the first box's left edge).
-            int lit = 0;
-            for (int y = Math.round(m.top + 8); y < Math.round(m.bottom - 8); y++) {
+            // Its first pane's bright rim is on the screen (light along its top edge, past the corner), and the pane
+            // under it is dark glass.
+            int lit = 0, dark = 0;
+            for (int x = Math.round(m.left + 12); x < Math.round(m.left + 40); x++) {
                 int best = 0;
-                for (int x = (int) Math.floor(m.left); x <= (int) Math.floor(m.left) + 2; x++) {
+                for (int y = (int) Math.floor(m.top); y <= (int) Math.floor(m.top) + 1; y++) {
                     int p = screen.getPixel(x, y);
                     best = Math.max(best, Math.min((p >> 16) & 0xFF, Math.min((p >> 8) & 0xFF, p & 0xFF)));
                 }
-                if (best > 0x70) lit++;
+                if (best > 0x48) lit++;        // (the rim may fall across two rows of pixels, half its light in each)
+                int q = screen.getPixel(x, Math.round(m.bottom - 4));
+                if (Math.max((q >> 16) & 0xFF, Math.max((q >> 8) & 0xFF, q & 0xFF)) < 0x40) dark++;
             }
-            assertTrue(name + ": the first box's outline (" + lit + ")", lit >= 8);
+            assertTrue(name + ": the first pane's rim (" + lit + " of 28; top " + m.top + ", "
+                    + Integer.toHexString(screen.getPixel(Math.round(m.left + 20), (int) Math.floor(m.top))) + " "
+                    + Integer.toHexString(screen.getPixel(Math.round(m.left + 20), (int) Math.floor(m.top) + 1)) + ")", lit >= 20);
+            assertTrue(name + ": the first pane's dark glass (" + dark + ")", dark >= 20);
         }
         // A channel with UHD and HDR in its name has both boxes.
         focus(NAMES[0]);

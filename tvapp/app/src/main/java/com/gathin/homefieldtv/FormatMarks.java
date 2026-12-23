@@ -5,14 +5,18 @@ import com.gathin.broadcast.OkKey;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.text.TextPaint;
 
 import com.gathin.broadcast.Outfit;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -30,6 +34,12 @@ import java.util.regex.Pattern;
  * between. Used by the live card's badge row, the TV guide's programme panel (GuideBand: the same row, the same size),
  * the film player's chips and its tag; each word's pieces worked out once
  * and kept, nothing made a frame.
+ *
+ * Smoked glass (Style.smoked; the family's pick of six looks for the live card's and the guide's rows, "5 smoked
+ * glass"): the same row and height, each box a pane of dark glass with a bright rim that fades down it, holding a
+ * small icon and its word (a screen for the picture's size, stacked frames for frames a second, a speaker for the
+ * sound's kind, two rings for its channels, a sun for HLG, a caption box and CC for subtitles; a format's own logo
+ * keeps its own mark), and only as wide as what it holds.
  */
 final class FormatMarks {
     private FormatMarks() {}
@@ -41,13 +51,41 @@ final class FormatMarks {
         final int kind;
         final String what;
 
+        /** The small icon a smoked box shows before it (iconFor), worked out once. */
+        final int icon;
+
         Piece(int kind, String what) {
             this.kind = kind;
             this.what = what;
+            this.icon = kind == SUBS ? ICON_SUBS : kind == ARROW ? ICON_NONE : iconFor(what);
         }
 
         @Override public String toString() {
             return (kind == LOGO ? "logo:" : kind == TEXT ? "text:" : kind == SUBS ? "subs" : "→") + (kind <= TEXT ? what : "");
+        }
+    }
+
+    /** A smoked box's icons. */
+    static final int ICON_NONE = -1, ICON_SCREEN = 0, ICON_FRAMES = 1, ICON_SPEAKER = 2, ICON_RINGS = 3, ICON_SUBS = 4,
+            ICON_LIGHT = 5;
+
+    /**
+     * Pure: the icon for a box's words: the picture's size (UHD, 4K UHD, FHD, HD, SD, 1080P) a screen, frames a second
+     * stacked frames, the sound's channels (STEREO, MONO, 5.1, 7.1) two rings, the picture's light (HLG, HDR, Dolby
+     * Vision) a sun, anything else is sound (DD+, DTS, AD, Dolby) and a speaker.
+     */
+    static int iconFor(String what) {
+        String u = what == null ? "" : what.trim().toUpperCase(Locale.ROOT);
+        if (u.endsWith("FPS")) return ICON_FRAMES;
+        switch (u) {
+            case "UHD": case "4K UHD": case "4K": case "8K": case "QHD": case "FHD": case "HD": case "SD":
+                return ICON_SCREEN;
+            case "STEREO": case "MONO": case "5.1": case "7.1": case "2.0": case "2.1":
+                return ICON_RINGS;
+            case "HLG": case "HDR": case "SDR": case "HDR10": case "HDR10+": case "DOLBY VISION":
+                return ICON_LIGHT;
+            default:
+                return LINES_WORD.matcher(u).matches() ? ICON_SCREEN : ICON_SPEAKER;
         }
     }
 
@@ -319,30 +357,221 @@ final class FormatMarks {
         /** A long logo's word beside its mark ("VISION", "ATMOS"): the words' size, a little condensed. */
         final TextPaint word;
 
+        /** Smoked glass boxes (the class comment) rather than outlined ones. */
+        final boolean smoked;
+        /** Smoked: the pane, its rim, the lift under it, an icon's lines and its solid parts; each box's width, kept. */
+        final Paint glass = new Paint(Paint.ANTI_ALIAS_FLAG), rim = new Paint(Paint.ANTI_ALIAS_FLAG),
+                shade = new Paint(Paint.ANTI_ALIAS_FLAG), iconLine = new Paint(Paint.ANTI_ALIAS_FLAG),
+                iconFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final IdentityHashMap<Piece, float[]> widths = new IdentityHashMap<>();
+        /** The height (screen px) the pane's and rim's shading were made for. */
+        private float shadedFor = -1f;
+
         /** h: the boxes' height (design px), the words' colour, the outline's. */
         Style(float h, int ink, int outline) {
+            this(h, ink, outline, false);
+        }
+
+        /** Smoked glass boxes h high (design px), their words and icons in ink. */
+        static Style smoked(float h, int ink) {
+            return new Style(h, ink, 0, true);
+        }
+
+        private Style(float h, int ink, int outline, boolean smoked) {
             this.h = h;
-            this.gap = Math.max(6f, h * GAP);
-            text = Type.paint(h * 0.5f, Type.BOLD, ink);
-            text.setLetterSpacing(0.05f);
-            word = Type.paint(h * 0.5f, Type.BOLD, ink);
+            this.smoked = smoked;
+            this.gap = smoked ? h * SMOKED_GAP : Math.max(6f, h * GAP);
+            text = Type.paint(h * (smoked ? SMOKED_TEXT : 0.5f), smoked ? Type.SEMIBOLD : Type.BOLD, ink);
+            text.setLetterSpacing(smoked ? 0.037f : 0.05f);
+            word = Type.paint(h * (smoked ? SMOKED_TEXT : 0.5f), Type.BOLD, ink);
             word.setLetterSpacing(WORD_SPACING);
             line.setStyle(Paint.Style.STROKE);
             line.setColor(outline);
             pic.setColor(ink);
+            rim.setStyle(Paint.Style.STROKE);
+            shade.setColor(SMOKED_SHADE);
+            iconLine.setStyle(Paint.Style.STROKE);
+            iconLine.setStrokeCap(Paint.Cap.ROUND);
+            iconLine.setStrokeJoin(Paint.Join.ROUND);
+            iconLine.setStrokeWidth(1.9f);
+            iconLine.setColor(ink);
+            iconLine.setAlpha(Math.round(((ink >>> 24) & 0xFF) * SMOKED_ICON_INK));
+            iconFill.setColor(ink);
+            iconFill.setAlpha(Math.round(((ink >>> 24) & 0xFF) * SMOKED_ICON_INK));
+        }
+
+        /** The pane's and the rim's shading for boxes h screen px high: made once, again only if the height changes. */
+        void shaded(float h) {
+            if (h == shadedFor) return;
+            shadedFor = h;
+            glass.setShader(new LinearGradient(0f, 0f, 0f, h, SMOKED_TOP, SMOKED_FOOT, Shader.TileMode.CLAMP));
+            rim.setShader(new LinearGradient(0f, 0f, 0f, h, SMOKED_RIM_TOP, SMOKED_RIM_FOOT, Shader.TileMode.CLAMP));
+        }
+    }
+
+    /**
+     * Smoked glass, as times the box's height (30 in the mock-up): the corners' radius 9, 10 kept each side, the icon
+     * 16 with 6 after it, a logo's mark 16 with 5 after it, a logo drawn whole 14 high, the words 13.5, 6 between boxes,
+     * the lift under the pane 2 down.
+     */
+    static final float SMOKED_R = 9f / 30f, SMOKED_PAD = 10f / 30f, SMOKED_ICON = 16f / 30f, SMOKED_ICON_GAP = 6f / 30f,
+            SMOKED_MARK_GAP = 5f / 30f, SMOKED_LOGO_H = 14f / 30f, SMOKED_TEXT = 13.5f / 30f, SMOKED_GAP = 6f / 30f,
+            SMOKED_LIFT = 2f / 30f, SMOKED_ICON_INK = 0.84f;
+    /**
+     * The pane: near-black blue glass a little lighter at its top (a light from above), over whatever is behind it; its
+     * rim bright at the top and faint at the foot; the lift a soft dark line under it. (No blur: the panels behind the
+     * rows are flat, and a blur a frame is what a TV cannot spare.)
+     */
+    static final int SMOKED_TOP = 0x8F10141C, SMOKED_FOOT = 0x8F05070B, SMOKED_RIM_TOP = 0x8AFFFFFF,
+            SMOKED_RIM_FOOT = 0x33FFFFFF, SMOKED_SHADE = 0x38000000;
+
+    /**
+     * The icons' lines and solid parts on a 24-unit square (our own drawings), made once, the first time one is drawn
+     * (so the pure parts of this class need no graphics).
+     */
+    private static final class Icons {
+        static final Path[] LINES = new Path[6], SOLIDS = new Path[6];
+
+        static {
+            Path p = new Path();
+            p.addRoundRect(3f, 5f, 21f, 17f, 2.4f, 2.4f, Path.Direction.CW);
+            p.moveTo(8.5f, 20.4f);
+            p.lineTo(15.5f, 20.4f);
+            LINES[ICON_SCREEN] = p;
+            p = new Path();
+            p.addRoundRect(8.5f, 6f, 21f, 18f, 2.2f, 2.2f, Path.Direction.CW);
+            p.moveTo(5.6f, 8f);
+            p.lineTo(5.6f, 16f);
+            p.moveTo(2.6f, 9.6f);
+            p.lineTo(2.6f, 14.4f);
+            LINES[ICON_FRAMES] = p;
+            p = new Path();
+            p.moveTo(15.4f, 8.8f);
+            p.quadTo(17.4f, 12f, 15.4f, 15.2f);
+            p.moveTo(18.2f, 6.2f);
+            p.quadTo(22f, 12f, 18.2f, 17.8f);
+            LINES[ICON_SPEAKER] = p;
+            p = new Path();
+            p.moveTo(3.5f, 9.6f);
+            p.lineTo(7.6f, 9.6f);
+            p.lineTo(12.2f, 5.6f);
+            p.lineTo(12.2f, 18.4f);
+            p.lineTo(7.6f, 14.4f);
+            p.lineTo(3.5f, 14.4f);
+            p.close();
+            SOLIDS[ICON_SPEAKER] = p;
+            p = new Path();
+            p.addCircle(8.6f, 12f, 5.6f, Path.Direction.CW);
+            p.addCircle(15.4f, 12f, 5.6f, Path.Direction.CW);
+            LINES[ICON_RINGS] = p;
+            p = new Path();
+            p.addRoundRect(2.6f, 5f, 21.4f, 19f, 3f, 3f, Path.Direction.CW);
+            p.moveTo(6.6f, 11f);
+            p.lineTo(10.2f, 11f);
+            p.moveTo(13.2f, 11f);
+            p.lineTo(17.4f, 11f);
+            p.moveTo(6.6f, 15f);
+            p.lineTo(14.4f, 15f);
+            LINES[ICON_SUBS] = p;
+            p = new Path();
+            p.addCircle(12f, 12f, 3.6f, Path.Direction.CW);
+            for (int i = 0; i < 8; i++) {
+                double a = Math.PI * i / 4.0;
+                float cx = (float) Math.cos(a), sy = (float) Math.sin(a);
+                p.moveTo(12f + cx * 6.6f, 12f + sy * 6.6f);
+                p.lineTo(12f + cx * 9.2f, 12f + sy * 9.2f);
+            }
+            LINES[ICON_LIGHT] = p;
+        }
+    }
+
+    /** An icon size screen px square with its top left at x, y. */
+    private static void icon(Canvas c, int icon, float x, float y, float size, Style s) {
+        if (icon < 0 || icon >= Icons.LINES.length) return;
+        c.save();
+        c.translate(x, y);
+        c.scale(size / 24f, size / 24f);
+        if (Icons.SOLIDS[icon] != null) c.drawPath(Icons.SOLIDS[icon], s.iconFill);
+        if (Icons.LINES[icon] != null) c.drawPath(Icons.LINES[icon], s.iconLine);
+        c.restore();
+    }
+
+    /** A smoked box's words: CC for subtitles, else what it holds. */
+    static String smokedWords(Piece p) {
+        return p.kind == SUBS ? "CC" : p.what;
+    }
+
+    /**
+     * A smoked box's width (screen px), as wide as what it holds with SMOKED_PAD each side: a long logo's mark and
+     * word, a logo drawn whole, else an icon and words. Worked out once a box and kept.
+     */
+    private static float smokedWidth(Context ctx, Piece p, Style s) {
+        float[] kept = s.widths.get(p);
+        if (kept != null) return kept[0];
+        float h = Ui.f(s.h), inside;
+        Bitmap b = p.kind == LOGO && ctx != null ? Outfit.format(ctx, p.what) : null;
+        String said = b != null && b.getWidth() > LONG * b.getHeight() ? word(p.what) : null;
+        if (said != null) {
+            inside = h * SMOKED_ICON * iconOf(p.what) + h * SMOKED_MARK_GAP + s.word.measureText(said);
+        } else if (b != null) {
+            inside = h * SMOKED_LOGO_H * b.getWidth() / Math.max(1, b.getHeight());
+        } else {
+            inside = h * (SMOKED_ICON + SMOKED_ICON_GAP) + s.text.measureText(smokedWords(p));
+        }
+        float w = (float) Math.ceil(inside + h * SMOKED_PAD * 2f);
+        if (ctx != null) s.widths.put(p, new float[]{w});
+        return w;
+    }
+
+    /** One smoked box from x on cy, w wide: the pane, its rim, then what it holds from the left. */
+    private static void smoked(Canvas c, Context ctx, Piece p, float x, float cy, float w, Style s) {
+        float h = Ui.f(s.h), top = cy - h / 2f, r = h * SMOKED_R, sw = Math.max(1f, Ui.f(1f));
+        s.shaded(h);
+        s.r.set(x, top + h * SMOKED_LIFT, x + w, top + h + h * SMOKED_LIFT);
+        c.drawRoundRect(s.r, r, r, s.shade);
+        c.save();
+        c.translate(0f, top);
+        s.r.set(x, 0f, x + w, h);
+        c.drawRoundRect(s.r, r, r, s.glass);
+        s.rim.setStrokeWidth(sw);
+        s.r.set(x + sw / 2f, sw / 2f, x + w - sw / 2f, h - sw / 2f);
+        c.drawRoundRect(s.r, r - sw / 2f, r - sw / 2f, s.rim);
+        c.restore();
+        float tx = x + h * SMOKED_PAD, ic = h * SMOKED_ICON;
+        Bitmap b = p.kind == LOGO ? Outfit.format(ctx, p.what) : null;
+        String said = b != null && b.getWidth() > LONG * b.getHeight() ? word(p.what) : null;
+        if (said != null) {
+            float iw = ic * iconOf(p.what);
+            s.src.set(0, 0, Math.min(b.getWidth(), Math.round(b.getHeight() * iconOf(p.what))), b.getHeight());
+            s.r.set(tx, cy - ic / 2f, tx + iw, cy + ic / 2f);
+            c.drawBitmap(b, s.src, s.r, s.pic);
+            OkKey.text(c, said, tx + iw + h * SMOKED_MARK_GAP, Type.centred(s.word, cy), s.word);
+        } else if (b != null) {
+            float bh = h * SMOKED_LOGO_H, bw = bh * b.getWidth() / Math.max(1, b.getHeight());
+            s.r.set(tx, cy - bh / 2f, tx + bw, cy + bh / 2f);
+            c.drawBitmap(b, null, s.r, s.pic);
+        } else {
+            icon(c, p.icon, tx, cy - ic / 2f, ic, s);
+            OkKey.text(c, smokedWords(p), tx + ic + h * SMOKED_ICON_GAP, Type.centred(s.text, cy), s.text);
         }
     }
 
     /** One piece's width (screen px): every box alike; an arrow its own small width. */
     static float width(Piece p, Style s) {
-        return p.kind == ARROW ? s.text.measureText("→") + Ui.f(s.gap) : Ui.f(s.h * BOX_W);
+        return width(null, p, s);
+    }
+
+    /** The same; a smoked box is as wide as what it holds (ctx: for a logo's own shape). */
+    static float width(Context ctx, Piece p, Style s) {
+        if (p.kind == ARROW) return s.text.measureText("→") + Ui.f(s.gap);
+        return s.smoked ? smokedWidth(ctx, p, s) : Ui.f(s.h * BOX_W);
     }
 
     /** A word's boxes' width, gap apart. */
     static float width(Context c, String word, Style s) {
         List<Piece> ps = pieces(word);
         float w = 0f;
-        for (int i = 0; i < ps.size(); i++) w += width(ps.get(i), s) + (i > 0 ? Ui.f(s.gap) : 0f);
+        for (int i = 0; i < ps.size(); i++) w += width(c, ps.get(i), s) + (i > 0 ? Ui.f(s.gap) : 0f);
         return w;
     }
 
@@ -364,9 +593,14 @@ final class FormatMarks {
         for (int i = 0; i < ps.size(); i++) {
             Piece p = ps.get(i);
             if (i > 0) x += Ui.f(s.gap);
-            float w = width(p, s);
+            float w = width(ctx, p, s);
             if (p.kind == ARROW) {
                 OkKey.text(c, "→", x + Ui.f(s.gap) / 2f, Type.centred(s.text, cy), s.text);
+                x += w;
+                continue;
+            }
+            if (s.smoked) {
+                smoked(c, ctx, p, x, cy, w, s);
                 x += w;
                 continue;
             }

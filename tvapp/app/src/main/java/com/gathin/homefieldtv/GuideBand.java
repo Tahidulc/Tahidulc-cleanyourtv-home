@@ -86,7 +86,7 @@ final class GuideBand extends View {
     private final TextFit titles = new TextFit(titleP, 64), kicks = new TextFit(kickP, 32), metas = new TextFit(metaP, 64);
     private final RectF r = new RectF();
     /** The badge row: the live card's marks, at its size; the words shown and what they were worked out for. */
-    private final FormatMarks.Style marks = new FormatMarks.Style(InfoCard.BADGE_H, Look07.L1, InfoCard.BADGE_LINE);
+    private final FormatMarks.Style marks = FormatMarks.Style.smoked(InfoCard.BADGE_H, Look07.L1);
     private final java.util.ArrayList<String> marksShown = new java.util.ArrayList<>(8);
     private String marksKey;
     private boolean marksPlaying;
