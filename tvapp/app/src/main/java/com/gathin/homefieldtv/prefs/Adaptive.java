@@ -37,6 +37,29 @@ public final class Adaptive {
         PlayerPrefs.prefs(c).edit().putLong("hls.failed." + playlistId, System.currentTimeMillis()).apply();
     }
 
+    /** A second HLS session refused on a playlist within this long of the first: its HLS is left for a few days. */
+    public static final long REFUSED_TWICE_MS = 60 * 60_000L;
+
+    /**
+     * Pure: whether a player's error says the provider has refused this HLS session (a status that a load tried again
+     * never gets past: 401, 403, 410, 509 "too many connections", 511), not that a segment was a moment early (404) or
+     * its server in trouble (500s). Seen on two TVs: an HLS form that had played for a minute answered 509 from then
+     * on, a new session started at once, and that one was refused a minute later, over and over; the MPEG-TS stream,
+     * one connection held open, has no session to refuse.
+     */
+    public static boolean sessionRefused(int errorCode, int http) {
+        if (errorCode != PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) return false;
+        return http == 401 || http == 403 || http == 410 || http == 509 || http == 511;
+    }
+
+    /**
+     * Pure: whether a session refused now (at) is the playlist's second within REFUSED_TWICE_MS of its last (lastAt on
+     * lastPlaylist; 0: none yet), so its HLS is left for a few days and not only on this channel.
+     */
+    public static boolean refusedTwice(String playlist, long at, String lastPlaylist, long lastAt) {
+        return playlist != null && playlist.equals(lastPlaylist) && lastAt > 0 && at - lastAt >= 0 && at - lastAt <= REFUSED_TWICE_MS;
+    }
+
     /**
      * Pure: whether a player's error says the provider doesn't offer the HLS form at all (refused, not found, not HLS)
      * rather than that the connection dropped, so its playlist goes back to MPEG-TS for a few days.

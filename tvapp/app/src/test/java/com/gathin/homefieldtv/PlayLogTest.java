@@ -137,4 +137,26 @@ public class PlayLogTest {
         // A connection that failed for good (LiveHttp tried for 12 s): the channel's tries.
         assertEquals(LiveTv.DROPPED, LiveTv.afterError(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, false, 0, false, true, false));
     }
+
+    @Test public void anHlsSessionTheProviderRefusesGoesToMpegTsNotTheSameFormAgain() {
+        int bad = PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS;
+        // Seen on two TVs: the provider's HLS form played for a minute, then answered 509 for good; started again it was
+        // refused a minute later, over and over. Its MPEG-TS instead, though it had played.
+        assertEquals(LiveTv.AS_TS, LiveTv.afterError(bad, 509, false, 0, true, true, true));
+        assertEquals(LiveTv.AS_TS, LiveTv.afterError(bad, 403, false, 0, true, true, true));
+        assertEquals(LiveTv.AS_TS, LiveTv.afterError(bad, 511, false, 0, true, true, true));
+        // A segment a moment early, or a server in trouble: the channel's own tries, as before.
+        assertEquals(LiveTv.DROPPED, LiveTv.afterError(bad, 404, false, 0, true, true, true));
+        assertEquals(LiveTv.DROPPED, LiveTv.afterError(bad, 502, false, 0, true, true, true));
+        // A channel that is HLS by its own address has no MPEG-TS to go to.
+        assertEquals(LiveTv.DROPPED, LiveTv.afterError(bad, 509, false, 0, false, true, true));
+        // A dropped connection is no refusal.
+        assertEquals(LiveTv.DROPPED, LiveTv.afterError(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, 0, false, 0, true, true, true));
+        // The first refusal is this channel's alone; a second on the same playlist within the hour is the playlist's.
+        long hour = com.gathin.homefieldtv.prefs.Adaptive.REFUSED_TWICE_MS;
+        org.junit.Assert.assertFalse(com.gathin.homefieldtv.prefs.Adaptive.refusedTwice("a", 5_000, null, 0));
+        org.junit.Assert.assertTrue(com.gathin.homefieldtv.prefs.Adaptive.refusedTwice("a", 65_000, "a", 5_000));
+        org.junit.Assert.assertFalse(com.gathin.homefieldtv.prefs.Adaptive.refusedTwice("a", 65_000, "b", 5_000));
+        org.junit.Assert.assertFalse(com.gathin.homefieldtv.prefs.Adaptive.refusedTwice("a", 5_000 + hour + 1, "a", 5_000));
+    }
 }

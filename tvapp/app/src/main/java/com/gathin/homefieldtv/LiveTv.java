@@ -167,6 +167,9 @@ final class LiveTv {
     private int videoW, videoH, rawW, rawH;
     /** This stream is the provider's HLS form of an MPEG-TS address (Adaptive), not yet seen playing; or it failed. */
     private boolean hlsTried, hlsRefused, everReady;
+    /** The last HLS session a provider refused once it had played: its playlist, and when (elapsedRealtime; 0: none). */
+    private String refusedList;
+    private long refusedAt;
     /**
      * The picture's frames a second (the player's one frame listener): the stream's own, or measured from its frames
      * (FpsMeter); 0 until known. precise keeps 23.976 and 29.97 for Settings → Player → Match frame rate.
@@ -1492,13 +1495,21 @@ final class LiveTv {
     /**
      * Pure: what the player's error leads to. From the archive: its own tries. Behind an HLS stream's live window: back
      * to its live position at once, the same stream (BEHIND_MOST times running). The provider's HLS form of a TS channel
-     * that never played: its MPEG-TS. An address read as MPEG-TS that turned out not to be: as HLS. Else dropped (the
-     * channel's tries: the same stream again, another copy, a step down).
+     * that never played, or whose session the provider refused once it had (Adaptive.sessionRefused: the same form
+     * again would be refused again a minute on): its MPEG-TS. An address read as MPEG-TS that turned out not to be: as
+     * HLS. Else dropped (the channel's tries: the same stream again, another copy, a step down).
      */
     static int afterError(int errorCode, boolean archive, int behindLive, boolean hlsTried, boolean everReady, boolean asHls) {
+        return afterError(errorCode, 0, archive, behindLive, hlsTried, everReady, asHls);
+    }
+
+    /** afterError with the HTTP status the error carries (0: none). */
+    static int afterError(int errorCode, int http, boolean archive, int behindLive, boolean hlsTried, boolean everReady,
+            boolean asHls) {
         if (archive) return ARCHIVE;
         if (errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW && behindLive < BEHIND_MOST) return BACK_TO_LIVE;
         if (hlsTried && !everReady) return AS_TS;
+        if (hlsTried && Adaptive.sessionRefused(errorCode, http)) return AS_TS;
         if (!asHls && (errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
                 || errorCode == PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED)) {
             return AS_HLS;
@@ -1687,7 +1698,8 @@ final class LiveTv {
             if (player == null) return;
             // Failed outright: the ring may come for the tries that follow, even just after a change (after its delay).
             ring.erred();
-            switch (afterError(e.errorCode, arc != null, behindLive, hlsTried, everReady, asHls)) {
+            int http = com.gathin.homefieldtv.engine.StreamStats.http(e);
+            switch (afterError(e.errorCode, http, arc != null, behindLive, hlsTried, everReady, asHls)) {
                 case ARCHIVE:
                     archiveFailed(e);
                     return;
@@ -1708,6 +1720,23 @@ final class LiveTv {
                     // The provider's HLS form never played: its MPEG-TS at once; HLS left alone for the whole playlist a
                     // while when the provider plainly doesn't offer it (refused, not found, not HLS), not for a dropped
                     // connection.
+                    if (everReady) {
+                        // It had played and its session was refused: MPEG-TS for this channel; for its playlist too (a
+                        // few days) when that is the second time within the hour.
+                        Channel s = stream();
+                        String list = s == null ? null : PlayerPrefs.playlistOf(s.key);
+                        long at = SystemClock.elapsedRealtime();
+                        boolean twice = Adaptive.refusedTwice(list, at, refusedList, refusedAt);
+                        refusedList = list;
+                        refusedAt = at;
+                        android.util.Log.w("HomefieldTv", "live: HLS session refused (http " + http + "): MPEG-TS for "
+                                + (twice ? "this playlist" : "this channel"));
+                        // The last picture held while its MPEG-TS opens, as for a step: no ring, no message.
+                        stepping = true;
+                        steppedAt = at;
+                        refuseHls(twice);
+                        return;
+                    }
                     refuseHls(Adaptive.notOffered(e.errorCode));
                     return;
                 case AS_HLS:
