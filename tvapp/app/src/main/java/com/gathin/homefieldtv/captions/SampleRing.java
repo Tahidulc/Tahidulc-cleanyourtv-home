@@ -207,6 +207,19 @@ final class SampleRing {
         }
     }
 
+    /**
+     * The count of gaps and take-backs so far: when it has changed, the samples' numbers no longer say where the
+     * reader was, and it finds its place again by the time it had got to.
+     */
+    int epoch() {
+        lock.lock();
+        try {
+            return epoch;
+        } finally {
+            lock.unlock();
+        }
+    }
+
     /** The number the next sample to come will have. */
     long next() {
         lock.lock();

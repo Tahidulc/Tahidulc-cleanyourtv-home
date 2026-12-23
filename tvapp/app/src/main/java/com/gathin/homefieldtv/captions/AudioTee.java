@@ -101,7 +101,8 @@ public final class AudioTee {
         return armed && !dead;
     }
 
-    private void die() {
+    /** Trouble while copying: off for good, everything only passes through from here. */
+    void die() {
         dead = true;
     }
 
@@ -441,7 +442,7 @@ public final class AudioTee {
                 if (whole && plain && track.format != null) {
                     track.ring().add(buf, end - size, size, timeUs, flags, track.format);
                 }
-                if (offset == 0) {
+                if (offset <= 0) {
                     filled = 0;
                     partial = false;
                 } else if (!partial && end >= 0) {

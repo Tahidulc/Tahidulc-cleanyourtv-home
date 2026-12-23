@@ -10,9 +10,10 @@ import java.nio.ByteBuffer;
  * The look-ahead's own thread: the sound the player has loaded but not yet played (AudioTee's copies) decoded apart
  * from the player (AheadDecoder), made 16 kHz mono (Pcm) and handed on, a tenth of a second at a time with the stream
  * time of each piece, keeping about four seconds ahead of what is heard and never past what is loaded. It waits until
- * the place being heard lies inside what was copied, says it is ready, and is told where to begin; it starts again
- * after a jump, flushes its decoder at every gap in the copies, and when it has fallen behind (the recogniser slower
- * than the sound) moves up to what is heard. Any trouble at all (no decoder for this sound, a decoder that fails, the
+ * the place being heard lies inside what was copied, says it is ready, and is told where to begin; it flushes its
+ * decoder at every gap in the copies, and when it has fallen behind (the recogniser slower than the sound) moves up to
+ * what is heard. A jump in the programme or another stream ends it (its host stops taking its sound) and a new one is
+ * made. Any trouble at all (no decoder for this sound, a decoder that fails, the
  * copying stopped, falling behind again and again) ends it with a word to its host, which goes on listening at the
  * speaker as before. It never touches the player.
  */
@@ -45,6 +46,8 @@ final class AheadFeed {
     /** This far behind what is heard, the feed moves up to it; moved up more often than this, it gives up. */
     static final long BEHIND_US = 1_500_000L;
     static final int MOST_SKIPS = 4;
+    /** This many samples in a row from long before what is heard: the stream's times ran back. */
+    static final int MOST_STALE = 50;
     static final long SKIPS_WITHIN_MS = 60_000L;
     /** Decoded sound whose time is this far from where the last ran to is a new stretch. */
     static final long DRIFT_US = 60_000L;
@@ -144,7 +147,7 @@ final class AheadFeed {
             Format decFormat = null;
             AudioTee.Track track = null;
             long seq = -1, lastUs = 0, firstSkip = 0;
-            int epoch = -1, seenBegins = begins, skips = 0, n = 0;
+            int epoch = -1, seenBegins = begins, skips = 0, n = 0, stale = 0;
             boolean asked = false;
             long began = System.nanoTime() / 1_000_000L;
             AheadDecoder.Out out = this::decoded;
@@ -201,7 +204,7 @@ final class AheadFeed {
                     }
                     seenBegins = begins;
                     seq = ring.find(beginUs);
-                    lastUs = beginUs;
+                    lastUs = beginUs - 1;
                     epoch = -1;
                     cut = true;
                     wanted = true;
@@ -221,22 +224,26 @@ final class AheadFeed {
                     }
                     if (++skips > MOST_SKIPS) throw new Stop("the recogniser can't keep up with the sound read ahead");
                     seq = ring.find(heard);
-                    lastUs = heard;
+                    lastUs = heard - 1;
                     dec.flush();
                     cut = true;
                     continue;
+                }
+                int e = ring.epoch();
+                if (e != epoch) {
+                    if (epoch != -1) {
+                        // A gap in the copies, or the stream sent sound again from further back (another quality):
+                        // on from the time it had got to, whatever the samples are numbered now.
+                        seq = ring.find(lastUs + 1);
+                        dec.flush();
+                        cut = true;
+                    }
+                    epoch = e;
                 }
                 if (!ring.read(seq, sample)) {
                     // Up with the loader: nothing more is loaded yet.
                     pause(20);
                     continue;
-                }
-                if (sample.epoch != epoch) {
-                    if (epoch != -1) {
-                        dec.flush();
-                        cut = true;
-                    }
-                    epoch = sample.epoch;
                 }
                 Format f = (Format) sample.format;
                 if (f != decFormat) {
@@ -250,6 +257,14 @@ final class AheadFeed {
                     }
                     decFormat = f;
                 }
+                if (sample.timeUs <= lastUs) {
+                    // Not after where it had got to: sound sent again that was read already. Sound from long before
+                    // what is heard is something else: the stream's times ran back, and they can't be followed.
+                    if (sample.timeUs < heard - BEHIND_US && ++stale > MOST_STALE) throw new Stop("the stream's times ran back");
+                    seq = sample.seq + 1;
+                    continue;
+                }
+                stale = 0;
                 dec.decode(sample.data, sample.size, sample.timeUs, out);
                 if (!wanted) return;
                 lastUs = sample.timeUs;

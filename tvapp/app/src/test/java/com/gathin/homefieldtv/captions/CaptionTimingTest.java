@@ -6,20 +6,13 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
-/** The automatic subtitles' timing and layout: against the player's clock, lines and pages, how long each stays. */
+/** The automatic subtitles' timing and layout: the clock, what is on screen when (ahead of the sound or late), lines. */
 public class CaptionTimingTest {
     private static final int TENTH = Pcm.CHUNK;
-
-    private static List<CaptionTimeline.Line> page(int speaker, String... lines) {
-        List<CaptionTimeline.Line> out = new ArrayList<>();
-        for (String l : lines) out.add(new CaptionTimeline.Line(l, speaker));
-        return out;
-    }
 
     private static String rep(char c, int n) {
         char[] a = new char[n];
@@ -67,99 +60,195 @@ public class CaptionTimingTest {
         assertEquals(-100, c.lateMs(), 10);
     }
 
-    @Test public void theFamilysTimingMovesWhenAPageShowsWithinASecond() {
+    @Test public void theClockGoesOnFromWhereTheSoundReadAheadGotTo() {
         CaptionClock c = new CaptionClock();
-        for (int k = 1; k <= 100; k++) c.fed(TENTH, k * 100L);
-        long heard = c.wallFor(4_000);
-        for (int off : new int[]{-1_000, -250, 0, 500, 1_000}) {
-            CaptionTimeline t = new CaptionTimeline();
-            t.add(page(0, "He's in on goal"), heard + off);
-            assertTrue("early " + off, t.at(heard + off - 1).isEmpty());
-            assertEquals("at " + off, "He's in on goal", t.at(heard + off).text());
+        // 4 s of sound were given another way; the last of it will be heard at wall 9000.
+        c.restart(4L * Pcm.RATE, 9_000);
+        assertEquals(4_000, c.posMs());
+        assertEquals(9_000, c.wallFor(4_000));
+        assertEquals(8_000, c.wallFor(3_000));
+        // The speaker's way takes over at that place and the clock follows it as before.
+        for (int k = 1; k <= 30; k++) c.fed(TENTH, 9_000 - CaptionClock.SINK_MS + k * 100L);
+        assertEquals(7_000, c.posMs());
+        assertEquals(12_000, c.wallFor(7_000), 5);
+        // A new recogniser: the count from nought, the clock set by the next sound.
+        c.restart(0);
+        assertFalse(c.started());
+        c.fed(TENTH, 20_000);
+        assertEquals(100, c.posMs());
+        assertEquals(20_000 + CaptionClock.SINK_MS, c.wallFor(100));
+    }
+
+    // ---- what is on screen when -----------------------------------------------------------------------------------
+
+    private static final long HOLD = 3_000;
+
+    @Test public void wordsKnownAheadComeOnAtTheirMomentNotBefore() {
+        CaptionTimeline t = new CaptionTimeline();
+        // Known at 1000, heard at 4200: nothing until then, and the screen is told when to look again.
+        CaptionTimeline.Piece p = t.add("Good evening.", 0, 4_200, HOLD, null);
+        assertTrue(t.at(1_000).isEmpty());
+        assertEquals(4_200, t.nextChange(1_000));
+        assertTrue(t.at(4_199).isEmpty());
+        assertFalse(p.shown());
+        assertEquals("Good evening.", t.at(4_200).text());
+        assertTrue(p.shown());
+        assertEquals(0, t.lateMs());
+        // It stays its time, then goes.
+        assertEquals(4_200 + HOLD, t.nextChange(4_200));
+        assertEquals("Good evening.", t.at(4_200 + HOLD - 1).text());
+        assertTrue(t.at(4_200 + HOLD).isEmpty());
+        assertEquals(-1, t.nextChange(4_200 + HOLD));
+    }
+
+    @Test public void wordsThatComeLateShowAtOnceAndHowLateIsKnown() {
+        CaptionTimeline t = new CaptionTimeline();
+        for (int i = 0; i < 30; i++) {
+            long now = 10_000 + i * 5_000L;
+            t.add("Line " + i, 0, now - 600, 1_000, null);
+            assertEquals("Line " + i, t.at(now).text());
+            assertTrue(t.at(now + 1_000).isEmpty());
         }
-        assertEquals(1_000, CaptionPrefs.clamp(5_000));
-        assertEquals(-1_000, CaptionPrefs.clamp(-5_000));
-        assertEquals("As spoken", CaptionPrefs.timingWords(0));
-        assertEquals("0.25 s earlier", CaptionPrefs.timingWords(-250));
-        assertEquals("1 s later", CaptionPrefs.timingWords(1_000));
+        assertEquals(600, t.lateMs(), 10);
     }
 
-    // ---- how long a page stays ----------------------------------------------------------------------------------
-
-    @Test public void aPageStaysAtLeastAsecondAndAfifthAndNeverOverSix() {
-        assertEquals(1_200, CaptionLines.holdMs(3));
-        assertEquals(6_000, CaptionLines.holdMs(500));
-        long mid = CaptionLines.holdMs(40);
-        assertTrue(mid > 1_200 && mid < 6_000);
+    @Test public void aNewLineRollsTheLastOneUpAndTheOneBeforeAway() {
         CaptionTimeline t = new CaptionTimeline();
-        // Two full pages, the second due 0.5 s after the first came: the first is not cut under 1.2 s.
-        t.add(page(0, "The keeper has come a long way", "out of his goal there"), 1_000);
-        t.add(page(0, "And the defender gets back on", "the line just in time"), 1_500);
-        assertEquals("The keeper has come a long way\nout of his goal there", t.at(1_000).text());
-        assertTrue(t.at(1_500).text().startsWith("The keeper"));
-        assertTrue(t.at(2_199).text().startsWith("The keeper"));
-        assertTrue(t.at(2_200).text().startsWith("And the defender"));
-        assertEquals(2_200 + CaptionLines.holdMs(CaptionLines.letters(new String[]{"And the defender gets back on", "the line just in time"})),
-                t.nextChange(2_200));
-        // Never past six seconds, however much there is to read.
-        CaptionTimeline u = new CaptionTimeline();
-        u.add(page(0, rep('x', 60), rep('y', 60)), 0);
-        assertFalse(u.at(0).isEmpty());
-        assertFalse(u.at(5_999).isEmpty());
-        assertTrue(u.at(6_001).isEmpty());
+        t.add("First line here", 0, 1_000, 6_000, null);
+        t.add("Second line here", 1, 3_000, 6_000, null);
+        t.add("Third line here", 0, 5_000, 6_000, null);
+        assertEquals("First line here", t.at(1_000).text());
+        CaptionTimeline.Frame f = t.at(3_000);
+        assertEquals("First line here\nSecond line here", f.text());
+        assertEquals(0, f.lines.get(0).speaker);
+        assertEquals(1, f.lines.get(1).speaker);
+        assertEquals("Second line here\nThird line here", t.at(5_000).text());
+        // Two lines at most, ever.
+        assertEquals(2, t.at(5_500).lines.size());
+        // The line above goes with the newest when the talking stops.
+        assertTrue(t.at(11_000).isEmpty());
     }
 
-    @Test public void pagesDueTogetherAreReadOneAfterTheOther() {
+    @Test public void theNextWordsOfTheSameBreathJoinTheirLine() {
         CaptionTimeline t = new CaptionTimeline();
-        String[] a = {"The ball runs loose in the box", "and he doesn't hesitate"}, b = {"What a strike that was from", "thirty yards out"};
-        t.add(page(0, a), 0);
-        t.add(page(0, b), 0);
-        assertTrue(t.at(10_000).text().startsWith("The ball"));
-        // The first had a second page waiting when it came: it is read to its end, not cut at 1.2 s.
-        assertTrue(t.at(10_000 + 2_000).text().startsWith("The ball"));
-        long end = 10_000 + CaptionLines.holdMs(CaptionLines.letters(a));
-        assertTrue(t.at(end).text().startsWith("What a strike"));
+        CaptionTimeline.Piece a = t.add("And he's through", 0, 1_000, HOLD, null);
+        CaptionTimeline.Piece b = t.add("on goal", 0, 2_400, HOLD, a);
+        assertEquals("And he's through", t.at(1_000).text());
+        assertTrue(t.newest(a));
+        assertEquals(2_400, t.nextChange(1_000));
+        assertEquals("And he's through on goal", t.at(2_400).text());
+        assertTrue(a.startedLine());
+        assertFalse(b.startedLine());
+        assertTrue(t.newest(b));
+        assertFalse(t.newest(a));
+        // The line stays for the later words' time too.
+        assertEquals("And he's through on goal", t.at(1_000 + HOLD + 500).text());
+        assertTrue(t.at(2_400 + HOLD).isEmpty());
+        // Words that were to join a line that has since rolled up start their own.
+        CaptionTimeline.Piece c = t.add("One", 0, 10_000, HOLD, null);
+        t.add("Two", 0, 10_100, HOLD, null);
+        t.add("and more", 0, 12_000, HOLD, c);
+        assertEquals("One", t.at(10_000).text());
+        assertEquals("One\nTwo", t.at(11_500).text());
+        assertEquals("Two\nand more", t.at(12_000).text());
+    }
+
+    @Test public void aLineIsTheNewestForAMomentHoweverLateTheWordsRun() {
+        CaptionTimeline t = new CaptionTimeline();
+        // Three lines all due long ago: read one after the other, not flashed past.
+        t.add(rep('a', 34), 0, 100, HOLD, null);
+        t.add(rep('b', 34), 0, 200, HOLD, null);
+        t.add(rep('c', 34), 0, 300, HOLD, null);
+        assertEquals(rep('a', 34), t.at(5_000).text());
+        // 34 letters are read in a second at the usual rate: the next waits that long.
+        long gap = 34 * 500L / 17;
+        assertEquals(5_000 + gap, t.nextChange(5_000));
+        assertEquals(rep('a', 34), t.at(5_000 + gap - 1).text());
+        assertEquals(rep('a', 34) + "\n" + rep('b', 34), t.at(5_000 + gap).text());
+        assertEquals(rep('b', 34) + "\n" + rep('c', 34), t.at(5_000 + 2 * gap).text());
+        // A short line still has its least, a long one no more than its most.
+        CaptionTimeline s = new CaptionTimeline();
+        s.add("Yes", 0, 0, HOLD, null);
+        s.add("No", 0, 0, HOLD, null);
+        assertEquals("Yes", s.at(1_000).text());
+        assertEquals("Yes", s.at(1_000 + CaptionTimeline.GAP_LEAST_MS - 1).text());
+        assertEquals("Yes\nNo", s.at(1_000 + CaptionTimeline.GAP_LEAST_MS).text());
     }
 
     @Test public void aBacklogCatchesUp() {
         CaptionTimeline t = new CaptionTimeline();
-        for (int i = 0; i < 5; i++) t.add(page(0, "Page number " + i + " has some words", "to be read before the next"), 0);
-        assertTrue(t.at(1_000).text().startsWith("Page number 0"));
-        assertTrue(t.at(1_000 + CaptionLines.MIN_MS).text().startsWith("Page number 1"));
+        for (int i = 0; i < 12; i++) t.add("Line number " + i + " of the backlog here", 0, 100 + i, HOLD, null);
+        long now = 5_000;
+        t.at(now);
+        int steps = 0;
+        // While three or more wait, the lines roll at their quickest.
+        while (t.waiting() >= CaptionTimeline.BACKLOG) {
+            long next = t.nextChange(now);
+            assertEquals(CaptionTimeline.GAP_BACKLOG_MS, next - now);
+            now = next;
+            t.at(now);
+            steps++;
+        }
+        assertEquals(9, steps);
+        assertTrue(t.at(now).text().endsWith("Line number 9 of the backlog here"));
     }
 
-    @Test public void twoShortLinesCloseTogetherShareAPageWithDashes() {
+    @Test public void aPiecesWordsCanBePutRightWhileItIsTheNewest() {
         CaptionTimeline t = new CaptionTimeline();
-        t.add(page(0, "Did you see that?"), 1_000);
-        t.add(page(1, "I did!"), 1_600);
-        CaptionTimeline.Frame f = t.at(1_600);
-        assertEquals(2, f.lines.size());
-        assertEquals("- Did you see that?", f.lines.get(0).text);
-        assertEquals("- I did!", f.lines.get(1).text);
-        assertEquals(0, f.lines.get(0).speaker);
-        assertEquals(1, f.lines.get(1).speaker);
-        // One speaker's two short lines run on without dashes.
-        CaptionTimeline u = new CaptionTimeline();
-        u.add(page(2, "Right."), 0);
-        u.add(page(2, "Here we go."), 500);
-        assertEquals("Right.\nHere we go.", u.at(500).text());
+        CaptionTimeline.Piece p = t.add("I think we", 0, 1_000, 2_200, null);
+        assertEquals("I think we", t.at(1_000).text());
+        t.set(p, "I think we should", 2_600);
+        assertEquals("I think we should", t.at(1_200).text());
+        // The longer hold counts from when it came on.
+        assertEquals("I think we should", t.at(3_500).text());
+        assertTrue(t.at(3_600).isEmpty());
+        // Taken back altogether: nothing of it is drawn.
+        CaptionTimeline.Piece q = t.add("Mm", 0, 5_000, 2_200, null);
+        assertEquals("Mm", t.at(5_000).text());
+        t.set(q, "", 0);
+        assertTrue(t.at(5_100).isEmpty());
+        // One still waiting can be taken away; one already shown can't.
+        CaptionTimeline.Piece w = t.add("Later", 0, 9_000, HOLD, null);
+        t.remove(w);
+        assertEquals(0, t.waiting());
+        assertTrue(t.at(9_500).isEmpty());
     }
 
-    @Test public void wordsStillBeingSaidShowUntilAPageComes() {
+    @Test public void theClockCanBeChangedUnderIt() {
         CaptionTimeline t = new CaptionTimeline();
-        t.partial(page(0, "And he shoots"), 2_000);
-        assertTrue(t.at(1_999).isEmpty());
-        CaptionTimeline.Frame f = t.at(2_000);
-        assertTrue(f.partial);
-        assertEquals("And he shoots", f.text());
-        assertEquals(-1, new CaptionTimeline().nextChange(0));
-        t.clearPartial();
-        t.add(page(0, "And he shoots!"), 2_500);
-        assertEquals(2_500, t.nextChange(2_000));
-        assertFalse(t.at(2_500).partial);
-        assertEquals("And he shoots!", t.at(2_500).text());
+        // On the wall clock: one line showing since 100_000, one due at 102_000.
+        t.add("Showing now", 0, 100_000, HOLD, null);
+        t.add("Due in two seconds", 0, 102_000, HOLD, null);
+        assertEquals("Showing now", t.at(100_000).text());
+        // The player's clock reads 40_000 at this moment: everything moves with it.
+        t.shift(40_000 - 100_000);
+        assertEquals("Showing now", t.at(40_000).text());
+        assertEquals(42_000, t.nextChange(40_000));
+        assertEquals("Showing now\nDue in two seconds", t.at(42_000).text());
+        assertTrue(t.at(42_000 + HOLD).isEmpty());
+    }
+
+    @Test public void anotherChannelClearsEverythingAndStoppingDropsOnlyWhatWaits() {
+        CaptionTimeline t = new CaptionTimeline();
+        CaptionTimeline.Piece p = t.add("On screen", 0, 1_000, HOLD, null);
+        t.add("Waiting", 0, 3_000, HOLD, null);
+        assertEquals("On screen", t.at(1_000).text());
+        t.dropWaiting();
+        assertEquals("On screen", t.at(3_000).text());
+        assertTrue(p.onScreen());
+        t.add("Waiting again", 0, 3_500, HOLD, null);
         t.clear();
-        assertTrue(t.at(2_600).isEmpty());
+        assertFalse(p.onScreen());
+        assertTrue(t.at(3_600).isEmpty());
+        assertEquals(0, t.pending());
+        assertEquals(-1, t.nextChange(3_600));
+    }
+
+    @Test public void aLineStaysLongEnoughToRead() {
+        // A page's time by its letters still holds for the pieces: 1.2 s at least, six at most.
+        assertEquals(1_200, CaptionLines.holdMs(4));
+        assertEquals(500 + 34 * 1000 / 17, CaptionLines.holdMs(34));
+        assertEquals(6_000, CaptionLines.holdMs(400));
     }
 
     // ---- lines and pages ----------------------------------------------------------------------------------------

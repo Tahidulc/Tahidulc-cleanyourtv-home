@@ -18,13 +18,19 @@ public final class SpeakerTracker {
     /** Tenths without a voice that end a stretch. */
     static final int PAUSE = 3;
     /** The fewest voiced tenths for a stretch to be judged at all, and to start a new speaker. */
-    static final int USE_MIN = 4, NEW_MIN = 8;
+    static final int USE_MIN = 4, NEW_MIN = 15;
+    /** The first speaker of all is made from less: there is no one to mistake them for. */
+    static final int FIRST_MIN = 8;
+    /** While a stretch is still being heard it may already look like someone new from this many voiced tenths. */
+    static final int GUESS_NEW_MIN = 6;
     /** How far past the bar a new speaker must be; how near two profiles are one; how unlike the sides of a dip. */
-    static final double NEW_MARGIN = 1.2, MERGE = 0.45, SPLIT = 1.6;
+    static final double NEW_MARGIN = 1.3, MERGE = 0.5, SPLIT = 1.6;
+    /** The one talking a moment ago counts as this much nearer than they are, when choosing among those known. */
+    static final double HEAD_START = 0.9;
     /** Voiced tenths wanted each side of a dip before a change is looked for there. */
     static final int DIP_MIN = 10;
     /** A pitch held this steady (octaves) for this many tenths is a note, not a voice. */
-    static final double TONE_SPREAD = 0.006;
+    static final double TONE_SPREAD = 0.015;
     static final int TONE_RUN = 5;
     private static final int KEPT = 64, DIM = VoiceFeatures.DIM;
 
@@ -66,7 +72,7 @@ public final class SpeakerTracker {
         return last < 0 ? -1 : alias[last];
     }
 
-    /** Another programme: everyone forgotten. */
+    /** Another programme: everyone forgotten, and what they said; the count of the sound given runs on. */
     public synchronized void clear() {
         for (int i = 0; i < MAX; i++) {
             profile[i] = null;
@@ -78,14 +84,18 @@ public final class SpeakerTracker {
         voiced = 0;
         java.util.Arrays.fill(mean, 0);
         java.util.Arrays.fill(var, 0);
-        restart();
+        forgetStretches();
     }
 
     /** The sound starts again from nought (the recogniser was started again): the speakers are kept, the times not. */
     public synchronized void restart() {
+        forgetStretches();
+        now = 0;
+    }
+
+    private void forgetStretches() {
         closed = 0;
         open = false;
-        now = 0;
         quiet = 0;
         guess = -1;
         lastEnd = Long.MIN_VALUE;
@@ -110,7 +120,15 @@ public final class SpeakerTracker {
                 toneRun = 1;
                 tonePitch = f[0];
             }
-            if (toneRun >= TONE_RUN) f = null;
+            if (toneRun >= TONE_RUN) {
+                f = null;
+                // What was taken for the start of someone talking was the note's own start: no stretch at all.
+                if (open && bodyN + partN < TONE_RUN) {
+                    open = false;
+                    quiet = 0;
+                    guess = -1;
+                }
+            }
         } else {
             toneRun = 0;
             tonePitch = Double.NaN;
@@ -230,23 +248,29 @@ public final class SpeakerTracker {
     private int decide(float[] m, int n, long startsAt, long endsAt, boolean keep) {
         if (n < USE_MIN) return last < 0 ? -1 : alias[last];
         if (count == 0) {
+            // The first speaker there is: made of enough voice to know them again by.
+            if (n < (keep ? FIRST_MIN : GUESS_NEW_MIN)) return -1;
             if (!keep) return 0;
             return create(m, n, endsAt);
         }
         int near = -1;
         double d = Double.MAX_VALUE;
+        // Someone new only when unlike everyone, as they are (the head start is for choosing, not for this), and by
+        // more where little has been heard of the one they are nearest to: one stretch says little of a voice.
+        boolean unlikeAll = true;
         for (int i = 0; i < count; i++) {
             if (profile[i] == null || alias[i] != i) continue;
             double x = distance(m, profile[i]);
-            // The one talking a moment ago is the likelier.
-            if (last >= 0 && i == alias[last] && startsAt - lastEnd < 15) x *= 0.8;
+            if (x <= NEW_MARGIN * SAME * (1 + 1.5 / Math.sqrt(Math.max(1, n)) + 1.5 / Math.sqrt(Math.max(1, weight[i])))) unlikeAll = false;
+            // The one talking a moment ago is the likelier of those known.
+            if (last >= 0 && i == alias[last] && startsAt - lastEnd < 15) x *= HEAD_START;
             if (x < d) {
                 d = x;
                 near = i;
             }
         }
         double bar = bar(n);
-        boolean fresh = d > bar * NEW_MARGIN && n >= NEW_MIN && free() >= 0;
+        boolean fresh = unlikeAll && n >= (keep ? NEW_MIN : GUESS_NEW_MIN) && free() >= 0;
         if (fresh) {
             if (!keep) return free();
             return create(m, n, endsAt);

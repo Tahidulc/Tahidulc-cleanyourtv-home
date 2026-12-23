@@ -115,6 +115,8 @@ public final class Captioner implements CaptionFlow.Host, AheadFeed.Host {
     private boolean leadKnown;
     private long loggedAt;
     private String shownKey = "";
+    /** Who makes the look-ahead's decoders (the tests make their own). */
+    AheadDecoder.Maker decoders = AheadDecoder.DEVICE;
 
     public Captioner(Context c, Screen screen) {
         app = c.getApplicationContext();
@@ -192,7 +194,12 @@ public final class Captioner implements CaptionFlow.Host, AheadFeed.Host {
             screen.needModel();
             return;
         }
-        boolean deviceOwn = own;
+        begin(from, e, own);
+    }
+
+    /** Listening with this recogniser (the tests bring their own). */
+    void begin(AudioTap from, CaptionEngine e, boolean deviceOwn) {
+        tap = from;
         lag = new LagMeter(e.partialLagMs());
         lock.lock();
         try {
@@ -334,7 +341,7 @@ public final class Captioner implements CaptionFlow.Host, AheadFeed.Host {
         stopAhead();
         AudioTee t = tee;
         if (engine == null || deck == null || t == null || aheadOff || !t.armed() || t.dead()) return;
-        ahead = new AheadFeed(t, this, AheadDecoder.DEVICE);
+        ahead = new AheadFeed(t, this, decoders);
         ahead.start();
     }
 
