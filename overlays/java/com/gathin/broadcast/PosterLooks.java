@@ -40,6 +40,28 @@ public final class PosterLooks {
     /** The Studio sofa (EDITORIAL_CHESTERFIELD): Coming up's default look on the TV and the phone. */
     public static final String SOFA = name(PosterTheme.EDITORIAL_CHESTERFIELD);
 
+    /**
+     * For now the Studio sofa is the one look taken from the poster service's pictures (serviceSofaOnly: each picture the
+     * service draws costs money, and it is set to draw the sofa alone). The other ten looks are kept whole: drawn here
+     * from the players' photos for nothing, and from the household's own pictures; only the service's pictures of them
+     * are passed over (PosterArt.taken). To take every look's again, have serviceSofaOnly() answer false. Null: the rule;
+     * the tests keep every look (so each stays proven) unless one sets it.
+     */
+    public static Boolean onlySofaFromService;
+
+    public static boolean serviceSofaOnly() {
+        if (onlySofaFromService != null) return onlySofaFromService;
+        String build = android.os.Build.FINGERPRINT;
+        return build != null && !"robolectric".equals(build);
+    }
+
+    /** Pure: whether a look's picture from the poster service is used: the sofa's always, another poster look's only when not serviceSofaOnly. */
+    public static boolean fromService(PosterTheme t) {
+        if (t == PosterTheme.EDITORIAL_CHESTERFIELD || !serviceSofaOnly()) return true;
+        for (PosterTheme o : ORDER) if (o == t) return false;
+        return true;
+    }
+
     /** Pure: a look's saved name ("editorial_chesterfield"). */
     public static String name(PosterTheme t) {
         return t == null ? "" : t.name().toLowerCase(Locale.ROOT);

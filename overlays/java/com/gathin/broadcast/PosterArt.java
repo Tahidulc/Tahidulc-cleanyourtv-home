@@ -463,15 +463,27 @@ public final class PosterArt implements PlateSource {
 
     /**
      * Pure: the plate a manifest has for a look of a game: the fixture's own entry, else its pair's (by pairKey: the home
-     * side on the left; the reverse fixture is another key, so never its picture); null for none.
+     * side on the left; the reverse fixture is another key, so never its picture); null for none, and for one of the
+     * poster service's that is not used (taken).
      */
     public static Plate entry(Manifest m, PosterTheme t, String fixtureId, String pairKey) {
         if (m == null || t == null) return null;
         Fixture f = fixtureId == null || fixtureId.isEmpty() ? null : m.fixtures.get(fixtureId);
         Plate p = f == null ? null : f.plates.get(t);
-        if (p != null) return p;
+        if (taken(t, p)) return p;
         Pair pair = pairKey == null || pairKey.isEmpty() ? null : m.pairs.get(pairKey);
-        return pair == null ? null : pair.plates.get(t);
+        p = pair == null ? null : pair.plates.get(t);
+        return taken(t, p) ? p : null;
+    }
+
+    /**
+     * Pure: whether a plate is used for its look: any of the household's own pictures, and of the poster service's (drawn:
+     * each costs money to make) only the looks PosterLooks.fromService lets through (for now the Studio sofa alone). One
+     * left out is as if it were not there: never fetched (prefetch), and its game goes on to the look's own drawing from
+     * photos.
+     */
+    static boolean taken(PosterTheme t, Plate p) {
+        return p != null && (!p.drawn || PosterLooks.fromService(t));
     }
 
     /** Pure: the looks (in the family's order, PosterLooks.ORDER) whose plate for a game shows the players (people). */

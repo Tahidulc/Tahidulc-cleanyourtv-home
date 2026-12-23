@@ -1035,6 +1035,35 @@ public class PosterEngineTest {
             + "  \"number\": \"7\", \"kit\": \"home\", \"url\": \"portraits/359/11.webp\", \"thumbUrl\": \"portraits/359/11-thumb.webp\"}]}},"
             + "\"competitionGoalPopups\": {}}";
 
+    @Test public void ofTheServicesPicturesOnlyTheSofasIsTakenWhenToldSo() {
+        PosterArt.Manifest m = PosterArt.parse(SERVICE_MANIFEST, SERVICE_BASE);
+        PosterArt.Manifest own = PosterArt.parse(MANIFEST, BASE);
+        try {
+            PosterLooks.onlySofaFromService = true;
+            assertTrue(PosterLooks.serviceSofaOnly());
+            assertTrue(PosterLooks.fromService(PosterTheme.EDITORIAL_CHESTERFIELD));
+            assertFalse(PosterLooks.fromService(PosterTheme.MONOCHROME_FACEOFF));
+            // a plate that is no poster look's (a pop-up's) is none of this rule's business
+            assertTrue(PosterLooks.fromService(PosterTheme.SCOREBOARD_TROPHY_GOAL_POPUP));
+            // the service's sofa is the game's one picture; its other looks' are as if they were not there
+            assertEquals(Arrays.asList(PosterTheme.EDITORIAL_CHESTERFIELD), PosterArt.peopleLooks(m, "740912", ""));
+            assertNotNull(PosterArt.entry(m, PosterTheme.EDITORIAL_CHESTERFIELD, "740912", ""));
+            assertNull(PosterArt.entry(m, PosterTheme.MONOCHROME_FACEOFF, "740912", ""));
+            assertNull(PosterArt.entry(m, PosterTheme.NEON_ENERGY_BEAM, "740912", ""));
+            assertEquals(PosterTheme.EDITORIAL_CHESTERFIELD,
+                    PosterLooks.withPeople(PosterLooks.name(PosterTheme.MONOCHROME_FACEOFF), PosterArt.peopleLooks(m, "740912", ""), "740912"));
+            // the household's own pictures are never the service's: every look's is still found
+            assertNotNull(PosterArt.entry(own, PosterTheme.SPLIT_PANEL_CHIAROSCURO, "740912", ""));
+            PosterLooks.onlySofaFromService = false;
+            assertEquals(Arrays.asList(PosterTheme.EDITORIAL_CHESTERFIELD, PosterTheme.MONOCHROME_FACEOFF), PosterArt.peopleLooks(m, "740912", ""));
+            assertNotNull(PosterArt.entry(m, PosterTheme.NEON_ENERGY_BEAM, "740912", ""));
+        } finally {
+            PosterLooks.onlySofaFromService = null;
+        }
+        // with nothing said, the tests keep every look (the apps on a TV or a phone: the sofa alone)
+        assertFalse(PosterLooks.serviceSofaOnly());
+    }
+
     @Test public void aFixtureTheServiceListsWithNoPlateIsNoPlateAndHidesNothing() {
         PosterArt.Manifest service = PosterArt.parse(LISTED_MANIFEST, SERVICE_BASE);
         // listed, though nothing is drawn for it: its sides, kits and athletes read, no plate, never an error
