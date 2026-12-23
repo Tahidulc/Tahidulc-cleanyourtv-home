@@ -1,5 +1,6 @@
 package com.gathin.homefieldtv.captions;
 
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -13,9 +14,21 @@ public class CaptionCostTest {
         assertTrue(Captioner.FRESH_MS > Captioner.START_BACK_MS);
     }
 
-    @Test public void theRecogniserGivesWayToThePlayerButKeepsItsCores() {
-        // Linux nice: above 0 gives way to the player's threads; from 10 Android moves a thread to the background's
-        // few cores, where it would fall behind the picture.
-        assertTrue(VoskEngine.PRIORITY > 0 && VoskEngine.PRIORITY < 10);
+    @Test public void theRecogniserGoesBeforeTheAppsLoadingAndAfterThePictureAndSound() {
+        // Linux nice. It must do a second's work every second: before the app's own loading (0), where it fell 14 s
+        // behind at 5 while playlists refreshed; after the screen's threads (-10) and the sound's (-16).
+        assertTrue(VoskEngine.PRIORITY < 0 && VoskEngine.PRIORITY > -10);
+    }
+
+    @Test public void fallenBehindTheLookAheadIsTriedAgainOnTheSameChannelAFewTimes() {
+        // The device busy for a while (the app starting): not given up until the next channel, which on a TV that
+        // passes its sound through undecoded would mean no words at all.
+        assertTrue(Captioner.retrySlow(AheadFeed.SLOW, 0));
+        assertTrue(Captioner.retrySlow(AheadFeed.SLOW, Captioner.SLOW_RETRIES - 1));
+        assertFalse(Captioner.retrySlow(AheadFeed.SLOW, Captioner.SLOW_RETRIES));
+        // Anything else that stops it (no decoder, the stream's times running back) stays stopped for the stream.
+        assertFalse(Captioner.retrySlow("the stream's times ran back", 0));
+        assertFalse(Captioner.retrySlow(null, 0));
+        assertTrue(Captioner.SLOW_RETRY_MS >= 10_000 && Captioner.SLOW_RETRY_MS <= 60_000);
     }
 }

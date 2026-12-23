@@ -80,6 +80,12 @@ public final class Captioner implements CaptionFlow.Host, AheadFeed.Host {
      */
     static final long FRESH_MS = 1_500, START_BACK_MS = 300;
     private static final long SAMPLE_MS = 200, LOG_MS = 30_000;
+    /**
+     * The look-ahead stopped because the recogniser fell behind (the device busy: playlists refreshing as the app
+     * starts): tried again this long after, this many times a stream, rather than given up until the next channel.
+     */
+    static final long SLOW_RETRY_MS = 30_000;
+    static final int SLOW_RETRIES = 3;
 
     private final Context app;
     private final Screen screen;
@@ -91,7 +97,9 @@ public final class Captioner implements CaptionFlow.Host, AheadFeed.Host {
     private final CaptionFlow flow = new CaptionFlow(timeline, this);
     private final FeedLog feedLog = new FeedLog();
     private final Playhead playhead = new Playhead();
-    private final Runnable tick = this::render, sampler = this::sample;
+    private final Runnable tick = this::render, sampler = this::sample, retryAhead = this::aheadAgain;
+    /** How many times the look-ahead was tried again on this stream after falling behind. */
+    private int slowTries;
     /** Held while the sound is counted and given on, and while it changes hands; never while anything waits. */
     private final ReentrantLock lock = new ReentrantLock();
     private volatile CaptionEngine engine;
@@ -165,6 +173,7 @@ public final class Captioner implements CaptionFlow.Host, AheadFeed.Host {
     public void source(@Nullable AudioTee t) {
         tee = t;
         aheadOff = false;
+        slowTries = 0;
         playhead.clear();
         speakers.clear();
         afresh();
@@ -349,7 +358,17 @@ public final class Captioner implements CaptionFlow.Host, AheadFeed.Host {
         ahead.start();
     }
 
+    /** Pure: whether a look-ahead that stopped for this reason is tried again on the same stream, after a wait. */
+    static boolean retrySlow(String why, int tries) {
+        return AheadFeed.SLOW.equals(why) && tries < SLOW_RETRIES;
+    }
+
+    private void aheadAgain() {
+        if (engine != null && ahead == null && path != AHEAD && !aheadOff) startAhead();
+    }
+
     private void stopAhead() {
+        main.removeCallbacks(retryAhead);
         AheadFeed f = ahead;
         ahead = null;
         if (f != null) f.stop();
@@ -441,7 +460,8 @@ public final class Captioner implements CaptionFlow.Host, AheadFeed.Host {
     private void handBack(AheadFeed f, String why, boolean again) {
         if (ahead != f) return;
         ahead = null;
-        aheadOff = !again;
+        boolean slow = !again && retrySlow(why, slowTries);
+        aheadOff = !again && !slow;
         lock.lock();
         try {
             toSpeakerClock();
@@ -450,6 +470,11 @@ public final class Captioner implements CaptionFlow.Host, AheadFeed.Host {
         }
         Log.i(TAG, "captions: look-ahead off (" + why + "); " + numbers());
         if (again) startAhead();
+        else if (slow) {
+            slowTries++;
+            main.removeCallbacks(retryAhead);
+            main.postDelayed(retryAhead, SLOW_RETRY_MS);
+        }
         render();
     }
 

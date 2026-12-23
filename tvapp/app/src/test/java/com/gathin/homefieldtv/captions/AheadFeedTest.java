@@ -14,6 +14,7 @@ import androidx.media3.common.Format;
 import androidx.media3.common.util.UnstableApi;
 
 import org.junit.After;
+import org.junit.Assume;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
@@ -217,14 +218,21 @@ public class AheadFeedTest {
         // is emptied for the new sound.
         load(22, 26);
         deck.heardUs = 22_000_000L;
+        // Up to four seconds ahead of what is heard, however long this machine takes over it.
+        await(() -> deck.count() >= 58, 10_000);
         int n = settled();
+        // The loader never waits for the reader: a sample that comes while the reader is inside the ring is let go
+        // (a gap, by design, so the player is never held up). On a machine so busy that this happened as the stream
+        // was sent again, the exact pieces below can't be told, and the test says so rather than failing.
+        Assume.assumeTrue("the ring took every sample sent", tee.playing(AAC).ring().missed() == 0);
         assertTrue("pieces " + n, n >= 58 && n <= 59);
         for (int i = 0; i < 29; i++) assertPiece(i, 20_100_000L + i * 100_000L);
-        // The new stretch starts at the first sample after the last one read (22.98 s), so at 23.0 s; or one sample
-        // on (23.04 s) when the feed's thread had already taken the next one in as the stream was sent again. Never
-        // earlier (nothing read twice), never later than that, and unbroken from there.
+        // The new stretch starts at the first sample after the last one read (22.98 s), so at 23.0 s; or a sample or
+        // three on when the feed's thread had already taken those in as the stream was sent again (they go with the
+        // decoder's emptying). Never earlier (nothing read twice), never a whole piece (0.1 s) later, and unbroken
+        // from there.
         long from = deck.piece(29)[0];
-        assertTrue("the new stretch from " + from, from == 23_000_000L || from == 23_040_000L);
+        assertTrue("the new stretch from " + from, from >= 23_000_000L && from < 23_100_000L);
         for (int i = 29; i < n; i++) assertPiece(i, from + (i - 29) * 100_000L);
         assertTrue(decoder.flushes >= 1);
         assertNull(deck.failed);

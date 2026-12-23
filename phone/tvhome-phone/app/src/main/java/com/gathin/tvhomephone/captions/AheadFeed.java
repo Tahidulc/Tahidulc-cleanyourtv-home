@@ -56,6 +56,8 @@ final class AheadFeed {
 
     /** The playing sound not found among those read within this long, or never under the picture's place: given up. */
     static final long FIND_MS = 20_000L, MEET_MS = 120_000L;
+    /** Why it stops when the recogniser falls behind again and again (the device busy with something else). */
+    static final String SLOW = "the recogniser can't keep up with the sound read ahead";
 
     private static final class Stop extends Exception {
         final boolean again;
@@ -137,8 +139,8 @@ final class AheadFeed {
 
     private void run() {
         try {
-            // Below the player's own threads: it only ever works ahead.
-            android.os.Process.setThreadPriority(5);
+            // With the recogniser it feeds: before the app's loading, after the picture's and the sound's threads.
+            android.os.Process.setThreadPriority(VoskEngine.PRIORITY);
         } catch (RuntimeException | LinkageError ignored) {
             // as it is, then
         }
@@ -222,7 +224,7 @@ final class AheadFeed {
                         skips = 0;
                         firstSkip = now;
                     }
-                    if (++skips > MOST_SKIPS) throw new Stop("the recogniser can't keep up with the sound read ahead");
+                    if (++skips > MOST_SKIPS) throw new Stop(SLOW);
                     seq = ring.find(heard);
                     lastUs = heard - 1;
                     dec.flush();

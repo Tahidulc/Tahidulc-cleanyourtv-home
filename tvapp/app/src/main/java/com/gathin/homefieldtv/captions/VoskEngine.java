@@ -41,8 +41,13 @@ final class VoskEngine implements CaptionEngine {
         double conf = 1;
     }
 
-    /** The recogniser's thread gives way to the player's (Linux nice: above 0 is less favoured; under 10 it keeps its cores). */
-    static final int PRIORITY = 5;
+    /**
+     * The recogniser's thread (Linux nice): it has to keep up with the sound, a second's work every second, so it goes
+     * before the app's own loading and tidying (0: a playlist refresh, the guide, the garbage collector), and after
+     * what the picture and the sound need (the screen's threads at -10 and below, the sound's at -16). Put after the
+     * app's loading instead (5), it fell 14 s behind while playlists refreshed and the look-ahead gave up.
+     */
+    static final int PRIORITY = -2;
 
     private final Context app;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -116,7 +121,7 @@ final class VoskEngine implements CaptionEngine {
         boolean held = false;
         Recognizer rec = null;
         try {
-            // Below the player's own threads: the picture and the sound never wait for the words.
+            // After the picture's and the sound's threads, before the app's loading (PRIORITY).
             android.os.Process.setThreadPriority(PRIORITY);
         } catch (RuntimeException | LinkageError ignored) {
             // as it is, then
