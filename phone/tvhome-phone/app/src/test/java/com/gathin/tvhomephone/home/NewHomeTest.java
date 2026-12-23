@@ -125,8 +125,8 @@ public class NewHomeTest {
         assertEquals("", NewHomeScreen.plainLeft(null));
     }
 
-    @Test public void anUnknownStyleIsTheNewHome() {
-        assertEquals(HomeStyle.NEW, HomeStyle.clamp(7));
+    @Test public void anUnknownStyleIsTheCover() {
+        assertEquals(HomeStyle.COVER, HomeStyle.clamp(7));
         assertEquals(HomeStyle.CLASSIC, HomeStyle.clamp(HomeStyle.CLASSIC));
         assertEquals(HomeStyle.NEW, HomeStyle.clamp(HomeStyle.NEW));
     }

@@ -36,10 +36,11 @@ public final class AppearanceSettings {
         body.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 6));
         col.addView(body);
 
-        // Home style: the new Home (as it comes) or the classic glass one.
+        // Home style: the Cover (as it comes), the spotlight Home or the classic glass one.
         col.addView(LiveTvSettings.label(c, c.getString(R.string.ps_home_style)));
-        col.addView(LiveTvSettings.choices(c, new int[]{R.string.ps_home_style_new, R.string.ps_home_style_classic},
-                com.gathin.tvhomephone.home.HomeStyle.get(c), i -> com.gathin.tvhomephone.home.HomeStyle.set(c, i)));
+        col.addView(LiveTvSettings.choices(c, new int[]{R.string.ps_home_style_cover, R.string.ps_home_style_new, R.string.ps_home_style_classic},
+                com.gathin.tvhomephone.home.HomeStyle.place(com.gathin.tvhomephone.home.HomeStyle.get(c)),
+                i -> com.gathin.tvhomephone.home.HomeStyle.set(c, com.gathin.tvhomephone.home.HomeStyle.ORDER[i])));
         col.addView(line(c, R.string.ps_home_style_line));
 
         // The colour theme: the pair in use named, then the primaries' discs and the accents'.

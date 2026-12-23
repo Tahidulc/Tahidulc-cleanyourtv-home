@@ -338,6 +338,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private Fragment make(int id) {
+        if (id == R.id.tab_home && com.gathin.tvhomephone.home.HomeStyle.cover(this)) return new com.gathin.tvhomephone.home.CoverHomeFragment();
         if (id == R.id.tab_home && !com.gathin.tvhomephone.home.HomeStyle.classic(this)) return new com.gathin.tvhomephone.home.NewHomeFragment();
         if (id == R.id.tab_watch) return new com.gathin.tvhomephone.watch.WatchFragment();
         if (id == R.id.tab_sports) return new com.gathin.tvhomephone.sports.SportsFragment();
