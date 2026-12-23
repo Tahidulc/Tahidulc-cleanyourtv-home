@@ -1259,6 +1259,8 @@ public final class Library {
         boolean start = GuidePrefs.firstStart(app);
         boolean lists = changed || start || GuidePrefs.listsDue(app, loadedAt, now);
         boolean guide = !lists && !GuidePrefs.guides(app, guideUrl).isEmpty() && GuidePrefs.guideDue(app, guideAt, now);
+        // A guide read that failed is tried again sooner than that, also while something plays, when the line has room.
+        if (!changed && Playing.busy()) retryGuideWhilePlaying(now);
         if (!lists && !guide) {
             refreshWaitingSince = 0;
             return;
@@ -2218,6 +2220,16 @@ public final class Library {
         l.prefs().edit().putLong(LOADED_AT, at).apply();
     }
 
+    /** Tests: the guide's last read failed fails times in a row, the last at wall time at (0, 0: it worked). */
+    static void setGuideFailedForTests(Library l, int fails, long at) {
+        l.prefs().edit().putInt(GUIDE_FAILS, fails).putLong(GUIDE_FAILED_AT, at).apply();
+    }
+
+    /** Tests: when the guide is tried again after a failed read (Long.MAX_VALUE: its last read worked). */
+    static long guideRetryAtForTests(Library l) {
+        return guideRetryAt(l.prefs().getInt(GUIDE_FAILS, 0), l.prefs().getLong(GUIDE_FAILED_AT, 0L));
+    }
+
     /** Tests: the guide in place written to its disk copy as a refresh does. */
     static void writeGuideForTests(Library l, long at) {
         l.guideAt = at;
@@ -2255,8 +2267,60 @@ public final class Library {
      * Update all playlists, a playlist added); due by its own age (Settings › EPG: every few hours); with the playlists'
      * automatic refresh (each open, when they are set to be read on open); a category shown again.
      */
-    static final int GUIDE_MANUAL = 0, GUIDE_AGE = 1, GUIDE_WITH_LISTS = 2, GUIDE_SHOWN = 3;
-    private static final String[] GUIDE_REASONS = {"manual", "age", "lists", "shown"};
+    static final int GUIDE_MANUAL = 0, GUIDE_AGE = 1, GUIDE_WITH_LISTS = 2, GUIDE_SHOWN = 3, GUIDE_RETRY = 4;
+    private static final String[] GUIDE_REASONS = {"manual", "age", "lists", "shown", "retry"};
+    /** A guide read that failed: when (wall), and how many in a row (0: the last one worked). Kept across starts. */
+    private static final String GUIDE_FAILED_AT = "guideFailedAt", GUIDE_FAILS = "guideFails";
+    /** How long after a failed read the guide is tried again while something plays: its 1st, 2nd, later failures. */
+    static final long[] GUIDE_RETRY_MS = {15 * 60_000L, 30 * 60_000L, 60 * 60_000L};
+    /** While a retry is due and the line has no room (PlayHealth.room), looked at again this often. */
+    static final long GUIDE_RETRY_LOOK_MS = 5 * 60_000L;
+
+    /** Pure: when the guide is tried again after its fails-th failure in a row at failedAt (Long.MAX_VALUE: never failed). */
+    static long guideRetryAt(int fails, long failedAt) {
+        if (fails <= 0 || failedAt <= 0) return Long.MAX_VALUE;
+        return failedAt + GUIDE_RETRY_MS[Math.min(fails, GUIDE_RETRY_MS.length) - 1];
+    }
+
+    /** A guide read ended: failed (counted, timed) or not (the count cleared). */
+    private void guideFailed(boolean failed) {
+        SharedPreferences p = prefs();
+        int fails = p.getInt(GUIDE_FAILS, 0);
+        if (!failed && fails == 0) return;
+        p.edit().putInt(GUIDE_FAILS, failed ? fails + 1 : 0).putLong(GUIDE_FAILED_AT, failed ? System.currentTimeMillis() : 0L).apply();
+        // Looked at again when its retry comes due (a channel may be playing by then: retryGuideWhilePlaying).
+        if (failed) lookForRetryIn(GUIDE_RETRY_MS[Math.min(fails + 1, GUIDE_RETRY_MS.length) - 1] + 1_000L);
+    }
+
+    /** maybeRefresh run again in ms (once at a time), for the guide's retry. */
+    private void lookForRetryIn(long ms) {
+        if (Exec.inline || !retryLooking.compareAndSet(false, true)) return;
+        Exec.main.postDelayed(() -> {
+            retryLooking.set(false);
+            Exec.io(refreshLater);
+        }, ms);
+    }
+
+    /** How many retries of a failed guide read were started while something played (the tests). */
+    static final java.util.concurrent.atomic.AtomicInteger guideRetries = new java.util.concurrent.atomic.AtomicInteger();
+    private final AtomicBoolean retryLooking = new AtomicBoolean();
+
+    /**
+     * Something plays and the guide's last read failed: read again now when its time has come (guideRetryAt) and the line
+     * has room beside the picture (PlayHealth.room); else looked at again then (or in GUIDE_RETRY_LOOK_MS). Only the
+     * guide, never the playlists or the films; its download let go of once the picture's buffer drains (refreshGuide).
+     */
+    private void retryGuideWhilePlaying(long now) {
+        SharedPreferences p = prefs();
+        long at = guideRetryAt(p.getInt(GUIDE_FAILS, 0), p.getLong(GUIDE_FAILED_AT, 0L));
+        if (at == Long.MAX_VALUE || GuidePrefs.guides(app, guideUrl).isEmpty()) return;
+        if (now >= at && !guideBusy.get() && PlayHealth.room()) {
+            guideRetries.incrementAndGet();
+            refreshGuide(null, GUIDE_RETRY);
+            return;
+        }
+        lookForRetryIn(now >= at ? GUIDE_RETRY_LOOK_MS : Math.min(at - now + 1_000L, GUIDE_RETRY_MS[GUIDE_RETRY_MS.length - 1]));
+    }
     /** When the guide's servers were last asked and answered (changed or not): its age counts from then. */
     private static final String GUIDE_CHECKED_AT = "guideCheckedAt";
     /** What the guide was last read from (its addresses, the time shift, the playlists): changed, it is read again. */
@@ -2269,7 +2333,7 @@ public final class Library {
      * never read again on the next a few minutes later (the device's 97 s parse on every open).
      */
     static String guideWhy(int reason, boolean haveGuide, boolean sameSource, long ageMs, int hours) {
-        if (reason == GUIDE_MANUAL || reason == GUIDE_SHOWN) return GUIDE_REASONS[reason];
+        if (reason == GUIDE_MANUAL || reason == GUIDE_SHOWN || reason == GUIDE_RETRY) return GUIDE_REASONS[reason];
         if (!haveGuide) return "first";
         if (!sameSource) return "changed";
         if (hours > 0 && ageMs > hours * 3600_000L) return "age";
@@ -2293,9 +2357,14 @@ public final class Library {
             if (log != null) log.end(GUIDE);
             return;
         }
+        // A retry beside the picture: its download let go of once the buffer that was there has drained.
+        long bufferWas = PlayHealth.bufferedNow();
+        java.util.function.BooleanSupplier stop = reason != GUIDE_RETRY ? null
+                : () -> Playing.busy() && PlayHealth.draining(bufferWas, PlayHealth.bufferedNow());
         Exec.io(() -> {
             long t0 = StreamGate.now();
             List<Fetch.Spool> spools = new ArrayList<>();
+            boolean asked = false;
             try {
                 // Only the channels the screens can show: one hidden away (its category hidden and not a favourite or a
                 // recent one, or hidden by the family) is never parsed into memory (guideShown reads it again if shown).
@@ -2333,6 +2402,7 @@ public final class Library {
                     return;
                 }
                 Perf.ms("guide.why", StreamGate.now() - t0, why + " " + ageWords);
+                asked = true;
                 // The servers asked with what they said last time while the guide on the TV is theirs and still new enough.
                 boolean ask = !guide.isEmpty() && !trimmed && now - guideAt < GUIDE_FRESH_MS && guideKept()
                         && sig.equals(prefs().getString(GUIDE_URLS, ""));
@@ -2344,7 +2414,7 @@ public final class Library {
                     for (int i = 0; i < list.size(); i++) {
                         // Each read whole into a file first (Fetch.Spool): one the same as last time is never parsed.
                         try {
-                            Fetch.Spool sp = Fetch.spool(app, list.get(i), null, pass == 0 && ask, spoolFile(i), true);
+                            Fetch.Spool sp = Fetch.spool(app, list.get(i), null, pass == 0 && ask, spoolFile(i), true, stop);
                             spools.add(sp);
                             if (sp.notModified) {
                                 if (log != null) log.notModified();
@@ -2408,13 +2478,19 @@ public final class Library {
                 // Asked and answered (changed or the same): its age counts from now, and from these addresses.
                 if (last == null) done.putLong(GUIDE_CHECKED_AT, System.currentTimeMillis()).putString(GUIDE_SOURCE, source);
                 done.apply();
+                guideFailed(last != null);
                 if (log != null) {
                     long[] n = guideSize();
                     log.count(GUIDE, "n=" + n[0] + "/" + n[1]);
                 }
             } catch (IOException | RuntimeException e) {
-                // The channels play without it; tried again at the next refresh. Never the address (it holds the login).
+                // The channels play without it; tried again at the next refresh, or sooner while something plays
+                // (retryGuideWhilePlaying). Never the address (it holds the login).
                 android.util.Log.w("HomefieldTv", "guide not read: " + e.getClass().getSimpleName());
+                if (asked) {
+                    guideFailed(true);
+                    Perf.ms("guide.failed", StreamGate.now() - t0, e instanceof Fetch.Stopped ? "stopped: the picture's buffer drained" : "");
+                }
             } finally {
                 for (Fetch.Spool sp : spools) sp.close();
                 guideBusy.set(false);

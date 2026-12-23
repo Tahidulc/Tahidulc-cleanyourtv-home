@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import android.content.Context;
 
@@ -136,6 +137,12 @@ public class StartupCacheTest {
         throw new AssertionError("never idle");
     }
 
+    private int guidesAsked() {
+        int n = 0;
+        for (String a : asked) if (a.contains("xmltv.php")) n++;
+        return n;
+    }
+
     private int askedFor(String action) {
         int n = 0;
         for (String a : asked) if (a.contains("action=" + action)) n++;
@@ -257,6 +264,68 @@ public class StartupCacheTest {
         waitIdle();
         assertEquals("read once it stopped " + asked, 1, askedFor("get_live_streams"));
         assertTrue(askedFor("get_vod_streams") >= 1);
+    }
+
+    @Test public void aGuideReadThatFailedIsTriedAgainBesideThePictureOnlyWhenTheLineHasRoom() throws Exception {
+        reopen();
+        Library lib = Library.get(app);
+        lib.ensure();
+        waitIdle();
+        assertEquals("the last read worked", Long.MAX_VALUE, Library.guideRetryAtForTests(lib));
+        // The provider's guide gone: a read fails, and is counted.
+        http.remove(FamilyProvider.xmltvPath());
+        lib.refreshGuide();
+        waitIdle();
+        long at = Library.guideRetryAtForTests(lib);
+        assertTrue("tried again a quarter of an hour on", at > now + 14 * 60_000L && at < now + 17 * 60_000L);
+        // That time come, a channel playing, the provider's guide back.
+        serve();
+        Library.setGuideFailedForTests(lib, 1, now - 16 * 60_000L);
+        http.resetCounts();
+        asked.clear();
+        int before = Library.guideRetries.get();
+        Playing.set(true);
+        try {
+            // Nothing known of the line (a film, MPEG-TS): the picture is left alone.
+            PlayHealth.clear();
+            lib.ensure();
+            waitIdle();
+            assertEquals("not beside a picture with no measure of the line: " + asked, before, Library.guideRetries.get());
+            // The line at twice what the stream takes: not enough.
+            PlayHealth.minute(18_000_000L, 9_000_000L);
+            PlayHealth.buffered(30_000L);
+            lib.ensure();
+            waitIdle();
+            assertEquals("not on a line without room: " + asked, before, Library.guideRetries.get());
+            assertEquals(0, guidesAsked());
+            // Four times, half a minute buffered: read, only the guide.
+            PlayHealth.minute(36_000_000L, 9_000_000L);
+            PlayHealth.buffered(30_000L);
+            lib.ensure();
+            waitIdle();
+            assertEquals("read beside the picture: " + asked, before + 1, Library.guideRetries.get());
+            assertEquals(1, guidesAsked());
+            assertEquals("only the guide", 0, askedFor("get_live_streams") + askedFor("get_vod_streams"));
+            assertEquals("it worked: nothing to try again", Long.MAX_VALUE, Library.guideRetryAtForTests(lib));
+            assertNotNull(lib.schedule("x:100"));
+        } finally {
+            PlayHealth.clear();
+            Playing.set(false);
+            waitIdle();
+        }
+    }
+
+    @Test public void aDownloadBesideThePictureIsLetGoOfWhenToldToStop() throws Exception {
+        java.io.File into = new java.io.File(app.getCacheDir(), "stopped.xml.gz");
+        try {
+            Fetch.spool(app, http.base() + FamilyProvider.xmltvPath(), null, false, into, true, () -> true);
+            fail("stopped");
+        } catch (Fetch.Stopped e) {
+            assertFalse("nothing of it kept", into.exists());
+        }
+        Fetch.Spool whole = Fetch.spool(app, http.base() + FamilyProvider.xmltvPath(), null, false, into, true, () -> false);
+        assertTrue(into.length() > 0);
+        whole.close();
     }
 
     @Test public void updateAllPlaylistsReadsThemHoweverNew() throws Exception {

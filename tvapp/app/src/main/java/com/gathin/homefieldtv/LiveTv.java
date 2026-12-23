@@ -906,6 +906,7 @@ final class LiveTv {
         ZapAhead.stop();
         h.removeCallbacks(stallCheck);
         h.removeCallbacks(bufferTick);
+        com.gathin.homefieldtv.engine.PlayHealth.clear();
         h.removeCallbacks(upCheck);
         h.removeCallbacks(stallStep);
         stepDone();
@@ -1348,6 +1349,7 @@ final class LiveTv {
         h.removeCallbacks(bufferTick);
         if (player == null || cur == null || arc != null) return;
         h.postDelayed(bufferTick, 1000);
+        com.gathin.homefieldtv.engine.PlayHealth.buffered(player.getTotalBufferedDuration());
         if (state != PLAYING || stepping || !adaptive() || !ladder.canDown() || !player.getPlayWhenReady()
                 || SystemClock.elapsedRealtime() - steppedAt < Abr.SETTLE_MS) {
             bufferedN = 0;

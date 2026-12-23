@@ -318,6 +318,10 @@ final class PlayDiag implements AnalyticsListener {
         long rate = lastTotal < 0 ? StreamStats.bitsPerSecond(15) : (total - lastTotal) * 8 / secs;
         lastTotal = total;
         lastMinuteAt = t;
+        // What the line gives and the stream takes, for work that may share the line (PlayHealth). Only an HLS stream
+        // measures the line (its pieces come as fast as it gives them); MPEG-TS comes at the stream's own pace: none.
+        if ("-".equals(type)) com.gathin.homefieldtv.engine.PlayHealth.clear();
+        else com.gathin.homefieldtv.engine.PlayHealth.minute("HLS".equals(type) ? Math.max(0, estimate) : 0, rate);
         long[] r = StreamStats.take();
         int[] c = StreamGate.take();
         int n = StreamStats.NAMES.length;

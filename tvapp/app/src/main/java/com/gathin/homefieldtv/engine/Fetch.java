@@ -256,6 +256,19 @@ final class Fetch {
      * server writes afresh each time, with the time it was made, left out), so an unchanged guide is never parsed again.
      */
     static Spool spool(Context c, String url, String agent, boolean conditional, File into, boolean guide) throws IOException {
+        return spool(c, url, agent, conditional, into, guide, null);
+    }
+
+    /** A download let go of because its stop said so (Library: the guide read beside a picture whose buffer drained). */
+    static final class Stopped extends IOException {
+        Stopped() {
+            super("stopped");
+        }
+    }
+
+    /** As above; stop (null: never): asked at each piece read, true ends the download with Stopped (nothing kept). */
+    static Spool spool(Context c, String url, String agent, boolean conditional, File into, boolean guide,
+            java.util.function.BooleanSupplier stop) throws IOException {
         Answer a = get(c, url, agent, conditional);
         try {
             if (a.notModified) return new Spool(a, null, true);
@@ -275,6 +288,7 @@ final class Fetch {
                 byte[] buf = new byte[64 * 1024];
                 for (int n; (n = a.body.read(buf)) >= 0; ) {
                     if (n <= 0) continue;
+                    if (stop != null && stop.getAsBoolean()) throw new Stopped();
                     o.write(buf, 0, n);
                     if (g != null) g.update(buf, 0, n);
                 }
