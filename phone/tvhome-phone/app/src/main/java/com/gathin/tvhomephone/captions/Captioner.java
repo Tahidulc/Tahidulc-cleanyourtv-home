@@ -8,19 +8,32 @@ import android.os.SystemClock;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
+import android.util.Log;
 
-import java.util.ArrayList;
-import java.util.List;
+import androidx.annotation.Nullable;
+import androidx.annotation.OptIn;
+import androidx.media3.common.Format;
+import androidx.media3.common.util.UnstableApi;
+
+import java.util.Locale;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * Automatic subtitles from what is said on the channel, made on the device: the sound taken from the player (AudioTap),
- * cleaned (AudioClean), heard by the device's own on-device recogniser where it has one (Android 13 and later),
- * otherwise by the offline model once it is there (VoskModel); and the words made readable (CaptionText), set in lines
- * and pages (CaptionLines), told apart by speaker (VoiceFeatures, SpeakerTracker) and put on the screen at the time the
- * sound is heard (CaptionClock, CaptionTimeline), shifted by the family's timing. Words still being said show as they
- * come; what is kept is what the engine finished. Nothing heard leaves the device. Main thread, apart from the sound.
+ * Automatic subtitles from what is said on the channel, made on the device: heard by the device's own on-device
+ * recogniser where it has one (Android 13 and later), otherwise by the offline model once it is there (VoskModel); the
+ * words made readable (CaptionText), set in lines (CaptionFlow), told apart by speaker (VoiceFeatures, SpeakerTracker)
+ * and put on the screen when their sound is heard (CaptionTimeline), shifted by the family's timing.
+ *
+ * <p>The sound comes one of two ways. Read ahead of the picture, from what the player has loaded but not yet played
+ * (AudioTee, AheadFeed): the words are then known seconds before they are heard and wait for their moment on the
+ * player's own clock. Or, where that can't be (no decoder beside the player's, too little loaded ahead, any trouble),
+ * taken as it goes to the speaker (AudioTap), as it always was: the words then follow the sound by the recogniser's
+ * lag. Listening always starts at the speaker and is handed to the look-ahead once that is ready; any failure hands it
+ * back, for the rest of that stream. A jump in the programme or another stream drops everything in flight: words of
+ * what was playing before never show. Nothing heard leaves the device. Main thread, apart from the sound.
  */
-public final class Captioner {
+@OptIn(markerClass = UnstableApi.class)
+public final class Captioner implements CaptionFlow.Host, AheadFeed.Host {
     /** What the screen is told: the words to show, a line about how it is going, and that the model is wanted. */
     public interface Screen {
         void words(CharSequence text);
@@ -41,34 +54,69 @@ public final class Captioner {
         }
     }
 
+    /** The player, as the look-ahead needs to know it. Asked on the main thread only. */
+    public interface Deck {
+        /** Where the player is, on its stream's own time (the time its samples carry; ms), or Long.MIN_VALUE. */
+        long positionMs();
+
+        boolean playing();
+
+        float speed();
+
+        /** The format of the sound being played (null: none yet). */
+        @Nullable Format audioFormat();
+
+        /** How much later than the player's place says the sound is heard (the family's sound delay; ms). */
+        long soundDelayMs();
+    }
+
     private static final String PREFS = "captions";
-    /** A first word takes this long to say and be heard, before a partial shows it. */
-    private static final long FIRST_WORD_MS = 500;
-    /** Letters a second of speech, for a line the engine gave no times for. */
-    private static final int SPEECH_CPS = 14;
+    private static final String TAG = "LiveTv";
+    private static final int SINK = 0, AHEAD = 1;
+    /** Handed over this soon after starting, the look-ahead begins this far back, so the sentence being said shows. */
+    private static final long FRESH_MS = 1_500, START_BACK_MS = 1_000;
+    private static final long SAMPLE_MS = 200, LOG_MS = 30_000;
 
     private final Context app;
     private final Screen screen;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final CaptionClock clock = new CaptionClock();
     private final VoiceFeatures voice = new VoiceFeatures();
-    private final VoiceFeatures.Log log = new VoiceFeatures.Log();
     private final SpeakerTracker speakers = new SpeakerTracker();
     private final CaptionTimeline timeline = new CaptionTimeline();
-    private final Runnable tick = this::render;
-    private CaptionEngine engine;
+    private final CaptionFlow flow = new CaptionFlow(timeline, this);
+    private final FeedLog feedLog = new FeedLog();
+    private final Playhead playhead = new Playhead();
+    private final Runnable tick = this::render, sampler = this::sample;
+    /** Held while the sound is counted and given on, and while it changes hands; never while anything waits. */
+    private final ReentrantLock lock = new ReentrantLock();
+    private volatile CaptionEngine engine;
     private AudioTap tap;
     private AudioClean clean;
-    /** Where the engine's own time starts on the clock (ms). */
-    private long engineBase;
-    /** The words being said now: when they began, when they last changed (ms on the clock), what they are. */
-    private long uStart = -1, uChange = -1;
-    private String uText = "";
-    /** The last finished line's end (ms on the clock) and its speaker. */
-    private long lastEnd = -1;
-    private int lastSpeaker = -1;
-    /** How long after being said the engine gives words (ms), as measured from lines it times. */
-    private long lagMs = 600;
+    private LagMeter lag = new LagMeter(500);
+    /** Which way the sound comes; how much of it the recogniser was given, and how much since it last started afresh. */
+    private volatile int path = SINK;
+    private volatile long samples;
+    private long sinceReset;
+    /** The speaker's way stays quiet until then (wall ms): the recogniser has already heard that far, read ahead. */
+    private volatile long muteUntil;
+    private Deck deck;
+    private AudioTee tee;
+    private AheadFeed ahead;
+    /** The look-ahead failed on this stream: not tried again until another. */
+    private boolean aheadOff;
+    private volatile Format played;
+    private volatile long delayMs;
+    /** For the lag: whether words are being said, and the newest word's start as last seen. */
+    private boolean talking;
+    private long newestWord = Long.MIN_VALUE;
+    /** How long before it is heard a word is known (ms, smoothed; negative: after). */
+    private double lead;
+    private boolean leadKnown;
+    private long loggedAt;
+    private String shownKey = "";
+    /** Who makes the look-ahead's decoders (the tests make their own). */
+    AheadDecoder.Maker decoders = AheadDecoder.DEVICE;
 
     public Captioner(Context c, Screen screen) {
         app = c.getApplicationContext();
@@ -96,9 +144,39 @@ public final class Captioner {
         return engine != null;
     }
 
-    /** How late the words have been against the sound heard, smoothed (ms), for what is shown about it. */
+    /** How late the words have come on against the sound heard, smoothed (ms), for what is shown about it. */
     public long lateMs() {
-        return clock.lateMs();
+        return timeline.lateMs();
+    }
+
+    /** Who to ask about the player (null: no one; the sound is then only ever taken at the speaker). */
+    public void deck(Deck d) {
+        deck = d;
+    }
+
+    /**
+     * Another stream in the player (another channel, or the same one prepared again), with the tee its sound is
+     * copied through as it loads (null: none). Everything of the stream before is dropped.
+     */
+    public void source(@Nullable AudioTee t) {
+        tee = t;
+        aheadOff = false;
+        playhead.clear();
+        speakers.clear();
+        afresh();
+    }
+
+    /**
+     * What will be wanted soon made ready: the offline model read into memory, off the main thread, so listening
+     * starts at once when it is asked for.
+     */
+    public void warm() {
+        if (engine == null && !deviceListens(app) && VoskModel.ready(app)) VoskModel.warm(app);
+    }
+
+    /** Automatic subtitles are no longer wanted: what was kept ready for them is let go. */
+    public void release() {
+        if (engine == null) VoskModel.trim();
     }
 
     /** Listening starts on this player's sound (the engine the device can do); needModel() when there is none yet. */
@@ -111,32 +189,54 @@ public final class Captioner {
             e = new OnDeviceEngine(app);
             own = true;
         } else if (VoskModel.ready(app)) {
-            e = new VoskEngine(VoskModel.dir(app));
+            e = new VoskEngine(app);
         } else {
             screen.needModel();
             return;
         }
-        engine = e;
-        boolean deviceOwn = own;
-        lagMs = e.partialLagMs();
-        engineBase = clock.posMs();
+        begin(from, e, own);
+    }
+
+    /** Listening with this recogniser (the tests bring their own). */
+    void begin(AudioTap from, CaptionEngine e, boolean deviceOwn) {
+        tap = from;
+        lag = new LagMeter(e.partialLagMs());
+        lock.lock();
+        try {
+            engine = e;
+            path = SINK;
+            samples = 0;
+            sinceReset = 0;
+            muteUntil = 0;
+            clock.restart(0);
+            feedLog.clear();
+        } finally {
+            lock.unlock();
+        }
+        speakers.restart();
+        flow.clear();
+        timeline.clear();
+        talking = false;
+        newestWord = Long.MIN_VALUE;
+        leadKnown = false;
+        loggedAt = SystemClock.elapsedRealtime();
         clean = new AudioClean(null);
         e.start(new CaptionEngine.Listener() {
-            @Override public void partial(String words) {
+            @Override public void partial(String words, long[] starts, long[] ends, long heardMs) {
                 if (engine != e) return;
-                said(words);
+                said(e, words, starts, ends, heardMs, false);
             }
 
-            @Override public void line(String words, long startMs, long endMs) {
+            @Override public void line(String words, long[] starts, long[] ends, long heardMs) {
                 if (engine != e) return;
-                finished(words, startMs < 0 ? -1 : engineBase + startMs, endMs < 0 ? -1 : engineBase + endMs);
+                said(e, words, starts, ends, heardMs, true);
             }
 
             @Override public void failed(String why, boolean tryOther) {
                 if (engine != e) return;
                 stop();
                 if (tryOther && deviceOwn) {
-                    // The phone's own can't do it here: the offline model from now on.
+                    // The device's own can't do it here: the offline model from now on.
                     prefs().edit().putBoolean("own_failed", true).apply();
                     if (tap != null) start(tap);
                 } else {
@@ -144,124 +244,340 @@ public final class Captioner {
                 }
             }
         });
-        AudioClean c = clean;
-        from.listen((pcm, n) -> heard(c, e, pcm, n));
-    }
-
-    /** The sound, on the audio thread: cleaned, its clock moved on, its voice noted, and on to the engine. */
-    private void heard(AudioClean c, CaptionEngine e, short[] pcm, int n) {
-        long wall = SystemClock.elapsedRealtime();
-        c.process(pcm, n);
-        log.add(voice.push(pcm, n));
-        clock.fed(n, wall);
-        e.feed(pcm, n);
+        from.listen((pcm, n) -> heard(e, pcm, n));
+        sample();
+        startAhead();
     }
 
     /** Listening stops (the words on screen stay until their time is up). */
     public void stop() {
         if (tap != null) tap.listen(null);
-        if (engine != null) engine.stop();
-        engine = null;
-        timeline.clearPartial();
-        uStart = uChange = -1;
-        uText = "";
+        stopAhead();
+        main.removeCallbacks(sampler);
+        CaptionEngine e;
+        lock.lock();
+        try {
+            e = engine;
+            engine = null;
+            toSpeakerClock();
+        } finally {
+            lock.unlock();
+        }
+        if (e != null) e.stop();
+        flow.clear();
+        timeline.dropWaiting();
         render();
     }
 
     /** Another channel: what was said on the last one goes, and so do its speakers. */
     public void clear() {
-        timeline.clear();
         speakers.clear();
-        log.clear();
-        uStart = uChange = -1;
-        uText = "";
-        lastEnd = -1;
-        lastSpeaker = -1;
+        playhead.clear();
+        afresh();
         main.removeCallbacks(tick);
+        shownKey = "";
         screen.words("");
+    }
+
+    /** Everything in flight dropped: the recogniser starts afresh at the speaker, and the look-ahead is sought again. */
+    private void afresh() {
+        stopAhead();
+        CaptionEngine e;
+        lock.lock();
+        try {
+            e = engine;
+            path = SINK;
+            muteUntil = 0;
+            sinceReset = 0;
+            clock.restart(samples);
+            feedLog.clear();
+            if (e != null) e.reset();
+        } finally {
+            lock.unlock();
+        }
+        flow.clear();
+        timeline.clear();
+        talking = false;
+        newestWord = Long.MIN_VALUE;
+        if (e == null) return;
+        startAhead();
+        render();
+    }
+
+    // ---- the sound ------------------------------------------------------------------------------------------------
+
+    private static long now() {
+        return SystemClock.elapsedRealtime();
+    }
+
+    private long fedMs() {
+        return samples * 1000 / Pcm.RATE;
+    }
+
+    /** A piece of sound for the recogniser, whichever way it came (the lock held): cleaned, its voice noted, counted. */
+    private void take(CaptionEngine e, short[] pcm, int n) {
+        clean.process(pcm, n);
+        speakers.push(voice.push(pcm, n));
+        samples += n;
+        sinceReset += n;
+        e.feed(pcm, n);
+    }
+
+    /** The sound on its way to the speaker, on the audio thread: never kept waiting. */
+    private void heard(CaptionEngine e, short[] pcm, int n) {
+        if (path != SINK || engine != e) return;
+        long wall = now();
+        if (wall < muteUntil || !lock.tryLock()) return;
+        try {
+            if (path != SINK || engine != e) return;
+            take(e, pcm, n);
+            clock.fed(n, wall);
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    private void startAhead() {
+        stopAhead();
+        AudioTee t = tee;
+        if (engine == null || deck == null || t == null || aheadOff || !t.armed() || t.dead()) return;
+        ahead = new AheadFeed(t, this, decoders);
+        ahead.start();
+    }
+
+    private void stopAhead() {
+        AheadFeed f = ahead;
+        ahead = null;
+        if (f != null) f.stop();
+    }
+
+    /** The stream time of the sound heard now (µs), for the look-ahead's thread. */
+    @Override public long heardUs() {
+        long p = playhead.at(now());
+        return p == Long.MIN_VALUE ? Long.MIN_VALUE : (p - delayMs) * 1000L;
+    }
+
+    @Override public Format playing() {
+        return played;
+    }
+
+    @Override public void ready(AheadFeed f) {
+        main.post(() -> handOver(f));
+    }
+
+    /** Sound read ahead, on the look-ahead's thread: it waits here for the recogniser, with nothing held. */
+    @Override public boolean pcm(AheadFeed f, short[] chunk, int n, long firstUs) {
+        CaptionEngine e = engine;
+        while (true) {
+            if (e == null || ahead != f || engine != e || path != AHEAD) return false;
+            if (e.room(300)) break;
+        }
+        lock.lock();
+        try {
+            if (ahead != f || engine != e || path != AHEAD) return false;
+            // Where this piece is in the stream, noted whenever it isn't where the last ran on to.
+            long expect = feedLog.expectUs(samples);
+            if (expect == Long.MIN_VALUE || Math.abs(expect - firstUs) > 30_000L) feedLog.mark(samples, firstUs);
+            take(e, chunk, n);
+            return true;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    @Override public void failed(AheadFeed f, String why, boolean again) {
+        main.post(() -> handBack(f, why, again));
+    }
+
+    /** The look-ahead is ready: from here the recogniser hears the sound ahead of the picture. */
+    private void handOver(AheadFeed f) {
+        CaptionEngine e = engine;
+        if (ahead != f || e == null || !f.running() || path == AHEAD) return;
+        long wall = now(), at = playhead.at(wall);
+        if (at == Long.MIN_VALUE) {
+            main.postDelayed(() -> handOver(f), 150);
+            return;
+        }
+        long heardNow = at - delayMs;
+        boolean fresh;
+        lock.lock();
+        try {
+            fresh = sinceReset < FRESH_MS * Pcm.RATE / 1000;
+            long from;
+            feedLog.clear();
+            if (fresh) {
+                // Hardly begun: begun again a little back, so the sentence being said is caught whole.
+                e.reset();
+                from = heardNow - START_BACK_MS;
+            } else {
+                // On from where the speaker's way got to: what it was given last is heard a moment from now.
+                long inHand = Math.max(0, Math.min(1_000, fedMs() - clock.posAt(wall)));
+                from = heardNow + inHand;
+                feedLog.mark(samples, from * 1000L);
+            }
+            path = AHEAD;
+            f.begin(from * 1000L);
+        } finally {
+            lock.unlock();
+        }
+        if (fresh) {
+            flow.clear();
+            timeline.clear();
+            talking = false;
+            newestWord = Long.MIN_VALUE;
+        } else {
+            // The words in hand were timed by the wall clock: now by the player's.
+            timeline.shift(at - wall);
+        }
+        Log.i(TAG, "captions: reading ahead via " + via());
+        render();
+    }
+
+    /** The look-ahead can't go on: back to the sound at the speaker, from where the look-ahead got to. */
+    private void handBack(AheadFeed f, String why, boolean again) {
+        if (ahead != f) return;
+        ahead = null;
+        aheadOff = !again;
+        lock.lock();
+        try {
+            toSpeakerClock();
+        } finally {
+            lock.unlock();
+        }
+        Log.i(TAG, "captions: look-ahead off (" + why + "); " + numbers());
+        if (again) startAhead();
+        render();
+    }
+
+    /** The lock held: when reading ahead, the speaker's way takes over without a break in the places or the times. */
+    private void toSpeakerClock() {
+        if (path != AHEAD) return;
+        long wall = now(), at = playhead.at(wall);
+        long fedUs = feedLog.expectUs(samples);
+        // How far past what is heard the recogniser has been given: the speaker's way waits that long.
+        long aheadBy = at == Long.MIN_VALUE || fedUs == Long.MIN_VALUE ? 0
+                : Math.max(0, Math.min(8_000, fedUs / 1000 - (at - delayMs)));
+        path = SINK;
+        clock.restart(samples, wall + aheadBy);
+        muteUntil = wall + aheadBy - CaptionClock.SINK_MS;
+        if (at != Long.MIN_VALUE) timeline.shift(wall - at);
+    }
+
+    /** The player read, a few times a second: where it is, what it plays; a jump drops what was in flight. */
+    private void sample() {
+        main.removeCallbacks(sampler);
+        CaptionEngine e = engine;
+        if (e == null) return;
+        Deck d = deck;
+        long wall = now();
+        if (d != null) {
+            try {
+                played = d.audioFormat();
+                delayMs = d.soundDelayMs();
+                long pos = d.positionMs();
+                if (pos == Long.MIN_VALUE) playhead.clear();
+                else if (playhead.set(wall, pos, d.playing(), d.speed())) afresh();
+            } catch (RuntimeException ex) {
+                // The player wouldn't say: the speaker's way needs nothing from it.
+                playhead.clear();
+            }
+        }
+        if (wall - loggedAt >= LOG_MS) {
+            loggedAt = wall;
+            Log.i(TAG, "captions: " + numbers());
+        }
+        main.postDelayed(sampler, SAMPLE_MS);
+    }
+
+    private String via() {
+        CaptionEngine e = engine;
+        AheadFeed f = ahead;
+        return (e == null ? "none" : e.name()) + "+" + (path == AHEAD && f != null ? f.decoder() : "speaker");
+    }
+
+    /** The one line that says how it is going: how far ahead the words are known, the recogniser's lag, its work. */
+    private String numbers() {
+        CaptionEngine e = engine;
+        return String.format(Locale.UK, "lead %dms lag %dms late %dms cpu %d%% via %s", leadKnown ? Math.round(lead) : 0,
+                lag.ms(), timeline.lateMs(), e == null ? 0 : Math.round(e.load() * 100), via());
     }
 
     // ---- what the engine says ---------------------------------------------------------------------------------
 
-    private boolean colours() {
+    @Override public boolean colours() {
         return CaptionPrefs.speakerColours(app);
     }
 
-    private long offset() {
-        return CaptionPrefs.timingMs(app);
+    @Override public int lineChars() {
+        return screen.lineChars();
     }
 
-    private VoiceFeatures.Mean voiceOf(long fromMs, long toMs) {
-        return log.mean(fromMs / 100, toMs / 100);
+    @Override public long lagMs() {
+        return lag.ms();
     }
 
-    /** Words still being said: shown (not kept) from when they are heard, in the likely speaker's colour. */
-    private void said(String words) {
+    @Override public int speakerAt(long posMs) {
+        return speakers.at(posMs);
+    }
+
+    @Override public long stretchAt(long posMs) {
+        return speakers.stretchAt(posMs);
+    }
+
+    /** The time on the words' clock now: the player's place when reading ahead, else the wall's (MIN: not known). */
+    private long clockNow() {
+        long wall = now();
+        return path == AHEAD ? playhead.at(wall) : wall;
+    }
+
+    /** When the sound at a place is heard, on the words' clock, moved by the family's timing. */
+    @Override public long due(long posMs) {
+        long nudge = CaptionPrefs.timingMs(app);
+        if (path == AHEAD) {
+            long at = feedLog.streamMs(posMs);
+            if (at != Long.MIN_VALUE) return at + delayMs + nudge;
+            long t = playhead.at(now());
+            return t == Long.MIN_VALUE ? 0 : t;
+        }
+        return clock.started() ? clock.wallFor(posMs) + nudge : now();
+    }
+
+    /** Words from the recogniser, still being said or finished: the lag measured, the lines made, the screen told. */
+    private void said(CaptionEngine e, String words, long[] starts, long[] ends, long heardMs, boolean finished) {
+        long heard = heardMs >= 0 ? heardMs : fedMs();
         String t = CaptionText.tidy(words);
-        if (t.isEmpty() || t.equals(uText)) return;
-        long pos = clock.posMs();
-        if (uStart < 0) uStart = Math.max(lastEnd < 0 ? 0 : lastEnd, pos - FIRST_WORD_MS - lagMs);
-        uChange = pos;
-        uText = t;
-        int who = colours() ? speakers.peek(voiceOf(uStart, pos), gapBefore(uStart)) : 0;
-        List<String> ls = CaptionLines.lines(CaptionText.finish(t), screen.lineChars());
-        List<CaptionTimeline.Line> out = new ArrayList<>();
-        for (int i = Math.max(0, ls.size() - CaptionLines.MAX_LINES); i < ls.size(); i++) out.add(new CaptionTimeline.Line(ls.get(i), who));
-        // The words are heard from the sound they cover, a moment before the engine showed them.
-        timeline.partial(out, clock.wallFor(pos - lagMs) + offset());
-        render();
-    }
-
-    private long gapBefore(long startMs) {
-        return lastEnd < 0 ? 0 : Math.max(0, startMs - lastEnd);
-    }
-
-    /** What was said, finished (and when, on the clock, if the engine knows): kept, and put in pages at their times. */
-    private void finished(String words, long from, long to) {
-        long pos = clock.posMs();
-        long first = uStart, change = uChange;
-        uStart = uChange = -1;
-        uText = "";
-        timeline.clearPartial();
-        if (!CaptionText.worthShowing(words)) {
-            render();
-            return;
+        if (!t.isEmpty()) {
+            long at;
+            if (starts != null && ends != null && starts.length > 0 && ends.length == starts.length) {
+                int last = starts.length - 1;
+                at = starts[last];
+                if (at != newestWord) {
+                    // A word it hadn't given before: how long after it was said?
+                    newestWord = at;
+                    lag.add(heard - ends[last]);
+                }
+            } else {
+                if (!talking && !finished) {
+                    // The first words of something, from an engine that gives no times: against when the voice began.
+                    long stretch = speakers.stretchAt(heard);
+                    String[] w = t.split(" ");
+                    long say = 0;
+                    for (String x : w) say += CaptionFlow.sayMs(x);
+                    long onset = stretch * 100;
+                    if (stretch >= 0 && w.length <= 4 && heard - onset < 5_000) lag.add(heard - onset - say);
+                }
+                at = heard - lag.ms();
+            }
+            long clockNow = clockNow();
+            if (clockNow != Long.MIN_VALUE) {
+                long by = due(at) - clockNow;
+                lead = leadKnown ? lead + (by - lead) * 0.1 : by;
+                leadKnown = true;
+            }
         }
-        String t = CaptionText.finish(words);
-        long start, end;
-        if (from >= 0 && to > from) {
-            start = from;
-            end = to;
-            // The engine's own times show how long it takes to give words: the partial's lag follows.
-            lagMs = Math.max(100, Math.min(3_000, Math.round(lagMs * 0.7 + 0.3 * Math.max(0, pos - to))));
-        } else {
-            long speech = Math.max(800, t.length() * 1000L / SPEECH_CPS);
-            start = first >= 0 ? first : pos - lagMs - speech;
-            end = change >= 0 ? Math.max(change - lagMs, start + 800) : pos - lagMs;
-            end = Math.max(end, start + Math.min(speech, 6_000));
-        }
-        if (lastEnd >= 0 && start < lastEnd && end - lastEnd >= 400) start = lastEnd;
-        if (end <= start) end = start + 800;
-        boolean on = colours();
-        int who = on ? speakers.assign(voiceOf(start, end), gapBefore(start)) : 0;
-        boolean dash = on && lastSpeaker >= 0 && who != lastSpeaker;
-        lastEnd = end;
-        lastSpeaker = who;
-
-        List<String[]> pages = CaptionLines.pages(t, screen.lineChars());
-        int total = 0;
-        for (String[] p : pages) total += CaptionLines.letters(p);
-        long off = offset();
-        clock.shown(start, SystemClock.elapsedRealtime());
-        int done = 0;
-        for (int i = 0; i < pages.size(); i++) {
-            String[] p = pages.get(i);
-            long at = start + (end - start) * done / Math.max(1, total);
-            done += CaptionLines.letters(p) + 1;
-            List<CaptionTimeline.Line> ls = new ArrayList<>();
-            for (int k = 0; k < p.length; k++) ls.add(new CaptionTimeline.Line(dash && i == 0 && k == 0 ? "- " + p[k] : p[k], who));
-            timeline.add(ls, clock.wallFor(at) + off);
-        }
+        talking = !finished;
+        if (finished) flow.line(words, starts, ends, heard, e.plain());
+        else flow.partial(words, starts, ends, heard, e.plain());
         render();
     }
 
@@ -269,11 +585,33 @@ public final class Captioner {
 
     private void render() {
         main.removeCallbacks(tick);
-        long now = SystemClock.elapsedRealtime();
-        CaptionTimeline.Frame f = timeline.at(now);
-        screen.words(paint(f));
-        long next = timeline.nextChange(now);
-        if (next >= 0) main.postDelayed(tick, Math.max(16, next - now));
+        boolean byPlayer = path == AHEAD;
+        long t = clockNow();
+        if (t == Long.MIN_VALUE) {
+            main.postDelayed(tick, 250);
+            return;
+        }
+        CaptionTimeline.Frame f = timeline.at(t);
+        String key = key(f);
+        if (!key.equals(shownKey)) {
+            shownKey = key;
+            screen.words(paint(f));
+        }
+        long next = timeline.nextChange(t);
+        if (next < 0) return;
+        long wait = next - t;
+        if (byPlayer) {
+            // The player's clock stops and starts and is put right: looked at again soon, however far off the change.
+            wait = playhead.playing() ? Math.min(500, Math.round(wait / (double) playhead.speed())) : 250;
+        }
+        main.postDelayed(tick, Math.max(16, wait));
+    }
+
+    private static String key(CaptionTimeline.Frame f) {
+        if (f.isEmpty()) return "";
+        StringBuilder b = new StringBuilder();
+        for (CaptionTimeline.Line l : f.lines) b.append(l.speaker).append(':').append(l.text).append('\n');
+        return b.toString();
     }
 
     /** The frame as words for the screen: a line to a row, each speaker's in their colour (the first in the look's own). */

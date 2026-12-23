@@ -34,7 +34,23 @@ public final class CaptionLines {
         String t = text.trim().replaceAll("\\s+", " ");
         if (t.isEmpty()) return out;
         String[] w = t.split(" ");
+        int i = 0;
+        for (int count : counts(w, maxChars)) {
+            StringBuilder b = new StringBuilder();
+            for (int k = i; k < i + count; k++) b.append(k > i ? " " : "").append(w[k]);
+            out.add(b.toString());
+            i += count;
+        }
+        return out;
+    }
+
+    /**
+     * Pure: how many of the words go on each line, of at most maxChars (a longer word stays whole), broken at the
+     * phrase boundaries: the cutting lines() does, for words kept apart.
+     */
+    static int[] counts(String[] w, int maxChars) {
         int n = w.length;
+        if (n == 0) return new int[0];
         int max = Math.max(8, maxChars);
         // The cheapest way to cut the words into lines: best[i] is the cost of lines for the words from i on.
         double[] best = new double[n + 1];
@@ -52,7 +68,7 @@ public final class CaptionLines {
                     double slack = (max - len) / (double) max * 10;
                     cost = slack * slack + 40 + best[j + 1];
                     String last = bare(w[j]), next = bare(w[j + 1]);
-                    char end = w[j].charAt(w[j].length() - 1);
+                    char end = w[j].isEmpty() ? ' ' : w[j].charAt(w[j].length() - 1);
                     if (end == '.' || end == '?' || end == '!') cost -= 45;
                     else if (end == ',' || end == ';' || end == ':') cost -= 25;
                     if (BEFORE.contains(next)) cost -= 15;
@@ -65,13 +81,11 @@ public final class CaptionLines {
                 }
             }
         }
-        for (int i = 0; i < n; ) {
-            int j = cut[i];
-            StringBuilder b = new StringBuilder();
-            for (int k = i; k < j; k++) b.append(k > i ? " " : "").append(w[k]);
-            out.add(b.toString());
-            i = j;
-        }
+        int lines = 0;
+        for (int i = 0; i < n; i = cut[i]) lines++;
+        int[] out = new int[lines];
+        int k = 0;
+        for (int i = 0; i < n; i = cut[i]) out[k++] = cut[i] - i;
         return out;
     }
 

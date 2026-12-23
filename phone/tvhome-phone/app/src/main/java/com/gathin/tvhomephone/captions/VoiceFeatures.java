@@ -2,20 +2,70 @@ package com.gathin.tvhomephone.captions;
 
 /**
  * What tells voices apart, cheaply, from each tenth of a second of 16 kHz sound: the pitch (autocorrelation, as the
- * octave above 100 Hz) and the shape of the spectrum (the level of eight bands from 250 Hz to 3.8 kHz, as MFCC-style
- * averages do, with their own mean taken off so loudness doesn't matter). A piece without a voice in it (music, crowd,
- * quiet) gives null. Pure Java; one thread.
+ * octave above 100 Hz) and the shape of the spectrum, as speaker recognition takes it: the level in 24 bands spaced
+ * as the ear hears (120 Hz to 6.8 kHz, from five overlapping spectra of the piece), their logarithms turned into 13
+ * cepstral numbers with the loudness left out. A piece without a voice in it (quiet, a crowd, most music: nothing with
+ * a clear pitch in a voice's range) gives null. Pure Java; one thread.
  */
 public final class VoiceFeatures {
-    public static final int DIM = 9;
-    private static final float[] BANDS = {250f, 400f, 600f, 900f, 1300f, 1900f, 2700f, 3800f};
+    /** The cepstral numbers, and the whole: the pitch first, then those. */
+    public static final int CEPS = 13, DIM = 1 + CEPS;
+    private static final int FFT = 512, HOP = 256, MEL = 24;
+    private static final double LOW_HZ = 120, HIGH_HZ = 6_800;
     private static final int MIN_LAG = 20, MAX_LAG = 114;
     /** Quieter than this (RMS of 16-bit samples) is no voice. */
     static final double QUIET = 300;
 
+    private static final float[] HANN = new float[FFT];
+    private static final float[] COS = new float[FFT / 2], SIN = new float[FFT / 2];
+    private static final int[] REV = new int[FFT];
+    /** Each band's first bin and its weights from there. */
+    private static final int[] BAND_FROM = new int[MEL];
+    private static final float[][] BAND = new float[MEL][];
+    private static final float[][] DCT = new float[CEPS][MEL];
+
+    static {
+        for (int i = 0; i < FFT; i++) HANN[i] = (float) (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (FFT - 1)));
+        for (int i = 0; i < FFT / 2; i++) {
+            COS[i] = (float) Math.cos(2 * Math.PI * i / FFT);
+            SIN[i] = (float) Math.sin(2 * Math.PI * i / FFT);
+        }
+        int bits = Integer.numberOfTrailingZeros(FFT);
+        for (int i = 0; i < FFT; i++) REV[i] = Integer.reverse(i) >>> (32 - bits);
+        // Triangles evenly spaced on the mel scale, each from its neighbour's middle to the next one's.
+        double lo = mel(LOW_HZ), hi = mel(HIGH_HZ);
+        double[] edge = new double[MEL + 2];
+        for (int m = 0; m < MEL + 2; m++) edge[m] = hz(lo + (hi - lo) * m / (MEL + 1)) * FFT / Pcm.RATE;
+        for (int m = 0; m < MEL; m++) {
+            int from = (int) Math.ceil(edge[m]), to = (int) Math.floor(edge[m + 2]);
+            from = Math.max(1, from);
+            to = Math.max(from, Math.min(FFT / 2, to));
+            BAND_FROM[m] = from;
+            BAND[m] = new float[to - from + 1];
+            for (int b = from; b <= to; b++) {
+                double up = (b - edge[m]) / (edge[m + 1] - edge[m]), down = (edge[m + 2] - b) / (edge[m + 2] - edge[m + 1]);
+                BAND[m][b - from] = (float) Math.max(0, Math.min(up, down));
+            }
+        }
+        for (int k = 0; k < CEPS; k++) {
+            for (int m = 0; m < MEL; m++) DCT[k][m] = (float) (Math.sqrt(2.0 / MEL) * Math.cos(Math.PI * (k + 1) * (m + 0.5) / MEL));
+        }
+    }
+
+    private static double mel(double hz) {
+        return 2595 * Math.log10(1 + hz / 700);
+    }
+
+    private static double hz(double mel) {
+        return 700 * (Math.pow(10, mel / 2595) - 1);
+    }
+
+    private final float[] re = new float[FFT], im = new float[FFT];
+    private final double[] band = new double[MEL];
+
     /** The features of one piece (pitch first), or null when no voice is heard in it. */
     public float[] push(short[] s, int n) {
-        if (n < 400) return null;
+        if (n < FFT) return null;
         double sum = 0;
         for (int i = 0; i < n; i++) sum += (double) s[i] * s[i];
         // Cleaned sound (AudioClean) has talk at about 2800 and leaves what is quieter than 150 as it was.
@@ -24,14 +74,56 @@ public final class VoiceFeatures {
         if (f0 <= 0) return null;
         float[] f = new float[DIM];
         f[0] = (float) (Math.log(f0 / 100.0) / Math.log(2));
-        float mean = 0;
-        for (int b = 0; b < BANDS.length; b++) {
-            f[1 + b] = (float) (10 * Math.log10(goertzel(s, n, BANDS[b]) + 1));
-            mean += f[1 + b];
-        }
-        mean /= BANDS.length;
-        for (int b = 1; b < DIM; b++) f[b] -= mean;
+        shape(s, n, f);
         return f;
+    }
+
+    /** The spectrum's shape of a piece into f[1..]: its bands' levels over the piece, as cepstral numbers. */
+    private void shape(short[] s, int n, float[] f) {
+        java.util.Arrays.fill(band, 0);
+        for (int at = 0; at + FFT <= n; at += HOP) {
+            // The treble brought up a little (as a voice's falls away), a smooth window, and the spectrum.
+            for (int i = 0; i < FFT; i++) {
+                float x = s[at + i] - (at + i > 0 ? 0.95f * s[at + i - 1] : 0f);
+                re[REV[i]] = x * HANN[i];
+                im[REV[i]] = 0f;
+            }
+            fft(re, im);
+            for (int m = 0; m < MEL; m++) {
+                float[] w = BAND[m];
+                int from = BAND_FROM[m];
+                double e = 0;
+                for (int b = 0; b < w.length; b++) {
+                    float r = re[from + b], q = im[from + b];
+                    e += w[b] * (r * r + q * q);
+                }
+                band[m] += e;
+            }
+        }
+        for (int m = 0; m < MEL; m++) band[m] = Math.log(band[m] + 1.0);
+        for (int k = 0; k < CEPS; k++) {
+            double c = 0;
+            for (int m = 0; m < MEL; m++) c += DCT[k][m] * band[m];
+            f[1 + k] = (float) c;
+        }
+    }
+
+    /** In place, the input already in bit-reversed order. */
+    private static void fft(float[] re, float[] im) {
+        for (int size = 2; size <= FFT; size <<= 1) {
+            int half = size >> 1, step = FFT / size;
+            for (int i = 0; i < FFT; i += size) {
+                for (int j = 0, k = 0; j < half; j++, k += step) {
+                    float wr = COS[k], wi = -SIN[k];
+                    float xr = re[i + j + half] * wr - im[i + j + half] * wi;
+                    float xi = re[i + j + half] * wi + im[i + j + half] * wr;
+                    re[i + j + half] = re[i + j] - xr;
+                    im[i + j + half] = im[i + j] - xi;
+                    re[i + j] += xr;
+                    im[i + j] += xi;
+                }
+            }
+        }
     }
 
     /** Pitch in Hz of the voice in the piece, or 0 when it isn't clear enough. */
@@ -68,64 +160,5 @@ public final class VoiceFeatures {
             }
         }
         return 0;
-    }
-
-    private static double goertzel(short[] s, int n, float hz) {
-        double w = 2 * Math.PI * hz / Pcm.RATE, c = 2 * Math.cos(w), a = 0, b = 0;
-        for (int i = 0; i < n; i++) {
-            double t = s[i] + c * a - b;
-            b = a;
-            a = t;
-        }
-        return (a * a + b * b - c * a * b) / ((double) n * n);
-    }
-
-    /** The last few minutes' features, a slot for each tenth of a second, to average over what one person said. */
-    public static final class Log {
-        private static final int SIZE = 3000;
-        private final float[][] ring = new float[SIZE][];
-        private long count;
-
-        /** The next tenth of a second (null: no voice in it). */
-        public synchronized void add(float[] f) {
-            ring[(int) (count % SIZE)] = f;
-            count++;
-        }
-
-        public synchronized void clear() {
-            java.util.Arrays.fill(ring, null);
-        }
-
-        /** The mean over the tenths from..to (indexes counted from the start), with how many had a voice; null for none. */
-        public synchronized Mean mean(long from, long to) {
-            from = Math.max(from, count - SIZE);
-            to = Math.min(to, count - 1);
-            float[] sum = new float[DIM];
-            int k = 0;
-            for (long i = from; i <= to; i++) {
-                float[] f = ring[(int) (i % SIZE)];
-                if (f == null) continue;
-                for (int d = 0; d < DIM; d++) sum[d] += f[d];
-                k++;
-            }
-            if (k == 0) return null;
-            for (int d = 0; d < DIM; d++) sum[d] /= k;
-            return new Mean(sum, k);
-        }
-
-        public synchronized long count() {
-            return count;
-        }
-    }
-
-    /** A mean of voiced pieces and how many went into it. */
-    public static final class Mean {
-        public final float[] v;
-        public final int n;
-
-        public Mean(float[] v, int n) {
-            this.v = v;
-            this.n = n;
-        }
     }
 }

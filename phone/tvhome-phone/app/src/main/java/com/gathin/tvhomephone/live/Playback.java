@@ -94,6 +94,13 @@ final class Playback {
     private static Playback instance;
     /** The player's sound for the automatic subtitles (one player at a time, so one listener on its audio chain). */
     static final com.gathin.tvhomephone.captions.AudioTap TAP = new com.gathin.tvhomephone.captions.AudioTap();
+    /**
+     * The stream's sound as it loads, copied for the automatic subtitles' words worked out ahead of the picture (null:
+     * not copied: they were never switched on, or what plays is the rewind's recording); and who is told when another
+     * stream goes into the player (the player screen's LiveCaptions, while it shows).
+     */
+    private com.gathin.tvhomephone.captions.AudioTee sound;
+    private Runnable soundWatcher;
 
     private final Context app;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -155,6 +162,32 @@ final class Playback {
     }
 
     ExoPlayer player() { return player; }
+
+    /** The tee the stream now in the player is copied through (null: none). */
+    com.gathin.tvhomephone.captions.AudioTee sound() {
+        return sound;
+    }
+
+    /** Who is told when another stream goes into the player, with another tee or none. */
+    void onSound(Runnable watcher) {
+        soundWatcher = watcher;
+    }
+
+    void offSound(Runnable watcher) {
+        if (soundWatcher == watcher) soundWatcher = null;
+    }
+
+    /** Another stream is about to go in: the last one's copy is let go, and a new one made when subtitles may want it. */
+    private com.gathin.tvhomephone.captions.AudioTee newSound(boolean copied) {
+        if (sound != null) sound.arm(false);
+        sound = null;
+        if (copied && LiveCaptions.wanted(app)) {
+            sound = new com.gathin.tvhomephone.captions.AudioTee();
+            sound.arm(true);
+        }
+        if (soundWatcher != null) soundWatcher.run();
+        return sound;
+    }
 
     /** What is (or was last) open; null before anything has played this run. */
     Channel channel() { return cur; }
@@ -360,6 +393,7 @@ final class Playback {
             if (front != null) front.view().setPlayer(null);
             player.release();
             player = null;
+            newSound(false);
             // A connection still waiting on a read is closed now, so nothing lingers on the provider's one connection (a
             // film or another channel may want it next); a stream started since is left alone.
             int upTo = StreamGate.lastSession();
@@ -432,7 +466,7 @@ final class Playback {
         // Kept by the channel chosen, so a step in quality starts a new stretch rather than losing what was kept.
         boolean keep = ts.begin(cur.key);
         applyCaps();
-        player.setMediaSource(Streams.source(s, asHls, keep ? ts.sink() : null));
+        player.setMediaSource(Streams.source(s, asHls, keep ? ts.sink() : null, newSound(true)));
         preparedAt = android.os.SystemClock.elapsedRealtime();
         lastStartMs = -1;
         player.prepare();
@@ -686,6 +720,7 @@ final class Playback {
         replaying = true;
         replaySnap = snap;
         replayStart = snap.startWall;
+        newSound(false);
         player.setMediaSource(Streams.replay(snap));
         player.prepare();
         player.setPlayWhenReady(true);

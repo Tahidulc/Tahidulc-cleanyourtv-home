@@ -19,7 +19,8 @@ import java.util.zip.ZipInputStream;
 /**
  * The offline English speech model for automatic subtitles where the phone has no recogniser of its own: Vosk's small
  * US English model (Apache 2.0), fetched once when the family agrees, unpacked into the app's own storage and kept
- * there. Only the model is fetched; nothing about what is watched is sent anywhere.
+ * there. Only the model is fetched; nothing about what is watched is sent anywhere. In memory there is one of it, kept
+ * from one channel to the next and let go when it is not being used and the app is in the background or short of memory.
  */
 public final class VoskModel {
     private VoskModel() {}
@@ -48,6 +49,110 @@ public final class VoskModel {
 
     public static boolean fetching() {
         return fetching;
+    }
+
+    // ---- the model in memory -------------------------------------------------------------------------------------
+
+    /** Kept loaded this long after the last one to use it let go, so the next channel starts at once. */
+    private static final long KEEP_MS = 60_000;
+    private static final Object LOCK = new Object();
+    private static org.vosk.Model loaded;
+    private static int users;
+    private static boolean hooked, warming;
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final Runnable LET_GO = VoskModel::trim;
+
+    /**
+     * The model in memory: one for the whole app, loaded the first time (slow: a second or more, never the main
+     * thread) and shared by whoever asks next. Each use() is ended with done().
+     */
+    static org.vosk.Model use(Context c) throws IOException {
+        Context app = c.getApplicationContext();
+        hook(app);
+        synchronized (LOCK) {
+            MAIN.removeCallbacks(LET_GO);
+            if (loaded == null) loaded = new org.vosk.Model(dir(app).getAbsolutePath());
+            users++;
+            return loaded;
+        }
+    }
+
+    /** A use ended: the model stays a while for the next (another channel), then goes. */
+    static void done() {
+        synchronized (LOCK) {
+            if (users > 0) users--;
+            if (users == 0) {
+                MAIN.removeCallbacks(LET_GO);
+                MAIN.postDelayed(LET_GO, KEEP_MS);
+            }
+        }
+    }
+
+    /** The model loaded ahead of its first use (as a channel starts with automatic subtitles on), off the main thread. */
+    public static void warm(Context c) {
+        Context app = c.getApplicationContext();
+        synchronized (LOCK) {
+            if (loaded != null || warming || !ready(app)) return;
+            warming = true;
+        }
+        Thread t = new Thread(() -> {
+            try {
+                use(app);
+                done();
+            } catch (IOException | RuntimeException | LinkageError ignored) {
+                // whoever needs it will find out
+            } finally {
+                synchronized (LOCK) {
+                    warming = false;
+                }
+            }
+        }, "captions-warm");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** The model out of memory when no one is using it (the app in the background, memory short, subtitles off). */
+    public static void trim() {
+        synchronized (LOCK) {
+            MAIN.removeCallbacks(LET_GO);
+            if (users > 0 || loaded == null) return;
+            try {
+                loaded.close();
+            } catch (RuntimeException ignored) {
+                // gone already
+            }
+            loaded = null;
+        }
+    }
+
+    static boolean inMemory() {
+        synchronized (LOCK) {
+            return loaded != null;
+        }
+    }
+
+    /** Once: the app going to the background or running short of memory lets the model go. */
+    private static void hook(Context app) {
+        synchronized (LOCK) {
+            if (hooked) return;
+            hooked = true;
+        }
+        try {
+            app.registerComponentCallbacks(new android.content.ComponentCallbacks2() {
+                @Override public void onTrimMemory(int level) {
+                    // Running low while on screen, or no longer on screen at all.
+                    if (level >= TRIM_MEMORY_RUNNING_LOW) trim();
+                }
+
+                @Override public void onConfigurationChanged(@androidx.annotation.NonNull android.content.res.Configuration c) { }
+
+                @Override public void onLowMemory() {
+                    trim();
+                }
+            });
+        } catch (RuntimeException ignored) {
+            // it is let go a minute after its last use all the same
+        }
     }
 
     /** Pure: whether a folder holds a whole model (its acoustic model and its settings). */
