@@ -169,10 +169,12 @@ final class CoverHomeScreen {
             tickLater();
         }
     };
-    private boolean ticking;
+    private boolean ticking, holding;
+    private int dotsFor = -1;
     /** The picture's own change, HOLD_MS after it was last changed, while Home shows and nobody has swiped it. */
     private final Runnable advance = new Runnable() {
         @Override public void run() {
+            holding = false;
             if (!showing || touched || match != null || features.size() < 2) return;
             show((at + 1) % features.size());
         }
@@ -612,7 +614,8 @@ final class CoverHomeScreen {
         if (!features.isEmpty() && features.get(0).kind == Cover.GAME && !features.get(0).key.equals(led)) keep = 0;
         at = keep;
         bind();
-        held();
+        // (a reading that leaves the same thing on show does not put its change off)
+        if (!holding || current() == null || !current().key.equals(was)) held();
     }
 
     List<Cover.Feature> features() {
@@ -699,6 +702,9 @@ final class CoverHomeScreen {
             }
         }
         // the dots: the one on show long and white
+        int want = features.size() * 16 + at;
+        if (want == dotsFor) return;
+        dotsFor = want;
         dots.removeAllViews();
         for (int i = 0; features.size() > 1 && i < features.size(); i++) {
             View d = new View(c);
@@ -760,69 +766,107 @@ final class CoverHomeScreen {
 
     // ---- the tiles ------------------------------------------------------------------------------------------------------
 
-    /** The row under the picture (Cover.tiles: only those with something to show). */
+    /** A tile's own views, kept so a later reading changes its words, line and picture in place. */
+    private static final class TileViews {
+        int kind;
+        String shown = "";
+        ImageView pic, a, b;
+        Graphite.Line line;
+        TextView head, detail;
+        LinearLayout box;
+    }
+
+    private final List<TileViews> tileViews = new ArrayList<>();
+
+    /**
+     * The row under the picture (Cover.tiles: only those with something to show). The same kinds of tile as before keep
+     * their views: the words and the line change, a picture only when it is another.
+     */
     void tiles(List<Cover.Tile> list) {
         tiles = list == null ? new ArrayList<>() : list;
-        tilesRow.removeAllViews();
-        int w = dp(138 * scale), ph = dp(70 * scale);
-        for (Cover.Tile t : tiles) {
-            LinearLayout tile = column();
-            GradientDrawable bg = rounded(0xFF1B1B22, 16);
-            bg.setStroke(dp(1), 0x24FFFFFF);
-            tile.setBackground(bg);
-            tile.setClipToOutline(true);
-            FrameLayout top = new FrameLayout(c);
-            ImageView pic = new ImageView(c);
-            pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            top.addView(pic, new FrameLayout.LayoutParams(-1, -1));
-            if (t.kind == Cover.T_COMING && t.what instanceof ComingUp.Panel) {
-                ComingUp.Panel p = (ComingUp.Panel) t.what;
-                pic.setImageDrawable(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{deep(p.homeKit), 0xFF1B1B22, deep(p.awayKit)}));
-                ImageView a = crest(), b = crest();
-                FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER);
-                ap.rightMargin = dp(26);
-                top.addView(a, ap);
-                FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER);
-                bp.leftMargin = dp(26);
-                top.addView(b, bp);
-                pictures.into(a, p.homeCrest, dp(38), dp(38), false);
-                pictures.into(b, p.awayCrest, dp(38), dp(38), false);
-            } else {
-                pic.setBackgroundColor(0xFF24242C);
-                pictures.into(pic, t.picture, w, ph, true);
-            }
-            View fade = new View(c);
-            fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x001B1B22, 0x001B1B22, 0xFF1B1B22}));
-            top.addView(fade, new FrameLayout.LayoutParams(-1, -1));
-            if (t.progress >= 0) {
-                Graphite.Line line = new Graphite.Line(c);
-                line.set(t.progress);
-                FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, dp(6), Gravity.BOTTOM);
-                lp.leftMargin = lp.rightMargin = dp(8);
-                lp.bottomMargin = dp(4);
-                top.addView(line, lp);
-            }
-            tile.addView(top, new LinearLayout.LayoutParams(-1, ph));
-            TextView lab = text(9, t.kind == Cover.T_LIVE ? 0xFFFF8A80 : Graphite.LABEL, Type.interSemi(c), 1);
-            lab.setLetterSpacing(0.1f);
-            lab.setText(t.kind == Cover.T_LIVE ? "●  " + t.label : t.label);
-            lab.setPadding(dp(10), dp(6), dp(10), 0);
-            tile.addView(lab);
-            TextView head = text(14.5f, Graphite.TEXT, Type.outfit(c, 600), 1);
-            head.setText(t.head);
-            head.setPadding(dp(10), dp(4), dp(10), 0);
-            tile.addView(head);
-            TextView detail = text(11.5f, Graphite.MUTED, Type.inter(c), 1);
-            detail.setText(t.detail);
-            detail.setPadding(dp(10), dp(3), dp(10), dp(11));
-            tile.addView(detail);
-            tile.setContentDescription(t.label + ", " + t.head + (t.detail.isEmpty() ? "" : ", " + t.detail));
-            tile.setOnClickListener(v -> press(t));
-            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(w, -2);
-            tp.leftMargin = tp.rightMargin = dp(4);
-            tilesRow.addView(tile, tp);
+        boolean same = tiles.size() == tileViews.size();
+        for (int i = 0; same && i < tiles.size(); i++) same = tiles.get(i).kind == tileViews.get(i).kind;
+        if (!same) {
+            tilesRow.removeAllViews();
+            tileViews.clear();
+            for (int i = 0; i < tiles.size(); i++) tileViews.add(tile(tiles.get(i), i));
         }
+        for (int i = 0; i < tiles.size(); i++) fill(tileViews.get(i), tiles.get(i));
         tilesScroll.setVisibility(tiles.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private TileViews tile(Cover.Tile t, int index) {
+        TileViews v = new TileViews();
+        v.kind = t.kind;
+        int w = dp(138 * scale), ph = dp(70 * scale);
+        v.box = column();
+        GradientDrawable bg = rounded(0xFF1B1B22, 16);
+        bg.setStroke(dp(1), 0x24FFFFFF);
+        v.box.setBackground(bg);
+        v.box.setClipToOutline(true);
+        FrameLayout top = new FrameLayout(c);
+        v.pic = new ImageView(c);
+        v.pic.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        top.addView(v.pic, new FrameLayout.LayoutParams(-1, -1));
+        if (t.kind == Cover.T_COMING) {
+            v.a = crest();
+            v.b = crest();
+            FrameLayout.LayoutParams ap = new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER);
+            ap.rightMargin = dp(26);
+            top.addView(v.a, ap);
+            FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER);
+            bp.leftMargin = dp(26);
+            top.addView(v.b, bp);
+        } else {
+            v.pic.setBackgroundColor(0xFF24242C);
+        }
+        View fade = new View(c);
+        fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x001B1B22, 0x001B1B22, 0xFF1B1B22}));
+        top.addView(fade, new FrameLayout.LayoutParams(-1, -1));
+        v.line = new Graphite.Line(c);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, dp(6), Gravity.BOTTOM);
+        lp.leftMargin = lp.rightMargin = dp(8);
+        lp.bottomMargin = dp(4);
+        top.addView(v.line, lp);
+        v.box.addView(top, new LinearLayout.LayoutParams(-1, ph));
+        TextView lab = text(9, t.kind == Cover.T_LIVE ? 0xFFFF8A80 : Graphite.LABEL, Type.interSemi(c), 1);
+        lab.setLetterSpacing(0.1f);
+        lab.setText(t.kind == Cover.T_LIVE ? "●  " + t.label : t.label);
+        lab.setPadding(dp(10), dp(6), dp(10), 0);
+        v.box.addView(lab);
+        v.head = text(14.5f, Graphite.TEXT, Type.outfit(c, 600), 1);
+        v.head.setPadding(dp(10), dp(4), dp(10), 0);
+        v.box.addView(v.head);
+        v.detail = text(11.5f, Graphite.MUTED, Type.inter(c), 1);
+        v.detail.setPadding(dp(10), dp(3), dp(10), dp(11));
+        v.box.addView(v.detail);
+        v.box.setOnClickListener(x -> {
+            if (index < tiles.size()) press(tiles.get(index));
+        });
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(w, -2);
+        tp.leftMargin = tp.rightMargin = dp(4);
+        tilesRow.addView(v.box, tp);
+        return v;
+    }
+
+    private void fill(TileViews v, Cover.Tile t) {
+        ComingUp.Panel p = t.kind == Cover.T_COMING && t.what instanceof ComingUp.Panel ? (ComingUp.Panel) t.what : null;
+        String key = p != null ? "crests:" + p.key : String.valueOf(t.picture);
+        if (!key.equals(v.shown)) {
+            v.shown = key;
+            if (p != null) {
+                v.pic.setImageDrawable(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{deep(p.homeKit), 0xFF1B1B22, deep(p.awayKit)}));
+                pictures.into(v.a, p.homeCrest, dp(38), dp(38), false);
+                pictures.into(v.b, p.awayCrest, dp(38), dp(38), false);
+            } else {
+                pictures.into(v.pic, t.picture, dp(138 * scale), dp(70 * scale), true);
+            }
+        }
+        v.line.setVisibility(t.progress >= 0 ? View.VISIBLE : View.GONE);
+        if (t.progress >= 0) v.line.set(t.progress);
+        if (!t.head.contentEquals(v.head.getText())) v.head.setText(t.head);
+        if (!t.detail.contentEquals(v.detail.getText())) v.detail.setText(t.detail);
+        v.box.setContentDescription(t.label + ", " + t.head + (t.detail.isEmpty() ? "" : ", " + t.detail));
     }
 
     List<Cover.Tile> tiles() {
@@ -1031,7 +1075,8 @@ final class CoverHomeScreen {
 
     private void held() {
         root.removeCallbacks(advance);
-        if (showing && !touched && match == null && features.size() > 1) root.postDelayed(advance, HOLD_MS);
+        holding = showing && !touched && match == null && features.size() > 1;
+        if (holding) root.postDelayed(advance, HOLD_MS);
     }
 
     /**
@@ -1044,6 +1089,7 @@ final class CoverHomeScreen {
         root.removeCallbacks(everySecond);
         root.removeCallbacks(advance);
         ticking = false;
+        holding = false;
         if (on) {
             stamp();
             if (match != null && Cover.state(match) == MatchdayTakeover.LIVE) LiveClock.bind(clock, match, w -> w);

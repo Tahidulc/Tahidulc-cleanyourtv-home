@@ -54,13 +54,14 @@ import java.util.Set;
 public class CoverHomeFragment extends Fragment implements CoverHomeScreen.Host {
     private CoverHomeScreen screen;
     private boolean visible;
-    private int picksGen, listGen, liveGen, comingGen, gamesGen, posterGen;
+    private int picksGen, listGen, liveGen, comingGen, gamesGen, posterGen, resumeGen;
     private final ZoneId zone = ZoneId.systemDefault();
 
     /** What was read last, kept while the app lives so Home comes up at once. */
     private static List<Pick> picksKept, listKept;
     private static List<LiveNow> liveKept;
     private static List<ComingUp.Panel> comingKept;
+    private static Resume.Card resumeKept;
     private static List<Game> gamesKept = new ArrayList<>();
     private static final Map<String, Long> ENDED = new HashMap<>();
     private static final Set<String> WAS_LIVE = new HashSet<>();
@@ -75,7 +76,6 @@ public class CoverHomeFragment extends Fragment implements CoverHomeScreen.Host 
             if (!visible || screen == null) return;
             screen.stamp();
             readLive();
-            compose();
             matchday();
             long due = screen.match() != null ? TodayGames.LIVE_MS : TodayGames.IDLE_MS;
             if (System.currentTimeMillis() - gamesAt >= due) readGames();
@@ -85,6 +85,7 @@ public class CoverHomeFragment extends Fragment implements CoverHomeScreen.Host 
     /** Something kept changed (My list here, or synced from a TV): My list, Continue watching and the buttons read again. */
     private final Runnable listChanged = () -> App.main.post(() -> {
         favourites();
+        readResume();
         compose();
     });
     private final Runnable libraryChanged = () -> App.main.post(this::readLive);
@@ -96,6 +97,7 @@ public class CoverHomeFragment extends Fragment implements CoverHomeScreen.Host 
             Library.get(c).refreshNow(null);
             picks(true);
             favourites();
+            readResume();
             readLive();
             comingUp();
             readGames();
@@ -130,6 +132,7 @@ public class CoverHomeFragment extends Fragment implements CoverHomeScreen.Host 
         Context c = requireContext();
         screen.setShowing(true);
         favourites();
+        readResume();
         SyncStore.addListener(listChanged);
         Library.get(c).addListener(libraryChanged);
         App.main.post(tick);
@@ -159,17 +162,10 @@ public class CoverHomeFragment extends Fragment implements CoverHomeScreen.Host 
         screen.features(Cover.featured(game, picks));
         poster(lead);
 
-        Resume.Card card = null;
-        try {
-            List<Resume.Card> cards = Resume.pick(Watched.list(c), Lists.resume(c), 1);
-            if (!cards.isEmpty()) card = cards.get(0);
-        } catch (RuntimeException ignored) {
-            // nothing part-way
-        }
         Game m = screen.match();
         // the tile's fixture: the next one that is not the picture's own, nor Matchday's
         String not = m != null ? "game:" + m.id : lead != null ? lead.key : null;
-        screen.tiles(Cover.tiles(Cover.live(liveKept == null || liveKept.isEmpty() ? null : liveKept.get(0)), Cover.resume(card),
+        screen.tiles(Cover.tiles(Cover.live(liveKept == null || liveKept.isEmpty() ? null : liveKept.get(0)), Cover.resume(resumeKept),
                 Cover.coming(Cover.after(comingKept, not), now, zone), Cover.list(listKept)));
     }
 
@@ -219,6 +215,27 @@ public class CoverHomeFragment extends Fragment implements CoverHomeScreen.Host 
                 if (my != picksGen) return;
                 if (!got.isEmpty() || picksKept == null) picksKept = got;
                 compose();
+            });
+        });
+    }
+
+    /** The latest thing to carry on with (this phone's and the TVs'), read off the main thread. */
+    private void readResume() {
+        if (screen == null || !isAdded()) return;
+        Context app = requireContext().getApplicationContext();
+        int my = ++resumeGen;
+        App.io.execute(() -> {
+            Resume.Card card = null;
+            try {
+                List<Resume.Card> cards = Resume.pick(Watched.list(app), Lists.resume(app), 1);
+                if (!cards.isEmpty()) card = cards.get(0);
+            } catch (RuntimeException e) {
+                return;
+            }
+            Resume.Card got = card;
+            App.main.post(() -> {
+                resumeKept = got;
+                if (my == resumeGen) compose();
             });
         });
     }
