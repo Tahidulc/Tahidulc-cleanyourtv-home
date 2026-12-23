@@ -72,21 +72,43 @@ public class LoungePageTest {
         Exec.inline = true;
         FrameCostData.load(app, new File(app.getCacheDir(), "lounge"));
         EditorialData.load(Catalog.get(app).films(), Catalog.get(app).series());
+        // the Cover is the style as it comes now: New chosen, as in Settings
+        HomeStyle.set(RuntimeEnvironment.getApplication(), HomeStyle.NEW);
         TvActivity a = Robolectric.buildActivity(TvActivity.class).setup().get();
         idle();
         return a;
     }
 
-    @Test public void newIsTheHomeStyleAsItComes() {
+    @Test public void newIsStillAHomeStyleAndCoverTheOneAsItComes() {
         Context c = RuntimeEnvironment.getApplication();
+        assertEquals(HomeStyle.COVER, HomeStyle.get(c));
+        assertTrue(HomeStyle.cover(c));
+        assertFalse(HomeStyle.fresh(c));
+        // Movies and TV Shows keep Editorial's rows with Cover and with New.
+        assertTrue(HomeStyle.editorial(c));
+        HomeStyle.set(c, HomeStyle.NEW);
         assertEquals(HomeStyle.NEW, HomeStyle.get(c));
         assertTrue(HomeStyle.fresh(c));
-        // Movies and TV Shows keep Editorial's rows with New.
         assertTrue(HomeStyle.editorial(c));
         HomeStyle.set(c, HomeStyle.CLASSIC);
         assertFalse(HomeStyle.fresh(c));
         assertFalse(HomeStyle.editorial(c));
         HomeStyle.set(c, HomeStyle.NEW);
+    }
+
+    /** The family asked for the Cover: shown once whatever was picked before, and their own later choice kept. */
+    @Test public void theCoverIsShownOnceOverAnEarlierChoiceThenTheirOwnChoiceIsKept() {
+        Context c = RuntimeEnvironment.getApplication();
+        // as an earlier version left it: Classic picked, the Cover never shown
+        c.getSharedPreferences("look", Context.MODE_PRIVATE).edit().clear().putInt("home_style", HomeStyle.CLASSIC).commit();
+        assertEquals(HomeStyle.COVER, HomeStyle.get(c));
+        assertEquals("and it stays", HomeStyle.COVER, HomeStyle.get(c));
+        HomeStyle.set(c, HomeStyle.CLASSIC);
+        assertEquals("their own choice after that is kept", HomeStyle.CLASSIC, HomeStyle.get(c));
+        assertEquals(HomeStyle.CLASSIC, HomeStyle.get(c));
+        assertEquals(4, HomeStyle.NAMES.length);
+        assertEquals("Cover", HomeStyle.NAMES[HomeStyle.COVER]);
+        assertTrue(HomeStyle.ABOUT.startsWith("Cover: "));
     }
 
     @Test public void theShellsBarIsOverTheNewHomeAndTheRemoteComesDownOnToTheSpotlight() throws Exception {

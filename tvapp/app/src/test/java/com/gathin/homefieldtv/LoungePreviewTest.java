@@ -109,6 +109,7 @@ public class LoungePreviewTest {
             for (int i = 0; i < s.start.length; i++) ProgrammePictures.preview(ch, s, i, FrameCostData.programmeOf(pics, ci, i));
         }
         EditorialData.load(Catalog.get(app).films(), Catalog.get(app).series());
+        com.gathin.homefieldtv.prefs.HomeStyle.set(app, com.gathin.homefieldtv.prefs.HomeStyle.NEW);
         TvActivity a = Robolectric.buildActivity(TvActivity.class).setup().get();
         idle();
         for (boolean light : new boolean[]{false, true}) {

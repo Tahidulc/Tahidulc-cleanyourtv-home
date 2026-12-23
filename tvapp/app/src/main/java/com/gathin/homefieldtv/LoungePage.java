@@ -291,14 +291,14 @@ final class LoungePage implements LoungeView.Host {
     }
 
     /** A title's landscape picture: TMDB's backdrop, its page's, the playlist's ("" for none). */
-    private static String landscapeOf(Shelves.Pick p, Catalog.Details d) {
+    static String landscapeOf(Shelves.Pick p, Catalog.Details d) {
         String b = p.backdrop();
         if (b.isEmpty() && d != null) b = d.backdrop;
         return b == null ? "" : b;
     }
 
     /** A title's wide picture: TMDB's backdrop, its page's, the playlist's, else its poster. */
-    private static String wide(Shelves.Pick p, Catalog.Details d) {
+    static String wide(Shelves.Pick p, Catalog.Details d) {
         String b = p.backdrop();
         if (b.isEmpty() && d != null) b = d.backdrop;
         if (b.isEmpty() && p.title != null) b = p.title.poster;
@@ -338,7 +338,7 @@ final class LoungePage implements LoungeView.Host {
     }
 
     /** "Action · Adventure · Sci-fi": the title's genres (its details', TMDB's list's, else its category's), n at most. */
-    private static String genres(Catalog.Title t, TmdbLists.Item listed, Catalog.Details d, int n) {
+    static String genres(Catalog.Title t, TmdbLists.Item listed, Catalog.Details d, int n) {
         String g = d == null ? "" : Hero07.Facts.genres(d.genre, n).replace(", ", " · ");
         if (g.isEmpty() && listed != null && listed.genres.length > 0) {
             StringBuilder b = new StringBuilder();

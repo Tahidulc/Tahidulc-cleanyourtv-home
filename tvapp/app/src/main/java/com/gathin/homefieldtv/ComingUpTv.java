@@ -64,6 +64,11 @@ final class ComingUpTv {
         return ROWS.get(key);
     }
 
+    /** The channel found for a panel's game when the panels were read (its key's; null: none, or not read yet). */
+    static Matching.Row channelOf(String key) {
+        return channelFor(rowsOf(key));
+    }
+
     /**
      * The panels now (kept when recent, else read): today's games as the hub read them (TodayFeed; read here when the hub
      * hasn't been opened), tomorrow's football, the next Grand Prix; each on a channel of the family's (Matching, the hub's

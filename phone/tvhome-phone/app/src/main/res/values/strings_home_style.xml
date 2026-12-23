@@ -2,7 +2,8 @@
 <resources>
     <!-- Settings, Appearance: which Home the Home tab shows (home.HomeStyle). -->
     <string name="ps_home_style">Home style</string>
+    <string name="ps_home_style_cover">Cover</string>
     <string name="ps_home_style_new">New</string>
     <string name="ps_home_style_classic">Classic</string>
-    <string name="ps_home_style_line">New: the spotlight, Continue watching, Live now and your picks, with its own bar. Classic: the glass Home as before. Shown the next time Home opens.</string>
+    <string name="ps_home_style_line">Cover: one tall picture of tonight\'s film or the next game, tiles under it, and Matchday when your clubs play. New: the spotlight, Continue watching, Live now and your picks, with its own bar. Classic: the glass Home as before. Shown the next time Home opens.</string>
 </resources>
