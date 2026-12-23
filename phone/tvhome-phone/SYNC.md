@@ -80,6 +80,15 @@ and passes them on like the rest.
   every device, whatever it is called there, and keeps it when its password changes. A playlist added on one device
   appears on the others with its login, so it is never typed in again; one removed on its own is a tombstone and goes
   everywhere. Remove everything is different: it resets one device only (below).
+  - **A login changed.** A new password keeps the key, so the item is simply newer. A new address or user name gives
+    the playlist a new key: its item then carries `was`, the keys it had before (at most 12), and the old key becomes a
+    tombstone. A device that still has the playlist under one of those keys changes its own where it is, under the id
+    it has there, before it meets the tombstone: the channels keep their keys, and with them their favourites, order,
+    history and reminders. A build from before `was` adds it as a new playlist and removes the old one.
+  - **The family's order.** One more item of this type under the key `order`, its data `{order: [playlist keys]}`, sent
+    only once someone has arranged the playlists. A device lists its playlists in that order (one only it has stays
+    where it is); nothing is read again for it. The item is never a tombstone, counts as one of the 30, and a build
+    from before it ignores it (it describes no playlist).
 - **livefav** / **liverecent**: one `list` item each, the channels as `{pl, ch}`: the playlist's key and the channel's
   own key there (`x:<stream id>` for Xtream, `<tvg-id>|<name>` for M3U), so a channel is found whatever place its
   playlist has on a device (Live TV keys a later playlist's channels `p1:…`, `p2:…`). A device puts its own channels into
