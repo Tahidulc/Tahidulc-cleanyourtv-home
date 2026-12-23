@@ -59,6 +59,8 @@ final class HomeScreen extends Screen implements HomeCard.Host {
     private EditorialPage editorial;
     /** Home style New: the page (null for Editorial and Classic). */
     private LoungePage lounge;
+    /** Home style Cover: the page (null for the other styles). */
+    private FrontPage cover;
     /** Home style New, as read when this Home was made (the screens are made again for a new choice). */
     private final boolean fresh;
     private final Handler h = new Handler(Looper.getMainLooper());
@@ -88,6 +90,10 @@ final class HomeScreen extends Screen implements HomeCard.Host {
 
     @Override View build() {
         Cine.init(tv);
+        if (HomeStyle.cover(tv)) {
+            cover = new FrontPage(tv);
+            return cover.build();
+        }
         if (fresh) {
             lounge = new LoungePage(tv);
             return lounge.build();
@@ -109,6 +115,10 @@ final class HomeScreen extends Screen implements HomeCard.Host {
         tv.takeMiniTvHeld();
         tv.live.stop();
         tv.live.place(null);
+        if (cover != null) {
+            cover.shown();
+            return;
+        }
         if (lounge != null) {
             lounge.shown();
             return;
@@ -127,23 +137,38 @@ final class HomeScreen extends Screen implements HomeCard.Host {
         h.removeCallbacks(score);
         if (editorial != null) editorial.hidden();
         if (lounge != null) lounge.hidden();
+        if (cover != null) cover.hidden();
     }
 
     @Override void tick() {
+        if (cover != null) {
+            cover.tick();
+            return;
+        }
         if (lounge != null) lounge.tick();
         if (editorial != null) editorial.tick();
         fill();
     }
 
     @Override void channelsChanged() {
+        if (cover != null) {
+            cover.channelsChanged();
+            return;
+        }
         if (lounge != null) lounge.channelsChanged();
         fill();
     }
 
     @Override void catalogChanged() {
-        if (lounge != null) lounge.catalogChanged();
+        if (cover != null) cover.catalogChanged();
+        else if (lounge != null) lounge.catalogChanged();
         else if (editorial != null) editorial.catalogChanged();
         else fill();
+    }
+
+    /** Home style Cover's page (null for the other styles). */
+    FrontPage cover() {
+        return cover;
     }
 
     /** Home style New's page (null for Editorial and Classic). */
@@ -632,6 +657,7 @@ final class HomeScreen extends Screen implements HomeCard.Host {
             zap(code == KeyEvent.KEYCODE_CHANNEL_UP ? -1 : 1);
             return true;
         }
+        if (cover != null) return cover.key(code);
         if (lounge != null) return lounge.key(code);
         if (editorial != null) return editorial.key(code, e);
         // Not made yet (a start for the launcher's channel leaves it till it is needed): nothing of it to move.
@@ -647,12 +673,17 @@ final class HomeScreen extends Screen implements HomeCard.Host {
     }
 
     @Override void ok() {
-        if (lounge != null) lounge.ok();
+        if (cover != null) cover.ok();
+        else if (lounge != null) lounge.ok();
         else if (editorial != null) editorial.ok();
         else if (home != null) home.ok();
     }
 
     @Override void okLong() {
+        if (cover != null) {
+            cover.okLong();
+            return;
+        }
         if (lounge != null) {
             lounge.okLong();
             return;
@@ -671,6 +702,7 @@ final class HomeScreen extends Screen implements HomeCard.Host {
     }
 
     @Override boolean back() {
+        if (cover != null) return cover.back();
         if (lounge != null) return lounge.back();
         if (editorial != null) return editorial.back();
         if (home != null && home.back()) return true;
@@ -684,6 +716,10 @@ final class HomeScreen extends Screen implements HomeCard.Host {
 
     /** Up from the sections, or Back there: the remote up to 07's tab bar. */
     @Override public void menu() {
+        if (cover != null) {
+            cover.toBar();
+            return;
+        }
         if (lounge != null) {
             lounge.toBar();
             return;
@@ -711,7 +747,11 @@ final class HomeScreen extends Screen implements HomeCard.Host {
      * (as Back to it would), never a page that isn't there (the NullPointerException of 1 and 8 Dec).
      */
     @Override void fromTabs() {
-        if (editorial == null && home == null && lounge == null && tv.isTop(this)) tv.homeView();
+        if (editorial == null && home == null && lounge == null && cover == null && tv.isTop(this)) tv.homeView();
+        if (cover != null) {
+            cover.fromTabs();
+            return;
+        }
         if (lounge != null) {
             lounge.fromTabs();
             return;

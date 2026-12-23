@@ -2,6 +2,7 @@ package com.gathin.homefieldtv;
 
 import com.gathin.broadcast.MatchdayTakeover;
 import com.gathin.homefieldtv.sports.Game;
+import com.gathin.homefieldtv.sports.GameClock;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -267,6 +268,94 @@ final class Front {
             out.add(g);
         }
         return out;
+    }
+
+    /** The Matchday panel's game as it stands: its words, and what its clock shows between the feed's reads. */
+    static final class Match {
+        Game game;
+        /** MatchdayTakeover's BEFORE, LIVE or ENDED. */
+        int state;
+        long kickOff;
+        String comp = "", compLogo = "", home = "", away = "", homeLogo = "", awayLogo = "", homeGoals = "0", awayGoals = "0";
+        /** The period in words, the kick-off's time ("20:00"), and the channel that has it ("" for none: no Watch). */
+        String period = "", kick = "", channel = "";
+        int homeKit, awayKit;
+        String[] homeScorers = {}, awayScorers = {};
+        /**
+         * running: its clock goes (not before, at a break or after). In added time the clock stands at the period's end
+         * (fixed, "45:00") with the minutes added beside it (added, "+2"); otherwise both "" and the clock ticks.
+         */
+        boolean running;
+        String fixed = "", added = "";
+        /** What Watch plays (the channel found for it; null for none). */
+        Object watch;
+    }
+
+    /** A game as the panel shows it at now (the scoreboard's own clock: GameClock). */
+    static Match match(Game g, long now, java.time.ZoneId zone) {
+        Match m = new Match();
+        m.game = g;
+        m.state = state(g);
+        m.kickOff = g.kickoff;
+        m.comp = g.leagueName == null ? "" : g.leagueName;
+        m.compLogo = g.leagueLogo == null ? "" : g.leagueLogo;
+        m.home = g.homeName != null ? g.homeName : g.home == null ? "" : g.home;
+        m.away = g.awayName != null ? g.awayName : g.away == null ? "" : g.away;
+        m.homeLogo = g.homeLogo == null ? "" : g.homeLogo;
+        m.awayLogo = g.awayLogo == null ? "" : g.awayLogo;
+        m.homeGoals = String.valueOf(g.homeScore);
+        m.awayGoals = String.valueOf(g.awayScore);
+        m.homeKit = hex(g.homeColor);
+        m.awayKit = hex(g.awayColor);
+        m.period = period(g);
+        m.kick = com.gathin.broadcast.ComingUp.clock(g.kickoff, zone);
+        m.homeScorers = scorers(g.goals, "home", SCORERS);
+        m.awayScorers = scorers(g.goals, "away", SCORERS);
+        String[] shown = GameClock.show(g, now);
+        m.running = shown != null;
+        if (shown != null && !shown[1].isEmpty()) {
+            m.fixed = shown[0];
+            m.added = shown[1];
+        }
+        return m;
+    }
+
+    /** One of the scores line's games. */
+    static final class Score {
+        Game game;
+        String home = "", away = "", homeLogo = "", awayLogo = "", score = "";
+        /** Standing words in its clock's place: "HT", or a clock in added time ("45:00 +2"); "" while its clock ticks. */
+        String words = "", fixed = "";
+        boolean running;
+    }
+
+    static Score score(Game g, long now) {
+        Score s = new Score();
+        s.game = g;
+        s.home = g.home != null && !g.home.isEmpty() ? g.home : g.homeName == null ? "" : g.homeName;
+        s.away = g.away != null && !g.away.isEmpty() ? g.away : g.awayName == null ? "" : g.awayName;
+        s.homeLogo = g.homeLogo == null ? "" : g.homeLogo;
+        s.awayLogo = g.awayLogo == null ? "" : g.awayLogo;
+        s.score = g.homeScore + "–" + g.awayScore;
+        String[] shown = GameClock.show(g, now);
+        s.running = shown != null;
+        if (shown == null) {
+            s.words = g.halftime ? "HT" : g.detail == null ? "" : g.detail;
+        } else if (!shown[1].isEmpty()) {
+            s.fixed = shown[0];
+            s.words = shown[0] + " " + shown[1];
+        }
+        return s;
+    }
+
+    /** A club's colour ("ffcc00") as a colour; 0 when none is given. */
+    static int hex(String colour) {
+        if (colour == null || colour.length() != 6) return 0;
+        try {
+            return 0xFF000000 | Integer.parseInt(colour, 16);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 
     // ---- the clocks -----------------------------------------------------------------------------------------------------
