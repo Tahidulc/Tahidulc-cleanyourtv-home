@@ -220,8 +220,12 @@ public class AheadFeedTest {
         int n = settled();
         assertTrue("pieces " + n, n >= 58 && n <= 59);
         for (int i = 0; i < 29; i++) assertPiece(i, 20_100_000L + i * 100_000L);
-        // The new stretch starts at the first sample after the last one read (22.98 s), so at 23.0 s.
-        for (int i = 29; i < n; i++) assertPiece(i, 23_000_000L + (i - 29) * 100_000L);
+        // The new stretch starts at the first sample after the last one read (22.98 s), so at 23.0 s; or one sample
+        // on (23.04 s) when the feed's thread had already taken the next one in as the stream was sent again. Never
+        // earlier (nothing read twice), never later than that, and unbroken from there.
+        long from = deck.piece(29)[0];
+        assertTrue("the new stretch from " + from, from == 23_000_000L || from == 23_040_000L);
+        for (int i = 29; i < n; i++) assertPiece(i, from + (i - 29) * 100_000L);
         assertTrue(decoder.flushes >= 1);
         assertNull(deck.failed);
     }

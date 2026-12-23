@@ -175,10 +175,11 @@ public class EditorialPageTest {
             idle();
             SettingsScreen s = (SettingsScreen) a.top();
             SettingsScreen.Picker p = new MoreSettings(a, s).picker("homestyle");
-            assertEquals(3, p.names.length);
+            assertEquals(4, p.names.length);
             assertEquals("Editorial", p.names[0]);
             assertEquals("Classic", p.names[1]);
             assertEquals("New", p.names[2]);
+            assertEquals("Cover", p.names[3]);
             assertEquals(HomeStyle.CLASSIC, p.chosen);
             assertFalse(p.note.toLowerCase(java.util.Locale.ROOT).contains("apple"));
             return p.title;
