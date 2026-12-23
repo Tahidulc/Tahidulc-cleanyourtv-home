@@ -73,8 +73,12 @@ public final class Captioner implements CaptionFlow.Host, AheadFeed.Host {
     private static final String PREFS = "captions";
     private static final String TAG = "LiveTv";
     private static final int SINK = 0, AHEAD = 1;
-    /** Handed over this soon after starting, the look-ahead begins this far back, so the sentence being said shows. */
-    private static final long FRESH_MS = 1_500, START_BACK_MS = 1_000;
+    /**
+     * Handed over this soon after starting, the look-ahead begins this far back: far enough for the recogniser to find
+     * its feet in the sentence being said, near enough that it has little to catch up before its words are on time
+     * (a second back, a TV's recogniser took ten seconds and more to get ahead of the picture).
+     */
+    static final long FRESH_MS = 1_500, START_BACK_MS = 300;
     private static final long SAMPLE_MS = 200, LOG_MS = 30_000;
 
     private final Context app;

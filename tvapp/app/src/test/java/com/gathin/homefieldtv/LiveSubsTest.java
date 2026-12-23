@@ -52,4 +52,14 @@ public class LiveSubsTest {
         assertFalse(ChannelSubs.atTop(Cue.LINE_TYPE_NUMBER, 12f));
         assertFalse(ChannelSubs.atTop(Cue.LINE_TYPE_NUMBER, -2f));
     }
+
+    @Test public void automaticChosenMidChannelAsksForTheStreamAgainOnlyWhenItsSoundIsntCopied() {
+        // A full-screen channel on, its sound not copied as it loaded (Automatic never chosen before): asked for again.
+        assertTrue(LiveSubs.needsCopy(false, true, true));
+        // Copied already (chosen before, on any channel): nothing opened again, the picture never touched.
+        assertFalse(LiveSubs.needsCopy(true, true, true));
+        // No player, or only the guide's small picture: the next stream is copied as it loads anyway.
+        assertFalse(LiveSubs.needsCopy(false, false, true));
+        assertFalse(LiveSubs.needsCopy(false, true, false));
+    }
 }

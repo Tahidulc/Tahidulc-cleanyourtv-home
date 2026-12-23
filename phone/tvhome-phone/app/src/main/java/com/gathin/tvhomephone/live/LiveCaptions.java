@@ -185,6 +185,8 @@ final class LiveCaptions implements Captioner.Screen, Captioner.Deck {
         asked = false;
         if (on) {
             captioner.warm();
+            // Turned on for the first time with a channel on: its stream wasn't copied as it loaded, so it is opened again.
+            if (visible && !host.casting() && playback.sound() == null) playback.soundAgain();
             check();
             if (captioner.running()) {
                 // Said at once, in the words' place: the first words take over as soon as there are any.

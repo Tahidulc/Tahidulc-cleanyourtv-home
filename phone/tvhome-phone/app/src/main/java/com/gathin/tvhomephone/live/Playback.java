@@ -168,6 +168,15 @@ final class Playback {
         return sound;
     }
 
+    /**
+     * Automatic subtitles turned on with a live stream playing whose sound isn't copied: it is opened again with a
+     * copy, so the words are read ahead from now. Not while behind live (the rewind): the place would be lost.
+     */
+    void soundAgain() {
+        if (player == null || cur == null || sound != null || replaying || !live()) return;
+        prepare();
+    }
+
     /** Who is told when another stream goes into the player, with another tee or none. */
     void onSound(Runnable watcher) {
         soundWatcher = watcher;

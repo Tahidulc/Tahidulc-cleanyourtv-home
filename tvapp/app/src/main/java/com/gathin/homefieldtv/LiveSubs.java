@@ -118,6 +118,8 @@ final class LiveSubs implements Captioner.Screen, Captioner.Deck {
     private boolean cue;
     private final Runnable cueOff = this::cueOver;
     Asker asker;
+    /** Asks the player for its stream again (LiveTv), so the sound is copied as it loads; null: no one to ask. */
+    Runnable again;
     /** Previews: words standing in for what is heard. */
     static String previewWords;
 
@@ -157,8 +159,12 @@ final class LiveSubs implements Captioner.Screen, Captioner.Deck {
         asked = false;
         if (m != AUTO) wipe();
         if (m == AUTO) captioner.warm();
+        // Chosen for the first time with a channel on: its stream wasn't copied as it loaded, so it is asked for again
+        // (the picture held), and the words are read ahead of it from now, not only from the next channel.
+        boolean reopened = m == AUTO && needsCopy(tee != null, player != null, full) && again != null;
+        if (reopened) again.run();
         update();
-        if (m == AUTO && !Exec.inline && captioner.running() && full && room) {
+        if (m == AUTO && !Exec.inline && (captioner.running() || reopened) && full && room) {
             // Said at once, in the words' place: the first words take over as soon as there are any.
             cue = true;
             words.setText(ON_CUE);
@@ -167,6 +173,11 @@ final class LiveSubs implements Captioner.Screen, Captioner.Deck {
             show();
         }
         if (m != AUTO) captioner.release();
+    }
+
+    /** Pure: whether Automatic, just chosen, has a full-screen stream in the player whose sound isn't being copied. */
+    static boolean needsCopy(boolean copied, boolean playing, boolean fullScreen) {
+        return !copied && playing && fullScreen;
     }
 
     private void cueOver() {

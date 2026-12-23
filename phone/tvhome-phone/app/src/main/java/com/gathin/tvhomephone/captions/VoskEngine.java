@@ -41,6 +41,9 @@ final class VoskEngine implements CaptionEngine {
         double conf = 1;
     }
 
+    /** The recogniser's thread gives way to the player's (Linux nice: above 0 is less favoured; under 10 it keeps its cores). */
+    static final int PRIORITY = 5;
+
     private final Context app;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final BlockingQueue<Piece> queue = new ArrayBlockingQueue<>(60);
@@ -112,6 +115,12 @@ final class VoskEngine implements CaptionEngine {
     private void run(Listener l) {
         boolean held = false;
         Recognizer rec = null;
+        try {
+            // Below the player's own threads: the picture and the sound never wait for the words.
+            android.os.Process.setThreadPriority(PRIORITY);
+        } catch (RuntimeException | LinkageError ignored) {
+            // as it is, then
+        }
         try {
             Model model = VoskModel.use(app);
             held = true;

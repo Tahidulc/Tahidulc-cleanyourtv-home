@@ -282,6 +282,7 @@ final class LiveTv {
         ring = new LoadingRing(c);
         layer.addView(ring, new FrameLayout.LayoutParams(1, 1));
         subs = new LiveSubs(c, layer);
+        subs.again = this::subsAgain;
         formats = new FormatWatch(app, (now, tag) -> {
             if (tag) formatsStarted++;
             rememberMarks();
@@ -1326,6 +1327,17 @@ final class LiveTv {
 
     private void stepDone() {
         stepping = false;
+    }
+
+    /**
+     * Automatic subtitles chosen with this stream already playing (LiveSubs.again): the live stream is opened again as
+     * a step is, its last picture held, so its sound is copied as it loads. Not behind live: the place would be lost.
+     */
+    private void subsAgain() {
+        if (player == null || cur == null || arc != null || Exec.inline) return;
+        stepping = true;
+        steppedAt = SystemClock.elapsedRealtime();
+        prepare();
     }
 
     /** Each second while it plays: the buffer draining steadily (the connection falling behind) steps down at once. */
