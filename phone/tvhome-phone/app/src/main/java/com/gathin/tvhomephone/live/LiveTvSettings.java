@@ -14,6 +14,7 @@ import android.widget.TextView;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
 
+import com.gathin.broadcast.PlaylistStatus;
 import com.gathin.tvhomephone.R;
 import com.gathin.tvhomephone.captions.CaptionPrefs;
 import com.google.android.material.button.MaterialButton;
@@ -120,12 +121,35 @@ public final class LiveTvSettings {
         xtFields.addView(pass);
         form.addView(xtFields);
 
+        // A password is typed as dots, and an address kept with a login in it is shown as dots too, until asked for.
+        boolean[] shown = {false}, hiddenUrl = {false}, hiddenGuide = {false};
+        TextView reveal = small(c, R.string.pl_show_password, () -> { });
+        form.addView(reveal);
+        Runnable mask = () -> {
+            boolean isM3u = Source.M3U.equals(kind[0]);
+            pass.setTransformationMethod(shown[0] ? null : android.text.method.PasswordTransformationMethod.getInstance());
+            url.setTransformationMethod(hiddenUrl[0] && !shown[0] ? android.text.method.PasswordTransformationMethod.getInstance() : null);
+            guide.setTransformationMethod(hiddenGuide[0] && !shown[0] ? android.text.method.PasswordTransformationMethod.getInstance() : null);
+            reveal.setText(isM3u ? (shown[0] ? R.string.pl_hide_address : R.string.pl_show_address)
+                    : shown[0] ? R.string.pl_hide_password : R.string.pl_show_password);
+            // (An M3U address being typed for the first time is in view anyway: nothing to show or hide.)
+            reveal.setVisibility(isM3u && !hiddenUrl[0] && !hiddenGuide[0] ? View.GONE : View.VISIBLE);
+        };
+        reveal.setOnClickListener(v -> {
+            shown[0] = !shown[0];
+            mask.run();
+        });
+        TextView same = Ui.text(c, c.getString(R.string.pl_same_playlist), 13, Ui.DIM, false);
+        same.setPadding(0, Ui.dp(c, 2), 0, 0);
+        form.addView(same);
+
         Runnable showKind = () -> {
             boolean isM3u = Source.M3U.equals(kind[0]);
             m3uFields.setVisibility(isM3u ? View.VISIBLE : View.GONE);
             xtFields.setVisibility(isM3u ? View.GONE : View.VISIBLE);
             restyle(c, m3u, isM3u);
             restyle(c, xt, !isM3u);
+            mask.run();
         };
         m3u.setOnClickListener(v -> { kind[0] = Source.M3U; showKind.run(); });
         xt.setOnClickListener(v -> { kind[0] = Source.XTREAM; showKind.run(); });
@@ -159,6 +183,9 @@ public final class LiveTvSettings {
         LinearLayout second = new LinearLayout(c);
         second.setPadding(0, Ui.dp(c, 6), 0, 0);
         MaterialButton removeAll = button(c, R.string.live_remove_all, false);
+        // Change order (with two or more): the playlists dragged into the family's order (PlaylistOrderSheet).
+        MaterialButton order = button(c, R.string.pl_order, false);
+        second.addView(order);
         second.addView(removeAll);
         col.addView(second);
         // Refresh playlists: how often they are read again by themselves (RefreshPrefs); between, the app opens on its copy.
@@ -202,6 +229,12 @@ public final class LiveTvSettings {
             user.setText(s == null ? "" : s.user);
             pass.setText(s == null ? "" : s.pass);
             formStatus.setText("");
+            // One being changed keeps its kind (it stays the same playlist), and its login starts hidden.
+            toggle.setVisibility(e == null ? View.VISIBLE : View.GONE);
+            same.setVisibility(e == null ? View.GONE : View.VISIBLE);
+            shown[0] = false;
+            hiddenUrl[0] = s != null && !PlaylistStatus.plain(s.m3uUrl);
+            hiddenGuide[0] = s != null && !PlaylistStatus.plain(s.guideUrl);
             showKind.run();
             form.setVisibility(View.VISIBLE);
             add.setVisibility(View.GONE);
@@ -213,6 +246,8 @@ public final class LiveTvSettings {
             editing[0] = "";
             // The login out of the fields once it isn't being typed.
             pass.setText("");
+            url.setText("");
+            guide.setText("");
         };
         cancel.setOnClickListener(v -> closeForm.run());
         add.setOnClickListener(v -> open.accept(null));
@@ -225,6 +260,7 @@ public final class LiveTvSettings {
             refresh.setVisibility(any ? View.VISIBLE : View.GONE);
             every.setVisibility(any ? View.VISIBLE : View.GONE);
             removeAll.setVisibility(any ? View.VISIBLE : View.GONE);
+            order.setVisibility(all.size() > 1 ? View.VISIBLE : View.GONE);
             useLabel.setVisibility(all.size() > 1 ? View.VISIBLE : View.GONE);
             useScroll.setVisibility(all.size() > 1 ? View.VISIBLE : View.GONE);
 
@@ -279,20 +315,64 @@ public final class LiveTvSettings {
                 formStatus.setTextColor(Ui.PINK);
                 return;
             }
+            String named = name.getText().toString().trim();
+            Sources.Entry was = editing[0].isEmpty() ? null : Sources.get(c, editing[0]);
+            if (was != null && named.isEmpty()) {
+                formStatus.setText(R.string.pl_name_first);
+                formStatus.setTextColor(Ui.PINK);
+                return;
+            }
+            // Only its name changed (or nothing): kept at once, with nothing to check.
+            if (was != null && sameLogin(was.source, s)) {
+                if (!named.equals(was.name)) {
+                    Sources.put(c, was.id, named, was.source);
+                    lib.listed();
+                    android.widget.Toast.makeText(c, R.string.pl_saved, android.widget.Toast.LENGTH_SHORT).show();
+                }
+                closeForm.run();
+                show[0].run();
+                return;
+            }
             formStatus.setText(R.string.live_checking);
             formStatus.setTextColor(Ui.SOFT);
             save.setEnabled(false);
-            lib.test(editing[0], name.getText().toString(), s, (n, error) -> {
+            // The login is tried first, off the main thread; a playlist is kept (and read) only when it works.
+            lib.test(editing[0], named, s, (n, error, end) -> {
                 save.setEnabled(true);
-                if (error != null) {
-                    formStatus.setText(error);
-                    formStatus.setTextColor(Ui.PINK);
-                } else {
+                if (error == null) {
+                    if (was != null) {
+                        android.widget.Toast.makeText(c, Source.M3U.equals(s.type) ? R.string.pl_saved_address : R.string.pl_saved_login,
+                                android.widget.Toast.LENGTH_LONG).show();
+                    }
                     closeForm.run();
                     show[0].run();
+                    return;
                 }
+                formStatus.setTextColor(Ui.PINK);
+                if (was == null || end == null) {
+                    // A new playlist that doesn't work isn't kept; nor is anything while the playlists are being read.
+                    formStatus.setText(error);
+                    return;
+                }
+                // One being changed: nothing has changed, and the family may still want it kept as typed.
+                String[] words = PlaylistStatus.tried(end, System.currentTimeMillis());
+                formStatus.setText(words[0] + ". " + words[1] + " " + c.getString(R.string.pl_nothing_changed));
+                new AlertDialog.Builder(c)
+                        .setTitle(words[0])
+                        .setMessage(c.getString(R.string.pl_anyway_ask, words[1]))
+                        .setPositiveButton(R.string.pl_anyway, (d, w) -> {
+                            // They know how it stands: the refresh that follows doesn't tell them again.
+                            PlaylistStatus.known(c, was.id, end, System.currentTimeMillis());
+                            Sources.put(c, was.id, named, s);
+                            lib.refreshNow(null);
+                            closeForm.run();
+                            show[0].run();
+                        })
+                        .setNegativeButton(R.string.pl_keep, null)
+                        .show();
             });
         });
+        order.setOnClickListener(v -> PlaylistOrderSheet.open(c, lib, () -> show[0].run()));
         refresh.setOnClickListener(v -> {
             status.setText(R.string.live_checking);
             lib.refreshNow((n, error) -> {
@@ -316,19 +396,29 @@ public final class LiveTvSettings {
 
         // Kept up to date while Settings is on screen.
         Runnable listener = () -> show[0].run();
+        // (How a refresh ended is noted off the main thread: each card's line is made again on it.)
+        Runnable noted = () -> col.post(listener);
         col.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View v) {
                 lib.addListener(listener);
+                PlaylistStatus.listen(noted);
                 lib.ensure();
                 show[0].run();
             }
 
             @Override public void onViewDetachedFromWindow(View v) {
                 lib.removeListener(listener);
+                PlaylistStatus.unlisten(noted);
             }
         });
         show[0].run();
         return col;
+    }
+
+    /** Pure: whether two sources are the same login (their kind, their addresses, the username and the password). */
+    static boolean sameLogin(Source a, Source b) {
+        return a.type.equals(b.type) && a.m3uUrl.equals(b.m3uUrl) && a.guideUrl.equals(b.guideUrl) && a.server.equals(b.server)
+                && a.user.equals(b.user) && a.pass.equals(b.pass);
     }
 
     /** A Refresh playlists choice's name. */
@@ -370,6 +460,18 @@ public final class LiveTvSettings {
         TextView kind = Ui.text(c, e.source.describe(), 13, Ui.SOFT, false);
         kind.setPadding(0, Ui.dp(c, 2), 0, 0);
         card.addView(kind);
+
+        // How its last refresh went (PlaylistStatus): when, or what is wrong; a tap on a problem opens it to be put right.
+        PlaylistStatus.Kept kept = PlaylistStatus.kept(c, e.id);
+        String line = used ? PlaylistStatus.line(kept, now) : "";
+        if (!line.isEmpty()) {
+            boolean wrong = kept.troubled();
+            TextView st = Ui.text(c, line, 13, wrong ? AMBER : Ui.SOFT, wrong);
+            st.setPadding(0, Ui.dp(c, 2), 0, 0);
+            if (wrong) st.setOnClickListener(v -> edit.run());
+            st.setTag("status:" + e.id);
+            card.addView(st);
+        }
 
         // When it runs out, as its provider says (an Xtream account, or an M3U address from one).
         Sources.Info info = Sources.info(c, e.id);

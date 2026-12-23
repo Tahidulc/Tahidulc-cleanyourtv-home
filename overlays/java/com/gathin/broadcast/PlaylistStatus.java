@@ -273,6 +273,23 @@ public final class PlaylistStatus {
     }
 
     /**
+     * Pure: a problem in a few words, for a notification's first line ("Couldn't refresh Sofa TV"); "" when nothing
+     * is wrong.
+     */
+    public static String heading(Kept k, String name) {
+        switch (k.state) {
+            case UNREACHABLE: return "Couldn't refresh " + name;
+            case REFUSED: return "The login for " + name + " was refused";
+            case ENDED: {
+                String s = k.status.trim().toLowerCase(Locale.ROOT);
+                return s.equals("banned") ? name + " has been banned" : s.equals("disabled") ? name + " has been switched off"
+                        : "Your " + name + " subscription has ended";
+            }
+            default: return "";
+        }
+    }
+
+    /**
      * Pure: how a login tried out ended, for Settings to say before anything is kept: {a title ("The login was
      * refused"), a sentence under it}. Nothing of the login is in either.
      */

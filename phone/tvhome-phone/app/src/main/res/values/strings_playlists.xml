@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Live TV's playlists: one edited, their order, what is said when a login doesn't work. (How a playlist's
+     last refresh went is worded in PlaylistStatus, shared with Homefield TV.) -->
+<resources>
+    <string name="pl_show_password">Show password</string>
+    <string name="pl_hide_password">Hide password</string>
+    <string name="pl_show_address">Show the address</string>
+    <string name="pl_hide_address">Hide the address</string>
+    <string name="pl_same_playlist">It stays the same playlist: its favourites, hidden channels, order and history are kept.</string>
+    <string name="pl_saved">Saved.</string>
+    <string name="pl_saved_login">Saved. The login works.</string>
+    <string name="pl_saved_address">Saved. The address works.</string>
+    <string name="pl_name_first">Give it a name first.</string>
+    <string name="pl_nothing_changed">Nothing has been changed.</string>
+    <string name="pl_anyway_ask">%1$s Nothing has been changed. Save it anyway?</string>
+    <string name="pl_anyway">Save it anyway</string>
+    <string name="pl_keep">Keep it as it was</string>
+    <string name="pl_order">Change order</string>
+    <string name="pl_order_title">Your playlists</string>
+    <string name="pl_order_hint">Drag them into the order you want them listed in.</string>
+</resources>

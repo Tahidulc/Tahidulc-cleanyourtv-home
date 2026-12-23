@@ -1897,4 +1897,12 @@ public final class Library {
     private void changed() {
         for (Runnable r : listeners) App.main.post(r);
     }
+
+    /**
+     * The playlists were renamed or put in another order (Settings): the screens that list them are told, as for any
+     * change. Nothing is read or made again for it.
+     */
+    public void listed() {
+        changed();
+    }
 }
