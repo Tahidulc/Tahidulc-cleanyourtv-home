@@ -288,6 +288,7 @@ public class ComingUpRowsTest {
                 ComingUpShelf.put(app, ComingUpShelf.name(ComingUp.COLLAGE, p, rows[r], false), b);
             }
         }
+        com.gathin.homefieldtv.prefs.HomeStyle.set(app, com.gathin.homefieldtv.prefs.HomeStyle.NEW);
         TvActivity a = Robolectric.buildActivity(TvActivity.class).setup().get();
         idle();
         a.home();
