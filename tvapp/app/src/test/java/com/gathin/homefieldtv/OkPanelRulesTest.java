@@ -136,9 +136,12 @@ public class OkPanelRulesTest {
         Library lib = Library.get(a);
         List<String> watched = new ArrayList<>();
         watched.add(a.live.channel().key);
+        // Each of the other twelve in turn, from one playlist then the other (Up and Down stay inside the playing
+        // channel's playlist while several are shown, Library.step, so the channels here are picked as the guide would).
         for (int i = 0; i < 12; i++) {
-            press(a, KeyEvent.KEYCODE_DPAD_DOWN);
+            a.tune(ch.get(i + 1));
             idle(RecentChannels.COUNT_MS + 200);
+            assertEquals(ch.get(i + 1).key, a.live.channel().key);
             watched.add(a.live.channel().key);
         }
         // Newest first, never the one playing: the ten watched before it.
