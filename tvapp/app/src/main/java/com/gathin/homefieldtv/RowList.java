@@ -321,8 +321,9 @@ final class RowList extends View {
                     break;
                 }
                 default: {
+                    // (A lifted row's words stop short of its arrows.)
                     float room = w - TEXT_X * 2 - (row.toggle != null ? SWITCH_W + 20f : 0f) - (row.dot ? 30f : 0f)
-                            - (row.channel != null ? LOGO_W + LOGO_GAP : 0f);
+                            - (row.channel != null ? LOGO_W + LOGO_GAP : 0f) - (row.lifted ? 84f : 0f);
                     row.titleL = Ui.layout(row.title, titleP, Ui.px(room), 2);
                     row.valueL = row.value.isEmpty() ? null : Ui.layout(row.value, valueP, Ui.px(room), 2);
                     int tl = row.titleL.getLineCount(), vl = row.valueL == null ? 0 : row.valueL.getLineCount();

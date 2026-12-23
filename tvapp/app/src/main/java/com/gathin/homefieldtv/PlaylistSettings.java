@@ -106,11 +106,13 @@ final class PlaylistSettings implements SettingsScreen.Pages {
         }
     }
 
-    /** Pure: a playlist's line: what is wrong, or its kind and when it was refreshed (one not in use: its kind alone). */
+    /**
+     * Pure: a playlist's line: how its last refresh went ("Refreshed today at 14:05", or what is wrong). One not in
+     * use, or not read yet, says what kind it is and where it comes from (as its own page always does).
+     */
     static String line(Sources.Entry e, PlaylistStatus.Kept k, boolean used, long now) {
         String status = used ? PlaylistStatus.line(k, now) : "";
-        if (used && (k.troubled() || k.state == PlaylistStatus.EXPIRING)) return status;
-        return e.source.describe() + (status.isEmpty() ? "" : "  ·  " + status);
+        return status.isEmpty() ? e.source.describe() : status;
     }
 
     /** A playlist's own page: how it is first, then the ways in to editing and moving it (ExtraSettings adds the rest). */

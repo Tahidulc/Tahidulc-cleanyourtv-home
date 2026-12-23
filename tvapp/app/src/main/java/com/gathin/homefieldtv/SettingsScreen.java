@@ -159,7 +159,8 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
         dialog.setHost(this);
         moveHint = new MoveMode.Hint(tv);
         f.addView(panel, new FrameLayout.LayoutParams(-1, -1));
-        f.addView(moveHint, new FrameLayout.LayoutParams(-1, -1));
+        // (Beside the panel, not over its rows: the words for a lifted row sit at the foot of what is left of the screen.)
+        f.addView(moveHint, new FrameLayout.LayoutParams(Math.round(Ui.f(SettingsPanel.X)), -1));
         f.addView(sheet, new FrameLayout.LayoutParams(-1, -1));
         f.addView(keys, new FrameLayout.LayoutParams(-1, -1));
         f.addView(dialog, new FrameLayout.LayoutParams(-1, -1));

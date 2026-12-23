@@ -123,7 +123,7 @@ public class PlaylistPagesTest {
         List<RowList.Row> rows = set.rows("playlists");
         RowList.Row riverside = row(rows, "page:playlist:p0"), garden = row(rows, "page:playlist:p1"), attic = row(rows, "page:playlist:p2");
         assertEquals("Riverside", riverside.title);
-        assertTrue(riverside.value, riverside.value.startsWith("Xtream Codes · provider.example:8080  ·  Refreshed "));
+        assertTrue(riverside.value, riverside.value.startsWith("Refreshed "));
         assertFalse(riverside.dot);
         assertTrue(garden.value, garden.value.startsWith("Couldn't refresh: the server didn't answer  ·  Channels from "));
         assertTrue(garden.dot);
@@ -151,6 +151,10 @@ public class PlaylistPagesTest {
         PlaylistStatus.note(app, "p2", PlaylistStatus.read("Active", now + 200 * DAY), 0, now);
         assertFalse(row(set.rows("playlists"), "page:playlist:p1").dot);
         assertFalse(row(set.rows(SettingsScreen.ROOT), "page:playlists").dot);
+        // One with nothing known of it yet says what it is, and its page has no status to give.
+        PlaylistStatus.forget(app, "p0");
+        assertEquals("Xtream Codes · provider.example:8080", row(set.rows("playlists"), "page:playlist:p0").value);
+        assertEquals("info:kind", set.rows("playlist:p0").get(0).tag);
     }
 
     @Test public void aSubscriptionAboutToEndIsAQuietLine() {
