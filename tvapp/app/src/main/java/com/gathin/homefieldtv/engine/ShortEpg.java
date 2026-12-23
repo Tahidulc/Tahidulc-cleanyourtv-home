@@ -24,7 +24,7 @@ public final class ShortEpg {
     static final long ASK_AGAIN_MS = 20 * 60_000L;
     /** A listing counts as the guide's programme when its start is this close to the programme's. */
     static final long SAME_MS = 5 * 60_000L;
-    static final int MOST_KEPT = 64;
+    static final int MOST_KEPT = 400;
 
     /** One programme from the server: its times (ms) and description. */
     static final class Item {
@@ -66,39 +66,125 @@ public final class ShortEpg {
         return c != null && Catchup.xtreamParts(c.url) != null;
     }
 
-    /** The server asked for channel c's short guide (once in ASK_AGAIN_MS), then done run on the main thread. */
+    /**
+     * The server asked for channel c's short guide (once in ASK_AGAIN_MS), then done run on the main thread: the channel
+     * the card is on, asked the moment the card shows it (never more than OWN_AT_ONCE such requests at once: one more
+     * is left for the card's next frame, as when the remote is held down through the channels).
+     */
     public static void ask(Channel c, Runnable done) {
         if (!can(c)) return;
         // Previews and tests: only a stand-in answer, never the network.
         if (Exec.inline && answer == null) return;
         long now = System.currentTimeMillis();
         synchronized (KEPT) {
-            Long at = ASKED.get(c.key);
-            if (at != null && now - at < ASK_AGAIN_MS) return;
-            ASKED.put(c.key, now);
+            if (own >= OWN_AT_ONCE || !mayAsk(c.key, now)) return;
+            own++;
         }
-        String[] p = Catchup.xtreamParts(c.url);
-        String url = Xtream.api(p[0], p[1], p[2], "get_short_epg") + "&stream_id=" + p[3] + "&limit=6";
-        String agent = c.userAgent;
         Runnable work = () -> {
-            String body;
+            boolean got;
             try {
-                java.util.function.Function<String, String> a = answer;
-                body = a != null ? a.apply(url) : read(url, agent);
-            } catch (Exception e) {
-                // Never the address: it holds the login.
-                return;
+                got = fetch(c);
+            } finally {
+                synchronized (KEPT) {
+                    own--;
+                }
             }
-            Item[] items = parse(body);
-            if (items.length == 0) return;
-            synchronized (KEPT) {
-                if (KEPT.size() >= MOST_KEPT) KEPT.clear();
-                KEPT.put(c.key, items);
-            }
-            if (done != null) Exec.main(done);
+            if (got && done != null) Exec.main(done);
         };
         if (Exec.inline) work.run();
         else Exec.io(work);
+    }
+
+    /** At most this many of the card's own requests, and of those read ahead, under way at once; so many each way. */
+    static final int OWN_AT_ONCE = 3, AHEAD_AT_ONCE = 2, AHEAD_EACH = 2, AHEAD_QUEUE = 8;
+    /** At most this many requests a minute in all. */
+    static final int PER_MINUTE = 40;
+    private static int own, aheadWorkers;
+    private static final java.util.ArrayDeque<Channel> AHEAD = new java.util.ArrayDeque<>();
+    private static final java.util.ArrayDeque<Long> SENT = new java.util.ArrayDeque<>();
+
+    /** Under KEPT: whether key may be asked at now (not in the last ASK_AGAIN_MS, the minute not full); counted if so. */
+    private static boolean mayAsk(String key, long now) {
+        Long at = ASKED.get(key);
+        if (at != null && now - at < ASK_AGAIN_MS) return false;
+        while (!SENT.isEmpty() && now - SENT.peekFirst() >= 60_000L) SENT.pollFirst();
+        if (SENT.size() >= PER_MINUTE) return false;
+        SENT.addLast(now);
+        ASKED.put(key, now);
+        return true;
+    }
+
+    /**
+     * Read ahead, so that Up, Down, CH+ and CH− show a description the moment the card gets there: channel from (when
+     * self) and the AHEAD_EACH channels either side of it, each whose programme on now has no description in the guide
+     * and none kept, asked of its server in the background, AHEAD_AT_ONCE at a time. Cheap when there is nothing to ask.
+     */
+    public static void ahead(Library lib, Channel from, boolean self, long now) {
+        if (lib == null || from == null) return;
+        if (Exec.inline && answer == null) return;
+        if (self) aheadOne(lib, from, now);
+        for (int dir = -1; dir <= 1; dir += 2) {
+            Channel at = from;
+            for (int k = 0; k < AHEAD_EACH; k++) {
+                Channel n = lib.step(at, dir);
+                if (n == null || n.key.equals(at.key) || n.key.equals(from.key)) break;
+                at = n;
+                aheadOne(lib, n, now);
+            }
+        }
+    }
+
+    private static void aheadOne(Library lib, Channel n, long now) {
+        if (!can(n)) return;
+        Guide.Schedule s = lib.schedule(n.key);
+        int i = s == null ? -1 : s.at(now);
+        if (i < 0 || !s.desc[i].isEmpty() || !desc(n, s.start[i], s.stop[i]).isEmpty()) return;
+        boolean start;
+        synchronized (KEPT) {
+            if (!mayAsk(n.key, now)) return;
+            // More waiting than can be of use: the oldest let go of (asked again when it is next wanted).
+            if (AHEAD.size() >= AHEAD_QUEUE) ASKED.remove(AHEAD.pollFirst().key);
+            AHEAD.addLast(n);
+            start = aheadWorkers < AHEAD_AT_ONCE;
+            if (start) aheadWorkers++;
+        }
+        if (!start) return;
+        Runnable work = () -> {
+            while (true) {
+                Channel c;
+                synchronized (KEPT) {
+                    c = AHEAD.pollFirst();
+                    if (c == null) {
+                        aheadWorkers--;
+                        return;
+                    }
+                }
+                fetch(c);
+            }
+        };
+        if (Exec.inline) work.run();
+        else Exec.io(work);
+    }
+
+    /** Channel c's short guide read from its server and kept; whether it gave any description. Off the main thread. */
+    private static boolean fetch(Channel c) {
+        String[] p = Catchup.xtreamParts(c.url);
+        String url = Xtream.api(p[0], p[1], p[2], "get_short_epg") + "&stream_id=" + p[3] + "&limit=6";
+        String body;
+        try {
+            java.util.function.Function<String, String> a = answer;
+            body = a != null ? a.apply(url) : read(url, c.userAgent);
+        } catch (Exception e) {
+            // Never the address: it holds the login.
+            return false;
+        }
+        Item[] items = parse(body);
+        if (items.length == 0) return false;
+        synchronized (KEPT) {
+            if (KEPT.size() >= MOST_KEPT) KEPT.clear();
+            KEPT.put(c.key, items);
+        }
+        return true;
     }
 
     static String read(String url, String agent) throws java.io.IOException {
@@ -150,6 +236,8 @@ public final class ShortEpg {
         synchronized (KEPT) {
             KEPT.clear();
             ASKED.clear();
+            AHEAD.clear();
+            SENT.clear();
         }
     }
 }

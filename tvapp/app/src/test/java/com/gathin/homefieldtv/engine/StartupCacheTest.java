@@ -367,6 +367,54 @@ public class StartupCacheTest {
         }
     }
 
+    @Test public void theDescriptionsEitherSideOfAChannelAreReadAheadOnce() throws Exception {
+        reopen();
+        Library lib = Library.get(app);
+        lib.ensure();
+        waitIdle();
+        // On now on every channel, with no description in the guide (the big guide's budget ran out before them).
+        long wall = System.currentTimeMillis(), start = wall - 20 * 60_000L, stop = wall + 40 * 60_000L;
+        java.util.Map<String, Guide.Schedule> g = new java.util.HashMap<>();
+        for (int i = 0; i < 30; i++) {
+            g.put("x:" + (100 + i), new Guide.Schedule(new long[]{start}, new long[]{stop}, new String[]{"Show " + i}, new String[]{""}));
+        }
+        // One of the neighbours has its description already: never asked.
+        Channel mid = lib.byKey("x:110"), up = lib.step(mid, -1), down = lib.step(mid, 1), down2 = lib.step(down, 1);
+        g.put(down2.key, new Guide.Schedule(new long[]{start}, new long[]{stop}, new String[]{"Told"}, new String[]{"It says what it is."}));
+        Library.setGuide(lib, g);
+        java.util.List<String> ids = new java.util.concurrent.CopyOnWriteArrayList<>();
+        String b64 = java.util.Base64.getEncoder().encodeToString("A lighthouse keeper counts the boats home.".getBytes(StandardCharsets.UTF_8));
+        ShortEpg.reset();
+        ShortEpg.answer = url -> {
+            ids.add(url.replaceAll(".*stream_id=(\\d+).*", "$1"));
+            return "{\"epg_listings\":[{\"title\":\"\",\"description\":\"" + b64 + "\",\"start_timestamp\":" + start / 1000
+                    + ",\"stop_timestamp\":" + stop / 1000 + "}]}";
+        };
+        try {
+            assertEquals("", ShortEpg.desc(up, start, stop));
+            ShortEpg.ahead(lib, mid, false, wall);
+            waitIdle();
+            java.util.Set<String> asked = new java.util.TreeSet<>(ids);
+            assertEquals("two either side, but for the one that has its own: " + ids, 3, ids.size());
+            assertTrue(asked + "", asked.contains(up.key.substring(2)) && asked.contains(down.key.substring(2)));
+            assertFalse("not the channel itself", asked.contains(mid.key.substring(2)));
+            assertFalse("nor one the guide describes", asked.contains(down2.key.substring(2)));
+            assertTrue("there the moment the card gets to it", ShortEpg.desc(up, start, stop).contains("lighthouse"));
+            assertTrue(ShortEpg.desc(down, start, stop).contains("lighthouse"));
+            // Again from the same channel: nothing more asked; with the channel itself (it started playing): only it.
+            ShortEpg.ahead(lib, mid, false, wall + 5_000L);
+            waitIdle();
+            assertEquals(3, ids.size());
+            ShortEpg.ahead(lib, mid, true, wall + 6_000L);
+            waitIdle();
+            assertEquals(4, ids.size());
+            assertEquals(mid.key.substring(2), ids.get(3));
+        } finally {
+            ShortEpg.answer = null;
+            ShortEpg.reset();
+        }
+    }
+
     @Test public void aDownloadBesideThePictureIsLetGoOfWhenToldToStop() throws Exception {
         java.io.File into = new java.io.File(app.getCacheDir(), "stopped.xml.gz");
         try {

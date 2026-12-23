@@ -179,9 +179,11 @@ final class InfoCard {
         if (restCh == null) return;
         settled = true;
         owner.invalidate();
-        if (Exec.inline || Motion.light()) return;
         Library lib = Library.get(owner.getContext());
         long now = System.currentTimeMillis();
+        // The descriptions of what is on either side read ahead, so Up and Down show them at once (every tier).
+        if (!Exec.inline) com.gathin.homefieldtv.engine.ShortEpg.ahead(lib, restCh, false, now);
+        if (Exec.inline || Motion.light()) return;
         int cw = Ui.px(W), chh = Ui.px(H);
         for (int d = -1; d <= 1; d += 2) {
             Channel n = lib.step(restCh, d);
@@ -396,14 +398,15 @@ final class InfoCard {
     }
 
     /**
-     * What programme i is about: the guide's description, else the server's own short guide's (ShortEpg: asked once the
-     * card has rested on it, the card drawn again when it comes), else "".
+     * What programme i is about: the guide's description, else the server's own short guide's (ShortEpg: asked the
+     * moment the card shows it, the card drawn again when it comes; read ahead for the channels either side), else "".
      */
     private String about(Channel ch, Guide.Schedule s, int i) {
         String d = s.desc[i];
         if (!d.isEmpty()) return d;
         String e = com.gathin.homefieldtv.engine.ShortEpg.desc(ch, s.start[i], s.stop[i]);
-        if (e.isEmpty() && (settled || Exec.inline)) com.gathin.homefieldtv.engine.ShortEpg.ask(ch, redraw);
+        // Asked the moment the card shows the programme (it used to wait for the card to rest: seconds without words).
+        if (e.isEmpty()) com.gathin.homefieldtv.engine.ShortEpg.ask(ch, redraw);
         return e;
     }
 
