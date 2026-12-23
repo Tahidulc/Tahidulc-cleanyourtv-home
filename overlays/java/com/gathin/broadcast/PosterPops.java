@@ -357,7 +357,7 @@ public final class PosterPops {
             return picture.getWidth() / (float) Math.max(1, picture.getHeight());
         }
 
-        void recycle() {
+        public void recycle() {
             if (!picture.isRecycled()) picture.recycle();
         }
     }

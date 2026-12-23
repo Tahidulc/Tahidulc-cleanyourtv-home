@@ -110,6 +110,10 @@ final class BoardMenu extends View {
         String cardMoment = com.gathin.broadcast.FixturePosters.PRE;
         /** What the card's last preview said beside it ("Example: Inter v Milan"), shown on its row as the menu comes back; "" for nothing. */
         String cardNote = "";
+        /** What a try could not show or showed instead ("Example: Inter v Milan"), said on its line as the menu comes back; "" for none. */
+        String tryNote = "";
+        /** The line that note is said on (-1: none). */
+        int tryNoteLine = -1;
         /** Family predictions (BoardPicks): the facts' line, the picker and the leaderboard at full time. */
         boolean predict = true;
         /**
@@ -197,8 +201,12 @@ final class BoardMenu extends View {
             M_POSTER_ART = 77,
             // the card's preview (the family: "a setting where I can preview the card posters and they'll come up on
             // screen"): Left and Right choose its moment, OK plays it over the picture now in the look Card reveal has
-            M_CARD_NOW = 78;
-    static final int LINES = 79;
+            M_CARD_NOW = 78,
+            // the tries of their own (the family: "give me the option to press ok for the scoreboards, pop ups, logos etc
+            // to come up to test what it looks like"), where OK already does something on the setting itself: the board
+            // in the style and size chosen, and the logo cover, over the picture for a few seconds, then the menu again
+            M_BOARD_NOW = 79, M_LOGO_NOW = 80;
+    static final int LINES = 81;
 
     // ---- where each setting is ------------------------------------------------------------------------------------------
 
@@ -225,9 +233,9 @@ final class BoardMenu extends View {
             {M_STATS, M_STAT_PICK, M_SPOT, M_BANS, M_AGG, M_REPLAY, M_TICKER, M_UPNEXT, M_LIVE_TABLE, M_MATCH, M_GFX_DURING},
             {M_FULLTIME, M_FT_CARD, M_GFX_BREAK},
             {M_TIMING, M_USUAL, M_NOW},
-            {M_COVER_LINE_UP, M_COVER_REMOVE, M_MOVE_LOGO, M_LOGO_HERE, M_LOGO_STYLE, M_LOGO_WHAT, M_LOGO_CHANNEL, M_LOGO_TAG,
+            {M_COVER_LINE_UP, M_COVER_REMOVE, M_MOVE_LOGO, M_LOGO_NOW, M_LOGO_HERE, M_LOGO_STYLE, M_LOGO_WHAT, M_LOGO_CHANNEL, M_LOGO_TAG,
                     M_LOGO_GROUND, M_LOGO_COMP, M_LOGO_LIVE, M_LOGO_NEXT, M_LOGO_PRAYER, M_LOGO_CLOCK, M_LOGO_MARKS},
-            {M_HAND, M_MYTEAM, M_MINE, M_NEW, M_TRY, M_RESET_SIZE, M_RESET},
+            {M_HAND, M_MYTEAM, M_MINE, M_NEW, M_BOARD_NOW, M_TRY, M_RESET_SIZE, M_RESET},
             {M_SIZE, M_HEIGHT, M_WIDTH},
             {M_LOGO_SIZE, M_LOGO_HEIGHT, M_LOGO_WIDTH}};
 
@@ -403,7 +411,7 @@ final class BoardMenu extends View {
             case M_BROADCAST: case M_BREAK_CLIPS: case M_BREAK_STATS: case M_GFX_BEFORE: case M_GFX_DURING: case M_GFX_BREAK:
                 return SWITCH;
             case M_MOVE: case M_MOVE_LOGO: case M_COVER_LINE_UP: case M_COVER_REMOVE: case M_NEW: case M_NOW: case M_TRY: case M_MATCH:
-            case M_INTRO_NOW:
+            case M_INTRO_NOW: case M_BOARD_NOW: case M_LOGO_NOW:
                 return ACTION;
             default:
                 return CHOICE;
@@ -520,6 +528,8 @@ final class BoardMenu extends View {
             case M_COMING_UP_LOOK: return "Coming up look";
             case M_POSTER_ART: return "Poster artwork";
             case M_CARD_NOW: return "Preview card";
+            case M_BOARD_NOW: return "Preview scoreboard";
+            case M_LOGO_NOW: return "Preview logo cover";
             case M_COVER_MATCHES: return "Only in matches";
             case M_NOTIFY_LOOK: return "Pop-up look";
             case M_MATCH_CARD: return "Match card";
@@ -586,6 +596,8 @@ final class BoardMenu extends View {
 
     /** Pure: the grey line under a row's name ("" for none). */
     static String desc(MenuState m, int line) {
+        // what the last try on this line could not show, or showed instead, said in its place until the next
+        if (m.tryNoteLine == line && !m.tryNote.isEmpty()) return m.tryNote;
         switch (line) {
             case M_SIZE: return "The whole board, as you step it";
             case M_HEIGHT: case M_WIDTH: return "The scoreboard's own";
@@ -599,12 +611,12 @@ final class BoardMenu extends View {
             case M_COVER_LINE_UP: return m.coverHere ? "OK: line it up again over this channel's logo" : "OK: Homefield's badge over this channel's logo";
             case M_COVER_REMOVE: return "OK: this channel's own logo again";
             case M_LOGO_LOOK: return "The channel's own logo, or one of the looks";
-            case M_LOGO_HERE: return "Just on this channel";
-            case M_LOGO_STYLE: return "Whitebrook Road's styles";
-            case M_LOGO_WHAT: return "Whitebrook Road Sports' words";
-            case M_LOGO_CHANNEL: return m.logoNameOnly ? "Whitebrook Road, the name alone" : "Whitebrook Road Sports";
-            case M_LOGO_TAG: return "HD, UHD or 4K on the logo";
-            case M_LOGO_GROUND: return "Behind the looks drawn whole";
+            case M_LOGO_HERE: return tried("Just on this channel");
+            case M_LOGO_STYLE: return tried("Whitebrook Road's styles");
+            case M_LOGO_WHAT: return tried("Whitebrook Road Sports' words");
+            case M_LOGO_CHANNEL: return tried(m.logoNameOnly ? "Whitebrook Road, the name alone" : "Whitebrook Road Sports");
+            case M_LOGO_TAG: return tried("HD, UHD or 4K on the logo");
+            case M_LOGO_GROUND: return tried("Behind the looks drawn whole");
             case M_LOGO_COMP: return "Beside the logo";
             case M_LOGO_LIVE: return "Along its foot";
             case M_LOGO_NEXT: case M_LOGO_PRAYER: case M_LOGO_CLOCK: case M_LOGO_MARKS: return "On Event's logo";
@@ -619,13 +631,13 @@ final class BoardMenu extends View {
             case M_NOW: return "OK: as a goal, a card or the kick-off shows";
             case M_ASK: return "Line the timing up as each match kicks off";
             case M_ALERTS: return "Goals and cards slide out beside it";
-            case M_NOTIFY: return "Every kind, in the board's look";
-            case M_NOTIFY_AT: return (m.notifyTop ? "Board at the top" : "Board at the bottom")
-                    + (m.notifyScreen ? "" : "  ·  only with Pop up on screen: choosing one turns it on");
-            case M_NOTIFY_SIZE: return m.notifyScreen ? "Against the board's own" : "Only with Pop up on screen";
+            case M_NOTIFY: return tried("Every kind, in the board's look");
+            case M_NOTIFY_AT: return tried((m.notifyTop ? "Board at the top" : "Board at the bottom")
+                    + (m.notifyScreen ? "" : "  ·  only with Pop up on screen: choosing one turns it on"));
+            case M_NOTIFY_SIZE: return tried(m.notifyScreen ? "Against the board's own" : "Only with Pop up on screen");
             case M_VAR: return "A check, then its decision";
-            case M_POPUPS: return "At each kick-off and after goals";
-            case M_GOAL: return "On the board, for the goals to come";
+            case M_POPUPS: return tried("At each kick-off and after goals");
+            case M_GOAL: return tried("On the board, for the goals to come");
             case M_SOUND: return "It plays as it is chosen";
             case M_SWISH: return "As things slide out, and on a new score";
             case M_POP_SOUND: return m.swish ? "As a pop-up comes in and goes out" : "Only with Swishes on";
@@ -646,11 +658,13 @@ final class BoardMenu extends View {
             case M_UPNEXT: return "The next game, near the end";
             case M_MYTEAM: return "The board in its colours when it plays";
             case M_COMING_UP: return "Games on your channels, before and after a match";
-            case M_COMING_UP_LOOK: return comingUpWords(m.comingUpLook);
+            case M_COMING_UP_LOOK: return tried(comingUpWords(m.comingUpLook));
             case M_POSTER_ART: return POSTER_ART_WORDS;
             case M_CARD_NOW: return m.cardNote.isEmpty() ? CARD_NOW_WORDS : m.cardNote;
+            case M_BOARD_NOW: return BOARD_NOW_WORDS;
+            case M_LOGO_NOW: return LOGO_NOW_WORDS;
             case M_COVER_MATCHES: return "The logo cover only while a match is on";
-            case M_NOTIFY_LOOK: return m.notifyScreen ? "Broadcast, or in the board's own look" : "Only with Pop up on screen";
+            case M_NOTIFY_LOOK: return tried(m.notifyScreen ? "Broadcast, or in the board's own look" : "Only with Pop up on screen");
             case M_MATCH_CARD: return "Before kick-off, half time and full time, then the stats";
             case M_INTROS: return !m.broadcast ? BROADCAST_OFF : m.introVideos ? INTROS_WORDS : INTROS_NONE;
             case M_INTRO_NOW: return m.introVideos ? INTRO_NOW_WORDS : INTROS_NONE;
@@ -705,7 +719,7 @@ final class BoardMenu extends View {
                 "It's just happened  ·  OK: as a goal, a card or the kick-off shows",
                 "Ask at each kick-off:  ‹  " + onOff(m.ask) + "  ›",
                 "Alerts beside the board:  ‹  " + onOff(m.alerts) + "  ›",
-                "Notifications:  ‹  " + m.notify + "  ›  ·  every kind, in the board's look",
+                "Notifications:  ‹  " + m.notify + "  ›" + "  ·  every kind, in the board's look",
                 (m.notifyTop ? "Pop-ups, board at the top:  ‹  " : "Pop-ups, board at the bottom:  ‹  ") + m.notifyAt + "  ›"
                         + (m.notifyScreen ? "" : "  ·  only with Pop up on screen: choosing one turns it on"),
                 "Pop-up size:  ‹  " + m.notifySize + "  ›" + (m.notifyScreen ? "  ·  against the board's own" : "  ·  only with Pop up on screen"),
@@ -740,7 +754,7 @@ final class BoardMenu extends View {
                 "Play intro now  ·  " + (m.introVideos ? INTRO_NOW_WORDS : lower(INTROS_NONE)),
                 "Look ahead for breaks:  ‹  " + onOff(m.lookAhead) + "  ›  ·  " + lower(m.broadcast ? LOOK_AHEAD_WORDS : LOOK_AHEAD_OFF),
                 "Coming up look:  ‹  " + com.gathin.broadcast.ComingUp.lookWords(m.comingUpLook)
-                        + "  ›  ·  " + lower(desc(m, M_COMING_UP_LOOK)),
+                        + "  ›  ·  " + lower(comingUpWords(m.comingUpLook)),
                 "Broadcast mode:  ‹  " + onOff(m.broadcast) + "  ›  ·  " + lower(desc(m, M_BROADCAST)),
                 "Highlights in breaks:  ‹  " + onOff(m.breakClips) + "  ›  ·  " + lower(m.broadcast ? CLIPS_WORDS : BROADCAST_OFF),
                 "Stats in breaks:  ‹  " + onOff(m.breakStats) + "  ›  ·  " + lower(m.broadcast ? STATS_WORDS : BROADCAST_OFF),
@@ -748,8 +762,54 @@ final class BoardMenu extends View {
                 "Graphics in the match:  ‹  " + onOff(m.gfxDuring) + "  ›  ·  " + lower(GFX_DURING_WORDS),
                 "xG at half and full time:  ‹  " + onOff(m.gfxBreak) + "  ›  ·  " + lower(GFX_BREAK_WORDS),
                 "Poster artwork:  ‹  " + (m.posterArt.isEmpty() ? "None" : "Set") + "  ›  ·  " + lower(POSTER_ART_WORDS),
-                "Preview card:  ‹  " + com.gathin.broadcast.FixturePosters.momentWords(m.cardMoment) + "  ›  ·  " + CARD_NOW_WORDS};
+                "Preview card:  ‹  " + com.gathin.broadcast.FixturePosters.momentWords(m.cardMoment) + "  ›  ·  " + CARD_NOW_WORDS,
+                "Preview scoreboard  ·  " + BOARD_NOW_WORDS,
+                "Preview logo cover  ·  " + LOGO_NOW_WORDS};
     }
+
+    // ---- OK tries it over the picture ------------------------------------------------------------------------------------
+
+    /**
+     * What OK tries over the picture on a line (the menu closes, it plays as it really would, the menu comes back on
+     * the line): nothing; the board in the style and size chosen; a sample pop-up (a goal, a card, a substitution in
+     * turn) in the kind, place, size and look chosen; a kick-off and goal pop-up; the goal's animation on the board; the
+     * logo cover; a Coming up panel.
+     */
+    static final int T_NONE = 0, T_BOARD = 1, T_ALERT = 2, T_POPUP = 3, T_GOAL = 4, T_LOGO = 5, T_COMING = 6;
+
+    /**
+     * Pure: what OK tries on a line. The settings Left and Right choose take it on themselves (OK no longer steps them
+     * on: Right does); where OK already does something (a switch, a card of the home page that opens its choice) the
+     * try is a line of its own (Preview scoreboard, Preview logo cover, as Preview card is the card's).
+     */
+    static int tryOf(int line) {
+        switch (line) {
+            case M_BOARD_NOW: return T_BOARD;
+            case M_NOTIFY: case M_NOTIFY_AT: case M_NOTIFY_SIZE: case M_NOTIFY_LOOK: return T_ALERT;
+            case M_POPUPS: return T_POPUP;
+            case M_GOAL: return T_GOAL;
+            case M_LOGO_NOW: case M_LOGO_HERE: case M_LOGO_STYLE: case M_LOGO_WHAT: case M_LOGO_CHANNEL: case M_LOGO_TAG:
+            case M_LOGO_GROUND:
+                return T_LOGO;
+            case M_COMING_UP_LOOK: return T_COMING;
+            default: return T_NONE;
+        }
+    }
+
+    /**
+     * A line OK tries says so first under its name (the end of a long line may be cut); OK is drawn as the remote's key.
+     * (menuLines, the menu as flat text, keeps each setting's line as it was.)
+     */
+    static final String TRY_HINT = "OK tries it";
+
+    /** Pure: a tried line's words under its name: the hint, then what it said before. */
+    static String tried(String words) {
+        return words == null || words.isEmpty() ? TRY_HINT : TRY_HINT + "  ·  " + lower(words);
+    }
+
+    /** The tries of their own: what OK shows. */
+    static final String BOARD_NOW_WORDS = "OK shows it over the picture now, in the style and size chosen",
+            LOGO_NOW_WORDS = "OK shows it over the channel's logo now";
 
     /**
      * The card's preview: OK plays the card over the picture now, in the look Card reveal has, at the moment Left and
