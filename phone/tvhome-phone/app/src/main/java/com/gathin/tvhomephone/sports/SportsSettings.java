@@ -176,6 +176,37 @@ public final class SportsSettings {
             col.addView(r);
         }
 
+        // More sports for the Sports page (rugby, cricket, the NHL, rankings…): a switch each under its sport's name, off
+        // until it is turned on. The same switches as the Sports page's own list (MoreFeeds).
+        col.addView(Ui.heading(c, "More sports", c.getColor(R.color.text_soft)));
+        col.addView(Ui.text(c, "Their fixtures, results and tables on the Sports page. Off until you turn them on.", 13,
+                c.getColor(R.color.text_dim), false));
+        String sport = "";
+        for (com.gathin.broadcast.OtherSports.Entry e : com.gathin.broadcast.OtherSports.ALL) {
+            if (!e.sport.equals(sport)) {
+                sport = e.sport;
+                TextView h = Ui.text(c, sport, 13, c.getColor(R.color.text_dim), true);
+                h.setPadding(0, Ui.dp(c, 10), 0, 0);
+                col.addView(h);
+            }
+            LinearLayout r = Ui.row(c);
+            r.setPadding(0, Ui.dp(c, 4), 0, Ui.dp(c, 4));
+            View logo = SportCards.logoMark(c, e.logo, e.name, 28);
+            ((LinearLayout.LayoutParams) logo.getLayoutParams()).rightMargin = Ui.dp(c, 12);
+            r.addView(logo);
+            LinearLayout words = Ui.column(c);
+            words.addView(Ui.text(c, e.name, 16, c.getColor(R.color.text), false));
+            words.addView(Ui.text(c, e.shows(), 12, c.getColor(R.color.text_dim), false));
+            r.addView(words, Ui.weight(1));
+            MaterialSwitch sw = new MaterialSwitch(c);
+            sw.setChecked(MoreFeeds.on(c, e.key));
+            sw.setContentDescription(e.name);
+            sw.setOnCheckedChangeListener((b, on) -> MoreFeeds.set(c, e.key, on));
+            r.addView(sw);
+            r.setOnClickListener(v -> sw.toggle());
+            col.addView(r);
+        }
+
         // When a game's moments come: at once, or held back as the TV holds its cards back (a minute by default).
         col.addView(Ui.heading(c, c.getString(R.string.sports_timing), c.getColor(R.color.text_soft)));
         col.addView(Ui.text(c, c.getString(R.string.sports_timing_line), 13, c.getColor(R.color.text_dim), false));

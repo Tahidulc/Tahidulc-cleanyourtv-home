@@ -3,6 +3,7 @@ package com.gathin.tvhomephone.sports;
 import android.content.Context;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -54,6 +55,10 @@ final class SportsScreen {
 
         /** Another sport's event on its own page (every channel showing it, its highlights). */
         default void event(SportEvent e) {
+        }
+
+        /** A sport was turned on or off under More sports: its games and table are read (or go). */
+        default void moreSports() {
         }
 
         /** A club's own page, from a table's row ({rank, team id, name, logo, …} as Espn.table gives it). */
@@ -243,8 +248,11 @@ final class SportsScreen {
         section("nfl", "NFL", OnTv.LEAGUES + "nfl.png", OnTv.NFL);
         section("nba", "NBA", OnTv.LEAGUES + "nba.png", OnTv.NBA);
         section("golf", "Golf", MoreSports.PGA_LOGO, OnTv.GOLF);
+        // More sports: what the family has turned on (rugby, cricket, the NHL, rankings…), and the list to turn them on in
+        section("more", "More sports", null, OnTv.RUGBY);
         section("coming", "Coming up", null, null);
         stamp();
+        more(null);
     }
 
     View view() {
@@ -387,13 +395,20 @@ final class SportsScreen {
         LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, -2, 1f);
         wp.leftMargin = Glass.dp(c, 8);
         top.addView(w, wp);
-        String state = g.state == Game.LIVE ? "● LIVE " + (g.halftime ? "HT" : g.detail) : g.state == Game.POST ? "FT" : label;
-        top.addView(SportCards.pill(c, state, g.state == Game.LIVE ? SportCards.LIVE_RED : 0x33FFFFFF, Glass.TEXT));
+        String state = g.state == Game.LIVE ? liveWords(LiveClock.words(g, System.currentTimeMillis())) : g.state == Game.POST ? "FT" : label;
+        TextView pill = SportCards.pill(c, state, g.state == Game.LIVE ? SportCards.LIVE_RED : 0x33FFFFFF, Glass.TEXT);
+        if (g.state == Game.LIVE) {
+            // the clock in minutes and seconds, going on while the card is on the screen (LiveClock)
+            pill.setFontFeatureSettings("tnum");
+            LiveClock.bind(pill, g, SportsScreen::liveWords);
+        }
+        top.addView(pill);
         box.addView(top);
 
         LinearLayout mid = SportCards.row(c);
         mid.setPadding(0, Glass.dp(c, 14), 0, 0);
-        mid.addView(club(g.homeLogo, g.homeName, goals(g, "home")), new LinearLayout.LayoutParams(0, -2, 1f));
+        View homeSide = club(g.homeLogo, g.homeName, goals(g, "home")), awaySide = club(g.awayLogo, g.awayName, goals(g, "away"));
+        mid.addView(homeSide, new LinearLayout.LayoutParams(0, -2, 1f));
         LinearLayout score = SportCards.column(c);
         score.setGravity(Gravity.CENTER_HORIZONTAL);
         boolean before = g.state == Game.PRE;
@@ -407,8 +422,24 @@ final class SportsScreen {
             score.addView(day);
         }
         mid.addView(score, new LinearLayout.LayoutParams(Glass.dp(c, 120), -2));
-        mid.addView(club(g.awayLogo, g.awayName, goals(g, "away")), new LinearLayout.LayoutParams(0, -2, 1f));
+        mid.addView(awaySide, new LinearLayout.LayoutParams(0, -2, 1f));
         box.addView(mid);
+        // The fixture as its card poster at the card's top, once it is made (SportsStills): the big crests under it go
+        // then (the poster has them), the names, the score and the scorers stay. No poster: the card as it was.
+        FixtureStillView still = new FixtureStillView(c, 14);
+        still.listen(on -> {
+            int crests = on ? View.GONE : View.VISIBLE;
+            ((ViewGroup) homeSide).getChildAt(0).setVisibility(crests);
+            ((ViewGroup) awaySide).getChildAt(0).setVisibility(crests);
+            // one column, already scrolled: what is being read keeps its place as the card grows
+            if (on && columns == null && scroll.getScrollY() > 0) {
+                scroll.post(() -> scroll.scrollBy(0, Math.max(0, still.getHeight() - Glass.dp(c, 44))));
+            }
+        });
+        LinearLayout.LayoutParams stillAt = new LinearLayout.LayoutParams(-1, -2);
+        stillAt.bottomMargin = Glass.dp(c, 12);
+        box.addView(still, 0, stillAt);
+        still.show(g, channel);
 
         LinearLayout buttons = SportCards.row(c);
         buttons.setPadding(0, Glass.dp(c, 16), 0, 0);
@@ -514,6 +545,16 @@ final class SportsScreen {
         return col;
     }
 
+    /** Pure: the featured game's pill while it is on: "● LIVE 67:23", "● LIVE 45:00 +2", "● LIVE HT". */
+    static String liveWords(String clock) {
+        return clock == null || clock.isEmpty() ? "● LIVE" : "● LIVE " + clock;
+    }
+
+    /** Pure: a club's card while its game is on: "LIVE 67:23 · 2–1". */
+    static String clubWords(String clock, int home, int away) {
+        return (clock == null || clock.isEmpty() ? "LIVE" : "LIVE " + clock) + " · " + home + "–" + away;
+    }
+
     /** "Salah 23'\nMbeumo 58'": a side's scorers, one a line. */
     static String goals(Game g, String side) {
         StringBuilder b = new StringBuilder();
@@ -567,13 +608,19 @@ final class SportsScreen {
         } else {
             boolean home = club[0].equals(next.homeId);
             String other = home ? next.awayName : next.homeName;
-            String state = next.state == Game.LIVE ? "LIVE " + next.detail + " · " + next.homeScore + "–" + next.awayScore
+            String state = next.state == Game.LIVE ? clubWords(LiveClock.words(next, System.currentTimeMillis()), next.homeScore, next.awayScore)
                     : SportCards.when(next.kickoff);
             TextView vs = SportCards.text(c, (home ? "v " : "at ") + other, 14, Glass.SOFT, Glass.body(c));
             LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(-2, -2);
             vp.topMargin = Glass.dp(c, 6);
             words.addView(vs, vp);
-            words.addView(SportCards.text(c, state, 13, next.state == Game.LIVE ? SportCards.LIVE_RED : Glass.MUTED, Glass.bodySemi(c)));
+            TextView st = SportCards.text(c, state, 13, next.state == Game.LIVE ? SportCards.LIVE_RED : Glass.MUTED, Glass.bodySemi(c));
+            if (next.state == Game.LIVE) {
+                // its clock going on second by second while the card is on the screen
+                st.setFontFeatureSettings("tnum");
+                LiveClock.bind(st, next, w -> clubWords(w, next.homeScore, next.awayScore));
+            }
+            words.addView(st);
             LinearLayout marks = SportCards.row(c);
             marks.addView(SportCards.image(c, next.leagueLogo, 18, 18));
             if (channel != null) {
@@ -964,6 +1011,151 @@ final class SportsScreen {
             v.add(card);
         }
         fill(key, v);
+    }
+
+    // ---- more sports ------------------------------------------------------------------------------------------------
+
+    /** How many of a sport's games, and of its table's rows, show before "Show all". */
+    static final int MORE_GAMES = 5, MORE_ROWS = 6;
+
+    private List<MoreFeeds.Part> moreParts = new ArrayList<>();
+    /** Whether the list of what can be turned on is open (the tests open it). */
+    boolean moreOpen;
+
+    /**
+     * More sports: each sport the family has turned on (its games from yesterday to tomorrow with crests, scores and the
+     * channel's logo, then its table), and the entry that lists what can be turned on. Null: none read yet.
+     */
+    void more(List<MoreFeeds.Part> parts) {
+        moreParts = parts == null ? new ArrayList<>() : parts;
+        drawMore();
+    }
+
+    private void drawMore() {
+        List<View> v = new ArrayList<>();
+        for (MoreFeeds.Part p : moreParts) {
+            View card = moreCard(p);
+            if (card != null) v.add(card);
+        }
+        v.add(moreChooser());
+        fill("more", v);
+    }
+
+    /** Pure: what a ticked sport's card says at its right: "2 live", "5 games", or its table's own note ("2026-27"). */
+    static String moreCount(int live, int games, String tableNote) {
+        if (live > 0) return live + " live";
+        if (games > 0) return games == 1 ? "1 game" : games + " games";
+        return tableNote == null ? "" : tableNote;
+    }
+
+    private View moreCard(MoreFeeds.Part p) {
+        com.gathin.broadcast.OtherSports.Entry e = p.entry;
+        boolean rows = p.table != null && !p.table.rows.isEmpty();
+        if (p.games.isEmpty() && !rows) return null;
+        LinearLayout card = SportCards.card(c);
+        int live = 0;
+        for (com.gathin.broadcast.OtherSports.Fixture f : p.games) if (f.live()) live++;
+        LinearLayout head = SportCards.row(c);
+        head.setPadding(0, 0, 0, Glass.dp(c, 8));
+        head.addView(SportCards.logoMark(c, e.logo, e.name, 24));
+        TextView name = SportCards.text(c, e.name, 14, Glass.TEXT, Glass.bodySemi(c));
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1f);
+        np.leftMargin = Glass.dp(c, 10);
+        head.addView(name, np);
+        String right = moreCount(live, p.games.size(), rows ? p.table.note : "");
+        if (!right.isEmpty()) head.addView(SportCards.text(c, right, 12, live > 0 ? SportCards.LIVE_RED : Glass.MUTED, Glass.body(c)));
+        card.addView(head);
+        String gamesKey = "more:" + e.key + ":games", rowsKey = "more:" + e.key + ":rows";
+        boolean allGames = Boolean.TRUE.equals(allShown.get(gamesKey)), allRows = Boolean.TRUE.equals(allShown.get(rowsKey));
+        int max = allGames ? p.games.size() : MORE_GAMES;
+        for (int i = 0; i < p.games.size() && i < max; i++) {
+            com.gathin.broadcast.OtherSports.Fixture f = p.games.get(i);
+            if (i > 0) card.addView(SportCards.divider(c));
+            card.addView(SportCards.fixtureRow(c, f, p.channels.get(f.id)));
+        }
+        if (p.games.size() > MORE_GAMES) card.addView(more(allGames ? "Show less" : "Show all " + p.games.size(), () -> {
+            allShown.put(gamesKey, !allGames);
+            drawMore();
+        }));
+        if (rows) {
+            if (!p.games.isEmpty()) {
+                // the table under the games, under its own name ("Premiership table", "ATP rankings")
+                TextView t = SportCards.text(c, e.table == com.gathin.broadcast.OtherSports.STANDINGS ? "Table" : p.table.title, 12,
+                        Glass.MUTED, Glass.bodySemi(c));
+                t.setPadding(0, Glass.dp(c, 12), 0, Glass.dp(c, 4));
+                card.addView(t);
+            }
+            // a phone's width has room for four columns beside the names; a tablet's column for them all
+            int room = Math.round(pageWidth() / c.getResources().getDisplayMetrics().density);
+            int[] cols = MoreFeeds.columns(p.table.heads.length, room >= 520 ? 8 : 4);
+            card.addView(SportCards.table(c, p.table, cols, allRows ? 0 : MORE_ROWS, e.table == com.gathin.broadcast.OtherSports.STANDINGS));
+            if (p.table.rows.size() > MORE_ROWS) card.addView(more(allRows ? "Show less" : "Show all " + p.table.rows.size(), () -> {
+                allShown.put(rowsKey, !allRows);
+                drawMore();
+            }));
+        }
+        return card;
+    }
+
+    /**
+     * The entry that lists what can be turned on: closed, a line saying what is there; open, every sport's competitions
+     * under the sport's name, each with its logo, what it shows and its switch. Nothing is on until it is ticked.
+     */
+    private View moreChooser() {
+        LinearLayout card = SportCards.card(c);
+        LinearLayout head = SportCards.row(c);
+        LinearLayout words = SportCards.column(c);
+        int on = MoreFeeds.ticked(c).size();
+        words.addView(SportCards.text(c, on == 0 ? "Add more sports" : "Choose sports", 15, Glass.TEXT, Glass.bodySemi(c)));
+        TextView line = SportCards.text(c, "Rugby, cricket, NFL, NBA, NHL, MLB, tennis, golf, F1 and UFC: fixtures, results and tables"
+                + (on == 0 ? "" : " · " + on + " on"), 12, Glass.MUTED, Glass.body(c));
+        line.setMaxLines(2);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = Glass.dp(c, 2);
+        words.addView(line, lp);
+        head.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView arrow = SportCards.text(c, moreOpen ? "⌃" : "⌄", 18, Glass.SOFT, Glass.bodySemi(c));
+        arrow.setPadding(Glass.dp(c, 12), 0, Glass.dp(c, 2), 0);
+        arrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        head.addView(arrow);
+        head.setMinimumHeight(Glass.dp(c, 48));
+        head.setContentDescription((on == 0 ? "Add more sports" : "Choose sports") + (moreOpen ? ", close the list" : ", open the list"));
+        head.setOnClickListener(v -> {
+            moreOpen = !moreOpen;
+            drawMore();
+        });
+        card.addView(head);
+        if (!moreOpen) return card;
+        String sport = "";
+        for (com.gathin.broadcast.OtherSports.Entry e : com.gathin.broadcast.OtherSports.ALL) {
+            if (!e.sport.equals(sport)) {
+                sport = e.sport;
+                TextView h = SportCards.text(c, sport.toUpperCase(Locale.UK), 11, Glass.MUTED, Glass.bodySemi(c));
+                h.setLetterSpacing(0.08f);
+                h.setPadding(0, Glass.dp(c, 12), 0, Glass.dp(c, 2));
+                card.addView(h);
+            }
+            LinearLayout r = SportCards.row(c);
+            r.setMinimumHeight(Glass.dp(c, 52));
+            r.addView(SportCards.logoMark(c, e.logo, e.name, 28));
+            LinearLayout w = SportCards.column(c);
+            w.addView(SportCards.text(c, e.name, 15, Glass.TEXT, Glass.body(c)));
+            w.addView(SportCards.text(c, e.shows(), 12, Glass.MUTED, Glass.body(c)));
+            LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(0, -2, 1f);
+            wp.leftMargin = Glass.dp(c, 12);
+            r.addView(w, wp);
+            com.google.android.material.materialswitch.MaterialSwitch sw = new com.google.android.material.materialswitch.MaterialSwitch(c);
+            sw.setChecked(MoreFeeds.on(c, e.key));
+            sw.setContentDescription(e.name);
+            sw.setOnCheckedChangeListener((b, ticked) -> {
+                MoreFeeds.set(c, e.key, ticked);
+                host.moreSports();
+            });
+            r.addView(sw);
+            r.setOnClickListener(v -> sw.toggle());
+            card.addView(r);
+        }
+        return card;
     }
 
     void golf(List<MoreSports.Leaderboard> boards) {
