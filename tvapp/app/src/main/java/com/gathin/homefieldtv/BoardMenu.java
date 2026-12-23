@@ -1232,9 +1232,13 @@ final class BoardMenu extends View {
                 // beside the line the remote rests on (the small screens taller than the strips), popping out from
                 // under the page: slid out to the left, never over the page itself
                 boolean screens = previews.screensShown();
-                float sw = Math.min(Ui.f(screens ? 940 : 640), sub.left - Ui.f(48)), sh = Ui.f(screens ? 300 : 150);
-                float cy = Math.max(sh / 2f + Ui.f(24), Math.min(getHeight() - sh / 2f - Ui.f(24), now.centerY()));
-                strip.set(sub.left - Ui.f(20) - sw, cy - sh / 2f, sub.left - Ui.f(20), cy + sh / 2f);
+                // (the cover's details are small words on a wide cover: their strip wider, to read them)
+                int shownKind = previews.shownKind();
+                boolean cover = shownKind >= MenuPreviews.COVER_WHAT && shownKind <= MenuPreviews.COVER_GROUND;
+                float sw = Math.min(Ui.f(screens ? 940 : cover ? 900 : 640), sub.left - Ui.f(48)), sh = Ui.f(screens ? 300 : cover ? 170 : 150);
+                float sl = sub.left - Ui.f(20) - sw, sr = sub.left - Ui.f(20);
+                float st = stripTop(now.centerY(), sh, getHeight(), Ui.f(24), sl, sr, avoid.left, avoid.top, avoid.right, avoid.bottom);
+                strip.set(sl, st, sr, st + sh);
                 float out = Motion.light() ? 1f : previews.popped();
                 int saved = c.save();
                 c.clipRect(0f, 0f, sub.left - Ui.f(6), getHeight());
@@ -1247,6 +1251,23 @@ final class BoardMenu extends View {
             }
         }
         if (moving) postInvalidateOnAnimation();
+    }
+
+    /** The scoreboard where it stands on the picture (its host's): a preview beside a line keeps off it. Empty: none up. */
+    final android.graphics.Rect avoid = new android.graphics.Rect();
+
+    /**
+     * Pure: the top of a preview sh tall beside a line whose middle is at cy, on a screen screenH tall: centred on the
+     * line, kept gap inside the screen, and moved clear of the scoreboard (al, at, ar, ab; empty: none) when it would lie
+     * over it: under it when it fits there, else over it, else where it was.
+     */
+    static float stripTop(float cy, float sh, float screenH, float gap, float left, float right, float al, float at, float ar, float ab) {
+        float top = Math.max(gap, Math.min(screenH - sh - gap, cy - sh / 2f));
+        boolean over = ar > al && ab > at && left < ar && right > al && top < ab && top + sh > at;
+        if (!over) return top;
+        if (ab + gap + sh <= screenH - gap) return ab + gap;
+        if (at - gap - sh >= gap) return at - gap - sh;
+        return top;
     }
 
     /** The frosted panel: dark, a touch see-through, rounded, a thin light edge. */

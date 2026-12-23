@@ -155,6 +155,20 @@ public class MenuLooksTest {
         assertEquals(MenuPreviews.NONE, MenuPreviews.kindOf(BoardMenu.M_BOARD_NOW));
     }
 
+    @Test public void thePreviewKeepsOffTheScoreboard() {
+        // beside its line, inside the screen
+        assertEquals(390f, BoardMenu.stripTop(540f, 300f, 1080f, 24f, 200f, 1150f, 0, 0, 0, 0), 0.01f);
+        assertEquals(24f, BoardMenu.stripTop(60f, 300f, 1080f, 24f, 200f, 1150f, 0, 0, 0, 0), 0.01f);
+        assertEquals(756f, BoardMenu.stripTop(1060f, 300f, 1080f, 24f, 200f, 1150f, 0, 0, 0, 0), 0.01f);
+        // a board at the top left under it: the preview goes under the board
+        assertEquals(181f, BoardMenu.stripTop(160f, 300f, 1080f, 24f, 200f, 1150f, 85, 55, 616, 157), 0.01f);
+        // a board at the bottom: over it
+        assertEquals(576f, BoardMenu.stripTop(1000f, 300f, 1080f, 24f, 200f, 1150f, 85, 900, 616, 1000), 0.01f);
+        // a board clear of it (to its left, or well away from the line): as it was
+        assertEquals(24f, BoardMenu.stripTop(60f, 300f, 1080f, 24f, 700f, 1150f, 85, 55, 616, 157), 0.01f);
+        assertEquals(390f, BoardMenu.stripTop(540f, 300f, 1080f, 24f, 200f, 1150f, 85, 55, 616, 157), 0.01f);
+    }
+
     @Test public void whatAStylePopsUpAsAndHowAPosterIsNamed() {
         assertEquals(BoardLayer.MAP_OFF, BoardLayer.mapOf("off"));
         assertEquals(BoardLayer.MAP_BAR, BoardLayer.mapOf("classic"));
@@ -230,7 +244,13 @@ public class MenuLooksTest {
         assertEquals(com.gathin.broadcast.GoalLooks.name(BoardPrefs.goalLook(app)), p.name(0));
         assertTrue("the board drawn", drawn(p.bitmap(0)) > 200);
         save(l, "goal-animation");
-        // the cover with each choice of its details
+        // the cover with each choice of its details (in a look that draws the channel's words, when there is one)
+        for (String look : BoardPrefs.logoLooks()) {
+            if (look.toLowerCase(java.util.Locale.ROOT).contains("sport")) {
+                BoardPrefs.setLogoLook(app, look);
+                break;
+            }
+        }
         p = on(l, BoardMenu.M_LOGO_GROUND);
         assertEquals(MenuPreviews.COVER_GROUND, p.shownKind());
         assertEquals(com.gathin.broadcast.CoverLooks.groundWords(BoardPrefs.logoGround(app)), p.name(0));

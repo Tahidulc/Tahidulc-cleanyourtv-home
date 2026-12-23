@@ -7202,6 +7202,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private final MenuPreviews.Painter menuPainter = new MenuPreviews.Painter() {
         @Override public Object snapshot(int kind, String[] names) {
             Context c = getContext();
+            // (the preview beside the line keeps off the board itself: where it stands now)
+            menu.avoid.set(boardRect);
             if (MenuPreviews.screens(kind)) return mapSnap(kind, names);
             if (kind == MenuPreviews.GOAL) {
                 // the board as it is, mid-goal, in each goal animation
@@ -7272,7 +7274,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                         // two choices: the one now, and the other once
                         boolean only = step == 0 ? p.nameOnly : !p.nameOnly;
                         p.nameOnly = only;
-                        names[i] = step < 0 ? "" : only ? "General · the name alone" : "Sports";
+                        names[i] = step < 0 ? "" : only ? "General" : "Sports";
                     }
                     continue;
                 }
