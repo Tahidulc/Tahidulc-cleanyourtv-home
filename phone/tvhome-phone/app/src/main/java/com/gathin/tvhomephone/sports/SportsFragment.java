@@ -156,7 +156,34 @@ public class SportsFragment extends Fragment implements SportsScreen.Host {
         read(my, "nfl", () -> teamSport(MoreSports.nfl(), OnTv.NFL));
         read(my, "nba", () -> teamSport(MoreSports.nba(), OnTv.NBA));
         read(my, "golf", () -> golf());
+        more(app, my);
         read(my, "coming", () -> new Object[]{britishOnly(app, weekend(app)), Clubs.starred(app)});
+    }
+
+    /**
+     * More sports' part: what was kept of the ticked sports' feeds at once when the page has none yet (the cache folder's,
+     * no reading), then each read again in turn, with the guide's channels. Nothing ticked: nothing is read.
+     */
+    private void more(Context app, int my) {
+        if (MoreFeeds.ticked(app).isEmpty()) {
+            synchronized (KEPT) {
+                KEPT.remove("more");
+            }
+            if (screen != null) screen.more(null);
+            return;
+        }
+        boolean had;
+        synchronized (KEPT) {
+            had = KEPT.containsKey("more");
+        }
+        if (!had) read(my, "more.kept", () -> MoreFeeds.read(app, true, null));
+        read(my, "more", () -> MoreFeeds.read(app, false, guide(0, 1)));
+    }
+
+    /** A sport turned on or off under More sports: its part read again now. */
+    @Override public void moreSports() {
+        if (!isAdded()) return;
+        more(requireContext().getApplicationContext(), gen);
     }
 
     private void read(int my, String key, Callable<Object> job) {
@@ -173,6 +200,14 @@ public class SportsFragment extends Fragment implements SportsScreen.Host {
                 if (my != gen || !isAdded() || screen == null) return;
                 if (--pending <= 0) screen.swipe.setRefreshing(false);
                 if (got == null) return;
+                // (what was kept of More sports never takes the place of what has just been read)
+                if ("more.kept".equals(key)) {
+                    synchronized (KEPT) {
+                        if (KEPT.containsKey("more")) return;
+                    }
+                    apply("more", got);
+                    return;
+                }
                 synchronized (KEPT) {
                     KEPT.put(key, got);
                     keptAt = System.currentTimeMillis();
@@ -227,6 +262,9 @@ public class SportsFragment extends Fragment implements SportsScreen.Host {
                 break;
             case "golf":
                 screen.golf((List<MoreSports.Leaderboard>) r);
+                break;
+            case "more":
+                screen.more((List<MoreFeeds.Part>) r);
                 break;
             case "coming":
                 screen.comingUp((Map<LocalDate, List<Object[]>>) x[0], (Set<String>) x[1]);

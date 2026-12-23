@@ -58,6 +58,7 @@ public class GameActivity extends AppCompatActivity {
     private boolean open;
     /** The tabs' pages (GameTabs, shared with the player's match centre). */
     private GameTabs parts;
+    private FixtureStillView still;
 
     public static Intent intent(Context c, Game g) {
         return new Intent(c, GameActivity.class).putExtra(SLUG, g.slug).putExtra(ID, g.id).putExtra(GAME, g.json().toString())
@@ -90,6 +91,13 @@ public class GameActivity extends AppCompatActivity {
         top.addView(Ui.compHeading(this, game.leagueName == null || game.leagueName.isEmpty() ? game.league : game.leagueName,
                 Competitions.logo(game), getColor(R.color.text_soft)), Ui.weight(1));
         col.addView(top);
+        // The fixture as its card poster (VS, LIVE and the score, FULL TIME and the final score), once it is made: the
+        // header card alone until then, and when the game has no poster. A page already scrolled keeps its place.
+        still = new FixtureStillView(this, 24);
+        still.listen(on -> {
+            if (on && scroll.getScrollY() > 0) scroll.post(() -> scroll.scrollBy(0, still.getHeight() + Ui.dp(this, 12)));
+        });
+        col.addView(still, Ui.margins(this, 0, 0, 0, 12));
         hero = Ui.column(this);
         col.addView(hero, Ui.matchWrap());
         where = Ui.column(this);
@@ -208,10 +216,19 @@ public class GameActivity extends AppCompatActivity {
                 Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * t));
     }
 
+    /** Previews: the page as it is once the family's channel for the game is known (null: none). */
+    void previewChannel(String ch) {
+        channel = ch;
+        channelKnown = true;
+        paintHero();
+    }
+
     // ---- the header card ----------------------------------------------------------------------------------------
 
     private void paintHero() {
         hero.removeAllViews();
+        // (asked for once the family's channel for it is known: its logo is on the poster, and one poster is made, not two)
+        if (still != null && channelKnown) still.show(game, shown != null ? shown.name : channel);
         int[] k = kits();
         int navy = 0xFF161A4A;
         GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,

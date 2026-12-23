@@ -987,8 +987,15 @@ public final class MatchdayPoster {
         return n.length() <= 3 ? n : n.substring(0, 3);
     }
 
-    /** Pure: the label of a moment (HALF TIME, FULL TIME), null before kick-off. */
+    /**
+     * A game being played, for Sports' stills (FixturePoster.setLive; never the scoreboard's card): the moment is this
+     * and then its label ("live:LIVE 67'"), drawn where HALF TIME goes.
+     */
+    static final String LIVE = "live:";
+
+    /** Pure: the label of a moment (HALF TIME, FULL TIME, a live game's own), null before kick-off. */
     static String label(String moment) {
+        if (moment != null && moment.startsWith(LIVE)) return moment.length() > LIVE.length() ? moment.substring(LIVE.length()) : "LIVE";
         return HT.equals(moment) ? "HALF TIME" : FT.equals(moment) ? "FULL TIME" : null;
     }
 

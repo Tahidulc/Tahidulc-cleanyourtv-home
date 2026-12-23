@@ -215,9 +215,14 @@ final class SportCards {
     static View gameRow(Context c, Game g, String channel, boolean mine, View.OnClickListener tap) {
         LinearLayout r = row(c);
         r.setPadding(0, Glass.dp(c, 2), 0, Glass.dp(c, 2));
-        String state = g.state == Game.LIVE ? (g.halftime ? "HT" : g.detail) : g.state == Game.POST ? "FT" : when(g.kickoff);
+        String state = g.state == Game.LIVE ? LiveClock.words(g, System.currentTimeMillis()) : g.state == Game.POST ? "FT" : when(g.kickoff);
         TextView s = text(c, state, 12, g.state == Game.LIVE ? LIVE_RED : Glass.MUTED, semi(c));
         s.setMaxLines(2);
+        if (g.state == Game.LIVE) {
+            // the clock in minutes and seconds ("67:23"; "45:00 +2" on two lines), going on while the row is on the screen
+            s.setFontFeatureSettings("tnum");
+            LiveClock.bind(s, g, w -> w);
+        }
         r.addView(s, new LinearLayout.LayoutParams(Glass.dp(c, 50), -2));
         LinearLayout teams = column(c);
         teams.addView(side(c, g.homeLogo, g.homeName, g.state == Game.PRE ? "" : String.valueOf(g.homeScore),
@@ -243,8 +248,11 @@ final class SportCards {
     }
 
     private static View side(Context c, String logo, String name, String score, boolean won, boolean mine) {
+        return side(c, image(c, logo, 20, 20), name, score, won, mine);
+    }
+
+    private static View side(Context c, View crest, String name, String score, boolean won, boolean mine) {
         LinearLayout r = row(c);
-        ImageView crest = image(c, logo, 20, 20);
         r.addView(crest);
         TextView n = text(c, name == null ? "" : name, 15, won || mine ? Glass.TEXT : Glass.SOFT, won ? semi(c) : body(c));
         LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -324,6 +332,222 @@ final class SportCards {
             r.setBackground(touch(c));
         }
         return r;
+    }
+
+    // ---- more sports (MoreFeeds) --------------------------------------------------------------------------------------
+
+    /** Previews: a picture's address swapped for a file's (null: as it is). */
+    static volatile java.util.function.UnaryOperator<String> pictures;
+
+    private static String picture(String url) {
+        java.util.function.UnaryOperator<String> swap = pictures;
+        return url == null || url.isEmpty() || swap == null ? url : swap.apply(url);
+    }
+
+    /**
+     * A competition's logo or a side's crest, sizeDp square, whole (a light tile behind one too dark for the glass); the
+     * name's first letter on a soft tile when it has none, or none loads.
+     */
+    static View logoMark(Context c, String url, String name, int sizeDp) {
+        FrameLayout box = new FrameLayout(c);
+        box.setLayoutParams(new LinearLayout.LayoutParams(Glass.dp(c, sizeDp), Glass.dp(c, sizeDp)));
+        box.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        TextView letter = text(c, name == null || name.isEmpty() ? "" : name.substring(0, 1).toUpperCase(java.util.Locale.UK),
+                sizeDp * 0.5f, Glass.SOFT, semi(c));
+        letter.setGravity(Gravity.CENTER);
+        GradientDrawable tile = new GradientDrawable();
+        tile.setColor(0x24FFFFFF);
+        tile.setCornerRadius(Glass.dp(c, sizeDp * 0.28f));
+        letter.setBackground(tile);
+        String from = picture(url);
+        letter.setVisibility(from == null || from.isEmpty() ? View.VISIBLE : View.INVISIBLE);
+        box.addView(letter, new FrameLayout.LayoutParams(-1, -1));
+        if (from != null && !from.isEmpty()) {
+            ImageView v = new ImageView(c);
+            v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            box.addView(v, new FrameLayout.LayoutParams(-1, -1));
+            try {
+                com.bumptech.glide.Glide.with(v).load(from).listener(new com.bumptech.glide.request.RequestListener<android.graphics.drawable.Drawable>() {
+                    @Override public boolean onLoadFailed(com.bumptech.glide.load.engine.GlideException e, Object model,
+                                                          com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable> target, boolean first) {
+                        v.setVisibility(View.INVISIBLE);
+                        letter.setVisibility(View.VISIBLE);
+                        return false;
+                    }
+
+                    @Override public boolean onResourceReady(android.graphics.drawable.Drawable d, Object model,
+                                                             com.bumptech.glide.request.target.Target<android.graphics.drawable.Drawable> target,
+                                                             com.bumptech.glide.load.DataSource source, boolean first) {
+                        // one too dark for the glass (a navy wordmark, a black crest): a light tile behind it
+                        if (d instanceof android.graphics.drawable.BitmapDrawable && dark(((android.graphics.drawable.BitmapDrawable) d).getBitmap())) {
+                            GradientDrawable light = new GradientDrawable();
+                            light.setColor(LIGHT_TILE);
+                            light.setCornerRadius(Glass.dp(c, sizeDp * 0.24f));
+                            box.setBackground(light);
+                            int in = Glass.dp(c, sizeDp * 0.1f);
+                            v.setPadding(in, in, in, in);
+                        }
+                        return false;
+                    }
+                }).into(v);
+            } catch (RuntimeException gone) {
+                // the screen went away
+            }
+        }
+        return box;
+    }
+
+    /** The tile behind a logo too dark for the glass. */
+    static final int LIGHT_TILE = 0xFFF4F4F6;
+    private static final int PROBE = 24;
+
+    /**
+     * Pure: whether a picture's pixels (alpha in the top byte) are too dark to read on dark glass: what is not see-through
+     * is dark on the whole, by its brightest channel (a red or a green logo is not dark) and by its lightness. The TV's
+     * rule (MoreSportsPanel.dark).
+     */
+    static boolean dark(int[] px) {
+        long value = 0, luma = 0;
+        int n = 0;
+        for (int p : px) {
+            if ((p >>> 24) < 96) continue;
+            int r = (p >> 16) & 0xFF, g = (p >> 8) & 0xFF, b = p & 0xFF;
+            value += Math.max(r, Math.max(g, b));
+            luma += (r * 54 + g * 183 + b * 19) >> 8;
+            n++;
+        }
+        return n > 0 && value / n < 150 && luma / n < 70;
+    }
+
+    /** Whether a picture is dark (above), from a small copy of it: looked at once, as it arrives. */
+    private static boolean dark(android.graphics.Bitmap b) {
+        if (b == null || b.isRecycled()) return false;
+        try {
+            android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(b, PROBE, PROBE, true);
+            int[] px = new int[PROBE * PROBE];
+            small.getPixels(px, 0, PROBE, 0, 0, PROBE, PROBE);
+            if (small != b) small.recycle();
+            return dark(px);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** Pure: a side's name for a row: a club by its short name ("Saracens"), a country or a cricket side by its own. */
+    static String sideName(String name, String shortName) {
+        return shortName != null && shortName.length() > 4 ? shortName : name == null ? "" : name;
+    }
+
+    /** Pure: another sport's game's state for its row: the feed's own words while it is on or over, else when it starts. */
+    static String fixtureState(com.gathin.broadcast.OtherSports.Fixture f, String when) {
+        if (f.live()) return f.detail.isEmpty() ? "Live" : f.detail;
+        if (f.over()) return f.detail.isEmpty() ? "FT" : f.detail;
+        return when;
+    }
+
+    /**
+     * Another sport's game (rugby, cricket, the NHL…): its state, both sides' crests and names with the score, the winner
+     * bright, how it stands in the feed's words under them (cricket's "Scorchers won by 6 wickets"), and the British
+     * channel's logo while it is to come or on.
+     */
+    static View fixtureRow(Context c, com.gathin.broadcast.OtherSports.Fixture f, String channel) {
+        LinearLayout r = row(c);
+        r.setPadding(0, Glass.dp(c, 2), 0, Glass.dp(c, 2));
+        String state = fixtureState(f, when(f.start));
+        TextView s = text(c, state, 12, f.live() ? LIVE_RED : Glass.MUTED, semi(c));
+        s.setMaxLines(2);
+        r.addView(s, new LinearLayout.LayoutParams(Glass.dp(c, 50), -2));
+        LinearLayout teams = column(c);
+        boolean scored = f.live() || f.over();
+        String home = sideName(f.home, f.homeShort), away = sideName(f.away, f.awayShort);
+        teams.addView(side(c, logoMark(c, f.homeLogo, home, 20), home, scored ? f.homeScore : "", f.homeWin, false));
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-1, -2);
+        ap.topMargin = Glass.dp(c, 6);
+        teams.addView(side(c, logoMark(c, f.awayLogo, away, 20), away, scored ? f.awayScore : "", f.awayWin, false), ap);
+        if (!f.note.isEmpty()) {
+            TextView note = text(c, f.note, 12, Glass.MUTED, body(c));
+            note.setMaxLines(2);
+            LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(-1, -2);
+            np.topMargin = Glass.dp(c, 4);
+            np.leftMargin = Glass.dp(c, 30);
+            teams.addView(note, np);
+        }
+        r.addView(teams, new LinearLayout.LayoutParams(0, -2, 1f));
+        if (channel != null && !f.over()) {
+            View ch = channel(c, channel, 14);
+            LinearLayout.LayoutParams cp = (LinearLayout.LayoutParams) ch.getLayoutParams();
+            cp.leftMargin = Glass.dp(c, 10);
+            r.addView(ch, cp);
+        }
+        r.setContentDescription(home + " " + (scored ? f.homeScore + ", " + f.awayScore : "v") + " " + away + ", " + state
+                + (f.note.isEmpty() ? "" : ", " + f.note) + (channel == null || f.over() ? "" : ", on " + channel));
+        return r;
+    }
+
+    /**
+     * Another sport's table (a league's standings, a tour's rankings or leaderboard, a calendar): its columns' heads, then
+     * its first `most` rows (all of them for 0), each with its place, its crest or flag, its name and the columns `cols`
+     * (their places in the table's heads); a group's name over its rows. The deciding column bold: the last of a league's
+     * standings, the first otherwise.
+     */
+    static View table(Context c, com.gathin.broadcast.OtherSports.Table t, int[] cols, int most, boolean standings) {
+        LinearLayout box = column(c);
+        int cell = Glass.dp(c, cols.length >= 4 ? 34 : cols.length == 3 ? 50 : 66);
+        int strong = cols.length == 0 ? -1 : standings ? cols[cols.length - 1] : cols[0];
+        boolean pictured = false;
+        for (com.gathin.broadcast.OtherSports.Row row : t.rows) pictured |= !row.logo.isEmpty();
+        LinearLayout heads = row(c);
+        heads.addView(new View(c), new LinearLayout.LayoutParams(0, 1, 1f));
+        for (int i : cols) {
+            TextView h = text(c, i < t.heads.length ? t.heads[i].toUpperCase(java.util.Locale.UK) : "", 10, Glass.MUTED, semi(c));
+            h.setGravity(Gravity.END);
+            h.setMaxLines(1);
+            heads.addView(h, new LinearLayout.LayoutParams(cell, -2));
+        }
+        heads.setPadding(0, 0, 0, Glass.dp(c, 4));
+        heads.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        if (cols.length > 0) box.addView(heads);
+        String group = "";
+        int n = 0;
+        for (com.gathin.broadcast.OtherSports.Row row : t.rows) {
+            if (most > 0 && n >= most) break;
+            n++;
+            if (!row.group.isEmpty() && !row.group.equals(group)) {
+                group = row.group;
+                TextView g = text(c, group, 12, Glass.MUTED, semi(c));
+                g.setPadding(0, Glass.dp(c, 8), 0, Glass.dp(c, 2));
+                box.addView(g);
+            }
+            LinearLayout r = row(c);
+            r.setPadding(0, Glass.dp(c, 5), 0, Glass.dp(c, 5));
+            TextView rank = text(c, row.rank, 12, Glass.MUTED, semi(c));
+            rank.setMaxLines(1);
+            r.addView(rank, new LinearLayout.LayoutParams(Glass.dp(c, 24), -2));
+            if (pictured) {
+                // (a row with no picture among rows that have one: its initial; a crest too dark for the glass: a light tile)
+                r.addView(logoMark(c, row.logo, row.name, 20));
+            }
+            int ink = row.dim ? Glass.MUTED : Glass.TEXT;
+            TextView name = text(c, row.name, 14, ink, body(c));
+            name.setMaxLines(1);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, -2, 1f);
+            np.leftMargin = Glass.dp(c, pictured ? 10 : 0);
+            r.addView(name, np);
+            StringBuilder said = new StringBuilder(row.rank).append(", ").append(row.name);
+            for (int i : cols) {
+                String value = i < row.cells.length ? row.cells[i] : "";
+                TextView v = text(c, value, 13, i == strong ? ink : Glass.SOFT, i == strong ? semi(c) : body(c));
+                v.setGravity(Gravity.END);
+                v.setMaxLines(1);
+                v.setFontFeatureSettings("tnum");
+                r.addView(v, new LinearLayout.LayoutParams(cell, -2));
+                if (!value.isEmpty() && i < t.heads.length) said.append(", ").append(t.heads[i]).append(' ').append(value);
+            }
+            r.setContentDescription(said);
+            box.addView(r);
+        }
+        return box;
     }
 
     /** One tennis match: its state, each player's flag and name with the games of each set, the winner bright. */
