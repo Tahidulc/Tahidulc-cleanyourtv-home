@@ -613,12 +613,33 @@ final class OverlayMenu {
 
     /** One of a few: the words over a line of pills, the one on white. */
     Pills choice(LinearLayout card, String label, String where, String[] keys, String[] words, String now, Consumer<String> set) {
+        return choice(card, label, where, keys, words, now, set, null);
+    }
+
+    /** What the button beside a choice's words says: a tap plays the thing chosen over the picture. */
+    static final String TRY_WORDS = "Try it";
+
+    /** One of a few, with Try it beside its words when there is something to play (tryIt; null: none). */
+    Pills choice(LinearLayout card, String label, String where, String[] keys, String[] words, String now, Consumer<String> set,
+            Runnable tryIt) {
         LinearLayout r = row(card);
         r.setOrientation(LinearLayout.VERTICAL);
         r.setGravity(Gravity.START);
         LinearLayout head = new LinearLayout(c);
         r.addView(head, new LinearLayout.LayoutParams(-1, -2));
         words(head, label, where);
+        if (tryIt != null) {
+            TextView t = TvLook.text(c, TRY_WORDS, 13.5f, TvLook.L1, true);
+            t.setGravity(Gravity.CENTER);
+            t.setSingleLine(true);
+            t.setMinHeight(Ui.dp(c, 48));
+            TvLook.pill(c, t, false);
+            t.setPadding(Ui.dp(c, 16), t.getPaddingTop(), Ui.dp(c, 16), t.getPaddingBottom());
+            t.setContentDescription(label + ": " + TRY_WORDS);
+            t.setOnClickListener(v -> tryIt.run());
+            head.setGravity(Gravity.CENTER_VERTICAL);
+            head.addView(t, new LinearLayout.LayoutParams(-2, -2));
+        }
         HorizontalScrollView hs = new HorizontalScrollView(c);
         hs.setHorizontalScrollBarEnabled(false);
         LinearLayout line = new LinearLayout(c);

@@ -1314,6 +1314,66 @@ final class PlayerIntro {
         });
     }
 
+    /** Pure: the score a tried goal pop-up shows: the game's own once it has a goal, else one made up (1–0). */
+    static int[] tryScore(int home, int away) {
+        return home + away > 0 ? new int[]{home, away} : new int[]{1, 0};
+    }
+
+    /**
+     * The menu's Try it: the kick-off and goal pop-up in the style chosen, now, at a moment ("kickoff", "restart"). The
+     * classic and the strap as their tests play them (the game watched, else a recent or a made-up one); a pop-up look, a
+     * live plate or a card poster through the pop-up's own path, on the game watched, else a made-up one (a poster not
+     * made for it: the classic plays, as at the moment itself, and say tells so). Nothing stays marked shown, so the real
+     * moments still come. note: why not now.
+     */
+    void tryPopup(String kind, Game watching, IntConsumer note, Consumer<String> say) {
+        String style = popupStyle(a);
+        if (com.gathin.broadcast.PopLooks.OFF.equals(style)) {
+            say.accept("They are off: choose a look first");
+            return;
+        }
+        if ("strap".equals(style) || com.gathin.broadcast.PopLooks.CLASSIC.equals(style)) {
+            testPopup(style, kind, watching, note);
+            return;
+        }
+        if (showing() || fetching) {
+            note.accept(R.string.live7_wait);
+            return;
+        }
+        fetching = true;
+        Context app = a.getApplicationContext();
+        io.execute(() -> {
+            Game made = null;
+            try {
+                made = watching != null && watching.id != null ? watching : com.gathin.tvhomephone.sports.TestAlerts.sample(app, null);
+            } catch (RuntimeException ignored) {
+                // none, then
+            }
+            Game g = made;
+            h.post(() -> {
+                fetching = false;
+                if (g == null || g.id == null) {
+                    note.accept(R.string.live7_no_game);
+                    return;
+                }
+                if (showing() || a.isFinishing() || !canShow.getAsBoolean()) {
+                    note.accept(R.string.live7_wait);
+                    return;
+                }
+                boolean goal = "restart".equals(kind);
+                int[] score = goal ? tryScore(g.homeScore, g.awayScore) : null;
+                String key = g.id + "|" + kind + (score == null ? "" : "|" + score[0] + "-" + score[1]);
+                boolean had = shown.remove(key);
+                if (com.gathin.broadcast.PosterPops.isPoster(style) && (pops == null || pops.ready(g.id) == null)) {
+                    say.accept("This match's poster isn't made yet: the classic plays");
+                }
+                popup(g, kind, score, goal ? com.gathin.broadcast.TrySamples.SCORER : null, goal ? "67'" : null);
+                // (the pop-up's own moment still comes: only what was marked before stays marked)
+                if (!had) shown.remove(key);
+            });
+        });
+    }
+
     /** A test pop-up's settings for game g (its crests read in); null when it can't be made. Off the main thread. */
     private static JSONObject testPopupCfg(Context c, Game g, String kind, boolean strap, float[] board) {
         try {

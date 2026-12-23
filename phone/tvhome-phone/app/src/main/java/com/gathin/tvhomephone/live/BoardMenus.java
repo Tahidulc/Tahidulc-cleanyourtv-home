@@ -127,7 +127,7 @@ final class BoardMenus {
         String[] modes = com.gathin.broadcast.PopUps.MODES, modeWords = new String[modes.length];
         for (int i = 0; i < modes.length; i++) modeWords[i] = com.gathin.broadcast.PopUps.modeWords(modes[i]);
         m.choice(p, "Notifications", "Every kind, in the board's look", modes, modeWords, ScoreBoard.notifyMode(c),
-                v -> ScoreBoard.setNotifyMode(c, v));
+                v -> ScoreBoard.setNotifyMode(c, v), tryIt(m, o, TRY_ALERT));
         for (boolean top : new boolean[]{true, false}) {
             String[] places = com.gathin.broadcast.PopUps.places(top), placeWords = new String[places.length];
             for (int i = 0; i < places.length; i++) placeWords[i] = com.gathin.broadcast.PopUps.placeWords(places[i]);
@@ -135,28 +135,29 @@ final class BoardMenus {
                     places, placeWords, ScoreBoard.notifyPlace(c, top), v -> {
                         ScoreBoard.setNotifyPlace(c, top, v);
                         ScoreBoard.setNotifyMode(c, com.gathin.broadcast.PopUps.SCREEN);
-                    });
+                    }, tryIt(m, o, TRY_ALERT));
         }
         // how big they are against the board's own strip (the board's size, 1.5x, 2x)
         String[] sizes = com.gathin.broadcast.PopUps.SIZES, sizeWords = new String[sizes.length];
         for (int i = 0; i < sizes.length; i++) sizeWords[i] = com.gathin.broadcast.PopUps.sizeWords(sizes[i]);
         m.choice(p, "Pop-up size", "Only with Pop up on screen: against the board's own", sizes, sizeWords, ScoreBoard.notifySize(c),
-                v -> ScoreBoard.setNotifySize(c, v));
+                v -> ScoreBoard.setNotifySize(c, v), tryIt(m, o, TRY_ALERT));
         // and their look on screen: the broadcast pop-ups (the default) or the board's own style, as before
         String[] popLooks = com.gathin.broadcast.PopUps.LOOKS, lookWords = new String[popLooks.length];
         for (int i = 0; i < popLooks.length; i++) lookWords[i] = com.gathin.broadcast.PopUps.lookWords(popLooks[i]);
-        m.choice(p, "Pop-up look", "Only with Pop up on screen", popLooks, lookWords, ScoreBoard.notifyLook(c), v -> ScoreBoard.setNotifyLook(c, v));
+        m.choice(p, "Pop-up look", "Only with Pop up on screen", popLooks, lookWords, ScoreBoard.notifyLook(c), v -> ScoreBoard.setNotifyLook(c, v),
+                tryIt(m, o, TRY_ALERT));
         m.toggle(p, "VAR explained", "A check, then its decision with WHY", ScoreBoard.varExplained(c), on -> ScoreBoard.setVarExplained(c, on));
         // the strap, the classic, the fifteen pop-up looks (PopLooks, the same on Homefield TV) and off
         String[] popStyles = com.gathin.broadcast.PopLooks.styles(), popWords = new String[popStyles.length];
         for (int i = 0; i < popStyles.length; i++) popWords[i] = popupWords(c, popStyles[i]);
         m.choice(p, "Kick-off pop-up", "At each kick-off, after goals and for the second half", popStyles, popWords,
-                PlayerIntro.popupStyle(c), st -> PlayerIntro.setPopupStyle(c, st));
+                PlayerIntro.popupStyle(c), st -> PlayerIntro.setPopupStyle(c, st), tryIt(m, o, TRY_POPUP));
         // The goal's animation on the board (GoalLooks): as today unless another is chosen.
         String[] goalLooks = com.gathin.broadcast.GoalLooks.offered(true), goalNames = new String[goalLooks.length];
         for (int i = 0; i < goalLooks.length; i++) goalNames[i] = com.gathin.broadcast.GoalLooks.name(goalLooks[i]);
         m.choice(p, "Goal animation", "Club animations: each club of the five big leagues its own, any other team the generic",
-                goalLooks, goalNames, ScoreBoard.goalLook(c), k -> ScoreBoard.setGoalLook(c, k));
+                goalLooks, goalNames, ScoreBoard.goalLook(c), k -> ScoreBoard.setGoalLook(c, k), tryIt(m, o, TRY_GOAL));
         m.toggle(p, "Coming up pop-ups", "Games on your channels, before and after a match", BoardComingUp.on(c),
                 on -> BoardComingUp.setOn(c, on));
         // Coming up's look in Sports (and on the TVs): the Studio sofa (the default), another matchday poster look or Auto, the
@@ -493,6 +494,28 @@ final class BoardMenus {
                 else o.handOff();
             });
         }
+    }
+
+    /** What a row's Try it plays (ScoreOverlay.tryIt): a notification, the kick-off and goal pop-up, a goal on the board. */
+    static final int TRY_ALERT = 1, TRY_POPUP = 2, TRY_GOAL = 3;
+
+    /** Pure: the board's test a tried notification plays on its turn-th tap: a goal's and a card's, a substitution, a scorer. */
+    static String tryAlert(int turn) {
+        String[] all = {"milestones", "sub", "scorer"};
+        return all[Math.floorMod(turn, all.length)];
+    }
+
+    /** Pure: the moment a tried kick-off and goal pop-up plays on its turn-th tap: the kick-off, then a goal. */
+    static String tryKind(int turn) {
+        return Math.floorMod(turn, 2) == 0 ? "kickoff" : "restart";
+    }
+
+    /** A row's Try it: the sheet closes and it plays over the picture. */
+    private static Runnable tryIt(OverlayMenu m, ScoreOverlay o, int what) {
+        return () -> {
+            m.close();
+            o.tryIt(what);
+        };
     }
 
     /** The Preview card row's line: what a tap does. */
