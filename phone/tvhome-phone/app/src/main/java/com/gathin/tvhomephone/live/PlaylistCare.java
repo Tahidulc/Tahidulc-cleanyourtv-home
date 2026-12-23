@@ -23,6 +23,8 @@ public final class PlaylistCare {
     public static void start(Context c) {
         Context app = c.getApplicationContext();
         Expiry.channel(app);
+        // A playlist that couldn't be refreshed, or whose login was refused or has ended: told once (PlaylistNotices).
+        PlaylistNotices.start(app);
         WorkManager.getInstance(app).enqueueUniquePeriodicWork("playlist-care", ExistingPeriodicWorkPolicy.KEEP,
                 new PeriodicWorkRequest.Builder(PlaylistWorker.class, 1, TimeUnit.DAYS).build());
         Library lib = Library.get(app);

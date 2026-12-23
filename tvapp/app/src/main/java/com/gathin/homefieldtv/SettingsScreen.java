@@ -115,6 +115,12 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
     private AddedSettings added;
     /** Profiles: who's watching, each one's page, and what a Kids profile can watch. */
     private ProfileSettings profiles;
+    /** Playlists: one edited, their order, how each one's refresh went. */
+    private PlaylistSettings lists;
+    /** Move mode: a row lifted for Up and Down to carry (its owner, its tag), and the words at the foot for it. */
+    private Mover mover;
+    private Object moverTag;
+    private MoveMode.Hint moveHint;
     /** The pages open, the sections first. */
     private final List<String> pages = new ArrayList<>();
     private boolean editing;
@@ -151,7 +157,10 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
         sheet.setVisibility(View.GONE);
         dialog = new DialogCard(tv);
         dialog.setHost(this);
+        moveHint = new MoveMode.Hint(tv);
         f.addView(panel, new FrameLayout.LayoutParams(-1, -1));
+        // (Beside the panel, not over its rows: the words for a lifted row sit at the foot of what is left of the screen.)
+        f.addView(moveHint, new FrameLayout.LayoutParams(Math.round(Ui.f(SettingsPanel.X)), -1));
         f.addView(sheet, new FrameLayout.LayoutParams(-1, -1));
         f.addView(keys, new FrameLayout.LayoutParams(-1, -1));
         f.addView(dialog, new FrameLayout.LayoutParams(-1, -1));
@@ -160,6 +169,7 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
         edits = new EditSettings(tv, this);
         added = new AddedSettings(tv, this);
         profiles = new ProfileSettings(tv, this);
+        lists = new PlaylistSettings(tv, this);
         return f;
     }
 
@@ -198,8 +208,12 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
         return true;
     }
 
+    /** A playlist's refresh ended and was noted (any thread): its line on the page says so. */
+    private final Runnable statusNoted = () -> com.gathin.homefieldtv.engine.Exec.main(this::refreshQuietly);
+
     @Override void shown() {
         tv.live.subs.watch(this::refreshQuietly);
+        com.gathin.broadcast.PlaylistStatus.listen(statusNoted);
         refreshQuietly();
         // Back from Android's file chooser with a backup: offered to be put back.
         if (extra != null) extra.resumed();
@@ -207,6 +221,9 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
 
     @Override void hidden() {
         tv.live.subs.watch(null);
+        com.gathin.broadcast.PlaylistStatus.unlisten(statusNoted);
+        // A row still lifted goes back where it was.
+        if (mover != null) endMove(false);
     }
 
     @Override void channelsChanged() {
@@ -239,7 +256,12 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
         if (page == null || page.isEmpty()) return out;
         boolean pick = page.startsWith(PICK);
         String base = pick ? MoreSettings.pageOf(page.substring(PICK.length())) : page;
-        if (base.startsWith("playlist:")) {
+        if (base.startsWith(PlaylistSettings.EDIT)) {
+            // A playlist's edit page, on the playlist's own page.
+            out.add("playlists");
+            out.add("playlist:" + PlaylistSettings.idOf(base));
+            out.add(base);
+        } else if (base.startsWith("playlist:")) {
             out.add("playlists");
             out.add(base);
         } else if (base.startsWith("group:")) {
@@ -298,6 +320,7 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
         if (SubtitleSettings.ownsPage(p)) return SubtitleSettings.of(this, tv);
         if (PictureSettings.ownsPage(p)) return PictureSettings.of(this, tv);
         if (AmbientSettings.ownsPage(p)) return AmbientSettings.of(this, tv);
+        if (PlaylistSettings.ownsPage(p)) return lists;
         return added.owns(p) ? added : extra.owns(p) ? extra : edits.owns(p) ? edits : more;
     }
 
@@ -306,6 +329,7 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
         if (SubtitleSettings.ownsField(field)) return SubtitleSettings.of(this, tv);
         if (AmbientSettings.ownsField(field)) return AmbientSettings.of(this, tv);
         if (ProfileSettings.ownsField(field)) return profiles;
+        if (PlaylistSettings.ownsField(field)) return lists;
         return added.ownsField(field) ? added : edits.ownsField(field) ? edits : extra.ownsField(field) ? extra : more;
     }
 
@@ -324,12 +348,15 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
         return owner(page).rows(page);
     }
 
-    /** The sections as rows; a dot on About when a newer Homefield TV is waiting. */
+    /**
+     * The sections as rows; a dot on About when a newer Homefield TV is waiting, and on Playlists when one of them
+     * couldn't be refreshed, was refused or has ended.
+     */
     private List<RowList.Row> sectionRows() {
         List<RowList.Row> rows = new ArrayList<>();
         for (int i = 0; i < SECTIONS.length; i++) {
             RowList.Row r = RowList.Row.item("page:" + SECTIONS[i], SECTION_NAMES[i], "");
-            r.dot = SECTIONS[i].equals("about") && Updates.waiting(tv);
+            r.dot = SECTIONS[i].equals("about") && Updates.waiting(tv) || SECTIONS[i].equals("playlists") && PlaylistSettings.anyTroubled(tv);
             rows.add(r);
         }
         return rows;
@@ -400,6 +427,61 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
         }
     }
 
+    /** The playlists' pages (ExtraSettings' Playlists takes its playlists' rows from it). */
+    PlaylistSettings lists() {
+        return lists;
+    }
+
+    /** Whether this page is the one on screen. */
+    boolean on(String page) {
+        return page != null && page.equals(page());
+    }
+
+    /** Tests: whether a question is on screen, and the line the remote is on. */
+    boolean asking() {
+        return dialog != null && dialog.showing();
+    }
+
+    int focusAt() {
+        return panel == null ? -1 : panel.list().focusIndex();
+    }
+
+    // ---- move mode ------------------------------------------------------------------------------------------------
+
+    /** A row lifted to be moved, as channels and categories are in the guide (MoveMode): its owner carries and keeps it. */
+    interface Mover {
+        /** Carried one place up (-1) or down (1): the owner's rows are in the new order when they are next made. */
+        void carry(int dir);
+
+        /** Let go: put here (OK), or left where it was (Back). */
+        void put(boolean here);
+    }
+
+    /**
+     * The row with this tag on the page on screen lifted: Up and Down carry it (the page made again after each), OK
+     * puts it there, Back leaves it where it was; nothing else is reached until then. The words at the foot say so.
+     */
+    void lift(Object tag, String name, Mover m) {
+        mover = m;
+        moverTag = tag;
+        moveHint.show(name);
+        refreshOn(tag);
+    }
+
+    boolean lifting() {
+        return mover != null;
+    }
+
+    private void endMove(boolean here) {
+        Mover m = mover;
+        Object tag = moverTag;
+        mover = null;
+        moverTag = null;
+        moveHint.hide();
+        if (m != null) m.put(here);
+        refreshOn(tag);
+    }
+
     /** A question in a card: OK on yes runs it; no (or Back) just closes the card. */
     void ask(String title, String words, String yes, String no, Runnable then) {
         onYes = then;
@@ -426,6 +508,14 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
     @Override boolean key(int code, KeyEvent e) {
         if (dialog.showing()) return dialog.key(code);
         if (editing) return keys.key(code, e);
+        if (mover != null) {
+            // A row is lifted: Up and Down carry it, and nothing else is reached until it is put down.
+            if (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) {
+                mover.carry(code == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1);
+                refreshOn(moverTag);
+            }
+            return true;
+        }
         return panel.key(code);
     }
 
@@ -438,6 +528,10 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
             keys.ok();
             return;
         }
+        if (mover != null) {
+            endMove(true);
+            return;
+        }
         panel.ok();
     }
 
@@ -448,6 +542,10 @@ final class SettingsScreen extends Screen implements SettingsPanel.Host, Keyboar
         }
         if (editing) {
             closeKeys();
+            return true;
+        }
+        if (mover != null) {
+            endMove(false);
             return true;
         }
         if (pages.size() <= 1) return false;

@@ -754,7 +754,7 @@ public final class Catalog {
     public boolean indexNow() {
         if (read && !asleep) return true;
         try {
-            return RowIndex.read(app, filesOf(Sources.visible(app)));
+            return RowIndex.read(app, filesOf(Sources.asAdded(Sources.visible(app))));
         } catch (RuntimeException e) {
             return false;
         }
@@ -868,7 +868,7 @@ public final class Catalog {
             String staleFrom = null;
             // The light row index first (a few hundred KB): the rows and their posters show while the catalogue is read.
             long t0 = StreamGate.now();
-            if (!asleep && RowIndex.read(app, filesOf(Sources.visible(app)))) {
+            if (!asleep && RowIndex.read(app, filesOf(Sources.asAdded(Sources.visible(app))))) {
                 StartClock.note("cache.rows", StreamGate.now() - t0);
                 changed();
             }
@@ -876,7 +876,7 @@ public final class Catalog {
                 synchronized (this) {
                     woke = asleep;
                     if (!read) {
-                        List<Sources.Entry> in = Sources.visible(app);
+                        List<Sources.Entry> in = Sources.asAdded(Sources.visible(app));
                         String from = filesOf(in);
                         String made = from;
                         // A small-memory TV: the lean store (the index only), else the whole catalogue: as it was last
@@ -1004,7 +1004,7 @@ public final class Catalog {
     }
 
     private boolean stale() {
-        for (Sources.Entry e : Sources.inUse(app)) {
+        for (Sources.Entry e : Sources.asAdded(Sources.inUse(app))) {
             if (!Source.XTREAM.equals(e.source.type)) continue;
             File f = file(app, e.id);
             if (!f.exists() || System.currentTimeMillis() - readAt(e.id, f) > refreshAge()) return true;
@@ -1026,7 +1026,7 @@ public final class Catalog {
 
     /** What the catalogue is made from now (the visible playlists' files): the light row index is kept for it. */
     String fingerprint() {
-        return filesOf(Sources.visible(app));
+        return filesOf(Sources.asAdded(Sources.visible(app)));
     }
 
     private String filesOf(List<Sources.Entry> in) {
@@ -1076,7 +1076,7 @@ public final class Catalog {
             String was = status;
             long t0 = StreamGate.now();
             try {
-                List<Sources.Entry> in = Sources.inUse(app);
+                List<Sources.Entry> in = Sources.asAdded(Sources.inUse(app));
                 long[] bytes = {0};
                 int asked = 0;
                 for (Sources.Entry e : in) {
@@ -1093,7 +1093,7 @@ public final class Catalog {
                     }
                 }
                 if (log != null && asked > 0) log.step(Library.FILMS, "get", StreamGate.now() - t0, UpdateLog.size(bytes[0]));
-                String from = filesOf(Sources.visible(app));
+                String from = filesOf(Sources.asAdded(Sources.visible(app)));
                 if (asleep || !byHand && !read && !reading.get()) {
                     // Let go while live TV plays, or never read since the app started (it opened on a channel, and no
                     // screen has shown them): read from the new files when a screen shows them (ensure), not now. On
@@ -1103,7 +1103,7 @@ public final class Catalog {
                     Perf.ms("catalog.refresh", StreamGate.now() - t0, (asleep ? "asleep" : "unread") + " build put off");
                 } else if (!read || !from.equals(builtFrom)) {
                     long t = StreamGate.now();
-                    List<Sources.Entry> shown = Sources.visible(app);
+                    List<Sources.Entry> shown = Sources.asAdded(Sources.visible(app));
                     if (!(leanWanted(shown) && openLean(shown, from))) {
                         closeLean();
                         setBase(buildAndKeep(shown, from));
@@ -1164,7 +1164,7 @@ public final class Catalog {
         // The light row index made again from it (kept in memory and on disk), for the visits after live TV and the next start.
         if (!m.filmByPlaylist.isEmpty() || !m.seriesByPlaylist.isEmpty()) {
             try {
-                RowIndex.from(app, m, filesOf(Sources.visible(app)));
+                RowIndex.from(app, m, filesOf(Sources.asAdded(Sources.visible(app))));
             } catch (RuntimeException ignored) {
                 // the rows wait for the catalogue next time
             }
@@ -1954,7 +1954,7 @@ public final class Catalog {
         try {
             synchronized (this) {
                 if (!read || asleep || store != null || !staleFrom.equals(builtFrom)) return;
-                List<Sources.Entry> in = Sources.visible(app);
+                List<Sources.Entry> in = Sources.asAdded(Sources.visible(app));
                 String from = filesOf(in);
                 setBase(buildAndKeep(in, from));
                 builtFrom = from;
@@ -2595,7 +2595,7 @@ public final class Catalog {
     public void playlistsShown() {
         Runnable again = () -> {
             synchronized (this) {
-                List<Sources.Entry> shown = Sources.visible(app);
+                List<Sources.Entry> shown = Sources.asAdded(Sources.visible(app));
                 String from = filesOf(shown);
                 setBase(buildAndKeep(shown, from));
                 builtFrom = from;
@@ -2623,9 +2623,9 @@ public final class Catalog {
     }
 
     void rebuildForTests() {
-        String from = filesOf(Sources.visible(app));
+        String from = filesOf(Sources.asAdded(Sources.visible(app)));
         closeLean();
-        setBase(build(Sources.visible(app)));
+        setBase(build(Sources.asAdded(Sources.visible(app))));
         builtFrom = from;
         read = true;
         asleep = false;
@@ -2640,7 +2640,7 @@ public final class Catalog {
         } catch (IOException ignored) {
             // nothing to show
         }
-        List<Sources.Entry> shown = Sources.visible(app);
+        List<Sources.Entry> shown = Sources.asAdded(Sources.visible(app));
         if (!(leanWanted(shown) && openLean(shown, filesOf(shown)))) {
             closeLean();
             setBase(build(shown));

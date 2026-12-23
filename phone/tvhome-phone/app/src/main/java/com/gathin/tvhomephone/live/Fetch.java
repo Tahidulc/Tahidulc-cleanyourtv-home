@@ -3,6 +3,9 @@ package com.gathin.tvhomephone.live;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import com.gathin.broadcast.PlaylistFault;
+import com.gathin.broadcast.PlaylistStatus;
+
 import java.io.BufferedInputStream;
 import java.io.Closeable;
 import java.io.FilterInputStream;
@@ -19,8 +22,9 @@ import java.util.zip.GZIPInputStream;
 /**
  * Streams a playlist, an API reply or a guide from the family's provider: long read timeouts for large files, gzip
  * asked for and opened whether or not the server says so, and errors that never repeat the address (it can hold the
- * login). Each read takes its turn (ApiGate: a few at once, none while a stream starts) and, once read whole, leaves its
- * connection to be used again.
+ * login). Each error keeps its kind beside its words (PlaylistFault: no answer, the HTTP status), so a playlist's
+ * state can be told from it. Each read takes its turn (ApiGate: a few at once, none while a stream starts) and, once
+ * read whole, leaves its connection to be used again.
  *
  * <p>Asked again (get with conditional): the server's ETag and Last-Modified from last time are sent, and a 304 says
  * nothing changed (no body: the phone's own copy stands). Every answer's digest is worked out as it is read, so one the
@@ -106,10 +110,10 @@ final class Fetch {
             h = (HttpURLConnection) new URL(url).openConnection();
         } catch (IllegalArgumentException | java.net.MalformedURLException e) {
             ApiGate.leave();
-            throw new IOException("That address isn't valid");
+            throw new PlaylistFault("That address isn't valid", PlaylistStatus.BAD_ADDRESS);
         } catch (IOException e) {
             ApiGate.leave();
-            throw new IOException("Couldn't reach the server");
+            throw new PlaylistFault("Couldn't reach the server", PlaylistStatus.NO_ANSWER);
         }
         h.setConnectTimeout(15_000);
         h.setReadTimeout(60_000);
@@ -125,13 +129,13 @@ final class Fetch {
             code = h.getResponseCode();
         } catch (java.net.UnknownHostException e) {
             fail(h);
-            throw new IOException("Couldn't find that server");
+            throw new PlaylistFault("Couldn't find that server", PlaylistStatus.NO_ANSWER);
         } catch (java.net.SocketTimeoutException e) {
             fail(h);
-            throw new IOException("The server didn't answer in time");
+            throw new PlaylistFault("The server didn't answer in time", PlaylistStatus.NO_ANSWER);
         } catch (IOException e) {
             fail(h);
-            throw new IOException("Couldn't reach the server");
+            throw new PlaylistFault("Couldn't reach the server", PlaylistStatus.NO_ANSWER);
         }
         String etag = h.getHeaderField("ETag"), modified = h.getHeaderField("Last-Modified");
         if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
@@ -141,7 +145,7 @@ final class Fetch {
         }
         if (code >= 400) {
             fail(h);
-            throw new IOException(code == 401 || code == 403 ? "The server refused the login (HTTP " + code + ")" : "The server answered HTTP " + code);
+            throw PlaylistFault.http(code == 401 || code == 403 ? "The server refused the login (HTTP " + code + ")" : "The server answered HTTP " + code, code);
         }
         InputStream raw;
         try {
@@ -152,7 +156,7 @@ final class Fetch {
             raw = b1 == 0x1f && b2 == 0x8b ? new GZIPInputStream(raw, 64 * 1024) : raw;
         } catch (IOException e) {
             fail(h);
-            throw new IOException("Couldn't reach the server");
+            throw new PlaylistFault("Couldn't reach the server", PlaylistStatus.NO_ANSWER);
         }
         MessageDigest md;
         try {
