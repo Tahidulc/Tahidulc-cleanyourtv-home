@@ -144,4 +144,81 @@ public class CaptionsTest {
         }
         return b.toByteArray();
     }
+
+    // ---- numbers, sentence ends, the offline model's word times ----------------------------------------------------
+
+    private static String figures(String said) {
+        return String.join(" ", CaptionText.figures(said.split(" ")).words);
+    }
+
+    @Test public void numbersSpeltOutAreWrittenInFigures() {
+        assertEquals("25 people", figures("twenty five people"));
+        assertEquals("in 1999", figures("in nineteen ninety nine"));
+        assertEquals("by 2026", figures("by twenty twenty six"));
+        assertEquals("180 runs", figures("a hundred and eighty runs"));
+        assertEquals("5,000 fans", figures("five thousand fans"));
+        assertEquals("50% of them", figures("fifty percent of them"));
+        assertEquals("3.5 million", figures("three point five million"));
+        assertEquals("the 21st of June", figures("the twenty first of June"));
+        // One to nine on their own read better as words, and words that only look like numbers stay.
+        assertEquals("two goals in three games", figures("two goals in three games"));
+        assertEquals("one of them won", figures("one of them won"));
+        assertEquals("no one came", figures("no one came"));
+        // Each figure knows which of the words it was made from, so it keeps their times.
+        CaptionText.Figures f = CaptionText.figures("there were twenty five thousand of them".split(" "));
+        assertEquals("there were 25,000 of them", String.join(" ", f.words));
+        assertEquals(2, f.from[2]);
+        assertEquals(4, f.to[2]);
+        assertEquals(5, f.from[3]);
+        assertEquals(6, f.to[4]);
+        assertEquals("st", CaptionText.suffix(21));
+        assertEquals("th", CaptionText.suffix(12));
+        assertEquals("nd", CaptionText.suffix(2));
+        assertEquals("rd", CaptionText.suffix(103));
+    }
+
+    @Test public void aSentencesEndIsMarkedByWhatItSays() {
+        assertEquals("?", CaptionText.ending("what time is it".split(" ")));
+        assertEquals("?", CaptionText.ending("it was good wasn't it".split(" ")));
+        assertEquals(".", CaptionText.ending("we will be back after the break".split(" ")));
+        // A fragment gets no mark; one that has a mark keeps its own.
+        assertEquals("", CaptionText.ending("and then".split(" ")));
+        assertEquals("", CaptionText.ending("we will be back after the break!".split(" ")));
+        assertEquals("", CaptionText.ending(new String[0]));
+        assertTrue(CaptionText.named("monday"));
+        assertTrue(CaptionText.named("London,"));
+        assertFalse(CaptionText.named("morning"));
+    }
+
+    @Test public void theOfflineModelsWordTimesAreReadAndDoubtedWhenTheyCannotBeRight() {
+        String partial = "{\"partial\": \"good evening\", \"partial_result\": [{\"word\": \"good\", \"start\": 12.0,"
+                + " \"end\": 12.3, \"conf\": 0.9}, {\"word\": \"evening\", \"start\": 12.36, \"end\": 12.9, \"conf\": 0.7}]}";
+        // The model counts from when it was made; the sound given to it is counted from 2 s later.
+        VoskEngine.Words w = VoskEngine.words(partial, "partial_result", "partial", -2_000, 11_000);
+        assertEquals("good evening", w.text);
+        assertEquals(10_000, w.starts[0]);
+        assertEquals(10_300, w.ends[0]);
+        assertEquals(10_360, w.starts[1]);
+        assertEquals(0.8, w.conf, 0.001);
+        // A finished line has its words under another name.
+        String line = "{\"result\": [{\"word\": \"hello\", \"start\": 1.0, \"end\": 1.4, \"conf\": 1.0}], \"text\": \"hello\"}";
+        w = VoskEngine.words(line, "result", "text", 0, 1_500);
+        assertEquals("hello", w.text);
+        assertEquals(1_000, w.starts[0]);
+        // Words said "after" the sound it has heard, or not one time for every word: the words stand without times.
+        w = VoskEngine.words(partial, "partial_result", "partial", 0, 5_000);
+        assertEquals("good evening", w.text);
+        assertTrue(w.starts == null && w.ends == null);
+        w = VoskEngine.words("{\"partial\": \"good evening all\", \"partial_result\": [{\"word\": \"good\", \"start\": 1.0,"
+                + " \"end\": 1.2}]}", "partial_result", "partial", 0, 2_000);
+        assertEquals("good evening all", w.text);
+        assertTrue(w.starts == null);
+        // An older model with no word list, and an answer that isn't one at all.
+        w = VoskEngine.words("{\"partial\": \"good\"}", "partial_result", "partial", 0, 2_000);
+        assertEquals("good", w.text);
+        assertTrue(w.starts == null);
+        w = VoskEngine.words("not json", "partial_result", "partial", 0, 2_000);
+        assertEquals("", w.text);
+        assertTrue(w.starts == null);
+    }
 }

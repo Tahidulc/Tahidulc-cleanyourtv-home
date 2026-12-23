@@ -12,6 +12,7 @@ import androidx.annotation.OptIn;
 import androidx.media3.common.C;
 import androidx.media3.common.Format;
 import androidx.media3.common.MimeTypes;
+import androidx.media3.common.Timeline;
 import androidx.media3.common.TrackSelectionOverride;
 import androidx.media3.common.TrackSelectionParameters;
 import androidx.media3.common.Tracks;
@@ -19,10 +20,12 @@ import androidx.media3.common.text.Cue;
 import androidx.media3.common.util.UnstableApi;
 import androidx.media3.exoplayer.ExoPlayer;
 
+import com.gathin.homefieldtv.captions.AudioTee;
 import com.gathin.homefieldtv.captions.CaptionView;
 import com.gathin.homefieldtv.captions.Captioner;
 import com.gathin.homefieldtv.captions.VoskModel;
 import com.gathin.homefieldtv.engine.Exec;
+import com.gathin.homefieldtv.prefs.PlayerSetup;
 
 import java.util.List;
 import java.util.Locale;
@@ -34,12 +37,16 @@ import java.util.Locale;
  * captions.Captioner; a channel's own show instead when it plainly sends some). In the family's look and size. The
  * words move up out of the way of the banner and the catch-up bar, and go while the live screen's rows are up.
  *
+ * <p>Automatic's words are worked out ahead of the picture where they can be: each stream's sound is copied as the
+ * player loads it (sound(), captions.AudioTee) once the family has ever chosen Automatic, and the captioner is told
+ * where the player is (Captioner.Deck). Choosing Automatic says so at once in the words' place, before the first words.
+ *
  * <p>Where the TV has no speech recognition of its own, Automatic needs an English speech model: the family is asked
  * first (the live screen's card), and it comes once, from Vosk's site, into the app's own storage. Nothing heard leaves
  * the TV. The channel's own tracks stay off while nothing shows them, so the TV doesn't decode them for nothing.
  */
 @OptIn(markerClass = UnstableApi.class)
-final class LiveSubs implements Captioner.Screen {
+final class LiveSubs implements Captioner.Screen, Captioner.Deck {
     static final int OFF = 0, CHANNEL = 1, AUTO = 2;
     static final String[] MODES = {"Off", "From the channel", "Automatic"};
     static final String[] LOOKS = {"White with an outline", "White on a black box", "Yellow with an outline"};
@@ -50,6 +57,9 @@ final class LiveSubs implements Captioner.Screen {
     /** Where the words sit when nothing is over the picture: their foot this far above the screen's. */
     static final float FOOT = 72f;
     private static final String PREFS = "live_subs";
+    /** What shows the moment Automatic is chosen, and for how long when no words come to take its place. */
+    static final String ON_CUE = "Subtitles on";
+    private static final long CUE_MS = 2_500;
 
     /** The screen that can ask the family before the speech model is fetched (the live screen, while it shows). */
     interface Asker {
@@ -101,6 +111,12 @@ final class LiveSubs implements Captioner.Screen {
     /** The speech model on its way: how far (-1: not coming); who wants to know (Settings, while it shows). */
     private int fetching = -1;
     private Runnable watcher;
+    /** The stream's sound as it loads, for the words worked out ahead (null: not copied). */
+    private AudioTee tee;
+    private final Timeline.Window window = new Timeline.Window();
+    /** "Subtitles on" is up, until the first words or its time. */
+    private boolean cue;
+    private final Runnable cueOff = this::cueOver;
     Asker asker;
     /** Previews: words standing in for what is heard. */
     static String previewWords;
@@ -118,6 +134,7 @@ final class LiveSubs implements Captioner.Screen {
         layer.addView(own, new FrameLayout.LayoutParams(-1, -1));
         layer.addView(words, new FrameLayout.LayoutParams(-1, -1));
         captioner = new Captioner(c, this);
+        captioner.deck(this);
         restyle();
     }
 
@@ -133,10 +150,80 @@ final class LiveSubs implements Captioner.Screen {
 
     /** A new choice for every channel (the live screen's menu, Settings). */
     void setMode(int m) {
-        prefs(app).edit().putInt("mode", m).apply();
+        SharedPreferences.Editor e = prefs(app).edit().putInt("mode", m);
+        // Once chosen, each stream's sound is copied as it loads from then on, so the words can be worked out ahead.
+        if (m == AUTO) e.putBoolean("auto_used", true);
+        e.apply();
         asked = false;
-        if (m != AUTO) words.clear();
+        if (m != AUTO) wipe();
+        if (m == AUTO) captioner.warm();
         update();
+        if (m == AUTO && !Exec.inline && captioner.running() && full && room) {
+            // Said at once, in the words' place: the first words take over as soon as there are any.
+            cue = true;
+            words.setText(ON_CUE);
+            words.removeCallbacks(cueOff);
+            words.postDelayed(cueOff, CUE_MS);
+            show();
+        }
+        if (m != AUTO) captioner.release();
+    }
+
+    private void cueOver() {
+        if (!cue) return;
+        cue = false;
+        words.clear();
+        show();
+    }
+
+    private void wipe() {
+        cue = false;
+        words.removeCallbacks(cueOff);
+        words.clear();
+    }
+
+    /**
+     * A stream about to be given to the player: the tee its sound is copied through as it loads (null when the family
+     * has never chosen Automatic: nothing is wrapped then). What was in flight from the stream before is dropped.
+     */
+    AudioTee sound() {
+        if (tee != null) tee.arm(false);
+        tee = null;
+        if (!Exec.inline && (mode(app) == AUTO || prefs(app).getBoolean("auto_used", false))) {
+            tee = new AudioTee();
+            tee.arm(true);
+        }
+        captioner.source(tee);
+        return tee;
+    }
+
+    // ---- the player, as the captioner asks ------------------------------------------------------------------------
+
+    /** The picture's moment on the player's clock (its period's time, the time its samples carry; ms). */
+    @Override public long positionMs() {
+        ExoPlayer p = player;
+        if (p == null) return Long.MIN_VALUE;
+        Timeline t = p.getCurrentTimeline();
+        int i = p.getCurrentMediaItemIndex();
+        if (t.isEmpty() || i < 0 || i >= t.getWindowCount()) return Long.MIN_VALUE;
+        t.getWindow(i, window);
+        return window.positionInFirstPeriodUs / 1000L + p.getCurrentPosition();
+    }
+
+    @Override public boolean playing() {
+        return player != null && player.isPlaying();
+    }
+
+    @Override public float speed() {
+        return player == null ? 1f : player.getPlaybackParameters().speed;
+    }
+
+    @Override public Format audioFormat() {
+        return player == null ? null : player.getAudioFormat();
+    }
+
+    @Override public long soundDelayMs() {
+        return PlayerSetup.soundDelayMs();
     }
 
     void setLook(int look) {
@@ -155,6 +242,7 @@ final class LiveSubs implements Captioner.Screen {
     void attach(ExoPlayer p) {
         player = p;
         select(null);
+        if (!Exec.inline && mode(app) == AUTO) captioner.warm();
         update();
     }
 
@@ -162,16 +250,22 @@ final class LiveSubs implements Captioner.Screen {
     void detach() {
         player = null;
         captioner.stop();
+        if (tee != null) tee.arm(false);
+        tee = null;
+        captioner.source(null);
         own.clear();
-        words.clear();
+        wipe();
         show();
     }
 
     /** Another channel: what was said on the last one goes; its tracks are looked at once the new one's are known. */
     void channelChanged() {
         captioner.clear();
+        cue = false;
         own.clear();
         if (player != null) select(null);
+        // Automatic on: the speech model read in while the channel starts, so the words can start with it.
+        if (!Exec.inline && mode(app) == AUTO) captioner.warm();
     }
 
     /** Where the picture is now (screen pixels; empty when it isn't shown) and, inside that, the picture itself. */
@@ -231,7 +325,7 @@ final class LiveSubs implements Captioner.Screen {
             captioner.stop();
             if (player != null) select(null);
             own.clear();
-            words.clear();
+            wipe();
             show();
             return;
         }
@@ -243,7 +337,7 @@ final class LiveSubs implements Captioner.Screen {
         if (shown == null) own.clear();
         if (m != AUTO || plain != null) {
             captioner.stop();
-            words.clear();
+            wipe();
         } else if (!tracks.isEmpty() && !captioner.running() && fetching < 0 && !VoskModel.fetching()
                 && (!asked || Captioner.canListen(app))) {
             // Known to have none of its own: listening (the model asked for first where the TV has nothing).
@@ -270,7 +364,7 @@ final class LiveSubs implements Captioner.Screen {
     private void show() {
         boolean on = full && room;
         own.setVisibility(on && own.showing() ? View.VISIBLE : View.GONE);
-        boolean listening = Exec.inline ? previewWords != null : captioner.running() || fetching >= 0;
+        boolean listening = Exec.inline ? previewWords != null : captioner.running() || fetching >= 0 || cue;
         words.setVisibility(on && listening && mode(app) == AUTO ? View.VISIBLE : View.GONE);
     }
 
@@ -374,6 +468,12 @@ final class LiveSubs implements Captioner.Screen {
     // ---- what the captioner says ------------------------------------------------------------------------------
 
     @Override public void words(CharSequence text) {
+        if (cue) {
+            // "Subtitles on" stays until there are words to take its place.
+            if (text == null || text.length() == 0) return;
+            cue = false;
+            words.removeCallbacks(cueOff);
+        }
         words.setText(text);
     }
 

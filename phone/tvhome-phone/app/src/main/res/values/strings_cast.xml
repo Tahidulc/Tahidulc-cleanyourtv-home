@@ -35,6 +35,7 @@
     <string name="captions_from_channel">From the channel</string>
     <string name="captions_from_channel_named">From the channel · %1$s</string>
     <string name="captions_automatic">Automatic</string>
+    <string name="captions_on_cue">Subtitles on</string>
     <string name="captions_note">Automatic subtitles are made on this phone from what\'s said, as it\'s said. When a channel sends its own, those show instead.</string>
     <string name="captions_setting">Automatic subtitles on live TV</string>
     <string name="captions_colours">Speaker colours (a dash where the speaker changes)</string>

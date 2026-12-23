@@ -48,6 +48,13 @@ final class OnDeviceEngine implements CaptionEngine {
     /** Sessions that ended badly one after another (reset by words heard), and when this one began. */
     private int troubles;
     private long startedAt;
+    /** Which session is the one now: what an earlier one still says is not passed on. */
+    private int session;
+    /** Sound fed, and sound written into the recogniser's pipe (samples); whether the pipe was full at the last write. */
+    private volatile long fed, written;
+    private volatile boolean pipeFull;
+    /** The pipe holds this much sound when it is full (64 KB of 16-bit 16 kHz). */
+    private static final long PIPE_SAMPLES = 32 * 1024;
 
     OnDeviceEngine(Context c) {
         app = c.getApplicationContext();
@@ -62,8 +69,55 @@ final class OnDeviceEngine implements CaptionEngine {
         main.post(this::begin);
     }
 
-    @Override public void feed(short[] pcm, int n) {
-        if (running) queue.offer(n == pcm.length ? pcm : java.util.Arrays.copyOf(pcm, n));
+    @Override public boolean feed(short[] pcm, int n) {
+        fed += n;
+        return running && queue.offer(n == pcm.length ? pcm : java.util.Arrays.copyOf(pcm, n));
+    }
+
+    @Override public boolean room(long waitMs) {
+        long until = System.nanoTime() + waitMs * 1_000_000L;
+        while (running && queue.remainingCapacity() == 0) {
+            if (System.nanoTime() >= until) return false;
+            try {
+                Thread.sleep(10);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        }
+        return running;
+    }
+
+    /** What it was hearing is dropped: the session is ended and another begun, with none of the sound still waiting. */
+    @Override public void reset() {
+        queue.clear();
+        main.post(() -> {
+            if (!running) return;
+            main.removeCallbacksAndMessages(null);
+            written = fed;
+            begin();
+        });
+    }
+
+    @Override public boolean plain() {
+        return false;
+    }
+
+    @Override public float load() {
+        return 0;
+    }
+
+    @Override public String name() {
+        return "device";
+    }
+
+    /**
+     * How much of the sound the recogniser has taken, as near as can be told (ms): what was written into its pipe, less
+     * what the pipe holds when it is full (it reads no faster than it listens, then).
+     */
+    private long heardMs() {
+        long s = written - (pipeFull ? PIPE_SAMPLES : 0);
+        return Math.max(0, s) * 1000 / Pcm.RATE;
     }
 
     @Override public void stop() {
@@ -83,18 +137,28 @@ final class OnDeviceEngine implements CaptionEngine {
                 return;
             }
             OutputStream o = sink;
-            if (b == null || o == null) continue;
+            if (b == null) continue;
+            if (o == null) {
+                // Between sessions: this piece is heard by no one, but it was fed.
+                written += b.length;
+                continue;
+            }
             try {
+                long t0 = System.nanoTime();
                 o.write(Pcm.bytes(b, b.length));
+                // A write that had to wait: the pipe was full, the recogniser behind by all it holds.
+                pipeFull = System.nanoTime() - t0 > 20_000_000L;
             } catch (IOException ignored) {
                 // the session ended while this was on its way: the next one takes the rest
             }
+            written += b.length;
         }
     }
 
     private void begin() {
         if (!running) return;
         end();
+        int mine = ++session;
         try {
             pipe = ParcelFileDescriptor.createPipe();
             rec = SpeechRecognizer.createOnDeviceSpeechRecognizer(app);
@@ -114,7 +178,7 @@ final class OnDeviceEngine implements CaptionEngine {
             @Override public void onEndOfSpeech() { }
 
             @Override public void onError(int error) {
-                if (!running) return;
+                if (!running || mine != session) return;
                 switch (error) {
                     case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS:
                     case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED:
@@ -133,22 +197,24 @@ final class OnDeviceEngine implements CaptionEngine {
             }
 
             @Override public void onResults(Bundle b) {
-                String t = first(b);
-                if (!t.isEmpty() && sure(b)) said(t);
+                if (!running || mine != session) return;
+                said(first(b), sure(b));
                 again();
             }
 
             @Override public void onPartialResults(Bundle b) {
+                if (!running || mine != session) return;
                 String t = first(b);
-                if (!t.isEmpty() && listener != null) listener.partial(t);
+                if (!t.isEmpty() && listener != null) listener.partial(t, null, null, heardMs());
             }
 
             @Override public void onSegmentResults(Bundle b) {
-                String t = first(b);
-                if (!t.isEmpty() && sure(b)) said(t);
+                if (!running || mine != session) return;
+                said(first(b), sure(b));
             }
 
             @Override public void onEndOfSegmentedSession() {
+                if (!running || mine != session) return;
                 again();
             }
 
@@ -166,6 +232,7 @@ final class OnDeviceEngine implements CaptionEngine {
                 .putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
                 .putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY);
         sink = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]);
+        pipeFull = false;
         startedAt = android.os.SystemClock.elapsedRealtime();
         try {
             rec.startListening(i);
@@ -178,9 +245,10 @@ final class OnDeviceEngine implements CaptionEngine {
         return 600;
     }
 
-    private void said(String t) {
-        troubles = 0;
-        if (listener != null) listener.line(t, -1, -1);
+    /** A finished line; one it isn't sure of (music, a crowd) is told as nothing, so what showed of it goes. */
+    private void said(String t, boolean sure) {
+        if (!t.isEmpty()) troubles = 0;
+        if (listener != null) listener.line(sure ? t : "", null, null, heardMs());
     }
 
     /** The session ended: another, sooner the first times, later after more (one that lasted counts for nothing). */

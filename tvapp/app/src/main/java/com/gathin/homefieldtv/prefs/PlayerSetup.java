@@ -47,6 +47,12 @@ public final class PlayerSetup {
     /** The sound's delay against the picture as the players use it now (µs; Settings and the player's menu change it). */
     static volatile long delayUs = Long.MIN_VALUE;
 
+    /** How much later than the player's own place says the sound is heard now (ms; negative: earlier). */
+    public static long soundDelayMs() {
+        long d = delayUs;
+        return d == Long.MIN_VALUE ? 0 : d / 1000;
+    }
+
     /** A player made as Settings say: live TV's or a film's buffer, and any extra hearers of the sound. */
     public static ExoPlayer.Builder builder(Context c, boolean live, AudioProcessor... extra) {
         Context app = c.getApplicationContext();

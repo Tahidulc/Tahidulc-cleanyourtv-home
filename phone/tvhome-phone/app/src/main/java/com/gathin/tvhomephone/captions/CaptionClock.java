@@ -39,6 +39,24 @@ public final class CaptionClock {
         lastWall = wall;
     }
 
+    /**
+     * The count set from outside, with when that place in the sound is heard (wall ms): after the sound came another
+     * way for a while (read ahead of the picture), so the places go on without a break.
+     */
+    public synchronized void restart(long count, long heardWall) {
+        samples = count;
+        anchor = heardWall - SINK_MS - posMs();
+        anchored = true;
+        lastWall = heardWall;
+    }
+
+    /** The count set from outside (a new recogniser): the clock is set afresh at the next piece. */
+    public synchronized void restart(long count) {
+        samples = count;
+        anchored = false;
+        late = 0;
+    }
+
     /** How much sound has come in, in ms: the position of the newest of it. */
     public synchronized long posMs() {
         return samples * 1000 / Pcm.RATE;

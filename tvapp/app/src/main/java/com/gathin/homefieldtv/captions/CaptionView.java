@@ -28,7 +28,8 @@ public final class CaptionView extends View {
     private final TextPaint stroke = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Paint box = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF r = new RectF();
-    private CharSequence text = "";
+    /** The words as given, and as laid out (with the line just rolled away kept above them while it slides out). */
+    private CharSequence text = "", laid = "";
     private StaticLayout fillLayout, strokeLayout;
     private int look = LOOK_OUTLINE;
     private float scale = 1f;
@@ -66,11 +67,64 @@ public final class CaptionView extends View {
         CharSequence t = words == null ? "" : words;
         String was = text.toString(), now = t.toString();
         if (was.equals(now) && !(t instanceof Spanned) && !(text instanceof Spanned)) return;
-        boolean fresh = was.isEmpty() || !now.startsWith(was.substring(0, Math.min(was.length(), 12)));
         text = t;
         if (!now.isEmpty() && !was.equals(now)) lastWords = SystemClock.uptimeMillis();
-        relayout(fresh);
+        // A line that was on screen and still is stays where it is, and the rest rolls to it: the line it pushed out
+        // is kept above for the roll (it slides out under the edge), and a line new below slides in.
+        StaticLayout old = fillLayout;
+        String anchor = null;
+        float above = 0;
+        CharSequence lay = t;
+        if (old != null && !now.isEmpty() && getWidth() > 0) {
+            int n = old.getLineCount(), from = Math.max(0, n - 2);
+            String head = now.indexOf('\n') < 0 ? now : now.substring(0, now.indexOf('\n'));
+            for (int i = n - 1; i >= from && anchor == null; i--) {
+                String line = lineText(old, i);
+                if (!line.isEmpty() && contains(now, line)) {
+                    anchor = line;
+                    above = old.getLineBottom(n - 1) - target + scroll - old.getLineTop(i);
+                }
+            }
+            if (anchor != null && n >= 2 && lineText(old, n - 1).equals(head) && !lineText(old, n - 2).isEmpty()) {
+                android.text.SpannableStringBuilder b = new android.text.SpannableStringBuilder();
+                b.append(laid, old.getLineStart(n - 2), trimmedEnd(old, n - 2)).append('\n').append(t);
+                lay = b;
+            }
+        }
+        laid = lay;
+        relayout(true);
+        StaticLayout l = fillLayout;
+        if (anchor != null && l != null) {
+            for (int j = l.getLineCount() - 1; j >= 0; j--) {
+                if (!lineText(l, j).equals(anchor)) continue;
+                scroll = above - l.getLineBottom(l.getLineCount() - 1) + target + l.getLineTop(j);
+                break;
+            }
+        }
         postInvalidateOnAnimation();
+    }
+
+    private static int trimmedEnd(StaticLayout l, int line) {
+        int a = l.getLineStart(line), b = l.getLineEnd(line);
+        CharSequence s = l.getText();
+        while (b > a && (s.charAt(b - 1) == '\n' || s.charAt(b - 1) == ' ')) b--;
+        return b;
+    }
+
+    private static String lineText(StaticLayout l, int line) {
+        return l.getText().subSequence(l.getLineStart(line), trimmedEnd(l, line)).toString();
+    }
+
+    /** Whether one of the lines of words is this line. */
+    private static boolean contains(String words, String line) {
+        int at = 0;
+        while (at <= words.length()) {
+            int end = words.indexOf('\n', at);
+            if (end < 0) end = words.length();
+            if (words.regionMatches(at, line, 0, line.length()) && end - at == line.length()) return true;
+            at = end + 1;
+        }
+        return false;
     }
 
     /** How many letters of the usual kind fit on a line, for setting the subtitles' lines to it (18 to 42). */
@@ -96,14 +150,16 @@ public final class CaptionView extends View {
     }
 
     private void relayout(boolean jump) {
+        if (laid.length() == 0 && text.length() > 0) laid = text;
         if (getWidth() == 0 || text.length() == 0) {
             fillLayout = strokeLayout = null;
             scroll = target = 0;
+            laid = text;
             return;
         }
         int w = lineWidth();
-        String plain = text.toString();
-        fillLayout = StaticLayout.Builder.obtain(text, 0, text.length(), fill, w)
+        String plain = laid.toString();
+        fillLayout = StaticLayout.Builder.obtain(laid, 0, laid.length(), fill, w)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).setLineSpacing(0f, 1.04f).build();
         strokeLayout = look == LOOK_BOX ? null : StaticLayout.Builder.obtain(plain, 0, plain.length(), stroke, w)
                 .setAlignment(Layout.Alignment.ALIGN_CENTER).setIncludePad(false).setLineSpacing(0f, 1.04f).build();
