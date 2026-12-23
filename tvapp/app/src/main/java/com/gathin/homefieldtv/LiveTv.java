@@ -510,6 +510,8 @@ final class LiveTv {
             return;
         }
         long at = shownAt(), now = SystemClock.elapsedRealtime();
+        // The channel playing, its guide run out: its own few programmes asked of its server (GuideFill).
+        com.gathin.homefieldtv.engine.GuideFill.want(Library.get(app), cur, System.currentTimeMillis());
         Guide.Schedule s = Library.get(app).schedule(cur.key);
         int i = s == null ? -1 : s.at(at);
         long start = i >= 0 ? s.start[i] : 0L;

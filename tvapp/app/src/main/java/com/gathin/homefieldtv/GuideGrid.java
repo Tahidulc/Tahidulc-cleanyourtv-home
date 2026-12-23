@@ -376,8 +376,11 @@ final class GuideGrid extends View {
         List<Channel> onScreen = new ArrayList<>();
         List<Guide.Schedule> scheds = new ArrayList<>();
         List<Integer> at = new ArrayList<>();
+        long wall = System.currentTimeMillis();
         for (int k = first; k < channels.size() && k < first + visible() + 1; k++) {
             Channel ch = channels.get(k);
+            // A row on screen whose programmes have run out: its own few asked of its server (GuideFill).
+            com.gathin.homefieldtv.engine.GuideFill.want(lib, ch, wall);
             Guide.Schedule s = lib.schedule(ch.key);
             if (s == null || s.start.length == 0) continue;
             int n = s.start.length, i = s.from(from);

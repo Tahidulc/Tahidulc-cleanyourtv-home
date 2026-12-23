@@ -2662,6 +2662,18 @@ public final class Library {
         return true;
     }
 
+    /** One channel's guide put in place of what it had (GuideFill: its run-out row filled); the listeners told. Any thread. */
+    void guideFilled(String key, Guide.Schedule s) {
+        if (key == null || s == null) return;
+        synchronized (this) {
+            Map<String, Guide.Schedule> m = new HashMap<>(guide.size() * 2 + 2);
+            m.putAll(guide);
+            m.put(key, s);
+            guide = m;
+        }
+        changed();
+    }
+
     /** A channel a screen shows while only the guide's first part is in: read from the copy now, with others asked meanwhile. */
     private void wantGuide(String key) {
         if (guideMissing.contains(key) || !guideWanted.add(key)) return;

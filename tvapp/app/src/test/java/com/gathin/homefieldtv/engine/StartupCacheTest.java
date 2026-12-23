@@ -315,6 +315,58 @@ public class StartupCacheTest {
         }
     }
 
+    @Test public void aRowThatHasRunOutIsFilledFromItsChannelsOwnShortGuideAndAskedOnce() throws Exception {
+        reopen();
+        Library lib = Library.get(app);
+        lib.ensure();
+        waitIdle();
+        Channel c = lib.byKey("x:100");
+        Guide.Schedule was = lib.schedule(c.key);
+        assertNotNull(was);
+        int n = was.start.length;
+        long end = was.stop[n - 1];
+        java.util.List<String> urls = new java.util.concurrent.CopyOnWriteArrayList<>();
+        String b64 = java.util.Base64.getEncoder().encodeToString("Harbour Lights".getBytes(StandardCharsets.UTF_8));
+        GuideFill.reset();
+        GuideFill.answer = url -> {
+            urls.add(url);
+            return "{\"epg_listings\":[{\"title\":\"" + b64 + "\",\"description\":\"\",\"start_timestamp\":" + end / 1000
+                    + ",\"stop_timestamp\":" + (end + 3600_000L) / 1000 + "},{\"title\":\"" + b64 + "\",\"description\":\"\","
+                    + "\"start_timestamp\":" + (end + 3600_000L) / 1000 + ",\"stop_timestamp\":" + (end + 2 * 3600_000L) / 1000 + "}]}";
+        };
+        try {
+            // Plenty still to come: nothing asked.
+            GuideFill.want(lib, c, end - 2 * 3600_000L);
+            waitIdle();
+            assertEquals(0, urls.size());
+            // Ten minutes of guide left: its server asked for that one channel, and the row goes on.
+            GuideFill.want(lib, c, end - 10 * 60_000L);
+            waitIdle();
+            assertEquals(1, urls.size());
+            assertTrue("only that channel's short guide", urls.get(0).contains("action=get_short_epg") && urls.get(0).contains("stream_id=100"));
+            Guide.Schedule now = lib.schedule(c.key);
+            assertEquals("two programmes after the ones it had", n + 2, now.start.length);
+            assertEquals(was.title[n - 1], now.title[n - 1]);
+            assertEquals("Harbour Lights", now.title[n]);
+            assertEquals(end, now.start[n]);
+            assertEquals(was.pic(n - 1), now.pic(n - 1));
+            assertEquals("", now.pic(n));
+            // Not run out any more: nothing asked.
+            GuideFill.want(lib, c, end - 10 * 60_000L);
+            GuideFill.want(lib, c, end + 3600_000L);
+            waitIdle();
+            assertEquals(1, urls.size());
+            // A guide read again without those programmes (a copy read back): put back from what was kept, nothing asked.
+            lib.guideFilled(c.key, was);
+            GuideFill.want(lib, c, end - 10 * 60_000L);
+            assertEquals(n + 2, lib.schedule(c.key).start.length);
+            assertEquals(1, urls.size());
+        } finally {
+            GuideFill.answer = null;
+            GuideFill.reset();
+        }
+    }
+
     @Test public void aDownloadBesideThePictureIsLetGoOfWhenToldToStop() throws Exception {
         java.io.File into = new java.io.File(app.getCacheDir(), "stopped.xml.gz");
         try {

@@ -87,6 +87,17 @@ public final class Guide {
             return kind == null || i < 0 || i >= kind.length ? "" : PicSources.categoryWord(kind[i]);
         }
 
+        /**
+         * These programmes with more after them (start..desc: the old ones first, as they were, then the new): the old
+         * ones' pictures and kinds kept, the new ones with none (GuideFill).
+         */
+        Schedule with(long[] start, long[] stop, String[] title, String[] desc) {
+            int n = this.start.length, m = start.length;
+            int[] p = pic == null ? null : java.util.Arrays.copyOf(pic, m);
+            if (p != null) java.util.Arrays.fill(p, n, m, -1);
+            return new Schedule(start, stop, title, desc, p, links, kind == null ? null : java.util.Arrays.copyOf(kind, m));
+        }
+
         /** The same programmes moved to other times (a guide time shift), their pictures and kinds kept. */
         public Schedule at(long[] start, long[] stop) {
             return new Schedule(start, stop, title, desc, pic, links, kind);

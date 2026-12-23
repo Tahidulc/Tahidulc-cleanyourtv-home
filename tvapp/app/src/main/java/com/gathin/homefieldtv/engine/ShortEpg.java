@@ -101,7 +101,7 @@ public final class ShortEpg {
         else Exec.io(work);
     }
 
-    private static String read(String url, String agent) throws java.io.IOException {
+    static String read(String url, String agent) throws java.io.IOException {
         try (InputStream in = Fetch.open(url, agent)) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] b = new byte[8192];
