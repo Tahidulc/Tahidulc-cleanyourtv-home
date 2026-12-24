@@ -997,6 +997,8 @@ final class PlayerIntro {
 
     /** The game's poster as a pop-up card's picture, made ahead (posterTick) while a poster style is the pop-up style. */
     private com.gathin.broadcast.PosterPops.Run pops;
+    /** The card poster being made or up: its look's way in (LivePopUpView's motions) and its bar's height, px. */
+    private int posterMotion, posterBand;
 
     /** The picture's size as the pop-ups are laid out on it (the player's own when the picture's place is not known yet). */
     private int[] popScreen() {
@@ -1070,13 +1072,17 @@ final class PlayerIntro {
         android.graphics.Bitmap picture = s.picture;
         boolean still = com.gathin.tvhomephone.glass.Motion.reduced(a);
         Context app = a.getApplicationContext();
-        int accent = Theme.accent();
+        // the bar in the competition's colours (the app's blue where it has none), the card in its look's way
+        int[] shades = com.gathin.broadcast.BroadcastPop.shades(ask.slug, ask.compName);
+        posterMotion = com.gathin.broadcast.PosterPops.motion(s.look);
+        posterBand = box[4];
         plateMaking = true;
         plateMakingAt = android.os.SystemClock.uptimeMillis();
         io.execute(() -> {
             android.graphics.Bitmap made = null;
             try {
-                made = com.gathin.broadcast.PosterPops.compose(app, picture, w, box[2], box[3], box[4], accent);
+                android.graphics.Bitmap[] crests = com.gathin.broadcast.LivePopUps.crests(app, ask);
+                made = com.gathin.broadcast.PosterPops.compose(app, picture, w, crests[0], crests[1], shades, box[2], box[3], box[4]);
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // none, then
             }
@@ -1122,11 +1128,14 @@ final class PlayerIntro {
         }
         int x = Math.round((pw > 0 ? px : 0) + at[0]), y = Math.round((ph > 0 ? py : 0) + at[1]);
         com.gathin.broadcast.LivePopUpView.Sound sound = in -> {
-            if (swishOn(a)) com.gathin.broadcast.Sfx.play(a, popSfx(a, false, in), 0f, 0.7f);
+            // a card poster's is the rush, in and out (the family: "the sound 'rush' for when they pop in and out")
+            String name = poster ? (in ? com.gathin.broadcast.Sfx.RUSH_IN : com.gathin.broadcast.Sfx.RUSH_OUT) : popSfx(a, false, in);
+            if (swishOn(a)) com.gathin.broadcast.Sfx.play(a, name, 0f, 0.7f);
         };
         com.gathin.broadcast.LivePopUpView[] made = new com.gathin.broadcast.LivePopUpView[1];
         made[0] = com.gathin.broadcast.LivePopUps.show(root, Gestures.over(root, 4), got, kind, x, y, root.getWidth() > 0 ? root.getWidth() : sw,
-                root.getHeight() > 0 ? root.getHeight() : sh, com.gathin.broadcast.LivePopUpPlates.hold(kind), still, sound, () -> plateGone(made[0]));
+                root.getHeight() > 0 ? root.getHeight() : sh, com.gathin.broadcast.LivePopUpPlates.hold(kind), still, sound, () -> plateGone(made[0]),
+                poster ? posterMotion : com.gathin.broadcast.LivePopUpView.SPRING, poster ? posterBand : 0);
         plate = made[0];
         // A goal's: its scorer beside the scoreboard is left out (ScoreBoard), the plate said it.
         if ("restart".equals(kind) && g.id != null && g.id.equals(restartGame)) {

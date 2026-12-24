@@ -165,8 +165,13 @@ public final class LivePopUps {
         away.crest = awayCrest;
     }
 
+    /** A moment's two crests, read large ({home, away}; null where one cannot be had): the card poster's bar draws them. Off the main thread. */
+    public static Bitmap[] crests(Context c, Ask a) {
+        return a == null ? new Bitmap[2] : new Bitmap[]{bigger(c, a.homeCrestUrl, a.homeCrest), bigger(c, a.awayCrestUrl, a.awayCrest)};
+    }
+
     /** A crest read large (for the wings), else the board's own. */
-    private static Bitmap bigger(Context c, String url, Bitmap small) {
+    static Bitmap bigger(Context c, String url, Bitmap small) {
         Bitmap b = url == null || url.isEmpty() ? null : PlayerFaces.picture(c, url, CREST_PX);
         return b != null ? b : small;
     }
@@ -259,7 +264,14 @@ public final class LivePopUps {
      */
     public static LivePopUpView show(FrameLayout parent, int index, Bitmap plate, String kind, int x, int y, int sw, int sh, long hold,
             boolean still, LivePopUpView.Sound sound, Runnable gone) {
+        return show(parent, index, plate, kind, x, y, sw, sh, hold, still, sound, gone, LivePopUpView.SPRING, 0);
+    }
+
+    /** As show; a card poster's with its look's way in (motion: PosterPops.motion) and its bar's height in pixels (band). */
+    public static LivePopUpView show(FrameLayout parent, int index, Bitmap plate, String kind, int x, int y, int sw, int sh, long hold,
+            boolean still, LivePopUpView.Sound sound, Runnable gone, int motion, int band) {
         LivePopUpView v = new LivePopUpView(parent.getContext());
+        v.motion(motion, band);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(plate.getWidth(), plate.getHeight(), Gravity.TOP | Gravity.START);
         lp.leftMargin = x;
         lp.topMargin = y;

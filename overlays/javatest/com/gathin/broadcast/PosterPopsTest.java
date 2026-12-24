@@ -22,14 +22,16 @@ import java.util.List;
 
 /**
  * The card poster's looks as kick-off and goal pop-ups (PosterPops), the same on Homefield TV and the phone: which
- * styles there are, the card's footprint (its own shape, a little taller than the other styles, always whole on the
- * screen and clear of the board), what its band says at each moment, and the picture made ahead. Made-up clubs.
+ * styles there are, the card's footprint (wide by its cut's shape, never too tall, where the Classic pop-up sits, always
+ * whole on the screen and clear of the board), each look's cut and way in, what its bar says at each moment, and the
+ * picture made ahead. Made-up clubs.
  */
 @RunWith(RobolectricTestRunner.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = 34)
 public class PosterPopsTest {
-    private static final float FOUR_FIVE = 0.8f, SOFA = 1022f / 1728f, WIDE = 16f / 9f;
+    /** Cuts' shapes (width over height): the six slices', the sofa's, the fixture poster's sixteen by nine, the split panels'. */
+    private static final float SIX_CUT = 1.04f, SOFA_CUT = 1.36f, SIXTEEN_NINE = 16f / 9f, WIDE_CUT = 2.03f;
 
     @Test public void everyCardRevealLookButTheClassicCardIsAPopUpStyle() {
         String[] s = PosterPops.styles();
@@ -54,31 +56,30 @@ public class PosterPopsTest {
         }
     }
 
-    @Test public void theCardKeepsThePicturesOwnShapeALittleTallerThanTheOtherStyles() {
-        // four by five on a 1080p TV at the middle size: the picture whole over its band, about a third of the width at most
-        int[] s = PosterPops.size(FOUR_FIVE, 1920, 1080, 1f, false);
-        assertEquals(Math.round(1080 * PosterPops.TV_TALL), s[1]);
-        assertEquals(Math.round(1080 * PosterPops.TV_BAND), s[2]);
-        assertEquals(Math.round((s[1] - s[2]) * FOUR_FIVE), s[0]);
-        assertTrue("taller than wide", s[1] > s[0]);
-        // taller than the live plates, which keep under half the height
-        assertTrue(s[1] > LivePopUpPlates.size(LivePopUpPlates.BANNER, 1920, 1080, false)[1]);
-        // the sofa's own artwork is narrower: a little more height, so its card is not a sliver
-        int[] sofa = PosterPops.size(SOFA, 1920, 1080, 1f, false);
-        assertTrue(sofa[1] > s[1]);
-        assertTrue(sofa[1] <= Math.round(s[1] * PosterPops.MOST_TALLER) + 1);
-        assertEquals((sofa[1] - sofa[2]) * SOFA, sofa[0], 1f);
-        assertTrue(sofa[0] >= 320);
-        // the fixture poster's sixteen by nine: as wide as a card goes, its height from its shape
-        int[] wide = PosterPops.size(WIDE, 1920, 1080, 1f, false);
-        assertEquals(Math.round(1920 * PosterPops.TV_WIDE), wide[0]);
-        assertEquals(Math.round(wide[0] / WIDE) + wide[2], wide[1]);
+    @Test public void theCardIsWideByItsCutsShapeAndNeverTooTall() {
+        // the sofa's cut on a 1080p TV at the middle size: the picture as wide as the card, the bar under it
+        int[] s = PosterPops.size(SOFA_CUT, 1920, 1080, 1f, false);
+        assertEquals(Math.round(1080 * PosterPops.BAND), s[2]);
+        assertEquals(Math.round(1080 * PosterPops.tall(SOFA_CUT)), s[1] - s[2]);
+        assertEquals(Math.round((s[1] - s[2]) * SOFA_CUT), s[0]);
+        assertTrue("wider than tall", s[0] > s[1]);
+        // a wider cut is given less of the height, a squarer one more: never under the least nor over the most
+        assertEquals(PosterPops.TALL_LEAST, PosterPops.tall(WIDE_CUT), 0f);
+        assertEquals(PosterPops.TALL_MOST, PosterPops.tall(0.8f), 0f);
+        assertTrue(PosterPops.tall(SIX_CUT) > PosterPops.tall(SOFA_CUT));
+        assertTrue(PosterPops.tall(SOFA_CUT) > PosterPops.tall(SIXTEEN_NINE));
+        // never more than the width it is given: its height from its shape then
+        int[] wide = PosterPops.size(2.4f, 1920, 1080, 1f, false);
+        assertEquals(Math.round(1920 * PosterPops.WIDE), wide[0]);
+        assertEquals(Math.round(wide[0] / 2.4f) + wide[2], wide[1]);
+        // with its bar it keeps well under the screen's middle: the picture stays in sight over it
+        for (float cut : new float[]{SIX_CUT, SOFA_CUT, SIXTEEN_NINE, WIDE_CUT}) assertTrue(PosterPops.size(cut, 1920, 1080, 1f, false)[1] <= Math.round(1080 * 0.52f));
         // the Pop-up size: Board size a little smaller, twice a little bigger, never out of the safe area
         assertEquals(0.85f, PosterPops.scale(PopUps.SIZE_BOARD), 0f);
         assertEquals(1f, PosterPops.scale(PopUps.SIZE_HALF), 0f);
         assertEquals(1.18f, PosterPops.scale(PopUps.SIZE_TWICE), 0f);
         assertEquals(1f, PosterPops.scale(null), 0f);
-        for (float aspect : new float[]{SOFA, 2f / 3f, FOUR_FIVE, 1f, WIDE, 0.1f, 9f, 0f}) {
+        for (float aspect : new float[]{SIX_CUT, SOFA_CUT, SIXTEEN_NINE, WIDE_CUT, 0.1f, 9f, 0f}) {
             for (String size : PopUps.SIZES) {
                 for (boolean phone : new boolean[]{false, true}) {
                     for (int[] screen : new int[][]{{1920, 1080}, {3840, 2160}, {1280, 720}, {1080, 608}, {2340, 1080}}) {
@@ -90,10 +91,59 @@ public class PosterPopsTest {
                 }
             }
         }
-        // bigger with the size, the same shape
-        assertTrue(PosterPops.size(FOUR_FIVE, 1920, 1080, 1.18f, false)[1] > s[1]);
-        assertTrue(PosterPops.size(FOUR_FIVE, 1920, 1080, 0.85f, false)[1] < s[1]);
-        assertArrayEquals(new int[]{0, 0, 0}, PosterPops.size(FOUR_FIVE, 0, 1080, 1f, false));
+        // bigger with the size, and on the phone's smaller picture
+        assertTrue(PosterPops.size(SOFA_CUT, 1920, 1080, 1.18f, false)[1] > s[1]);
+        assertTrue(PosterPops.size(SOFA_CUT, 1920, 1080, 0.85f, false)[1] < s[1]);
+        assertTrue(PosterPops.size(SOFA_CUT, 1920, 1080, 1f, true)[1] > s[1]);
+        assertArrayEquals(new int[]{0, 0, 0}, PosterPops.size(SOFA_CUT, 0, 1080, 1f, false));
+    }
+
+    @Test public void eachLooksCutIsItsPlayersNeverItsLettering() {
+        // the household's own pictures: where their players are
+        assertArrayEquals(new float[]{0.47f, 0.905f}, PosterPops.cut(PosterTheme.EDITORIAL_CHESTERFIELD, true, false), 0f);
+        assertArrayEquals(new float[]{0.03f, 0.80f}, PosterPops.cut(PosterTheme.DIAGONAL_SIX_SLICE, true, false), 0f);
+        // the poster service's sofa: the two players and the whole sofa
+        assertArrayEquals(new float[]{0.34f, 0.93f}, PosterPops.cut(PosterTheme.EDITORIAL_CHESTERFIELD, true, true), 0f);
+        // every look, however its picture came: a part of it, top over bottom, and no sliver
+        for (PosterTheme t : PosterTheme.POSTERS) {
+            for (boolean art : new boolean[]{false, true}) {
+                for (boolean service : new boolean[]{false, true}) {
+                    float[] c = PosterPops.cut(t, art, service);
+                    String what = t + " " + art + " " + service;
+                    assertTrue(what, c[0] >= 0f && c[1] <= 1f && c[1] - c[0] >= 0.3f);
+                    float shape = t.aspectW / (float) t.aspectH / (c[1] - c[0]);
+                    assertTrue(what + " " + shape, shape >= 0.95f);
+                }
+            }
+            // drawn from photos: every player's place is in it from its top
+            float[] drawn = PosterPops.cut(t, false, false);
+            for (int side = 0; side < 2; side++) {
+                for (int i = 0; i < t.perSide; i++) assertTrue(t + " " + i, t.slot(side, i)[1] >= drawn[0] - 0.001f || t.slot(side, i)[3] > drawn[0]);
+            }
+        }
+        assertArrayEquals(new float[]{0f, 1f}, PosterPops.cut(null, true, false), 0f);
+    }
+
+    @Test public void eachLookComesInItsOwnWay() {
+        assertEquals(LivePopUpView.RISE, PosterPops.motion(PosterLooks.name(PosterTheme.EDITORIAL_CHESTERFIELD)));
+        assertEquals(LivePopUpView.STRIPS, PosterPops.motion(PosterLooks.name(PosterTheme.SPLIT_PANEL_CHIAROSCURO)));
+        assertEquals(LivePopUpView.MEET, PosterPops.motion(PosterLooks.name(PosterTheme.MATCHDAY_GLOW_SPLIT)));
+        assertEquals(LivePopUpView.SLAM, PosterPops.motion(PosterLooks.name(PosterTheme.SPLIT_GRUNGE_PROFILE)));
+        assertEquals(LivePopUpView.FADE, PosterPops.motion(PosterLooks.name(PosterTheme.MONOCHROME_FACEOFF)));
+        assertEquals(LivePopUpView.SLICES, PosterPops.motion(PosterLooks.name(PosterTheme.DIAGONAL_SIX_SLICE)));
+        assertEquals(LivePopUpView.STRIPS, PosterPops.motion(FixturePosters.POSTER));
+        // every look has one of its own kind; one not known rises
+        for (PosterTheme t : PosterTheme.POSTERS) assertTrue(t.name(), PosterPops.motion(PosterLooks.name(t)) != LivePopUpView.SPRING);
+        assertEquals(LivePopUpView.RISE, PosterPops.motion(""));
+        assertEquals(LivePopUpView.RISE, PosterPops.motion(null));
+        // the pieces come one after another, each all the way in by the end
+        assertEquals(0f, LivePopUpView.piece(0f, 0, 4, 0.55f), 0f);
+        assertEquals(0f, LivePopUpView.piece(0.1f, 3, 4, 0.55f), 0f);
+        assertTrue(LivePopUpView.piece(0.3f, 0, 4, 0.55f) > LivePopUpView.piece(0.3f, 1, 4, 0.55f));
+        for (int i = 0; i < 4; i++) assertEquals(1f, LivePopUpView.piece(1f, i, 4, 0.55f), 0.0001f);
+        assertEquals(0f, LivePopUpView.ease(-1f), 0f);
+        assertEquals(1f, LivePopUpView.ease(2f), 0f);
+        assertTrue(LivePopUpView.ease(0.5f) > 0.5f);
     }
 
     /** Boards as they stand on a 1080p screen: {left, top, width, height}. */
@@ -110,7 +160,7 @@ public class PosterPopsTest {
         for (int[] b : BOARDS) {
             for (String place : places) {
                 for (String size : PopUps.SIZES) {
-                    for (float aspect : new float[]{SOFA, FOUR_FIVE, WIDE}) {
+                    for (float aspect : new float[]{SIX_CUT, SOFA_CUT, SIXTEEN_NINE, WIDE_CUT}) {
                         int[] f = PosterPops.fit(place, aspect, sw, sh, b[0], b[1], b[2], b[3], PosterPops.scale(size), false);
                         String what = place + " " + size + " " + aspect + " board " + b[0] + "," + b[1] + " " + b[2] + "x" + b[3];
                         assertNotNull(what, f);
@@ -118,7 +168,7 @@ public class PosterPopsTest {
                         assertTrue(what, f[0] >= mx && f[0] + f[2] <= sw - mx);
                         assertTrue(what, f[1] >= my && f[1] + f[3] <= sh - my);
                         if (b[2] > 0) assertFalse(what, PopUps.overlaps(f[0], f[1], f[2], f[3], b[0] - g + 1, b[1] - g + 1, b[2] + 2 * g - 2, b[3] + 2 * g - 2));
-                        // the picture's shape is kept, whatever the size it ends at
+                        // the cut's shape is kept, whatever the size it ends at
                         float want = Math.max(PosterPops.NARROWEST, Math.min(PosterPops.WIDEST, aspect));
                         assertEquals(what, want, f[2] / (float) (f[3] - f[4]), 0.02f);
                     }
@@ -128,28 +178,39 @@ public class PosterPopsTest {
         assertTrue(placed > 500);
     }
 
-    @Test public void theFamilysPlaceIsKeptWhereThereIsRoomAndMovedOffTheBoardWhereThereIsNot() {
+    @Test public void itSitsWhereTheClassicPopUpDoesUnlessTheFamilyChoseACorner() {
+        // a place by the board, the lower third, none: low in the middle; a corner of the screen: kept
+        for (String byBoard : new String[]{PopUps.UNDER, PopUps.ABOVE, PopUps.BANNER, PopUps.CORNER, PopUps.LOWER_THIRD, "", null}) {
+            assertEquals(String.valueOf(byBoard), PopUps.LOWER_THIRD, PosterPops.place(byBoard, true));
+            assertEquals(String.valueOf(byBoard), PopUps.LOWER_THIRD, PosterPops.place(byBoard, false));
+        }
+        for (String corner : new String[]{PopUps.BOTTOM_LEFT, PopUps.BOTTOM_RIGHT, PopUps.TOP_LEFT, PopUps.TOP_RIGHT}) assertEquals(corner, PosterPops.place(corner, true));
         int sw = 1920, sh = 1080, mx = 96, my = 54;
-        int[] c = PosterPops.size(FOUR_FIVE, sw, sh, 1f, false);
-        // a board top left, the pop-ups bottom right: the card in that corner, on the safe area's edge
+        int[] c = PosterPops.size(SOFA_CUT, sw, sh, 1f, false);
+        int[] low = {(sw - c[0]) / 2, sh - my - c[1]};
+        assertArrayEquals(low, PosterPops.at(PopUps.LOWER_THIRD, sw, sh, 96, 54, 520, 96, c[0], c[1]));
+        assertArrayEquals(low, PosterPops.at(PopUps.UNDER, sw, sh, 96, 54, 520, 96, c[0], c[1]));
+        assertArrayEquals(low, PosterPops.at(null, sw, sh, 0, 0, 0, 0, c[0], c[1]));
+        // a board top left, the pop-ups in a corner: the card in that corner, on the safe area's edge
         assertArrayEquals(new int[]{sw - mx - c[0], sh - my - c[1]}, PosterPops.at(PopUps.BOTTOM_RIGHT, sw, sh, 96, 54, 520, 96, c[0], c[1]));
         assertArrayEquals(new int[]{mx, sh - my - c[1]}, PosterPops.at(PopUps.BOTTOM_LEFT, sw, sh, 96, 54, 520, 96, c[0], c[1]));
         assertArrayEquals(new int[]{sw - mx - c[0], my}, PosterPops.at(PopUps.TOP_RIGHT, sw, sh, 96, 54, 520, 96, c[0], c[1]));
-        assertArrayEquals(new int[]{(sw - c[0]) / 2, sh - my - c[1]}, PosterPops.at(PopUps.LOWER_THIRD, sw, sh, 96, 54, 520, 96, c[0], c[1]));
         // top left is the board's own corner: under it, a small gap between them (not a thin strip's wide one)
         int[] under = PosterPops.at(PopUps.TOP_LEFT, sw, sh, 96, 54, 520, 96, c[0], c[1]);
         assertArrayEquals(new int[]{mx, 54 + 96 + PosterPops.gap(sh)}, under);
-        assertArrayEquals(under, PosterPops.at(PopUps.UNDER, sw, sh, 96, 54, 520, 96, c[0], c[1]));
         assertTrue(PosterPops.gap(sh) < PopUps.gap(c[1], sh));
+        // a board along the bottom where the card would sit: the card over it
+        int[] over = PosterPops.at(PopUps.LOWER_THIRD, sw, sh, 700, 930, 520, 96, c[0], c[1]);
+        assertArrayEquals(new int[]{low[0], 930 - PosterPops.gap(sh) - c[1]}, over);
         // a board so tall there is no room under it: beside it
         int[] beside = PosterPops.at(PopUps.TOP_LEFT, sw, sh, 96, 54, 420, 700, c[0], c[1]);
         assertEquals(96 + 420 + PosterPops.gap(sh), beside[0]);
         // no room anywhere at this size: none (fit tries it smaller, then gives up: the Classic style plays)
         assertNull(PosterPops.at(PopUps.TOP_LEFT, sw, sh, 96, 54, 1728, 972, c[0], c[1]));
-        assertNull(PosterPops.fit(PopUps.TOP_LEFT, FOUR_FIVE, sw, sh, 96, 54, 1728, 972, 1f, false));
+        assertNull(PosterPops.fit(PopUps.TOP_LEFT, SOFA_CUT, sw, sh, 96, 54, 1728, 972, 1f, false));
         assertNull(PosterPops.at(PopUps.TOP_LEFT, sw, sh, 0, 0, 0, 0, 1800, 400));
         // with room only for a smaller one, it is made smaller, its shape kept
-        int[] tight = PosterPops.fit(PopUps.LOWER_THIRD, FOUR_FIVE, sw, sh, 96, 54, 1728, 480, 1f, false);
+        int[] tight = PosterPops.fit(PopUps.LOWER_THIRD, SOFA_CUT, sw, sh, 96, 54, 1728, 480, 1f, false);
         assertNotNull(tight);
         assertTrue(tight[3] < c[1]);
         assertTrue(tight[1] >= 54 + 480 + PosterPops.gap(sh));
@@ -241,22 +302,86 @@ public class PosterPopsTest {
         assertNotNull(run.ready("g3"));
     }
 
-    @Test public void theCardIsThePictureWholeOverItsBand() {
-        PosterPops.Still s = still("g1", 394, 492, 0xFF224466);
+    @Test public void theCardIsThePictureEdgeToEdgeOverItsBar() {
+        PosterPops.Still s = still("g1", 544, 400, 0xFF224466);
         int[] c = PosterPops.size(s.aspect(), 1920, 1080, 1f, false);
+        int cw = c[0], ch = c[1], band = c[2], ph = ch - band;
         PosterPops.Words w = PosterPops.words("restart", "Northgate", "Harbourside", "NOR", "HAR", 2, 1, "Alex Example", "", "67'", "Coastal League");
-        Bitmap card = PosterPops.compose(RuntimeEnvironment.getApplication(), s.picture, w, c[0], c[1], c[2], 0xFF3DDC84);
+        assertEquals("2 – 1", w.mid);
+        assertEquals("NOR", w.home);
+        assertEquals("HAR", w.away);
+        assertEquals("GOAL  Alex Example 67'", w.tab());
+        PosterPops.Words k = PosterPops.words("kickoff", "Northgate", "Harbourside", "", "", 0, 0, "", "", "", "Coastal League");
+        assertEquals("v", k.mid);
+        assertEquals("KICK-OFF", k.tab());
+        assertEquals("NOR", k.home);
+        // two made-up crests, a see-through margin round each
+        Bitmap home = crest(0xFFAA2222), away = crest(0xFF22AA44);
+        int[] shades = {0xFF1038A8, 0xFF081442};
+        Bitmap card = PosterPops.compose(RuntimeEnvironment.getApplication(), s.picture, w, home, away, shades, cw, ch, band);
         assertNotNull(card);
-        assertEquals(c[0], card.getWidth());
-        assertEquals(c[1], card.getHeight());
-        // the picture in its top, the band's ground at its foot, the corners rounded off
-        assertEquals(0xFF224466, card.getPixel(c[0] / 2, (c[1] - c[2]) / 2));
-        assertEquals(PosterPops.GROUND, card.getPixel(4, c[1] - c[2] + c[2] / 2));
+        assertEquals(cw, card.getWidth());
+        assertEquals(ch, card.getHeight());
+        // the picture to both edges of its room, the corners rounded off
+        assertEquals(0xFF224466, card.getPixel(cw / 2, ph / 3));
+        assertEquals(0xFF224466, card.getPixel(3, ph / 2));
+        assertEquals(0xFF224466, card.getPixel(cw - 4, ph / 2));
         assertEquals(0, card.getPixel(0, 0));
-        assertEquals(0, card.getPixel(c[0] - 1, c[1] - 1));
+        assertEquals(0, card.getPixel(cw - 1, ch - 1));
+        // the bar: the line over it, the plate in its middle, each crest in the middle of its half (its drawn part, not its margin)
+        assertEquals(PosterPops.LINE, card.getPixel(cw / 4, ph + 1));
+        float lineH = Math.max(2f, band * PosterPops.LINE_H);
+        int cy = Math.round(ph + lineH + (band - lineH) / 2f);
+        int half = Math.round(Math.min(band * PosterPops.PLATE_HALF_W, cw / 2f - band * PosterPops.CREST - band * 0.2f));
+        assertEquals(PosterPops.PLATE, card.getPixel(cw / 2 - half + 4, cy));
+        int lx = Math.round((cw / 2f - half) / 2f);
+        assertEquals(0xFFAA2222, card.getPixel(lx, cy));
+        assertEquals(0xFF22AA44, card.getPixel(cw - lx, cy));
+        // the bar's own ground between them: its shades, deeper to its foot
+        int upper = card.getPixel(lx + Math.round(band * 0.62f), ph + Math.round(band * 0.2f)), lower = card.getPixel(lx + Math.round(band * 0.62f), ch - 4);
+        assertEquals(0xFF, upper >>> 24);
+        assertTrue((upper & 0xFF) > (lower & 0xFF));
+        // no crests to be had: the codes lettered in their places, in the app's blue
+        Bitmap plain = PosterPops.compose(RuntimeEnvironment.getApplication(), s.picture, w, cw, ch, band, 0xFF3DDC84);
+        assertNotNull(plain);
+        assertEquals(PosterPops.PLATE, plain.getPixel(cw / 2 - half + 4, cy));
+        plain.recycle();
         // a picture let go under it: no card, nothing thrown
         s.picture.recycle();
-        assertNull(PosterPops.compose(RuntimeEnvironment.getApplication(), s.picture, w, c[0], c[1], c[2], 0xFF3DDC84));
+        assertNull(PosterPops.compose(RuntimeEnvironment.getApplication(), s.picture, w, home, away, shades, cw, ch, band));
         card.recycle();
+    }
+
+    /** A made-up crest: a square of one colour in the middle of a see-through bitmap. */
+    private static Bitmap crest(int colour) {
+        Bitmap b = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888);
+        new android.graphics.Canvas(b).drawRect(30, 30, 90, 90, paint(colour));
+        return b;
+    }
+
+    private static android.graphics.Paint paint(int colour) {
+        android.graphics.Paint p = new android.graphics.Paint();
+        p.setColor(colour);
+        return p;
+    }
+
+    @Test public void aPicturesCutIsItsRowsNeverStretched() {
+        // a poster four by five, its top half one colour and its foot another: the cut from 0.5 down is all the foot's
+        Bitmap poster = Bitmap.createBitmap(400, 500, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas cv = new android.graphics.Canvas(poster);
+        cv.drawRect(0, 0, 400, 250, paint(0xFF112233));
+        cv.drawRect(0, 250, 400, 500, paint(0xFF445566));
+        Bitmap cut = PosterPops.slice(poster, new float[]{0.5f, 1f}, 320, 200);
+        assertEquals(320, cut.getWidth());
+        assertEquals(200, cut.getHeight());
+        assertEquals(0xFF445566, cut.getPixel(160, 4));
+        assertEquals(0xFF445566, cut.getPixel(4, 196));
+        // the top half's cut is all the top's
+        Bitmap head = PosterPops.slice(poster, new float[]{0f, 0.5f}, 320, 200);
+        assertEquals(0xFF112233, head.getPixel(160, 196));
+        assertNull(PosterPops.slice(null, new float[]{0f, 1f}, 10, 10));
+        cut.recycle();
+        head.recycle();
+        poster.recycle();
     }
 }

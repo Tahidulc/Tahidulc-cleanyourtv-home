@@ -2,10 +2,14 @@ package com.gathin.broadcast;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BlurMaskFilter;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
@@ -17,19 +21,24 @@ import java.util.concurrent.Executor;
  * The card poster's looks as kick-off and goal pop-ups, the same on Homefield TV and the phone (the family, of the
  * menu's "Kick-off and goal pop-ups": "I want you to add the card posters styles for this"): each of the card reveal's
  * looks (the fixture poster, the eleven matchday looks, Auto) is a pop-up style too. A poster style shows the match's
- * poster as a card of its own shape (the family: "more like a long square look": the whole picture, never cut, a
- * little taller than the other styles), with what the moment says in a band under it, lettered at the pop-up's own
- * size so it reads from the sofa (the picture's own lettering is the poster's, small at this size): the fixture at
- * kick-off; the new score, the scorer and his minute after a goal; the score at the second half and at full time.
+ * poster as a wide card where the Classic pop-up sits (the family: "the same size as the classic", then "adjust each
+ * poster accordingly where you can see everything properly but it's not too tall", "I want the actual full pictures in
+ * the box" and "make the pictures wider"): the box is the picture itself, edge to edge, cut to what has to be seen in
+ * its look (cut: the players, never the poster's own lettering), with a broadcast bar under it (the family: "give it a
+ * Sky Sports look", "have team logos there instead of initials", the logos clear on the bar): the competition's
+ * colours top to bottom with a slanted sheen, the two crests, the score on a white plate between them ("v" at
+ * kick-off), and the moment on a tab over the picture's foot (a goal's with its scorer and minute).
  *
- * <p>It follows the other styles in everything else: the same moments, time up and sounds (the apps show it as they
- * show the live plates, LivePopUps.show), the place the family chose for pop-ups (PopUps' places), inside the safe
- * area and never over the board (at), and the Pop-up size the menu has (scale).
+ * <p>It follows the other styles in its moments and time up; it has its own way in for each look (motion: LivePopUpView
+ * plays it, and back out the same way, quicker) and the rush for its sound in and out (the family: "the sound 'rush'
+ * for when they pop in and out"). It sits low in the middle, as the Classic pop-up does, unless the family chose a
+ * place of the screen for pop-ups (place), inside the safe area and never over the board (at), at the Pop-up size the
+ * menu has (scale).
  *
  * <p>The poster is made ahead, off the main thread, on the card posters' own thread (Run: from the same inputs and
  * with the same fallbacks as the card reveal's, FixturePosters.build), small: only the picture the card shows is
- * kept. Nothing is made at the moment itself but the card's words on it (compose: a copy and a few lines); when the
- * picture is not ready the app plays the Classic style instead.
+ * kept. Nothing is made at the moment itself but the card's bar under it (compose: a copy, the crests and a few
+ * lines); when the picture is not ready the app plays the Classic style instead.
  */
 public final class PosterPops {
     private PosterPops() {}
@@ -79,15 +88,14 @@ public final class PosterPops {
     // ---- its footprint (pure) -------------------------------------------------------------------------------------------
 
     /**
-     * The card against the screen (the TV's) or the picture (the phone's) at the middle Pop-up size: the most of the
-     * height it takes, the most of the width, and its band's height (of the screen's height). A picture narrower than
-     * four by five (the sofa's own artwork) is given a little more height, so its card is not a sliver (TALLER, at most
-     * MOST_TALLER times).
+     * The card against the screen (the TV's) or the picture (the phone's) at the middle Pop-up size: its picture is the
+     * poster's cut (cut), as wide as the card; a wider cut is given less of the screen's height and a squarer one more
+     * (tall: TALL_LEAST to TALL_MOST of it), never more of its width than WIDE; the bar under it is BAND of the height.
+     * The phone's is a little bigger against its picture (PHONE_UP).
      */
-    public static final float TV_TALL = 0.56f, TV_WIDE = 0.32f, TV_BAND = 0.105f, PHONE_TALL = 0.70f, PHONE_WIDE = 0.36f, PHONE_BAND = 0.13f;
-    static final float TALLER = 0.75f, MOST_TALLER = 1.18f;
-    /** The shapes a picture may have (width over height): anything outside is taken as the nearest. */
-    static final float NARROWEST = 0.5f, WIDEST = 2f;
+    public static final float TALL_LEAST = 0.34f, TALL_MOST = 0.43f, WIDE = 0.40f, BAND = 0.085f, PHONE_UP = 1.2f;
+    /** The shapes a cut may have (width over height): anything outside is taken as the nearest. */
+    static final float NARROWEST = 0.9f, WIDEST = 2.4f;
     /** The gap kept between the card and the board, of the screen's height (PopUps' own gap is a thin strip's: far too wide for a card). */
     public static final float GAP = 0.02f;
     /** When there is no room for it at its size, it is tried a little smaller, down to this much of its size. */
@@ -99,25 +107,90 @@ public final class PosterPops {
         return PopUps.SIZE_BOARD.equals(s) ? 0.85f : PopUps.SIZE_TWICE.equals(s) ? 1.18f : 1f;
     }
 
+    /** Pure: how much of the screen's height a cut's picture takes at the middle size, by its shape: a wide one less, a squarer one more. */
+    public static float tall(float aspect) {
+        return Math.max(TALL_LEAST, Math.min(TALL_MOST, 0.31f + 0.11f * (2f - aspect)));
+    }
+
     /**
-     * Pure: the card for a picture of a shape (aspect: its width over its height), {width, height, band}: the picture
-     * whole in its top (width by height less the band), the band under it. On a screen (or picture) sw by sh, never more
-     * than the safe area.
+     * Pure: the card for a cut of a shape (aspect: its width over its height), {width, height, band}: the picture in its
+     * top (width by height less the band), the bar under it. On a screen (or picture) sw by sh, never more than the safe
+     * area.
      */
     public static int[] size(float aspect, int sw, int sh, float scale, boolean phone) {
         if (sw <= 0 || sh <= 0 || scale <= 0f) return new int[]{0, 0, 0};
-        float a = Math.max(NARROWEST, Math.min(WIDEST, aspect > 0f ? aspect : 0.8f));
-        float safe = 1f - 2f * PopUps.SAFE;
-        float taller = Math.max(1f, Math.min(MOST_TALLER, 1f + (0.8f - a) * TALLER));
-        float tall = Math.min((phone ? PHONE_TALL : TV_TALL) * scale * taller, safe);
-        float wide = Math.min((phone ? PHONE_WIDE : TV_WIDE) * scale, safe);
-        int band = Math.round(sh * (phone ? PHONE_BAND : TV_BAND) * scale);
-        int h = Math.round(sh * tall), w = Math.round((h - band) * a), most = Math.round(sw * wide);
+        float a = Math.max(NARROWEST, Math.min(WIDEST, aspect > 0f ? aspect : 1.6f));
+        float up = scale * (phone ? PHONE_UP : 1f), safe = 1f - 2f * PopUps.SAFE;
+        int band = Math.max(1, Math.round(sh * BAND * up));
+        int ph = Math.round(sh * Math.min(tall(a) * up, safe - BAND * up)), w = Math.round(ph * a), most = Math.round(sw * Math.min(WIDE * up, safe));
         if (w > most) {
             w = most;
-            h = Math.round(w / a) + band;
+            ph = Math.round(w / a);
         }
-        return new int[]{Math.max(1, w), Math.max(band + 1, h), band};
+        return new int[]{Math.max(1, w), Math.max(1, ph) + band, band};
+    }
+
+    /**
+     * Pure: the part of a look's poster the card shows, {top, bottom} as fractions of the poster's height (its whole
+     * width always): the players, as tight as shows them whole. A full-art picture (art) of the household's own: where
+     * its players are, measured on those pictures; of the poster service's (service: the sofa): the two players and the
+     * whole sofa; a poster the app draws from photos: where the look's players stand (its slots). Null look: all of it.
+     */
+    public static float[] cut(PosterTheme t, boolean art, boolean service) {
+        if (t == null) return new float[]{0f, 1f};
+        if (art && !service) {
+            switch (t) {
+                case EDITORIAL_CHESTERFIELD: return new float[]{0.47f, 0.905f};
+                case SPLIT_PANEL_CHIAROSCURO: return new float[]{0.06f, 0.453f};
+                case MATCHDAY_GLOW_SPLIT: return new float[]{0.30f, 0.697f};
+                case SPLIT_GRUNGE_PROFILE: return new float[]{0.14f, 0.59f};
+                case MONOCHROME_FACEOFF: return new float[]{0.02f, 0.60f};
+                case DIAGONAL_SIX_SLICE: return new float[]{0.03f, 0.80f};
+                default: break;
+            }
+        }
+        if (art && t == PosterTheme.EDITORIAL_CHESTERFIELD) return new float[]{0.34f, 0.93f};
+        float top = 1f, bottom = 0f;
+        for (int side = 0; side < 2; side++) {
+            for (int i = 0; i < t.perSide; i++) {
+                float[] slot = t.slot(side, i);
+                if (slot == null) continue;
+                top = Math.min(top, slot[1]);
+                bottom = Math.max(bottom, slot[3]);
+            }
+        }
+        if (bottom <= top) return new float[]{0f, 1f};
+        float[] own = DRAWN.get(t);
+        if (own != null) return own.clone();
+        return new float[]{Math.max(0f, top - 0.02f), Math.min(1f, bottom + 0.01f)};
+    }
+
+    /** The cuts of the looks the app draws from photos, where the slots alone are not it (their lettering kept out, their players whole). */
+    static final java.util.EnumMap<PosterTheme, float[]> DRAWN = new java.util.EnumMap<>(PosterTheme.class);
+
+    static {
+        // measured on each look as the app draws it: the players' heads to where their shirts give way to the look's lettering
+        DRAWN.put(PosterTheme.EDITORIAL_CHESTERFIELD, new float[]{0.45f, 0.94f});
+        DRAWN.put(PosterTheme.SPLIT_PANEL_CHIAROSCURO, new float[]{0.13f, 0.62f});
+        DRAWN.put(PosterTheme.MATCHDAY_GLOW_SPLIT, new float[]{0.28f, 0.78f});
+        DRAWN.put(PosterTheme.SPLIT_GRUNGE_PROFILE, new float[]{0.10f, 0.72f});
+        DRAWN.put(PosterTheme.MONOCHROME_FACEOFF, new float[]{0.08f, 0.655f});
+        DRAWN.put(PosterTheme.DIAGONAL_SIX_SLICE, new float[]{0.03f, 0.80f});
+        DRAWN.put(PosterTheme.WPAP_POP_ART, new float[]{0.125f, 0.82f});
+        DRAWN.put(PosterTheme.BROADCAST_CHEVRON, new float[]{0.10f, 0.67f});
+        DRAWN.put(PosterTheme.NEON_ENERGY_BEAM, new float[]{0.14f, 0.74f});
+        DRAWN.put(PosterTheme.BOKEH_TIERED_COLLAGE, new float[]{0.03f, 0.73f});
+        DRAWN.put(PosterTheme.ARENA_SPOTLIGHT_DUEL, new float[]{0.13f, 0.74f});
+    }
+
+    /**
+     * Pure: where the card sits: a place of the screen the family chose for pop-ups (a corner) is kept; a place by the
+     * board (under it, above it, its banner, the far corner) and the lower third are the Classic pop-up's own, low in the
+     * middle.
+     */
+    public static String place(String kept, boolean boardTop) {
+        String p = PopUps.place(kept, boardTop);
+        return PopUps.BOTTOM_LEFT.equals(p) || PopUps.BOTTOM_RIGHT.equals(p) || PopUps.TOP_LEFT.equals(p) || PopUps.TOP_RIGHT.equals(p) ? p : PopUps.LOWER_THIRD;
     }
 
     /** Pure: the gap between the card and the board on a screen sh high. */
@@ -127,7 +200,7 @@ public final class PosterPops {
 
     /**
      * Pure: where a card pw by ph goes, {left, top}, on a screen sw by sh with the board at (bl, bt), bw by bh (bw or bh
-     * 0: no board): at the family's pop-up place (PopUps.place, for where the board is), inside the 5 % safe area, never
+     * 0: no board): at its place (place: low in the middle, or the family's corner), inside the 5 % safe area, never
      * over the board nor within gap of it: moved off it down or up (away from the board's own edge of the screen), else
      * to its side. Null when it cannot be put there at this size (fit tries it smaller).
      */
@@ -135,25 +208,9 @@ public final class PosterPops {
         int mx = Math.round(sw * PopUps.SAFE), my = Math.round(sh * PopUps.SAFE), g = gap(sh);
         if (pw <= 0 || ph <= 0 || pw > sw - 2 * mx || ph > sh - 2 * my) return null;
         boolean board = bw > 0 && bh > 0;
-        boolean top = !board || PopUps.boardAtTop(bt, bh, sh), boardLeft = !board || bl + bw / 2f < sw / 2f;
+        boolean top = !board || PopUps.boardAtTop(bt, bh, sh);
         int x, y;
-        switch (PopUps.place(kept, top)) {
-            case PopUps.UNDER:
-                x = boardLeft ? bl : bl + bw - pw;
-                y = bt + bh + g;
-                break;
-            case PopUps.ABOVE:
-                x = boardLeft ? bl : bl + bw - pw;
-                y = bt - g - ph;
-                break;
-            case PopUps.BANNER:
-                x = (sw - pw) / 2;
-                y = my;
-                break;
-            case PopUps.CORNER:
-                x = boardLeft ? sw - mx - pw : mx;
-                y = top ? sh - my - ph : my;
-                break;
+        switch (place(kept, top)) {
             case PopUps.BOTTOM_LEFT: x = mx; y = sh - my - ph; break;
             case PopUps.BOTTOM_RIGHT: x = sw - mx - pw; y = sh - my - ph; break;
             case PopUps.TOP_LEFT: x = mx; y = my; break;
@@ -203,6 +260,15 @@ public final class PosterPops {
         public String main = "", brief = "";
         /** Beside the chip: a goal's scorer and minute, else the competition. */
         public String sub = "";
+        /** On the bar's plate: the score ("2–1"), "v" before it is known; and each side's code, lettered where its crest cannot be had. */
+        public String mid = "v", home = "", away = "";
+        /** A goal's: its tab carries the scorer. */
+        public boolean goal;
+
+        /** Pure: the tab's words: the moment, a goal's with its scorer and minute after it. */
+        public String tab() {
+            return goal && !sub.isEmpty() ? chip + "  " + sub : chip;
+        }
     }
 
     /**
@@ -220,6 +286,10 @@ public final class PosterPops {
         w.main = (hn.isEmpty() ? hc : hn) + between + (an.isEmpty() ? ac : an);
         // a side with no code of its own: its three letters, as its kit's tag has them
         w.brief = (hc.isEmpty() ? BroadcastData.shortOf("", hn) : hc) + between + (ac.isEmpty() ? BroadcastData.shortOf("", an) : ac);
+        w.home = hc.isEmpty() ? BroadcastData.shortOf("", hn) : hc;
+        w.away = ac.isEmpty() ? BroadcastData.shortOf("", an) : ac;
+        w.mid = kickoff ? "v" : home + " – " + away;
+        w.goal = p.goal;
         w.chip = p.goal ? "GOAL" : p.headline;
         w.sub = p.goal ? LivePopUpPlates.scorerLine(scorer, mark, minute) : clean(compName);
         return w;
@@ -231,26 +301,34 @@ public final class PosterPops {
 
     // ---- the card (off the main thread) ---------------------------------------------------------------------------------
 
-    /** The least the line beside the chip is shrunk to on a narrow card (then cut, an ellipsis at its end). */
-    static final float SUB_LEAST = 0.74f;
-    /** The names are kept while they fit at this much of their size (else the codes); the least the line is shrunk to. */
-    static final float NAMES_LEAST = 0.78f, MAIN_LEAST = 0.5f;
-    /** A line shrunk to its room is lettered a hair under it, so that rounding never cuts it. */
-    static final float SNUG = 0.985f;
-    /** The card's ground and its lettering: the app's dark glass, white, the chip in the accent handed in. */
-    static final int GROUND = 0xFF0E1222, INK = 0xFFFFFFFF, SOFT = 0xE6FFFFFF, RIM = 0x59FFFFFF, CHIP_INK = 0xFF0E1222;
+    /** A line shrunk to its room is lettered a hair under it, so that rounding never cuts it; the least the tab's is shrunk to (then cut). */
+    static final float SNUG = 0.985f, TAB_LEAST = 0.72f;
+    /** The card's ground, its lettering, the plate and its digits, the line over the bar, the crests' soft edge and the sheen. */
+    static final int GROUND = 0xFF0E1222, INK = 0xFFFFFFFF, PLATE = 0xFFFFFFFF, DIGITS = 0xFF081442, LINE = 0xFFE2162A, RIM = 0x33FFFFFF;
+    static final int EDGE_ALPHA = 190, SHEEN_ALPHA = 16;
+    /** The bar's parts against its height: the line over it, the plate's half width and half height, the crests, the tab's height and how far it stands over the picture. */
+    static final float LINE_H = 0.055f, PLATE_HALF_W = 0.72f, PLATE_HALF_H = 0.326f, CREST = 0.80f, TAB_H = 0.35f, TAB_OVER = 0.33f;
+    /** The bar's colours where the competition's are not handed in: the app's royal blue, light to deep. */
+    static final int[] BLUE = {0xFF1038A8, 0xFF081442};
+
+    /** The card without crests in the app's blue (the codes lettered in their places): the tests' and a try's with nothing known. */
+    public static Bitmap compose(Context c, Bitmap picture, Words w, int cw, int ch, int band, int accent) {
+        return compose(c, picture, w, null, null, null, cw, ch, band);
+    }
 
     /**
-     * The card as a bitmap cw by ch: the picture whole in its top (scaled to the card's width, never cut), the band (its
-     * bottom `band` px) with the two sides and the score lettered large, the moment's chip and its line under them;
-     * rounded, a thin rim. Off the main thread (a copy of the picture and a few lines: nothing fetched or decoded). Null
-     * when it cannot be made.
+     * The card as a bitmap cw by ch: the picture filling its top edge to edge (the cut made for it: nothing of it
+     * stretched), the bar (its bottom `band` px) in the competition's two shades (shades: light then deep; null the
+     * app's blue) with each side's crest clear on it (a soft white edge behind, so a dark crest stands off a deep bar;
+     * its code lettered where the crest cannot be had), the score on the plate between them, and the moment on a tab
+     * over the picture's foot; rounded. Off the main thread (a copy of the picture and a few lines: nothing fetched or
+     * decoded here). Null when it cannot be made.
      */
-    public static Bitmap compose(Context c, Bitmap picture, Words w, int cw, int ch, int band, int accent) {
+    public static Bitmap compose(Context c, Bitmap picture, Words w, Bitmap homeCrest, Bitmap awayCrest, int[] shades, int cw, int ch, int band) {
         if (picture == null || picture.isRecycled() || w == null || cw <= 0 || ch <= band || band <= 0) return null;
         Bitmap out = Bitmap.createBitmap(cw, ch, Bitmap.Config.ARGB_8888);
         try {
-            draw(c, new Canvas(out), picture, w, cw, ch, band, accent);
+            draw(c, new Canvas(out), picture, w, homeCrest, awayCrest, shades == null || shades.length < 2 ? BLUE : shades, cw, ch, band);
             return out;
         } catch (RuntimeException e) {
             // the picture let go under it (another game, another style, at this very moment): no card
@@ -259,55 +337,88 @@ public final class PosterPops {
         }
     }
 
-    private static void draw(Context c, Canvas cv, Bitmap picture, Words w, int cw, int ch, int band, int accent) {
-        float rad = Math.min(cw, ch) * 0.05f;
-        RectF all = new RectF(0, 0, cw, ch);
+    /** A side's crest for the bar, read large through the app's picture cache (off the main thread); null when it has none or it cannot be had. */
+    public static Bitmap crest(Context c, String url) {
+        try {
+            return url == null || url.isEmpty() ? null : PlayerFaces.picture(c, url, LivePopUps.CREST_PX);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Pure: the card's corners, for a bar `band` high. */
+    public static float radius(int band) {
+        return band * 0.2f;
+    }
+
+    private static void draw(Context c, Canvas cv, Bitmap picture, Words w, Bitmap homeCrest, Bitmap awayCrest, int[] shades, int cw, int ch, int band) {
+        float rad = radius(band);
         Path round = new Path();
-        round.addRoundRect(all, rad, rad, Path.Direction.CW);
+        round.addRoundRect(new RectF(0, 0, cw, ch), rad, rad, Path.Direction.CW);
         cv.save();
         cv.clipPath(round);
         cv.drawColor(GROUND);
-        // the picture whole: its own shape kept (the card was sized to it), middled if a pixel or two out
+        // the picture, edge to edge: covering its room (made to this shape: a pixel or two over at most), middled
         int ph = ch - band;
-        float s = Math.min(cw / (float) picture.getWidth(), ph / (float) picture.getHeight());
+        float s = Math.max(cw / (float) picture.getWidth(), ph / (float) picture.getHeight());
         float dw = picture.getWidth() * s, dh = picture.getHeight() * s;
-        RectF dst = new RectF((cw - dw) / 2f, (ph - dh) / 2f, (cw + dw) / 2f, (ph + dh) / 2f);
-        cv.drawBitmap(picture, null, dst, new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
-        // the band: the two sides and the score, as large as its width takes; then the chip and its line
-        Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
-        line.setColor(0x33FFFFFF);
-        cv.drawRect(0, ph, cw, ph + Math.max(1f, band * 0.012f), line);
-        Typeface bold = Lexend.at(c, Lexend.BOLD), semi = Lexend.at(c, Lexend.SEMIBOLD);
-        float pad = band * 0.2f, room = cw - 2f * pad;
-        TextPaint big = text(bold, band * 0.36f, INK);
-        big.setTextAlign(Paint.Align.CENTER);
-        // the names where they fit, a little smaller if that is all it takes; else the codes; either lettered smaller
-        // still on a narrow card, and only then cut (the score is what the line is there for)
-        float full = big.getTextSize(), wide = big.measureText(w.main);
-        String main = w.main;
-        if (wide > room && wide * NAMES_LEAST > room && !w.brief.isEmpty()) main = w.brief;
-        float need = big.measureText(main);
-        if (need > room && need > 0f) big.setTextSize(Math.max(full * MAIN_LEAST, full * SNUG * room / need));
-        cv.drawText(fit(big, main, room), cw / 2f, ph + band * 0.47f, big);
-        TextPaint chipP = text(bold, band * 0.17f, CHIP_INK), subP = text(semi, band * 0.2f, SOFT);
-        chipP.setLetterSpacing(0.06f);
-        float chipPad = band * 0.1f, chipW = w.chip.isEmpty() ? 0f : chipP.measureText(w.chip) + 2f * chipPad, between = w.chip.isEmpty() ? 0f : band * 0.1f;
-        // the line beside the chip (the scorer, the competition): lettered a little smaller on a narrow card before it is cut
-        float subRoom = room - chipW - between, subNeed = subP.measureText(w.sub == null ? "" : w.sub);
-        if (subNeed > subRoom && subRoom > 0f) subP.setTextSize(subP.getTextSize() * Math.max(SUB_LEAST, SNUG * subRoom / subNeed));
-        String sub = fit(subP, w.sub, subRoom);
-        float subW = subP.measureText(sub), total = chipW + (sub.isEmpty() ? 0f : between + subW);
-        float x = (cw - total) / 2f, base = ph + band * 0.8f, chipH = band * 0.27f;
-        if (chipW > 0f) {
-            Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-            fill.setColor(accent);
-            // middled on the line beside it (about its small letters' height)
-            float mid = base - subP.getTextSize() * 0.34f;
-            RectF chip = new RectF(x, mid - chipH / 2f, x + chipW, mid + chipH / 2f);
-            cv.drawRoundRect(chip, chipH / 2f, chipH / 2f, fill);
-            cv.drawText(w.chip, x + chipPad, mid + chipP.getTextSize() * 0.36f, chipP);
+        cv.save();
+        cv.clipRect(0, 0, cw, ph);
+        cv.drawBitmap(picture, null, new RectF((cw - dw) / 2f, (ph - dh) / 2f, (cw + dw) / 2f, (ph + dh) / 2f), new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
+        cv.restore();
+        // the bar: the competition's shades top to bottom, a slanted sheen across it, a line over it
+        Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        fill.setShader(new LinearGradient(0, ph, 0, ch, shades[0] | 0xFF000000, shades[1] | 0xFF000000, Shader.TileMode.CLAMP));
+        cv.drawRect(0, ph, cw, ch, fill);
+        fill.setShader(null);
+        fill.setColor(INK);
+        fill.setAlpha(SHEEN_ALPHA);
+        cv.save();
+        cv.clipRect(0, ph, cw, ch);
+        Path streak = new Path();
+        for (float x = -band; x < cw + band; x += band * 0.5f) {
+            streak.rewind();
+            streak.moveTo(x, ch);
+            streak.lineTo(x + band * 0.22f, ch);
+            streak.lineTo(x + band * 0.92f, ph);
+            streak.lineTo(x + band * 0.7f, ph);
+            streak.close();
+            cv.drawPath(streak, fill);
         }
-        if (!sub.isEmpty()) cv.drawText(sub, x + chipW + between, base, subP);
+        cv.restore();
+        float lineH = Math.max(2f, band * LINE_H), cy = ph + lineH + (band - lineH) / 2f, cx = cw / 2f;
+        fill.setColor(LINE);
+        cv.drawRect(0, ph, cw, ph + lineH, fill);
+        // the score on its plate, no wider than the card leaves between two crests
+        Typeface bold = Lexend.at(c, Lexend.BOLD), semi = Lexend.at(c, Lexend.SEMIBOLD);
+        float crest = band * CREST, half = Math.min(band * PLATE_HALF_W, cw / 2f - crest - band * 0.2f), halfH = band * PLATE_HALF_H;
+        if (half > band * 0.3f) {
+            fill.setColor(PLATE);
+            cv.drawRoundRect(new RectF(cx - half, cy - halfH, cx + half, cy + halfH), band * 0.09f, band * 0.09f, fill);
+            TextPaint mid = text(bold, band * 0.5f, DIGITS);
+            mid.setTextAlign(Paint.Align.CENTER);
+            float room = 2f * half - band * 0.16f, need = mid.measureText(w.mid);
+            if (need > room && need > 0f) mid.setTextSize(mid.getTextSize() * SNUG * room / need);
+            cv.drawText(w.mid, cx, cy - (mid.ascent() + mid.descent()) / 2f, mid);
+        }
+        // each side's crest in the middle of its half of the bar, clear on it
+        float lx = (cx - Math.max(half, 0f)) / 2f;
+        side(c, cv, homeCrest, w.home, lx, cy, crest, bold, band);
+        side(c, cv, awayCrest, w.away, cw - lx, cy, crest, bold, band);
+        // the moment on its tab, over the picture's foot
+        String tab = w.tab();
+        if (!tab.isEmpty()) {
+            TextPaint tp = text(semi, band * 0.21f, INK);
+            tp.setLetterSpacing(0.04f);
+            float pad = band * 0.17f, room = cw - 2f * band * 0.3f - 2f * pad, need = tp.measureText(tab);
+            if (need > room && room > 0f) tp.setTextSize(tp.getTextSize() * Math.max(TAB_LEAST, SNUG * room / need));
+            String say = fit(tp, tab, room);
+            float tw = tp.measureText(say) + 2f * pad, top = ph - band * TAB_OVER, tr = band * 0.065f;
+            fill.setColor(shades[1] | 0xFF000000);
+            cv.drawRoundRect(new RectF(cx - tw / 2f, top, cx + tw / 2f, top + band * TAB_H), tr, tr, fill);
+            tp.setTextAlign(Paint.Align.CENTER);
+            cv.drawText(say, cx, top + band * TAB_H / 2f - (tp.ascent() + tp.descent()) / 2f, tp);
+        }
         cv.restore();
         Paint rim = new Paint(Paint.ANTI_ALIAS_FLAG);
         rim.setStyle(Paint.Style.STROKE);
@@ -315,6 +426,55 @@ public final class PosterPops {
         rim.setStrokeWidth(rw);
         rim.setColor(RIM);
         cv.drawRoundRect(new RectF(rw / 2f, rw / 2f, cw - rw / 2f, ch - rw / 2f), rad, rad, rim);
+    }
+
+    /** A side on the bar: its crest (its drawn part, not its empty margin) with a soft white edge behind it; its code where there is no crest. */
+    private static void side(Context c, Canvas cv, Bitmap crest, String code, float cx, float cy, float size, Typeface bold, int band) {
+        if (crest == null || crest.isRecycled() || crest.getWidth() <= 0 || crest.getHeight() <= 0) {
+            if (code == null || code.isEmpty()) return;
+            TextPaint tp = text(bold, band * 0.44f, INK);
+            tp.setTextAlign(Paint.Align.CENTER);
+            cv.drawText(code, cx, cy - (tp.ascent() + tp.descent()) / 2f, tp);
+            return;
+        }
+        Rect src = drawn(crest);
+        float k = size / Math.max(src.width(), src.height()), w = src.width() * k, h = src.height() * k;
+        RectF dst = new RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
+        try {
+            Paint blur = new Paint(Paint.ANTI_ALIAS_FLAG);
+            blur.setMaskFilter(new BlurMaskFilter(Math.max(1f, Math.max(crest.getWidth(), crest.getHeight()) * 0.03f), BlurMaskFilter.Blur.NORMAL));
+            int[] off = new int[2];
+            Bitmap edge = crest.extractAlpha(blur, off);
+            if (edge != null) {
+                Paint white = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+                white.setColor(INK);
+                white.setAlpha(EDGE_ALPHA);
+                float ex = dst.left + (off[0] - src.left) * k, ey = dst.top + (off[1] - src.top) * k;
+                cv.drawBitmap(edge, null, new RectF(ex, ey, ex + edge.getWidth() * k, ey + edge.getHeight() * k), white);
+                edge.recycle();
+            }
+        } catch (RuntimeException ignored) {
+            // no soft edge: the crest alone
+        }
+        cv.drawBitmap(crest, src, dst, new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG));
+    }
+
+    /** The part of a crest that is drawn (its rows and columns that are not see-through), read on a coarse grid; all of it when it has no see-through margin. */
+    static Rect drawn(Bitmap b) {
+        int w = b.getWidth(), h = b.getHeight(), step = Math.max(1, Math.max(w, h) / 96);
+        if (!b.hasAlpha()) return new Rect(0, 0, w, h);
+        int l = w, t = h, r = -1, bo = -1;
+        for (int y = 0; y < h; y += step) {
+            for (int x = 0; x < w; x += step) {
+                if ((b.getPixel(x, y) >>> 24) < 24) continue;
+                if (x < l) l = x;
+                if (x > r) r = x;
+                if (y < t) t = y;
+                if (y > bo) bo = y;
+            }
+        }
+        if (r < l || bo < t) return new Rect(0, 0, w, h);
+        return new Rect(Math.max(0, l - step), Math.max(0, t - step), Math.min(w, r + step + 1), Math.min(h, bo + step + 1));
     }
 
     private static TextPaint text(Typeface t, float size, int colour) {
@@ -362,6 +522,46 @@ public final class PosterPops {
         }
     }
 
+    /** A picture's rows from cut[0] to cut[1] of its height, its whole width, as a bitmap pw by ph (covering it: nothing stretched). */
+    static Bitmap slice(Bitmap from, float[] cut, int pw, int ph) {
+        if (from == null || from.isRecycled() || pw <= 0 || ph <= 0) return null;
+        int fw = from.getWidth(), fh = from.getHeight();
+        float top = fh * cut[0], rows = Math.max(1f, fh * (cut[1] - cut[0]));
+        // the same shape out as in: a little off each side, or off the foot, never a stretch
+        float want = pw / (float) ph, have = fw / rows, x0 = 0f, cols = fw;
+        if (have > want) {
+            cols = rows * want;
+            x0 = (fw - cols) / 2f;
+        } else if (have < want) {
+            rows = fw / want;
+        }
+        Bitmap out = Bitmap.createBitmap(pw, ph, Bitmap.Config.ARGB_8888);
+        new Canvas(out).drawBitmap(from, new Rect(Math.round(x0), Math.round(top), Math.round(x0 + cols), Math.round(top + rows)), new RectF(0, 0, pw, ph),
+                new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
+        return out;
+    }
+
+    /** Pure: how a look's card comes in (LivePopUpView's motions): the look's name as a Still has it. */
+    public static int motion(String look) {
+        if (FixturePosters.POSTER.equals(look)) return LivePopUpView.STRIPS;
+        PosterTheme t = PosterLooks.theme(look);
+        if (t == null) return LivePopUpView.RISE;
+        switch (t) {
+            case EDITORIAL_CHESTERFIELD: return LivePopUpView.RISE;
+            case SPLIT_PANEL_CHIAROSCURO:
+            case WPAP_POP_ART: return LivePopUpView.STRIPS;
+            case MATCHDAY_GLOW_SPLIT:
+            case BROADCAST_CHEVRON:
+            case NEON_ENERGY_BEAM: return LivePopUpView.MEET;
+            case SPLIT_GRUNGE_PROFILE: return LivePopUpView.SLAM;
+            case DIAGONAL_SIX_SLICE: return LivePopUpView.SLICES;
+            case MONOCHROME_FACEOFF:
+            case BOKEH_TIERED_COLLAGE:
+            case ARENA_SPOTLIGHT_DUEL: return LivePopUpView.FADE;
+            default: return LivePopUpView.RISE;
+        }
+    }
+
     /** The fixture poster's strips are drawn this far into their reveal: all in, nothing going yet. */
     static final long SETTLED_MS = 2_000L;
 
@@ -379,10 +579,25 @@ public final class PosterPops {
             MatchdayPoster.Data d = m.matchday;
             if (d != null && d.theme != null) {
                 boolean art = MatchdayPoster.fullArt(d) && d.plate != null && !d.plate.isRecycled();
-                float a = art ? d.plate.getWidth() / (float) Math.max(1, d.plate.getHeight()) : d.theme.aspectW / (float) d.theme.aspectH;
-                int[] s = size(a, sw, sh, scale, phone);
+                float whole = art ? d.plate.getWidth() / (float) Math.max(1, d.plate.getHeight()) : d.theme.aspectW / (float) d.theme.aspectH;
+                float[] cut = cut(d.theme, art, d.drawn);
+                float span = Math.max(0.05f, cut[1] - cut[0]);
+                int[] s = size(whole / span, sw, sh, scale, phone);
                 int pw = s[0], ph = s[1] - s[2];
-                Bitmap b = MatchdayPoster.make(c, d.theme, d, FixturePosters.PRE, -1, -1, pw, ph, ph);
+                Bitmap b;
+                if (art) {
+                    // the plate itself: the players in it, none of the poster's lettering
+                    b = slice(d.plate, cut, pw, ph);
+                } else {
+                    int full = Math.max(ph, Math.round(ph / span));
+                    Bitmap poster = MatchdayPoster.make(c, d.theme, d, FixturePosters.PRE, -1, -1, pw, full, full);
+                    if (poster == null) return null;
+                    try {
+                        b = slice(poster, cut, pw, ph);
+                    } finally {
+                        poster.recycle();
+                    }
+                }
                 return b == null ? null : new Still(b, in.gameId, PosterLooks.name(d.theme));
             }
             // the fixture poster's four strips: its own frame, drawn once all of it is in

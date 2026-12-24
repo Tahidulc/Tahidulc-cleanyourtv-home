@@ -2712,6 +2712,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
 
     /** The game's poster as a pop-up card's picture, made ahead (popTick) while a poster style is the pop-up style. */
     private final com.gathin.broadcast.PosterPops.Run pops;
+    /** The card poster being made or up: its look's way in (LivePopUpView's motions) and its bar's height, px. */
+    private int posterMotion, posterBand;
 
     /**
      * Each second: the picture of the game's poster made ahead for the pop-ups (from FixturePosters.BUILD_MS before
@@ -2755,13 +2757,17 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         Bitmap picture = s.picture;
         String id = g.id;
         boolean still = Motion.light();
-        int accent = Dark.ACCENT;
+        // the bar in the competition's colours (the app's blue where it has none), the card in its look's way
+        int[] shades = com.gathin.broadcast.BroadcastPop.shades(a.slug, a.compName);
+        posterMotion = com.gathin.broadcast.PosterPops.motion(s.look);
+        posterBand = box[4];
         plateMaking = true;
         plateMakingAt = SystemClock.uptimeMillis();
         Exec.io(() -> {
             Bitmap made = null;
             try {
-                made = com.gathin.broadcast.PosterPops.compose(c, picture, w, box[2], box[3], box[4], accent);
+                Bitmap[] crests = com.gathin.broadcast.LivePopUps.crests(c, a);
+                made = com.gathin.broadcast.PosterPops.compose(c, picture, w, crests[0], crests[1], shades, box[2], box[3], box[4]);
             } catch (RuntimeException | OutOfMemoryError e) {
                 Exec.trouble(e);
             }
@@ -2818,14 +2824,17 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         com.gathin.broadcast.LivePopUpView.Sound sound = in -> {
             if (!BoardPrefs.swishOn(c)) return;
             try {
-                Sfx.play(c, BoardPrefs.popSfx(c, false, in), 0f, popupGain(Sfx.level));
+                // a card poster's is the rush, in and out (the family: "the sound 'rush' for when they pop in and out")
+                String name = poster ? (in ? Sfx.RUSH_IN : Sfx.RUSH_OUT) : BoardPrefs.popSfx(c, false, in);
+                Sfx.play(c, name, 0f, popupGain(Sfx.level));
             } catch (RuntimeException e) {
                 Exec.trouble(e);
             }
         };
         com.gathin.broadcast.LivePopUpView[] made = new com.gathin.broadcast.LivePopUpView[1];
         made[0] = com.gathin.broadcast.LivePopUps.show(this, indexOfChild(card), got, kind, at[0], at[1], sw, sh,
-                com.gathin.broadcast.LivePopUpPlates.hold(kind), still, sound, () -> plateGone(made[0]));
+                com.gathin.broadcast.LivePopUpPlates.hold(kind), still, sound, () -> plateGone(made[0]),
+                poster ? posterMotion : com.gathin.broadcast.LivePopUpView.SPRING, poster ? posterBand : 0);
         plate = made[0];
         if ("restart".equals(kind)) goalPopsShown++;
     }
@@ -4754,8 +4763,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         String channel = ch == null || ch.name == null ? "" : ch.name, logoUrl = ch == null || ch.logo == null ? "" : ch.logo;
         boolean goal = "restart".equals(kind), still = Motion.light();
         int[] own = sampleScore(g, kind), other = goal ? new int[]{1, 0} : new int[]{0, 0};
-        int accent = Dark.ACCENT;
         int gen = tryStart(from, TRY_MOST_MS, this::tryPopEnd);
+        int[] tryMotion = {com.gathin.broadcast.LivePopUpView.RISE, 0};
         card.hold("Pop-up", "Making the poster…");
         com.gathin.broadcast.FixturePosters.worker().execute(() -> {
             Bitmap made = null;
@@ -4773,7 +4782,15 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                             example ? names[0] : g == null ? "" : full(g.homeName, g.home), example ? names[1] : g == null ? "" : full(g.awayName, g.away),
                             example || g == null ? "" : nz(g.home), example || g == null ? "" : nz(g.away), sc[0], sc[1],
                             goal ? TrySamples.SCORER : "", "", goal ? "67'" : "", example || g == null ? "" : boardComp(g));
-                    if (box != null) made = com.gathin.broadcast.PosterPops.compose(app, got.picture, w, box[2], box[3], box[4], accent);
+                    if (box != null) {
+                        String[] cr = shot.crests;
+                        if (!example && mine != null && cr[0].isEmpty() && cr[1].isEmpty()) cr = new String[]{nz(mine.match.homeCrestUrl), nz(mine.match.awayCrestUrl)};
+                        int[] shades = example || g == null ? null : com.gathin.broadcast.BroadcastPop.shades(nz(g.slug), boardComp(g));
+                        made = com.gathin.broadcast.PosterPops.compose(app, got.picture, w, com.gathin.broadcast.PosterPops.crest(app, cr[0]),
+                                com.gathin.broadcast.PosterPops.crest(app, cr[1]), shades, box[2], box[3], box[4]);
+                        tryMotion[0] = com.gathin.broadcast.PosterPops.motion(got.look);
+                        tryMotion[1] = box[4];
+                    }
                     got.recycle();
                 }
             } catch (RuntimeException | OutOfMemoryError e) {
@@ -4796,6 +4813,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                     tryNote = previewLine(say);
                     tryNoteLine = tryFrom;
                 }
+                posterMotion = tryMotion[0];
+                posterBand = tryMotion[1];
                 showPlate(card0, kind, still, true);
                 tryWatchPop(gen, SystemClock.uptimeMillis());
             });
@@ -7124,6 +7143,8 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
     private static final class PosterShot {
         com.gathin.broadcast.PosterPops.Still still;
         String[] names, note;
+        /** The two sides' crests (their addresses), and their competition (its slug, its name), for the card's bar. */
+        String[] crests = {"", ""}, comp = {"", ""};
     }
 
     /**
@@ -7152,6 +7173,7 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
             if (free || look.equals(st.look)) {
                 out.still = st;
                 out.names = t.example() ? com.gathin.broadcast.PosterPreviews.names(t) : null;
+                out.crests = new String[]{nz(in.match.homeCrestUrl), nz(in.match.awayCrestUrl)};
                 break;
             }
             // the match's own in the next look: kept in hand, shown if no picture in the look chosen is found

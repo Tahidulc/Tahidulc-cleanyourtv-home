@@ -102,10 +102,25 @@ public class PosterPopsPreviewTest {
         return b;
     }
 
+    /** A side's crest for a preview: the file named as its address ends, in the previews' own "crests-in" folder (none there: its code is lettered). */
+    private static Bitmap crest(String url) {
+        String o = System.getProperty("preview.out", "");
+        if (o.isEmpty() || url == null || url.isEmpty()) return null;
+        File f = new File(new File(o, "crests-in"), url.substring(url.lastIndexOf('/') + 1));
+        return f.isFile() ? android.graphics.BitmapFactory.decodeFile(f.getPath()) : null;
+    }
+
+    /** The card as the apps make it: the picture, the moment's words, the two crests, the competition's shades. */
+    private static Bitmap card(Context c, PosterPops.Still st, String kind, FixturePosters.Inputs in, int w, int h, int band) {
+        return PosterPops.compose(c, st.picture, words(kind, in), crest(in.match.homeCrestUrl), crest(in.match.awayCrestUrl),
+                BroadcastPop.shades("", "Premier League"), w, h, band);
+    }
+
     private static PosterPops.Words words(String kind, FixturePosters.Inputs in) {
         BroadcastData.Match m = in.match;
         boolean goal = "restart".equals(kind);
-        return PosterPops.words(kind, m.homeName, m.awayName, m.homeShort, m.awayShort, goal ? 2 : 0, goal ? 1 : 0,
+        boolean score = goal || "full".equals(kind) || "second".equals(kind);
+        return PosterPops.words(kind, m.homeName, m.awayName, m.homeShort, m.awayShort, score ? 2 : 0, score ? 1 : 0,
                 goal ? TrySamples.SCORER : "", "", goal ? "67'" : "", "UEFA Champions League");
     }
 
@@ -133,8 +148,8 @@ public class PosterPopsPreviewTest {
         for (String[] shot : shots) {
             int[] f = PosterPops.fit(shot[0], s.aspect(), sw, sh, BOARD[0], BOARD[1], BOARD[2], BOARD[3], 1f, false);
             assertNotNull(shot[0], f);
-            Bitmap card = PosterPops.compose(c, s.picture, words(shot[1], in), f[2], f[3], f[4], ACCENT);
-            boolean classic = !PopUps.LOWER_THIRD.equals(shot[0]);
+            Bitmap card = card(c, s, shot[1], in, f[2], f[3], f[4]);
+            boolean classic = true;
             Bitmap fr = frame(sw, sh, BOARD, classic, "Studio sofa poster, " + shot[1] + ", place " + shot[0] + ", size 1.5x: " + f[2] + " x " + f[3]);
             new Canvas(fr).drawBitmap(card, f[0], f[1], null);
             save(fr, new File(out, "tv-sofa-" + shot[1] + "-" + shot[0] + ".png"));
@@ -155,7 +170,7 @@ public class PosterPopsPreviewTest {
             PosterPops.Still st = PosterPops.make(c, in, world, sw, sh, scale, false);
             assertNotNull(size, st);
             int[] box = PosterPops.size(st.aspect(), sw, sh, scale, false);
-            Bitmap card = PosterPops.compose(c, st.picture, words("restart", in), box[0], box[1], box[2], ACCENT);
+            Bitmap card = card(c, st, "restart", in, box[0], box[1], box[2]);
             cv.drawBitmap(card, x, sh - 54 - box[1], null);
             cv.drawText("Pop-up size " + PopUps.sizeWords(size) + ": " + box[0] + " x " + box[1], x, sh - 54 - box[1] - 16, t);
             x += box[0] + 120;
@@ -165,13 +180,12 @@ public class PosterPopsPreviewTest {
         save(fr, new File(out, "tv-sofa-sizes.png"));
         fr.recycle();
 
-        // every look the pack has artwork for: its kick-off card and its goal card
-        // (a sheet, not a frame: the cards at the middle size, in two rows)
-        fr = frame(sw, 1560, new int[]{0, 0, 0, 0}, false, null);
+        // every look the pack has artwork for: its kick-off, goal and full-time cards in a row, at the middle size
+        fr = frame(2400, 3700, new int[]{0, 0, 0, 0}, false, null);
         cv = new Canvas(fr);
-        t.setTextSize(22);
-        x = 60;
-        int y = 60, row = 0, n = 0;
+        t.setTextSize(26);
+        int y = 70;
+        List<Object[]> made = new ArrayList<>();
         for (PosterTheme theme : PosterTheme.values()) {
             List<PosterPreviews.Try> ex = PosterPreviews.examples(m, theme, now);
             if (ex.isEmpty()) continue;
@@ -180,20 +194,50 @@ public class PosterPopsPreviewTest {
             PosterPops.Still st = PosterPops.make(c, ti, world, sw, sh, 1f, false);
             if (st == null) continue;
             int[] box = PosterPops.size(st.aspect(), sw, sh, 1f, false);
-            if (x + box[0] > sw - 60) {
-                x = 60;
-                y += row + 70;
-                row = 0;
+            cv.drawText(PosterPops.words(PosterPops.PREFIX + PosterLooks.name(theme)) + ": " + box[0] + " x " + box[1], 40, y - 16, t);
+            x = 40;
+            for (String kind : new String[]{"kickoff", "restart", "full"}) {
+                Bitmap card = card(c, st, kind, ti, box[0], box[1], box[2]);
+                cv.drawBitmap(card, x, y, null);
+                x += box[0] + 30;
+                card.recycle();
             }
-            Bitmap card = PosterPops.compose(c, st.picture, words(n++ % 2 == 0 ? "kickoff" : "restart", ti), box[0], box[1], box[2], ACCENT);
-            cv.drawBitmap(card, x, y, null);
-            cv.drawText(PosterPops.words(PosterPops.PREFIX + PosterLooks.name(theme)), x, y - 14, t);
-            x += box[0] + 60;
-            row = Math.max(row, box[1]);
-            card.recycle();
-            st.recycle();
+            y += box[1] + 80;
+            made.add(new Object[]{theme, ti, st, box});
         }
         save(fr, new File(out, "tv-looks.png"));
+        fr.recycle();
+
+        // each look's way in: the card a fifth, two fifths, three fifths, four fifths of the way, and there
+        float[] steps = {0.2f, 0.4f, 0.6f, 0.8f, 1f};
+        fr = frame(2400, 3700, new int[]{0, 0, 0, 0}, false, null);
+        cv = new Canvas(fr);
+        y = 70;
+        for (Object[] o : made) {
+            PosterTheme theme = (PosterTheme) o[0];
+            FixturePosters.Inputs ti = (FixturePosters.Inputs) o[1];
+            PosterPops.Still st = (PosterPops.Still) o[2];
+            int[] box = (int[]) o[3];
+            float k = Math.min(1f, (2400 - 40 - 20 * steps.length) / (float) (steps.length * box[0]));
+            cv.drawText(PosterPops.words(PosterPops.PREFIX + PosterLooks.name(theme)) + ": its way in", 40, y - 16, t);
+            LivePopUpView v = new LivePopUpView(c);
+            v.setLayoutParams(new android.widget.FrameLayout.LayoutParams(box[0], box[1]));
+            v.layout(0, 0, box[0], box[1]);
+            v.motion(PosterPops.motion(st.look), box[2]);
+            v.show("full", card(c, st, "full", ti, box[0], box[1], box[2]), 60_000L, false, 0f, 0f, null, null);
+            for (int i = 0; i < steps.length; i++) {
+                v.at(steps[i]);
+                cv.save();
+                cv.translate(40 + i * (box[0] * k + 20), y);
+                cv.scale(k, k);
+                v.draw(cv);
+                cv.restore();
+            }
+            v.stop();
+            y += Math.round(box[1] * k) + 80;
+            st.recycle();
+        }
+        save(fr, new File(out, "tv-motion.png"));
         fr.recycle();
 
         // a phone, held sideways: a taller share of a smaller picture
@@ -204,7 +248,7 @@ public class PosterPopsPreviewTest {
         for (String[] shot : new String[][]{{PopUps.BOTTOM_RIGHT, "restart"}, {PopUps.UNDER, "kickoff"}}) {
             int[] f = PosterPops.fit(shot[0], ps.aspect(), pw, ph, pb[0], pb[1], pb[2], pb[3], 1f, true);
             assertNotNull(f);
-            Bitmap card = PosterPops.compose(c, ps.picture, words(shot[1], in), f[2], f[3], f[4], ACCENT);
+            Bitmap card = card(c, ps, shot[1], in, f[2], f[3], f[4]);
             Bitmap pf = frame(pw, ph, pb, false, "Phone: studio sofa poster, " + shot[1] + ", place " + shot[0] + ": " + f[2] + " x " + f[3]);
             new Canvas(pf).drawBitmap(card, f[0], f[1], null);
             save(pf, new File(out, "phone-sofa-" + shot[1] + "-" + shot[0] + ".png"));
