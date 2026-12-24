@@ -47,6 +47,8 @@ final class GamePickerSheet {
         List<Game> games = new ArrayList<>();
         Panel p = new Panel(c, games, own, pinned, row -> {
             if (d[0] != null) d[0].dismiss();
+            // One from a competition not read all day: followed from now, so the board reads it as any other game.
+            if (row.kind == GamePick.GAME && row.game != null) com.gathin.tvhomephone.sports.Espn.follow(row.game.slug);
             if (row.kind == GamePick.GAME) o.hand(row.game, false);
             else o.hand(null, false);
         });
@@ -54,7 +56,9 @@ final class GamePickerSheet {
         App.io.execute(() -> {
             List<Game> got = new ArrayList<>();
             try {
+                // Every game of the day, in every competition the scores have: those read all day first, then the rest.
                 got.addAll(OnAir.today(60_000L));
+                got.addAll(OnAir.world(new ArrayList<>(got), 3 * 60_000L));
             } catch (RuntimeException ignored) {
                 // the list says there are none
             }

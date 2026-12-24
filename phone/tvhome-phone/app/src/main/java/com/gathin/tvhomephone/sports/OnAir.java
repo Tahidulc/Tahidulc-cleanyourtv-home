@@ -40,8 +40,65 @@ public final class OnAir {
             for (String[] l : Espn.LEAGUES) {
                 for (Game g : Espn.scoreboard(l[0], day, freshMs)) if (g.id == null || ids.add(g.id)) out.add(g);
             }
+            // The competitions followed for a game found in the day's whole list (Espn.follow): read as the rest are.
+            for (String slug : Espn.followed()) {
+                for (Game g : Espn.scoreboard(slug, day, freshMs)) if (g.id == null || ids.add(g.id)) out.add(g);
+            }
         }
         return out;
+    }
+
+    /**
+     * Every football game on now or today in every competition the scores have, beyond those today() reads: the day's
+     * whole list (Espn.world), without the games already in known. For the game a channel shows that no competition
+     * followed has, and for Choose a game's list. About a megabyte a day read: off the main thread, and only where it
+     * can help.
+     */
+    public static List<Game> world(List<Game> known, long freshMs) {
+        List<Game> out = new ArrayList<>();
+        java.util.Set<String> ids = new HashSet<>();
+        if (known != null) for (Game g : known) if (g != null && g.id != null) ids.add(g.id);
+        for (LocalDate day : days(System.currentTimeMillis(), ZoneId.systemDefault(), java.time.LocalTime.now().getHour() < 4)) {
+            for (Game g : Espn.world(day, freshMs)) {
+                if (g == null || g.id == null || !ids.add(g.id)) continue;
+                out.add(g);
+            }
+        }
+        return out;
+    }
+
+    /** How long after its kick-off a game in the day's whole list may still be on (extra time, a late start). */
+    public static final long WORLD_ON_MS = 170 * 60_000L;
+
+    /**
+     * Pure: the games of the day's whole list that can be on a channel at when: not over, and live or kicking off from
+     * within soon of now to WORLD_ON_MS ago (the list is read every few minutes: a game's own state may be behind).
+     */
+    public static List<Game> onNow(List<Game> games, long when, long soon) {
+        List<Game> out = new ArrayList<>();
+        if (games == null) return out;
+        for (Game g : games) {
+            if (g == null || g.id == null || g.state == Game.POST) continue;
+            if (g.state == Game.LIVE || (g.kickoff > 0 && g.kickoff - when <= soon && when - g.kickoff <= WORLD_ON_MS)) out.add(g);
+        }
+        return out;
+    }
+
+    /**
+     * Pure: the one game of the competition a live programme names when it names no clubs ("Live: EFL League One"),
+     * its kick-off in the programme's time; null when the title names none, is a review or another sport, or two of
+     * the competition's games are on (not guessed).
+     */
+    public static Game liveCompetitionGame(String title, long start, long stop, List<Game> games) {
+        String comp = com.gathin.broadcast.WorldLeagues.liveCompetition(clean(title));
+        if (comp == null || games == null) return null;
+        Game one = null;
+        for (Game g : games) {
+            if (g == null || !comp.equals(g.slug) || !inTime(g, start, stop)) continue;
+            if (one != null) return null;
+            one = g;
+        }
+        return one;
     }
 
     /**

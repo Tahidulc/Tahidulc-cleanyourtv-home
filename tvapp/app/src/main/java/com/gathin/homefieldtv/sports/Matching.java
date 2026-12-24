@@ -220,6 +220,15 @@ public final class Matching {
         why.append("name: names no game's two clubs\n");
         Guide.Schedule s = lib == null ? null : lib.schedule(ch.key);
         int at = s == null ? -1 : s.at(when);
+        if (at < 0 && lib != null) {
+            // The same channel in another quality or another playlist, with a programme on now: its guide read for this one.
+            Object[] other = siblingGuide(lib, ch, when);
+            if (other != null) {
+                s = (Guide.Schedule) other[0];
+                at = (Integer) other[1];
+                why.append("guide: none here; read from \"").append(((Channel) other[2]).name).append("\"\n");
+            }
+        }
         String title = "", desc = "";
         if (s == null) why.append("guide: none for this channel (not in the guide, or the guide not read yet)\n");
         else if (at < 0) why.append("guide: nothing on now\n");
@@ -240,6 +249,23 @@ public final class Matching {
                     why.append("found by the clubs' names in the guide\n");
                     return g;
                 }
+            }
+            // No clubs named, but a competition is, live ("Live: EFL League One"), and one game of it is on in the
+            // programme's time: that game. Two of them on: not guessed.
+            String comp = com.gathin.broadcast.WorldLeagues.liveCompetition(OnAir.clean(title));
+            if (comp != null) {
+                Game one = null;
+                int n = 0;
+                for (Game g : games) {
+                    if (!comp.equals(g.slug) || !OnAir.inTime(g, s.start[at], s.stop[at])) continue;
+                    one = g;
+                    n++;
+                }
+                if (n == 1) {
+                    why.append("found by the competition the guide names live (").append(comp).append("), its one game on\n");
+                    return one;
+                }
+                why.append("competition named live: ").append(comp).append(", ").append(n).append(" of its games on\n");
             }
             for (Game g : games) {
                 String no = OnAir.whyNot(title, desc, s.start[at], s.stop[at], g);
@@ -285,6 +311,76 @@ public final class Matching {
         if (best != null) why.append("found by Sky's guide: live on ").append(sky).append('\n');
         else why.append("broadcaster: ").append(sky).append(", Sky's guide lists none of these games on it\n");
         return best;
+    }
+
+    /** At most this many channels of the same name are asked for their guide. */
+    static final int SIBLINGS = 12;
+
+    /**
+     * A channel of the same name (another quality, another playlist: Library.named) with a programme on at when:
+     * {its guide, the programme's place, the channel}, or null. For a channel with no guide of its own.
+     */
+    static Object[] siblingGuide(Library lib, Channel ch, long when) {
+        try {
+            int asked = 0;
+            for (Channel o : lib.named(ch.name)) {
+                if (o == null || o.key == null || o.key.equals(ch.key)) continue;
+                if (asked++ >= SIBLINGS) break;
+                Guide.Schedule os = lib.schedule(o.key);
+                int oat = os == null ? -1 : os.at(when);
+                if (oat >= 0) return new Object[]{os, oat, o};
+            }
+        } catch (RuntimeException ignored) {
+            // the names not read yet: none this time
+        }
+        return null;
+    }
+
+    /** How long after its kick-off a game in the day's whole list may still be on (extra time, a late start). */
+    static final long WORLD_ON_MS = 170 * 60_000L;
+    /** The day's whole list is read again this long after it was, while a channel's game is looked for in it. */
+    static final long WORLD_FRESH_MS = 10 * 60_000L;
+
+    /**
+     * Pure: the games of the day's whole list that can be on a channel at when: not over, and live or kicking off from
+     * a little before now to WORLD_ON_MS ago (the list is read every ten minutes: a game's own state may be behind).
+     */
+    public static List<Game> onNow(List<Game> games, long when) {
+        List<Game> out = new ArrayList<>();
+        if (games == null) return out;
+        for (Game g : games) {
+            if (g == null || g.id == null || g.state == Game.POST) continue;
+            if (g.state == Game.LIVE || (g.kickoff > 0 && g.kickoff - when <= BoardClock.PRE_MS + 5 * 60_000L
+                    && when - g.kickoff <= WORLD_ON_MS)) out.add(g);
+        }
+        return out;
+    }
+
+    /**
+     * The game a channel shows when none of the competitions read all day has it: looked for in every game of the day
+     * (SportsData.world), as gameOn does, where the channel or its programme reads as football at all
+     * (WorldLeagues.worthALook); its competition followed from then on (Espn.follow), so the board reads it as any
+     * other game. Null for none. Why goes to the log. Off the main thread.
+     */
+    public static Game worldGameOn(Library lib, Channel ch, long when, List<Game> known) {
+        if (ch == null) return null;
+        Guide.Schedule s = lib == null ? null : lib.schedule(ch.key);
+        int at = s == null ? -1 : s.at(when);
+        if (at < 0 && lib != null) {
+            Object[] other = siblingGuide(lib, ch, when);
+            if (other != null) {
+                s = (Guide.Schedule) other[0];
+                at = (Integer) other[1];
+            }
+        }
+        String title = at < 0 || s.title[at] == null ? "" : s.title[at], desc = at < 0 || s.desc == null || s.desc[at] == null ? "" : s.desc[at];
+        if (!com.gathin.broadcast.WorldLeagues.worthALook(ch.name, ch.group, title, desc)) return null;
+        StringBuilder why = new StringBuilder("every game of the day looked through (no competition followed has it)\n");
+        Game g = gameOn(lib, ch, when, onNow(SportsData.world(known, WORLD_FRESH_MS), when), why);
+        if (g != null) Espn.follow(g.slug);
+        MatchLog.note(ch.key + "|world", "channel \"" + ch.name + "\" at " + clock(when) + ", every game: "
+                + (g == null ? "no game" : "game " + label(g)), why.toString(), when);
+        return g;
     }
 
     /** How soon the guide's next programme starts for its game to count as on now (a guide an hour out). */

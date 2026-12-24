@@ -69,7 +69,41 @@ public final class SportsData {
                     note(g, now);
                 }
             }
+            // The competitions followed for a game found in the day's whole list (Espn.follow): read as the rest are.
+            for (String slug : Espn.followed()) {
+                for (Game g : Espn.scoreboard(slug, day, freshMs)) {
+                    if (g.id != null && !ids.add(g.id)) continue;
+                    out.add(g);
+                    note(g, now);
+                }
+            }
         }
+        return out;
+    }
+
+    /**
+     * Every football game on now or today in every competition the scores have, beyond those football() reads: the
+     * day's whole list (Espn.world), without the games already in known. For the game a channel shows that no
+     * competition followed has, and for Choose a game's list. About a megabyte a day read: off the main thread, and
+     * only where it can help.
+     */
+    public static List<Game> world(List<Game> known, long freshMs) {
+        List<Game> out = new ArrayList<>();
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        if (known != null) for (Game g : known) if (g != null && g.id != null) ids.add(g.id);
+        for (LocalDate day : days(System.currentTimeMillis(), ZoneId.systemDefault())) {
+            for (Game g : Espn.world(day, freshMs)) {
+                if (g == null || g.id == null || !ids.add(g.id)) continue;
+                out.add(g);
+            }
+        }
+        return out;
+    }
+
+    /** As football(), with every other game of the day after them (world): Choose a game's list. */
+    public static List<Game> everyGame(long freshMs, long worldFreshMs) {
+        List<Game> out = new ArrayList<>(football(freshMs));
+        out.addAll(world(out, worldFreshMs));
         return out;
     }
 

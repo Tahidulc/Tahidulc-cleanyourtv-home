@@ -739,10 +739,24 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
         String key = c.key;
         boolean byHand = BoardPrefs.handOn(getContext());
         String handGame = byHand ? BoardPrefs.handGame(getContext()) : "";
+        Game mine = game;
         Exec.io(() -> {
             Game g = null;
             try {
-                List<Game> all = SportsData.football(5 * 60_000L);
+                // The board's own game in a competition followed for it: followed on while it is the board's.
+                if (mine != null) com.gathin.homefieldtv.sports.Espn.follow(mine.slug);
+                List<Game> first = SportsData.football(5 * 60_000L);
+                // A game chosen by hand from a competition not read all day (Choose a game lists every game of the day):
+                // found in the day's whole list, and its competition followed, so it is among today's from here on.
+                if (byHand && !handGame.isEmpty() && !BoardPrefs.NO_GAME.equals(handGame) && byId(first, handGame) == null) {
+                    Game w = byId(SportsData.world(first, 5 * 60_000L), handGame);
+                    if (w != null) {
+                        com.gathin.homefieldtv.sports.Espn.follow(w.slug);
+                        first = SportsData.football(5 * 60_000L);
+                        if (byId(first, handGame) == null) first.add(w);
+                    }
+                }
+                List<Game> all = first;
                 handGames = pickable(all);
                 // The Premier League's clubs, for the Champions League games with line-ups (LineupsDue, as the launcher's).
                 for (Game x : all) com.gathin.broadcast.LineupsDue.seen(x.slug, x.league, x.homeId, x.awayId);
@@ -751,10 +765,10 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 else if (byHand && !handGame.isEmpty()) {
                     // A game chosen (Choose a game: GamePickerScreen) stays on every channel until it has been over a
                     // while (GamePick.KEEP_MS): then it goes, and the channel's own game is found again.
-                    g = GamePick.choose(handGame, all, () -> Matching.gameOn(lib, c, now, relevant(all, now)), GamePick.OVER,
+                    g = GamePick.choose(handGame, all, () -> channelGame(lib, c, now, relevant(all, now), all), GamePick.OVER,
                             System.currentTimeMillis(), () -> BoardPrefs.setHand(getContext(), false, null, null));
                 }
-                else g = Matching.gameOn(lib, c, now, byHand ? all : relevant(all, now));
+                else g = channelGame(lib, c, now, byHand ? all : relevant(all, now), all);
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // nothing found this time
             }
@@ -769,6 +783,16 @@ final class BoardLayer extends FrameLayout implements LiveTv.Listener {
                 if (BoardKeep.takes(got, game, byHand)) take(got, t);
             });
         });
+    }
+
+    /**
+     * The game the channel shows: among the competitions read all day first (Matching.gameOn), else among every game of
+     * the day (Matching.worldGameOn: a game in League One, the National League, the Women's Super League, a league
+     * abroad), "so it always comes up". Off the main thread.
+     */
+    static Game channelGame(Library lib, Channel c, long now, List<Game> among, List<Game> all) {
+        Game g = Matching.gameOn(lib, c, now, among);
+        return g != null ? g : Matching.worldGameOn(lib, c, now, all);
     }
 
     /** Today's games the by-hand line steps through (read off the main thread, with the match finding): those not over. */

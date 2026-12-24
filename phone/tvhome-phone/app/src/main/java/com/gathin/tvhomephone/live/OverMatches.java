@@ -156,6 +156,12 @@ public final class OverMatches {
         }
         Game g = one(named);
         if (g != null) return g;
+        // No clubs named, but a competition is, live ("Live: EFL League One"), and one game of it is on in the
+        // programme's time: that game. Two of them on: not guessed.
+        for (Programme p : guide) {
+            g = OnAir.liveCompetitionGame(p.title, p.start, p.stop, on);
+            if (g != null) return g;
+        }
         String key = channel == null || Names.isService(channel) ? "" : Names.key(channel);
         if (key.isEmpty()) return null;
         g = one(showing(key, on, own));
@@ -194,6 +200,29 @@ public final class OverMatches {
         return live;
     }
 
+    /** The day's whole list is read again this long after it was, while a channel's game is looked for in it. */
+    static final long WORLD_FRESH_MS = 10 * 60_000L;
+
+    /**
+     * The game a channel shows when none of the competitions read all day has it (League One, the National League, the
+     * Women's Super League, a league abroad): looked for in every game of the day (OnAir.world) by the guide and the
+     * channel's name, where the channel or its programmes read as football at all (WorldLeagues.worthALook); its
+     * competition followed from then on (Espn.follow), so the board reads it as any other game. Null for none. Off the
+     * main thread.
+     */
+    static Game world(Channel ch, List<Programme> guide, long within, long now) {
+        if (ch == null) return null;
+        StringBuilder titles = new StringBuilder();
+        if (guide != null) for (Programme p : guide) titles.append(p.title == null ? "" : p.title).append(" | ").append(p.desc == null ? "" : p.desc).append(" | ");
+        if (!com.gathin.broadcast.WorldLeagues.worthALook(ch.name, ch.group, titles.toString(), "")) return null;
+        List<Game> known = new ArrayList<>(OnAir.today(FRESH_MS));
+        List<Game> on = OnAir.onNow(OnAir.world(known, WORLD_FRESH_MS), now, Math.max(within, SOON_MS));
+        Map<String, List<String>> none = Collections.emptyMap();
+        Game g = recogniseAmong(ch.name, guide == null ? new ArrayList<Programme>() : guide, on, none, none);
+        if (g != null) com.gathin.tvhomephone.sports.Espn.follow(g.slug);
+        return g;
+    }
+
     /** The match found (null for none), on the main thread. */
     interface Found {
         void found(Game g);
@@ -228,6 +257,7 @@ public final class OverMatches {
                     }
                     g = recognise(ch.name, guide, on, own, usual, now);
                 }
+                if (g == null) g = world(ch, guide, within, now);
             } catch (RuntimeException ignored) {
                 // looked for again at the next look
             }

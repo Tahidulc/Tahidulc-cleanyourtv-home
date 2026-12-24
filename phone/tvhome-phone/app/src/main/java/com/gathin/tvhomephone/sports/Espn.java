@@ -110,12 +110,120 @@ public final class Espn {
 
     public static String tag(String slug) {
         for (String[] l : LEAGUES) if (l[0].equals(slug)) return l[1];
-        return slug.toUpperCase(Locale.ROOT);
+        // A competition not followed (a game found in the day's whole list): its tag as the scores' list has it.
+        com.gathin.broadcast.WorldLeagues.League w = com.gathin.broadcast.WorldLeagues.bySlug(slug);
+        return w != null ? com.gathin.broadcast.WorldLeagues.tag(w) : slug.toUpperCase(Locale.ROOT);
     }
 
     public static String name(String slug) {
         for (String[] l : LEAGUES) if (l[0].equals(slug)) return l[2];
-        return slug;
+        com.gathin.broadcast.WorldLeagues.League w = com.gathin.broadcast.WorldLeagues.bySlug(slug);
+        return w != null ? w.name : slug;
+    }
+
+    /** Whether a competition is one of those read all day (LEAGUES). */
+    public static boolean listed(String slug) {
+        for (String[] l : LEAGUES) if (l[0].equals(slug)) return true;
+        return false;
+    }
+
+    // ---- every game of a day, and the competitions followed for one of them ------------------------------------------
+
+    /** How the day's whole list is read (Net.get; the tests put their own answer here). */
+    public interface WorldGetter {
+        String get(String url) throws Exception;
+    }
+
+    public static volatile WorldGetter worldGetter = Net::get;
+
+    /** ESPN's list of every football game of one of its days, whatever the competition. */
+    static String worldUrl(LocalDate day) {
+        return SITE + "all/scoreboard?dates=" + day.format(DateTimeFormatter.BASIC_ISO_DATE) + "&limit=500";
+    }
+
+    /** The days' whole lists as last read, {when (Long), games (List<Game>)} by day: the games, not the megabyte read. */
+    private static final Map<LocalDate, Object[]> WORLD = new java.util.concurrent.ConcurrentHashMap<>();
+    /** A day's whole list is not read again sooner than this after a read that failed. */
+    static final long WORLD_RETRY_MS = 60_000L;
+
+    /**
+     * Every football game of a day in every competition the scores have (some 150 on a Saturday), each with its
+     * competition as WorldLeagues names it: for a game in a competition the app does not read all day, found from the
+     * channel or chosen by hand ("Broaden the search so it always comes up through both ways"). About a megabyte to
+     * read, so read only where it can help and kept as its games; what was read last when ESPN does not answer.
+     */
+    @SuppressWarnings("unchecked")
+    public static List<Game> world(LocalDate day, long freshMs) {
+        Object[] had = WORLD.get(day);
+        long now = System.currentTimeMillis();
+        if (had != null && now - (Long) had[0] < freshMs) return (List<Game>) had[1];
+        try {
+            List<Game> got = worldBoard(new JSONObject(worldGetter.get(worldUrl(day))), ZoneId.systemDefault());
+            if (WORLD.size() > 3) WORLD.clear();
+            WORLD.put(day, new Object[]{now, got});
+            return got;
+        } catch (Exception | OutOfMemoryError e) {
+            // nothing from ESPN this time: what was read before, and not asked again at once
+            List<Game> kept = had == null ? new ArrayList<Game>() : (List<Game>) had[1];
+            WORLD.put(day, new Object[]{now - Math.max(0, freshMs - WORLD_RETRY_MS), kept});
+            return kept;
+        }
+    }
+
+    /** The whole list as its games, each given its competition by the id in its uid; one in a shape not read left out. Pure. */
+    public static List<Game> worldBoard(JSONObject root, ZoneId zone) {
+        List<Game> out = new ArrayList<>();
+        JSONArray events = root.optJSONArray("events");
+        for (int i = 0; events != null && i < events.length(); i++) {
+            try {
+                JSONObject e = events.getJSONObject(i);
+                com.gathin.broadcast.WorldLeagues.League l = com.gathin.broadcast.WorldLeagues.byId(com.gathin.broadcast.WorldLeagues.leagueId(e.optString("uid")));
+                if (l == null) continue;
+                Game g = parse(e, zone);
+                if (g == null) continue;
+                g.slug = l.slug;
+                g.league = tag(l.slug);
+                g.leagueName = name(l.slug);
+                g.leagueLogo = Competitions.logo(l.slug);
+                out.add(g);
+            } catch (Exception odd) {
+                // one game in a shape not read: the rest still listed
+            }
+        }
+        return out;
+    }
+
+    /** Tests: no whole list kept, no competition followed. */
+    public static void forgetWorld() {
+        WORLD.clear();
+        FOLLOWED.clear();
+    }
+
+    /** The competitions followed beside LEAGUES, slug to when the following ends. */
+    private static final Map<String, Long> FOLLOWED = new java.util.concurrent.ConcurrentHashMap<>();
+    /** A competition is followed this long after a game of it was last the board's or chosen. */
+    static final long FOLLOW_MS = 6 * 60 * 60_000L;
+
+    /**
+     * A competition followed from now: one not in LEAGUES with a game on the board or chosen by hand. Its own small
+     * scoreboard is then read with the rest (OnAir.today), so the game's score, clock and events come as any other's.
+     * Nothing for one of LEAGUES, or one the scores' list does not know.
+     */
+    public static void follow(String slug) {
+        if (slug == null || slug.isEmpty() || listed(slug) || com.gathin.broadcast.WorldLeagues.bySlug(slug) == null) return;
+        FOLLOWED.put(slug, System.currentTimeMillis() + FOLLOW_MS);
+    }
+
+    /** The competitions followed now beside LEAGUES. */
+    public static List<String> followed() {
+        List<String> out = new ArrayList<>();
+        long now = System.currentTimeMillis();
+        for (Map.Entry<String, Long> e : FOLLOWED.entrySet()) {
+            if (e.getValue() < now) FOLLOWED.remove(e.getKey());
+            else out.add(e.getKey());
+        }
+        java.util.Collections.sort(out);
+        return out;
     }
 
     /** One competition's games on one day (in the phone's own time zone); empty when ESPN does not answer. */

@@ -91,12 +91,17 @@ final class GamePick {
             l.add(g);
             if (!names.containsKey(k)) names.put(k, g.leagueName == null || g.leagueName.isEmpty() ? k : g.leagueName);
         }
-        for (Map.Entry<String, List<Game>> e : by.entrySet()) {
-            out.add(new Row(HEADER, names.get(e.getKey()), e.getKey(), null));
-            for (Game g : e.getValue()) out.add(new Row(GAME, null, g.slug, g));
+        // The competitions read all day first, as they came; then every other competition of the day, by its name.
+        List<String> order = new ArrayList<>(), rest = new ArrayList<>();
+        for (String k : by.keySet()) (com.gathin.tvhomephone.sports.Espn.listed(k) ? order : rest).add(k);
+        rest.sort((a, b) -> names.get(a).compareToIgnoreCase(names.get(b)));
+        order.addAll(rest);
+        for (String k : order) {
+            out.add(new Row(HEADER, names.get(k), k, null));
+            for (Game g : by.get(k)) out.add(new Row(GAME, null, g.slug, g));
         }
         if (games.isEmpty()) out.add(new Row(NONE, query == null || query.trim().isEmpty()
-                ? "No games today in the competitions the scores come from" : "No game today with \"" + query.trim() + "\"", null, null));
+                ? "No games today" : "No game today with \"" + query.trim() + "\"", null, null));
         return out;
     }
 

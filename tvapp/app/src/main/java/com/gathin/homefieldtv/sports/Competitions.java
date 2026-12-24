@@ -104,7 +104,10 @@ public final class Competitions {
         if (had != null && had[0] != null) return had[0];
         if (DARK.containsKey(slug)) return DARK.get(slug);
         String id = IDS.get(slug);
-        return id == null ? (had != null ? had[1] : null) : LEAGUE_LOGOS + "500-dark/" + id + ".png";
+        if (id != null) return LEAGUE_LOGOS + "500-dark/" + id + ".png";
+        if (had != null && had[1] != null) return had[1];
+        // A competition not followed all day (a game found in the day's whole list): its logo as the scores' list has it.
+        return com.gathin.broadcast.WorldLeagues.logo(slug, true);
     }
 
     /** The competition's logo for a light ground (the alerts' silver band), or null. */

@@ -553,7 +553,7 @@ final class ScoreOverlay implements ScoreBoard.Source {
                 App.io.execute(() -> {
                     List<Game> all = new ArrayList<>();
                     try {
-                        all.addAll(com.gathin.tvhomephone.sports.OnAir.today(60_000L));
+                        all.addAll(todayWith(id));
                     } catch (RuntimeException ignored) {
                         // looked at again next time
                     }
@@ -608,13 +608,33 @@ final class ScoreOverlay implements ScoreBoard.Source {
         h.postDelayed(look, 1500);
     }
 
+    /**
+     * Today's games with the one pinned among them: a game chosen from a competition not read all day (Choose a game
+     * lists every game of the day) is found in the day's whole list, and its competition followed, so it is read with
+     * the rest from here on. Off the main thread.
+     */
+    static List<Game> todayWith(String id) {
+        List<Game> all = new ArrayList<>(com.gathin.tvhomephone.sports.OnAir.today(60_000L));
+        if (id == null || id.isEmpty()) return all;
+        for (Game g : all) if (id.equals(g.id)) return all;
+        for (Game w : com.gathin.tvhomephone.sports.OnAir.world(all, 5 * 60_000L)) {
+            if (!id.equals(w.id)) continue;
+            com.gathin.tvhomephone.sports.Espn.follow(w.slug);
+            List<Game> again = new ArrayList<>(com.gathin.tvhomephone.sports.OnAir.today(60_000L));
+            for (Game g : again) if (id.equals(g.id)) return again;
+            again.add(w);
+            return again;
+        }
+        return all;
+    }
+
     /** The game up by hand read again (after the player started afresh): from today's games. */
     private void readHandGame(String id) {
         if (id.isEmpty() || ScoreBoard.NO_GAME.equals(id)) return;
         App.io.execute(() -> {
             Game found = null;
             try {
-                for (Game g : com.gathin.tvhomephone.sports.OnAir.today(60_000L)) if (id.equals(g.id)) found = g;
+                for (Game g : todayWith(id)) if (id.equals(g.id)) found = g;
             } catch (RuntimeException ignored) {
                 // the channel's own meanwhile
             }

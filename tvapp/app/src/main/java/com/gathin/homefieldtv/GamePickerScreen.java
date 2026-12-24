@@ -90,6 +90,9 @@ final class GamePickerScreen extends Screen {
     /** The remote moved (or a search made): the list read again keeps it where it is. */
     private boolean moved;
 
+    /** The day's whole list of games is read again this long after it was, while the list is open. */
+    static final long WORLD_FRESH_MS = 3 * 60_000L;
+
     /** Today's games and the channel's own read again, off the main thread. */
     private void readNow() {
         readAt = System.currentTimeMillis();
@@ -100,8 +103,11 @@ final class GamePickerScreen extends Screen {
             Game mine = null;
             try {
                 long now = System.currentTimeMillis();
-                got = SportsData.football(5 * 60_000L);
-                if (ch != null) mine = Matching.gameOn(lib, ch, now, BoardLayer.relevant(got, now));
+                // Every game of the day, in every competition the scores have: those read all day first, then the rest.
+                List<Game> followed = SportsData.football(5 * 60_000L);
+                got = new ArrayList<>(followed);
+                got.addAll(SportsData.world(followed, WORLD_FRESH_MS));
+                if (ch != null) mine = BoardLayer.channelGame(lib, ch, now, BoardLayer.relevant(followed, now), followed);
             } catch (RuntimeException ignored) {
                 // what was read before stays
             }
@@ -200,6 +206,8 @@ final class GamePickerScreen extends Screen {
 
     /** The board pinned to g on every channel (BoardPrefs.setHand), its full time watched afresh. */
     static void pin(Context c, Game g) {
+        // One from a competition not read all day: followed from now, so the board reads it as any other game.
+        com.gathin.homefieldtv.sports.Espn.follow(g.slug);
         BoardPrefs.setHand(c, true, g.id, GamePick.label(g));
     }
 
