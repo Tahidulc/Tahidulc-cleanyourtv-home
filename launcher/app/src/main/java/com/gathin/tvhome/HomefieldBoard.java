@@ -135,6 +135,12 @@ final class HomefieldBoard {
      */
     static boolean take(Context c, BoardDrop.Drop d, String kind) {
         if (d == null || c == null) return false;
+        // Versa TV's scoreboard on and saying this one itself (VersaBoard: its claim names the game and the kind): no card
+        // from the launcher, so the goal comes once. Nothing is handed over; Versa TV reads its games itself.
+        if (VersaBoard.says(d.gameId, d.lineups ? "lineups" : kind)) {
+            AlertLog.note(c, "left to Versa TV's scoreboard: " + d.what);
+            return true;
+        }
         // Claimed by Homefield TV's board (its lease running): handed over whichever app the launcher sees in front.
         boolean claim = claimed();
         if (!offers(claim, !claim && front.test(c))) {

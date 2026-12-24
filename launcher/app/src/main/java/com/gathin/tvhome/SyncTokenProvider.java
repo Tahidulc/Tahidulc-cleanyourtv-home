@@ -22,7 +22,8 @@ import android.os.Process;
  * never logged. call("alert_switches") answers the same apps with the family's Notifications switches for a game's
  * football alerts (BoardAlert.KINDS), so Homefield TV's scoreboard holds back what the launcher's would. call("board_claim")
  * takes Homefield TV's claim on the match alerts while its scoreboard is on (AlertRoute, HomefieldBoard.claim), from
- * Homefield TV alone. Nothing else is served.
+ * Homefield TV alone, and Versa TV's on the alerts it says itself (VersaBoard.claim), from Versa TV signed with a
+ * certificate listed there: the one call answered to an app that is not the family's own. Nothing else is served.
  */
 public final class SyncTokenProvider extends ContentProvider {
     static final String AUTHORITY = "com.gathin.tvhome.sync";
@@ -39,14 +40,27 @@ public final class SyncTokenProvider extends ContentProvider {
                 && !com.gathin.broadcast.AlertRoute.BOARD_CLAIM.equals(method)) return null;
         Context c = getContext();
         int uid = Binder.getCallingUid();
-        if (c == null || !sameSigner(c.getPackageManager(), uid)) throw new SecurityException("not one of the family's own apps");
-        if (com.gathin.broadcast.AlertRoute.BOARD_CLAIM.equals(method)) {
-            // Homefield TV's scoreboard claiming the match alerts for a few seconds, or letting them go (AlertRoute).
-            if (!isHomefieldTv(c.getPackageManager().getPackagesForUid(uid))) throw new SecurityException("the claim is Homefield TV's alone");
-            HomefieldBoard.claim(extras == null ? 0L : extras.getLong(com.gathin.broadcast.AlertRoute.CLAIM_MS, 0L),
-                    extras == null ? null : extras.getString(com.gathin.broadcast.AlertRoute.CLAIM_GAME));
-            return new Bundle();
+        if (c != null && com.gathin.broadcast.AlertRoute.BOARD_CLAIM.equals(method)) {
+            PackageManager pm = c.getPackageManager();
+            String[] callers = pm.getPackagesForUid(uid);
+            long ms = extras == null ? 0L : extras.getLong(com.gathin.broadcast.AlertRoute.CLAIM_MS, 0L);
+            String game = extras == null ? null : extras.getString(com.gathin.broadcast.AlertRoute.CLAIM_GAME);
+            int who = claimant(sameSigner(pm, uid), isHomefieldTv(callers), VersaBoard.versa(callers) != null && VersaBoard.caller(pm, callers));
+            if (who == CLAIM_HOMEFIELD) {
+                // Homefield TV's scoreboard claiming the match alerts for a few seconds, or letting them go (AlertRoute).
+                HomefieldBoard.claim(ms, game);
+                return new Bundle();
+            }
+            if (who == CLAIM_VERSA) {
+                // Versa TV's scoreboard claiming the alerts it says itself (VersaBoard): its package, its certificate.
+                VersaBoard.claim(ms, game, extras == null ? null : extras.getStringArray(VersaBoard.CLAIM_KINDS),
+                        extras == null ? null : extras.getStringArray(VersaBoard.CLAIM_GAMES),
+                        extras == null ? null : extras.getStringArray(VersaBoard.CLAIM_GAMES_KINDS));
+                return new Bundle();
+            }
+            throw new SecurityException("the claim is a scoreboard's alone: Homefield TV's or Versa TV's");
         }
+        if (c == null || !sameSigner(c.getPackageManager(), uid)) throw new SecurityException("not one of the family's own apps");
         if (com.gathin.broadcast.BoardAlert.ALERT_SWITCHES.equals(method)) return switches(c, extras);
         if (LOGO_EXTRAS.equals(method)) return logoExtras(c);
         Bundle b = new Bundle();
@@ -140,6 +154,18 @@ public final class SyncTokenProvider extends ContentProvider {
     static String aiKeyFor(String[] callerPackages, boolean sameSigner, String key) {
         if (!sameSigner || !isHomefieldTv(callerPackages)) throw new SecurityException("the Ask AI key is for Homefield TV only");
         return key == null ? "" : key.trim();
+    }
+
+    /** Whose claim on the match alerts a caller's is. */
+    static final int CLAIM_NOBODY = 0, CLAIM_HOMEFIELD = 1, CLAIM_VERSA = 2;
+
+    /**
+     * Pure: whose claim a caller's is: Homefield TV's (its package, signed with this app's key), Versa TV's (its package,
+     * signed with a certificate VersaBoard lists), or nobody's. Homefield TV first; a package name alone is never enough.
+     */
+    static int claimant(boolean sameSigner, boolean homefieldTv, boolean versaTrusted) {
+        if (sameSigner && homefieldTv) return CLAIM_HOMEFIELD;
+        return versaTrusted ? CLAIM_VERSA : CLAIM_NOBODY;
     }
 
     /** Pure: whether a caller's packages (by its uid) are Homefield TV's. */
