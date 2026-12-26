@@ -452,7 +452,7 @@ final class HomeV2 {
         tmdbKey = Config.themeString(a, "tmdb_key", "").trim();
         lite = Config.themeFlag(a, "lite_home", false);
         dockMode = Config.themeFlag(a, "home_dock", true);
-        if (dockMode) { TILE_W = 448; TILE_H = 300; }
+        if (dockMode) { TILE_W = WIDE_W; TILE_H = WIDE_H; }
         corners = dockMode && Config.themeFlag(a, "top_corners", true);
         // The top bar in the notifications' own Sky-style look (theme "sky_top"): no pills; else the frosted ones.
         ScoresTicker.sky = corners && Config.themeFlag(a, "sky_top", true);
@@ -551,7 +551,7 @@ final class HomeV2 {
         camTile = new TapoHomeTile(a);
         add(camTile.view(), corners ? TapoHomeTile.X : TapoHomeTile.X - 40, corners ? TapoHomeTile.Y : 200, TapoHomeTile.W, TapoHomeTile.H);
         camTile.refresh();
-        FrameLayout chipBox = new FrameLayout(a);
+        chipBox = new FrameLayout(a);
         chipBox.addView(match.chip, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
         add(chipBox, dockMode ? 1176 : 1120, headY - (dockMode ? 4 : 8), 700, 40);
         match.changed = this::matchChanged;
@@ -567,7 +567,7 @@ final class HomeV2 {
         // The dock layout: the row from the left edge (48) to near the right (1876), four wider tiles in it, a page at a
         // time. Its window is cut where the gaps either side of the page are (36 and 1888): nothing of the page before or
         // after shows, only the four, with room for the focused one to grow.
-        if (dockMode) add(viewport, 36, 576, 1852, TILE_H + 52); else add(viewport, 164, 556, 1743, TILE_H + 52);
+        if (dockMode) add(viewport, 36, ROW_Y, 1852, TILE_H + 52); else add(viewport, 164, 556, 1743, TILE_H + 52);
         row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setClipChildren(false);
@@ -1369,6 +1369,9 @@ final class HomeV2 {
         }
     }
 
+    /** Match Day's chip at the right of the row's heading, in its own box. */
+    private FrameLayout chipBox;
+
     /** Where the row starts inside its window: the first tile at 48 in the dock layout, 180 beside the rail. */
     private int rowInset() {
         return dockMode ? 12 : 16;
@@ -1745,7 +1748,7 @@ final class HomeV2 {
      */
     private int rowFirst() {
         int i = Math.max(0, Math.min(rowIdx, row.getChildCount() - 1));
-        if (dockMode) return (i / 4) * 4;
+        if (dockMode) return (i / rowPage) * rowPage;
         return zone == Z_ROW ? Math.max(0, i - 3) : 0;
     }
 
@@ -1761,12 +1764,12 @@ final class HomeV2 {
         int dir = shownFirst < 0 ? 0 : Integer.signum(first - shownFirst);
         shownFirst = first;
         for (int i = 0; i < row.getChildCount(); i++)
-            row.getChildAt(i).setVisibility(i >= first - 4 && i <= first + 7 ? View.VISIBLE : View.INVISIBLE);
+            row.getChildAt(i).setVisibility(i >= first - rowPage && i < first + 2 * rowPage ? View.VISIBLE : View.INVISIBLE);
         row.animate().translationX(-first * px(TILE_W + TILE_GAP)).setDuration(dir == 0 ? 240 : 460).setInterpolator(SKY).start();
         if (dir == 0) return;
-        for (int k = 0; k < 4 && first + k < row.getChildCount(); k++) {
+        for (int k = 0; k < rowPage && first + k < row.getChildCount(); k++) {
             // Coming in from the right going on (from the left going back), the far end of the page furthest behind.
-            int n = dir > 0 ? k : 3 - k;
+            int n = dir > 0 ? k : rowPage - 1 - k;
             View t = row.getChildAt(first + k);
             // The focused tile keeps growing to its focus size with the rest of its arrival (cancelling its animation
             // left it at its resting size, smaller than the glass round it, which is drawn for the grown tile).
@@ -2887,6 +2890,7 @@ final class HomeV2 {
             // The dock layout's ring is the liquid glass, drawn over the row.
             ((FrameLayout) t).setForeground(on && !dockMode ? ring(16) : null);
         }
+        roomForMatch(true);
         if (dockMode) placeLens();
         // Four tiles in full. The dock layout: a page of four at a time. Beside the rail: the focus moves along to the
         // fourth, then the row slides one at a time.
@@ -3130,16 +3134,26 @@ final class HomeV2 {
         row.animate().alpha(0f).setDuration(80).withEndAction(() -> {
             if (gen != generation) return;
             row.removeAllViews();
+            shape(dockMode && VERSA.equals(mode));
             for (Tile t : tiles) row.addView(tileView(t));
             ViewGroup.LayoutParams rl = row.getLayoutParams();
-            rl.width = Math.max(4, tiles.size()) * px(TILE_W + TILE_GAP);
+            rl.width = Math.max(rowPage, tiles.size()) * px(TILE_W + TILE_GAP);
             row.setLayoutParams(rl);
-            if (tiles.isEmpty()) for (int i = 0; i < 4; i++) row.addView(emptyTile());
+            if (tiles.isEmpty()) for (int i = 0; i < rowPage; i++) row.addView(emptyTile());
             row.setTranslationX(0);
             row.animate().alpha(1f).setDuration(140).start();
             paint();
             if (!tiles.isEmpty()) hero(tiles.get(Math.min(rowIdx, tiles.size() - 1)));
         }).start();
+    }
+
+    /** A tall poster has the game's words on it: once it is in, nothing over or behind it (till then, the title). */
+    private static void bare(View tile) {
+        for (String part : new String[]{"cap", "shade"}) {
+            View v = tile.findViewWithTag(part);
+            if (v != null) v.setVisibility(View.GONE);
+        }
+        tile.setBackground(null);
     }
 
     private View emptyTile() {
@@ -3159,6 +3173,58 @@ final class HomeV2 {
     /** A tile's size: four to a page (wider and taller in the dock layout, with no rail beside them). */
     int TILE_W = 420, TILE_H = 270;
     static final int TILE_GAP = 12;
+
+    /** Versa TV: the cards it publishes are tall posters (about 2:3) with the game's words on them. */
+    static final String VERSA = "com.homefield.app";
+    static final int WIDE_W = 448, WIDE_H = 300, TALL_W = 251, TALL_H = 388, WIDE_PAGE = 4, TALL_PAGE = 7;
+    /** The row's window's top in the dock layout; tall cards go up from there (TALL_H - WIDE_H), the foot stays put. */
+    private static final int ROW_Y = 576;
+    /** How many tiles make a page of the row. */
+    int rowPage = WIDE_PAGE;
+    /** The row's tiles are tall posters, whole; else the usual wide ones. */
+    boolean tallRow;
+
+    /** Where roomForMatch last put the row (its scale) and its heading (how far up). */
+    private float roomK = 1f, roomUp;
+
+    /** The row made for tall posters (seven to a page, the heading and Match Day's chip up with them) or wide tiles. */
+    private void shape(boolean tall) {
+        if (tall == tallRow) return;
+        tallRow = tall;
+        TILE_W = tall ? TALL_W : WIDE_W;
+        TILE_H = tall ? TALL_H : WIDE_H;
+        rowPage = tall ? TALL_PAGE : WIDE_PAGE;
+        shownFirst = -1;
+        FrameLayout.LayoutParams vp = (FrameLayout.LayoutParams) viewport.getLayoutParams();
+        vp.topMargin = px(ROW_Y - (TILE_H - WIDE_H));
+        vp.height = px(TILE_H + 52);
+        viewport.setLayoutParams(vp);
+        ViewGroup.LayoutParams rl = row.getLayoutParams();
+        rl.height = px(TILE_H);
+        row.setLayoutParams(rl);
+        roomForMatch(false);
+    }
+
+    /**
+     * Match Day open above the row needs the room tall posters take: they shrink to the wide tiles' height, from the
+     * foot, with the heading back down, while it has the focus.
+     */
+    private void roomForMatch(boolean animate) {
+        if (!dockMode || chipBox == null) return;
+        boolean small = tallRow && zone == Z_MATCH;
+        float k = small ? (WIDE_H + 52) / (float) (TALL_H + 52) : 1f, up = tallRow && !small ? -px(TALL_H - WIDE_H) : 0f;
+        if (k == roomK && up == roomUp) return;
+        roomK = k;
+        roomUp = up;
+        viewport.setPivotX(0);
+        viewport.setPivotY(px(TILE_H + 52));
+        for (View v : new View[]{label, chipBox}) {
+            if (animate) v.animate().translationY(up).setDuration(240).setInterpolator(SKY).start();
+            else { v.animate().cancel(); v.setTranslationY(up); }
+        }
+        if (animate) viewport.animate().scaleX(k).scaleY(k).setDuration(240).setInterpolator(SKY).start();
+        else { viewport.setScaleX(k); viewport.setScaleY(k); }
+    }
 
     private View tileView(Tile t) {
         FrameLayout f = new FrameLayout(a);
@@ -3210,9 +3276,10 @@ final class HomeV2 {
             });
         } else {
             f.addView(pic, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            image(pic, t.image, px(TILE_W));
+            image(pic, t.image, px(TILE_W), tallRow ? () -> bare(f) : null);
         }
         View shade = new View(a);
+        shade.setTag("shade");
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0x00000000, 0x00000000, 0xD9000000}));
         f.addView(shade, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout cap = new LinearLayout(a);
@@ -3224,6 +3291,7 @@ final class HomeV2 {
         clp.bottomMargin = px(14);
         f.addView(cap, clp);
         fillCaption(cap, t);
+        if (tallRow && pic.getDrawable() != null) bare(f);
         // A video's tile is its thumbnail alone (the title is in the hero above): no words over it.
         if (t.video) {
             cap.setVisibility(View.GONE);
@@ -4687,9 +4755,19 @@ final class HomeV2 {
             if (then != null) then.run();
             return;
         }
+        load(v, url, width, key, then, url.startsWith("content:") ? 2 : 0);
+    }
+
+    /** The picture read off the main thread; one from another app (content:) not ready yet is asked for again shortly. */
+    private void load(ImageView v, String url, int width, String key, Runnable then, int tries) {
         pics.execute(() -> {
             Bitmap b = fetch(url, width);
-            if (b == null) return;
+            if (b == null) {
+                if (tries > 0) main.postDelayed(() -> { if (key.equals(v.getTag(R.id.v2_url))) load(v, url, width, key, then, tries - 1); }, 1500);
+                // Gone for good (the app has made a newer one): its row is read afresh the next time it shows.
+                else if (url.startsWith("content://" + VERSA)) main.post(() -> rows.remove(VERSA));
+                return;
+            }
             // Handed to the graphics chip now, while it is idle, not on the frame that first shows it.
             b.prepareToDraw();
             cache.put(key, b);
@@ -4758,6 +4836,8 @@ final class HomeV2 {
             // graphics chip and for it to read on every frame (logos and the wide pictures keep their full colour).
             if (lite && posterPicture(url)) o.inPreferredConfig = Bitmap.Config.RGB_565;
             Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length, o);
+            // Versa TV's posters come with a see-through edge round them: the poster alone fills its tile.
+            if (url.startsWith("content://" + VERSA)) b = trim(b);
             // lite_home: no wider than it is drawn. A picture twice its size on screen made the graphics chip read four
             // times its pixels every frame (ten posters at once), and took four times as long to hand over to it.
             // Homefield TV's cards (FIT): every picture decoded to the width it is drawn at.

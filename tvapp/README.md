@@ -750,8 +750,8 @@ wordmark are Homefield; it carries no Sky logo or name.
   its info card (`com.gathin.homefieldtv.action.PLAY_CHANNEL`, with the channel's key, its name and number as fallbacks:
   PlayRequest), whether Homefield TV was running or not; Home is kept out of sight until the channel plays, and a
   locked channel still asks for the PIN. The cards come from ChannelCardsProvider (`content://com.gathin.homefieldtv.cards/cards`),
-  read only by an app signed with Homefield TV's key (the signature permission `READ_CHANNEL_CARDS`, which both apps
-  declare): what ChannelCards last made a moment after the channels, the guide, the favourites or the channels watched
+  read only by an app signed with Homefield TV's key (the signature permission `READ_CHANNEL_CARDS`, which only it
+  declares): what ChannelCards last made a moment after the channels, the guide, the favourites or the channels watched
   changed, kept in memory and in a small file (`files/channel_cards.json`), never the playlists. Locked and hidden
   channels are never on them.
 

@@ -21,7 +21,7 @@ import java.util.List;
  * content://com.gathin.homefieldtv.cards/cards (or /cards/recent, /cards/favourite, /cards/sport). A row a card: the
  * recent channels newest first, the favourites, then the sport on now, each channel with its key (for PlayRequest), name,
  * number, logo and logo colours, and what is on now and next (title, times, a few lines, picture). Only an app signed
- * with Homefield TV's own key may read it (the signature permission READ_CHANNEL_CARDS, which the launcher declares too).
+ * with Homefield TV's own key may read it (the signature permission READ_CHANNEL_CARDS).
  *
  * <p>A logo made on this TV (Change logo's Make my own and Ask AI) is in this app's own files, so its card's logo_url is
  * this provider's content://com.gathin.homefieldtv.cards/logo/<name>, opened read-only (openFile), for the same apps.

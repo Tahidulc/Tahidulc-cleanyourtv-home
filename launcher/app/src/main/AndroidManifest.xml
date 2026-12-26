@@ -36,12 +36,9 @@
          this permission (protection level normal, so it is granted at install). Ignored on other TVs. -->
     <uses-permission android:name="yandex.tv.permission.ACCESS_TV_SOURCE" />
     <!-- Homefield TV's channel cards for its row on the dock (HomefieldCards, read from its ChannelCardsProvider): a
-         signature permission, so only apps signed with the same key read them. Declared here as Homefield TV declares it
-         (same name, same protection), so it is granted whichever of the two was installed first. -->
-    <permission
-        android:name="com.gathin.homefieldtv.permission.READ_CHANNEL_CARDS"
-        android:label="@string/app_name"
-        android:protectionLevel="signature" />
+         signature permission, so only apps signed with the same key read them. Only Homefield TV declares it: a second
+         declaration here makes Android refuse to install the launcher beside a Homefield TV signed with another key
+         (INSTALL_FAILED_DUPLICATE_PERMISSION). Without the permission its row is the plain one. -->
     <uses-permission android:name="com.gathin.homefieldtv.permission.READ_CHANNEL_CARDS" />
 
     <!-- Android 11+ package visibility: lets the launcher list the TV apps it shows as tiles, and the

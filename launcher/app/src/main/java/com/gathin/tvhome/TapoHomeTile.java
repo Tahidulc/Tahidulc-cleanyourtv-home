@@ -314,6 +314,8 @@ final class TapoHomeTile {
                 if (part != b) b.recycle();
                 b = part;
             }
+            // never a half-decoded green picture in place of the last good one
+            if (!clean(b)) return;
             still.setImageBitmap(b);
             lastFrame = b;
             lastFrameOf = cam.name;
@@ -372,6 +374,15 @@ final class TapoHomeTile {
     private long lastKept;
 
 
+    /** Whether a picture to keep is a real one, by the test the live picture has to pass (TapoRules.cleanFrame). */
+    static boolean clean(Bitmap b) {
+        Bitmap small = Bitmap.createScaledBitmap(b, 64, 36, true);
+        int[] px = new int[64 * 36];
+        small.getPixels(px, 0, 64, 0, 0, 64, 36);
+        if (small != b) small.recycle();
+        return TapoRules.cleanFrame(px);
+    }
+
     // ---- the last picture kept on disk, so Home opens with it (never an empty tile) -------------------------------------
 
     private java.io.File stillFile(String camName) {
@@ -404,6 +415,11 @@ final class TapoHomeTile {
         if (!f.isFile()) return;
         try {
             Bitmap b = android.graphics.BitmapFactory.decodeFile(f.getPath());
+            if (b != null && !clean(b)) {
+                // kept by an earlier version: a broken picture is worse than none
+                f.delete();
+                return;
+            }
             if (b != null) {
                 still.setImageBitmap(b);
                 lastFrame = b;
