@@ -1,0 +1,225 @@
+package com.gathin.tvhome;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+import static org.robolectric.Shadows.shadowOf;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.net.Uri;
+import android.os.Looper;
+import android.view.View;
+
+import org.junit.After;
+import org.junit.Assume;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.annotation.LooperMode;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/** Home's heading and big picture for a game of Versa TV's row (VersaGame, VersaScene). */
+@RunWith(RobolectricTestRunner.class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@LooperMode(LooperMode.Mode.PAUSED)
+@Config(sdk = 34, qualifiers = "w1920dp-h1080dp-land-mdpi", application = android.app.Application.class)
+public class VersaGameTest {
+    @After public void after() {
+        TapoStream.never = false;
+        TapoMotion.never = false;
+    }
+
+    /** A poster like Versa TV's: words on a pale wall shading darker downwards, two figures on a sofa in two colours. */
+    static Bitmap poster(boolean players) {
+        Bitmap b = Bitmap.createBitmap(291, 463, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        for (int y = 0; y < 463; y++) {
+            p.setColor(Color.rgb(222 - y / 12, 220 - y / 12, 212 - y / 12));
+            c.drawRect(0, y, 291, y + 1, p);
+        }
+        p.setColor(0xFF222222);
+        c.drawRect(90, 20, 200, 34, p);
+        c.drawRect(60, 60, 110, 90, p);
+        c.drawRect(180, 60, 230, 90, p);
+        if (!players) return b;
+        p.setColor(0xFFA01818);
+        c.drawRect(4, 270, 145, 400, p);
+        p.setColor(0xFF3C78D8);
+        c.drawRect(145, 270, 287, 400, p);
+        for (int k = 0; k < 2; k++) {
+            float x = 80 + k * 130;
+            p.setColor(0xFF6B4630);
+            c.drawCircle(x, 232, 16, p);
+            p.setColor(k == 0 ? 0xFFD02020 : 0xFF2050C0);
+            c.drawRect(x - 30, 246, x + 30, 340, p);
+        }
+        p.setColor(0xFF9A958C);
+        c.drawRect(0, 400, 291, 463, p);
+        return b;
+    }
+
+    @Test public void thePlayersAreLiftedOffTheWall() {
+        VersaScene.Scene s = VersaScene.make(poster(true), 1f);
+        assertNotNull(s);
+        assertEquals(VersaScene.W, s.picture.getWidth());
+        // Nothing at the hero's left edge, right edge or foot; a player where one belongs.
+        assertEquals(0, Color.alpha(s.picture.getPixel(2, 200)));
+        assertEquals(0, Color.alpha(s.picture.getPixel(VersaScene.W - 2, 200)));
+        assertEquals(0, Color.alpha(s.picture.getPixel(500, VersaScene.END + 2)));
+        assertEquals(0xFF7F8CA8, VersaScene.colour(new int[100 * 100], 100, 100, 0, 50));
+        float k = VersaScene.WIDE / 291f;
+        int shirt = s.picture.getPixel(Math.round(VersaScene.X + 80 * k), Math.round(VersaScene.Y + 55 * k));
+        assertEquals(255, Color.alpha(shirt));
+        assertTrue(Color.red(shirt) > 180 && Color.green(shirt) < 60);
+        // Between the heads the wall is gone (only the teams' light there).
+        int between = s.picture.getPixel(Math.round(VersaScene.X + 145 * k), Math.round(VersaScene.Y + 20 * k));
+        assertTrue(Color.alpha(between) < 200);
+        assertTrue(Color.red(s.home) > Color.blue(s.home));
+        assertTrue(Color.blue(s.away) > Color.red(s.away));
+    }
+
+    @Test public void noPlayersNoPicture() {
+        assertNull(VersaScene.make(poster(false), 1f));
+        assertNull(VersaScene.make(Bitmap.createBitmap(400, 300, Bitmap.Config.ARGB_8888), 1f));
+    }
+
+    @Test public void leaguesDaysAndLogos() {
+        assertEquals("basketball/nba", VersaGame.league("nba:401", "NBA"));
+        assertEquals("soccer/eng.1", VersaGame.league("football:7", "Premier League"));
+        assertNull(VersaGame.league("tennis:7", "ATP"));
+        // 01:00 on the 27th in London is still the 26th's games in New York.
+        assertEquals("20261226", VersaGame.day(1798333200000L));
+        assertEquals("https://a.espncdn.com/i/teamlogos/nba/500-dark/bkn.png", VersaGame.dark("https://a.espncdn.com/i/teamlogos/nba/500/scoreboard/bkn.png"));
+        assertEquals("https://a.espncdn.com/i/teamlogos/soccer/500/361.png", VersaGame.dark("https://a.espncdn.com/i/teamlogos/soccer/500/361.png"));
+    }
+
+    private static final String BOARD = "{\"leagues\":[{\"logos\":[{\"href\":\"https://a/leagues/500/nba.png\"}]}],\"events\":[{\"id\":\"9\"},{\"id\":\"401\","
+            + "\"status\":{\"type\":{\"state\":\"in\",\"shortDetail\":\"5:30 - 4th\"}},\"competitions\":[{\"competitors\":["
+            + "{\"homeAway\":\"home\",\"score\":\"110\",\"team\":{\"logo\":\"https://a/teamlogos/nba/500/scoreboard/wsh.png\"}},"
+            + "{\"homeAway\":\"away\",\"score\":\"94\",\"team\":{\"logo\":\"https://a/teamlogos/nba/500/scoreboard/por.png\"}}]}]}]}";
+
+    @Test public void theScoreboardIsReadByTheGamesId() throws Exception {
+        VersaGame g = new VersaGame();
+        g.key = "nba:401";
+        g.line = "Today 22:00 \u00b7 NBA";
+        assertEquals("V", g.middle());
+        assertEquals("Today 22:00", g.when());
+        assertTrue(g.parse(BOARD));
+        assertEquals("110 \u2013 94", g.middle());
+        assertEquals("LIVE \u00b7 5:30 - 4th", g.when());
+        assertEquals("https://a/teamlogos/nba/500-dark/wsh.png", g.homeLogo);
+        assertEquals("https://a/leagues/500/nba.png", g.compLogo);
+        VersaGame other = new VersaGame();
+        other.key = "nba:77";
+        assertFalse(other.parse(BOARD));
+    }
+
+    // ---- previews (HERO_IN: posters under in/, logos under logos/) ----------------------------------------------------
+
+    private static Object get(Object o, String n) throws Exception {
+        Field f = HomeV2.class.getDeclaredField(n);
+        f.setAccessible(true);
+        return f.get(o);
+    }
+
+    private static void idle(long ms) throws Exception {
+        for (int i = 0; i < 8; i++) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms / 8));
+            Thread.sleep(250);
+        }
+    }
+
+    @Test public void previews() throws Exception {
+        String dir = System.getProperty("preview.out", ""), in = System.getenv("HERO_IN");
+        Assume.assumeTrue(!dir.isEmpty() && in != null);
+        TapoStream.never = true;
+        TapoMotion.never = true;
+        Context c = RuntimeEnvironment.getApplication();
+        for (File d : new File[]{c.getExternalFilesDir(null), c.getFilesDir()}) {
+            d.mkdirs();
+            Files.write(new File(d, "config.json").toPath(), "{\"launcher\":\"v2\"}".getBytes(StandardCharsets.UTF_8));
+        }
+        MainActivity a = Robolectric.buildActivity(MainActivity.class).create().start().resume().visible().get();
+        idle(3000);
+        Field vf = MainActivity.class.getDeclaredField("v2");
+        vf.setAccessible(true);
+        HomeV2 v2 = (HomeV2) vf.get(a);
+        String[][] games = {
+                {"pf3f37c6fe78300b0", "Wizards v Trail Blazers", "NBA", "nba_500-dark_wsh", "nba_500-dark_por", "leagues_500_nba", "110", "94", "in", "5:30 - 4th"},
+                {"p6d72904cfa12bb4d", "Colts v Bengals", "NFL", "nfl_500-dark_ind", "nfl_500-dark_cin", "leagues_500_nfl", "", "", "pre", ""},
+                {"pdf24e9d56bc514d6", "Nets v Pelicans", "NBA", "nba_500-dark_bkn", "nba_500-dark_no", "leagues_500_nba", "", "", "pre", ""},
+                {"p21c985eadb411389", "Newcastle United v Manchester City", "Premier League", "soccer_500_361", "soccer_500_382", "pl", "0", "0", "in", "HT"},
+                {"pc550753351f0a034", "Jazz v Pacers", "", null, null, null, "", "", "pre", ""}};
+        BitmapCache cache = (BitmapCache) get(v2, "cache");
+        List<HomeV2.Tile> tiles = new ArrayList<>();
+        for (String[] g : games) {
+            HomeV2.Tile t = new HomeV2.Tile();
+            t.title = t.heroTitle = g[1];
+            t.heroTop = "VERSA TV";
+            t.image = t.heroImage = "content://com.homefield.app.games/poster/" + g[0] + ".png";
+            t.game = new VersaGame();
+            t.game.key = "x:1";
+            t.game.comp = g[2];
+            t.game.line = "Today 22:00 \u00b7 " + g[2];
+            byte[] png = Files.readAllBytes(new File(in, "in/" + g[0] + ".png").toPath());
+            shadowOf(c.getContentResolver()).registerInputStreamSupplier(Uri.parse(t.image), () -> new ByteArrayInputStream(png));
+            cache.put(t.image + "@" + v2.px(HomeV2.TALL_W), HomeV2.trim(BitmapFactory.decodeByteArray(png, 0, png.length)));
+            if (g[3] != null) {
+                t.game.homeLogo = g[3];
+                t.game.awayLogo = g[4];
+                t.game.compLogo = g[5];
+                t.game.homeScore = g[6];
+                t.game.awayScore = g[7];
+                t.game.state = g[8];
+                t.game.detail = g[9];
+                for (int i = 3; i < 6; i++) cache.put(g[i] + "@" + v2.px(i == 5 ? 68 : 224), BitmapFactory.decodeFile(new File(in, "logos/" + g[i] + ".png").getPath()));
+            }
+            tiles.add(t);
+        }
+        @SuppressWarnings("unchecked") Map<String, List<HomeV2.Tile>> rows = (Map<String, List<HomeV2.Tile>>) get(v2, "rows");
+        rows.put(HomeV2.VERSA, tiles);
+        Method load = HomeV2.class.getDeclaredMethod("load", String.class);
+        load.setAccessible(true);
+        load.invoke(v2, HomeV2.VERSA);
+        idle(1200);
+        new File(dir).mkdirs();
+        View root = a.getWindow().getDecorView();
+        for (int i = 0; i < games.length; i++) {
+            v2.hero(tiles.get(i));
+            idle(6000);
+            root.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
+            root.layout(0, 0, 1920, 1080);
+            Bitmap b = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888);
+            root.draw(new Canvas(b));
+            // (the background's cross-fade starts at its first drawing)
+            idle(2000);
+            root.draw(new Canvas(b));
+            try (FileOutputStream o = new FileOutputStream(new File(dir, "hero" + i + ".png"))) {
+                b.compress(Bitmap.CompressFormat.PNG, 100, o);
+            }
+        }
+    }
+}

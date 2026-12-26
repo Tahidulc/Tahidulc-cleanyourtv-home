@@ -156,6 +156,8 @@ final class HomeV2 {
         /** Homefield TV's cards (HomefieldCards): the channel's key, and its logo's colours for the chip under the picture. */
         String key;
         int[] badgeColours;
+        /** A game of Versa TV's row: its heading is the competition, the two teams' logos and the score. */
+        VersaGame game;
     }
 
     private static final int Z_TOP = 0, Z_RAIL = 1, Z_ROW = 2, Z_CATS = 3, Z_SCORES = 4, Z_MATCH = 5, Z_CAM = 6;
@@ -211,6 +213,10 @@ final class HomeV2 {
     private ImageView hTop, hLogo;
     private TextView hTopText, hTitle, hMeta, hText;
     private LinearLayout hSpecs;
+    /** A Versa TV game's competition line, then its two logos with the score (or a V) between them. */
+    private LinearLayout hComp, hTeams;
+    private ImageView hCompLogo, hHome, hAway;
+    private TextView hCompName, hScore;
     private Tile heroTile;
     final List<FrameLayout> railViews = new ArrayList<>();
     /** Homefield TV's live TV cards for its row (read ahead, kept fresh, OK straight on to the channel). */
@@ -1237,6 +1243,7 @@ final class HomeV2 {
         LinearLayout.LayoutParams ttlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ttlp.bottomMargin = px(12);
         htext.addView(hTopText, ttlp);
+        buildGameHead();
         hLogo = new ImageView(a);
         hLogo.setAdjustViewBounds(true);
         hLogo.setScaleType(ImageView.ScaleType.FIT_START);
@@ -1275,6 +1282,96 @@ final class HomeV2 {
         // in a tile that is every frame, leaving the TCL's graphics chip little room for the glass and the row's slide.
         if (Config.themeFlag(a, "lite_home", false)) htext.setLayerType(View.LAYER_TYPE_HARDWARE, null);
     }
+
+    private void buildGameHead() {
+        hComp = new LinearLayout(a);
+        hComp.setGravity(Gravity.CENTER_VERTICAL);
+        hCompLogo = new ImageView(a);
+        hCompLogo.setScaleType(ImageView.ScaleType.FIT_START);
+        hCompLogo.setAdjustViewBounds(true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(34));
+        lp.rightMargin = px(12);
+        hComp.addView(hCompLogo, lp);
+        hCompName = text(18, semi, 0xF2FFFFFF);
+        hCompName.setLetterSpacing(0.12f);
+        hComp.addView(hCompName);
+        lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(34));
+        lp.bottomMargin = px(14);
+        htext.addView(hComp, lp);
+        hTeams = new LinearLayout(a);
+        hTeams.setGravity(Gravity.CENTER_VERTICAL);
+        hHome = new ImageView(a);
+        hAway = new ImageView(a);
+        hScore = text(46, semi, Color.WHITE);
+        hScore.setGravity(Gravity.CENTER);
+        hScore.setMinWidth(px(130));
+        hScore.setPadding(px(22), 0, px(22), 0);
+        hHome.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        hAway.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        hTeams.addView(hHome, new LinearLayout.LayoutParams(px(112), px(112)));
+        hTeams.addView(hScore, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        hTeams.addView(hAway, new LinearLayout.LayoutParams(px(112), px(112)));
+        lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(112));
+        lp.bottomMargin = px(14);
+        htext.addView(hTeams, lp);
+        hComp.setVisibility(View.GONE);
+        hTeams.setVisibility(View.GONE);
+    }
+
+    /** The heading's game part for this tile (hidden for any other), and its score read again while it stays focused. */
+    private void gameHead(Tile t) {
+        VersaGame g = t.game;
+        boolean teams = g != null && g.homeLogo != null && g.awayLogo != null;
+        hComp.setVisibility(g != null && !g.comp.isEmpty() ? View.VISIBLE : View.GONE);
+        hTeams.setVisibility(teams ? View.VISIBLE : View.GONE);
+        // The names under the logos smaller, wrapping before the players.
+        LinearLayout.LayoutParams tl = (LinearLayout.LayoutParams) hTitle.getLayoutParams();
+        int width = g != null ? px(640) : ViewGroup.LayoutParams.MATCH_PARENT;
+        if (tl.width != width) { tl.width = width; hTitle.setLayoutParams(tl); }
+        hTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, px(teams ? 34 : 50));
+        if (g == null) return;
+        hTopText.setVisibility(hComp.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
+        hCompName.setText(g.comp.toUpperCase(Locale.ROOT));
+        hCompLogo.setVisibility(g.compLogo == null ? View.GONE : View.VISIBLE);
+        if (g.compLogo != null) image(hCompLogo, g.compLogo, px(68));
+        if (teams) {
+            image(hHome, g.homeLogo, px(224));
+            image(hAway, g.awayLogo, px(224));
+            String middle = g.middle();
+            boolean v = "V".equals(middle);
+            hScore.setText(middle);
+            hScore.setTextColor(v ? 0xFFFF4B55 : Color.WHITE);
+            hScore.setTypeface(displaySemi, v ? Typeface.ITALIC : Typeface.NORMAL);
+        }
+        String when = g.when();
+        android.text.SpannableString line = new android.text.SpannableString(when);
+        if (when.startsWith("LIVE")) {
+            line.setSpan(new android.text.style.ForegroundColorSpan(0xFFFF5A63), 0, 4, 0);
+            line.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, 4, 0);
+        }
+        hMeta.setText(line);
+        hMeta.setVisibility(when.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    /** The game's logos and score read (kept a while, so moving along the row asks once), the heading then filled in; again while it is on. */
+    private void readGame(Tile t) {
+        VersaGame g = t.game;
+        if (g == null) return;
+        io.execute(() -> {
+            String was = g.homeLogo + g.middle() + g.when();
+            boolean found = g.fill(System.currentTimeMillis());
+            main.post(() -> {
+                if (heroTile != t || zone == Z_MATCH || page != null) return;
+                if (found && !was.equals(g.homeLogo + g.middle() + g.when())) gameHead(t);
+                main.removeCallbacks(gameAgain);
+                if (g.on()) main.postDelayed(gameAgain, 45_000L);
+            });
+        });
+    }
+
+    private final Runnable gameAgain = () -> {
+        if (heroTile != null && page == null && root.isShown() && root.hasWindowFocus()) readGame(heroTile);
+    };
 
     private void buildRail() {
         List<String> apps = new ArrayList<>();
@@ -3533,6 +3630,8 @@ final class HomeV2 {
             hMeta.setText(t.heroMeta);
             hMeta.setVisibility(t.heroMeta == null ? View.GONE : View.VISIBLE);
             heroTile = t;
+            gameHead(t);
+            readGame(t);
             specs(t);
             // "Press OK to open": the remote's OK key, not the word.
             hText.setText(t.heroText == null ? null : Keys.icons(a, t.heroText, hText.getTextSize(), true));
@@ -3989,8 +4088,10 @@ final class HomeV2 {
         }
         if (pkg.contains("debrid")) return titles(Trending.newReleases(tmdbKey, "GB"), null);
         List<Tile> out = new ArrayList<>();
+        Map<String, VersaGame> games = VERSA.equals(pkg) ? VersaGame.read(a.getContentResolver()) : new HashMap<>();
         for (String[] r : published(pkg)) {
             Tile t = new Tile();
+            t.game = games.get(r[0]);
             t.title = r[0];
             t.image = r[1];
             if (pkg.contains("youtube") && r[1] != null) {
@@ -5031,9 +5132,11 @@ final class HomeV2 {
                 Bitmap b = fetch(url, px(1400));
                 if (b == null) return;
                 if (!key.equals(heroWanted)) { b.recycle(); return; }
+                // A Versa TV game: the players lifted off their poster, in their teams' light; a poster without players: the light alone.
+                VersaScene.Scene scene = url.startsWith("content://" + VERSA) ? VersaScene.make(b, s) : null;
                 // A small copy of the whole picture (before its fades) for the background's blur.
-                raw = blurBg ? Bitmap.createScaledBitmap(b, BLUR_W, BLUR_H, true) : null;
-                m = fade(b);
+                raw = scene != null && blurBg ? scene.light : blurBg ? Bitmap.createScaledBitmap(b, BLUR_W, BLUR_H, true) : null;
+                m = scene != null ? scene.picture : url.startsWith("content://" + VERSA) ? Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888) : fade(b);
                 // The picture as fetched is let go at once (fetch made it for this alone); only the hero's copy stays.
                 if (m != b) b.recycle();
             } catch (OutOfMemoryError | RuntimeException e) {
