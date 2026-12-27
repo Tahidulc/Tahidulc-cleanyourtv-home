@@ -18,8 +18,8 @@ import java.util.Arrays;
 
 /**
  * The hero of a game in Versa TV's row: the game's own poster as the scene behind Home, below its words: its wall, its
- * two players and their sofa, carried on to both sides, the light turned down so the heading reads on it, and faded into
- * Home's background at its left, right and foot. (The poster enlarged whole had its own words cut by the row and a white
+ * two players and their sofa, the wall carried on across the screen, the light turned down so the heading reads on it, and shaded into
+ * Home's background at its left and foot. (The poster enlarged whole had its own words cut by the row and a white
  * wall glaring behind the heading; the players cut out over a glow looked stuck on: the owner, 26 December.) All of it
  * off the main thread, once a poster.
  */
@@ -29,7 +29,7 @@ final class VersaScene {
     /** The hero view's shape (HomeV2.heroView), and in it: the poster's left, the top of the taller head, its width. */
     static final int W = 1400, H = 720, X = 170, Y = 66, WIDE = 700;
     /** The scene is gone by here: the row's heading is at 466, its posters from 490. */
-    static final int END = 640;
+    static final int END = 560;
 
     /** The picture and the two teams' colours in it. */
     static final class Scene {
@@ -127,56 +127,54 @@ final class VersaScene {
         Bitmap big = enlarge(scene, w, rows, Math.round(WIDE * s), Math.round(rows * k * s));
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
         // The light turned down, a little cooler.
-        p.setColorFilter(new ColorMatrixColorFilter(new ColorMatrix(new float[]{0.74f, 0, 0, 0, 0, 0, 0.74f, 0, 0, 0, 0, 0, 0.77f, 0, 3, 0, 0, 0, 1, 0})));
+        p.setColorFilter(new ColorMatrixColorFilter(new ColorMatrix(new float[]{0.68f, 0, 0, 0, 0, 0, 0.68f, 0, 0, 0, 0, 0, 0.71f, 0, 3, 0, 0, 0, 1, 0})));
         RectF at = new RectF(X, y0, X + WIDE, y0 + rows * k);
-        // The wall carried on to both sides: each edge of the picture drawn out, softened (never a second player).
-        for (int side = 0; side < 2; side++) {
-            Bitmap edge = edge(scene, w, rows, side == 0);
-            c.drawBitmap(edge, null, side == 0 ? new RectF(X - WIDE, y0, X + WIDE / 2f, y0 + rows * k) : new RectF(X + WIDE / 2f, y0, X + 2 * WIDE, y0 + rows * k), p);
-            edge.recycle();
-        }
-        // The picture over them, its sides melting into them (the sofa's ends cut by the poster's edge left a line).
+        // The studio's plain wall across the whole picture, darker towards the clock and the camera, then the poster's scene on it.
+        int lw = edge(scene, w, headAt, true), rw = edge(scene, w, headAt, false);
+        Paint wall = new Paint(Paint.DITHER_FLAG);
+        wall.setColorFilter(p.getColorFilter());
+        wall.setShader(new LinearGradient(X, 0, W, 0, new int[]{lw, rw, dim(rw, 0.42f)}, new float[]{0f, WIDE / (float) (W - X), 1f}, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, W, H, wall);
         int layer = c.saveLayer(at, null);
         c.drawBitmap(big, null, at, p);
         Paint soft = new Paint();
         soft.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-        soft.setShader(new LinearGradient(X, 0, X + WIDE, 0, new int[]{0x00000000, 0xFF000000, 0xFF000000, 0x00000000}, new float[]{0f, 0.1f, 0.86f, 1f}, Shader.TileMode.CLAMP));
+        soft.setShader(new LinearGradient(X, 0, X + WIDE, 0, new int[]{0x00000000, 0xFF000000, 0xFF000000, 0x00000000}, new float[]{0f, 0.045f, 0.955f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(at, soft);
         c.restoreToCount(layer);
-        if (y0 > 0) c.drawBitmap(big, new Rect(0, 0, big.getWidth(), 2), new RectF(X - WIDE, 0, X + 2 * WIDE, y0 + 1), p);
+        if (y0 > 0) c.drawBitmap(big, new Rect(0, 0, big.getWidth(), 2), new RectF(X, 0, X + WIDE, y0 + 1), p);
         big.recycle();
         p.setColorFilter(null);
         // Each team's colour in the light on its side.
         p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));
-        glow(c, p, X + WIDE * 0.1f, 250, 460, home);
-        glow(c, p, X + WIDE * 0.9f, 250, 460, away);
-        // Into Home's background: left for the heading, right, and the foot under the row.
+        glow(c, p, X, 250, 330, home);
+        glow(c, p, X + WIDE + 120, 250, 460, away);
+        // Shaded into Home's background: at the left for the heading, and the foot behind the row's posters.
         Paint m = new Paint();
         m.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
-        m.setShader(new LinearGradient(0, 0, W, 0, new int[]{0x00000000, 0x38000000, 0xFF000000, 0xFF000000, 0x60000000, 0x00000000},
-                new float[]{0.01f, 0.12f, 0.25f, 0.57f, 0.70f, 0.92f}, Shader.TileMode.CLAMP));
+        m.setShader(new LinearGradient(0, 0, X + 60, 0, new int[]{0x00000000, 0x40000000, 0xFF000000}, new float[]{0.01f, 0.45f, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, m);
-        m.setShader(new LinearGradient(0, 0, 0, H, new int[]{0x90000000, 0xFF000000, 0xFF000000, 0x70000000, 0x00000000, 0x00000000},
-                new float[]{0f, 0.1f, 0.5f, 0.66f, END / (float) H, 1f}, Shader.TileMode.CLAMP));
+        m.setShader(new LinearGradient(0, 0, 0, H, new int[]{0xFF000000, 0xFF000000, 0x00000000, 0x00000000},
+                new float[]{0f, 0.60f, END / (float) H, 1f}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, W, H, m);
         return out;
     }
 
-    /** The outermost strip of the picture as one column, each row the average of those round it. */
-    private static Bitmap edge(int[] px, int w, int h, boolean left) {
-        int n = Math.max(2, w / 40), r = Math.max(2, h / 24);
-        int[] out = new int[h];
-        for (int y = 0; y < h; y++) {
-            int cr = 0, cg = 0, cb = 0, k = 0;
-            for (int v = Math.max(0, y - r); v <= Math.min(h - 1, y + r); v++) for (int x = 0; x < n; x++, k++) {
-                int c = px[v * w + (left ? x : w - 1 - x)];
-                cr += c >> 16 & 255;
-                cg += c >> 8 & 255;
-                cb += c & 255;
-            }
-            out[y] = Color.rgb(cr / k, cg / k, cb / k);
+    /** Pure: the wall's own colour at one side of the picture: the average of its edge above the heads. */
+    static int edge(int[] px, int w, int rows, boolean left) {
+        int n = Math.max(2, w / 30), h = Math.max(1, rows), r = 0, g = 0, b = 0;
+        for (int y = 0; y < h; y++) for (int x = 0; x < n; x++) {
+            int c = px[y * w + (left ? x : w - 1 - x)];
+            r += c >> 16 & 255;
+            g += c >> 8 & 255;
+            b += c & 255;
         }
-        return Bitmap.createBitmap(out, 1, h, Bitmap.Config.ARGB_8888);
+        int k = n * h;
+        return Color.rgb(r / k, g / k, b / k);
+    }
+
+    private static int dim(int c, float k) {
+        return Color.rgb(Math.round(Color.red(c) * k), Math.round(Color.green(c) * k), Math.round(Color.blue(c) * k));
     }
 
     private static void glow(Canvas c, Paint p, float x, float y, float r, int colour) {

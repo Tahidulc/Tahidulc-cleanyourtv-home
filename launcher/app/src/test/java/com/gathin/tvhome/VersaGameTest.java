@@ -13,6 +13,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Looper;
 import android.view.View;
@@ -85,9 +86,10 @@ public class VersaGameTest {
         VersaScene.Scene s = VersaScene.make(poster(true), 1f);
         assertNotNull(s);
         assertEquals(VersaScene.W, s.picture.getWidth());
-        // Nothing at the hero's left edge, right edge or foot; the player whole where one belongs.
+        // Nothing at the hero's left edge or foot, the wall to its right edge, darker there; the player whole where one belongs.
         assertEquals(0, Color.alpha(s.picture.getPixel(1, 200)));
-        assertEquals(0, Color.alpha(s.picture.getPixel(VersaScene.W - 2, 200)));
+        assertEquals(255, Color.alpha(s.picture.getPixel(VersaScene.W - 2, 200)));
+        assertTrue(Color.green(s.picture.getPixel(VersaScene.W - 2, 200)) < 110);
         assertEquals(0, Color.alpha(s.picture.getPixel(500, VersaScene.END + 2)));
         assertEquals(0xFF7F8CA8, VersaScene.colour(new int[100 * 100], 100, 100, 0, 50));
         float k = VersaScene.WIDE / 291f;
@@ -149,19 +151,57 @@ public class VersaGameTest {
 
     @Test public void channelsAreMixedIn() {
         String w = "https://images.example/pd-image/a/16-9/640";
-        assertEquals("https://images.example/pd-image/a/3-4/640", VersaRow.tall(w));
-        assertNull(VersaRow.tall("https://elsewhere/x.jpg"));
         List<HomeV2.Tile> live = VersaRow.pick(java.util.Arrays.asList(tile("Film", "One", w), tile("No picture", "Two", null), tile("Match", "Sport 1", w),
                 tile("match", "Sport 1 UHD", w), tile("Bulletin", "News", w), tile("Quiz", "Three", w)));
         List<String> names = new ArrayList<>();
         for (HomeV2.Tile t : live) names.add(t.title);
         assertEquals(java.util.Arrays.asList("Match", "Film", "Quiz", "Bulletin"), names);
         assertNull("no live preview in a tall tile", live.get(0).stream);
+        assertEquals(java.util.Arrays.asList("ON NOW", w, "", "", "Match"), java.util.Arrays.asList(VersaNow.parts(live.get(0).image)));
         List<HomeV2.Tile> games = new ArrayList<>();
         for (int i = 0; i < 5; i++) games.add(tile("G" + i, null, null));
         names.clear();
-        for (HomeV2.Tile t : VersaRow.mix(games, live)) names.add(t.title);
+        for (HomeV2.Tile t : VersaRow.mix(games, live, new ArrayList<>())) names.add(t.title);
         assertEquals(java.util.Arrays.asList("G0", "G1", "Match", "G2", "G3", "Film", "G4", "Quiz", "Bulletin"), names);
+        List<HomeV2.Tile> titles = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            HomeV2.Tile t = tile("T" + i, null, "https://images.example/" + i + ".jpg");
+            t.tmdbId = 10 + i;
+            t.tv = i == 3;
+            titles.add(t);
+        }
+        titles = VersaRow.titles(titles, java.util.Arrays.asList("2026 \u00b7 Drama", "2026", "", "2025"));
+        assertEquals("NEW FILM|https://images.example/0.jpg|tmdb:10:false|2026 \u00b7 Drama|T0", titles.get(0).image.substring(VersaNow.ART.length()));
+        names.clear();
+        for (HomeV2.Tile t : VersaRow.mix(games, live, titles)) names.add(t.title);
+        assertEquals(java.util.Arrays.asList("G0", "G1", "Match", "T0", "G2", "G3", "Film", "T3", "G4", "Quiz", "T1", "Bulletin", "T2"), names);
+    }
+
+    @Test public void aChannelsCardIsOneOfVersasPosters() {
+        Bitmap pic = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888);
+        pic.eraseColor(0xFF204060);
+        Canvas c = new Canvas(pic);
+        Paint p = new Paint();
+        p.setColor(0xFFC89070);
+        c.drawCircle(520, 150, 60, p);
+        assertTrue("the person is in the picture", VersaNow.crop(pic, 1f).right > 560);
+        Bitmap logo = Bitmap.createBitmap(200, 80, Bitmap.Config.ARGB_8888);
+        new Canvas(logo).drawRect(20, 20, 180, 60, white());
+        int[] ink = VersaNow.ink(logo);
+        assertEquals(1, ink[4]);
+        assertEquals(20, ink[0]);
+        Bitmap b = VersaNow.draw(VersaNow.NOW, pic, logo, "20:00 \u2013 21:00", "A very long programme name that needs cutting short somewhere", 291, 450, Typeface.DEFAULT_BOLD);
+        assertTrue("the wall is pale", Color.red(b.getPixel(8, 60)) > 190);
+        assertTrue("a white logo is inked", Color.red(b.getPixel(145, 65)) < 80);
+        assertTrue("the picture is below", Color.blue(b.getPixel(10, 440)) < 140);
+        p.setTextSize(14);
+        assertEquals(2, VersaNow.lines("ONE TWO THREE FOUR FIVE SIX SEVEN EIGHT NINE TEN ELEVEN TWELVE THIRTEEN", p, 200).size());
+    }
+
+    private static Paint white() {
+        Paint p = new Paint();
+        p.setColor(Color.WHITE);
+        return p;
     }
 
     // ---- previews (HERO_IN: posters under in/, logos under logos/) ----------------------------------------------------
@@ -245,15 +285,36 @@ public class VersaGameTest {
             }
             live = VersaRow.pick(LiveRow.tiles(on, false, on.get(0).start + 1_800_000L, java.time.ZoneId.of("Europe/London"), x -> null, (x, y) -> () -> { }));
             for (HomeV2.Tile t : live) {
-                String i = t.image.replaceAll(".*/pd-image/(\\d+)/.*", "$1");
-                cache.put(t.image + "@" + v2.px(HomeV2.TALL_W), BitmapFactory.decodeFile(new File(in, "live/" + i + ".jpg").getPath()));
-                cache.put(t.badge + "@" + v2.px(200), BitmapFactory.decodeFile(new File(in, "live/" + i + "l.png").getPath()));
+                String i = t.image.replaceAll(".*?/pd-image/(\\d+)/.*", "$1");
+                String[] n = VersaNow.parts(t.image);
+                int tw = Math.round(v2.px(HomeV2.TALL_W) * 1.2f);
+                Bitmap logo = BitmapFactory.decodeFile(new File(in, "live/" + i + "l.png").getPath());
+                cache.put(t.image + "@" + v2.px(HomeV2.TALL_W), VersaNow.draw(n[0], BitmapFactory.decodeFile(new File(in, "live/" + i + "w.jpg").getPath()), logo,
+                        n[3], n[4], tw, Math.round(tw * HomeV2.TALL_H / (float) HomeV2.TALL_W), VersaNow.bold(c)));
                 byte[] wide = Files.readAllBytes(new File(in, "live/" + i + "w.jpg").toPath());
                 t.heroImage = "content://test/wide" + i;
                 shadowOf(c.getContentResolver()).registerInputStreamSupplier(Uri.parse(t.heroImage), () -> new ByteArrayInputStream(wide));
             }
         }
-        tiles = VersaRow.mix(tiles, live);
+        List<HomeV2.Tile> films = new ArrayList<>();
+        for (int i = 0; i < 2 && new File(in, "films/" + i + ".jpg").isFile(); i++) {
+            String[] f = new String(Files.readAllBytes(new File(in, "films/" + i + ".txt").toPath()), StandardCharsets.UTF_8).trim().split("\\|");
+            HomeV2.Tile t = tile(f[0], null, "https://film/" + i);
+            t.stream = null;
+            t.heroTitle = f[0];
+            t.heroMeta = f[2];
+            t.tmdbId = 1 + i;
+            t.tv = i == 1;
+            byte[] wide = Files.readAllBytes(new File(in, "films/" + i + ".jpg").toPath());
+            t.heroImage = "content://test/film" + i;
+            shadowOf(c.getContentResolver()).registerInputStreamSupplier(Uri.parse(t.heroImage), () -> new ByteArrayInputStream(wide));
+            int tw = Math.round(v2.px(HomeV2.TALL_W) * 1.2f);
+            t.image = "film" + i;
+            cache.put(t.image + "@" + v2.px(HomeV2.TALL_W), VersaNow.draw(i == 0 ? "NEW FILM" : "NEW SERIES", BitmapFactory.decodeByteArray(wide, 0, wide.length),
+                    BitmapFactory.decodeFile(new File(in, "films/" + i + ".png").getPath()), f[1], f[0], tw, Math.round(tw * HomeV2.TALL_H / (float) HomeV2.TALL_W), VersaNow.bold(c)));
+            films.add(t);
+        }
+        tiles = VersaRow.mix(tiles, live, films);
         @SuppressWarnings("unchecked") Map<String, List<HomeV2.Tile>> rows = (Map<String, List<HomeV2.Tile>>) get(v2, "rows");
         rows.put(HomeV2.VERSA, tiles);
         Method load = HomeV2.class.getDeclaredMethod("load", String.class);
@@ -262,7 +323,7 @@ public class VersaGameTest {
         idle(1200);
         new File(dir).mkdirs();
         View root = a.getWindow().getDecorView();
-        for (int i = 0; i < Math.min(5, tiles.size()); i++) {
+        for (int i = 0; i < Math.min(6, tiles.size()); i++) {
             v2.hero(tiles.get(i));
             idle(6000);
             root.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
