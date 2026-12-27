@@ -24,6 +24,8 @@ final class VersaGame {
     String key = "", title = "", comp = "", line = "";
     long start;
     boolean live;
+    /** The game's picture without words, large, when Versa TV gives one ("art"); "" from one that does not yet. */
+    String art = "";
     /** ESPN's: null until read. */
     String homeLogo, awayLogo, compLogo, homeScore, awayScore, state, detail;
 
@@ -48,6 +50,7 @@ final class VersaGame {
                 g.title = str(c, "title");
                 g.comp = str(c, "competition");
                 g.line = str(c, "subtitle");
+                g.art = str(c, "art");
                 int s = c.getColumnIndex("start"), l = c.getColumnIndex("live");
                 g.start = s < 0 ? 0 : c.getLong(s);
                 g.live = l >= 0 && c.getInt(l) == 1;

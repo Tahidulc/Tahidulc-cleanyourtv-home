@@ -125,6 +125,7 @@ final class HomeV2 {
         if (pkg == null) return "ALL APPS";
         // Homefield TV's row is TiviMate's: live TV's channels on now.
         if (LiveRow.app(pkg)) return LiveRow.LABEL;
+        if (VERSA.equals(pkg)) return "LIVE AND COMING UP";
         if (pkg.contains("youtube")) return "YOUTUBE · CONTINUE WATCHING & RECOMMENDED";
         if (pkg.contains("debrid")) return "NEW RELEASES · JUST ADDED";
         return label.toUpperCase(Locale.ROOT) + " · POPULAR NOW";
@@ -3157,10 +3158,19 @@ final class HomeV2 {
 
     // ---- the row ---------------------------------------------------------------------------------------------------
 
+    /** Versa TV's row (games on now, channels on now) goes out of date with Home left on: read again after three minutes. */
+    private void dropOldVersa(String m) {
+        Long at = VERSA.equals(m) ? rowsAt.get(m) : null;
+        if (at == null || Math.abs(System.currentTimeMillis() - at) < 3 * 60_000L) return;
+        rowsAt.remove(m);
+        rows.remove(m);
+    }
+
     private void load(String m) {
         // The row already showing this, as it is: nothing to do (filling it again fades it out and in).
         List<Tile> already = rows.get(m);
         if (m.equals(mode) && already != null && already == shown && row.getChildCount() > 0) return;
+        dropOldVersa(m);
         mode = m;
         homefield.rowFor(m);
         // Debrid Stream's cards in view: the helper on before OK.
@@ -3194,7 +3204,7 @@ final class HomeV2 {
                 // so it has its logo too. Not channels, apps, sport or YouTube's videos.
                 if (t.tmdbId == 0) {
                     boolean title = t.stream == null && t.icon == null && t.group == null && t.title != null
-                            && !m.contains("youtube") && !m.equals("ar.tvplayer.tv") && !m.equals(HomefieldCards.PKG);
+                            && !m.contains("youtube") && !m.equals("ar.tvplayer.tv") && !m.equals(HomefieldCards.PKG) && !m.equals(VERSA);
                     int[] found = title ? findTitle(t.title, t.tv) : null;
                     if (found == null) continue;
                     t.tmdbId = found[0];
@@ -3373,7 +3383,7 @@ final class HomeV2 {
             });
         } else {
             f.addView(pic, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            image(pic, t.image, px(TILE_W), tallRow ? () -> bare(f) : null);
+            image(pic, t.image, px(TILE_W), tallRow && t.channel == null ? () -> bare(f) : null);
         }
         View shade = new View(a);
         shade.setTag("shade");
@@ -3388,7 +3398,8 @@ final class HomeV2 {
         clp.bottomMargin = px(14);
         f.addView(cap, clp);
         fillCaption(cap, t);
-        if (tallRow && pic.getDrawable() != null) bare(f);
+        if (tallRow && t.channel == null && pic.getDrawable() != null) bare(f);
+        if (tallRow && t.channel != null) channelFoot(f, pic, cap, shade, t);
         // A video's tile is its thumbnail alone (the title is in the hero above): no words over it.
         if (t.video) {
             cap.setVisibility(View.GONE);
@@ -3434,6 +3445,31 @@ final class HomeV2 {
             f.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(5), Gravity.BOTTOM));
         }
         return f;
+    }
+
+    /**
+     * A channel among Versa TV's tall posters: the programme's poster whole (3:4, its own title on it), and under it a
+     * strip with the channel's logo and when the programme runs. Its name is in the heading above, as for every tile.
+     */
+    private void channelFoot(FrameLayout f, ImageView pic, View cap, View shade, Tile t) {
+        cap.setVisibility(View.GONE);
+        shade.setVisibility(View.GONE);
+        int high = px(TILE_W) * 4 / 3;
+        pic.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, high, Gravity.TOP));
+        LinearLayout foot = new LinearLayout(a);
+        foot.setTag("foot");
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        foot.setPadding(px(14), 0, px(14), px(4));
+        foot.setBackgroundColor(0xFF14162A);
+        ImageView ch = new ImageView(a);
+        ch.setScaleType(ImageView.ScaleType.FIT_START);
+        foot.addView(ch, new LinearLayout.LayoutParams(0, px(26), 1f));
+        if (t.badge != null) image(ch, t.badge, px(200));
+        TextView when = text(17, semi, 0xE6FFFFFF);
+        when.setText(t.sub == null ? "" : t.sub.replaceFirst("^On now \u00b7 ", ""));
+        when.setSingleLine(true);
+        foot.addView(when);
+        f.addView(foot, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, px(TILE_H) - high, Gravity.BOTTOM));
     }
 
     private void fillCaption(LinearLayout cap, Tile t) {
@@ -3507,8 +3543,9 @@ final class HomeV2 {
         for (int k = i - 1; k <= i + 1; k++) {
             if (k < 0 || k >= railViews.size()) continue;
             Object tag = railViews.get(k).getTag();
-            if (!(tag instanceof String) || !LiveRow.app((String) tag)) continue;
+            if (!(tag instanceof String) || !LiveRow.app((String) tag) && !VERSA.equals(tag)) continue;
             String p = (String) tag;
+            dropOldVersa(p);
             if (rows.get(p) != null || !readingAhead.add(p)) continue;
             io.execute(() -> {
                 List<Tile> got;
@@ -3524,7 +3561,7 @@ final class HomeV2 {
                     rows.put(p, done);
                     rowsAt.put(p, System.currentTimeMillis());
                     // The first cards' pictures ready before the row is shown, at the width the row draws them.
-                    for (int n = 0; n < Math.min(4, done.size()); n++) prefetch(done.get(n).image, px(TILE_W));
+                    for (int n = 0; n < Math.min(4, done.size()); n++) prefetch(done.get(n).image, px(VERSA.equals(p) ? TALL_W : TILE_W));
                 });
             });
         }
@@ -4099,7 +4136,7 @@ final class HomeV2 {
                 t.video = true;
                 t.image = r[1] + "#yt";
             }
-            t.heroImage = t.image;
+            t.heroImage = t.game != null && t.game.art.startsWith("content://" + VERSA) ? t.game.art : t.image;
             t.heroTop = appLabel(pkg).toUpperCase(Locale.ROOT);
             t.heroTitle = r[0];
             t.heroMeta = r[3];
@@ -4121,6 +4158,7 @@ final class HomeV2 {
             };
             out.add(t);
         }
+        if (VERSA.equals(pkg)) return withLive(out);
         // An app that publishes little (Netflix shows only what is being watched) is topped up with what is popular on it.
         if (out.size() >= 8 || tmdbKey.isEmpty()) return out;
         int provider = pkg.contains("netflix") ? 8 : pkg.contains("disney") ? 337 : pkg.contains("amazon") ? 9 : 0;
@@ -4129,6 +4167,22 @@ final class HomeV2 {
         c.provider = provider;
         out.addAll(titles(Trending.service(tmdbKey, "GB", c), pkg));
         return out;
+    }
+
+    /** Versa TV's games with live TV's channels mixed in (VersaRow); the games alone when the guide is slow or Versa TV can't be asked for a channel. */
+    private List<Tile> withLive(List<Tile> games) {
+        if (!VersaRow.answers(a)) return games;
+        java.util.concurrent.FutureTask<List<UkTv.Now>> read = new java.util.concurrent.FutureTask<>(() -> onNow(false));
+        Thread t = new Thread(read, "versa-live");
+        t.setDaemon(true);
+        t.start();
+        try {
+            List<UkTv.Now> on = read.get(4, java.util.concurrent.TimeUnit.SECONDS);
+            return VersaRow.mix(games, VersaRow.pick(LiveRow.tiles(on, false, System.currentTimeMillis(), ZoneId.systemDefault(), c -> null,
+                    (channel, logo) -> () -> { players.stop(); if (!VersaRow.open(a, channel)) openApp(VERSA); })));
+        } catch (Exception e) {
+            return games;
+        }
     }
 
     /** {title, picture, intent, line, progress} from TvContract's Continue watching and preview rows. */
@@ -4891,6 +4945,11 @@ final class HomeV2 {
         if (ChannelTiles.colourMarked(url)) return ChannelTiles.coloured(url, fetch(ChannelTiles.unmarked(url), width));
         if (ChannelTiles.haloed(url)) return ChannelTiles.halo(fetch(ChannelTiles.unmarked(url), width));
         if (ChannelTiles.marked(url)) return ChannelTiles.ready(fetch(ChannelTiles.unmarked(url), width));
+        // A programme's tall poster (VersaRow); its wide picture when Sky has no tall one.
+        if (url.endsWith("/3-4/640")) {
+            Bitmap tall = fetch(url + "#", width);
+            return tall != null ? tall : fetch(url.replace("/3-4/", "/16-9/"), width);
+        }
         if (url.endsWith("#yt")) return video(url.substring(0, url.length() - 3), width);
         // Homefield TV's card for a programme with no picture: the channel's logo on its own colour, drawn here.
         if (url.startsWith(HomefieldCards.ART)) return HomefieldCards.art(url, width, this::fetch);

@@ -35,7 +35,7 @@ public final class SideStats {
             {"xgstory", "The xG story", "Clinical or wasteful: the goals against the chances"},
             {"chances", "Big chances", "The chances a player should score, and those missed"},
             {"touches", "Touches in the box", "Who keeps getting into dangerous areas"},
-            {"momentum", "Who's on top", "FotMob's momentum as a wave beside the board, and who has been on top"},
+            {"momentum", "Who's on top", "The momentum as a wave beside the board, and who has been on top"},
             {"spells", "Spells on top", "Each side's longest spell on top so far"},
             {"since", "Since the last goal", "Each side's shots since the last goal went in"},
             {"keeper", "Saves", "Each keeper's saves and the share of shots on target kept out"},
@@ -52,7 +52,7 @@ public final class SideStats {
             {"early", "Early goals", "A goal inside the first five minutes"},
             {"referee", "Referee's cards", "The referee's bookings so far, with the first"},
             {"table", "Table as it stands", "Where each side would be if it ended now"},
-            {"shots", "Big saves and great finishes", "By FotMob's own chances, as they happen"},
+            {"shots", "Big saves and great finishes", "By how good the chance was, as they happen"},
             {"after", "After cards and subs", "A quick line after a card or a substitution: the side's bookings and fouls, or subs used"},
     };
 

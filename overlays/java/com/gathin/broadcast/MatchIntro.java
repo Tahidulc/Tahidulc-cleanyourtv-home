@@ -360,16 +360,10 @@ public final class MatchIntro {
             }
         } catch (Exception ignored) { }
         try {
-            String s = Net.text(FOTMOB_TEAM + teamId);
-            JSONObject t = new JSONObject(s);
-            if (f != null) Files.write(f.toPath(), s.getBytes(StandardCharsets.UTF_8));
-            return t;
-        } catch (Exception e) {
-            try {
-                return f != null && f.isFile() ? new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)) : null;
-            } catch (Exception ignored) {
-                return null;
-            }
+            // FotMob closed its data to apps (EspnFigures): only a page kept from before.
+            return f != null && f.isFile() ? new JSONObject(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8)) : null;
+        } catch (Exception ignored) {
+            return null;
         }
     }
 

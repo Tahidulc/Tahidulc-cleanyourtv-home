@@ -333,7 +333,7 @@ final class BoardPanel extends SportPanel {
                 : "Off · your board stays up through replays";
         replays.ok = () -> BugCover.setReplaysOn(c, !BugCover.replaysOn(c));
         add(replays);
-        Row fot = row("FotMob's stats and pictures", true);
+        Row fot = row("Extra match stats", true);
         fot.on = () -> BoardCover.fotmobOn(c);
         fot.words = () -> BoardCover.fotmobOn(c) ? "Expected goals, big chances, ratings, who is on top, players' pictures"
                 : "Off · ESPN's stats only";
@@ -365,7 +365,7 @@ final class BoardPanel extends SportPanel {
         add(backup, fourK);
         Row ratings = row("Player ratings at full time", true);
         ratings.on = () -> MatchExtras.ratingsOn(c);
-        ratings.words = () -> MatchExtras.ratingsOn(c) ? "FotMob's three best with their pictures, beside the board or as a card" : "Off";
+        ratings.words = () -> MatchExtras.ratingsOn(c) ? "The three best with their pictures, beside the board or as a card" : "Off";
         ratings.ok = () -> MatchExtras.setRatingsOn(c, !MatchExtras.ratingsOn(c));
         Row weather = row("Weather at the ground", true);
         weather.on = () -> MatchExtras.weatherOn(c);

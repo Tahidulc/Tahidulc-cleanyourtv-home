@@ -32,7 +32,7 @@ final class BoardLab {
             {"early", "Early goals", "A goal inside the first five minutes"},
             {"referee", "Referee's cards", "The referee's bookings so far, with the first"},
             {"table", "Table as it stands", "Where each side would be if it ended now"},
-            {"shots", "Big saves and great finishes", "By FotMob's own chances, as they happen"},
+            {"shots", "Big saves and great finishes", "By how good the chance was, as they happen"},
     };
 
     /** Pure: the switch a stat's name comes under ("Possession": basics); "" for one no switch covers (always shown). */

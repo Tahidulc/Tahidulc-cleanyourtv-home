@@ -81,22 +81,23 @@ public class VersaGameTest {
         return b;
     }
 
-    @Test public void thePlayersAreLiftedOffTheWall() {
+    @Test public void thePosterIsShadedIntoTheBackground() {
         VersaScene.Scene s = VersaScene.make(poster(true), 1f);
         assertNotNull(s);
         assertEquals(VersaScene.W, s.picture.getWidth());
-        // Nothing at the hero's left edge, right edge or foot; a player where one belongs.
-        assertEquals(0, Color.alpha(s.picture.getPixel(2, 200)));
+        // Nothing at the hero's left edge, right edge or foot; the player whole where one belongs.
+        assertEquals(0, Color.alpha(s.picture.getPixel(1, 200)));
         assertEquals(0, Color.alpha(s.picture.getPixel(VersaScene.W - 2, 200)));
         assertEquals(0, Color.alpha(s.picture.getPixel(500, VersaScene.END + 2)));
         assertEquals(0xFF7F8CA8, VersaScene.colour(new int[100 * 100], 100, 100, 0, 50));
         float k = VersaScene.WIDE / 291f;
         int shirt = s.picture.getPixel(Math.round(VersaScene.X + 80 * k), Math.round(VersaScene.Y + 55 * k));
-        assertEquals(255, Color.alpha(shirt));
-        assertTrue(Color.red(shirt) > 180 && Color.green(shirt) < 60);
-        // Between the heads the wall is gone (only the teams' light there).
+        assertTrue(Color.alpha(shirt) > 200);
+        assertTrue(Color.red(shirt) > 90 && Color.green(shirt) < 60);
+        // Between the heads the poster's own wall is there, turned down so white words read near it.
         int between = s.picture.getPixel(Math.round(VersaScene.X + 145 * k), Math.round(VersaScene.Y + 20 * k));
-        assertTrue(Color.alpha(between) < 200);
+        assertTrue(Color.alpha(between) > 200);
+        assertTrue(Color.green(between) < 170);
         assertTrue(Color.red(s.home) > Color.blue(s.home));
         assertTrue(Color.blue(s.away) > Color.red(s.away));
     }
@@ -135,6 +136,32 @@ public class VersaGameTest {
         VersaGame other = new VersaGame();
         other.key = "nba:77";
         assertFalse(other.parse(BOARD));
+    }
+
+    private static HomeV2.Tile tile(String title, String channel, String image) {
+        HomeV2.Tile t = new HomeV2.Tile();
+        t.title = title;
+        t.channel = channel;
+        t.image = image;
+        t.stream = "1.ts";
+        return t;
+    }
+
+    @Test public void channelsAreMixedIn() {
+        String w = "https://images.example/pd-image/a/16-9/640";
+        assertEquals("https://images.example/pd-image/a/3-4/640", VersaRow.tall(w));
+        assertNull(VersaRow.tall("https://elsewhere/x.jpg"));
+        List<HomeV2.Tile> live = VersaRow.pick(java.util.Arrays.asList(tile("Film", "One", w), tile("No picture", "Two", null), tile("Match", "Sport 1", w),
+                tile("match", "Sport 1 UHD", w), tile("Bulletin", "News", w), tile("Quiz", "Three", w)));
+        List<String> names = new ArrayList<>();
+        for (HomeV2.Tile t : live) names.add(t.title);
+        assertEquals(java.util.Arrays.asList("Match", "Film", "Quiz", "Bulletin"), names);
+        assertNull("no live preview in a tall tile", live.get(0).stream);
+        List<HomeV2.Tile> games = new ArrayList<>();
+        for (int i = 0; i < 5; i++) games.add(tile("G" + i, null, null));
+        names.clear();
+        for (HomeV2.Tile t : VersaRow.mix(games, live)) names.add(t.title);
+        assertEquals(java.util.Arrays.asList("G0", "G1", "Match", "G2", "G3", "Film", "G4", "Quiz", "Bulletin"), names);
     }
 
     // ---- previews (HERO_IN: posters under in/, logos under logos/) ----------------------------------------------------
@@ -199,6 +226,34 @@ public class VersaGameTest {
             }
             tiles.add(t);
         }
+        // Live channels among them (HERO_IN/live: list.tsv, posters, wide pictures, logos), as the app mixes them.
+        File list = new File(in, "live/list.tsv");
+        List<HomeV2.Tile> live = new ArrayList<>();
+        if (list.isFile()) {
+            List<UkTv.Now> on = new ArrayList<>();
+            List<String> lines = Files.readAllLines(list.toPath());
+            for (int i = 0; i < lines.size(); i++) {
+                String[] f = lines.get(i).split("\t");
+                UkTv.Now n = new UkTv.Now();
+                n.channel = f[0];
+                n.title = f[1];
+                n.start = Long.parseLong(f[2]) * 1000;
+                n.end = Long.parseLong(f[3]) * 1000;
+                n.image = "https://sky/pd-image/" + i + "/16-9/640";
+                n.logo = "logo" + i;
+                on.add(n);
+            }
+            live = VersaRow.pick(LiveRow.tiles(on, false, on.get(0).start + 1_800_000L, java.time.ZoneId.of("Europe/London"), x -> null, (x, y) -> () -> { }));
+            for (HomeV2.Tile t : live) {
+                String i = t.image.replaceAll(".*/pd-image/(\\d+)/.*", "$1");
+                cache.put(t.image + "@" + v2.px(HomeV2.TALL_W), BitmapFactory.decodeFile(new File(in, "live/" + i + ".jpg").getPath()));
+                cache.put(t.badge + "@" + v2.px(200), BitmapFactory.decodeFile(new File(in, "live/" + i + "l.png").getPath()));
+                byte[] wide = Files.readAllBytes(new File(in, "live/" + i + "w.jpg").toPath());
+                t.heroImage = "content://test/wide" + i;
+                shadowOf(c.getContentResolver()).registerInputStreamSupplier(Uri.parse(t.heroImage), () -> new ByteArrayInputStream(wide));
+            }
+        }
+        tiles = VersaRow.mix(tiles, live);
         @SuppressWarnings("unchecked") Map<String, List<HomeV2.Tile>> rows = (Map<String, List<HomeV2.Tile>>) get(v2, "rows");
         rows.put(HomeV2.VERSA, tiles);
         Method load = HomeV2.class.getDeclaredMethod("load", String.class);
@@ -207,7 +262,7 @@ public class VersaGameTest {
         idle(1200);
         new File(dir).mkdirs();
         View root = a.getWindow().getDecorView();
-        for (int i = 0; i < games.length; i++) {
+        for (int i = 0; i < Math.min(5, tiles.size()); i++) {
             v2.hero(tiles.get(i));
             idle(6000);
             root.measure(View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY));
