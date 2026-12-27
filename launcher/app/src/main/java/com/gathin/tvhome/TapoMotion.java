@@ -86,11 +86,12 @@ final class TapoMotion {
 
     private static void refreshNow() {
         if (app == null || never) return;
-        boolean on = screenOn() && TapoCameras.motionAlerts(app);
+        // Not while a phone passes the Tapo app's own alerts on: the cameras are then never asked.
+        boolean on = screenOn() && TapoCameras.motionAlerts(app) && !TapoCameras.phoneTells(app);
         Map<String, TapoCameras.Cam> want = new HashMap<>();
         if (on) {
             List<TapoCameras.Cam> cams = TapoCameras.all(app);
-            for (TapoCameras.Cam c : cams) if (c.ready()) want.put(c.name.toLowerCase(Locale.ROOT), c);
+            for (TapoCameras.Cam c : cams) if (c.ready() && !TapoCameras.silent(app, c.host)) want.put(c.name.toLowerCase(Locale.ROOT), c);
         }
         for (String k : new HashSet<>(watchers.keySet())) {
             Watcher w = watchers.get(k);
@@ -115,6 +116,42 @@ final class TapoMotion {
     /** Said once for a camera and a reason (until the launcher restarts). */
     private static synchronized boolean once(String what) {
         return told.add(what);
+    }
+
+    /**
+     * An alert of the Tapo app's, passed on by a paired phone (DeliveryLink /camera): the camera's card, by the same
+     * rules as the camera's own events. Any thread. The answer says what became of it: "ok", "no camera" here, "off"
+     * (the switch), "asleep", "old", or "on screen" already. A test (asked for on the phone) skips the minute's gap.
+     */
+    static String fromPhone(Context c, String words, String kind, long ageMs, boolean test) {
+        Context a = c.getApplicationContext();
+        List<TapoCameras.Cam> cams = new java.util.ArrayList<>();
+        List<String> names = new java.util.ArrayList<>();
+        for (TapoCameras.Cam cam : TapoCameras.all(a)) {
+            if (!cam.ready()) continue;
+            cams.add(cam);
+            names.add(cam.name);
+        }
+        int i = TapoRules.about(names, words);
+        if (i < 0) return "no camera";
+        String name = cams.get(i).name;
+        if (!test && !TapoCameras.phoneTells(a)) {
+            TapoCameras.phoneTold(a);
+            refresh(a);   // the watchers, no longer needed, stopped
+        } else if (!test) {
+            TapoCameras.phoneTold(a);
+        }
+        if (!TapoCameras.motionAlerts(a)) return "off";
+        PowerManager pm = a.getSystemService(PowerManager.class);
+        if (pm != null && !pm.isInteractive()) return "asleep";
+        if (ageMs > TapoRules.PHONE_AGE_MS) return "old";
+        if (name.equalsIgnoreCase(TapoHomeTile.showing()) || name.equalsIgnoreCase(TapoLiveActivity.watching)) return "on screen";
+        main.post(() -> {
+            if (app == null) app = a;
+            if (test) lastCard.remove(name.toLowerCase(Locale.ROOT));
+        });
+        seen(name, "person".equals(kind) ? "person" : "motion");
+        return "ok";
     }
 
     /** Movement at a camera (a watcher's thread): its card, when the rules let it show. */
@@ -214,6 +251,12 @@ final class TapoMotion {
                     end();
                 }
                 if (stopped) break;
+                if (why == TapoRules.SILENT) {
+                    // It takes a subscription but answers no pull: left alone for days, not asked again and again.
+                    Log.w(TAG, cam.host + ": answers no pull (" + what + "), left alone; its alerts can come from the phone");
+                    TapoCameras.setSilent(app, cam.host);
+                    return;
+                }
                 if (subscribed) fails = 0;
                 fails = why == TapoRules.UNREACHABLE ? fails + 1 : 1;
                 long wait = TapoRules.backoffMs(why, fails);
@@ -287,7 +330,7 @@ final class TapoMotion {
                     if (!wayFound && !p.ok()) {
                         Log.i(TAG, cam.host + ": pull way " + way + " answered " + p.code + ", trying the next");
                         way = TapoRules.nextPullWay(way);
-                        if (++quickCloses >= TapoRules.PULL_WAYS.length + 2) throw new IOException("pull " + p.code);
+                        if (++quickCloses >= TapoRules.PULL_WAYS.length + 2) throw new Refused(TapoRules.SILENT, "pull " + p.code);
                         Thread.sleep(1_000L);
                         continue;
                     }
@@ -308,7 +351,8 @@ final class TapoMotion {
                     quickCloses = quick ? quickCloses + 1 : 0;
                     // Once a way has been answered, a camera that turns the next pulls away at once is given a little
                     // longer between them (it answers again after a pause), and only given up on after many in a row.
-                    if (quickCloses >= (wayFound ? 30 : TapoRules.PULL_WAYS.length + 2)) throw e;
+                    if (!wayFound && quickCloses >= TapoRules.PULL_WAYS.length + 2) throw new Refused(TapoRules.SILENT, "closed at once");
+                    if (quickCloses >= 30) throw e;
                     if (quick) Thread.sleep(wayFound ? 2_000L : 1_000L);
                     continue;
                 }

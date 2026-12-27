@@ -223,6 +223,16 @@ final class DeliveryLink {
                 reply(s, 200, "{\"ok\":true}");
                 return;
             }
+            case "/camera": {
+                // The Tapo app's alert on a paired phone: {words, kind (person, motion), age (ms), test}. Its words are not logged.
+                if (!paired(token)) { reply(s, 401, "{\"error\":\"not paired\"}"); return; }
+                String words = json.optString("words");
+                String did = TapoMotion.fromPhone(context, words.length() > 200 ? words.substring(0, 200) : words,
+                        json.optString("kind"), Math.max(0, json.optLong("age")), json.optBoolean("test"));
+                AlertLog.note(context, "camera alert from the phone" + (json.optBoolean("test") ? " (test)" : "") + ": " + did);
+                reply(s, 200, new JSONObject().put("did", did).toString());
+                return;
+            }
             case "/hello": {
                 // A phone looking through the network for TVs (when mDNS does not reach it): this TV's name.
                 org.json.JSONArray features = new org.json.JSONArray();

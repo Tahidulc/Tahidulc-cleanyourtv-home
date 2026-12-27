@@ -163,4 +163,21 @@ public class TapoRulesTest {
         org.junit.Assert.assertEquals(1f, box[0], 0f);
         org.junit.Assert.assertEquals(1f, box[1], 0f);
     }
+
+    @org.junit.Test public void aPhonesAlertFindsItsCamera() {
+        java.util.List<String> two = java.util.Arrays.asList("Front", "Front right");
+        org.junit.Assert.assertEquals(1, TapoRules.about(two, "Front right: motion detected"));
+        org.junit.Assert.assertEquals(0, TapoRules.about(two, "FRONT motion detected"));
+        org.junit.Assert.assertEquals("which of two is not said", -1, TapoRules.about(two, "Motion detected"));
+        org.junit.Assert.assertEquals("the only one", 0, TapoRules.about(java.util.Arrays.asList("Garden"), "Motion detected"));
+        org.junit.Assert.assertEquals(-1, TapoRules.about(new java.util.ArrayList<>(), "Garden"));
+    }
+
+    @org.junit.Test public void aMarkHoldsForItsTimeOnly() {
+        long now = 1_000_000_000L;
+        org.junit.Assert.assertFalse("never made", TapoRules.holds(now, 0, 1000));
+        org.junit.Assert.assertTrue(TapoRules.holds(now, now - 999, 1000));
+        org.junit.Assert.assertFalse(TapoRules.holds(now, now - 1000, 1000));
+        org.junit.Assert.assertFalse("the clock went back", TapoRules.holds(now, now + 5, 1000));
+    }
 }

@@ -106,7 +106,36 @@ final class TapoRules {
     }
 
     /** Why the motion watcher stopped talking to a camera. */
-    static final int UNREACHABLE = 1, NO_EVENTS = 2, PASSWORD = 3;
+    static final int UNREACHABLE = 1, NO_EVENTS = 2, PASSWORD = 3, SILENT = 4;
+
+    /**
+     * A camera that takes a subscription and then never answers a pull is left alone this long: asking it again and
+     * again gave no events and stopped its live picture. The phone passes its alerts on instead (/camera).
+     */
+    static final long SILENT_MS = 7 * 24 * 60 * 60_000L;
+    /** While a phone has passed a camera alert on this recently, the cameras are not asked for events at all. */
+    static final long PHONE_MS = 30 * 24 * 60 * 60_000L;
+    /** A phone's alert older than this is not news any more. */
+    static final long PHONE_AGE_MS = 60_000L;
+
+    /** Whether a mark made at "at" (0 for never) still holds; one from the future (the clock was changed) does not. */
+    static boolean holds(long now, long at, long forMs) {
+        return at > 0 && now >= at && now - at < forMs;
+    }
+
+    /**
+     * Which of this TV's cameras a phone's alert is about: the one its words name (the longest name of several), or the
+     * only one there is; -1 for none.
+     */
+    static int about(java.util.List<String> cameras, String words) {
+        String w = words == null ? "" : words.toLowerCase(java.util.Locale.ROOT);
+        int best = -1;
+        for (int i = 0; i < cameras.size(); i++) {
+            String n = cameras.get(i).trim().toLowerCase(java.util.Locale.ROOT);
+            if (!n.isEmpty() && w.contains(n) && (best < 0 || n.length() > cameras.get(best).trim().length())) best = i;
+        }
+        return best >= 0 ? best : cameras.size() == 1 ? 0 : -1;
+    }
 
     /**
      * How long the watcher waits before trying a camera again: an hour when the camera has no events to give (older

@@ -1064,6 +1064,11 @@ these has. Lookups are paced, kept on the phone and made off the main thread.
 
 **Automatic subtitles keep up while the app is busy (6.17).** The recogniser and the decoder that feeds it run before the app's own loading (a playlist refresh as the app opens) and after the picture and the sound, where in 6.16 they ran after it and could fall seconds behind. A look-ahead that stops because the recogniser fell behind is tried again 30 seconds later, up to three times a stream, rather than left off until the next channel.
 
+**Camera alerts on the TV (6.22).** When the Tapo app on this phone says a camera saw movement, every paired TV with that camera set up
+shows its card (launcher 5.92). Settings › TVs › Camera alerts on the TV: its switch, the notification access and background running it
+needs, and a test. Only the Tapo app's notifications are read, and they go only to the paired TVs. The phone has to be able to reach the
+TV: on the home network, or over the tailnet.
+
 **The scoreboard's game found on any channel (6.20).** The board read games from twenty competitions only, so a game in any other (League One, League Two, the National League, the Women's Super League, a league or cup abroad, a friendly) came up neither from the channel nor in Choose a game. Now every football game of the day is looked through when none of those has the channel's game, and the game found is followed like any other; Choose a game lists every game of the day, the usual competitions first and the rest by name, and a game picked there stays up whatever its competition. A live programme that names only its competition ("Live: EFL League One") is that competition's game when just one is on.
 
 **Poster cards as wide pop-ups (6.19).** The card poster styles of Kick-off and goal pop-ups show the poster as a wide card low in the middle, as the Classic pop-up sits (a corner chosen for pop-ups is kept): the picture edge to edge, cut for each look to its players, over a blue bar in the competition's colours with the two club crests, the score and the moment. Each look comes in its own way and leaves the same way, quicker, with the Rush sound in and out.

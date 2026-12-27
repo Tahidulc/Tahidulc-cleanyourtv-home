@@ -417,6 +417,25 @@ final class TapoCameras {
         if (MOTION_ALERTS.equals(key)) TapoMotion.refresh(c);
     }
 
+    /** Marks: when a phone last passed an alert on, and when a camera was last found to answer no pull (TapoRules). */
+    private static final String PHONE_AT = "phone_alert_at", SILENT_AT = "silent_at_";
+
+    static boolean phoneTells(Context c) {
+        return TapoRules.holds(System.currentTimeMillis(), prefs(c).getLong(PHONE_AT, 0), TapoRules.PHONE_MS);
+    }
+
+    static void phoneTold(Context c) {
+        prefs(c).edit().putLong(PHONE_AT, System.currentTimeMillis()).apply();
+    }
+
+    static boolean silent(Context c, String host) {
+        return TapoRules.holds(System.currentTimeMillis(), prefs(c).getLong(SILENT_AT + host, 0), TapoRules.SILENT_MS);
+    }
+
+    static void setSilent(Context c, String host) {
+        prefs(c).edit().putLong(SILENT_AT + host, System.currentTimeMillis()).apply();
+    }
+
     /** Whether a camera by this name is a Tapo one here: it stands in for Tuya Smart's camera of the same name. */
     static boolean isTapo(Context c, String name) {
         return name != null && find(all(c), name) != null;

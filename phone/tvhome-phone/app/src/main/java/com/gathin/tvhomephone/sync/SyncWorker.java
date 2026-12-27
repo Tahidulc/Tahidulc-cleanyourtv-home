@@ -14,6 +14,7 @@ public class SyncWorker extends Worker {
 
     @NonNull @Override public Result doWork() {
         Syncer.syncAll(getApplicationContext(), false);
+        TapoAlerts.rebind(getApplicationContext());
         try {
             // Homefield's own updates: the TVs looked at every few hours, a newer version said once.
             com.gathin.tvhomephone.update.AppUpdate.background(getApplicationContext());

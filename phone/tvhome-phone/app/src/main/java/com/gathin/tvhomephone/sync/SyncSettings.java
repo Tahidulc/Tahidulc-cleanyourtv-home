@@ -67,6 +67,7 @@ public final class SyncSettings {
         buttons.addView(Ui.pill(c, "Add by address", false, v -> byAddress(host, paint[0])), Ui.margins(Ui.wrap(), c, 0, 8, 0, 0));
         box.addView(buttons, Ui.fill());
         box.addView(found, Ui.fill());
+        box.addView(cameras(c), Ui.margins(Ui.fill(), c, 0, 20, 0, 0));
         box.addView(bedtime(c), Ui.margins(Ui.fill(), c, 0, 20, 0, 0));
         Runnable onChange = paint[0];
         Tvs.addListener(onChange);
@@ -135,6 +136,73 @@ public final class SyncSettings {
         b.setContentDescription("TV profile");
         row.addView(b);
         return row;
+    }
+
+    /**
+     * Camera alerts on the TVs (TapoAlerts): its switch, the two permissions it needs while they are missing, a test,
+     * and what became of the last alert. Drawn again when the app comes back from Android's settings.
+     */
+    private static View cameras(Context c) {
+        LinearLayout box = Ui.column(c);
+        Runnable[] paint = new Runnable[1];
+        paint[0] = () -> {
+            box.removeAllViews();
+            boolean on = TapoAlerts.on(c), access = TapoAlerts.access(c), background = TapoAlerts.background(c);
+            LinearLayout row = Ui.row(c);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            LinearLayout words = Ui.column(c);
+            words.addView(Ui.text(c, "Camera alerts on the TV", 16, 0xFFFFFFFF, true));
+            words.addView(Ui.text(c, "When the Tapo app on this phone says a camera saw movement, your paired TVs show it. "
+                    + "Only the Tapo app's notifications are read.", 13, Ui.DIM, false));
+            row.addView(words, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            com.google.android.material.button.MaterialButton b = Ui.pill(c, on ? "On" : "Off", true, v -> {
+                TapoAlerts.setOn(c, !on);
+                paint[0].run();
+            });
+            b.setAlpha(on ? 1f : 0.55f);
+            b.setContentDescription("Camera alerts on the TV");
+            row.addView(b);
+            box.addView(row, Ui.fill());
+            if (!on) return;
+            LinearLayout.LayoutParams at = Ui.margins(Ui.wrap(), c, 0, 8, 0, 0);
+            if (!access) {
+                box.addView(Ui.text(c, "Needs notification access: choose Homefield in the list that opens.", 13, Ui.SOFT, false));
+                box.addView(Ui.pill(c, "Give notification access", true,
+                        v -> open(c, new android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))), at);
+                return;
+            }
+            if (!background) {
+                box.addView(Ui.text(c, "Needs to run in the background, or alerts stop while the phone is asleep.", 13, Ui.SOFT, false));
+                box.addView(Ui.pill(c, "Let it run in the background", true, v -> open(c, new android.content.Intent(
+                        android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        android.net.Uri.parse("package:" + c.getPackageName())))), at);
+            }
+            String last = TapoAlerts.last(c);
+            if (!last.isEmpty()) box.addView(Ui.text(c, "Last alert, " + last, 13, Ui.SOFT, false));
+            box.addView(Ui.pill(c, "Send a test to the TVs", false,
+                    v -> TapoAlerts.send(c, "", "motion", System.currentTimeMillis(), true, null)), Ui.margins(Ui.wrap(), c, 0, 8, 0, 0));
+        };
+        paint[0].run();
+        android.view.ViewTreeObserver.OnWindowFocusChangeListener back = has -> { if (has) paint[0].run(); };
+        box.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View v) {
+                v.getViewTreeObserver().addOnWindowFocusChangeListener(back);
+                Tvs.addListener(paint[0]);
+            }
+            @Override public void onViewDetachedFromWindow(View v) {
+                v.getViewTreeObserver().removeOnWindowFocusChangeListener(back);
+                Tvs.removeListener(paint[0]);
+            }
+        });
+        return box;
+    }
+
+    private static void open(Context c, android.content.Intent i) {
+        try {
+            c.startActivity(i);
+        } catch (RuntimeException e) {
+            Toast.makeText(c, "Open Android's settings for Homefield", Toast.LENGTH_LONG).show();
+        }
     }
 
     /** What a kind's line says: Playlists switched off by Live TV's Remove everything says so. */

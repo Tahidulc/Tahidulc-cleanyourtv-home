@@ -12,6 +12,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Camera alerts on the TV: asked for once in Settings, so an alert is passed on with the phone asleep. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- The scoreboard over other apps, when switched on (FloatService). -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Alerts (phone-sports): an exact alarm fifteen minutes before a followed kick-off, which also lets the live
@@ -98,6 +100,17 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:supportsPictureInPicture="true"
             android:launchMode="singleTask" />
+
+        <!-- Camera alerts on the TV: the Tapo app's notifications (no other app's), passed on to the paired TVs. -->
+        <service
+            android:name=".sync.TapoAlerts"
+            android:exported="true"
+            android:label="Homefield · Camera alerts on the TV"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <!-- Alerts (phone-sports): the live games' watcher while one is on. -->
         <service
