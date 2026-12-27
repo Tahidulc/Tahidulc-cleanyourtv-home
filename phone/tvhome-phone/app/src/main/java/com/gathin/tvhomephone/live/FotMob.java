@@ -163,8 +163,9 @@ public final class FotMob {
         }
         Match m = null;
         try {
-            int id = find(espnId, home, away, kickoff);
-            m = id > 0 ? details(id) : null;
+            JSONObject d = com.gathin.broadcast.EspnFigures.details(espnId);
+            m = d == null ? null : parse(d);
+            if (m != null) m.readAt = now;
         } catch (RuntimeException ignored) {
             m = null;
         }
@@ -745,28 +746,9 @@ public final class FotMob {
     }
 
     private static String get(String url) throws Exception {
-        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-        conn.setConnectTimeout(6000);
-        conn.setReadTimeout(10000);
-        conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36");
-        conn.setRequestProperty("Accept", "application/json");
-        try (InputStream in = conn.getInputStream()) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0 && out.size() < 3 * 1024 * 1024) out.write(buf, 0, n);
-            byte[] b = out.toByteArray();
-            // The live commentary comes gzipped; the phone's connection undoes that itself, else it is undone here.
-            if (b.length > 2 && (b[0] & 0xFF) == 0x1F && (b[1] & 0xFF) == 0x8B) {
-                try (java.util.zip.GZIPInputStream z = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(b))) {
-                    ByteArrayOutputStream plain = new ByteArrayOutputStream();
-                    while ((n = z.read(buf)) > 0 && plain.size() < 6 * 1024 * 1024) plain.write(buf, 0, n);
-                    return plain.toString("UTF-8");
-                }
-            }
-            return new String(b, "UTF-8");
-        } finally {
-            conn.disconnect();
-        }
+        // FotMob closed its data to apps in December 2026 (a bot check on every read; its robots.txt keeps apps out of
+        // it): never asked. The match figures come from ESPN (forGame, EspnFigures); its pages of clubs and players are
+        // left out, and ESPN's stand alone.
+        throw new java.io.IOException("closed to apps");
     }
 }

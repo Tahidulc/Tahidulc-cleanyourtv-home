@@ -374,7 +374,7 @@ public class BoardMenuTest {
                 "Line-ups over the picture", "Line-ups beside the board", "VAR explained",
                 "Player spotlight", "Cards and bans", "Aggregate bar", "Penalty card", "Referee at kick-off",
                 "Substitutions", "Penalty shootout tracker", "Milestones", "Shot map at half and full time",
-                "The scorer's shirt in 3D", "Minutes added stay out", "Sponsor strap under alerts", "FotMob stats and pictures",
+                "The scorer's shirt in 3D", "Minutes added stay out", "Sponsor strap under alerts", "Extra match stats",
                 act.getString(R.string.lab_stats_title),
                 // the goal's animation, sounds
                 "Goal animation", "A swish as things slide out", "Pop-up sound", "A swish on a new score", "Goal sound",

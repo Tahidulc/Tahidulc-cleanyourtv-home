@@ -233,7 +233,7 @@ final class BoardMenus {
                 on -> ScoreBoard.setMilestonesOn(c, on));
         m.toggle(during, "The scorer's shirt in 3D", "Out of the board on a goal", PhoneKits.goalShirtOn(c), on -> PhoneKits.setGoalShirtOn(c, on));
         m.toggle(during, "Minutes added stay out", "Until the half is over", ScoreBoard.addedStays(c), on -> ScoreBoard.setAddedStays(c, on));
-        m.toggle(during, "FotMob stats and pictures", "Expected goals, big chances, ratings", ScoreBoard.fotmobOn(c), on -> ScoreBoard.setFotmobOn(c, on));
+        m.toggle(during, "Extra match stats", "Expected goals, big chances, shot map", ScoreBoard.fotmobOn(c), on -> ScoreBoard.setFotmobOn(c, on));
 
         LinearLayout after = m.section("After the match", EVERY);
         m.toggle(after, "Full-time table and stats", "Rise from the bottom of the picture when the game ends", PlayerIntro.fullTimeOn(c),
