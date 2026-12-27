@@ -570,7 +570,10 @@ public final class TapoLiveActivity extends Activity {
                 // Live: play as soon as a little has come, and keep little, so the picture stays close to real time.
                 .setBufferDurationsMs(500, 2_000, 250, 500)
                 .build();
-        ExoPlayer p = new ExoPlayer.Builder(this).setLoadControl(load).build();
+        ExoPlayer.Builder make = new ExoPlayer.Builder(this).setLoadControl(load);
+        android.os.Looper own = TapoLooper.get();
+        if (own != null) make.setPlaybackLooper(own);
+        ExoPlayer p = make.build();
         player = p;
         p.setVolume(soundOn && !talking ? 1f : 0f);
         if (noSound) {

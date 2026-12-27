@@ -94,7 +94,10 @@ final class TapoStream {
         DefaultLoadControl load = new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(500, 1_500, 250, 500)
                 .build();
-        ExoPlayer p = new ExoPlayer.Builder(c).setLoadControl(load).build();
+        ExoPlayer.Builder make = new ExoPlayer.Builder(c).setLoadControl(load);
+        android.os.Looper own = TapoLooper.get();
+        if (own != null) make.setPlaybackLooper(own);
+        ExoPlayer p = make.build();
         player = p;
         p.setTrackSelectionParameters(p.getTrackSelectionParameters().buildUpon()
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build());
