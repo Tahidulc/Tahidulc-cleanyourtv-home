@@ -148,6 +148,16 @@ public class VersaRowTest {
         assertTrue(v2.viewport.getScaleY() < 0.85f);
         assertEquals(0f, v2.label.getTranslationY(), 0.01f);
         set(v2, "zone", zone("Z_ROW"));
+        // Back to full size, whatever a section opening or closing does to the row's own animation at that moment.
+        call(v2, "roomForMatch", new Class<?>[]{boolean.class}, true);
+        v2.viewport.animate().cancel();
+        v2.label.animate().cancel();
+        idle(600);
+        assertEquals(1f, v2.viewport.getScaleY(), 0.001f);
+        assertEquals(-v2.px(HomeV2.TALL_H - HomeV2.WIDE_H), v2.label.getTranslationY(), 0.01f);
+        // and from there straight to an app with wide tiles.
+        set(v2, "zone", zone("Z_MATCH"));
+        call(v2, "roomForMatch", new Class<?>[]{boolean.class}, true);
 
         call(v2, "load", new Class<?>[]{String.class}, "test.other.app");
         idle(1000);
@@ -158,6 +168,40 @@ public class VersaRowTest {
         assertEquals(0f, v2.label.getTranslationY(), 0.01f);
         set(v2, "rowIdx", 5);
         assertEquals(4, call(v2, "rowFirst", new Class<?>[0]));
+
+        // Down from For you onto an app in the dock: its row comes up at once, with no Left and Right first.
+        @SuppressWarnings("unchecked") List<FrameLayout> dock = (List<FrameLayout>) get(v2, "railViews");
+        List<FrameLayout> had = new ArrayList<>(dock);
+        dock.clear();
+        for (String app : new String[]{HomeV2.VERSA, "test.other.app"}) {
+            FrameLayout icon = new FrameLayout(a);
+            icon.setTag(app);
+            icon.addView(new View(a));
+            icon.addView(new View(a));
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(v2.px(70), v2.px(70));
+            lp.leftMargin = v2.px(dock.isEmpty() ? 160 : 1200);
+            icon.setLayoutParams(lp);
+            dock.add(icon);
+        }
+        rows.put("foryou", tiles(6, false));
+        set(v2, "railSel", -1);
+        set(v2, "rowIdx", 0);
+        call(v2, "load", new Class<?>[]{String.class}, "foryou");
+        idle(1000);
+        assertFalse(v2.tallRow);
+        set(v2, "zone", zone("Z_ROW"));
+        call(v2, "downToDock", new Class<?>[0]);
+        idle(1000);
+        assertEquals(HomeV2.VERSA, get(v2, "mode"));
+        assertTrue(v2.tallRow);
+        // From an app's row, Down goes back to that app, whichever tile was in focus.
+        set(v2, "zone", zone("Z_ROW"));
+        set(v2, "rowIdx", 4);
+        call(v2, "downToDock", new Class<?>[0]);
+        assertEquals(0, get(v2, "railIdx"));
+        assertEquals(HomeV2.VERSA, get(v2, "mode"));
+        dock.clear();
+        dock.addAll(had);
     }
 
     private static int zone(String n) throws Exception {

@@ -219,6 +219,42 @@ public class VersaGameTest {
         }
     }
 
+    @Test public void theDrawingWithoutWordsIsReadWhole() {
+        Bitmap b = Bitmap.createBitmap(1280, 1600, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        android.graphics.Paint p = new android.graphics.Paint();
+        // A wall lit from the right, with a crack across it, then two players on a sofa.
+        p.setShader(new android.graphics.LinearGradient(0, 0, 1280, 0, 0xFFC8C4BC, 0xFFE4E2DC, android.graphics.Shader.TileMode.CLAMP));
+        cv.drawRect(0, 0, 1280, 1600, p);
+        p.setShader(null);
+        p.setColor(0xFFB4B0A8);
+        cv.drawRect(100, 300, 900, 304, p);
+        assertEquals(-1, VersaScene.heads(pixels(b), 1280, 1600));
+        assertNull(VersaScene.make(b, 1f));
+        p.setColor(0xFF302018);
+        cv.drawRect(400, 620, 520, 800, p);
+        cv.drawRect(800, 600, 920, 800, p);
+        p.setColor(0xFF1040C0);
+        cv.drawRect(120, 800, 640, 1400, p);
+        p.setColor(0xFFC01020);
+        cv.drawRect(640, 800, 1160, 1400, p);
+        assertEquals(600, VersaScene.heads(pixels(b), 1280, 1600), 1);
+        VersaScene.Scene s = VersaScene.make(b, 1f);
+        assertNotNull(s);
+        assertTrue(Color.blue(s.home) > Color.red(s.home));
+        assertTrue(Color.red(s.away) > Color.blue(s.away));
+        // The taller head at its place, the wall above it.
+        int x = VersaScene.X + Math.round((860 - 15) * VersaScene.WIDE / 1250f);
+        assertTrue(Color.red(s.picture.getPixel(x, VersaScene.Y - 8)) > 110);
+        assertTrue(Color.red(s.picture.getPixel(x, VersaScene.Y + 8)) < 60);
+    }
+
+    private static int[] pixels(Bitmap b) {
+        int[] px = new int[b.getWidth() * b.getHeight()];
+        b.getPixels(px, 0, b.getWidth(), 0, 0, b.getWidth(), b.getHeight());
+        return px;
+    }
+
     @Test public void previews() throws Exception {
         String dir = System.getProperty("preview.out", ""), in = System.getenv("HERO_IN");
         Assume.assumeTrue(!dir.isEmpty() && in != null);
@@ -254,6 +290,12 @@ public class VersaGameTest {
             byte[] png = Files.readAllBytes(new File(in, "in/" + g[0] + ".png").toPath());
             shadowOf(c.getContentResolver()).registerInputStreamSupplier(Uri.parse(t.image), () -> new ByteArrayInputStream(png));
             cache.put(t.image + "@" + v2.px(HomeV2.TALL_W), HomeV2.trim(BitmapFactory.decodeByteArray(png, 0, png.length)));
+            File big = new File(in, "art/" + g[0] + ".jpg");
+            if (big.isFile()) {
+                byte[] jpg = Files.readAllBytes(big.toPath());
+                t.heroImage = "content://com.homefield.app.games/art/" + g[0] + ".jpg";
+                shadowOf(c.getContentResolver()).registerInputStreamSupplier(Uri.parse(t.heroImage), () -> new ByteArrayInputStream(jpg));
+            }
             if (g[3] != null) {
                 t.game.homeLogo = g[3];
                 t.game.awayLogo = g[4];

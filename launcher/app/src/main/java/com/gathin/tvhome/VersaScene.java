@@ -43,10 +43,12 @@ final class VersaScene {
         if (w < 120 || h < w) return null;
         int[] px = new int[w * h];
         poster.getPixels(px, 0, w, 0, 0, w, h);
-        int[] wall = wall(px, w, h);
+        // The game's drawing without its words, at its own size: the whole of it.
+        int head = w >= 600 ? heads(px, w, h) : -1;
+        int[] wall = head > 0 ? new int[]{0, head} : wall(px, w, h);
         if (wall == null) return null;
         // From just under the words (a hair in from the sides: a poster's own rounded edge is not part of the scene).
-        int in = Math.max(1, Math.round(w * 0.012f)), top = wall[0] + Math.max(1, (wall[1] - wall[0]) / 8);
+        int in = Math.max(1, Math.round(w * 0.012f)), top = head > 0 ? 0 : wall[0] + Math.max(1, (wall[1] - wall[0]) / 8);
         int cw = w - 2 * in, ch = h - top - in;
         int[] cut = new int[cw * ch];
         for (int y = 0; y < ch; y++) System.arraycopy(px, (top + y) * w + in, cut, y * cw, cw);
@@ -88,6 +90,28 @@ final class VersaScene {
         return busy >= rows * 0.9f ? best : null;
     }
 
+    /**
+     * Pure: the top of the taller head in a drawing without words, or -1: the first of a run of rows with something in
+     * them that is no part of the wall (its cracks and shadows are much fainter), at a place heads can be.
+     */
+    static int heads(int[] px, int w, int h) {
+        int run = 0, need = Math.max(4, h / 80);
+        int[] row = new int[w * 3 / 4 / 2];
+        for (int y = 0; y < h * 0.7f; y++) {
+            for (int i = 0; i < row.length; i++) row[i] = grey(px[y * w + w / 8 + i * 2]);
+            int[] sorted = row.clone();
+            Arrays.sort(sorted);
+            int mid = sorted[sorted.length / 2], ink = 0;
+            for (int v : row) if (Math.abs(v - mid) > 60) ink++;
+            run = ink > row.length * 0.012f ? run + 1 : 0;
+            if (run == need) {
+                int top = y - need + 1;
+                return top > h * 0.12f ? top : -1;
+            }
+        }
+        return -1;
+    }
+
     private static int grey(int c) {
         return (Color.red(c) * 77 + Color.green(c) * 150 + Color.blue(c) * 29) >> 8;
     }
@@ -127,7 +151,7 @@ final class VersaScene {
         Bitmap big = enlarge(scene, w, rows, Math.round(WIDE * s), Math.round(rows * k * s));
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
         // The light turned down, a little cooler.
-        p.setColorFilter(new ColorMatrixColorFilter(new ColorMatrix(new float[]{0.68f, 0, 0, 0, 0, 0, 0.68f, 0, 0, 0, 0, 0, 0.71f, 0, 3, 0, 0, 0, 1, 0})));
+        p.setColorFilter(new ColorMatrixColorFilter(new ColorMatrix(new float[]{0.76f, 0, 0, 0, 0, 0, 0.76f, 0, 0, 0, 0, 0, 0.79f, 0, 3, 0, 0, 0, 1, 0})));
         RectF at = new RectF(X, y0, X + WIDE, y0 + rows * k);
         // The studio's plain wall across the whole picture, darker towards the clock and the camera, then the poster's scene on it.
         int lw = edge(scene, w, headAt, true), rw = edge(scene, w, headAt, false);

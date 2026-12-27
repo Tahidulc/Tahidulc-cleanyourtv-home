@@ -2620,8 +2620,9 @@ final class HomeV2 {
     }
 
     /**
-     * Down from the row in the dock layout: onto the dock item under the focused tile. An app is only pointed at, its
-     * tiles not yet in the row (Left, Right or OK do that); a section shows above, as resting on it does.
+     * Down from the row in the dock layout: onto the dock item under the focused tile, a section showing above as
+     * resting on it does. An app's row goes back to that app, and from For you the app's tiles come up with it, so what
+     * is above is always the focused app's own.
      */
     private void downToDock() {
         int first = rowFirst();
@@ -2638,7 +2639,13 @@ final class HomeV2 {
             if (d < bestD) { bestD = d; best = i; }
         }
         if (best < 0) return;
-        if (best < railViews.size()) { zone = Z_RAIL; railIdx = best; }
+        if (best < railViews.size()) {
+            zone = Z_RAIL;
+            // An app's own row: back on that app. For you (no app's): the one landed on shows its row at once.
+            if (railSel >= 0 && railSel < railViews.size() && railViews.get(railSel).getTag() != null) railIdx = railSel;
+            else if (railViews.get(best).getTag() != null) selectRail(best);
+            else railIdx = best;
+        }
         else { zone = Z_CATS; catIdx = sectionAt(best - railViews.size()); }
     }
 
@@ -3326,12 +3333,32 @@ final class HomeV2 {
         roomUp = up;
         viewport.setPivotX(0);
         viewport.setPivotY(px(TILE_H + 52));
-        for (View v : new View[]{label, chipBox}) {
-            if (animate) v.animate().translationY(up).setDuration(240).setInterpolator(SKY).start();
-            else { v.animate().cancel(); v.setTranslationY(up); }
+        // Its own animator: a section opening or closing cancels the views' own ones, which once left the row small.
+        if (roomAnim != null) roomAnim.cancel();
+        roomAnim = null;
+        float fromK = viewport.getScaleY(), fromUp = label.getTranslationY();
+        if (!animate) {
+            roomAt(k, up);
+            return;
         }
-        if (animate) viewport.animate().scaleX(k).scaleY(k).setDuration(240).setInterpolator(SKY).start();
-        else { viewport.setScaleX(k); viewport.setScaleY(k); }
+        android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        va.setDuration(240);
+        va.setInterpolator(SKY);
+        va.addUpdateListener(x -> {
+            float f = (float) x.getAnimatedValue();
+            roomAt(fromK + (k - fromK) * f, fromUp + (up - fromUp) * f);
+        });
+        roomAnim = va;
+        va.start();
+    }
+
+    private android.animation.ValueAnimator roomAnim;
+
+    private void roomAt(float k, float up) {
+        viewport.setScaleX(k);
+        viewport.setScaleY(k);
+        label.setTranslationY(up);
+        chipBox.setTranslationY(up);
     }
 
     private View tileView(Tile t) {
