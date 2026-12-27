@@ -100,6 +100,14 @@ public final class TapoLiveActivity extends Activity {
         }
     };
 
+    /** The picture stopped moving with no error: started again, HD through the software decoder from now on. */
+    private final TapoVideo.Watch watch = new TapoVideo.Watch(() -> {
+        if (player == null) return;
+        boolean own = TapoVideo.blameOwn(hd);
+        Log.w(TAG, "live " + TapoCameras.logName(cam, hd) + ": the picture stood still, starting again" + (own ? " in software" : ""));
+        start();
+    });
+
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -570,7 +578,7 @@ public final class TapoLiveActivity extends Activity {
                 // Live: play as soon as a little has come, and keep little, so the picture stays close to real time.
                 .setBufferDurationsMs(500, 2_000, 250, 500)
                 .build();
-        ExoPlayer.Builder make = new ExoPlayer.Builder(this).setLoadControl(load);
+        ExoPlayer.Builder make = new ExoPlayer.Builder(this, TapoVideo.renderers(this, hd)).setLoadControl(load);
         android.os.Looper own = TapoLooper.get();
         if (own != null) make.setPlaybackLooper(own);
         ExoPlayer p = make.build();
@@ -581,6 +589,7 @@ public final class TapoLiveActivity extends Activity {
                     .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build());
         }
         p.setVideoSurfaceView(surface);
+        watch.follow(p);
         p.addListener(new Player.Listener() {
             @Override public void onVideoSizeChanged(VideoSize v) {
                 if (v.width <= 0 || v.height <= 0) return;
@@ -591,8 +600,10 @@ public final class TapoLiveActivity extends Activity {
             }
 
             @Override public void onRenderedFirstFrame() {
+                if (player != p) return;
                 pictured = true;
                 main.removeCallbacks(noPicture);
+                watch.begin();
                 connecting.setVisibility(View.GONE);
                 live(true);
                 Log.i(TAG, "live " + TapoCameras.logName(cam, hd) + ": playing" + (tcp ? " over tcp" : ""));
@@ -630,6 +641,12 @@ public final class TapoLiveActivity extends Activity {
             start();
             return;
         }
+        boolean decoding = e.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED
+                || e.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED;
+        if (decoding && TapoVideo.blameOwn(hd)) {
+            start();
+            return;
+        }
         boolean connectFailed = e.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED;
         if (!tcp && kind != TapoCameras.AUTH && kind != TapoCameras.REFUSED && !connectFailed) {
             tcp = true;
@@ -641,6 +658,7 @@ public final class TapoLiveActivity extends Activity {
 
     private void release() {
         main.removeCallbacks(noPicture);
+        watch.stop();
         ExoPlayer p = player;
         player = null;
         if (p != null) {

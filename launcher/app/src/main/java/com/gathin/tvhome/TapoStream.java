@@ -52,6 +52,7 @@ final class TapoStream {
     /** The share of the frame the picture really fills (a decoder that leaves green padding right and below). */
     private float padX = 1f, padY = 1f;
     private final Runnable noPicture = this::noPicture;
+    private final TapoVideo.Watch watch = new TapoVideo.Watch(this::stoodStill);
     /** For the previews (tests): no player is ever made, so nothing tries to reach a camera. */
     static volatile boolean never;
 
@@ -94,7 +95,7 @@ final class TapoStream {
         DefaultLoadControl load = new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(500, 1_500, 250, 500)
                 .build();
-        ExoPlayer.Builder make = new ExoPlayer.Builder(c).setLoadControl(load);
+        ExoPlayer.Builder make = new ExoPlayer.Builder(c, TapoVideo.renderers(c, false)).setLoadControl(load);
         android.os.Looper own = TapoLooper.get();
         if (own != null) make.setPlaybackLooper(own);
         ExoPlayer p = make.build();
@@ -103,6 +104,7 @@ final class TapoStream {
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build());
         p.setVolume(0f);
         p.setVideoTextureView(view);
+        watch.follow(p);
         p.addListener(new Player.Listener() {
             @Override public void onVideoSizeChanged(VideoSize v) {
                 if (player != p || v.width <= 0 || v.height <= 0) return;
@@ -116,6 +118,7 @@ final class TapoStream {
                 if (player != p) return;
                 pictured = true;
                 main.removeCallbacks(noPicture);
+                watch.begin();
                 listener.playing();
             }
 
@@ -225,6 +228,13 @@ final class TapoStream {
         }
     }
 
+    /** The picture stopped moving with no error: started again at once (no picture in time then counts as offline). */
+    private void stoodStill() {
+        if (player == null) return;
+        Log.w(TAG, who + " " + TapoCameras.logName(cam, false) + ": the picture stood still, starting again");
+        start();
+    }
+
     private void noPicture() {
         if (player == null || pictured) return;
         Log.w(TAG, who + " " + TapoCameras.logName(cam, false) + ": no picture after " + noPictureMs / 1000 + " s");
@@ -253,6 +263,7 @@ final class TapoStream {
     /** The player gone: its decoder, its sockets, its threads. Safe to call again. */
     void release() {
         main.removeCallbacks(noPicture);
+        watch.stop();
         ExoPlayer p = player;
         player = null;
         if (p != null) {
