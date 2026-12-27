@@ -168,6 +168,21 @@ public final class BackupStore {
         }
     }
 
+    /** Where a backup sent by the adb shell (engine.Setup) lands before it is put back; the app's own private storage. */
+    public static File incoming(Context c) {
+        return file(c, "incoming");
+    }
+
+    /** The backup the shell sent put back, its file then deleted. What it held, or null when it wasn't a backup. */
+    public static Backup.Contents restoreIncoming(Context c) {
+        Kept k = kept(c, "incoming");
+        //noinspection ResultOfMethodCallIgnored
+        file(c, "incoming").delete();
+        if (k == null) return null;
+        restore(c, k);
+        return k.contents;
+    }
+
     // ---- files ------------------------------------------------------------------------------------------------------
 
     static String text(InputStream in) throws IOException {

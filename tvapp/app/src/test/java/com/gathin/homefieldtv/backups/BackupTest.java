@@ -151,4 +151,34 @@ public class BackupTest {
         assertFalse(p("torbox").contains("key"));
         assertFalse(p("torbox").contains("on"));
     }
+
+    @Test public void aBackupSentByTheShellIsPutBack() throws Exception {
+        com.gathin.homefieldtv.engine.Setup setup = org.robolectric.Robolectric.setupContentProvider(com.gathin.homefieldtv.engine.Setup.class);
+        android.net.Uri at = android.net.Uri.parse("content://com.gathin.homefieldtv.setup/");
+        android.content.ContentValues go = new android.content.ContentValues();
+        go.put("go", 1);
+        p("live_tv").edit().putString("favourites", "[\"x:1\",\"x:2\"]").commit();
+        String text = Backup.make(c, "1.8", 1L);
+        p("live_tv").edit().clear().commit();
+
+        // Where openFile has the shell write (a descriptor can't be closed on Robolectric with this Java).
+        try (java.io.OutputStream o = new java.io.FileOutputStream(BackupStore.incoming(c))) {
+            o.write(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        assertTrue(setup.insert(android.net.Uri.withAppendedPath(at, "restore"), go).getPath().contains("2-favourites"));
+        assertEquals("[\"x:1\",\"x:2\"]", p("live_tv").getString("favourites", ""));
+        assertFalse("its logins are not left lying about", BackupStore.incoming(c).exists());
+        try {
+            setup.insert(android.net.Uri.withAppendedPath(at, "restore"), go);
+            org.junit.Assert.fail("nothing was sent");
+        } catch (IllegalArgumentException expected) {
+            // said so
+        }
+        try {
+            setup.openFile(android.net.Uri.withAppendedPath(at, "backup"), "r");
+            org.junit.Assert.fail("a backup can't be read this way");
+        } catch (java.io.FileNotFoundException expected) {
+            // write only
+        }
+    }
 }

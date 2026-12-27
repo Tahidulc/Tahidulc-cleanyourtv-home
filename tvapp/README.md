@@ -638,7 +638,7 @@ wordmark are Homefield; it carries no Sky logo or name.
   not only when it starts afresh; never a locked channel, a programme from catch-up or a film), Home, the TV guide,
   Movies or TV shows (when it starts afresh); Back up data (settings, playlists, favourites, recent channels, reminders and My list saved to a
   file on the TV and in Downloads; never the TorBox key, and nothing sent over the network) and Restore data (this TV's
-  backup or a file picked); Sync (Sync now and when it last synced, and a switch for each kind: playlists, favourites
+  backup or a file picked; on a TV with no file chooser, over adb: engine/Setup's backup and restore); Sync (Sync now and when it last synced, and a switch for each kind: playlists, favourites
   and recents, Continue watching, settings, passed on by the launcher on this TV to the family's phones, tablets and
   other TVs; TorBox's key stays on each device); and Remove everything (from this TV only).
   Playlists: each playlist with its expiry date, opening on its own page (its name, its address or server and login,
